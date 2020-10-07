@@ -9,19 +9,17 @@ import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
-import com.tracelink.dnp.sdk.annotations.ScanResultHelper;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
-import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
+import com.tracelink.dnp.sdk.appregister.JavaClassScanRecord;
+import com.tracelink.dnp.sdk.appregister.ScanRecord;
+import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
 import com.tracelink.dnp.sdk.context.DefaultClients;
 import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.events.impl.EventHandlerData;
 import com.tracelink.dnp.sdk.events.impl.EventHandlerData.EventHandlerDataBuilder;
-import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.models.ApplicationModuleData;
 import com.tracelink.dnp.sdk.models.ApplicationModuleData.ApplicationModuleDataBuilder;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
@@ -43,8 +41,8 @@ import java.util.stream.Collectors;
 
 @SuppressWarnings("rawtypes")
 final class LegacyApplicationVerticleDelegate extends InternalDelegate {
-    private List<EventHandlerData> eventHandlers = Lists.newArrayList();
-    private List<ApplicationModuleData> applicationModules = Lists.newArrayList();
+    private final List<ApplicationModuleData> applicationModules = Lists.newArrayList();
+    private final List<EventHandlerData> eventHandlers = Lists.newArrayList();
     Context startupContext;
     private List<TLEventProcessor> processorList = new ArrayList<>();
     private static final String ENV_MANAGER_APP_NAME = "environment-manager";
@@ -56,14 +54,14 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
     }
 
     @Override
-    Completable loadSchemasToCacheRepo(ModuleContext moduleContext, List<Class> appModuleClasses) {
-        return Observable.fromIterable(appModuleClasses)
-                .flatMapCompletable(appModuleClass ->
-                        SchemasRepo.getInstance(parent.getRxVertx(), defaultLogger)
-                                .loadJarSchemasToCacheRepo(moduleContext, appModuleClass)
-                        .doOnError(error -> defaultLogger.error("Failed to load Legacy schemas ", error)))
-                .doOnError(error -> defaultLogger.error("Failed Legacy schema loading ", error))
-                .doOnComplete(() -> defaultLogger.info("Successfully loaded Legacy schemas"));
+    protected Type getType() {
+        return Type.Legacy;
+    }
+
+    @Override
+    protected Completable loadSchemasToCacheRepo(ModuleContext moduleContext, List<ScanRecord> scanRecords) {
+        return JavaApplicationVerticleDelegateHelper
+                .loadSchemasToCacheRepo(moduleContext, scanRecords, parent.getRxVertx(), getType(), defaultLogger);
     }
 
     /**
@@ -251,33 +249,40 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
     }
 
     @Override
-    Completable registerHandlersAndAppModules(ModuleContext moduleContext, ScanResultHelper scanResultHelper) {
+    protected Completable registerHandlersAndAppModules(ModuleContext context, TLAppScannerResults scannerResults) {
 
-        List<Class> eventHandlersClasses = scanResultHelper.getEventHandlersMap()
-                .getOrDefault(this.getClass(), new ArrayList<>());
-        List<Class> modulesClasses = scanResultHelper.getModulesMap()
-                .getOrDefault(this.getClass(), new ArrayList<>());
+        String errMsg = "Error While registering {} with {}";
 
-        return registerEventHandlers(moduleContext, eventHandlersClasses)
-
-                .andThen(registerApplicationModules(moduleContext, modulesClasses))
-                .doOnError(err -> defaultLogger.error("Error While registering Legacy handlers or modules: ", err));
+        return registerApplicationModules(context, scannerResults.getAppModules())
+                .doOnError(err -> defaultLogger.error(errMsg, getType(), "modules", err))
+                .andThen(Completable.defer(() -> registerEventHandlers(context, scannerResults.getEventHandlers())))
+                .doOnError(err -> defaultLogger.error(errMsg, getType(), "event handlers", err));
     }
 
     @Override
-    Completable startMessagePipelineManager(ModuleContext moduleContext, ScanResultHelper scanResultHelper) {
+    Completable startMessagePipelineManager(ModuleContext moduleContext, TLAppScannerResults scannerResults) {
         return Completable.complete();
     }
 
-    /**
-     * Helper method to register event handlers
-     *
-     * @return Single of AnnotationProcessor
-     */
+    private Completable registerApplicationModules(ModuleContext moduleContext, List<ScanRecord> scanRecords) {
+        return Single.just(scanRecords)
+                .flatMapCompletable(records -> Observable.fromIterable(records)
+                        .map(JavaClassScanRecord.class::cast)
+                        .map(JavaClassScanRecord::getAnnotatedClass)
+                        .flatMapCompletable(clazz -> convertToAppModule(clazz)
+                                .ignoreElement()
+                                // Ignore error if module fails to register
+                                .onErrorComplete()))
+                .doOnComplete(() ->
+                        defaultLogger.debug("Registered {} {} Application Modules for module {}",
+                                applicationModules.size(), getType(), moduleContext.getModuleName()));
+    }
 
-    private Completable registerEventHandlers(ModuleContext moduleContext, List<Class> handlersClasses) {
-        return Single.just(handlersClasses)
-                .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
+    private Completable registerEventHandlers(ModuleContext moduleContext, List<ScanRecord> scanRecords) {
+        return Single.just(scanRecords)
+                .flatMapCompletable(records -> Observable.fromIterable(records)
+                        .map(JavaClassScanRecord.class::cast)
+                        .map(JavaClassScanRecord::getAnnotatedClass)
                         .flatMapSingle(classHandler -> convertToHandlerData(classHandler, moduleContext)
                                 .doOnError(err -> defaultLogger.error("Error while registering event: ", err)))
                         .doOnError(err -> defaultLogger.error("Error while registering event: ", err))
@@ -288,24 +293,6 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                 .doOnError(err -> defaultLogger.error("Some event Handlers did not get registered: ", err))
                 .doOnComplete(() -> defaultLogger.debug("Total Legacy Event Handlers registered: {}",
                         eventHandlers.size()));
-    }
-
-    /**
-     * Helper function to load Application Modules
-     *
-     * @return Single of AnnotationProcessor
-     */
-    private Completable registerApplicationModules(ModuleContext moduleContext, List<Class> modulesClasses) {
-        return Single.just(modulesClasses)
-                .flatMapCompletable(listClasses -> Observable.fromIterable(listClasses)
-                        .flatMapCompletable(appModuleClass ->
-                                convertToAppModule(appModuleClass)
-                                        .ignoreElement()
-                                        // ignore the error if modules fails to register or fail to load schemas,
-                                        // move to next
-                                        .onErrorComplete()))
-                .doOnComplete(() -> defaultLogger.debug("Registered {} Legacy Application Modules for module {}",
-                        applicationModules.size(), moduleContext.getModuleName()));
     }
 
 

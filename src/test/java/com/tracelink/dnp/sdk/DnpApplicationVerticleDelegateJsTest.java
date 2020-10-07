@@ -1,13 +1,13 @@
 package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
-import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
-import com.tracelink.dnp.sdk.annotations.ScanResultHelper;
+import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
+import com.tracelink.dnp.sdk.appregister.TLAppScanner;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
@@ -87,6 +87,7 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
     private TLApplicationVerticle parentVerticle;
     private DnpApplicationVerticleDelegateJs jsVerticleDelegate;
     private com.tracelink.dnp.utils.parser.JsonObject defaultConfig;
+    private io.vertx.reactivex.core.Vertx coreVertx;
 
     @Before
     public void beforeEach() throws Exception {
@@ -135,6 +136,7 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
         opaClient = PowerMockito.mock(TLOpaClient.class);
         Whitebox.invokeMethod(parentVerticle, "setupThreadPool");
 
+        coreVertx = new io.vertx.reactivex.core.Vertx(vertx);
         TLDBDelegatorsCache.getInstance().init(new io.vertx.reactivex.core.Vertx(vertx));
         contextLogger = PowerMockito.mock(ContextLogger.class);
 
@@ -155,14 +157,15 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
 
     @Test
     public void registerApplicationModules() {
+        AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
+        annotationProcessor.setDeployedAt(moduleContext.getDeployedAt());
+
+        TLAppScanner appScanner =
+                new TLAppScanner(coreVertx, moduleContext, annotationProcessor, getBasePackage(), contextLogger);
+
         AtomicReference<DnpContextJs> dnpContextJsSpy = new AtomicReference<>();
-
-        ScanResultHelper scannerResultHelper = new ScanResultHelper()
-                .withEventHandlersMap(Maps.newHashMap())
-                .withModulesMap(Maps.newHashMap())
-                .withMessageHandlersMap(Maps.newHashMap());
-
-        jsVerticleDelegate.registerHandlersAndAppModules(moduleContext, scannerResultHelper)
+        appScanner.performScan()
+                .flatMapCompletable(results -> jsVerticleDelegate.registerHandlersAndAppModules(moduleContext, results))
                 .andThen(Completable.fromRunnable(() -> {
                     //wrapping the startupContext of the jsVerticleDelegate into a Spy
                     // so that we can spy on the methods being called on it
@@ -187,12 +190,15 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
 
     @Test
     public void rxUnregisterConsumers() {
+        AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
+        annotationProcessor.setDeployedAt(moduleContext.getDeployedAt());
+
+        TLAppScanner appScanner =
+                new TLAppScanner(coreVertx, moduleContext, annotationProcessor, getBasePackage(), contextLogger);
+
         AtomicReference<DnpContextJs> dnpContextJsSpy = new AtomicReference<>();
-        ScanResultHelper scannerResultHelper = new ScanResultHelper()
-                .withEventHandlersMap(Maps.newHashMap())
-                .withModulesMap(Maps.newHashMap())
-                .withMessageHandlersMap(Maps.newHashMap());
-        jsVerticleDelegate.registerHandlersAndAppModules(moduleContext, scannerResultHelper)
+        appScanner.performScan()
+                .flatMapCompletable(results -> jsVerticleDelegate.registerHandlersAndAppModules(moduleContext, results))
                 .andThen(Completable.fromRunnable(() -> {
                     //wrapping the startupContext of the jsVerticleDelegate into a Spy
                     // so that we can spy on the methods being called on it
@@ -308,13 +314,16 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
     }
 
     private EventClient setupForEventProcessingAndGetEventClient(String eventInputName) {
+        AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
+        annotationProcessor.setDeployedAt(moduleContext.getDeployedAt());
 
-        ScanResultHelper scannerResultHelper = new ScanResultHelper()
-                .withEventHandlersMap(Maps.newHashMap())
-                .withModulesMap(Maps.newHashMap())
-                .withMessageHandlersMap(Maps.newHashMap());
-        jsVerticleDelegate.loadSchemasToCacheRepo(moduleContext, Lists.newArrayList())
-                .andThen(jsVerticleDelegate.registerHandlersAndAppModules(moduleContext, scannerResultHelper))
+        TLAppScanner appScanner =
+                new TLAppScanner(coreVertx, moduleContext, annotationProcessor, getBasePackage(), contextLogger);
+
+        appScanner.performScan()
+                .flatMapCompletable(results ->
+                        jsVerticleDelegate.loadSchemasToCacheRepo(moduleContext, Lists.newArrayList())
+                                .andThen(jsVerticleDelegate.registerHandlersAndAppModules(moduleContext, results)))
                 .test()
                 .awaitDone(25, TimeUnit.SECONDS);
 
@@ -348,5 +357,9 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                 .withAppName(appName)
                 .withConfigMap(defaultConfig.getMap())
                 .build();
+    }
+
+    private String getBasePackage() {
+        return getClass().getPackageName();
     }
 }

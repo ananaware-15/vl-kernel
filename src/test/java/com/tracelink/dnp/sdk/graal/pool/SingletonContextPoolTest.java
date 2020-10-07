@@ -7,7 +7,6 @@ import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.utils.functional.Try;
-import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.Before;
 import org.junit.Test;
@@ -67,14 +66,12 @@ public class SingletonContextPoolTest {
 
     @Test
     public void configTest() {
-        Map<String, String> jsContextOptions = Map.of(
-                "js.strict", "true"
-        );
+        Map<String, String> contextOptions = Map.of("js.strict", "true");
 
         configMap.put("jsContextMinIdle", 10);
         configMap.put("jsContextMaxIdle", 11);
         configMap.put("jsContextMaxTotal", 30);
-        configMap.put("jsContextOptions", Json.encode(jsContextOptions));
+        configMap.put("jsContextOptions", Map.of("js.strict", true));
 
         GraalContextPool pool = new SingletonContextPool("std", graalEngine, configMap, ".", logger);
         assertThat(pool.borrowContext().isSuccess(), is(true));
@@ -82,6 +79,6 @@ public class SingletonContextPoolTest {
         Map<String, Object> cfg = pool.getConfig();
         assertThat(cfg, is(not(nullValue())));
         assertThat(cfg.get("type"), is(GraalContextPoolBuilder.PoolType.SINGLETON));
-        assertThat(cfg.get("contextOptions"), is(jsContextOptions));
+        assertThat(cfg.get("contextOptions"), is(contextOptions));
     }
 }

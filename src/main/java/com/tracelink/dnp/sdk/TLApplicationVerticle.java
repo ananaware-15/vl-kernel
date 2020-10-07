@@ -151,8 +151,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         baseLogger.info(StringUtils.join("Module Context Formed For Module: ", moduleContext.getModuleName(),
                 ", applicationName: ", moduleContext.getAppName(),
                 ", applicationId: ", moduleContext.getApplicationId(),
-                ", manifestIds: ", moduleContext.getManifestIds(),
-                ", appversionIds: ", moduleContext.getAppversionIds(),
+                ", manifestId: ", moduleContext.getManifestId(),
+                ", appversionId: ", moduleContext.getAppversionId(),
                 ", deploymentName: ", moduleContext.getDeploymentName()));
         if (!this.disableRouting) {
             baseLogger.info("Routing is enabled, prefix is: " + moduleContext.getPrefix());

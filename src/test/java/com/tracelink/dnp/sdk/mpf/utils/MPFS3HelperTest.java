@@ -8,13 +8,16 @@ package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Context;
+import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.worldview.rx.AwsHubRx;
+import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientRxFactory;
+import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxBuilder;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
@@ -44,6 +47,7 @@ import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.Mockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -57,7 +61,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.doNothing;
-import static org.powermock.api.mockito.PowerMockito.mockStatic;
+import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 /**
  * Test class for MPFS3HelperImpl.
@@ -69,7 +73,7 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({Context.class, Clients.class, AwsHubRx.class})
+@PrepareForTest({Context.class, Clients.class, MPFS3HelperImpl.class})
 public class MPFS3HelperTest {
 
     private static final String MOCK_DEPLOYMENT_ID = "mockDeploymentId";
@@ -101,7 +105,7 @@ public class MPFS3HelperTest {
     private static MPFS3HelperImpl mpfs3Helper;
     private static MPFS3HelperImpl spiedMpfs3Helper;
     private static S3ClientRx s3ClientRx;
-    private static AwsHubRx awsHubRx;
+    private static S3ClientRxFactory s3ClientRxFactory;
     private static Vertx vertx;
 
     @BeforeClass
@@ -120,7 +124,7 @@ public class MPFS3HelperTest {
     }
 
     @Before
-    public void beforeEach() {
+    public void beforeEach() throws Exception {
         JsonObject config = new JsonObject(getMockDefaultConfigMap());
         moduleContext = ModuleContext.fromConfig(config);
         contextLogger = mock(ContextLogger.class);
@@ -133,11 +137,14 @@ public class MPFS3HelperTest {
 
         when(s3ClientRx.getString(any(S3TypeEnum.class), anyString())).thenReturn(getMockMaybeString());
 
-        awsHubRx = mock(AwsHubRx.class);
-        when(awsHubRx.getS3ClientRx(any(DNPMessageHeaderInternal.class))).thenReturn(s3ClientRx);
-        mockStatic(AwsHubRx.class);
-        when(AwsHubRx.getInstance(any(Vertx.class), any(ContextLogger.class), any(ModuleContext.class))).thenReturn(awsHubRx);
+        s3ClientRxFactory = mock(S3ClientRxFactory.class);
+        whenNew(S3ClientRxFactory.class)
+                .withArguments(any(S3ClientRxBuilder.class))
+                .thenReturn(s3ClientRxFactory);
 
+        when(s3ClientRxFactory.createClient()).thenReturn(s3ClientRx);
+
+        vertx = mock(Vertx.class);
         mpfs3Helper = new MPFS3HelperImpl(contextLogger, moduleContext, vertx);
         spiedMpfs3Helper = spy(mpfs3Helper);
     }

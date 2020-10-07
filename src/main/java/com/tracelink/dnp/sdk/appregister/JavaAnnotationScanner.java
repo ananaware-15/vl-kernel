@@ -1,0 +1,81 @@
+package com.tracelink.dnp.sdk.appregister;
+
+import com.tracelink.dnp.api.annotation.TLApplicationModule;
+import com.tracelink.dnp.api.annotation.TLConditionHandler;
+import com.tracelink.dnp.api.annotation.TLHandler;
+import com.tracelink.dnp.api.annotation.TLMessageHandler;
+import com.tracelink.dnp.api.annotation.TLTransitionEventHandler;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
+
+import java.lang.annotation.Annotation;
+import java.util.List;
+import java.util.stream.Collectors;
+
+class JavaAnnotationScanner implements DnpScanner {
+
+    private final Vertx vertx;
+    private final ModuleContext moduleContext;
+    private final AnnotationProcessor annotationProcessor;
+    private final String basePackageName;
+    private final ContextLogger logger;
+
+    /**
+     * Construct JavaAnnotationScanner.
+     *
+     * @param vertx               - Vertx instance
+     * @param moduleContext       - Module context
+     * @param annotationProcessor - Annotation processor
+     * @param basePackageName     - Base package name
+     * @param logger              - Context logger
+     */
+    JavaAnnotationScanner(Vertx vertx,
+                          ModuleContext moduleContext,
+                          AnnotationProcessor annotationProcessor,
+                          String basePackageName,
+                          ContextLogger logger) {
+        this.vertx = vertx;
+        this.moduleContext = moduleContext;
+        this.annotationProcessor = annotationProcessor;
+        this.basePackageName = basePackageName;
+        this.logger = logger;
+    }
+
+    @Override
+    public Single<List<ScanRecord>> findApplicationModules() {
+        return findAnnotatedClasses(TLApplicationModule.class).map(this::toScanRecords);
+    }
+
+    @Override
+    public Single<List<ScanRecord>> findEventHandlers() {
+        return findAnnotatedClasses(TLHandler.class).map(this::toScanRecords);
+    }
+
+    @Override
+    public Single<List<ScanRecord>> findMessageHandlers() {
+        return findAnnotatedClasses(TLMessageHandler.class).map(this::toScanRecords);
+    }
+
+    @Override
+    public Single<List<ScanRecord>> findConditionHandlers() {
+        return findAnnotatedClasses(TLConditionHandler.class).map(this::toScanRecords);
+    }
+
+    @Override
+    public Single<List<ScanRecord>> findTransitionHandlers() {
+        return findAnnotatedClasses(TLTransitionEventHandler.class).map(this::toScanRecords);
+    }
+
+    private Single<List<Class>> findAnnotatedClasses(Class<? extends Annotation> annotationClass) {
+        return annotationProcessor.findAnnotatedClasses(vertx, moduleContext.getJar(),
+                basePackageName, annotationClass)
+                .doOnError(ex -> logger.error("Failed to load " + annotationClass.getSimpleName() + " classes", ex));
+    }
+
+    private List<ScanRecord> toScanRecords(List<Class> classes) {
+        return classes.stream().map(JavaClassScanRecord::new).collect(Collectors.toList());
+    }
+}

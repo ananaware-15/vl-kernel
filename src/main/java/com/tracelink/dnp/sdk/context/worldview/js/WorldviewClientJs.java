@@ -3,7 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview.js;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
-import com.tracelink.dnp.sdk.context.js.JsPromisify;
+import com.tracelink.dnp.sdk.context.js.JsJava;
 import com.tracelink.dnp.sdk.context.worldview.js.s3.S3ClientJs;
 import com.tracelink.dnp.sdk.context.worldview.js.tldb.TLDBClientJs;
 import org.graalvm.polyglot.HostAccess;
@@ -19,11 +19,11 @@ public class WorldviewClientJs {
      * Constructor for worldview js client.
      *
      * @param worldview   - The Rx worldview client instance.
-     * @param jsPromisify - The javascript promise transformer.
+     * @param jsJava - The javascript promise transformer.
      */
-    public WorldviewClientJs(WorldviewClientRx worldview, JsPromisify jsPromisify) {
-        this.tldbClient = new TLDBClientJs(worldview.tldb(), jsPromisify);
-        this.s3Client = new S3ClientJs(worldview.s3(), jsPromisify);
+    public WorldviewClientJs(WorldviewClientRx worldview, JsJava jsJava) {
+        this.tldbClient = new TLDBClientJs(worldview.tldb(), jsJava);
+        this.s3Client = new S3ClientJs(worldview.s3(), jsJava);
     }
 
     /**

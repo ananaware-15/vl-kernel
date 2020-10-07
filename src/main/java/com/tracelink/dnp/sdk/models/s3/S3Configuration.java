@@ -38,8 +38,8 @@ public class S3Configuration {
     /**
      * S3 Configuration class.
      *
-     * @param failOnClassNotMapped - Should fail on cpass not mapped
-     * @param configuredBuckets - List of configured buckets
+     * @param failOnClassNotMapped      - Should fail on cpass not mapped
+     * @param configuredBuckets         - List of configured buckets
      * @param s3Category2BucketMappings - Category to bucket mappings
      */
     public S3Configuration(Boolean failOnClassNotMapped,
@@ -53,11 +53,11 @@ public class S3Configuration {
     /**
      * S3 Configuration class.
      *
-     * @param failOnClassNotMapped - Should fail on cpass not mapped
-     * @param configuredBuckets - List of configured buckets
+     * @param failOnClassNotMapped      - Should fail on cpass not mapped
+     * @param configuredBuckets         - List of configured buckets
      * @param s3Category2BucketMappings - Category to bucket mappings
-     * @param environment - Current environment name
-     * @param serviceName - Current service name
+     * @param environment               - Current environment name
+     * @param serviceName               - Current service name
      */
     public S3Configuration(Boolean failOnClassNotMapped,
                            List<S3BucketConfiguration> configuredBuckets,

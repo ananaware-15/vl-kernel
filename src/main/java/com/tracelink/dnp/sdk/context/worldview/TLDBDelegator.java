@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
+import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.NotUniqueException;
@@ -314,6 +315,9 @@ public class TLDBDelegator implements SchemaRepoObserver {
             case VALIDATION_ERROR:
                 dnpException = new ValidationException(code.name(), ex);
                 break;
+            case FORBIDDEN:
+                dnpException = new ForbiddenException(code.name(), ex);
+                break;
             case DB_NOT_EXIST:
                 dnpException = new NotFoundException(code.name(), ex);
                 break;
@@ -334,6 +338,9 @@ public class TLDBDelegator implements SchemaRepoObserver {
         switch (code) {
             case VALIDATION_ERROR:
                 dnpException = new ValidationException(code.name(), ex);
+                break;
+            case FORBIDDEN:
+                dnpException = new ForbiddenException(code.name(), ex);
                 break;
             case NOT_UNIQUE:
                 dnpException = new NotUniqueException(code.name(), ex);
@@ -365,6 +372,9 @@ public class TLDBDelegator implements SchemaRepoObserver {
         switch (code) {
             case VALIDATION_ERROR:
                 dnpException = new ValidationException(code.name(), ex);
+                break;
+            case FORBIDDEN:
+                dnpException = new ForbiddenException(code.name(), ex);
                 break;
             case NOT_FOUND:
                 dnpException = new NotFoundException(code.name(), ex);
@@ -826,6 +836,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 new com.tracelink.wv.common.model.context.WriteContext(contextPack.getContextLogger());
         writeContext.setOwnerId(contextPack.getOwnerId());
         writeContext.setRequesterMemberships(contextPack.getRequesterMemberships());
+        writeContext.setLinking(contextPack.isLinking());
+        writeContext.setLinkingOff(contextPack.getLinkingOff());
         writeContext.setSkipVerChk(contextPack.getWriteContext().isSkipVerChk());
         return writeContext;
     }
@@ -835,6 +847,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 new com.tracelink.wv.common.model.context.ReadContext(contextPack.getContextLogger());
         readContext.setOwnerId(contextPack.getOwnerId());
         readContext.setRequesterMemberships(contextPack.getRequesterMemberships());
+        readContext.setLinking(contextPack.isLinking());
+        readContext.setLinkingOff(contextPack.getLinkingOff());
         readContext.setKeyOnly(contextPack.getReadContext().isKeyOnly());
         return readContext;
     }
@@ -889,6 +903,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
         private ContextLogger contextLogger;
         private String ownerId;
         private Set<String> requesterMemberships;
+        private boolean linking;
+        private Set<String> linkingOff;
 
 
         public WriteContext getWriteContext() {
@@ -926,6 +942,24 @@ public class TLDBDelegator implements SchemaRepoObserver {
             this.requesterMemberships = requesterMemberships;
             return this;
         }
+
+        public boolean isLinking() {
+            return linking;
+        }
+
+        public WriteContextPack setLinking(boolean linking) {
+            this.linking = linking;
+            return this;
+        }
+
+        public Set<String> getLinkingOff() {
+            return linkingOff;
+        }
+
+        public WriteContextPack setLinkingOff(Set<String> linkingOff) {
+            this.linkingOff = linkingOff;
+            return this;
+        }
     }
 
     public static class ReadContextPack {
@@ -934,6 +968,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
         private ContextLogger contextLogger;
         private String ownerId;
         private Set<String> requesterMemberships;
+        private boolean linking;
+        private Set<String> linkingOff;
 
         public ReadContext getReadContext() {
             return readContext;
@@ -968,6 +1004,24 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
         public ReadContextPack setRequesterMemberships(Set<String> requesterMemberships) {
             this.requesterMemberships = requesterMemberships;
+            return this;
+        }
+
+        public boolean isLinking() {
+            return linking;
+        }
+
+        public ReadContextPack setLinking(boolean linking) {
+            this.linking = linking;
+            return this;
+        }
+
+        public Set<String> getLinkingOff() {
+            return linkingOff;
+        }
+
+        public ReadContextPack setLinkingOff(Set<String> linkingOff) {
+            this.linkingOff = linkingOff;
             return this;
         }
     }

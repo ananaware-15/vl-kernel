@@ -11,17 +11,20 @@ import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.js.DnpEventProcessorJs;
-import com.tracelink.dnp.sdk.handlers.events.js.JsTLObject;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.models.js.DnpJsYml;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wvcache.WVCacheConfigurationSettings;
+import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.ObjectUtils;
 
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
+import java.util.function.Function;
 
 import static java.util.Objects.isNull;
 
@@ -35,11 +38,12 @@ public class DnpEventProcessorBuilder {
     private DnpEventHandler eventHandler;
     private DnpEventHandlerRx eventHandlerRx;
     private DnpJsYml.JsHandlerInfo jsHandlerInfo;
-    private GraalContextPool jsContextPool;
+    private Function<String, GraalContextPool> jsContextPoolSupplier;
     private ModuleContext moduleContext;
     private VaultKeyLoader vaultKeyLoader;
     private TLOpaClient opaClient;
     private TLPolicyLoader policyLoader;
+    private Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
     private String prefix;
 
     /**
@@ -113,8 +117,8 @@ public class DnpEventProcessorBuilder {
         return this;
     }
 
-    public DnpEventProcessorBuilder withJsContextPool(GraalContextPool jsContextPool) {
-        this.jsContextPool = jsContextPool;
+    public DnpEventProcessorBuilder withJsContextPoolSupplier(Function<String, GraalContextPool> poolSupplier) {
+        this.jsContextPoolSupplier = poolSupplier;
         return this;
     }
 
@@ -135,6 +139,12 @@ public class DnpEventProcessorBuilder {
 
     public DnpEventProcessorBuilder withOpaClient(TLOpaClient opaClient) {
         this.opaClient = opaClient;
+        return this;
+    }
+
+    public DnpEventProcessorBuilder withMemcachedClientDelegateMap(
+            Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap) {
+        this.memcachedClientDelegateMap = memcachedClientDelegateMap;
         return this;
     }
 
@@ -166,8 +176,8 @@ public class DnpEventProcessorBuilder {
         return jsHandlerInfo;
     }
 
-    public GraalContextPool getJsContextPool() {
-        return jsContextPool;
+    public Function<String, GraalContextPool> getJsContextPoolSupplier() {
+        return jsContextPoolSupplier;
     }
 
     public ModuleContext getModuleContext() {
@@ -184,6 +194,10 @@ public class DnpEventProcessorBuilder {
 
     public TLPolicyLoader getPolicyLoader() {
         return policyLoader;
+    }
+
+    public Map<WVCacheConfigurationSettings, MemcachedClientDelegate> getMemcachedClientDelegateMap() {
+        return memcachedClientDelegateMap;
     }
 
     public String getPrefix() {
@@ -272,7 +286,10 @@ public class DnpEventProcessorBuilder {
                     missing.add("opaClient");
                 }
                 if (isNull(policyLoader)) {
-                    missing.add("opaClient");
+                    missing.add("policyLoader");
+                }
+                if (isNull(memcachedClientDelegateMap)) {
+                    missing.add("memcachedClientDelegateMap");
                 }
                 throw new IllegalArgumentException("Builder missing required components: " + missing);
             }
@@ -300,8 +317,8 @@ public class DnpEventProcessorBuilder {
             if (isNull(jsHandlerInfo)) {
                 throw new IllegalArgumentException("Builder missing required components: [jsHandlerInfo]");
             }
-            if (isNull(jsContextPool)) {
-                throw new IllegalArgumentException("Builder missing required components: [jsContextPool]");
+            if (isNull(jsContextPoolSupplier)) {
+                throw new IllegalArgumentException("Builder missing required components: [jsContextPoolSupplier]");
             }
         });
     }
@@ -318,6 +335,6 @@ public class DnpEventProcessorBuilder {
 
     private Try<DnpEventProcessorJs> buildProcessorJs(String prefix) {
         this.prefix = prefix;
-        return Try.of(() -> new DnpEventProcessorJs<JsTLObject, JsTLObject>(this));
+        return Try.of(() -> new DnpEventProcessorJs(this));
     }
 }

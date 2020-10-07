@@ -1,6 +1,6 @@
 package com.tracelink.dnp.sdk.module.js;
 
-import com.google.common.collect.Sets;
+import com.google.common.collect.ImmutableSet;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.sdk.appregister.JsModuleScanRecord;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -18,8 +18,10 @@ public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
     private final String applicationModuleName;
     private final JsModule jsModule;
     private final GraalContextPool graalContextPool;
-    private boolean linking = false;
-    private Set<String> linkingOff = Sets.newHashSet();
+    private final Set<String> dataObjects;
+    private final Set<String> nonPersistentObject;
+    private final boolean linking;
+    private final Set<String> linkingOff;
 
     /**
      * Construct DnpApplicationModuleHolderJs.
@@ -36,14 +38,26 @@ public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
         this.applicationModuleName = moduleContext.getModuleName();
         this.graalContextPool = graalContextPool;
         this.jsModule = new JsModule(StringUtils.join(moduleContext.getDeployedAt(), "/", mod.getEntry()));
-
-        // TODO: Read 'linking' and 'linkingOff' from JsTLApplicationModuleAnnotation once it is available
+        this.dataObjects = ImmutableSet.copyOf(mod.getDataObjects());
+        this.nonPersistentObject = ImmutableSet.copyOf(mod.getNonPersistentObject());
+        this.linking = mod.isLinking();
+        this.linkingOff = ImmutableSet.copyOf(mod.getLinkingOff());
     }
 
     private Try<DnpContextJs> getContext(TLContext context) {
         return Try.of(() -> (DnpContextJs) context)
                 .onFailure(ex -> context.log()
                         .error("Failed to convert TLContext to " + DnpContextJs.class.getName(), ex));
+    }
+
+    @Override
+    public Set<String> dataObjects() {
+        return dataObjects;
+    }
+
+    @Override
+    public Set<String> nonPersistentObject() {
+        return nonPersistentObject;
     }
 
     @Override

@@ -21,6 +21,7 @@ import com.tracelink.dnp.sdk.context.transport.EventClientImplTest;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.handlers.events.js.JsTLObject;
 import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
+import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.JsUtils;
@@ -53,6 +54,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.junit.Assert.assertEquals;
@@ -176,6 +179,14 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                 .awaitDone(5, TimeUnit.SECONDS);
 
         assertThat(jsVerticleDelegate.appModuleHolders.size(), is(1));
+
+        TLApplicationModuleHolder holder = jsVerticleDelegate.appModuleHolders.get(0);
+        assertThat(holder.dataObjects().size(), is(1));
+        assertThat(holder.dataObjects(), contains("demo:world:v1"));
+        assertThat(holder.nonPersistentObject().size(), is(0));
+        assertThat(holder.linking(), is(true));
+        assertThat(holder.linkingOff().size(), is(2));
+        assertThat(holder.linkingOff(), containsInAnyOrder("demo:universe:v1", "demo:multiverse:v1"));
 
         jsVerticleDelegate.onStartup()
                 .doOnError(err -> fail(err.getMessage()))

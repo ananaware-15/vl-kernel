@@ -7,10 +7,16 @@ import java.util.Set;
 
 public interface TLApplicationModuleHolder {
 
+    /* -- Annotated information -- */
+    Set<String> dataObjects();
+
+    Set<String> nonPersistentObject();
+
     boolean linking();
 
     Set<String> linkingOff();
 
+    /* -- App module methods -- */
     Completable onStart(TLContext context);
 
     Completable onFinish(TLContext context);

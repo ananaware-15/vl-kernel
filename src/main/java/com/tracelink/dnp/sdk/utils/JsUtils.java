@@ -101,11 +101,10 @@ public class JsUtils {
      * @param deploymentLocation moduleContext.deployedAt()
      * @return the java script module info.
      */
-    public static Single<DnpJsYml> loadModuleDefinition(String deploymentLocation) {
+    public static Try<DnpJsYml> loadModuleDefinition(String deploymentLocation) {
         String opusModuleDef = StringUtils.join(deploymentLocation, "/", OPUS_MODULE_DEF_YML);
         return Try.of(() -> FileUtils.readFileToString(new File(opusModuleDef), Charset.defaultCharset()))
-                .flatMap(yml -> Yaml.IMPL.decodeValueRelaxed(yml, DnpJsYml.class))
-                .toSingle();
+                .flatMap(yml -> Yaml.IMPL.decodeValueRelaxed(yml, DnpJsYml.class));
     }
 
     public static String getJarResourceFullPath(String jarResourceRelativePath) {

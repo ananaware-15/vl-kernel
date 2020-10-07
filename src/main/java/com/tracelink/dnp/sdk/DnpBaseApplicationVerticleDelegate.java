@@ -104,7 +104,9 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .flatMapCompletable(records -> Observable.fromIterable(records)
                         .flatMapCompletable(record -> createEventProcessor(record, config)
                                 .doOnSuccess(eventProcessors::add)
-                                .flatMapCompletable(processor -> processor.register(startupContext))
+                                .flatMapCompletable(processor -> processor.register(startupContext)
+                                        .doOnComplete(() -> defaultLogger.info("Registered {} event handler {}",
+                                                getType(), processor.getInput())))
                                 .doOnError(ex -> defaultLogger.error("Failed to register " + getType()
                                         + " event handler", ex))
                                 .onErrorComplete()))
@@ -114,12 +116,14 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
     protected abstract Single<TLEventProcessor> createEventProcessor(ScanRecord scanRecord, JsonObject config);
 
-    protected Completable registerMessageHandlers(JsonObject config, List<ScanRecord> scanRecords) {
+    private Completable registerMessageHandlers(JsonObject config, List<ScanRecord> scanRecords) {
         return Single.just(scanRecords)
                 .flatMapCompletable(records -> Observable.fromIterable(records)
                         .flatMapCompletable(record -> createMessageProcessor(record, config)
                                 .doOnSuccess(messageProcessors::add)
-                                .flatMapCompletable(processor -> processor.register(startupContext))
+                                .flatMapCompletable(processor -> processor.register(startupContext)
+                                        .doOnComplete(() -> defaultLogger.info("Registered {} message handler {}",
+                                                getType(), processor.getName())))
                                 .doOnError(ex -> defaultLogger.error("Failed to register " + getType()
                                         + " message handler", ex))
                                 .onErrorComplete()))

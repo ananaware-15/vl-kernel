@@ -6,6 +6,9 @@ import io.vertx.core.json.JsonObject;
 import io.vertx.core.logging.Logger;
 import io.vertx.core.logging.LoggerFactory;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.collections4.ListUtils;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -62,21 +65,30 @@ public class DeployConfigUtil {
     }
 
     /**
-     * Null check for ApplicationConfig
+     * Validation check for ApplicationConfig
      *
      * @param applicationConfig - ApplicationConfig
-     * @return - true if not null
+     * @return - true if the application config is valid.
      */
-    public static boolean appConfigCheckNull(ApplicationConfig applicationConfig) {
+    public static boolean isAppConfigValid(ApplicationConfig applicationConfig) {
 
-        boolean notNull = StringUtils.isNotEmpty(applicationConfig.getName())
-                && applicationConfig.getModules() != null
-                && applicationConfig.getModules().size() != 0;
-        if (!notNull) {
+        boolean doesEachManifestsHaveAModule = CollectionUtils.isNotEmpty(applicationConfig.getManifests())
+                && applicationConfig.getManifests().stream()
+                .map(ManifestConfig::getModules)
+                .allMatch(CollectionUtils::isNotEmpty);
+
+        boolean doesEachVersionHaveAModule = CollectionUtils.isNotEmpty(applicationConfig.getVersions())
+                && applicationConfig.getVersions().stream()
+                .map(VersionConfig::getModules)
+                .allMatch(CollectionUtils::isNotEmpty);
+
+        boolean isValid = StringUtils.isNotEmpty(applicationConfig.getName())
+                && (doesEachManifestsHaveAModule || doesEachVersionHaveAModule);
+        if (!isValid) {
             LOGGER.warn(String.format("invalid AppsConfig: %s", applicationConfig.toString()));
         }
-        return notNull;
 
+        return isValid;
     }
 
     /**
@@ -106,32 +118,65 @@ public class DeployConfigUtil {
      */
     public static List<ModuleContext> createModuleContexts(ApplicationConfig applicationConfig) {
 
-        List<ModuleContext> moduleContextList =
-                applicationConfig
-                        .getModules()
-                        .stream()
-                        .filter(DeployConfigUtil::moduleConfigCheckNull)
-                        .map(moduleConfig -> ModuleContext.builder()
-                                .withAppName(applicationConfig.getName())
-                                .withApplicationId(applicationConfig.getApplicationId())
-                                .withManifestIds(applicationConfig.getManifestIds())
-                                .withAppversionIds(applicationConfig.getAppversionIds())
-                                .withModuleName(moduleConfig.getName())
-                                .withModuleType(moduleConfig.getModuleType())
-                                .withBuildName(moduleConfig.getBuildName())
-                                .withJar(moduleConfig.getJarfile())
-                                .withJsFile(moduleConfig.getJsFile())
-                                .withProvider(moduleConfig.getProvider())
-                                .withAws(moduleConfig.getAws())
-                                .withConfigs(moduleConfig.getConfigs())
-                                .withConfigMap(moduleConfig.getConfigMap())
-                                .build()
-                        )
-                        .collect(Collectors.toList());
+        List<ModuleContext> moduleContextList = ListUtils.union(
+                createModuleContextsFromManifests(applicationConfig),
+                createModuleContextsFromVersions(applicationConfig));
 
         if (moduleContextList.isEmpty()) {
             LOGGER.warn("moduleContextList is empty, something wrong?");
         }
         return moduleContextList;
+    }
+
+    static List<ModuleContext> createModuleContextsFromVersions(ApplicationConfig applicationConfig) {
+        return applicationConfig.getVersions()
+                .stream()
+                .map(versionConfig ->
+                        versionConfig.getModules()
+                                .stream()
+                                .filter(DeployConfigUtil::moduleConfigCheckNull)
+                                .map(moduleConfig -> ModuleContext.builder()
+                                        .withAppName(applicationConfig.getName())
+                                        .withApplicationId(applicationConfig.getApplicationId())
+                                        .withAppversionId(versionConfig.getApplicationVersionIdentifier())
+                                        .withModuleName(moduleConfig.getName())
+                                        .withModuleType(moduleConfig.getModuleType())
+                                        .withBuildName(moduleConfig.getBuildName())
+                                        .withJar(moduleConfig.getJarfile())
+                                        .withJsFile(moduleConfig.getJsFile())
+                                        .withProvider(moduleConfig.getProvider())
+                                        .withAws(moduleConfig.getAws())
+                                        .withConfigs(moduleConfig.getConfigs())
+                                        .withConfigMap(moduleConfig.getConfigMap())
+                                        .build()
+                                ).collect(Collectors.toList())
+                ).flatMap(List::stream)
+                .collect(Collectors.toList());
+    }
+
+    static List<ModuleContext> createModuleContextsFromManifests(ApplicationConfig applicationConfig) {
+        return applicationConfig.getManifests()
+                .stream()
+                .map(manifestConfig ->
+                        manifestConfig.getModules()
+                                .stream()
+                                .filter(DeployConfigUtil::moduleConfigCheckNull)
+                                .map(moduleConfig -> ModuleContext.builder()
+                                        .withAppName(applicationConfig.getName())
+                                        .withApplicationId(applicationConfig.getApplicationId())
+                                        .withManifestId(manifestConfig.getManifestIdentifier())
+                                        .withModuleName(moduleConfig.getName())
+                                        .withModuleType(moduleConfig.getModuleType())
+                                        .withBuildName(moduleConfig.getBuildName())
+                                        .withJar(moduleConfig.getJarfile())
+                                        .withJsFile(moduleConfig.getJsFile())
+                                        .withProvider(moduleConfig.getProvider())
+                                        .withAws(moduleConfig.getAws())
+                                        .withConfigs(moduleConfig.getConfigs())
+                                        .withConfigMap(moduleConfig.getConfigMap())
+                                        .build()
+                                ).collect(Collectors.toList())
+                ).flatMap(List::stream)
+                .collect(Collectors.toList());
     }
 }

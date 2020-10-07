@@ -15,9 +15,8 @@ public class DeployConfigUtilTest {
     @Test
     public void parseConfigTest() {
         String json = "{\n" +
-                "  \"appsYaml\" : \"apps:\\n  - name: gql\\n    applicationId: gql\\n    manifestIds:\\n      - " +
-                "2d11bcaf-3c65-4950-9125-af8a53a992bc\\n      - e1840552-aec0-466b-8e77-3adc2c4dcbb0\\n      - " +
-                "e775c570-1df0-42a5-9beb-3bd4e417a186\\n      \\n    modules:\\n      - name: module-graphql\\n      " +
+                "  \"appsYaml\" : \"apps:\\n- name: gql\\n  applicationId: gql\\n" +
+                "  manifests:\\n  - manifestIdentifier: mid1\\n    modules:\\n      - name: module-graphql\\n      " +
                 "  buildName: release-edison-2020.2.0-16\\n        provider: prometheus\\n        jarfile: " +
                 "build/output/module-graphql-release-edison-2020.2.0-16.jar\\n        aws: |-\\n          region: " +
                 "us-east-1\\n          maxErrorRetry: 10\\n          connectionTimeout: 5000\\n          baseDelay: " +

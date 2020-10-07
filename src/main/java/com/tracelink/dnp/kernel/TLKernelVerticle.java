@@ -324,7 +324,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                         })
                         .stream()
                         .flatMap(Collection::stream)
-                        .filter(DeployConfigUtil::appConfigCheckNull)
+                        .filter(DeployConfigUtil::isAppConfigValid)
                         .map(DeployConfigUtil::createModuleContexts)
                         .flatMap(Collection::stream)
                         .collect(Collectors.toList());
@@ -370,7 +370,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
         JsonObject jsonDepOptions = new JsonObject();
         jsonDepOptions.put("isolationGroup", isoGroup);
         jsonDepOptions.put("extraClasspath", Collections.singletonList(paths.toString()));
-        var depOptions =  new DeploymentOptions(jsonDepOptions)
+        var depOptions = new DeploymentOptions(jsonDepOptions)
                 .setConfig(createDeploymentOptionsConfig(deploymentData));
         return deploymentData.setDeploymentOptions(depOptions);
     }
@@ -392,8 +392,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .put("buildName", moduleContext.getBuildName())
                 .put("appName", moduleContext.getAppName())
                 .put("applicationId", moduleContext.getApplicationId())
-                .put("manifestIds", moduleContext.getManifestIds())
-                .put("appversionIds", moduleContext.getAppversionIds())
+                .put("manifestId", moduleContext.getManifestId())
+                .put("appversionId", moduleContext.getAppversionId())
                 .put("aws", moduleContext.getAws())
                 .put("moduleConfigMap", moduleConfigMap);
 
@@ -484,8 +484,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     private String getArtifactName(ModuleContext moduleContext) {
-        return StringUtils.equals(moduleContext.getModuleType(), JS_MODULE) 
-                ? moduleContext.getJsFile() 
+        return StringUtils.equals(moduleContext.getModuleType(), JS_MODULE)
+                ? moduleContext.getJsFile()
                 : moduleContext.getJar();
     }
 

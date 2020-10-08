@@ -2,18 +2,23 @@ package com.tracelink.dnp.sdk.database.worldview;
 
 import com.tracelink.dnp.api.context.worldview.tldb.query.Filters;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
+import com.tracelink.dnp.api.context.worldview.tldb.query.SortField;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Term;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.common.model.query.QueryWithScope;
 import com.tracelink.wv.common.model.query.terms.In;
 import com.tracelink.wv.common.model.query.terms.NotEquals;
 import com.tracelink.wv.common.model.query.terms.RangeTerm;
+import io.vertx.core.json.Json;
 import org.junit.Test;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 
+import static com.tracelink.dnp.api.context.worldview.tldb.query.Filters.fts;
+import static com.tracelink.dnp.api.context.worldview.tldb.query.Filters.query;
 import static com.tracelink.dnp.sdk.context.worldview.TLDBQueryConverter.toWorldviewQueryWithScope;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
@@ -97,6 +102,25 @@ public class TLDBQueryConverterTest {
         for (int i = 0; i < ints.length; i++) {
             assertEquals(Long.valueOf(ints[i]), longs.get(i));
         }
+    }
+
+    @Test
+    public void encodeDecodeSortFieldTest() {
+        String indexName = "index-lucene-objectType";
+        String luceneQueryValue = "index-lucene-objectType:testObjectType";
+        LinkedHashMap<String, SortField.SortFieldOrder> sortFieldMap = new LinkedHashMap<>();
+        sortFieldMap.put(indexName, SortField.SortFieldOrder.ASCENDING);
+        SortField sortField = new SortField(sortFieldMap);
+        Query query = query(fts("wv:test", luceneQueryValue, sortField));
+        String queryStr = Json.encode(query);
+        System.out.println(queryStr);
+
+        Query decodedQuery = Json.decodeValue(queryStr, Query.class);
+        LinkedHashMap<String, Boolean> decodedSortFieldMap =
+                ((Term) decodedQuery.getPredicates().get(0).getClauses().get(0)).getFtsInfo().getSortFieldMap();
+        assertTrue(decodedSortFieldMap.containsKey(indexName));
+        // ASCENDING is map to true internally
+        assertTrue(decodedSortFieldMap.get(indexName));
     }
 
     private QueryWithScope convertToWVQueryWithScope(Term term) {

@@ -13,6 +13,11 @@ import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wvcache.WVCacheConfigurationSettings;
+import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
+
+import java.util.Map;
+
 import io.reactivex.Maybe;
 import io.reactivex.MaybeSource;
 import io.reactivex.functions.Function;
@@ -31,6 +36,7 @@ public class DnpContextBuilder {
     private VaultKeyLoader vaultKeyLoader;
     private TLPolicyLoader policyLoader;
     private TLOpaClient opaClient;
+    private Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
     private Vertx vertx;
 
     public enum BuilderType {
@@ -99,6 +105,7 @@ public class DnpContextBuilder {
                 .withVaultKeyLoader(getVaultKeyLoader())
                 .withOpaClient(getOpaClient())
                 .withPolicyLoader(getPolicyLoader())
+                .withMemcachedClientDelegateMap(getMemcachedClientDelegateMap())
                 .withVertx(getVertx());
     }
 
@@ -171,6 +178,16 @@ public class DnpContextBuilder {
 
     public DnpContextBuilder withPolicyLoader(TLPolicyLoader policyLoader) {
         this.policyLoader = policyLoader;
+        return this;
+    }
+
+    public Map<WVCacheConfigurationSettings, MemcachedClientDelegate> getMemcachedClientDelegateMap() {
+        return memcachedClientDelegateMap;
+    }
+
+    public DnpContextBuilder withMemcachedClientDelegateMap(
+            Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap) {
+        this.memcachedClientDelegateMap = memcachedClientDelegateMap;
         return this;
     }
 

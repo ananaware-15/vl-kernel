@@ -10,6 +10,7 @@ package com.tracelink.dnp.sdk.context;
 
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
@@ -26,6 +27,7 @@ import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.mockito.Mockito;
+import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.reflect.Whitebox;
@@ -40,7 +42,7 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({
         BackendRegistries.class, MPFConfigRetrieverRegistry.class, ProducerRegistry.class,
-        KafkaProducer.class, MPFMessagePipelineManagerRegistry.class
+        KafkaProducer.class, MPFMessagePipelineManagerRegistry.class, DefaultMetricRegistry.class
 })
 public class MPFTestBaseHelper {
 
@@ -62,6 +64,10 @@ public class MPFTestBaseHelper {
     @Before
     public void init() {
         initMocks();
+
+        DefaultMetricRegistry metricRegistry = PowerMockito.mock(DefaultMetricRegistry.class);
+        PowerMockito.mockStatic(DefaultMetricRegistry.class);
+        PowerMockito.when(DefaultMetricRegistry.instance()).thenReturn(metricRegistry);
     }
 
     static void initMocks() {

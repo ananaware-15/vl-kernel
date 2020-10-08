@@ -24,6 +24,7 @@ import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
+
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
@@ -56,13 +57,22 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     }
 
     /**
+     * Check the config to see if workflowEnabled parameter is set.
+     * Defaults to true.
+     * @return boolean workflowEnabled
+     */
+    private boolean isworkflowEnabledRemote() {
+        return dnpContext.configuration().getValue("workflowEnabled", true, Boolean.class);
+    }
+
+    /**
      * Disables workflow is running locally,
      * unless workflow is enabled in the run configurations.
      * @return false if not bypassing workflow
      */
     private boolean bypassWorkflow() {
         return PropertiesUtils.isLocal() ? !PropertiesUtils.workflowEnabledLocal() :
-                !PropertiesUtils.workflowEnabledRemote();
+                !isworkflowEnabledRemote();
     }
 
     /**

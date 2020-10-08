@@ -1,10 +1,14 @@
 package com.tracelink.dnp.sdk.database.worldview;
 
 import com.google.common.collect.Sets;
+import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
+import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
@@ -14,22 +18,33 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
+import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
+import com.tracelink.dnp.pojos.common.conditionresponsev1.Data;
+import com.tracelink.dnp.pojos.common.transitionresponsev1.CommonTransitionResponseV1;
+import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.Transition;
+import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.WorkflowManagerReadWorkflowVersionResponseV1;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.database.worldview.util.MockDnpContextRx;
+import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.Guid;
+import io.reactivex.Completable;
+import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.powermock.reflect.Whitebox;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 
@@ -44,12 +59,21 @@ import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositive
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.randomKey;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.randomKeys;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -68,7 +92,8 @@ public class TLDBClientRxPositiveTest {
     private DbConfig dbConfig;
     private TLDBDelegator delegator;
     private TLDBClientRx clientRx;
-    private TLDatabaseRx internalTLDB = new TLDatabaseRxPositiveTestImp();
+    private TLDatabaseRx internalTLDB = spy(new TLDatabaseRxPositiveTestImp());
+    private DnpContextRx dnpContext = spy(DnpContextRx.class);
 
     @Before
     public void before() {
@@ -89,6 +114,16 @@ public class TLDBClientRxPositiveTest {
         Whitebox.setInternalState(delegator, "internalDatabase", internalTLDB);
 
         clientRx = new TLDBClientRxImpl(delegator);
+        Whitebox.setInternalState(clientRx, "dnpContext", dnpContext);
+        doReturn(spy(TransportClientRx.class)).when(dnpContext).transport();
+        doReturn(spy(Headers.class)).when(dnpContext).headers();
+        when(dnpContext.transport().events()).thenReturn(spy(EventClientRx.class));
+        when(dnpContext.transport().messages()).thenReturn(spy(MessageClientRx.class));
+        when(dnpContext.headers().event()).thenReturn(spy(EventHeaders.class));
+        when(dnpContext.log()).thenReturn(logger);
+        ConfigurationClient mockedConfigurationClient = mock(ConfigurationClient.class);
+        when(mockedConfigurationClient.getValue(anyString(), any(), any())).thenReturn(true);
+        when(dnpContext.configuration()).thenReturn(mockedConfigurationClient);
     }
 
     @After
@@ -112,8 +147,68 @@ public class TLDBClientRxPositiveTest {
 
     @Test
     public void insertOnePositiveTest() {
-        WriteResult writeResult = clientRx.insertOne(randomDnpUser(), mockWriteContext()).blockingGet();
+        CommonTransitionResponseV1 response2 = new CommonTransitionResponseV1()
+                .withData(new com.tracelink.dnp.pojos.common.transitionresponsev1.Data().withIsTransitionSuccess(true));
+        WorkflowManagerReadWorkflowVersionResponseV1 response3 = new WorkflowManagerReadWorkflowVersionResponseV1()
+                .withData(new com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.Data()
+                        .withTransitions(Collections.singletonList(new Transition()
+                                .withFromState("Begin")
+                                .withToState("TestInitialState"))));
+        WriteContext mockContext = mockWriteContext();
+        when(dnpContext.transport().events()
+                .send(anyString(), anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1.class)))
+                .thenReturn(Single.just(response3));
+        when(dnpContext.transport().events()
+                .send(anyString(), any(), eq(CommonTransitionResponseV1.class))).thenReturn(Single.just(response2));
+        when(dnpContext.transport().messages().publishFact(anyString(), any())).thenReturn(Completable.complete());
+
+        WriteResult writeResult = clientRx
+                .insertOne(TLDBTestUtils.jsonWithState("TestInitialState", "newSub"), mockContext).blockingGet();
         assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
+        verify(dnpContext.transport().events(), never()).send(anyString(), any(), eq(CommonConditionResponseV1.class));
+        verify(dnpContext.transport().events(), times(1))
+                .send(anyString(), anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1.class));
+        verify(dnpContext.transport().events(), times(1))
+                .send(anyString(), any(), eq(CommonTransitionResponseV1.class));
+    }
+
+    @Test
+    public void insertOneNoWorkflowPositiveTest() {
+        CommonTransitionResponseV1 response2 = new CommonTransitionResponseV1()
+                .withData(new com.tracelink.dnp.pojos.common.transitionresponsev1.Data().withIsTransitionSuccess(true));
+        WorkflowManagerReadWorkflowVersionResponseV1 response3 = new WorkflowManagerReadWorkflowVersionResponseV1()
+                .withData(new com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.Data()
+                        .withTransitions(Collections.singletonList(new Transition()
+                                .withFromState("Begin")
+                                .withToState("TestInitialState"))));
+        WriteContext mockContext = mockWriteContext();
+        when(dnpContext.transport().events()
+                .send(anyString(), anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1.class)))
+                .thenReturn(Single.error(new BadRequestException("Key not found")));
+        when(dnpContext.transport().events()
+                .send(anyString(), any(), eq(CommonTransitionResponseV1.class))).thenReturn(Single.just(response2));
+        when(dnpContext.transport().messages().publishFact(anyString(), any())).thenReturn(Completable.complete());
+
+        WriteResult writeResult = clientRx
+                .insertOne(TLDBTestUtils.jsonWithState("TestInitialState", "newSub"), mockContext).blockingGet();
+        assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
+        verify(dnpContext.transport().events(), never()).send(anyString(), any(), eq(CommonConditionResponseV1.class));
+        verify(dnpContext.transport().events(), times(1))
+                .send(anyString(), anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1.class));
+        verify(dnpContext.transport().events(), never())
+                .send(anyString(), any(), eq(CommonTransitionResponseV1.class));
+    }
+
+    @Test
+    public void insertOneBypassWorkflowPositiveTest() {
+        CommonConditionResponseV1 response = new CommonConditionResponseV1().withData(new Data().withIsConditionSuccess(true));
+        WriteContext mockContext = mockWriteContext();
+        when(dnpContext.transport().events().send(anyString(), any(), eq(CommonConditionResponseV1.class)))
+                .thenReturn(Single.just(response));
+        WriteResult writeResult = clientRx.insertOne(TLDBTestUtils.jsonWithState("new", "newSub"), mockContext, true).blockingGet();
+        assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
+        verify(dnpContext.transport().events(),
+                never()).send(anyString(), any(), eq(CommonConditionResponseV1.class));
     }
 
     @Test
@@ -130,15 +225,72 @@ public class TLDBClientRxPositiveTest {
 
     @Test
     public void saveOnePositiveTest() {
-        WriteResult writeResult = clientRx.insertOne(randomKey(), mockWriteContext()).blockingGet();
+        WriteResult writeResult = clientRx.saveOne(TLDBTestUtils.getRegularJson(), mockWriteContext()).blockingGet();
         assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
+    }
+
+    @Test
+    public void saveOneConditionSuccessfulPositiveTest() {
+        com.tracelink.wv.client.result.ReadResult result = TLDBTestUtils
+                .getMockInternalReadResult(TLDBTestUtils.jsonWithState("original", "originalSub"));
+        doReturn(Single.just(result)).when(internalTLDB).getOne(any(), any());
+        CommonConditionResponseV1 response = new CommonConditionResponseV1().withData(new Data().withIsConditionSuccess(true));
+        WriteContext mockContext = mockWriteContext();
+        CommonTransitionResponseV1 response2 = new CommonTransitionResponseV1()
+                .withData(new com.tracelink.dnp.pojos.common.transitionresponsev1.Data().withIsTransitionSuccess(true));
+        WorkflowManagerReadWorkflowVersionResponseV1 response3 = new WorkflowManagerReadWorkflowVersionResponseV1()
+                .withData(new com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.Data()
+                        .withTransitions(Collections.singletonList(new Transition()
+                                .withFromState("TestInitialState")
+                                .withToState("TestSecondState"))));
+        when(dnpContext.transport().events()
+                .send(anyString(), anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1.class)))
+                .thenReturn(Single.just(response3));
+        when(dnpContext.transport().events().send(anyString(), any(), eq(CommonConditionResponseV1.class)))
+                .thenReturn(Single.just(response));
+        when(dnpContext.transport().events().send(anyString(), any(), eq(CommonTransitionResponseV1.class)))
+                .thenReturn(Single.just(response2));
+        when(dnpContext.transport().messages().publishFact(anyString(), any()))
+                .thenReturn(Completable.complete());
+        WriteResult writeResult = clientRx.saveOne(TLDBTestUtils.jsonWithState("TestSecondState", "newSub"), mockContext).blockingGet();
+
+        assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
+        verify(dnpContext.transport().events(),
+                times(1)).send(anyString(), any(), eq(CommonConditionResponseV1.class));
+        verify(dnpContext.transport().events(),
+                times(1)).send(anyString(), any(), eq(CommonTransitionResponseV1.class));
+        verify(dnpContext.transport().events(),
+                times(1)).send(anyString(), anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1.class));
+        verify(dnpContext.transport().messages(),
+                times(1)).publishFact(anyString(), any());
+    }
+
+    @Test
+    public void saveOneConditionUnchangedSuccessfulPositiveTest() {
+        com.tracelink.wv.client.result.ReadResult result = TLDBTestUtils
+                .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestInitialState", "originalSub"));
+        doReturn(Single.just(result)).when(internalTLDB).getOne(any(), any());
+        WriteContext mockContext = mockWriteContext();
+
+        WriteResult writeResult = clientRx.saveOne(TLDBTestUtils.jsonWithState("TestInitialState", "originalSub"), mockContext).blockingGet();
+        assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
+        verify(dnpContext.transport().events(),
+                never()).send(anyString(), any(), eq(CommonConditionResponseV1.class));
+        verify(dnpContext.transport().events(),
+                never()).send(anyString(), any(), eq(CommonTransitionResponseV1.class));
+        verify(dnpContext.transport().events(),
+                never()).send(anyString(), anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1.class));
     }
 
     @Test
     public void getOneAfterTransactionPositiveTest() {
         String json = randomDnpUser();
+        WorkflowManagerReadWorkflowVersionResponseV1 response = new WorkflowManagerReadWorkflowVersionResponseV1();
+        WriteContext mockContext = mockWriteContext();
+        when(dnpContext.transport().events()
+                .send(anyString(), anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1.class))).thenReturn(Single.just(response));
         // Write one record, retrieve PK for get request. The dataVersion is 0.
-        WriteResult writeResult = clientRx.insertOne(json, mockWriteContext()).blockingGet();
+        WriteResult writeResult = clientRx.insertOne(json, mockContext).blockingGet();
         String key = writeResult.documents().get(0).primaryKey();
 
         try {
@@ -300,7 +452,8 @@ public class TLDBClientRxPositiveTest {
 
         // mock owner id
         String ownerId = Guid.type1();
-        DnpContextRx dnpContextRx = mockOwnerId(ownerId);
+        String appName = RandomStringUtils.randomAlphabetic(5);
+        DnpContextRx dnpContextRx = mockOwnerId(ownerId, appName);
         // client with dnp context
         TLDBClientRxImpl client2 = new TLDBClientRxImpl(delegator);
         client2.setContext(dnpContextRx);
@@ -315,30 +468,43 @@ public class TLDBClientRxPositiveTest {
 
         // mock owner id
         String ownerId = Guid.type1();
-        DnpContextRx dnpContextRx = mockOwnerId(ownerId);
+        String appName = RandomStringUtils.randomAlphabetic(5);
+        DnpContextRx dnpContextRx = mockOwnerId(ownerId, appName);
         // request as owner
-        TLAuthzTokenClient tokenClient = mockMemberships(ownerId, Sets.newHashSet(ownerId));
+        TLAuthzTokenClient tokenClient = mockMemberships(ownerId, appName, Sets.newHashSet(ownerId));
         TLDBClientRxImpl client2 = new TLDBClientRxImpl(delegator);
         client2.setContext(dnpContextRx);
-        client2.setTLAuthzTokenClient(tokenClient);
+        client2.setAccessControlContext(tokenClient, false, null);
         assertEquals(Sets.newHashSet(ownerId), Whitebox.invokeMethod(client2, "getRequesterMemberships"));
 
         // multiple partners
         String nwkNodeId1 = Guid.type1();
         String nwkNodeId2 = Guid.type1();
-        tokenClient = mockMemberships(ownerId, Sets.newHashSet(nwkNodeId1, nwkNodeId2));
-        client2.setTLAuthzTokenClient(tokenClient);
+        tokenClient = mockMemberships(ownerId, appName, Sets.newHashSet(nwkNodeId1, nwkNodeId2));
+        client2.setAccessControlContext(tokenClient, false, null);
         assertEquals(Sets.newHashSet(nwkNodeId1, nwkNodeId2), Whitebox.invokeMethod(client2, "getRequesterMemberships"));
 
         // no membership
-        tokenClient = mockMemberships(ownerId, Sets.newHashSet());
-        client2.setTLAuthzTokenClient(tokenClient);
+        tokenClient = mockMemberships(ownerId, appName, Sets.newHashSet());
+        client2.setAccessControlContext(tokenClient, false, null);
         assertEquals(Sets.newHashSet(), Whitebox.invokeMethod(client2, "getRequesterMemberships"));
     }
 
-    private DnpContextRx mockOwnerId(String ownerId) {
+    @Test
+    public void contextLinkingTest() throws Exception {
+        TLDBClientRxImpl client = new TLDBClientRxImpl(delegator);
+        client.setAccessControlContext(null, true, Set.of("xde:screen"));
+        assertTrue(Whitebox.invokeMethod(client, "isLinking"));
+        assertEquals(Set.of("xde:screen"), Whitebox.invokeMethod(client, "getLinkingOff"));
+        client.setAccessControlContext(null, false, null);
+        assertFalse(Whitebox.invokeMethod(client, "isLinking"));
+        assertNull(Whitebox.invokeMethod(client, "getLinkingOff"));
+    }
+
+    private DnpContextRx mockOwnerId(String ownerId, String appName) {
         EventHeaders eventHeaders = mock(EventHeaders.class);
         when(eventHeaders.ownerId()).thenReturn(ownerId);
+        when(eventHeaders.appName()).thenReturn(appName);
         Headers headers = mock(Headers.class);
         when(headers.event()).thenReturn(eventHeaders);
         DnpContextRx dnpContextRx = mock(DnpContextRx.class);
@@ -346,9 +512,9 @@ public class TLDBClientRxPositiveTest {
         return dnpContextRx;
     }
 
-    private TLAuthzTokenClient mockMemberships(String appOwnerId, Set<String> memberships) {
+    private TLAuthzTokenClient mockMemberships(String appOwnerId, String appName, Set<String> memberships) {
         TLAuthzTokenClient tokenClient = mock(TLAuthzTokenClient.class);
-        when(tokenClient.getMembershipNetworkNodeId(appOwnerId)).thenReturn(memberships);
+        when(tokenClient.getMembershipNetworkNodeId(appOwnerId, appName)).thenReturn(memberships);
         return tokenClient;
     }
 }

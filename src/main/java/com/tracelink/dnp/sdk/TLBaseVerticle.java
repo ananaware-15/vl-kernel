@@ -112,7 +112,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         }
     }
 
-    private void onConfigChange(Map<String, Object> configMap) {
+    protected void onConfigChange(Map<String, Object> configMap) {
         baseLogger.info("onConfigChange : new  : {}", Json.encode(configMap).orElse(""));
         baseLogger.info("onConfigChange : prev : {}", Json.encode(moduleContext.getConfigMap()).orElse(""));
 

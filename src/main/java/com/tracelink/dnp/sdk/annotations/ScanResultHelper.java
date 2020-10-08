@@ -8,6 +8,8 @@
 
 package com.tracelink.dnp.sdk.annotations;
 
+import com.tracelink.dnp.sdk.utils.CommonEventHandlerHelper;
+
 import java.util.List;
 import java.util.Map;
 
@@ -18,6 +20,7 @@ public class ScanResultHelper {
     Map<Class, List<Class>> eventHandlersMap;
     Map<Class, List<Class>> messageHandlersMap;
     Map<Class, List<Class>> modulesMap;
+    Map<Class, CommonEventHandlerHelper> commonHandlerInfo;
 
     public ScanResultHelper withEventHandlersMap(Map<Class, List<Class>> eventHandlersMap) {
         this.eventHandlersMap = eventHandlersMap;
@@ -34,6 +37,11 @@ public class ScanResultHelper {
         return this;
     }
 
+    public ScanResultHelper withCommonHandlerInfo(Map<Class, CommonEventHandlerHelper> conditionsMap) {
+        this.commonHandlerInfo = conditionsMap;
+        return this;
+    }
+
     public Map<Class, List<Class>> getEventHandlersMap() {
         return eventHandlersMap;
     }
@@ -44,5 +52,9 @@ public class ScanResultHelper {
 
     public Map<Class, List<Class>> getModulesMap() {
         return modulesMap;
+    }
+
+    public Map<Class, CommonEventHandlerHelper> getCommonHandlerInfo() {
+        return commonHandlerInfo;
     }
 }

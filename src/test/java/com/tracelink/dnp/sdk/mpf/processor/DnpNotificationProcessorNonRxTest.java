@@ -309,7 +309,7 @@ public class DnpNotificationProcessorNonRxTest extends MPFTestBaseHelper {
             messageType = "app-name:notification:v1",
             messageService = "app-name:notification-service:v1"
     )
-    class Notification extends TLNotificationMessageHandler {
+    public static class Notification extends TLNotificationMessageHandler {
 
         @Override
         public TLNotificationMessageReturn processMessage(DnpContext dnpContext, MPFContext mpfContext, TLObject payload) {

@@ -25,8 +25,16 @@ public class PropertiesUtils {
      * Check if workflow should be enabled
      * @return workflowEnabled
      */
-    public static boolean workflowEnabled() {
-        return getBooleanProperty("workflowEnabled", "false");
+    public static boolean workflowEnabledLocal() {
+        return getBooleanProperty("workflowEnabledLocal", "false");
+    }
+
+    /**
+     * Check if workflow should be enabled
+     * @return workflowEnabled
+     */
+    public static boolean workflowEnabledRemote() {
+        return getBooleanProperty("workflowEnabledRemote", "true");
     }
 
     /**

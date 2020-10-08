@@ -61,7 +61,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
      * @return false if not bypassing workflow
      */
     private boolean bypassWorkflow() {
-        return PropertiesUtils.isLocal() ? !PropertiesUtils.workflowEnabled() : false;
+        return PropertiesUtils.isLocal() ? !PropertiesUtils.workflowEnabledLocal() :
+                !PropertiesUtils.workflowEnabledRemote();
     }
 
     /**

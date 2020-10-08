@@ -1,23 +1,29 @@
 package com.tracelink.dnp.sdk.context;
 
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
-import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
-import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
+import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.graal.FileMonitor;
+import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
+import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
+import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wvcache.WVCacheConfigurationSettings;
+import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.reactivex.Single;
 import io.reactivex.plugins.RxJavaPlugins;
 import io.reactivex.schedulers.Schedulers;
@@ -25,12 +31,12 @@ import io.vertx.core.Handler;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
-import org.graalvm.polyglot.Context;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -70,10 +76,16 @@ public class JsTestBase extends ContextTestHelper {
     @Mock
     protected static TLPolicyLoader policyLoader;
 
+    @Spy
+    protected static Map<WVCacheConfigurationSettings, MemcachedClientDelegate>
+        memcachedClientDelegateMap = Maps.newConcurrentMap();
+
     protected DnpContextJs dnpContextJs;
     protected DnpContextRx dnpContext;
     protected ModuleContext moduleContext;
 
+    @SuppressWarnings({"FieldCanBeLocal", "unused"})
+    private static MetricTestUtils metricTestUtils;
     private final String sourceCodeLocation;
 
     public JsTestBase() {
@@ -86,6 +98,7 @@ public class JsTestBase extends ContextTestHelper {
 
     @BeforeClass
     public static void beforeAll() {
+        metricTestUtils = new MetricTestUtils();
         eventBus = PowerMockito.mock(EventBus.class);
 
         vertx = PowerMockito.mock(Vertx.class);
@@ -151,6 +164,7 @@ public class JsTestBase extends ContextTestHelper {
                 .withVertx(vertx)
                 .withOpaClient(opaClient)
                 .withPolicyLoader(policyLoader)
+                .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .buildRx()
                 .blockingGet();
         dnpContextJs = new DnpContextJs(dnpContext, moduleContext);
@@ -162,11 +176,11 @@ public class JsTestBase extends ContextTestHelper {
         assertThat(stats.get("numActive"), is(0));
     }
 
-    protected Context createContext() {
+    protected GraalContext createContext() {
         return contextPool.borrowContext().orElseThrow(RuntimeException::new);
     }
 
-    protected void returnContext(Context context) {
+    protected void returnContext(GraalContext context) {
         contextPool.returnContext(context);
     }
 
@@ -223,6 +237,11 @@ public class JsTestBase extends ContextTestHelper {
     protected static GraalContextPool createGraalContextPool(ContextLogger logger) {
         GraalEngine graalEngine = new GraalEngine(vertx, logger);
         ModuleContext moduleContext = ModuleContext.builder().withApplicationId(uuid()).withAppName("test").withDeployedAt(".").build();
-        return GraalContextPool.builder().withEngine(graalEngine).withModuleContext(moduleContext).build();
+        return GraalContextPool.builder()
+                .withEngine(graalEngine)
+                .withModuleContext(moduleContext)
+                .withName("unit-test")
+                .withLogger(logger)
+                .build(GraalContextPoolBuilder.PoolType.BOTTOMLESS);
     }
 }

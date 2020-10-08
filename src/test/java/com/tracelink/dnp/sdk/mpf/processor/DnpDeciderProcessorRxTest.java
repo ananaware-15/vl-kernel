@@ -236,7 +236,7 @@ public class DnpDeciderProcessorRxTest extends MPFTestBaseHelper {
             messageType = "app-name:decider:v1",
             messageService = "app-name:decider-service:v1"
     )
-    class Decider extends TLDeciderMessageHandlerRx{
+    public static class Decider extends TLDeciderMessageHandlerRx{
 
         @Override
         public Single<TLDeciderMessageReturn> processMessage(DnpContextRx dnpContextRx,

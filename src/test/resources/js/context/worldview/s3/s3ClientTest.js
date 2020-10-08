@@ -11,20 +11,29 @@ async function handleEvent(context, event) {
         case 'doesObjectExist':
             return await doesObjectExist(s3, event);
 
-        case 'getObject':
-            return await getObject(s3, event);
+        case 'getModeledObject':
+            return await getModeledObject(s3, event);
+
+        case 'getUnmodeledObjectAsBytes':
+            return await getUnmodeledObjectAsBytes(s3, event);
 
         case 'getString':
             return await getString(s3, event);
 
-        case 'putObject':
-            return await putObject(s3, event);
+        case 'putModeledObject':
+            return await putModeledObject(s3, event);
+
+        case 'putUnmodeledObjectAsBytes':
+            return await putUnmodeledObjectAsBytes(s3, event);
 
         case 'putString':
             return await putString(s3, event);
 
-        case 'updateObject':
-            return await updateObject(s3, event);
+        case 'updateModeledObject':
+            return await updateModeledObject(s3, event);
+
+        case 'updateUnmodeledObjectAsBytes':
+            return await updateUnmodeledObjectAsBytes(s3, event);
 
         case 'updateString':
             return await updateString(s3, event);
@@ -35,8 +44,23 @@ async function handleEvent(context, event) {
         case 'deleteObject':
             return await deleteObject(s3, event);
 
+        case 'deleteObjects':
+            return await deleteObjects(s3, event);
+
         case 'presigned':
             return await presigned(s3, event);
+
+        case 'createMultipartUpload':
+            return await createMultipartUpload(s3, event);
+
+        case 'uploadPart':
+            return await uploadPart(s3, event);
+
+        case 'completeMultipartUpload':
+            return await completeMultipartUpload(s3, event);
+
+        case 'abortMultipartUpload':
+            return await abortMultipartUpload(s3, event);
 
         default:
             throw new Error('Invalid event type: ' + event.type);
@@ -51,16 +75,28 @@ async function doesObjectExist(s3, event) {
     };
 }
 
-async function getObject(s3, event) {
-    let good = await s3.getObject(event.s3Type, event.key);
-    let bad = await s3.getObject(event.s3Type, event.key + 'blah')
+async function getModeledObject(s3, event) {
+    let good = await s3.getModeledObject(event.s3Type, event.key);
+    let bad = await s3.getModeledObject(event.s3Type, event.key + 'blah')
     return {
         'good': JSON.stringify(good),
         'bad': JSON.stringify(bad),
-        'good.metadata.contentEncoding': good.metadata.contentEncoding,
-        'good.metadata.contentLength': good.metadata.contentLength,
-        'good.metadata.eTag': good.metadata.eTag,
-        'good.content.name': good.content.name
+        'good.metadata.contentEncoding': good.contentEncoding,
+        'good.metadata.contentLength': good.contentLength,
+        'good.metadata.eTag': good.eTag,
+        'good.data': good.data
+    };
+}
+
+async function getUnmodeledObjectAsBytes(s3, event) {
+    let buf = await s3.getUnmodeledObjectAsBytes(event.s3Type, event.key);
+    let good = new Uint8Array(buf);
+    let bad = await s3.getUnmodeledObjectAsBytes(event.s3Type, event.key + 'blah')
+    return {
+        'good': good,
+        'good.contentAsString': String.fromCharCode.apply(null, good),
+        'good.contentLength': buf.byteLength,
+        'bad': String.fromCharCode.apply(null, new Uint8Array(bad))
     };
 }
 
@@ -73,31 +109,48 @@ async function getString(s3, event) {
     };
 }
 
-async function putObject(s3, event) {
-    let result = await s3.putObject(event.s3Type, event.key, event.data);
+async function putModeledObject(s3, event) {
+    let result = await s3.putModeledObject(event.s3Type, event.key, event.data);
     return {
-        'result': JSON.stringify(result),
+        'good': JSON.stringify(result),
         'eTag': result.eTag,
         'expiration': result.expiration,
         'versionId': result.versionId
+    };
+}
+
+async function putUnmodeledObjectAsBytes(s3, event) {
+    var buf = new ArrayBuffer(event.data.length*2); // 2 bytes for each char
+    var bufView = new Uint16Array(buf);
+    for (var i=0, strLen=event.data.length; i<strLen; i++) {
+        bufView[i] = event.data.charCodeAt(i);
+    }
+    let result = await s3.putUnmodeledObjectAsBytes(event.s3Type, event.key, bufView, event.s3Options);
+    return {
+        'good': JSON.stringify(result),
+        'eTag': result.eTag,
+        'expiration': result.expiration,
+        'versionId': result.versionId,
+        'dataToStore': String.fromCharCode.apply(null, bufView),
+        's3Options': event.s3Options
     };
 }
 
 async function putString(s3, event) {
     let result = await s3.putString(event.s3Type, event.key, event.data);
     return {
-        'result': JSON.stringify(result),
+        'good': JSON.stringify(result),
         'eTag': result.eTag,
         'expiration': result.expiration,
         'versionId': result.versionId
     };
 }
 
-async function updateObject(s3, event) {
-    let good = await s3.updateObject(event.s3Type, event.key, event.data);
+async function updateModeledObject(s3, event) {
+    let good = await s3.updateModeledObject(event.s3Type, event.key, event.data);
     var bad;
     try {
-        bad = await s3.updateObject(event.s3Type, event.key + 'blah', event.data);
+        bad = await s3.updateModeledObject(event.s3Type, event.key + 'blah', event.data);
     } catch (error) {
         bad = 'Error: ' + error
     }
@@ -108,6 +161,29 @@ async function updateObject(s3, event) {
         'eTag': good.eTag,
         'expiration': good.expiration,
         'versionId': good.versionId
+    };
+}
+
+async function updateUnmodeledObjectAsBytes(s3, event) {
+    var buf = new ArrayBuffer(event.data.length*2); // 2 bytes for each char
+    var bufView = new Uint16Array(buf);
+    for (var i=0, strLen=event.data.length; i<strLen; i++) {
+        bufView[i] = event.data.charCodeAt(i);
+    }
+    let good = await s3.updateUnmodeledObjectAsBytes(event.s3Type, event.key, bufView, event.s3Options);
+    try {
+            bad = await s3.updateUnmodeledObjectAsBytes(event.s3Type, event.key + 'blah', bufView, event.s3Options);
+        } catch (error) {
+            bad = 'Error: ' + error
+        }
+    return {
+        'good': JSON.stringify(good),
+        'bad': bad,
+        'eTag': good.eTag,
+        'expiration': good.expiration,
+        'versionId': good.versionId,
+        'dataToStore': String.fromCharCode.apply(null, bufView),
+        's3Options': event.s3Options
     };
 }
 
@@ -130,8 +206,8 @@ async function updateString(s3, event) {
 }
 
 async function list(s3, event) {
-    let initial = await s3.listObjects(event.s3Type, event.key);
-    let next = await s3.listNextBatchOfObjects(event.s3Type, event.key, initial.continuationToken);
+    let initial = await s3.listObjects(event.s3Type, event.key, event.s3Options);
+    let next = await s3.listNextBatchOfObjects(event.s3Type, event.key, initial.continuationToken, event.s3Options);
 
     return {
         'initial': JSON.stringify(initial),
@@ -156,18 +232,81 @@ async function deleteObject(s3, event) {
     };
 }
 
+async function deleteObjects(s3, event) {
+    let good = await s3.deleteObjects(event.s3Type, event.keys);
+    var bad;
+    try {
+        let badKeys = [event.keys[0] + 'blah'];
+        bad = await s3.deleteObjects(event.s3Type, badKeys);
+    } catch (error) {
+        bad = 'Error: ' + error
+    }
+
+    return {
+        'good': good,
+        'bad': bad
+    };
+}
+
 async function presigned(s3, event) {
     let url = await s3.getPresignedUrl(event.s3Type, event.key, 10);
     var obj;
     try {
-        obj = await s3.getPresignedObject(url);
+        obj = await s3.getPresignedObjectBytes(url);
     } catch (error) {
         obj = error;
     }
 
     return {
         'url': url,
-        'obj': JSON.stringify(obj),
-        'name': obj.name
+        'obj': new Uint8Array(obj)
+    };
+}
+
+async function createMultipartUpload(s3, event) {
+    let good = await s3.createMultipartUpload(event.s3Type, event.key);
+    return {
+        'good': JSON.stringify(good),
+        'abortDate': good.abortDate,
+        'abortRuleId': good.abortRuleId,
+        'bucket': good.bucket,
+        'key': good.key,
+        'requestCharged': good.requestCharged,
+        'serverSideEncryption': good.serverSideEncryption,
+        'sseCustomerAlgorithm': good.sseCustomerAlgorithm,
+        'sseCustomerKeyMD5': good.sseCustomerKeyMD5,
+        'uploadId': good.uploadId
+    };
+}
+
+async function uploadPart(s3, event) {
+    let good = await s3.uploadPart(event.s3Type, event.key, event.buffer, event.partNumber, event.uploadId);
+    return {
+        'good': JSON.stringify(good),
+        'partNumber': good.partNumber,
+        'eTag': good.eTag
+    };
+}
+
+async function completeMultipartUpload(s3, event) {
+    let good = await s3.completeMultipartUpload(event.s3Type, event.key, event.parts, event.uploadId);
+    return {
+        'good': JSON.stringify(good),
+        'location': good.location,
+        'key': good.key,
+        'expiration': good.expiration,
+        'eTag': good.eTag,
+        'serverSideEncryption': good.serverSideEncryption,
+        'versionId': good.versionId,
+        'ssekmsKeyId': good.ssekmsKeyId,
+        'requestCharged': good.requestCharged
+    };
+}
+
+async function abortMultipartUpload(s3, event) {
+    let good = await s3.abortMultipartUpload(event.s3Type, event.key, event.uploadId);
+    return {
+        'good': JSON.stringify(good),
+        'requestCharged': good.requestCharged
     };
 }

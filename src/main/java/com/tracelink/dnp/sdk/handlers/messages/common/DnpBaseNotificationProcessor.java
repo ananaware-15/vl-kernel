@@ -23,6 +23,7 @@ import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.repo.TLNotificationHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -121,15 +122,18 @@ public abstract class DnpBaseNotificationProcessor implements TLMessageProcessor
     @Override
     public Single<List<MessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         return Single.just(mpfIntermidateMessage)
-                .map(this::preProcess)
+                .flatMap(this::preProcess)
                 .flatMap(this::handleMessage)
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(defaultLogger))
                 .flatMap(notificationMessageReturn -> postProcess(mpfIntermidateMessage, notificationMessageReturn));
 
     }
 
-    private MPFIntermidateMessage preProcess(MPFIntermidateMessage mpfIntermidateMessage) {
-        return mpfIntermidateMessage;
+    private Single<MPFIntermidateMessage> preProcess(MPFIntermidateMessage mpfIntermidateMessage) {
+        return MessageUtils.decodePayload(mpfIntermidateMessage, moduleContext).map(decodedPayload -> {
+            mpfIntermidateMessage.setPayload(decodedPayload);
+            return mpfIntermidateMessage;
+        });
     }
 
     // A place holder method that can be extended to have more logic, like marking metrics

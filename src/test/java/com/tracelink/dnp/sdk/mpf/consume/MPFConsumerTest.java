@@ -239,24 +239,6 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         System.out.println(String.format("**** Begin Test %s", MPFConsumerTest.class));
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
-
-        Vertx vertx = Vertx.vertx();
-
-        decidersRepo = TLDecidersRepo.getInstance();
-        ExecutorService threadPool = Executors.newFixedThreadPool(1);
-        moduleContext = ConfigUtilsForTest.getGeneralModuleContext();
-        JsonObject moduleConfig = new JsonObject(moduleContext.getConfigMap());
-
-        DnpBaseDeciderProcessor dnpBaseDeciderProcessor1 =
-                new MPFConsumerTest.DeciderTestProcessor(vertx, threadPool, moduleConfig,
-                        moduleContext, LICENSE_PLATE, PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DELIMITER + DECIDER_MESSAGE_TYPE);
-        DnpBaseDeciderProcessor dnpBaseDeciderProcessor2 =
-                new MPFConsumerTest.DeciderTestProcessor(vertx, threadPool, moduleConfig,
-                        moduleContext, LICENSE_PLATE, PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DEFAULT_DECIDER_NOTATION);
-
-        decidersRepo.addDecider(dnpBaseDeciderProcessor1);
-        decidersRepo.addDecider(dnpBaseDeciderProcessor2);
-        decidersRepo.addDeciderMessageService(DECIDER_MESSAGE_SERVICE, DECIDER_MESSAGE_TYPE);
     }
 
     @AfterClass
@@ -281,6 +263,22 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         ModuleContext configModuleContext = ModuleContext.fromConfig(config);
         moduleContext = ModuleContext.builder(configModuleContext)
                 .withModuleClassLoader(classLoader).build();
+
+        decidersRepo = TLDecidersRepo.getInstance();
+        ExecutorService threadPool = Executors.newFixedThreadPool(1);
+
+        JsonObject moduleConfig = new JsonObject(moduleContext.getConfigMap());
+
+        DnpBaseDeciderProcessor dnpBaseDeciderProcessor1 =
+                new MPFConsumerTest.DeciderTestProcessor(vertx, threadPool, moduleConfig,
+                        moduleContext, LICENSE_PLATE, PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DELIMITER + DECIDER_MESSAGE_TYPE);
+        DnpBaseDeciderProcessor dnpBaseDeciderProcessor2 =
+                new MPFConsumerTest.DeciderTestProcessor(vertx, threadPool, moduleConfig,
+                        moduleContext, LICENSE_PLATE, PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DEFAULT_DECIDER_NOTATION);
+
+        decidersRepo.addDecider(dnpBaseDeciderProcessor1);
+        decidersRepo.addDecider(dnpBaseDeciderProcessor2);
+        decidersRepo.addDeciderMessageService(DECIDER_MESSAGE_SERVICE, DECIDER_MESSAGE_TYPE);
 
         contextLogger = mock(ContextLogger.class);
         doNothing().when(contextLogger).info(anyString(), any(Object.class));

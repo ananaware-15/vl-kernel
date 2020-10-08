@@ -8,6 +8,7 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
+import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.messages.MPFHeader;
@@ -16,6 +17,8 @@ import com.tracelink.dnp.api.context.messages.MPFHistoryEntry;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.messages.MPFStack;
 import com.tracelink.dnp.api.context.messages.MPFStackEntry;
+import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
+import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev1.MessageType;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
@@ -27,6 +30,7 @@ import com.tracelink.dnp.sdk.mpf.message.MPFContextImpl;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderImpl;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
+import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryEntryImpl;
@@ -37,6 +41,7 @@ import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryImpl;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryInternal;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackImpl;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
+import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
@@ -321,5 +326,30 @@ public class MessageUtils {
      */
     private static String generateS3ObjectId(MPFContextInternal mpfContextInternal) {
         return String.format("%s-%s", mpfContextInternal.getMessageProcessingId(), mpfContextInternal.getVersion());
+    }
+
+    /**
+     * Decodes incoming messages to be processed.
+     *
+     * @param mpfIntermidateMessage message to process
+     * @param moduleContext         module context to use
+     * @return                      single of the decoded tlobject
+     */
+    public static Single<TLObject> decodePayload(MPFIntermidateMessage mpfIntermidateMessage,
+                                                 ModuleContext moduleContext) {
+
+        return Single.fromCallable(() -> mpfIntermidateMessage.getMessageInternal()
+                .getMpfHeaderInternal().getPayloadSchemaName())
+                .map(PojoSchemaUtils::getFullClassName)
+                .map(moduleContext.getModuleClassLoader()::loadClass)
+                .onErrorResumeNext(err ->
+                        Single.error(new MPFInternalServerErrorException("Failed to load payload class", err)))
+                .flatMap(payloadClazz -> Json.decodeValue(mpfIntermidateMessage.getMessageInternal().getPayload(),
+                        payloadClazz).toSingle())
+                .map(TLObject.class::cast)
+                .onErrorResumeNext(err ->
+                        Single.error(new MPFBadRequestException("Payload schema doesn't match configured schema"))
+                );
+
     }
 }

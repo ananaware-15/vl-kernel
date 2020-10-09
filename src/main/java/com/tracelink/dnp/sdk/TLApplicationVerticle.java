@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
+import com.tracelink.dnp.sdk.handlers.events.generic.GenericBrowseEventHandlerRx;
 import com.tracelink.dnp.sdk.handlers.events.generic.GenericCreateEventHandlerRx;
 import com.tracelink.dnp.sdk.handlers.events.generic.GenericDeleteEventHandlerRx;
 import com.tracelink.dnp.sdk.handlers.events.generic.GenericEventHandlerRx;
@@ -411,6 +412,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     break;
 
                 case BROWSE:
+                    handler = new GenericBrowseEventHandlerRx(dataObject);
+                    break;
+
                 default:
                     break;
             }

@@ -10,22 +10,22 @@ import org.apache.commons.lang3.StringUtils;
 
 public abstract class GenericEventHandlerRx extends DnpEventHandlerRx<JsTLObject, JsTLObject> {
 
-    protected final String objectType;
+    protected final String dataObject;
     protected final String schemaId;
     protected final int schemaVersion;
     private final DataObjectEventType eventType;
     private final String input;
     private final String output;
 
-    GenericEventHandlerRx(String objectType, DataObjectEventType eventType) {
-        this.objectType = objectType;
-        this.schemaId = objectType + ".json";
-        this.schemaVersion = Try.of(() -> StringUtils.substringAfterLast(objectType, ":v"))
+    GenericEventHandlerRx(String dataObject, DataObjectEventType eventType) {
+        this.dataObject = dataObject;
+        this.schemaId = dataObject + ".json";
+        this.schemaVersion = Try.of(() -> StringUtils.substringAfterLast(dataObject, ":v"))
                 .map(Integer::parseInt)
                 .orElse(1);
         this.eventType = eventType;
-        this.input = EventUtils.constructRequestEvent(objectType, eventType);
-        this.output = EventUtils.constructResponseEvent(objectType, eventType);
+        this.input = EventUtils.constructRequestEvent(dataObject, eventType);
+        this.output = EventUtils.constructResponseEvent(dataObject, eventType);
     }
 
     public String getInput() {
@@ -37,6 +37,6 @@ public abstract class GenericEventHandlerRx extends DnpEventHandlerRx<JsTLObject
     }
 
     protected void logError(DnpContextRx context, Throwable ex) {
-        context.log().error("Failed to perform generic " + eventType + " operation on " + objectType, ex);
+        context.log().error("Failed to perform generic " + eventType + " operation on " + dataObject, ex);
     }
 }

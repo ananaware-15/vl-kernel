@@ -21,8 +21,10 @@ import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientBase;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
+import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
+
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
@@ -55,6 +57,25 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     }
 
     /**
+     * Check the config to see if workflowEnabled parameter is set.
+     * Defaults to true.
+     * @return boolean workflowEnabled
+     */
+    private boolean isworkflowEnabledRemote() {
+        return dnpContext.configuration().getValue("workflowEnabled", true, Boolean.class);
+    }
+
+    /**
+     * Disables workflow is running locally,
+     * unless workflow is enabled in the run configurations.
+     * @return false if not bypassing workflow
+     */
+    private boolean bypassWorkflow() {
+        return PropertiesUtils.isLocal() ? !PropertiesUtils.workflowEnabledLocal() :
+                !isworkflowEnabledRemote();
+    }
+
+    /**
      * Set access control context.
      *
      * @param tokenClient - Auth token client
@@ -73,7 +94,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     @Override
     public Single<WriteResult> insertOne(String json, WriteContext writeContext) {
-        return insertOne(json, writeContext, false);
+        return insertOne(json, writeContext, bypassWorkflow());
     }
 
     @Override
@@ -107,7 +128,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     @Override
     public Single<WriteResult> saveOne(String json, WriteContext writeContext) {
-        return saveOne(json, writeContext, false);
+        return saveOne(json, writeContext, bypassWorkflow());
     }
 
     @Override

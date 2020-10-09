@@ -18,7 +18,6 @@ import java.util.Map;
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.CoreMatchers.not;
 import static org.hamcrest.CoreMatchers.nullValue;
-import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
@@ -28,9 +27,9 @@ public class ConfigParseTest {
     @Test
     public void oneAppOneModuleTest() {
         String deploymentConfigStr = "{\n" +
-                "\t\"deploymentName\": \"dep1\",\n" +
-                "\t\"deploymentTag\": \"tag1\",\n" +
-                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  modules:\\n    - name: module1\\n      buildName: build1\\n      provider: tl\\n      jarfile: \\\"jar1\\\"\"\n" +
+                "   \"deploymentName\": \"dep1\",\n" +
+                "   \"deploymentTag\": \"tag1\",\n" +
+                "   \"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestId: mid1\\n    modules:\\n      - name: module1\\n        buildName: build1\\n        provider: tl\\n        jarfile: \\\"jar1\\\"\"\n" +
                 "}";
 
         JsonObject config = new JsonObject(deploymentConfigStr);
@@ -44,9 +43,9 @@ public class ConfigParseTest {
 
         ApplicationConfig applicationConfig = appsConfig.getApps().get(0);
         assertEquals(applicationConfig.getName(), "app1");
-        assertEquals(applicationConfig.getModules().size(), 1);
+        assertEquals(applicationConfig.getManifests().get(0).getModules().size(), 1);
 
-        ModuleConfig moduleConfig = applicationConfig.getModules().get(0);
+        ModuleConfig moduleConfig = applicationConfig.getManifests().get(0).getModules().get(0);
         assertEquals(moduleConfig.getName(), "module1");
         assertEquals(moduleConfig.getBuildName(), "build1");
         assertEquals(moduleConfig.getJarfile(), "jar1");
@@ -59,7 +58,7 @@ public class ConfigParseTest {
         String deploymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
                 "\t\"deploymentTag\": \"tag1\",\n" +
-                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  modules:\\n    - name: module1\\n      moduleType: javascript\\n      buildName: build1\\n      provider: tl\\n      jsFile: \\\"js1.zip\\\"\"\n" +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestId: mid1\\n    modules:\\n    - name: module1\\n      moduleType: javascript\\n      buildName: build1\\n      provider: tl\\n      jsFile: \\\"js1.zip\\\"\"\n" +
                 "}";
 
         JsonObject config = new JsonObject(deploymentConfigStr);
@@ -73,9 +72,9 @@ public class ConfigParseTest {
 
         ApplicationConfig applicationConfig = appsConfig.getApps().get(0);
         assertEquals(applicationConfig.getName(), "app1");
-        assertEquals(applicationConfig.getModules().size(), 1);
+        assertEquals(applicationConfig.getManifests().get(0).getModules().size(), 1);
 
-        ModuleConfig moduleConfig = applicationConfig.getModules().get(0);
+        ModuleConfig moduleConfig = applicationConfig.getManifests().get(0).getModules().get(0);
         assertEquals(moduleConfig.getName(), "module1");
         assertEquals(moduleConfig.getModuleType(), "javascript");
         assertEquals(moduleConfig.getBuildName(), "build1");
@@ -90,7 +89,7 @@ public class ConfigParseTest {
         String deploymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
                 "\t\"deploymentTag\": \"tag1\",\n" +
-                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  modules:\\n    - name: module1\\n      buildName: build1\\n      provider: tl\\n      jarfile: \\\"jar1\\\"\\n    - name: module2\\n      buildName: build2\\n      provider: tl\\n      jarfile: \\\"jar2\\\"\"\n" +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  versions:\\n  - appversionId: vid1\\n    modules:\\n      - name: module1\\n        buildName: build1\\n        provider: tl\\n        jarfile: \\\"jar1\\\"\\n      - name: module2\\n        buildName: build2\\n        provider: tl\\n        jarfile: \\\"jar2\\\"\"\n" +
                 "}";
 
         JsonObject config = new JsonObject(deploymentConfigStr);
@@ -104,15 +103,17 @@ public class ConfigParseTest {
 
         ApplicationConfig applicationConfig = appsConfig.getApps().get(0);
         assertEquals(applicationConfig.getName(), "app1");
-        assertEquals(applicationConfig.getModules().size(), 2);
+        assertEquals(applicationConfig.getVersions().size(), 1);
+        assertEquals(applicationConfig.getVersions().get(0).getApplicationVersionIdentifier(), "vid1");
+        assertEquals(applicationConfig.getVersions().get(0).getModules().size(), 2);
 
-        ModuleConfig moduleConfig1 = applicationConfig.getModules().get(0);
+        ModuleConfig moduleConfig1 = applicationConfig.getVersions().get(0).getModules().get(0);
         assertEquals(moduleConfig1.getName(), "module1");
         assertEquals(moduleConfig1.getBuildName(), "build1");
         assertEquals(moduleConfig1.getJarfile(), "jar1");
         assertEquals(moduleConfig1.getProvider(), "tl");
 
-        ModuleConfig moduleConfig2 = applicationConfig.getModules().get(1);
+        ModuleConfig moduleConfig2 = applicationConfig.getVersions().get(0).getModules().get(1);
         assertEquals(moduleConfig2.getName(), "module2");
         assertEquals(moduleConfig2.getBuildName(), "build2");
         assertEquals(moduleConfig2.getJarfile(), "jar2");
@@ -124,7 +125,7 @@ public class ConfigParseTest {
         String deploymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
                 "\t\"deploymentTag\": \"tag1\",\n" +
-                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  modules:\\n    - name: module1\\n      moduleType: javascript\\n " +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestId: mid1\\n    modules:\\n    - name: module1\\n      moduleType: javascript\\n " +
                 "     buildName: build1\\n      provider: tl\\n      jsFile: \\\"js1.zip\\\"\\n    - name: module2\\n" +
                 "      moduleType: java\\n      buildName: build2\\n      provider: tl\\n      jarfile: " +
                 "\\\"jar1\\\"\"\n" +
@@ -141,16 +142,16 @@ public class ConfigParseTest {
 
         ApplicationConfig applicationConfig = appsConfig.getApps().get(0);
         assertEquals(applicationConfig.getName(), "app1");
-        assertEquals(applicationConfig.getModules().size(), 2);
+        assertEquals(applicationConfig.getManifests().get(0).getModules().size(), 2);
 
-        ModuleConfig moduleConfig1 = applicationConfig.getModules().get(0);
+        ModuleConfig moduleConfig1 = applicationConfig.getManifests().get(0).getModules().get(0);
         assertEquals(moduleConfig1.getName(), "module1");
         assertEquals(moduleConfig1.getModuleType(), "javascript");
         assertEquals(moduleConfig1.getBuildName(), "build1");
         assertEquals(moduleConfig1.getJsFile(), "js1.zip");
         assertEquals(moduleConfig1.getProvider(), "tl");
 
-        ModuleConfig moduleConfig2 = applicationConfig.getModules().get(1);
+        ModuleConfig moduleConfig2 = applicationConfig.getManifests().get(0).getModules().get(1);
         assertEquals(moduleConfig2.getModuleType(), "java");
         assertEquals(moduleConfig2.getName(), "module2");
         assertEquals(moduleConfig2.getBuildName(), "build2");
@@ -163,7 +164,7 @@ public class ConfigParseTest {
         String deploymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
                 "\t\"deploymentTag\": \"tag1\",\n" +
-                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  modules:\\n    - name: module1\\n      moduleType: javascript\\n " +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestId: mid1\\n    modules:\\n    - name: module1\\n      moduleType: javascript\\n " +
                 "     buildName: build1\\n      provider: tl\\n      jsFile: \\\"js1.zip\\\"\\n    - name: module2\\n" +
                 "      moduleType: java\\n      buildName: build2\\n      provider: tl\\n      jsFile: " +
                 "\\\"js2.zip\\\"\"\n" +
@@ -180,16 +181,16 @@ public class ConfigParseTest {
 
         ApplicationConfig applicationConfig = appsConfig.getApps().get(0);
         assertEquals(applicationConfig.getName(), "app1");
-        assertEquals(applicationConfig.getModules().size(), 2);
+        assertEquals(applicationConfig.getManifests().get(0).getModules().size(), 2);
 
-        ModuleConfig moduleConfig1 = applicationConfig.getModules().get(0);
+        ModuleConfig moduleConfig1 = applicationConfig.getManifests().get(0).getModules().get(0);
         assertEquals(moduleConfig1.getName(), "module1");
         assertEquals(moduleConfig1.getModuleType(), "javascript");
         assertEquals(moduleConfig1.getBuildName(), "build1");
         assertEquals(moduleConfig1.getJsFile(), "js1.zip");
         assertEquals(moduleConfig1.getProvider(), "tl");
 
-        ModuleConfig moduleConfig2 = applicationConfig.getModules().get(1);
+        ModuleConfig moduleConfig2 = applicationConfig.getManifests().get(0).getModules().get(1);
         assertEquals(moduleConfig1.getModuleType(), "javascript");
         assertEquals(moduleConfig2.getName(), "module2");
         assertEquals(moduleConfig2.getBuildName(), "build2");
@@ -202,7 +203,7 @@ public class ConfigParseTest {
         String deploymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
                 "\t\"deploymentTag\": \"tag1\",\n" +
-                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  modules:\\n    - name: module1\\n      buildName: build1\\n      provider: tl\\n      jarfile: \\\"jar1\\\"\\n    - name: module2\\n      buildName: build2\\n      provider: tl\\n      jarfile: \\\"jar2\\\"\\n- name: app2\\n  modules:\\n    - name: module3\\n      buildName: build3\\n      provider: pfizer\\n      jarfile: \\\"jar3\\\"\"\n" +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestId: mid1\\n    modules:\\n      - name: module1\\n        buildName: build1\\n        provider: tl\\n        jarfile: \\\"jar1\\\"\\n      - name: module2\\n        buildName: build2\\n        provider: tl\\n        jarfile: \\\"jar2\\\"\\n- name: app2\\n  manifests:\\n  - manifestId: mid2\\n    modules:\\n      - name: module3\\n        buildName: build3\\n        provider: pfizer\\n        jarfile: \\\"jar3\\\"\"\n" +
                 "}";
 
 
@@ -217,15 +218,17 @@ public class ConfigParseTest {
 
         ApplicationConfig applicationConfig1 = appsConfig.getApps().get(0);
         assertEquals(applicationConfig1.getName(), "app1");
-        assertEquals(applicationConfig1.getModules().size(), 2);
+        assertEquals(applicationConfig1.getManifests().size(), 1);
+        assertEquals(applicationConfig1.getManifests().get(0).getManifestIdentifier(), "mid1");
+        assertEquals(applicationConfig1.getManifests().get(0).getModules().size(), 2);
 
-        ModuleConfig moduleConfig1 = applicationConfig1.getModules().get(0);
+        ModuleConfig moduleConfig1 = applicationConfig1.getManifests().get(0).getModules().get(0);
         assertEquals(moduleConfig1.getName(), "module1");
         assertEquals(moduleConfig1.getBuildName(), "build1");
         assertEquals(moduleConfig1.getJarfile(), "jar1");
         assertEquals(moduleConfig1.getProvider(), "tl");
 
-        ModuleConfig moduleConfig2 = applicationConfig1.getModules().get(1);
+        ModuleConfig moduleConfig2 = applicationConfig1.getManifests().get(0).getModules().get(1);
         assertEquals(moduleConfig2.getName(), "module2");
         assertEquals(moduleConfig2.getBuildName(), "build2");
         assertEquals(moduleConfig2.getJarfile(), "jar2");
@@ -233,9 +236,9 @@ public class ConfigParseTest {
 
         ApplicationConfig applicationConfig2 = appsConfig.getApps().get(1);
         assertEquals(applicationConfig2.getName(), "app2");
-        assertEquals(applicationConfig2.getModules().size(), 1);
+        assertEquals(applicationConfig2.getManifests().get(0).getModules().size(), 1);
 
-        ModuleConfig moduleConfig3 = applicationConfig2.getModules().get(0);
+        ModuleConfig moduleConfig3 = applicationConfig2.getManifests().get(0).getModules().get(0);
         assertEquals(moduleConfig3.getName(), "module3");
         assertEquals(moduleConfig3.getBuildName(), "build3");
         assertEquals(moduleConfig3.getJarfile(), "jar3");
@@ -248,9 +251,9 @@ public class ConfigParseTest {
         String deploymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
                 "\t\"deploymentTag\": \"tag1\",\n" +
-                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  modules:\\n    - name: module1\\n      " +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestId: mid1\\n    modules:\\n    - name: module1\\n      " +
                 "moduleType: javascript\\n      buildName: build1\\n      provider: tl\\n      jsFile: \\\"js1.zip\\\"\\n    - name: " +
-                "module2\\n      buildName: build2\\n      provider: tl\\n      jarfile: \\\"jar2\\\"\\n- name: app2\\n  modules:\\n    - name: module3\\n      buildName: build3\\n      provider: pfizer\\n      jarfile: \\\"jar3\\\"\"\n" +
+                "module2\\n      buildName: build2\\n      provider: tl\\n      jarfile: \\\"jar2\\\"\\n- name: app2\\n  manifests:\\n  - manifestId: mid1\\n    modules:\\n    - name: module3\\n      buildName: build3\\n      provider: pfizer\\n      jarfile: \\\"jar3\\\"\"\n" +
                 "}";
 
 
@@ -265,16 +268,16 @@ public class ConfigParseTest {
 
         ApplicationConfig applicationConfig1 = appsConfig.getApps().get(0);
         assertEquals(applicationConfig1.getName(), "app1");
-        assertEquals(applicationConfig1.getModules().size(), 2);
+        assertEquals(applicationConfig1.getManifests().get(0).getModules().size(), 2);
 
-        ModuleConfig moduleConfig1 = applicationConfig1.getModules().get(0);
+        ModuleConfig moduleConfig1 = applicationConfig1.getManifests().get(0).getModules().get(0);
         assertEquals(moduleConfig1.getName(), "module1");
         assertEquals(moduleConfig1.getModuleType(), "javascript");
         assertEquals(moduleConfig1.getBuildName(), "build1");
         assertEquals(moduleConfig1.getJsFile(), "js1.zip");
         assertEquals(moduleConfig1.getProvider(), "tl");
 
-        ModuleConfig moduleConfig2 = applicationConfig1.getModules().get(1);
+        ModuleConfig moduleConfig2 = applicationConfig1.getManifests().get(0).getModules().get(1);
         assertEquals(moduleConfig2.getName(), "module2");
         assertEquals(moduleConfig2.getBuildName(), "build2");
         assertEquals(moduleConfig2.getJarfile(), "jar2");
@@ -282,9 +285,9 @@ public class ConfigParseTest {
 
         ApplicationConfig applicationConfig2 = appsConfig.getApps().get(1);
         assertEquals(applicationConfig2.getName(), "app2");
-        assertEquals(applicationConfig2.getModules().size(), 1);
+        assertEquals(applicationConfig2.getManifests().get(0).getModules().size(), 1);
 
-        ModuleConfig moduleConfig3 = applicationConfig2.getModules().get(0);
+        ModuleConfig moduleConfig3 = applicationConfig2.getManifests().get(0).getModules().get(0);
         assertEquals(moduleConfig3.getName(), "module3");
         assertEquals(moduleConfig3.getBuildName(), "build3");
         assertEquals(moduleConfig3.getJarfile(), "jar3");
@@ -297,7 +300,7 @@ public class ConfigParseTest {
         String depolymentConfigStr = "{\n" +
                 "\t\"deploymentName\": null,\n" +
                 "\t\"deploymentTag\": \"tag1\",\n" +
-                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  modules:\\n    - name: module1\\n      buildName: build1\\n      provider: tl\\n      jarfile: \\\"jar1\\\"\"\n" +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestId: mid1\\n    modules:\\n      - name: module1\\n        buildName: build1\\n        provider: tl\\n        jarfile: \\\"jar1\\\"\"\n" +
                 "}";
 
         JsonObject config = new JsonObject(depolymentConfigStr);
@@ -307,7 +310,7 @@ public class ConfigParseTest {
         depolymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
                 "\t\"deploymentTag\": null,\n" +
-                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  modules:\\n    - name: module1\\n      buildName: build1\\n      provider: tl\\n      jarfile: \\\"jar1\\\"\"\n" +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestId: mid1\\n    modules:\\n      - name: module1\\n        buildName: build1\\n        provider: tl\\n        jarfile: \\\"jar1\\\"\"\n" +
                 "}";
 
         config = new JsonObject(depolymentConfigStr);
@@ -331,61 +334,61 @@ public class ConfigParseTest {
         config = new JsonObject(depolymentConfigStr);
         deploymentConfig = DeployConfigUtil.parseConfig(config);
         ApplicationConfig applicationConfig = deploymentConfig.getAppsConfig().getApps().get(0);
-        assertTrue(!DeployConfigUtil.appConfigCheckNull(applicationConfig));
+        assertTrue(!DeployConfigUtil.isAppConfigValid(applicationConfig));
 
         depolymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
                 "\t\"deploymentTag\": \"tag1\",\n" +
-                "\t\"appsYaml\": \"apps:\\n- name:\\n  modules:\\n    - name: module1\\n      buildName: build1\\n      provider: tl\\n      jarfile: \\\"jar1\\\"\"\n" +
+                "\t\"appsYaml\": \"apps:\\n- name:\\n  manifests:\\n  - manifestId: mid1\\n    modules:\\n      - name: module1\\n        buildName: build1\\n        provider: tl\\n        jarfile: \\\"jar1\\\"\"\n" +
                 "}";
         config = new JsonObject(depolymentConfigStr);
         deploymentConfig = DeployConfigUtil.parseConfig(config);
         applicationConfig = deploymentConfig.getAppsConfig().getApps().get(0);
-        assertTrue(!DeployConfigUtil.appConfigCheckNull(applicationConfig));
+        assertTrue(!DeployConfigUtil.isAppConfigValid(applicationConfig));
 
         depolymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
                 "\t\"deploymentTag\": \"tag1\",\n" +
-                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  modules:\\n    - name:\\n      buildName: build1\\n      provider: tl\\n      jarfile: \\\"jar1\\\"\"\n" +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestId: mid1\\n    modules:\\n      - name:\\n        buildName: build1\\n        provider: tl\\n        jarfile: \\\"jar1\\\"\"\n" +
                 "}";
         config = new JsonObject(depolymentConfigStr);
         deploymentConfig = DeployConfigUtil.parseConfig(config);
         applicationConfig = deploymentConfig.getAppsConfig().getApps().get(0);
-        ModuleConfig moduleConfig = applicationConfig.getModules().get(0);
+        ModuleConfig moduleConfig = applicationConfig.getManifests().get(0).getModules().get(0);
         assertTrue(!DeployConfigUtil.moduleConfigCheckNull(moduleConfig));
 
         depolymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
                 "\t\"deploymentTag\": \"tag1\",\n" +
-                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  modules:\\n    - name: module1\\n      buildName: \\n      provider: tl\\n      jarfile: \\\"jar1\\\"\"\n" +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestId: mid1\\n    modules:\\n      - name: module1\\n        buildName: \\n        provider: tl\\n        jarfile: \\\"jar1\\\"\"\n" +
                 "}";
         config = new JsonObject(depolymentConfigStr);
         deploymentConfig = DeployConfigUtil.parseConfig(config);
         applicationConfig = deploymentConfig.getAppsConfig().getApps().get(0);
-        moduleConfig = applicationConfig.getModules().get(0);
+        moduleConfig = applicationConfig.getManifests().get(0).getModules().get(0);
         assertTrue(!DeployConfigUtil.moduleConfigCheckNull(moduleConfig));
 
         depolymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
                 "\t\"deploymentTag\": \"tag1\",\n" +
-                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  modules:\\n    - name: module1\\n      buildName: build1\\n      provider: \\n      jarfile: \\\"jar1\\\"\"\n" +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestId: mid1\\n    modules:\\n      - name: module1\\n        buildName: build1\\n        provider: \\n        jarfile: \\\"jar1\\\"\"\n" +
                 "}";
         config = new JsonObject(depolymentConfigStr);
         deploymentConfig = DeployConfigUtil.parseConfig(config);
         applicationConfig = deploymentConfig.getAppsConfig().getApps().get(0);
-        moduleConfig = applicationConfig.getModules().get(0);
+        moduleConfig = applicationConfig.getManifests().get(0).getModules().get(0);
         assertTrue(!DeployConfigUtil.moduleConfigCheckNull(moduleConfig));
 
         // Jar file can be null
         depolymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
                 "\t\"deploymentTag\": \"tag1\",\n" +
-                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  modules:\\n    - name: module1\\n      buildName: build1\\n      provider: tl\\n      jarfile: \\\"\\\"\"\n" +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestId: mid1\\n    modules:\\n      - name: module1\\n        buildName: build1\\n        provider: tl\\n        jarfile: \\\"\\\"\"\n" +
                 "}";
         config = new JsonObject(depolymentConfigStr);
         deploymentConfig = DeployConfigUtil.parseConfig(config);
         applicationConfig = deploymentConfig.getAppsConfig().getApps().get(0);
-        moduleConfig = applicationConfig.getModules().get(0);
+        moduleConfig = applicationConfig.getManifests().get(0).getModules().get(0);
         assertTrue(DeployConfigUtil.moduleConfigCheckNull(moduleConfig));
     }
 
@@ -394,12 +397,12 @@ public class ConfigParseTest {
         String depolymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
                 "\t\"deploymentTag\": \"tag1\",\n" +
-                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  modules:\\n    - name: module1\\n      buildName: build1\\n      provider: tl\\n      jarfile: \\\"\\\"\"\n" +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestId: mid1\\n    modules:\\n      - name: module1\\n        buildName: build1\\n        provider: tl\\n        jarfile: \\\"\\\"\"\n" +
                 "}";
         JsonObject config = new JsonObject(depolymentConfigStr);
         DeploymentConfig deploymentConfig = DeployConfigUtil.parseConfig(config);
         ApplicationConfig applicationConfig = deploymentConfig.getAppsConfig().getApps().get(0);
-        ModuleConfig moduleConfig = applicationConfig.getModules().get(0);
+        ModuleConfig moduleConfig = applicationConfig.getManifests().get(0).getModules().get(0);
         assertTrue(DeployConfigUtil.moduleConfigCheckNull(moduleConfig));
         assertEquals(moduleConfig.getJarfile(), "");
     }
@@ -409,13 +412,13 @@ public class ConfigParseTest {
         String depolymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
                 "\t\"deploymentTag\": \"tag1\",\n" +
-                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  modules:\\n    - name: module1\\n      " +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestId: mid1\\n    modules:\\n    - name: module1\\n      " +
                 "moduleType: javascript\\n      buildName: build1\\n      provider: tl\\n      jsFile: \\\"\\\"\"\n" +
                 "}";
         JsonObject config = new JsonObject(depolymentConfigStr);
         DeploymentConfig deploymentConfig = DeployConfigUtil.parseConfig(config);
         ApplicationConfig applicationConfig = deploymentConfig.getAppsConfig().getApps().get(0);
-        ModuleConfig moduleConfig = applicationConfig.getModules().get(0);
+        ModuleConfig moduleConfig = applicationConfig.getManifests().get(0).getModules().get(0);
         assertTrue(DeployConfigUtil.moduleConfigCheckNull(moduleConfig));
         assertEquals(moduleConfig.getJsFile(), "");
     }
@@ -425,7 +428,7 @@ public class ConfigParseTest {
         String depolymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
                 "\t\"deploymentTag\": \"tag1\",\n" +
-                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  modules:\\n    - name: module1\\n      buildName: build1\\n      provider: tl\\n      jarfile: \\\"jar1\\\"\"\n" +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestId: mid1\\n    modules:\\n      - name: module1\\n        buildName: build1\\n        provider: tl\\n        jarfile: \\\"jar1\\\"\"\n" +
                 "}";
         JsonObject config = new JsonObject(depolymentConfigStr);
         DeploymentConfig deploymentConfig = DeployConfigUtil.parseConfig(config);
@@ -447,7 +450,7 @@ public class ConfigParseTest {
         String deploymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
                 "\t\"deploymentTag\": \"tag1\",\n" +
-                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  modules:\\n    - name: module1\\n      moduleType: javascript\\n      buildName: build1\\n      provider: tl\\n      jsFile: \\\"js1.zip\\\"\"\n" +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestId: mid1\\n    modules:\\n    - name: module1\\n      moduleType: javascript\\n      buildName: build1\\n      provider: tl\\n      jsFile: \\\"js1.zip\\\"\"\n" +
                 "}";
         JsonObject config = new JsonObject(deploymentConfigStr);
         DeploymentConfig deploymentConfig = DeployConfigUtil.parseConfig(config);
@@ -470,7 +473,7 @@ public class ConfigParseTest {
         String depolymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
                 "\t\"deploymentTag\": \"tag1\",\n" +
-                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  modules:\\n    - name: module1\\n      buildName: build1\\n      moduleType: java\\n      jsfile: js.zip\\n      provider: tl\\n      jarfile: " +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestId: mid1\\n    modules:\\n    - name: module1\\n      buildName: build1\\n      moduleType: java\\n      jsfile: js.zip\\n      provider: tl\\n      jarfile: " +
                 "\\\"jar1\\\"\"\n" +
                 "}";
         JsonObject config = new JsonObject(depolymentConfigStr);
@@ -490,12 +493,12 @@ public class ConfigParseTest {
     @Test
     public void createModuleContextsTest2() {
         String depolymentConfigStr = "{\n" +
-                "\t\"appsYaml\": \"apps:\\n  - name: app1\\n    modules:\\n      - name: module1\\n        buildName:" +
-                " build1\\n        provider: tracelink\\n        jarfile: jar1\\n        configs:\\n          - name:" +
-                " c1\\n            value: v1\\n          - name: c2\\n            value: v2\\n          - name: c3\\n" +
-                "            value: v3\\n        configMap:\\n          logging:\\n            businessContext:\\n   " +
-                "           MyHandler:\\n              - name: id\\n                expression: \\\"$.id\\\"\\n      " +
-                "        - name: msg\\n                expression: \\\"$.data.message\\\"\\n\",\n" +
+                "\t\"appsYaml\": \"apps:\\n- name: app1\\n  manifests:\\n  - manifestId: mid1\\n    modules:\\n        - name: module1\\n          buildName:" +
+                " build1\\n          provider: tracelink\\n          jarfile: jar1\\n          configs:\\n            - name:" +
+                " c1\\n              value: v1\\n            - name: c2\\n              value: v2\\n            - name: c3\\n" +
+                "              value: v3\\n          configMap:\\n            logging:\\n              businessContext:\\n   " +
+                "             MyHandler:\\n                - name: id\\n                  expression: \\\"$.id\\\"\\n      " +
+                "          - name: msg\\n                  expression: \\\"$.data.message\\\"\\n\",\n" +
                 "\t\"deploymentName\": \"andydep\",\n" +
                 "\t\"deploymentTag\": \"andytag\"\n" +
                 "}";
@@ -532,7 +535,7 @@ public class ConfigParseTest {
 
         Map<String, Object> configMap = moduleContext.getConfigMap();
         assertThat(configMap, is(not(nullValue())));
-        assertThat(configMap.size(), is(3));
+        assertThat(configMap.size(), is(5));
         assertTrue(configMap.containsKey("logging"));
 
         com.tracelink.dnp.utils.parser.JsonObject jsonObject = new com.tracelink.dnp.utils.parser.JsonObject(configMap);

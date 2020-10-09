@@ -3,10 +3,8 @@ package com.tracelink.dnp.sdk.handlers.events.generic;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.sdk.handlers.events.js.JsTLObject;
 import com.tracelink.dnp.sdk.utils.EventUtils.DataObjectEventType;
-import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
-import org.apache.commons.lang3.StringUtils;
 
 import java.util.Optional;
 
@@ -14,22 +12,13 @@ import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
 public class GenericCreateEventHandlerRx extends GenericEventHandlerRx {
 
-    private final String objectType;
-    private final String schemaId;
-    private final int schemaVersion;
-
     /**
      * Construct a new GenericCreateEventHandlerRx.
      *
-     * @param objectType - Object type
+     * @param dataObject - Data object name
      */
-    public GenericCreateEventHandlerRx(String objectType) {
-        super(objectType, DataObjectEventType.CREATE);
-        this.objectType = objectType;
-        this.schemaId = objectType + ".json";
-        this.schemaVersion = Try.of(() -> StringUtils.substringAfterLast(objectType, ":v"))
-                .map(Integer::parseInt)
-                .orElse(1);
+    public GenericCreateEventHandlerRx(String dataObject) {
+        super(dataObject, DataObjectEventType.CREATE);
     }
 
     @Override
@@ -43,6 +32,7 @@ public class GenericCreateEventHandlerRx extends GenericEventHandlerRx {
                         .with("schemaVersion", schemaVersion))
                 .map(Json::encode)
                 .flatMap(wvClient::create)
-                .map(objectId -> new JsTLObject().with("id", objectId));
+                .map(objectId -> new JsTLObject().with("id", objectId))
+                .doOnError(ex -> logError(context, ex));
     }
 }

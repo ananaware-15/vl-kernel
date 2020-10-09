@@ -503,4 +503,50 @@ public class EventUtils {
             return eventName;
         }
     }
+
+    public enum DataObjectEventType {
+        CREATE("create"),
+        READ("read"),
+        UPDATE("update"),
+        DELETE("delete"),
+        QUERY("query"),
+        BROWSE("browse");
+
+        private final String prefix;
+        DataObjectEventType(String prefix) {
+            this.prefix = prefix + "-";
+        }
+
+        public String prefix() {
+            return prefix;
+        }
+    }
+
+    /**
+     * Construct the request event name for a CRUDQB event on a data object.
+     *
+     * @param dataObject - Data object (full name)
+     * @param eventType  - CRUDQB event type
+     * @return Event name
+     */
+    public static String constructRequestEvent(String dataObject, DataObjectEventType eventType) {
+        String[] parts = dataObject.split(":");
+        return parts.length == 3
+                ? String.join(":", parts[0], eventType.prefix() + parts[1], parts[2])
+                : "";
+    }
+
+    /**
+     * Construct the response event name for a CRUDQB event on a data object.
+     *
+     * @param dataObject - Data object (full name)
+     * @param eventType  - CRUDQB event type
+     * @return Event name
+     */
+    public static String constructResponseEvent(String dataObject, DataObjectEventType eventType) {
+        String[] parts = dataObject.split(":");
+        return parts.length == 3
+                ? String.join(":", parts[0], eventType.prefix() + parts[1] + "-response", parts[2])
+                : "";
+    }
 }

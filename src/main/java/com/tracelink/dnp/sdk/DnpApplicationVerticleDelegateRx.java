@@ -120,6 +120,20 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
                 .flatMapCompletable(helper -> registerCommonEventHandlers(config, helper));
     }
 
+    /**
+     * Register a one-off event processor.  Used by the app verticle when creating a generic CRUDQB handler.
+     *
+     * @param handler - Event handler
+     * @param config  - Config
+     * @return Completable
+     */
+    Completable createAndRegisterEventProcessor(DnpEventHandlerRx<?, ?> handler, JsonObject config) {
+        return setupEventProcessorBuilder(config, handler)
+                .buildGeneric(parent.moduleContext.getPrefix())
+                .doOnSuccess(eventProcessors::add)
+                .flatMapCompletable(proc -> proc.register(startupContext));
+    }
+
     private Single<CommonEventHandlerHelper> createCommonEventHandlerHelper(TLAppScannerResults scannerResults) {
         var conditionMaps =
                 buildTransitionMap(scannerResults.getConditionHandlers(), getConditionKeyFunction());
@@ -232,6 +246,13 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
     @SuppressWarnings("rawtypes")
     private Single<DnpEventProcessorRx> buildEventProcessor(JsonObject configMapAsJsonObject,
                                                             DnpEventHandlerRx handler) {
+        return setupEventProcessorBuilder(configMapAsJsonObject, handler)
+                .buildRx(parent.moduleContext.getPrefix());
+    }
+
+    @SuppressWarnings("rawtypes")
+    private DnpEventProcessorBuilder setupEventProcessorBuilder(JsonObject configMapAsJsonObject,
+                                                                DnpEventHandlerRx handler) {
         return new DnpEventProcessorBuilder()
                 .withEventHandler(handler)
                 .withVertx(getVertex())
@@ -242,8 +263,7 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
                 .withVaultKeyLoader(parent.vaultKeyLoader)
                 .withOpaClient(parent.getOpaClient())
                 .withPolicyLoader(parent.getPolicyLoader())
-                .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
-                .buildRx(parent.moduleContext.getPrefix());
+                .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap());
     }
 
     /**

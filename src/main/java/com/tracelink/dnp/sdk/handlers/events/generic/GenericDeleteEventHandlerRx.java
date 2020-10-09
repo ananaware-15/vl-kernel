@@ -26,6 +26,7 @@ public class GenericDeleteEventHandlerRx extends GenericEventHandlerRx {
                 .toSingle()
                 .map(Object::toString)
                 .flatMap(id -> wvClient.delete(id, schemaId)
-                        .andThen(Single.just(new JsTLObject().with("id", id))));
+                        .andThen(Single.just(new JsTLObject().with("id", id))))
+                .doOnError(ex -> logError(context, ex));
     }
 }

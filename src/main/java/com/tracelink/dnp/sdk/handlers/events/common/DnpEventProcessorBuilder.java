@@ -264,7 +264,6 @@ public class DnpEventProcessorBuilder {
      * @return Event processor
      */
     public Single<? extends TLEventProcessor> build(String prefix) {
-        this.prefix = prefix;
         return preflightCheck(prefix)
                 .flatMap(x -> isNull(eventHandler) ? buildProcessorRx() : buildProcessor())
                 .toSingle();
@@ -349,7 +348,6 @@ public class DnpEventProcessorBuilder {
     }
 
     private Try<DnpEventProcessorGeneric> buildProcessorGeneric() {
-        this.prefix = prefix;
         return Try.of(() -> new DnpEventProcessorGeneric(this));
     }
 }

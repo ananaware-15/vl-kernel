@@ -4,16 +4,29 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
+import com.tracelink.dnp.api.context.worldview.tldb.query.Predicate;
+import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
+import com.tracelink.dnp.api.context.worldview.tldb.query.Term;
+import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.sdk.handlers.events.js.JsTLObject;
+import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
+import io.reactivex.Observable;
 import io.reactivex.Single;
+import org.apache.commons.lang3.StringUtils;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 class WvClientRx {
 
@@ -96,6 +109,62 @@ class WvClientRx {
                 .onErrorResumeNext(ex -> Single.error(handleError(ex, id)))
                 .doOnError(ex -> context.log().error("Failed delete operation [" + id + "],  Error:" + ex.getMessage()))
                 .ignoreElement();
+    }
+
+    /**
+     * Database query operation.
+     *
+     * @param event - Query event
+     * @return Query results
+     */
+    public Single<ReadResult> query(JsTLObject event, String schemaId) {
+        return Json.convertValue(event, Query.class)
+                .flatMap(query -> validateQuerySchemaId(query, schemaId))
+                .mapException(ex -> new IllegalArgumentException("schemaId and the event do not match"))
+                .toSingle()
+                .flatMap(query -> Observable.fromIterable(query.getPredicates())
+                        .flatMapSingle(predicate -> Observable.fromIterable(predicate.getClauses())
+                                .cast(Term.class)
+                                .filter(clause -> !StringUtils.equals(clause.getSchemaId(), schemaId))
+                                .toList())
+                        .defaultIfEmpty(new ArrayList<>())
+                        .flatMapSingle(x -> x.isEmpty()
+                                ? context.worldview().tldb().query(query, ReadContext.builder().build())
+                                : Single.error(new BadRequestException("schemaId and the event do not match")))
+                        .firstOrError());
+    }
+
+    private static Try<Query> validateQuerySchemaId(Query query, String schemaId) {
+        return Try.ofNullable(query)
+                .map(WvClientRx::extractAllTerms)
+                .filter(val -> validateTermsSchemaId(val, schemaId))
+                .map(terms -> query);
+    }
+
+    private static List<Term> extractAllTerms(Query query) {
+        return query.getPredicates().stream()
+                .map(WvClientRx::extractTerms)
+                .flatMap(Collection::stream)
+                .collect(Collectors.toList());
+    }
+
+    private static List<Term> extractTerms(Predicate predicate) {
+        return predicate.getClauses().stream()
+                .map(clause -> {
+                    if (clause instanceof Term) {
+                        List<Term> list = new ArrayList<>();
+                        list.add((Term) clause);
+                        return list;
+                    } else {
+                        return extractTerms((Predicate) clause);
+                    }
+                })
+                .flatMap(Collection::stream)
+                .collect(Collectors.toList());
+    }
+
+    private static boolean validateTermsSchemaId(List<Term> terms, String schemaId) {
+        return terms.stream().allMatch(term -> schemaId.equals(term.getSchemaId()));
     }
 
     private static DnpException handleError(Throwable error, String id) {

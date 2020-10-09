@@ -16,6 +16,7 @@ import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.generic.GenericCreateEventHandlerRx;
 import com.tracelink.dnp.sdk.handlers.events.generic.GenericDeleteEventHandlerRx;
 import com.tracelink.dnp.sdk.handlers.events.generic.GenericEventHandlerRx;
+import com.tracelink.dnp.sdk.handlers.events.generic.GenericQueryEventHandlerRx;
 import com.tracelink.dnp.sdk.handlers.events.generic.GenericReadEventHandlerRx;
 import com.tracelink.dnp.sdk.handlers.events.generic.GenericUpdateEventHandlerRx;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
@@ -406,6 +407,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     break;
 
                 case QUERY:
+                    handler = new GenericQueryEventHandlerRx(dataObject);
+                    break;
+
                 case BROWSE:
                 default:
                     break;

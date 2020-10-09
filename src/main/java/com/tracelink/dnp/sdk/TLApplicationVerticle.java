@@ -13,20 +13,12 @@ import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
-import com.tracelink.dnp.sdk.handlers.events.generic.GenericBrowseEventHandlerRx;
-import com.tracelink.dnp.sdk.handlers.events.generic.GenericCreateEventHandlerRx;
-import com.tracelink.dnp.sdk.handlers.events.generic.GenericDeleteEventHandlerRx;
-import com.tracelink.dnp.sdk.handlers.events.generic.GenericEventHandlerRx;
-import com.tracelink.dnp.sdk.handlers.events.generic.GenericQueryEventHandlerRx;
-import com.tracelink.dnp.sdk.handlers.events.generic.GenericReadEventHandlerRx;
-import com.tracelink.dnp.sdk.handlers.events.generic.GenericUpdateEventHandlerRx;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.healthcheck.TldbHealthCheck;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
-import com.tracelink.dnp.sdk.utils.EventUtils.DataObjectEventType;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -38,27 +30,19 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.reactivex.Completable;
-import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
-import org.apache.commons.collections4.CollectionUtils;
-import org.apache.commons.collections4.ListUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.nio.file.Files;
 import java.nio.file.Paths;
-import java.util.Arrays;
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.stream.Collectors;
-
-import static com.tracelink.dnp.sdk.utils.EventUtils.constructRequestEvent;
 
 public class TLApplicationVerticle extends TLBaseVerticle {
     private LegacyApplicationVerticleDelegate legacyDelegate;
@@ -302,170 +286,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     private Completable registerDefaultEventHandlers() {
         var config = JsonObject.of(moduleContext.getConfigMap());
-        return Maybe.just(new RegisterDefaultEventHandlersHelper(config, internalDelegates))
-                .flatMap(this::findDelegateRx)
-                .flatMap(this::collectDataObjects)
-                .flatMap(this::collectEvents)
-                .flatMapCompletable(this::registerMissingEventHandlers);
-    }
-
-    private Maybe<RegisterDefaultEventHandlersHelper> findDelegateRx(RegisterDefaultEventHandlersHelper helper) {
-        return Maybe.fromCallable(() -> helper.getDelegates().stream()
-                .filter(delegate -> delegate instanceof DnpApplicationVerticleDelegateRx)
-                .findFirst()
-                .map(DnpApplicationVerticleDelegateRx.class::cast))
-                .filter(Optional::isPresent)
-                .map(Optional::get)
-                .doOnSuccess(helper::setDelegateRx)
-                .map(x -> helper);
-    }
-
-    private Maybe<RegisterDefaultEventHandlersHelper> collectDataObjects(RegisterDefaultEventHandlersHelper helper) {
-        return Maybe.fromCallable(() -> helper.getDelegates().stream()
-                .map(delegate -> delegate.appModuleHolders)
-                .flatMap(Collection::stream)
-                .map(TLApplicationModuleHolder::dataObjects)
-                .flatMap(Collection::stream)
-                .collect(Collectors.toList()))
-                .doOnSuccess(helper::setDataObjects)
-                .map(x -> helper);
-    }
-
-    private Maybe<RegisterDefaultEventHandlersHelper> collectEvents(RegisterDefaultEventHandlersHelper helper) {
-        return Maybe.fromCallable(() -> helper.getDelegates().stream()
-                .map(delegate -> delegate.eventProcessors)
-                .flatMap(Collection::stream)
-                .map(TLEventProcessor::getInput)
-                .collect(Collectors.toList()))
-                .doOnSuccess(helper::setExistingEvents)
-                .map(x -> helper);
-    }
-
-    private Completable registerMissingEventHandlers(RegisterDefaultEventHandlersHelper helper) {
-        return Single.just(helper)
-                .map(RegisterDefaultEventHandlersHelper::getDataObjects)
-                .flatMapCompletable(dataObjs -> Observable.fromIterable(dataObjs)
-                        .flatMapCompletable(dataObj -> findMissingEventHandlers(dataObj, helper.getExistingEvents())
-                                .flatMapCompletable(events -> registerEventHandlers(helper, dataObj, events))));
-    }
-
-    private Maybe<List<DataObjectEventType>> findMissingEventHandlers(String dataObject, List<String> existing) {
-        return Maybe.fromCallable(() -> {
-            List<String> dataObjectEvents = Arrays.stream(DataObjectEventType.values())
-                    .map(et -> constructRequestEvent(dataObject, et))
-                    .filter(StringUtils::isNotEmpty)
-                    .collect(Collectors.toList());
-
-            return ListUtils.subtract(dataObjectEvents, existing);
-        }).filter(CollectionUtils::isNotEmpty).map(this::mapEventNameToType);
-    }
-
-    private List<DataObjectEventType> mapEventNameToType(List<String> eventNames) {
-        return eventNames.stream()
-                .map(name ->
-                        Try.of(() -> {
-                            String[] parts = name.split(":");
-                            String verb = parts[1].split("-")[0];
-                            return DataObjectEventType.valueOf(verb.toUpperCase());
-                        }).getOrElseGet(ex -> null))
-                .filter(Objects::nonNull)
-                .collect(Collectors.toList());
-    }
-
-    private Completable registerEventHandlers(RegisterDefaultEventHandlersHelper helper,
-                                              String dataObject,
-                                              List<DataObjectEventType> events) {
-
-        var delegateRx = helper.getDelegateRx();
-        var config = helper.getConfig();
-        return Single.just(events)
-                .flatMapCompletable(eventTypes -> Observable.fromIterable(eventTypes)
-                        .flatMapCompletable(event -> registerEventHandler(delegateRx, config, dataObject, event)));
-    }
-
-    private Completable registerEventHandler(DnpApplicationVerticleDelegateRx delegateRx,
-                                             JsonObject config,
-                                             String dataObject,
-                                             DataObjectEventType eventType) {
-
-        return Maybe.fromCallable(() -> {
-            GenericEventHandlerRx handler = null;
-            switch (eventType) {
-                case CREATE:
-                    handler = new GenericCreateEventHandlerRx(dataObject);
-                    break;
-
-                case READ:
-                    handler = new GenericReadEventHandlerRx(dataObject);
-                    break;
-
-                case UPDATE:
-                    handler = new GenericUpdateEventHandlerRx(dataObject);
-                    break;
-
-                case DELETE:
-                    handler = new GenericDeleteEventHandlerRx(dataObject);
-                    break;
-
-                case QUERY:
-                    handler = new GenericQueryEventHandlerRx(dataObject);
-                    break;
-
-                case BROWSE:
-                    handler = new GenericBrowseEventHandlerRx(dataObject);
-                    break;
-
-                default:
-                    break;
-            }
-
-            return handler;
-        }).flatMapCompletable(handler -> delegateRx.createAndRegisterGenericEventProcessor(handler, config));
-    }
-
-    private static class RegisterDefaultEventHandlersHelper {
-        private final JsonObject config;
-        private final List<InternalDelegate> delegates;
-        private DnpApplicationVerticleDelegateRx delegateRx;
-        private List<String> dataObjects;
-        private List<String> existingEvents;
-
-        RegisterDefaultEventHandlersHelper(JsonObject config, List<InternalDelegate> delegates) {
-            this.config = config;
-            this.delegates = delegates;
-        }
-
-        private JsonObject getConfig() {
-            return config;
-        }
-
-        private List<InternalDelegate> getDelegates() {
-            return delegates;
-        }
-
-        private DnpApplicationVerticleDelegateRx getDelegateRx() {
-            return delegateRx;
-        }
-
-        private void setDelegateRx(DnpApplicationVerticleDelegateRx delegateRx) {
-            this.delegateRx = delegateRx;
-        }
-
-        private List<String> getDataObjects() {
-            return dataObjects;
-        }
-
-        private void setDataObjects(List<String> dataObjects) {
-            this.dataObjects = dataObjects;
-        }
-
-        private List<String> getExistingEvents() {
-            return existingEvents;
-        }
-
-        private void setExistingEvents(List<String> existingEvents) {
-            this.existingEvents = existingEvents;
-        }
+        DefaultEventHandlerRegistrant registrant =
+                new DefaultEventHandlerRegistrant(config, internalDelegates, baseLogger);
+        return registrant.registerHandlers();
     }
 
     abstract static class InternalDelegate {

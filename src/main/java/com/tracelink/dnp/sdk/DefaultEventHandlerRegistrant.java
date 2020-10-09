@@ -12,7 +12,6 @@ import com.tracelink.dnp.sdk.handlers.events.generic.GenericReadEventHandlerRx;
 import com.tracelink.dnp.sdk.handlers.events.generic.GenericUpdateEventHandlerRx;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.utils.EventUtils.DataObjectEventType;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -30,6 +29,7 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.utils.EventUtils.constructRequestEvent;
+import static com.tracelink.dnp.sdk.utils.EventUtils.getEventType;
 
 class DefaultEventHandlerRegistrant {
 
@@ -118,12 +118,7 @@ class DefaultEventHandlerRegistrant {
 
     private List<DataObjectEventType> mapEventNameToType(List<String> eventNames) {
         return eventNames.stream()
-                .map(name ->
-                        Try.of(() -> {
-                            String[] parts = name.split(":");
-                            String verb = parts[1].split("-")[0];
-                            return DataObjectEventType.valueOf(verb.toUpperCase());
-                        }).getOrElseGet(ex -> null))
+                .map(name -> getEventType(name).getOrElseGet(ex -> null))
                 .filter(Objects::nonNull)
                 .collect(Collectors.toList());
     }

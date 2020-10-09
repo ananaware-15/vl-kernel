@@ -549,4 +549,18 @@ public class EventUtils {
                 ? String.join(":", parts[0], eventType.prefix() + parts[1] + "-response", parts[2])
                 : "";
     }
+
+    /**
+     * Get the CRUDQB event type for the given event name.
+     *
+     * @param eventName - Event name
+     * @return DataObjectEventType
+     */
+    public static Try<DataObjectEventType> getEventType(String eventName) {
+        return Try.of(() -> eventName.split(":"))
+                .filter(parts -> parts.length > 1)
+                .mapException(ex -> new IllegalArgumentException("Invalid event name: " + eventName))
+                .map(parts -> parts[1].split("-")[0])
+                .map(verb -> DataObjectEventType.valueOf(verb.toUpperCase()));
+    }
 }

@@ -8,8 +8,6 @@
 
 package com.tracelink.dnp.sdk;
 
-import com.google.common.collect.Maps;
-import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.TLEventHandler;
 import com.tracelink.dnp.api.TLEventHandlerReactive;
 import com.tracelink.dnp.api.TLObject;
@@ -17,8 +15,6 @@ import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.DnpContext;
-import com.tracelink.dnp.api.context.TLContext;
-import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
@@ -33,15 +29,8 @@ import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx
 import com.tracelink.dnp.api.messages.TLActivityMessageReturn;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturn;
-import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
-import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
-import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
-import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
-import com.tracelink.dnp.sdk.handlers.events.generic.DnpEventProcessorGeneric;
 import com.tracelink.dnp.sdk.handlers.messages.DnpActivityProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.DnpDeciderProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.DnpNotificationProcessor;
@@ -51,19 +40,13 @@ import com.tracelink.dnp.sdk.handlers.messages.rx.DnpDeciderProcessorRx;
 import com.tracelink.dnp.sdk.handlers.messages.rx.DnpNotificationProcessorRx;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
-import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
-import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
-import com.tracelink.dnp.sdk.utils.EventUtils.DataObjectEventType;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.JsonObject;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.reactivex.Completable;
-import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
-import org.apache.commons.collections4.ListUtils;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.junit.AfterClass;
 import org.junit.Assert;
@@ -73,7 +56,6 @@ import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
-import org.mockito.Mock;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -81,15 +63,10 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
-import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
-import java.util.stream.Collectors;
 
-import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertThat;
 import static org.junit.Assert.fail;
 
 /**
@@ -99,12 +76,8 @@ import static org.junit.Assert.fail;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
-@PrepareForTest({BackendRegistries.class, DnpContextRxImpl.class, SMClientRxFactory.class})
+@PrepareForTest({BackendRegistries.class})
 public class TLApplicationVerticleTest {
-
-    @Mock
-    private ContextLogger logger;
-    private ModuleContext moduleContext;
 
     @BeforeClass
     public static void before() {
@@ -130,120 +103,6 @@ public class TLApplicationVerticleTest {
         PowerMockito.mockStatic(BackendRegistries.class);
         PowerMockito.when(BackendRegistries.getDefaultNow()).thenReturn(registry);
         MPFTestBaseHelper.mockTlMessagePipelineManagerStart();
-
-        ContextTestHelper.mockAWSClientRx();
-        ContextTestHelper.mockSecretClientRx();
-
-        logger = PowerMockito.mock(ContextLogger.class);
-        moduleContext = ModuleContext.builder()
-                .withDeployedAt(".")
-                .withConfigMap(Maps.newHashMap())
-                .build();
-    }
-
-    @Test
-    public void testRegisterDefaultEventHandlers() throws Exception {
-        TLApplicationVerticle vertical = new TLApplicationVerticle();
-        Vertx vertx = Vertx.vertx();
-        io.vertx.core.json.JsonObject verticleConfig = new io.vertx.core.json.JsonObject();
-        verticleConfig.put("threadPoolSize", "1");
-
-        Whitebox.setInternalState(vertical, "vertx", vertx);
-        Whitebox.setInternalState(vertical, "config", verticleConfig);
-        Whitebox.setInternalState(vertical, "baseLogger", logger);
-        Whitebox.setInternalState(vertical, "moduleContext", moduleContext);
-        Whitebox.setInternalState(vertical, "vaultKeyLoader", PowerMockito.mock(VaultKeyLoader.class));
-        Whitebox.setInternalState(vertical, "opaClient", PowerMockito.mock(TLOpaClient.class));
-        Whitebox.setInternalState(vertical, "policyLoader", PowerMockito.mock(TLPolicyLoader.class));
-        Whitebox.invokeMethod(vertical, "setupThreadPool");
-
-        // Setup DnpAppVert with one data object
-        var delegateDnp = new DnpApplicationVerticleDelegate(vertical);
-        Whitebox.setInternalState(delegateDnp,
-                "appModuleHolders",
-                mockAppModules("dnp:dnpFoo:v1"));
-
-        // Setup event processors for all but create and read
-        List<TLEventProcessor> dnpProcessors = mockEventProcessors("dnp:dnpFoo:v1",
-                DataObjectEventType.UPDATE, DataObjectEventType.DELETE,
-                DataObjectEventType.QUERY, DataObjectEventType.BROWSE);
-
-        Whitebox.setInternalState(delegateDnp, "eventProcessors", dnpProcessors);
-
-        // Setup DnpRxAppVert with two data objects
-        var delegateRx = new DnpApplicationVerticleDelegateRx(vertical);
-        Whitebox.setInternalState(delegateRx,
-                "appModuleHolders",
-                mockAppModules("rx:rxFoo:v1", "rx:rxBar:v1"));
-
-        // Setup rxFoo with all but update and delete
-        List<TLEventProcessor> rxFooProcessors = mockEventProcessors("rx:rxFoo:v1",
-                DataObjectEventType.CREATE, DataObjectEventType.READ,
-                DataObjectEventType.QUERY, DataObjectEventType.BROWSE);
-
-        // Setup rxBar with all but query and browse
-        List<TLEventProcessor> rxBarProcessors = mockEventProcessors("rx:rxBar:v1",
-                DataObjectEventType.CREATE, DataObjectEventType.READ,
-                DataObjectEventType.UPDATE, DataObjectEventType.DELETE);
-
-        Whitebox.setInternalState(delegateRx,
-                "eventProcessors",
-                ListUtils.union(rxFooProcessors, rxBarProcessors));
-
-        // Create startup context
-        Try<Maybe<TLContext>> whiteboxCreateCtx =
-                Try.of(() -> Whitebox.invokeMethod(delegateRx, "createStartupContext",
-                        moduleContext, new JsonObject()));
-
-        assertThat(whiteboxCreateCtx.isSuccess(), is(true));
-        whiteboxCreateCtx.get()
-                .doOnSuccess(ctx -> Whitebox.setInternalState(delegateRx, "startupContext", ctx))
-                .test()
-                .assertNoErrors();
-
-        // Set delegates in app verticle
-        List<TLApplicationVerticle.InternalDelegate> delegates =
-                Arrays.asList(new LegacyApplicationVerticleDelegate(vertical),
-                        delegateDnp,
-                        delegateRx,
-                        new DnpApplicationVerticleDelegateJs(vertical));
-
-        Whitebox.setInternalState(vertical, "internalDelegates", delegates);
-
-        Try<Completable> whiteboxResult =
-                Try.of(() -> Whitebox.invokeMethod(vertical, "registerDefaultEventHandlers"));
-
-        assertThat(whiteboxResult.isSuccess(), is(true));
-        whiteboxResult.get().test().assertNoErrors();
-
-        // Make sure the missing events were created.  Each processor is missing 2 so should be an additional 6 created
-        List<TLEventProcessor> eventProcessors = Whitebox.getInternalState(delegateRx, "eventProcessors");
-        assertThat(eventProcessors.size(), is(rxFooProcessors.size() + rxBarProcessors.size() + 6));
-
-        List<DnpEventProcessorGeneric> genericProcessors = eventProcessors.stream()
-                .filter(p -> p instanceof DnpEventProcessorGeneric)
-                .map(DnpEventProcessorGeneric.class::cast)
-                .collect(Collectors.toList());
-
-        assertThat(genericProcessors.size(), is(6));
-    }
-
-    private List<TLApplicationModuleHolder> mockAppModules(String... dataObjects) {
-        TLApplicationModuleHolder holder = PowerMockito.mock(TLApplicationModuleHolder.class);
-        PowerMockito.when(holder.dataObjects()).thenReturn(Sets.newHashSet(dataObjects));
-        return Collections.singletonList(holder);
-    }
-
-    private List<TLEventProcessor> mockEventProcessors(String dataObjects, DataObjectEventType... eventTypes) {
-        String[] dataParts = dataObjects.split(":");
-        return Arrays.stream(eventTypes)
-                .map(type -> String.join(":", dataParts[0], type.prefix() + dataParts[1], dataParts[2]))
-                .map(name -> {
-                    TLEventProcessor processor = PowerMockito.mock(TLEventProcessor.class);
-                    PowerMockito.when(processor.getInput()).thenReturn(name);
-                    return processor;
-                })
-                .collect(Collectors.toList());
     }
 
     @Test(timeout = 10000)

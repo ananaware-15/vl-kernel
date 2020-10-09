@@ -218,14 +218,14 @@ public class TLApplicationVerticleTest {
 
         // Make sure the missing events were created.  Each processor is missing 2 so should be an additional 6 created
         List<TLEventProcessor> eventProcessors = Whitebox.getInternalState(delegateRx, "eventProcessors");
-        assertThat(eventProcessors.size(), is(rxFooProcessors.size() + rxBarProcessors.size() + 5));
+        assertThat(eventProcessors.size(), is(rxFooProcessors.size() + rxBarProcessors.size() + 6));
 
         List<DnpEventProcessorGeneric> genericProcessors = eventProcessors.stream()
                 .filter(p -> p instanceof DnpEventProcessorGeneric)
                 .map(DnpEventProcessorGeneric.class::cast)
                 .collect(Collectors.toList());
 
-        assertThat(genericProcessors.size(), is(5));
+        assertThat(genericProcessors.size(), is(6));
     }
 
     private List<TLApplicationModuleHolder> mockAppModules(String... dataObjects) {

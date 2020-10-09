@@ -1,9 +1,12 @@
 package com.tracelink.dnp.sdk.handlers.events.generic;
 
+import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
+import com.tracelink.dnp.api.context.worldview.tldb.query.ComparisonOperator;
+import com.tracelink.dnp.api.context.worldview.tldb.query.LogicalOperator;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Predicate;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Term;
@@ -114,7 +117,8 @@ class WvClientRx {
     /**
      * Database query operation.
      *
-     * @param event - Query event
+     * @param event    - Query event
+     * @param schemaId - Schema ID
      * @return Query results
      */
     public Single<ReadResult> query(JsTLObject event, String schemaId) {
@@ -132,6 +136,34 @@ class WvClientRx {
                                 ? context.worldview().tldb().query(query, ReadContext.builder().build())
                                 : Single.error(new BadRequestException("schemaId and the event do not match")))
                         .firstOrError());
+    }
+
+    /**
+     * Database query all operation.
+     *
+     * @param schemaId   - Schema ID
+     * @param dataObject - Data object type
+     * @return Query results
+     */
+    public Single<ReadResult> queryAll(String schemaId, String dataObject) {
+        return Single.just(schemaId)
+                .map(sid -> Term.builder()
+                        .setAttributeName("indexObjectType")
+                        .setComparisonOperator(ComparisonOperator.EQ)
+                        .setSchemaId(sid)
+                        .setConstants(Lists.newArrayList(dataObject).toArray())
+                        .build())
+                .map(term -> Predicate.builder()
+                        .setClauses(Lists.newArrayList(term))
+                        .setLogicalOperator(LogicalOperator.TRUE)
+                        .build())
+                .map(predicate -> Query.builder()
+                        .setPagingInfo("")
+                        .setMaximumResults(1000)
+                        .setKeyFormat(Query.KeyFormat.PRIMARY_KEY)
+                        .addPredicate(predicate)
+                        .build())
+                .flatMap(query -> context.worldview().tldb().query(query, ReadContext.builder().build()));
     }
 
     private static Try<Query> validateQuerySchemaId(Query query, String schemaId) {

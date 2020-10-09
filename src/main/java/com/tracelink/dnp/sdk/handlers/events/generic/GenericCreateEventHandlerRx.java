@@ -27,7 +27,7 @@ public class GenericCreateEventHandlerRx extends GenericEventHandlerRx {
         var wvClient = new WvClientRx(context);
         return Single.just(Optional.ofNullable(event.get("id")).orElse(uuid()))
                 .map(id -> event.with("id", id)
-                        .with("objectType", objectType)
+                        .with("objectType", dataObject)
                         .with("schemaId", schemaId)
                         .with("schemaVersion", schemaVersion))
                 .map(Json::encode)

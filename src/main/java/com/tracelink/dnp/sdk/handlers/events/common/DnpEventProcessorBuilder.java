@@ -10,6 +10,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
+import com.tracelink.dnp.sdk.handlers.events.generic.DnpEventProcessorGeneric;
 import com.tracelink.dnp.sdk.handlers.events.js.DnpEventProcessorJs;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.models.js.DnpJsYml;
@@ -207,41 +208,52 @@ public class DnpEventProcessorBuilder {
     /**
      * Build the DNP event processor.
      *
-     * @param prefix - Module prefex
+     * @param prefix - Module prefix
      * @return DNP event processor
      */
     public Single<DnpEventProcessor> buildNonRx(String prefix) {
-        return preflightCheck()
+        return preflightCheck(prefix)
                 .flatMap(x -> preflightCheckHandler())
-                .flatMap(x -> buildProcessor(prefix))
+                .flatMap(x -> buildProcessor())
                 .toSingle();
     }
 
     /**
      * Build the DNP RX event processor.
      *
-     * @param prefix - Module prefex
+     * @param prefix - Module prefix
      * @return DNP event processor
      */
     public Single<DnpEventProcessorRx> buildRx(String prefix) {
-        this.prefix = prefix;
-        return preflightCheck()
+        return preflightCheck(prefix)
                 .flatMap(x -> preflightCheckHandlerRx())
-                .flatMap(x -> buildProcessorRx(prefix))
+                .flatMap(x -> buildProcessorRx())
                 .toSingle();
     }
 
     /**
      * Build the DNP JS event processor.
      *
-     * @param prefix - Module prefex
+     * @param prefix - Module prefix
      * @return DNP event processor
      */
     public Single<DnpEventProcessorJs> buildJs(String prefix) {
-        this.prefix = prefix;
-        return preflightCheck()
+        return preflightCheck(prefix)
                 .flatMap(x -> preflightCheckHandlerJs())
-                .flatMap(x -> buildProcessorJs(prefix))
+                .flatMap(x -> buildProcessorJs())
+                .toSingle();
+    }
+
+    /**
+     * Build the DNP Generic RX event processor.
+     *
+     * @param prefix - Module prefix
+     * @return DNP event processor
+     */
+    public Single<DnpEventProcessorGeneric> buildGeneric(String prefix) {
+        return preflightCheck(prefix)
+                .flatMap(x -> preflightCheckHandlerRx())
+                .flatMap(x -> buildProcessorGeneric())
                 .toSingle();
     }
 
@@ -253,12 +265,13 @@ public class DnpEventProcessorBuilder {
      */
     public Single<? extends TLEventProcessor> build(String prefix) {
         this.prefix = prefix;
-        return preflightCheck()
-                .flatMap(x -> isNull(eventHandler) ? buildProcessorRx(prefix) : buildProcessor(prefix))
+        return preflightCheck(prefix)
+                .flatMap(x -> isNull(eventHandler) ? buildProcessorRx() : buildProcessor())
                 .toSingle();
     }
 
-    private Try<Void> preflightCheck() {
+    private Try<Void> preflightCheck(String prefix) {
+        this.prefix = prefix;
         return Try.run(() -> {
             if (!ObjectUtils.allNotNull(vertx, threadPool, config, licensePlate, moduleContext, vaultKeyLoader)
                     || (isNull(eventHandler) && isNull(eventHandlerRx) && isNull(jsHandlerInfo))) {
@@ -323,18 +336,20 @@ public class DnpEventProcessorBuilder {
         });
     }
 
-    private Try<DnpEventProcessor> buildProcessor(String prefix) {
-        this.prefix = prefix;
+    private Try<DnpEventProcessor> buildProcessor() {
         return Try.of(() -> new DnpEventProcessor(this));
     }
 
-    private Try<DnpEventProcessorRx> buildProcessorRx(String prefix) {
-        this.prefix = prefix;
+    private Try<DnpEventProcessorRx> buildProcessorRx() {
         return Try.of(() -> new DnpEventProcessorRx(this));
     }
 
-    private Try<DnpEventProcessorJs> buildProcessorJs(String prefix) {
-        this.prefix = prefix;
+    private Try<DnpEventProcessorJs> buildProcessorJs() {
         return Try.of(() -> new DnpEventProcessorJs(this));
+    }
+
+    private Try<DnpEventProcessorGeneric> buildProcessorGeneric() {
+        this.prefix = prefix;
+        return Try.of(() -> new DnpEventProcessorGeneric(this));
     }
 }

@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk;
 
-import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
@@ -28,9 +27,6 @@ import static com.tracelink.dnp.sdk.utils.AccessControlUtils.initModuleAccessCon
 
 abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     TLContext startupContext;
-    protected List<TLApplicationModuleHolder> appModuleHolders = Lists.newArrayList();
-    protected List<TLEventProcessor> eventProcessors = Lists.newArrayList();
-    protected List<TLMessageProcessor> messageProcessors = Lists.newArrayList();
     private final TLMessagePipelineManager messagePipelineManager;
 
     DnpBaseApplicationVerticleDelegate(TLApplicationVerticle parent) {

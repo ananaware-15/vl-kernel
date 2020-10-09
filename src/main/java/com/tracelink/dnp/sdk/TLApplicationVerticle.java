@@ -3,7 +3,6 @@ package com.tracelink.dnp.sdk;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.appregister.TLAppScanner;
@@ -15,6 +14,11 @@ import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.generic.GenericCreateEventHandlerRx;
+import com.tracelink.dnp.sdk.handlers.events.generic.GenericDeleteEventHandlerRx;
+import com.tracelink.dnp.sdk.handlers.events.generic.GenericEventHandlerRx;
+import com.tracelink.dnp.sdk.handlers.events.generic.GenericQueryEventHandlerRx;
+import com.tracelink.dnp.sdk.handlers.events.generic.GenericReadEventHandlerRx;
+import com.tracelink.dnp.sdk.handlers.events.generic.GenericUpdateEventHandlerRx;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.healthcheck.TldbHealthCheck;
@@ -384,22 +388,35 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                                              DataObjectEventType eventType) {
 
         return Maybe.fromCallable(() -> {
-            DnpEventHandlerRx<?, ?> handler = null;
+            GenericEventHandlerRx handler = null;
             switch (eventType) {
                 case CREATE:
                     handler = new GenericCreateEventHandlerRx(dataObject);
                     break;
+
                 case READ:
+                    handler = new GenericReadEventHandlerRx(dataObject);
+                    break;
+
                 case UPDATE:
+                    handler = new GenericUpdateEventHandlerRx(dataObject);
+                    break;
+
                 case DELETE:
+                    handler = new GenericDeleteEventHandlerRx(dataObject);
+                    break;
+
                 case QUERY:
+                    handler = new GenericQueryEventHandlerRx(dataObject);
+                    break;
+
                 case BROWSE:
                 default:
                     break;
             }
 
             return handler;
-        }).flatMapCompletable(handler -> delegateRx.createAndRegisterEventProcessor(handler, config));
+        }).flatMapCompletable(handler -> delegateRx.createAndRegisterGenericEventProcessor(handler, config));
     }
 
     private static class RegisterDefaultEventHandlersHelper {

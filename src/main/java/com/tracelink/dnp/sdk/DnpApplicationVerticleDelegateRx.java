@@ -14,6 +14,7 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.handlers.conditions.CommonConditionEventHandler;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
+import com.tracelink.dnp.sdk.handlers.events.generic.GenericEventHandlerRx;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
@@ -127,7 +128,7 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
      * @param config  - Config
      * @return Completable
      */
-    Completable createAndRegisterEventProcessor(DnpEventHandlerRx<?, ?> handler, JsonObject config) {
+    Completable createAndRegisterGenericEventProcessor(GenericEventHandlerRx handler, JsonObject config) {
         return setupEventProcessorBuilder(config, handler)
                 .buildGeneric(parent.moduleContext.getPrefix())
                 .doOnSuccess(eventProcessors::add)

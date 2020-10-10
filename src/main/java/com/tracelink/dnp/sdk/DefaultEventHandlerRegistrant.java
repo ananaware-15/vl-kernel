@@ -113,7 +113,10 @@ class DefaultEventHandlerRegistrant {
                     .collect(Collectors.toList());
 
             return ListUtils.subtract(dataObjectEvents, existing);
-        }).filter(CollectionUtils::isNotEmpty).map(this::mapEventNameToType);
+        }).filter(CollectionUtils::isNotEmpty)
+                .doOnSuccess(eventNames -> logger.info("[{}] is missing event handlers [{}], attempting auto-create",
+                        dataObject, eventNames))
+                .map(this::mapEventNameToType);
     }
 
     private List<DataObjectEventType> mapEventNameToType(List<String> eventNames) {
@@ -131,6 +134,7 @@ class DefaultEventHandlerRegistrant {
 
     private Completable registerEventHandler(String dataObject, DataObjectEventType eventType) {
 
+        String logSuffix = "generic event handler type " + eventType + " for data object " + dataObject;
         return Maybe.fromCallable(() -> {
             GenericEventHandlerRx handler = null;
             switch (eventType) {
@@ -165,8 +169,8 @@ class DefaultEventHandlerRegistrant {
 
             return handler;
         }).flatMapCompletable(handler -> delegateRx.createAndRegisterGenericEventProcessor(handler, config))
-                .doOnError(ex -> logger.error("Failed to create/register generic event handler type "
-                        + eventType + " for data object " + dataObject, ex));
+                .doOnComplete(() -> logger.info("Created and registered " + logSuffix))
+                .doOnError(ex -> logger.error("Failed to create/register " + logSuffix, ex));
     }
 
     private void setDelegateRx(DnpApplicationVerticleDelegateRx delegateRx) {

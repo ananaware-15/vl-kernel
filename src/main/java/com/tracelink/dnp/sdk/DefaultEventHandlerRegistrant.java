@@ -12,7 +12,6 @@ import com.tracelink.dnp.sdk.handlers.events.generic.GenericReadEventHandlerRx;
 import com.tracelink.dnp.sdk.handlers.events.generic.GenericUpdateEventHandlerRx;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.utils.EventUtils.DataObjectEventType;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -30,6 +29,7 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.utils.EventUtils.constructRequestEvent;
+import static com.tracelink.dnp.sdk.utils.EventUtils.getEventType;
 
 class DefaultEventHandlerRegistrant {
 
@@ -113,17 +113,15 @@ class DefaultEventHandlerRegistrant {
                     .collect(Collectors.toList());
 
             return ListUtils.subtract(dataObjectEvents, existing);
-        }).filter(CollectionUtils::isNotEmpty).map(this::mapEventNameToType);
+        }).filter(CollectionUtils::isNotEmpty)
+                .doOnSuccess(eventNames -> logger.info("[{}] is missing event handlers [{}], attempting auto-create",
+                        dataObject, eventNames))
+                .map(this::mapEventNameToType);
     }
 
     private List<DataObjectEventType> mapEventNameToType(List<String> eventNames) {
         return eventNames.stream()
-                .map(name ->
-                        Try.of(() -> {
-                            String[] parts = name.split(":");
-                            String verb = parts[1].split("-")[0];
-                            return DataObjectEventType.valueOf(verb.toUpperCase());
-                        }).getOrElseGet(ex -> null))
+                .map(name -> getEventType(name).getOrElseGet(ex -> null))
                 .filter(Objects::nonNull)
                 .collect(Collectors.toList());
     }
@@ -136,6 +134,7 @@ class DefaultEventHandlerRegistrant {
 
     private Completable registerEventHandler(String dataObject, DataObjectEventType eventType) {
 
+        String logSuffix = "generic event handler type " + eventType + " for data object " + dataObject;
         return Maybe.fromCallable(() -> {
             GenericEventHandlerRx handler = null;
             switch (eventType) {
@@ -170,8 +169,8 @@ class DefaultEventHandlerRegistrant {
 
             return handler;
         }).flatMapCompletable(handler -> delegateRx.createAndRegisterGenericEventProcessor(handler, config))
-                .doOnError(ex -> logger.error("Failed to create/register generic event handler type "
-                        + eventType + " for data object " + dataObject, ex));
+                .doOnComplete(() -> logger.info("Created and registered " + logSuffix))
+                .doOnError(ex -> logger.error("Failed to create/register " + logSuffix, ex));
     }
 
     private void setDelegateRx(DnpApplicationVerticleDelegateRx delegateRx) {

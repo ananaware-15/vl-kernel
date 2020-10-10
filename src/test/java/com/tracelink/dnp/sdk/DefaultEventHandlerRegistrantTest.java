@@ -43,6 +43,7 @@ import java.util.stream.Collectors;
 
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
+import static org.junit.Assert.fail;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -169,7 +170,37 @@ public class DefaultEventHandlerRegistrantTest {
                 .map(DnpEventProcessorGeneric.class::cast)
                 .collect(Collectors.toList());
 
+        // Verify all of the input event names were created correctly
         assertThat(genericProcessors.size(), is(6));
+        genericProcessors.forEach(proc -> {
+            String input = proc.getInput();
+            var typeTry = EventUtils.getEventType(input);
+            assertThat("Bad input event: " + proc.getInput(), typeTry.isSuccess(), is(true));
+
+            String dataObject = "";
+            var eventType = typeTry.get();
+            switch (eventType) {
+                case CREATE:
+                case READ:
+                    dataObject = "dnp:dnpFoo:v1";
+                    break;
+
+                case UPDATE:
+                case DELETE:
+                    dataObject = "rx:rxFoo:v1";
+                    break;
+
+                case QUERY:
+                case BROWSE:
+                    dataObject = "rx:rxBar:v1";
+                    break;
+
+                default:
+                    fail("Unsupported event type " + eventType);
+            }
+
+            assertThat(input, is(EventUtils.constructRequestEvent(dataObject, eventType)));
+        });
     }
 
     private List<TLApplicationModuleHolder> mockAppModules(String... dataObjects) {

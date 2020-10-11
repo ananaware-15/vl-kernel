@@ -50,18 +50,23 @@ public class AwsHub {
 
         // fetch the app schemas
         List<String> schemas = schemasRepo.getListOfTypesAndRelationshipsSchemasForAppNonRx(moduleContext.getAppName());
-        schemaValidator.toRegistryInfoList(schemas)
-                .flatMap((schemasInfo -> Try.run(() -> this.schemaValidator.loadSchema(schemasInfo))))
-                .onSuccess(() -> {
-                    contextLogger.info("Loaded schemas into SchemaValidator : " + schemas.size());
-                    schemaValidator.getAllSchemas()
-                            .forEach(schema -> contextLogger.info("id:" + schema.getSchemaId()
-                                    + ",version:" + schema.getSchemaVersion()));
-                })
-                .onFailure(throwable -> contextLogger.error("Failed to initialize SchemaValidator", throwable))
-                .get();
-        //Calling the get at the end to propagate the failure of the Try if the above logic fails.
-        //Normally is should be chained with other Trys.
+
+        if (schemas.size() > 0) {
+            schemaValidator.toRegistryInfoList(schemas)
+                    .flatMap((schemasInfo -> Try.run(() -> this.schemaValidator.loadSchema(schemasInfo))))
+                    .onSuccess(() -> {
+                        contextLogger.info("Loaded schemas into SchemaValidator : " + schemas.size());
+                        schemaValidator.getAllSchemas()
+                                .forEach(schema -> contextLogger.info("id:" + schema.getSchemaId()
+                                        + ",version:" + schema.getSchemaVersion()));
+                    })
+                    .onFailure(throwable -> contextLogger.error("Failed to initialize SchemaValidator", throwable))
+                    .get();
+            //Calling the get at the end to propagate the failure of the Try if the above logic fails.
+            //Normally is should be chained with other Trys.
+        } else {
+            contextLogger.info("No app schemas found");
+        }
     }
 
     /**

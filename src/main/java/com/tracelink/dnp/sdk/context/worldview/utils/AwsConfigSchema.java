@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.tracelink.dnp.sdk.models.elasticsearch.ElasticsearchConfiguration;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import software.amazon.awssdk.regions.Region;
 
@@ -21,6 +22,9 @@ public class AwsConfigSchema {
 
     @JsonProperty
     private S3Configuration s3Configuration = null;
+
+    @JsonProperty
+    private ElasticsearchConfiguration elasticsearchConfiguration = null;
 
     @JsonProperty
     private Integer maxErrorRetry = null;
@@ -70,6 +74,14 @@ public class AwsConfigSchema {
 
     public void setS3Configuration(S3Configuration s3Configuration) {
         this.s3Configuration = s3Configuration;
+    }
+
+    public void setElasticsearchConfiguration(ElasticsearchConfiguration elasticsearchConfiguration) {
+        this.elasticsearchConfiguration = elasticsearchConfiguration;
+    }
+
+    public ElasticsearchConfiguration getElasticsearchConfiguration() {
+        return elasticsearchConfiguration;
     }
 
     public Integer getMaxErrorRetry() {

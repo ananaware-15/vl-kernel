@@ -25,6 +25,7 @@ import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.Guid;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -44,6 +45,7 @@ import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositive
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.randomKey;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.randomKeys;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
@@ -302,7 +304,8 @@ public class TLDBClientPositiveTest {
 
         // mock owner id
         String ownerId = Guid.type1();
-        DnpContext dnpContext = mockOwnerId(ownerId);
+        String appName = RandomStringUtils.randomAlphabetic(5);
+        DnpContext dnpContext = mockOwnerId(ownerId, appName);
         // client with dnp context
         TLDBClientImpl client2 = new TLDBClientImpl(delegator);
         client2.setContext(dnpContext);
@@ -317,30 +320,43 @@ public class TLDBClientPositiveTest {
 
         // mock owner id
         String ownerId = Guid.type1();
-        DnpContext dnpContext = mockOwnerId(ownerId);
+        String appName = RandomStringUtils.randomAlphabetic(5);
+        DnpContext dnpContext = mockOwnerId(ownerId, appName);
         // request as owner
-        TLAuthzTokenClient tokenClient = mockMemberships(ownerId, Sets.newHashSet(ownerId));
+        TLAuthzTokenClient tokenClient = mockMemberships(ownerId, appName, Sets.newHashSet(ownerId));
         TLDBClientImpl client2 = new TLDBClientImpl(delegator);
         client2.setContext(dnpContext);
-        client2.setTLAuthzTokenClient(tokenClient);
+        client2.setAccessControlContext(tokenClient, false, null);
         assertEquals(Sets.newHashSet(ownerId), Whitebox.invokeMethod(client2, "getRequesterMemberships"));
 
         // multiple partners
         String nwkNodeId1 = Guid.type1();
         String nwkNodeId2 = Guid.type1();
-        tokenClient = mockMemberships(ownerId, Sets.newHashSet(nwkNodeId1, nwkNodeId2));
-        client2.setTLAuthzTokenClient(tokenClient);
+        tokenClient = mockMemberships(ownerId, appName, Sets.newHashSet(nwkNodeId1, nwkNodeId2));
+        client2.setAccessControlContext(tokenClient, false, null);
         assertEquals(Sets.newHashSet(nwkNodeId1, nwkNodeId2), Whitebox.invokeMethod(client2, "getRequesterMemberships"));
 
         // no membership
-        tokenClient = mockMemberships(ownerId, Sets.newHashSet());
-        client2.setTLAuthzTokenClient(tokenClient);
+        tokenClient = mockMemberships(ownerId, appName, Sets.newHashSet());
+        client2.setAccessControlContext(tokenClient, false, null);
         assertEquals(Sets.newHashSet(), Whitebox.invokeMethod(client2, "getRequesterMemberships"));
     }
 
-    private DnpContext mockOwnerId(String ownerId) {
+    @Test
+    public void contextLinkingTest() throws Exception {
+        TLDBClientImpl client = new TLDBClientImpl(delegator);
+        client.setAccessControlContext(null, true, Set.of("xde:screen"));
+        assertTrue(Whitebox.invokeMethod(client, "isLinking"));
+        assertEquals(Set.of("xde:screen"), Whitebox.invokeMethod(client, "getLinkingOff"));
+        client.setAccessControlContext(null, false, null);
+        assertFalse(Whitebox.invokeMethod(client, "isLinking"));
+        assertNull(Whitebox.invokeMethod(client, "getLinkingOff"));
+    }
+
+    private DnpContext mockOwnerId(String ownerId, String appName) {
         EventHeaders eventHeaders = mock(EventHeaders.class);
         when(eventHeaders.ownerId()).thenReturn(ownerId);
+        when(eventHeaders.appName()).thenReturn(appName);
         Headers headers = mock(Headers.class);
         when(headers.event()).thenReturn(eventHeaders);
         DnpContext dnpContext = mock(DnpContext.class);
@@ -348,9 +364,9 @@ public class TLDBClientPositiveTest {
         return dnpContext;
     }
 
-    private TLAuthzTokenClient mockMemberships(String appOwnerId, Set<String> memberships) {
+    private TLAuthzTokenClient mockMemberships(String appOwnerId, String appName, Set<String> memberships) {
         TLAuthzTokenClient tokenClient = mock(TLAuthzTokenClient.class);
-        when(tokenClient.getMembershipNetworkNodeId(appOwnerId)).thenReturn(memberships);
+        when(tokenClient.getMembershipNetworkNodeId(appOwnerId, appName)).thenReturn(memberships);
         return tokenClient;
     }
 }

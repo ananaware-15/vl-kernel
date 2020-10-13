@@ -1,0 +1,88 @@
+package com.tracelink.dnp.sdk.context.worldview;
+
+import com.google.common.collect.Sets;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.policy.PolicyClient;
+import com.tracelink.dnp.api.context.worldview.S3Client;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import io.vertx.reactivex.core.Vertx;
+
+import java.util.Set;
+
+/**
+ * Builder class to be used when building an instance of S3Client
+ *
+ * @see S3ClientImpl::build
+ */
+public class S3ClientBuilder extends BaseS3ClientBuilder<S3ClientBuilder> {
+    private static final Set<String> REQUIRED_FIELDS = Sets.newHashSet("policyClient");
+    private PolicyClient policyClient;
+
+    /**
+     * Constructor. Vertx, ModuleContext, Headers, ContextLogger, and WvAccessControls are required
+     * to construct a Builder.
+     *
+     * @param vertx The vertx instance
+     * @param moduleContext moduleContext instance
+     * @param dnpHeaderData dnpHeaderData
+     * @param contextLogger logger instance
+     * @param wvAccessControls the wvAccessControls to use
+     */
+    public S3ClientBuilder(Vertx vertx, ModuleContext moduleContext, DnpHeaderData dnpHeaderData,
+                           ContextLogger contextLogger, WvAccessControls wvAccessControls) {
+        super(vertx, moduleContext, dnpHeaderData, contextLogger, wvAccessControls);
+        this.addRequiredFields(REQUIRED_FIELDS);
+    }
+
+    public S3ClientBuilder() {
+        this.addRequiredFields(REQUIRED_FIELDS);
+    }
+
+    /**
+     * Set the policyClient to use on this builder
+     * @param policyClient the policy client to use
+     * @return S3ClientBuilder
+     */
+    public S3ClientBuilder withPolicyClient(PolicyClient policyClient) {
+        this.policyClient = policyClient;
+        return this;
+    }
+
+    //getters
+    public PolicyClient getPolicyClient() {
+        return policyClient;
+    }
+
+
+    /**
+     * Builds an S3Client instance by passing this builder object to the
+     * S3ClientImpl.build method.
+     *
+     * @return S3Client
+     */
+    @Override
+    public S3Client build() {
+        return S3ClientImpl.build(this);
+    }
+
+
+    @Override
+    public String toString() {
+        return "S3ClientBuilder{"
+                + " contextLogger=" + this.getContextLogger()
+                + ", policyClient=" + this.getPolicyClient()
+                + ", vertx=" + this.getVertx()
+                + ", schemaValidator=" + this.getSchemaValidator()
+                + ", s3MetricRegistry=" + this.getS3MetricRegistry()
+                + ", s3Client=" + this.getS3Client()
+                + ", s3AsyncClient=" + this.getS3AsyncClient()
+                + ", awsClientConfiguration=" + this.getAwsClientConfiguration()
+                + ", moduleContext=" + this.getModuleContext()
+                + ", dnpHeaders=" + this.getDnpHeaderData()
+                + ", wvAccessControls=" + this.getWvAccessControls()
+                + '}';
+    }
+
+}

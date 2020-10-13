@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.graal;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.utils.functional.Try;
-import org.graalvm.polyglot.Context;
 
 import java.util.Map;
 
@@ -12,7 +12,7 @@ public interface GraalContextPool {
      *
      * @return Pooled context
      */
-    Try<Context> borrowContext();
+    Try<GraalContext> borrowContext();
 
     /**
      * Return a context to the pool.
@@ -20,7 +20,7 @@ public interface GraalContextPool {
      * @param context - Context which was retrieved using {@code borrowContext}
      * @return Void on success, Exception on error
      */
-    Try<Void> returnContext(Context context);
+    Try<Void> returnContext(GraalContext context);
 
     /**
      * Get a snapshot of the current pool stats.
@@ -35,6 +35,13 @@ public interface GraalContextPool {
      * @return Pool configuration
      */
     Map<String, Object> getConfig();
+
+    /**
+     * Log the current pool stats.
+     *
+     * @param logger - Logger
+     */
+    void logInfo(ContextLogger logger);
 
     /**
      * Create a new pool builder.

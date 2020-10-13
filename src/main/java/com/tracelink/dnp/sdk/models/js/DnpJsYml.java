@@ -1,10 +1,16 @@
 package com.tracelink.dnp.sdk.models.js;
 
+import com.google.common.collect.Lists;
+import org.apache.commons.lang3.StringUtils;
+
 import java.util.List;
+
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_JS_APP_MODULE;
 
 public class DnpJsYml {
 
-    private List<JsHandlerInfo> handlers;
+    private List<JsHandlerInfo> handlers = Lists.newArrayList();
+    private JsTLApplicationModuleAnnotation moduleAnnotationData = new JsTLApplicationModuleAnnotation();
 
     public DnpJsYml() {
     }
@@ -15,6 +21,19 @@ public class DnpJsYml {
 
     public void setHandlers(List<JsHandlerInfo> handlers) {
         this.handlers = handlers;
+    }
+
+    public JsTLApplicationModuleAnnotation getModuleAnnotationData() {
+        return moduleAnnotationData;
+    }
+
+    public void setModuleAnnotationData(JsTLApplicationModuleAnnotation moduleAnnotationData) {
+        this.moduleAnnotationData = moduleAnnotationData;
+    }
+
+    public DnpJsYml withModuleAnnotationData(JsTLApplicationModuleAnnotation moduleAnnotationData) {
+        this.moduleAnnotationData = moduleAnnotationData;
+        return this;
     }
 
     public static class JsHandlerInfo {
@@ -47,6 +66,66 @@ public class DnpJsYml {
 
         public void setHandler(String handler) {
             this.handler = handler;
+        }
+    }
+
+    public static class JsTLApplicationModuleAnnotation {
+        private String entry;
+        private List<String> dataObjects = Lists.newArrayList();
+        private List<String> nonPersistentObject = Lists.newArrayList();
+        private List<String> customActions = Lists.newArrayList();
+        private List<String> uses = Lists.newArrayList();
+        private List<String> policies = Lists.newArrayList();
+
+        public JsTLApplicationModuleAnnotation() {
+        }
+
+        public String getEntry() {
+            return StringUtils.defaultIfEmpty(entry, DEFAULT_JS_APP_MODULE);
+        }
+
+        public void setEntry(String entry) {
+            this.entry = entry;
+        }
+
+        public List<String> getDataObjects() {
+            return dataObjects;
+        }
+
+        public void setDataObjects(List<String> dataObjects) {
+            this.dataObjects = dataObjects;
+        }
+
+        public List<String> getNonPersistentObject() {
+            return nonPersistentObject;
+        }
+
+        public void setNonPersistentObject(List<String> nonPersistentObject) {
+            this.nonPersistentObject = nonPersistentObject;
+        }
+
+        public List<String> getCustomActions() {
+            return customActions;
+        }
+
+        public void setCustomActions(List<String> customActions) {
+            this.customActions = customActions;
+        }
+
+        public List<String> getUses() {
+            return uses;
+        }
+
+        public void setUses(List<String> uses) {
+            this.uses = uses;
+        }
+
+        public List<String> getPolicies() {
+            return policies;
+        }
+
+        public void setPolicies(List<String> policies) {
+            this.policies = policies;
         }
     }
 }

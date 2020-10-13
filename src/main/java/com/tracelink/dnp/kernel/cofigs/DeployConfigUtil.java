@@ -1,11 +1,9 @@
 package com.tracelink.dnp.kernel.cofigs;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.utils.parser.Yaml;
 import io.vertx.core.json.JsonObject;
-import io.vertx.core.logging.Logger;
-import io.vertx.core.logging.LoggerFactory;
-import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.ListUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -14,7 +12,11 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 public class DeployConfigUtil {
-    protected static final Logger LOGGER = LoggerFactory.getLogger(DeployConfigUtil.class);
+    private static ContextLogger logger;
+
+    public static void setLogger(ContextLogger logger) {
+        DeployConfigUtil.logger = logger;
+    }
 
     /**
      * Parse Deployment configs
@@ -35,7 +37,7 @@ public class DeployConfigUtil {
 
         if (StringUtils.isNotEmpty(apps)) {
             AppsConfig appsConfig = Yaml.IMPL.decodeValueRelaxed(apps, AppsConfig.class)
-                    .onFailure(err -> LOGGER.error("Failed to decode appConfig", err))
+                    .onFailure(err -> logger.error("Failed to decode appConfig", err))
                     .getOrElseGet(ign -> new AppsConfig());
             deploymentConfig.setAppsConfig(appsConfig);
         }
@@ -59,7 +61,7 @@ public class DeployConfigUtil {
                 && deploymentConfig.getAppsConfig() != null
                 && deploymentConfig.getAppsConfig().getApps() != null;
         if (!notNull) {
-            LOGGER.warn(String.format("invalid deployment config, %s", deploymentConfig.toString()));
+            logger.warn(String.format("invalid deployment config, %s", deploymentConfig.toString()));
         }
         return notNull;
     }
@@ -85,7 +87,7 @@ public class DeployConfigUtil {
         boolean isValid = StringUtils.isNotEmpty(applicationConfig.getName())
                 && (doesEachManifestsHaveAModule || doesEachVersionHaveAModule);
         if (!isValid) {
-            LOGGER.warn(String.format("invalid AppsConfig: %s", applicationConfig.toString()));
+            logger.warn(String.format("invalid AppsConfig: %s", applicationConfig.toString()));
         }
 
         return isValid;
@@ -104,7 +106,7 @@ public class DeployConfigUtil {
                 && StringUtils.isNotEmpty(moduleConfig.getProvider());
 
         if (!notNull) {
-            LOGGER.warn(String.format("invalid ModuleConfig: %s", moduleConfig.toString()));
+            logger.warn(String.format("invalid ModuleConfig: %s", moduleConfig.toString()));
         }
 
         return notNull;
@@ -123,7 +125,7 @@ public class DeployConfigUtil {
                 createModuleContextsFromVersions(applicationConfig));
 
         if (moduleContextList.isEmpty()) {
-            LOGGER.warn("moduleContextList is empty, something wrong?");
+            logger.warn("moduleContextList is empty, something wrong?");
         }
         return moduleContextList;
     }

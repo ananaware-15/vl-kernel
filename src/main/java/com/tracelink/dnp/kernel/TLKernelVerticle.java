@@ -129,6 +129,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
         if (kernelLogger == null) {
             kernelLogger = Utils.createLogger("default", "kernelLogger", "prometheus",
                     TLKernelVerticle.class, baseLogger.getLicensePlate(), moduleContext);
+
+            DeployConfigUtil.setLogger(kernelLogger);
         }
 
         setupConfigChange();

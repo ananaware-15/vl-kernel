@@ -16,12 +16,14 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.DnpException;
+import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientBase;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
+import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
+import io.reactivex.Single;
 
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -29,8 +31,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-
-import io.reactivex.Single;
 
 
 /**
@@ -44,6 +44,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     private final TLDBDelegator dbRx;
     private DnpContextRx dnpContext;
     private TLAuthzTokenClient tokenClient;
+    private boolean linking;
+    private Set<String> linkingOff;
 
     public TLDBClientRxImpl(TLDBDelegator dbRx) {
         this.dbRx = dbRx;
@@ -54,14 +56,45 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         return this;
     }
 
-    public TLDBClientRxImpl setTLAuthzTokenClient(TLAuthzTokenClient tokenClient) {
+    /**
+     * Check the config to see if workflowEnabled parameter is set.
+     * Defaults to true.
+     * @return boolean workflowEnabled
+     */
+    private boolean isworkflowEnabledRemote() {
+        return dnpContext.configuration().getValue("workflowEnabled", true, Boolean.class);
+    }
+
+    /**
+     * Disables workflow is running locally,
+     * unless workflow is enabled in the run configurations.
+     * @return false if not bypassing workflow
+     */
+    private boolean bypassWorkflow() {
+        return PropertiesUtils.isLocal() ? !PropertiesUtils.workflowEnabledLocal() :
+                !isworkflowEnabledRemote();
+    }
+
+    /**
+     * Set access control context.
+     *
+     * @param tokenClient - Auth token client
+     * @param linking     - Linking on/off
+     * @param linkingOff  - Linking off list
+     * @return The current client, for chaining
+     */
+    public TLDBClientRxImpl setAccessControlContext(TLAuthzTokenClient tokenClient,
+                                                    boolean linking,
+                                                    Set<String> linkingOff) {
         this.tokenClient = tokenClient;
+        this.linking = linking;
+        this.linkingOff = linkingOff;
         return this;
     }
 
     @Override
     public Single<WriteResult> insertOne(String json, WriteContext writeContext) {
-        return insertOne(json, writeContext, false);
+        return insertOne(json, writeContext, bypassWorkflow());
     }
 
     @Override
@@ -95,7 +128,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     @Override
     public Single<WriteResult> saveOne(String json, WriteContext writeContext) {
-        return saveOne(json, writeContext, false);
+        return saveOne(json, writeContext, bypassWorkflow());
     }
 
     @Override
@@ -227,10 +260,29 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     }
 
     @Override
+    protected String getAppName() {
+        return Optional.ofNullable(dnpContext)
+                .map(DnpContextRx::headers)
+                .map(Headers::event)
+                .map(EventHeaders::appName)
+                .orElse(null);
+    }
+
+    @Override
     protected Set<String> getRequesterMemberships() {
         return Try.ofNullable(tokenClient)
-                .map(client -> tokenClient.getMembershipNetworkNodeId(getOwnerId()))
+                .map(client -> tokenClient.getMembershipNetworkNodeId(getOwnerId(), getAppName()))
                 .filter(Objects::nonNull)
                 .orElse(Sets.newHashSet());
+    }
+
+    @Override
+    protected boolean isLinking() {
+        return linking;
+    }
+
+    @Override
+    protected Set<String> getLinkingOff() {
+        return linkingOff;
     }
 }

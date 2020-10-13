@@ -1,12 +1,18 @@
 package com.tracelink.dnp.sdk.handlers.events.common;
 
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.utils.functional.Try;
+import io.micrometer.core.instrument.Timer;
+import io.reactivex.Single;
 import io.vertx.reactivex.core.eventbus.Message;
+
+import java.util.Optional;
 
 public class DnpIntermediateRequest<T> {
     private final Message<String> event;
     private final TLContext context;
     private final T payload;
+    private Timer.Sample eventHandlerTimerSample;
 
     private DnpIntermediateRequest(Message<String> event, TLContext context, T payload) {
         this.event = event;
@@ -24,6 +30,19 @@ public class DnpIntermediateRequest<T> {
 
     public T payload() {
         return payload;
+    }
+
+    public Try<DnpIntermediateRequest<T>> startTimerTry() {
+        return Try.of(() -> eventHandlerTimerSample = Timer.start()).map(x -> this);
+    }
+
+    public Single<DnpIntermediateRequest<T>> startTimer() {
+        return startTimerTry().toSingle();
+    }
+
+    public void recordTimer(Timer eventHandlerTimer) {
+        Optional.ofNullable(eventHandlerTimerSample)
+                .ifPresent(sample -> sample.stop(eventHandlerTimer));
     }
 
     public static <X> DnpIntermediateRequestBuilder<X> builder() {

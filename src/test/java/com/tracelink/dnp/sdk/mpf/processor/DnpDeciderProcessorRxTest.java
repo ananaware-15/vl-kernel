@@ -22,6 +22,7 @@ import com.tracelink.dnp.api.messages.TLDeciderMessageReturnError;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
 import com.tracelink.dnp.api.messages.TLMessageErrorType;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.rx.DnpDeciderProcessorRx;
@@ -29,6 +30,7 @@ import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MessagePayload;
+import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -41,11 +43,14 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mockito;
+import org.powermock.api.mockito.PowerMockito;
 import org.powermock.modules.junit4.PowerMockRunner;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
@@ -58,7 +63,8 @@ public class DnpDeciderProcessorRxTest extends MPFTestBaseHelper {
     private MPFIntermidateMessage mpfIntermidateMessage;
     private TLContext context = mock(TLContext.class);
     private MPFContext mpfContext = mock(MPFContext.class);
-    private TLObject payload = new MessagePayload();
+    private static ClassLoader classLoader;
+    private static ModuleContext moduleContext;
 
     @BeforeClass
     public static void before() {
@@ -66,6 +72,8 @@ public class DnpDeciderProcessorRxTest extends MPFTestBaseHelper {
         System.out.println(String.format("**** Begin Test %s", DnpDeciderProcessorRxTest.class));
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
+        moduleContext = ConfigUtilsForTest.getGeneralModuleContext();
+        JsonObject moduleConfig = new JsonObject(moduleContext.getConfigMap());
     }
     @AfterClass
     public static void after() {
@@ -75,20 +83,30 @@ public class DnpDeciderProcessorRxTest extends MPFTestBaseHelper {
     }
 
     @Before
+    public void beforeEach() throws Exception {
+        classLoader = mock(ClassLoader.class);
+        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV1.class;
+        PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
+
+        io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
+        ModuleContext configModuleContext = ModuleContext.fromConfig(config);
+        moduleContext = ModuleContext.builder(configModuleContext)
+                .withModuleClassLoader(classLoader).build();
+        init();
+    }
+
     public void init() {
         super.init();
         deciderMessageHandlerRx = mock(Decider.class);
         messageInternal = MPFBaseUtil.createMockDeciderMessageInternal();
         context = mock(DnpContextRx.class);
         mpfContext = mock(MPFContext.class);
-        payload = new MessagePayload();
         mpfIntermidateMessage = new MPFIntermidateMessage(messageInternal, Maybe.just(context),
-                mpfContext, payload);
+                mpfContext);
 
         Vertx vertx = mock(Vertx.class);
         ExecutorService threadPool = Executors.newFixedThreadPool(1);
         JsonObject moduleCofig = mock(JsonObject.class);
-        ModuleContext moduleContext = mock(ModuleContext.class);
         dnpDeciderProcessorRx = new DnpDeciderProcessorRx(vertx, threadPool,
                 moduleCofig, moduleContext, deciderMessageHandlerRx, "lp");
         dnpDeciderProcessorRx = spy(dnpDeciderProcessorRx);
@@ -218,7 +236,7 @@ public class DnpDeciderProcessorRxTest extends MPFTestBaseHelper {
             messageType = "app-name:decider:v1",
             messageService = "app-name:decider-service:v1"
     )
-    class Decider extends TLDeciderMessageHandlerRx{
+    public static class Decider extends TLDeciderMessageHandlerRx{
 
         @Override
         public Single<TLDeciderMessageReturn> processMessage(DnpContextRx dnpContextRx,

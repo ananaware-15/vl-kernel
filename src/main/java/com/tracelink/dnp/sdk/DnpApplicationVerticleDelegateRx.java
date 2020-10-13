@@ -4,7 +4,6 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.api.module.rx.DnpApplicationModuleRx;
 import com.tracelink.dnp.sdk.annotations.ScanResultHelper;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
@@ -38,6 +37,15 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
     }
 
     @Override
+    protected Single<TLApplicationModuleHolder> createModule(Class clazz) {
+        return Single.fromCallable(() -> clazz.getDeclaredConstructor().newInstance())
+                .map(DnpApplicationModuleRx.class::cast)
+                .doOnError(ex -> defaultLogger.error(
+                        "The class " + clazz.getSimpleName() + " is not a valid application module", ex))
+                .map(DnpApplicationModuleHolderRx::new);
+    }
+
+    @Override
     protected Maybe<TLContext> createStartupContext(ModuleContext moduleContext, JsonObject configMapAsJsonObject) {
         return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withVertx(getVertex())
@@ -48,17 +56,17 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
                 .withVaultKeyLoader(parent.getVaultKeyLoader())
                 .withOpaClient(parent.getOpaClient())
                 .withPolicyLoader(parent.getPolicyLoader())
+                .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
                 .buildRx();
     }
 
     @Override
-    Single<TLEventProcessor> createProcessor(Class clazz, JsonObject configMapAsJsonObject) {
+    Single<TLEventProcessor> createEventProcessor(Class clazz, JsonObject configMapAsJsonObject) {
         return Single.fromCallable(() -> clazz.getDeclaredConstructor().newInstance())
                 .map(DnpEventHandlerRx.class::cast)
                 .doOnError(ex -> defaultLogger.error(
                         "The class " + clazz.getSimpleName() + " is not a valid event handler", ex))
                 .flatMap(handler -> buildDnpProcessor(configMapAsJsonObject, handler));
-
     }
 
     /**
@@ -80,15 +88,6 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
                                 .withModuleContext(parent.moduleContext)
                                 .withLicensePlate(defaultLogger.getLicensePlate())
                                 .buildRx());
-    }
-
-    @Override
-    protected Single<TLApplicationModuleHolder> createModule(Class clazz) {
-        return Single.fromCallable(() -> clazz.getDeclaredConstructor().newInstance())
-                .map(DnpApplicationModuleRx.class::cast)
-                .doOnError(ex -> defaultLogger.error(
-                        "The class " + clazz.getSimpleName() + " is not a valid application module", ex))
-                .map(DnpApplicationModuleHolderRx::new);
     }
 
     @Override
@@ -189,6 +188,7 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
                 .withVaultKeyLoader(parent.vaultKeyLoader)
                 .withOpaClient(parent.getOpaClient())
                 .withPolicyLoader(parent.getPolicyLoader())
+                .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
                 .buildRx(parent.moduleContext.getPrefix());
     }
 

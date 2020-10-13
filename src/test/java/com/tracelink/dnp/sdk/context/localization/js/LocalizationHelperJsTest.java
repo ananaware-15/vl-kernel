@@ -156,6 +156,7 @@ public class LocalizationHelperJsTest extends JsTestBase {
                 .withHeader(header)
                 .withLogger(contextLogger)
                 .withModuleContext(moduleContext)
+                .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withVertx(vertx)
                 .buildRx()
                 .blockingGet();

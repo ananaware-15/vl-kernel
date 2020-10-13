@@ -22,6 +22,14 @@ public class PropertiesUtils {
     }
 
     /**
+     * Check if workflow should be enabled
+     * @return workflowEnabled
+     */
+    public static boolean workflowEnabledLocal() {
+        return getBooleanProperty("workflowEnabled", "false");
+    }
+
+    /**
      * Check if disabled shutdown of kernel verticle (special local debug flag)
      * @return disableShutdown
      */

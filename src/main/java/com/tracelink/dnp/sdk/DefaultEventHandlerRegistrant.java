@@ -59,6 +59,7 @@ class DefaultEventHandlerRegistrant {
      * @return Completable
      */
     Completable registerHandlers() {
+        logger.debug("Starting process to register default event handlers");
         return findDelegateRx()
                 .flatMapCompletable(this::collectDataObjects)
                 .andThen(Completable.defer(this::collectEvents))
@@ -114,7 +115,7 @@ class DefaultEventHandlerRegistrant {
 
             return ListUtils.subtract(dataObjectEvents, existing);
         }).filter(CollectionUtils::isNotEmpty)
-                .doOnSuccess(eventNames -> logger.info("[{}] is missing event handlers [{}], attempting auto-create",
+                .doOnSuccess(eventNames -> logger.info("[{}] is missing event handlers {}, attempting auto-create",
                         dataObject, eventNames))
                 .map(this::mapEventNameToType);
     }
@@ -174,14 +175,17 @@ class DefaultEventHandlerRegistrant {
     }
 
     private void setDelegateRx(DnpApplicationVerticleDelegateRx delegateRx) {
+        logger.debug("Found DnpApplicationVerticleDelegateRx");
         this.delegateRx = delegateRx;
     }
 
     private void setDataObjects(List<String> dataObjects) {
+        logger.debug("Application data objects: {}", dataObjects);
         this.dataObjects = dataObjects;
     }
 
     private void setExistingEvents(List<String> existingEvents) {
+        logger.debug("Existing events: {}", existingEvents);
         this.existingEvents = existingEvents;
     }
 }

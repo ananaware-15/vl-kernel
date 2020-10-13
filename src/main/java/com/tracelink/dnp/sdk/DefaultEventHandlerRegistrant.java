@@ -115,7 +115,7 @@ class DefaultEventHandlerRegistrant {
 
             return ListUtils.subtract(dataObjectEvents, existing);
         }).filter(CollectionUtils::isNotEmpty)
-                .doOnSuccess(eventNames -> logger.info("[{}] is missing event handlers [{}], attempting auto-create",
+                .doOnSuccess(eventNames -> logger.info("[{}] is missing event handlers {}, attempting auto-create",
                         dataObject, eventNames))
                 .map(this::mapEventNameToType);
     }

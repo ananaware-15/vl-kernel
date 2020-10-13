@@ -5,6 +5,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.models.js.DnpJsYml;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
 
 import java.io.FileNotFoundException;
@@ -67,6 +68,7 @@ class JsDefinitionReader implements DnpScanner {
 
     private Try<DnpJsYml> loadModuleDefinition(String deployedAt, ContextLogger logger) {
         return JsUtils.loadModuleDefinition(deployedAt)
+                .onSuccess(def -> logger.info("JavaScript module definition: {}", Json.encode(def).orElse("")))
                 .onFailure(ex -> {
                     if (!(ex instanceof FileNotFoundException)) {
                         logger.error("Failed to read application definition file " + OPUS_MODULE_DEF_YML, ex);

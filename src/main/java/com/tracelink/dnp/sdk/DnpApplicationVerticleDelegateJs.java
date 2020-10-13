@@ -1,6 +1,9 @@
 package com.tracelink.dnp.sdk;
 
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.sdk.appregister.JsEventScanRecord;
+import com.tracelink.dnp.sdk.appregister.JsModuleScanRecord;
+import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
@@ -11,20 +14,15 @@ import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
-import com.tracelink.dnp.sdk.models.js.DnpJsYml;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.js.DnpApplicationModuleHolderJs;
-import com.tracelink.dnp.sdk.utils.JsUtils;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
-import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.NotImplementedException;
-import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
 import java.util.Map;
@@ -36,21 +34,12 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
 
     private GraalContextPoolBuilder.PoolType poolType;
     private boolean logPoolCreate = true;
-    private DnpJsYml moduleDefinition = null;
 
     DnpApplicationVerticleDelegateJs(TLApplicationVerticle parent) {
         super(parent);
 
         FileMonitor.getInstance().initialize(parent.getVertx(), JS_DIRECTORY, defaultLogger);
         processConfigChange(parent.moduleContext.getConfigMap());
-    }
-
-    @Override
-    protected Single<TLApplicationVerticle.InternalDelegate> initialize(ModuleContext moduleContext) {
-        return super.initialize(moduleContext)
-                .flatMap(x -> JsUtils.loadModuleDefinition(moduleContext.getDeployedAt()))
-                .doOnSuccess(def -> moduleDefinition = def)
-                .map(x -> this);
     }
 
     @Override
@@ -86,72 +75,25 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
     }
 
     @Override
-    Completable loadSchemasToCacheRepo(ModuleContext moduleContext, List<Class> classes) {
+    protected Type getType() {
+        return Type.DnpJs;
+    }
+
+    @Override
+    protected Completable loadSchemasToCacheRepo(ModuleContext moduleContext, List<ScanRecord> scanRecords) {
         return Completable.defer(() ->
                 SchemasRepo.getInstance(parent.getRxVertx(), defaultLogger).loadJsSchemasToCacheRepo(moduleContext))
                 .doOnError(error -> defaultLogger.error("Failed to load " + getType() + " schemas", error))
                 .doOnComplete(() -> defaultLogger.info("Successfully loaded {} schemas", getType()));
     }
 
-    private GraalContextPool createGraalContextPool(String name) {
-        var pool = GraalContextPool.builder()
-                .withEngine(new GraalEngine(getVertex(), defaultLogger))
-                .withModuleContext(parent.moduleContext)
-                .withName(name)
-                .withLogger(defaultLogger)
-                .build(poolType);
-
-        if (logPoolCreate) {
-            defaultLogger.info("Created context pool with config: {}", Json.encode(pool.getConfig()));
-            logPoolCreate = false;
-        }
-
-        return pool;
-    }
-
     @Override
-    protected Type getType() {
-        return Type.DnpJs;
-    }
-
-    @Override
-    protected Single<TLApplicationModuleHolder> createModule(Class clazz) {
-        throw new NotImplementedException("The " + this.getClass().getName()
-                + " does not implement createModule method based on a class");
-    }
-
-    @Override
-    Single<TLEventProcessor> createEventProcessor(Class clazz, JsonObject configMapAsJsonObject) {
-        throw new NotImplementedException("The " + this.getClass().getName()
-                + " does not implement createProcessor method based on class");
-    }
-
-    /**
-     * The abstract method for reactive and non-reactive DnpApplicationVerticleDelegate
-     * to create different type of message handler processor
-     *
-     * @param clazz                 - message handler class
-     * @param configMapAsJsonObject - module config
-     * @return Single of TLMessageProcessor
-     */
-    @Override
-    Single<TLMessageProcessor> createMessageProcessor(Class clazz, JsonObject configMapAsJsonObject) {
-        throw new NotImplementedException("The " + this.getClass().getName()
-                + " does not implement createMessageProcessor method based on class");
-    }
-
-    @Override
-    protected Completable registerApplicationModules(ModuleContext moduleContext, List<Class> modulesClasses) {
-        return Try.ofNullable(moduleDefinition)
-                .map(def -> def.getModuleAnnotationData().getEntry())
-                .toSingle()
-                .map(appModuleFile -> new DnpApplicationModuleHolderJs(moduleContext,
-                        appModuleFile, createGraalContextPool(moduleContext.getModuleName())))
-                .map(appModuleHolders::add)
-                .ignoreElement()
-                .doOnError(error -> defaultLogger.error("Failed to register JS module ", error))
-                .doOnComplete(() -> defaultLogger.debug("Registered {} {} Application Modules for module {}",
-                        appModuleHolders.size(), getType(), moduleContext.getModuleName()));
+    protected Single<TLApplicationModuleHolder> createModule(ScanRecord scanRecord) {
+        return Single.just(scanRecord)
+                .map(JsModuleScanRecord.class::cast)
+                .map(record -> new DnpApplicationModuleHolderJs(parent.moduleContext,
+                        createGraalContextPool(parent.moduleContext.getModuleName()),
+                        record));
     }
 
     @Override
@@ -170,42 +112,43 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
     }
 
     @Override
-    protected Completable registerEventHandlers(JsonObject configMapAsJsonObject,
-                                                List<Class> handlersClasses) {
-
-        return Try.ofNullable(moduleDefinition)
-                .map(DnpJsYml::getHandlers)
-                .toSingle()
-                .flatMapCompletable(handlersInfo -> Observable.fromIterable(handlersInfo)
-                        .flatMapCompletable(handlerInfo ->
-                                createAndRegisterProcessor(handlerInfo, configMapAsJsonObject)
-                                        // ignore the error if handlers fail to register
-                                        .onErrorComplete()))
-                .doOnComplete(() -> defaultLogger.info("Total {} Event Handlers registered: {}",
-                        getType(), eventProcessors.size()));
-    }
-
-    private Completable createAndRegisterProcessor(DnpJsYml.JsHandlerInfo handlerInfo,
-                                                   JsonObject configMapAsJsonObject) {
-        return Single.just(handlerInfo)
-                .flatMap(hInfo -> new DnpEventProcessorBuilder()
-                        .withJsHandlerInfo(hInfo)
+    protected Single<TLEventProcessor> createEventProcessor(ScanRecord scanRecord, JsonObject config) {
+        return Single.just(scanRecord)
+                .map(JsEventScanRecord.class::cast)
+                .map(JsEventScanRecord::getHandlerInfo)
+                .flatMap(handlerInfo -> new DnpEventProcessorBuilder()
+                        .withJsHandlerInfo(handlerInfo)
                         .withJsContextPoolSupplier(this::createGraalContextPool)
                         .withVertx(getVertex())
                         .withOpaClient(parent.getOpaClient())
-                        .withModuleConfig(configMapAsJsonObject)
+                        .withModuleConfig(config)
                         .withModuleContext(parent.moduleContext)
                         .withThreadPool(TLBaseVerticle.threadPool)
                         .withVaultKeyLoader(parent.getVaultKeyLoader())
                         .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
                         .withLicensePlate(defaultLogger.getLicensePlate())
                         .withPolicyLoader(parent.getPolicyLoader())
-                        .buildJs(parent.moduleContext.getPrefix()))
-                .doOnSuccess(eventProcessors::add)
-                .flatMapCompletable(processor -> processor.register(startupContext))
-                .doOnError(ex -> defaultLogger.error("failed to register " + getType()
-                        + " event handler, error: ", ex))
-                // ignore error if handler fails to register, we want to keep proceeding
-                .onErrorComplete();
+                        .buildJs(parent.moduleContext.getPrefix()));
+    }
+
+    @Override
+    protected Single<TLMessageProcessor> createMessageProcessor(ScanRecord scanRecord, JsonObject config) {
+        return Single.error(new NotImplementedException("JavaScript message handlers not yet supported"));
+    }
+
+    private GraalContextPool createGraalContextPool(String name) {
+        var pool = GraalContextPool.builder()
+                .withEngine(new GraalEngine(getVertex(), defaultLogger))
+                .withModuleContext(parent.moduleContext)
+                .withName(name)
+                .withLogger(defaultLogger)
+                .build(poolType);
+
+        if (logPoolCreate) {
+            defaultLogger.info("Created context pool with config: {}", Json.encode(pool.getConfig()));
+            logPoolCreate = false;
+        }
+
+        return pool;
     }
 }

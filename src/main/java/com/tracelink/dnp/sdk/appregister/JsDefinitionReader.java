@@ -66,10 +66,10 @@ class JsDefinitionReader implements DnpScanner {
     }
 
     private Try<DnpJsYml> loadModuleDefinition(String deployedAt, ContextLogger logger) {
-        return Try.of(() -> JsUtils.loadModuleDefinition(deployedAt).blockingGet())
+        return JsUtils.loadModuleDefinition(deployedAt)
                 .onFailure(ex -> {
                     if (!(ex instanceof FileNotFoundException)) {
-                        logger.error("Failed to read application definition from " + OPUS_MODULE_DEF_YML, ex);
+                        logger.error("Failed to read application definition file " + OPUS_MODULE_DEF_YML, ex);
                     }
                 });
     }

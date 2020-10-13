@@ -34,6 +34,7 @@ import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
 import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
+import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
@@ -81,7 +82,7 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
-public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObject> {
+public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObject> implements TLEventProcessor {
 
     private static final ParseContext PARSE_CONTEXT;
 
@@ -184,8 +185,14 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
      *
      * @return Event prefix
      */
+    @Override
     public String getPrefix() {
         return prefix;
+    }
+
+    @Override
+    public String getInput() {
+        return getAnnotationInformation().map(TLHandler::input).orElse("");
     }
 
     protected void setupMetrics(String handlerClass) {

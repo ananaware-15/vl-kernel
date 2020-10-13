@@ -6,5 +6,17 @@ import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import java.util.HashMap;
 
 @JsClass(displayName = "any")
-public class JsTLObject extends HashMap implements TLObject {
+public class JsTLObject extends HashMap<String, Object> implements TLObject {
+
+    /**
+     * Associates the specified value with the specified key in this map.
+     *
+     * @param key   - Key with which the specified value is to be associated
+     * @param value - Value to be associated with the specified key
+     * @return The current instance, for chaining
+     */
+    public JsTLObject with(String key, Object value) {
+        put(key, value);
+        return this;
+    }
 }

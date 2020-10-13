@@ -6,13 +6,14 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_JS_APP_MODULE;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.Assert.assertThat;
+import static org.junit.Assert.fail;
 
 public class JsUtilsTest {
 
     @Test
     public void loadModuleDefinitionFull() {
         JsUtils.loadModuleDefinition(JsUtils.getJarResourceFullPath("js/module1"))
-                .doOnSuccess(moduleDefinition -> {
+                .onSuccess(moduleDefinition -> {
                     assertThat(moduleDefinition.getModuleAnnotationData(), is(notNullValue()));
                     assertThat(moduleDefinition.getModuleAnnotationData().getEntry(), is("mod.js"));
                     assertThat(moduleDefinition.getModuleAnnotationData().getUses().size(), is(2));
@@ -34,14 +35,16 @@ public class JsUtilsTest {
                     assertThat(moduleDefinition.getHandlers().get(1).getInput(), is("demo:bye-world:v1"));
                     assertThat(moduleDefinition.getHandlers().get(1).getOutput(), is("demo:bye-world-response:v1"));
                 })
-                .test()
-                .assertNoErrors();
+                .onFailure(ex -> {
+                    ex.printStackTrace();
+                    fail(ex.toString());
+                });
     }
 
     @Test
     public void loadModuleDefinitionPartial() {
         JsUtils.loadModuleDefinition(JsUtils.getJarResourceFullPath("js/module2"))
-                .doOnSuccess(moduleDefinition -> {
+                .onSuccess(moduleDefinition -> {
                     assertThat(moduleDefinition.getModuleAnnotationData(), is(notNullValue()));
                     assertThat(moduleDefinition.getModuleAnnotationData().getEntry(), is(DEFAULT_JS_APP_MODULE));
                     assertThat(moduleDefinition.getModuleAnnotationData().getUses().size(), is(0));
@@ -57,7 +60,9 @@ public class JsUtilsTest {
                     assertThat(moduleDefinition.getHandlers().get(1).getInput(), is("demo:bye-world4:v1"));
                     assertThat(moduleDefinition.getHandlers().get(1).getOutput(), is("demo:bye-world4-response:v1"));
                 })
-                .test()
-                .assertNoErrors();
+                .onFailure(ex -> {
+                    ex.printStackTrace();
+                    fail(ex.toString());
+                });
     }
 }

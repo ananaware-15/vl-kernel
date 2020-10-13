@@ -50,12 +50,12 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
     }
 
     /**
-     * Setting access control context
+     * Set access control context.
      *
-     * @param tokenClient The token client
-     * @param linking     linking
-     * @param linkingOff  linkingOff
-     * @return TLDBClientImpl
+     * @param tokenClient - Auth token client
+     * @param linking     - Linking on/off
+     * @param linkingOff  - Linking off list
+     * @return The current client, for chaining
      */
     public TLDBClientImpl setAccessControlContext(TLAuthzTokenClient tokenClient,
                                                   boolean linking,

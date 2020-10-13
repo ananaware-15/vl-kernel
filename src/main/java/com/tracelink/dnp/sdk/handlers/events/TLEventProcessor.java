@@ -27,4 +27,11 @@ public interface TLEventProcessor {
      * @return Event prefix
      */
     String getPrefix();
+
+    /**
+     * Get input event name.
+     *
+     * @return Input event
+     */
+    String getInput();
 }

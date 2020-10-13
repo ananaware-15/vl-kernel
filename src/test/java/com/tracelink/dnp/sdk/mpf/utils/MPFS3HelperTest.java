@@ -17,6 +17,7 @@ import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientRxFactory;
+import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxBuilder;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
@@ -138,13 +139,9 @@ public class MPFS3HelperTest {
 
         s3ClientRxFactory = mock(S3ClientRxFactory.class);
         whenNew(S3ClientRxFactory.class)
-                .withArguments(any(ContextLogger.class), any(EventHeaders.class), any(ModuleContext.class),
-                               any(Vertx.class))
+                .withArguments(any(S3ClientRxBuilder.class))
                 .thenReturn(s3ClientRxFactory);
-        whenNew(S3ClientRxFactory.class)
-                .withArguments(any(ContextLogger.class), any(EventHeaders.class), any(ModuleContext.class),
-                               any(Vertx.class), any())
-                .thenReturn(s3ClientRxFactory);
+
         when(s3ClientRxFactory.createClient()).thenReturn(s3ClientRx);
 
         vertx = mock(Vertx.class);

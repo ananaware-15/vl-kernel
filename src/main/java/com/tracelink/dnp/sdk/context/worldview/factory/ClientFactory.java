@@ -2,39 +2,24 @@ package com.tracelink.dnp.sdk.context.worldview.factory;
 
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.AwsClient;
-import com.tracelink.dnp.api.context.worldview.elasticsearch.ESTypeEnum;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.SchemasRepo;
-import com.tracelink.dnp.sdk.context.worldview.BaseElasticSearchClient;
+import com.tracelink.dnp.sdk.context.worldview.BaseClientBuilder;
+import com.tracelink.dnp.sdk.context.worldview.BaseS3ClientBuilder;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
-import com.tracelink.dnp.sdk.exceptions.ElasticSearchMappingLoadingException;
 import com.tracelink.dnp.sdk.utils.AWSRequestSigningInterceptor;
-import com.tracelink.dnp.utils.functional.Try;
-import io.reactivex.Maybe;
-import io.reactivex.Observable;
-import io.reactivex.Single;
-import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
-import org.elasticsearch.action.bulk.BulkResponse;
 import software.amazon.awssdk.auth.signer.Aws4Signer;
 import software.amazon.awssdk.auth.signer.params.Aws4PresignerParams;
-import org.elasticsearch.action.support.master.AcknowledgedResponse;
-import org.elasticsearch.client.RequestOptions;
-import org.elasticsearch.client.RestHighLevelClient;
-import org.elasticsearch.client.indices.PutMappingRequest;
-import org.elasticsearch.common.xcontent.XContentType;
 
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.function.Consumer;
-import java.util.stream.Collectors;
 
 /**
  * Abstract class that specifies common method to create different
@@ -44,26 +29,35 @@ public abstract class ClientFactory {
 
     protected static final String ES_SERVICE_NAME = "es";
     protected static final String DEFAULT_ES_ENDPOINT = "https://general-worldview-es";
-
-    protected final AwsClientConfiguration clientConfig;
+    //externally provided
     protected final ContextLogger contextLogger;
-    protected final EventHeaders eventHeaders;
-    protected final Map<Class<?>, Object> coreClients = new HashMap<>();
+    protected final DnpHeaderData dnpHeaderData;
     protected final ModuleContext moduleContext;
     protected final Vertx vertx;
+    //internally constructed
+    protected final AwsClientConfiguration awsClientConfiguration;
     protected final AwsHub awsHub;
-
+    protected final Map<Class<?>, Object> coreClients = new HashMap<>();
     protected List<Class<?>> clientClasses;
 
     protected ClientFactory(ContextLogger contextLogger,
-                            EventHeaders eventHeaders,
+                            DnpHeaderData dnpHeaderData,
                             ModuleContext moduleContext,
                             Vertx vertx) {
         this.contextLogger = contextLogger;
-        this.eventHeaders = eventHeaders;
+        this.dnpHeaderData = dnpHeaderData;
         this.moduleContext = moduleContext;
         this.vertx = vertx;
-        this.clientConfig = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
+        this.awsClientConfiguration = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
+        this.awsHub = AwsHub.getInstance(vertx, moduleContext, contextLogger);
+    }
+
+    protected ClientFactory(BaseClientBuilder<? extends BaseS3ClientBuilder<?>> clientBuilder)    {
+        this.contextLogger = clientBuilder.getContextLogger();
+        this.dnpHeaderData = clientBuilder.getDnpHeaderData();
+        this.moduleContext = clientBuilder.getModuleContext();
+        this.vertx = clientBuilder.getVertx();
+        this.awsClientConfiguration = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
         this.awsHub = AwsHub.getInstance(vertx, moduleContext, contextLogger);
     }
 
@@ -78,12 +72,17 @@ public abstract class ClientFactory {
 
     /**
      * Load clients into local cache/map
+     *
+     * @param contextLogger logger
+     * @param dataspace dataspace
      */
-    protected void loadClients() {
+    protected void loadClients(ContextLogger contextLogger,
+                               String dataspace) {
+
         clientClasses.forEach(clientClass -> {
             coreClients.put(
                     clientClass,
-                    awsHub.getClient(eventHeaders.dataSpace(), this, clientClass, contextLogger));
+                    awsHub.getClient(dataspace, this, clientClass, contextLogger));
         });
     }
 
@@ -93,9 +92,9 @@ public abstract class ClientFactory {
 
     protected AWSRequestSigningInterceptor getAwsSigningInterceptor() {
         Aws4PresignerParams params = Aws4PresignerParams.builder()
-                .awsCredentials(clientConfig.getCredentialsProvider().resolveCredentials())
+                .awsCredentials(awsClientConfiguration.getCredentialsProvider().resolveCredentials())
                 .signingName(ES_SERVICE_NAME)
-                .signingRegion(clientConfig.getRegion())
+                .signingRegion(awsClientConfiguration.getRegion())
                 .build();
 
         Aws4Signer signer = Aws4Signer.create();
@@ -105,45 +104,11 @@ public abstract class ClientFactory {
 
     protected String getElasticsearchEndpoint() {
         String esEndpoint = DEFAULT_ES_ENDPOINT;
-        if (clientConfig.getElasticsearchConfiguration() != null
-                && StringUtils.isNotEmpty(clientConfig.getElasticsearchConfiguration().getVpcEndpoint())) {
-            esEndpoint = clientConfig.getElasticsearchConfiguration().getVpcEndpoint();
+        if (awsClientConfiguration.getElasticsearchConfiguration() != null
+                && StringUtils.isNotEmpty(awsClientConfiguration.getElasticsearchConfiguration().getVpcEndpoint())) {
+            esEndpoint = awsClientConfiguration.getElasticsearchConfiguration().getVpcEndpoint();
         }
         contextLogger.info("es endpoint configured to {}", esEndpoint);
         return esEndpoint;
-    }
-
-    /**
-     * Load elasticsearch mapping from the cache into ES cluster
-     *
-     * @param restHighLevelClient The rest high level api client
-     * @return Responses for mapping loading operations {@code Single<{@link AcknowledgedResponse}>}
-     */
-    protected Single<List<AcknowledgedResponse>> loadElasticsearchMapping(RestHighLevelClient restHighLevelClient) {
-        return getElasticsearchMapping().flattenAsObservable(items -> items)
-                .flatMap(mapping ->
-                        Observable.fromArray(ESTypeEnum.values())
-                        .map(type -> this.makeMappingRequest(type, mapping, restHighLevelClient)))
-                .toList();
-    }
-
-    private AcknowledgedResponse makeMappingRequest(ESTypeEnum type,
-                                                    String mapping,
-                                                    RestHighLevelClient restHighLevelClient) {
-        return Try.of(() -> {
-            PutMappingRequest request = new PutMappingRequest(BaseElasticSearchClient.getIndexByType(type));
-            request.source(mapping, XContentType.JSON);
-            return restHighLevelClient.indices().putMapping(request, RequestOptions.DEFAULT);
-        }).getOrElseGet(ex -> {
-            contextLogger.error("Exception thrown when writing elasticsearch mapping " + mapping, ex);
-            throw new ElasticSearchMappingLoadingException("Cannot initialize elasticsearch mappings");
-        });
-    }
-
-    private Maybe<List<String>> getElasticsearchMapping() {
-        return SchemasRepo
-                .getInstance(vertx, contextLogger)
-                .getESMappingsForApp(eventHeaders.appName())
-                .doOnError(err -> contextLogger.error("Failed to get mappings for elasticsearch", err));
     }
 }

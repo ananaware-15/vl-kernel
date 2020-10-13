@@ -189,6 +189,27 @@ public class SchemasRepo implements TLCache {
     }
 
     /**
+     * Method to get list of schemas for types and relationships only
+     * <p>
+     * We extract schemas for objects which will be saved into worldview.
+     * There are 2 paths required:
+     * 1. schemas/types
+     * 2. schemas/relationships
+     *
+     * @param appName app name
+     * @return List of Json Schemas as strings
+     */
+    public List<String> getListOfTypesAndRelationshipsSchemasForAppNonRx(String appName) {
+        return schemasCache.getOrDefault(appName, Maps.newHashMap())
+                .entrySet().stream()
+                .filter(entry -> entry.getKey().startsWith(TYPES_KEY)
+                        || entry.getKey().startsWith(RELATIONSHIPS_KEY)
+                )
+                .map(Map.Entry::getValue)
+                .collect(Collectors.toList());
+    }
+
+    /**
      * load schemas from a given path and append the existing schemas for an app
      *
      * @param appName - appName

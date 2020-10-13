@@ -2,14 +2,16 @@ package com.tracelink.dnp.sdk.context.worldview;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.worldview.s3.ListS3ObjectsResponse;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
+import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.WvConfigException;
 import com.tracelink.dnp.sdk.models.s3.DynamicS3;
 import com.tracelink.dnp.sdk.models.s3.EphemeralS3;
@@ -21,6 +23,7 @@ import com.tracelink.dnp.sdk.utils.CaseUtils;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -63,7 +66,7 @@ public abstract class BaseS3Client {
     protected static final String OWNER_ID = "ownerId";
     protected static final String PARTNER_NODE_ID = "partnerNodeId";
     protected static final String SCHEMA_ID = "schemaId";
-    protected static final String SCHEMA_VERSION = "schemaVersion";
+    protected static final String SCHEMA_VERSION = "objectTypeSchemaVersion";
     protected static final String OBJECT_TYPE = "objectType";
 
     protected Map<String, S3BucketConfiguration> bucketMap;
@@ -76,40 +79,46 @@ public abstract class BaseS3Client {
     protected final String ownerId;
 
     protected final ContextLogger contextLogger;
-
+    protected final S3MetricRegistry s3MetricRegistry;
+    protected final SchemaValidator schemaValidator;
     protected final S3Configuration s3Configuration;
     protected final S3Client s3Client;
     protected final S3AsyncClient s3AsyncClient;
     protected final Vertx vertx;
+    protected final WvAccessControls wvAccessControls;
 
     boolean isLinkingOn;
     Set<String> linkingOffObjectTypes;
-    protected Set<String> networkNodeIds;
+    TLAuthzTokenClient tokenClient;
 
     // type of buckets supported
     protected static final List<Class<? extends IS3Category>> S3_BUCKET_TYPE_CLASSES =
             Lists.newArrayList(DynamicS3.class, StaticS3.class, EphemeralS3.class);
 
     protected BaseS3Client(Vertx vertx,
-                           EventHeaders eventHeaders,
+                           DnpHeaderData dnpHeaderData,
                            S3Client s3Client,
                            S3AsyncClient s3AsyncClient,
                            AwsClientConfiguration clientConfig,
                            ContextLogger contextLogger,
-                           boolean isLinkingOn,
-                           Set<String> linkingOffObjectTypes) {
-
+                           SchemaValidator schemaValidator,
+                           S3MetricRegistry s3MetricRegistry,
+                           WvAccessControls wvAccessControls) {
         this.vertx = vertx;
-        this.ownerId = eventHeaders.ownerId();
-        this.dataspace = eventHeaders.dataSpace();
-        this.application = eventHeaders.appName();
+        this.ownerId = dnpHeaderData.getOwnerId();
+        this.dataspace = dnpHeaderData.getDataSpace();
+        this.application = dnpHeaderData.getAppName();
         this.contextLogger = contextLogger;
         this.s3Configuration = clientConfig.getS3Configuration();
         this.s3Client = s3Client;
         this.s3AsyncClient = s3AsyncClient;
+        this.schemaValidator = schemaValidator;
+        this.s3MetricRegistry = s3MetricRegistry;
+        this.wvAccessControls = wvAccessControls;
 
-        this.isLinkingOn = isLinkingOn;
-        this.linkingOffObjectTypes = linkingOffObjectTypes;
+        this.isLinkingOn = wvAccessControls.isLinkingOn();
+        this.linkingOffObjectTypes = wvAccessControls.getLinkingOffObjectTypes();
+        this.tokenClient = wvAccessControls.getTokenClient();
 
         this.presigner = S3Presigner.builder()
                 .credentialsProvider(clientConfig.getCredentialsProvider())
@@ -238,11 +247,11 @@ public abstract class BaseS3Client {
     }
 
 
-    public Map<Class<? extends IS3Category>, List<String>> getS3TypeToBucketMap() {
+    private Map<Class<? extends IS3Category>, List<String>> getS3TypeToBucketMap() {
         return s3TypeToBucketMap;
     }
 
-    public Map<String, S3BucketConfiguration> getBucketMap() {
+    private Map<String, S3BucketConfiguration> getBucketMap() {
         return bucketMap;
     }
 
@@ -360,7 +369,7 @@ public abstract class BaseS3Client {
             GetObjectRequest request = GetObjectRequest.builder()
                     .bucket(bucket)
                     .key(fullKey)
-                    .range("bytes=0-0")
+                    .range("bytes=0-0,-1")
                     .build();
 
             return vertx.rxExecuteBlocking(promise -> {
@@ -389,11 +398,13 @@ public abstract class BaseS3Client {
             GetObjectRequest request = GetObjectRequest.builder()
                     .bucket(bucket)
                     .key(fullKey)
-                    .range("bytes=0-0")
+                    .range("bytes=0-0,-1")
                     .build();
 
             return RxUtils.fromFuture(s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))
-                    .map(response -> response.response().metadata());
+                    .map(response -> response.response().metadata())
+                    .doOnError(error ->
+                            contextLogger.error("Failed to retrieve s3 object metadata " + fullKey, error));
         } else {
             return Single.error(new IllegalArgumentException("keyRelative cannot be empty"));
         }
@@ -418,9 +429,9 @@ public abstract class BaseS3Client {
      * @param keyRelative       keyRelative
      * @param maxKeys           maxKeys
      * @param continuationToken continuationToken (null for listObjects)
-     * @return {@code ListS3ObjectsResponse}
+     * @return {@code ListObjectsV2Response}
      */
-    protected Single<ListS3ObjectsResponse> listObjectsInternal(
+    protected Single<ListObjectsV2Response> listObjectsInternal(
             S3TypeEnum s3TypeEnum,
             String keyRelative,
             int maxKeys,
@@ -449,10 +460,22 @@ public abstract class BaseS3Client {
                 .filter(Pair::getRight)
                 .map(Pair::getLeft)
                 .toList()
-                .map(filteredObjects -> ListS3ObjectsResponse.builder()
-                        .withContinuationToken(resp.nextContinuationToken())
-                        .withS3Objects(filteredObjects) // adding only filtered objects
-                        .build()));
+                .map(filteredS3Objects -> {
+                    return ListObjectsV2Response.builder()
+                            .commonPrefixes(resp.commonPrefixes())
+                            .contents(filteredS3Objects)            // adding only filtered objects
+                            .continuationToken(resp.continuationToken())
+                            .delimiter(resp.delimiter())
+                            .encodingType(resp.encodingType())
+                            .isTruncated(resp.isTruncated())
+                            .keyCount(filteredS3Objects.size())     // adding only filtered objects size
+                            .maxKeys(resp.maxKeys())
+                            .name(resp.name())
+                            .nextContinuationToken(resp.nextContinuationToken())
+                            .prefix(resp.prefix())
+                            .startAfter(resp.startAfter())
+                            .build();
+                }));
 
     }
 
@@ -488,24 +511,15 @@ public abstract class BaseS3Client {
     protected int getSchemaVersionFromJsonObject(JsonObject jsonObject) throws BadRequestException {
         // check if null
         if (jsonObject == null || !jsonObject.containsKey(SCHEMA_VERSION)) {
-            throw new BadRequestException("jsonObject or schemaVersion in jsonObject is null");
+            throw new BadRequestException("jsonObject or objectTypeSchemaVersion in jsonObject is null");
         }
 
         // check if schemaVersion and is blank
         Integer schemaVersion = MapUtils.getInteger(jsonObject.getMap(), SCHEMA_VERSION);
         if (schemaVersion == null) {
-            throw new BadRequestException("schemaVersion is blank");
+            throw new BadRequestException("objectTypeSchemaVersion is blank");
         }
         return schemaVersion;
-    }
-
-    /**
-     * Check if access control flag is enabled in S3 configuration
-     *
-     * @return true if exists and enabled, else false
-     */
-    protected boolean isAccessControlEnabled() {
-        return isNull(s3Configuration) ? false : s3Configuration.getEnableAccessControl();
     }
 
     /**
@@ -556,17 +570,35 @@ public abstract class BaseS3Client {
     }
 
     protected boolean hasOwnerAccess(String keyRelative, String ownerId) {
-        // this is just a place holder for now
-        // TODO: Need to compute result based on AuthZ token
-        boolean result = true;
+        contextLogger.debug("Checking if the user has owner access on key:{}", keyRelative);
+        boolean result = false;
+
+        if (isNull(tokenClient)) {
+            contextLogger.debug("tokenClient is null, hence returning false");
+            return false;
+        }
+
+        if (!isEmpty(ownerId)) {
+            result = ownerId.equals(tokenClient.getNetworkNodeId());
+        }
+
         contextLogger.debug("Checking if the user has owner access on key:{}, result:{}", keyRelative, result);
         return result;
     }
 
     protected boolean hasPartnerAccess(String keyRelative, String partnerNodeId) {
-        // this is just a place holder for now
-        // TODO: Need to compute result based on AuthZ token
-        boolean result = true;
+        contextLogger.debug("Checking if the user has partner access on key:{}", keyRelative);
+        boolean result = false;
+
+        if (isNull(tokenClient)) {
+            contextLogger.debug("tokenClient is null, hence returning false");
+            return false;
+        }
+
+        if (!isEmpty(ownerId) && !isEmpty(application)) {
+            result = tokenClient.getMembershipNetworkNodeId(ownerId, application).contains(partnerNodeId);
+        }
+
         contextLogger.debug("Checking if the user has partner access on key:{}, result:{}", keyRelative, result);
         return result;
     }
@@ -668,7 +700,7 @@ public abstract class BaseS3Client {
             throw new BadRequestException("Invalid schemaVersion=" + schemaId
                     + " : either the schemaVersion that was passed or fetched from metadata is empty");
         }
-        int schemaVersionFromMetadata = Try.of(() -> Integer.parseInt(metadata.get("schemaVersion")))
+        int schemaVersionFromMetadata = Try.of(() -> Integer.parseInt(metadata.get(SCHEMA_VERSION)))
                 .orElseThrow(throwable -> new BadRequestException("Invalid schemaVersion=" + schemaVersion
                         + " : failed to parse schemaVersion from metadata"));
 
@@ -712,10 +744,6 @@ public abstract class BaseS3Client {
 
     private Single<Boolean> hasAccessToS3Object(S3TypeEnum s3TypeEnum, S3Object s3Object) {
         return getObjectMetadata(getBucketByType(s3TypeEnum), s3Object.key())
-                .map(metadata -> {
-                    System.out.println(metadata);
-                    return metadata;
-                })
                 .map(this::convertMetadataKeysToCamelCase)
                 .map(camelCaseMetadata -> {
                     // if user does not have access

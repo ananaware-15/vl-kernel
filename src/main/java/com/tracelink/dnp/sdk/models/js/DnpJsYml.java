@@ -9,7 +9,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_JS_APP_MODULE;
 
 public class DnpJsYml {
 
-    private List<JsHandlerInfo> handlers;
+    private List<JsHandlerInfo> handlers = Lists.newArrayList();
     private JsTLApplicationModuleAnnotation moduleAnnotationData = new JsTLApplicationModuleAnnotation();
 
     public DnpJsYml() {
@@ -29,6 +29,11 @@ public class DnpJsYml {
 
     public void setModuleAnnotationData(JsTLApplicationModuleAnnotation moduleAnnotationData) {
         this.moduleAnnotationData = moduleAnnotationData;
+    }
+
+    public DnpJsYml withModuleAnnotationData(JsTLApplicationModuleAnnotation moduleAnnotationData) {
+        this.moduleAnnotationData = moduleAnnotationData;
+        return this;
     }
 
     public static class JsHandlerInfo {
@@ -71,6 +76,8 @@ public class DnpJsYml {
         private List<String> customActions = Lists.newArrayList();
         private List<String> uses = Lists.newArrayList();
         private List<String> policies = Lists.newArrayList();
+        private boolean linking = false;
+        private List<String> linkingOff = Lists.newArrayList();
 
         public JsTLApplicationModuleAnnotation() {
         }
@@ -121,6 +128,22 @@ public class DnpJsYml {
 
         public void setPolicies(List<String> policies) {
             this.policies = policies;
+        }
+
+        public boolean isLinking() {
+            return linking;
+        }
+
+        public void setLinking(boolean linking) {
+            this.linking = linking;
+        }
+
+        public List<String> getLinkingOff() {
+            return linkingOff;
+        }
+
+        public void setLinkingOff(List<String> linkingOff) {
+            this.linkingOff = linkingOff;
         }
     }
 }

@@ -7,6 +7,7 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESTypeEnum;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticSearchValidationResult;
 import com.tracelink.dnp.sdk.exceptions.ElasticSearchValidationException;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -58,7 +59,6 @@ public class ElasticSearchClientImplTest {
     private static ElasticSearchClientImpl elasticsearchClient;
     private static ModuleContext moduleContext;
     private static ContextLogger contextLogger;
-    private static RestHighLevelClient restHighLevelClient;
 
     @BeforeClass
     public static void startContainers() throws Exception {
@@ -74,7 +74,7 @@ public class ElasticSearchClientImplTest {
         credentialsProvider.setCredentials(AuthScope.ANY,
                 new UsernamePasswordCredentials(ELASTICSEARCH_USERNAME, ELASTICSEARCH_PASSWORD));
 
-        restHighLevelClient = new RestHighLevelClient(RestClient.builder(
+        RestHighLevelClient restHighLevelClient = new RestHighLevelClient(RestClient.builder(
                 HttpHost.create(container.getHttpHostAddress())));
 
         //create the module context
@@ -89,20 +89,16 @@ public class ElasticSearchClientImplTest {
 
         SchemaValidator schemaValidator = loadSchemaValidator();
 
-        elasticsearchClient = new ElasticSearchClientImpl(contextLogger, 
-                eventHeadersMock, 
-                schemaValidator,
-                restHighLevelClient);
+        elasticsearchClient = new ElasticSearchClientImpl(contextLogger,
+                                                          DnpHeaderDataAdapter.from(eventHeadersMock),
+                                                          schemaValidator,
+                                                          restHighLevelClient);
 
         String payloadToBeDeleted = ResourceUtils.loadResource("/data/user_1.json");
         String payloadToBeSearched1 = ResourceUtils.loadResource("/data/user_2.json");
         String payloadToBeSearched2 = ResourceUtils.loadResource("/data/user_3.json");
 
-        List<String> payload = Arrays.asList(
-                payloadToBeDeleted,
-                payloadToBeSearched1,
-                payloadToBeSearched2
-        );
+        List<String> payload = Arrays.asList(payloadToBeDeleted, payloadToBeSearched1, payloadToBeSearched2);
         Try<BulkResponse> response = elasticsearchClient.index(ESTypeEnum.MUTABLE, payload);
         assertEquals(200, response.get().status().getStatus());
 
@@ -268,7 +264,6 @@ public class ElasticSearchClientImplTest {
                 .build();
         SearchResponse searchResponse = elasticsearchClient.search(ESTypeEnum.MUTABLE, queryObject).get();
         assertEquals(2, searchResponse.getHits().getTotalHits().value);
-
     }
 
     @Test
@@ -320,7 +315,7 @@ public class ElasticSearchClientImplTest {
     @Test
     public void testDelete() {
         BulkResponse deleteReponse = elasticsearchClient
-                .delete(ESTypeEnum.MUTABLE, List.of("user-schema.json00001"))
+                .delete(ESTypeEnum.MUTABLE, List.of("user-schema.json#00001"))
                 .get();
 
         Assert.assertEquals(RestStatus.OK,deleteReponse.getItems()[0].status());

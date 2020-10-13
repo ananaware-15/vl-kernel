@@ -487,8 +487,41 @@ public class S3ClientJs {
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
     public Value listObjects(String s3Type, String keyRelative) {
+        return listObjects(s3Type, keyRelative, null);
+    }
+
+    /**
+     * Returns a list of summary information about the objects in the specified
+     * bucket. List results are <i>always</i> returned in lexicographic (alphabetical) order.
+     *
+     * @param s3Type      - S3 compartment type
+     * @param keyRelative - Message specific suffix string to be appended to keyPrefix
+     * @param s3Options   - Specific S3Options about the object to be uploaded
+     * @return An object containing the information returned by Amazon S3
+     */
+    @JsFunction(description = "Returns a list of summary information about the objects in the specified bucket. "
+            + "List results are always returned in lexicographic (alphabetical) order. "
+            + "If the response object indicates the results are truncated more objects remain, use "
+            + "'listNextBatchOfObjects' with the continuationToken to retrieve the next batch.",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "s3Type",
+                            description = "S3 compartment type"),
+                    @JsParameter(type = String.class,
+                            name = "keyRelative",
+                            description = "Message specific suffix string to be appended to keyPrefix"),
+                    @JsParameter(type = JsS3Options.class,
+                            name = "jsS3Options",
+                            description = "Specific S3Options about the object to be uploaded")
+            },
+            returnType = @JsReturnType(type = JsListObjectsResponse.class,
+                    description = "An object containing the information returned by Amazon S3"))
+    @HostAccess.Export
+    public Value listObjects(String s3Type, String keyRelative, JsonObject s3Options) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
-        var result = delegate.listObjects(s3TypeEnum, keyRelative)
+        var result = delegate.listObjects(s3TypeEnum,
+                keyRelative,
+                JsS3Options.toS3Options(s3Options))
                 .map(JsListObjectsResponse::fromAwsResponse)
                 .defaultIfEmpty(new JsListObjectsResponse())
                 .flatMapSingle(resp -> Single.fromCallable(() -> resp));
@@ -522,8 +555,48 @@ public class S3ClientJs {
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
     public Value listNextBatchOfObjects(String s3Type, String keyRelative, String continuationToken) {
+        return listNextBatchOfObjects(s3Type, keyRelative, continuationToken, null);
+    }
+
+    /**
+     * Used to fetch the next batch of object listings from S3 following an initial call to {@code listObjects}.
+     *
+     * @param s3Type            - S3 compartment type
+     * @param keyRelative       - Message specific suffix string to be appended to keyPrefix
+     * @param continuationToken - The AWS S3 metadata field representing the next page of results
+     * @param s3Options         - Specific S3Options about the object to be uploaded
+     * @return An object containing the information returned by Amazon S3
+     */
+    @JsFunction(description = "Returns the next batch of summary information about the objects in the bucket. "
+            + "List results are always returned in lexicographic (alphabetical) order. "
+            + "If the response object indicates the results are truncated more objects remain, use "
+            + "'listNextBatchOfObjects' with the continuationToken to retrieve the next batch.",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "s3Type",
+                            description = "S3 compartment type"),
+                    @JsParameter(type = String.class,
+                            name = "keyRelative",
+                            description = "Message specific suffix string to be appended to keyPrefix"),
+                    @JsParameter(type = String.class,
+                            name = "continuationToken",
+                            description = "The AWS S3 metadata field representing the next page of results"),
+                    @JsParameter(type = JsS3Options.class,
+                            name = "jsS3Options",
+                            description = "Specific S3Options about the object to be uploaded")
+            },
+            returnType = @JsReturnType(type = JsListObjectsResponse.class,
+                    description = "An object containing the information returned by Amazon S3"))
+    @HostAccess.Export
+    public Value listNextBatchOfObjects(String s3Type,
+                                        String keyRelative,
+                                        String continuationToken,
+                                        JsonObject s3Options) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
-        var result = delegate.listNextBatchOfObjects(s3TypeEnum, keyRelative, continuationToken)
+        var result = delegate.listNextBatchOfObjects(s3TypeEnum,
+                keyRelative,
+                continuationToken,
+                JsS3Options.toS3Options(s3Options))
                 .map(JsListObjectsResponse::fromAwsResponse)
                 .defaultIfEmpty(new JsListObjectsResponse())
                 .flatMapSingle(resp -> Single.fromCallable(() -> resp));
@@ -551,8 +624,33 @@ public class S3ClientJs {
     @HostAccess.Export
     public Value deleteObject(String s3Type, String keyRelative) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
-        var result = delegate.delObject(s3TypeEnum, keyRelative);
+        var result = delegate.deleteObject(s3TypeEnum, keyRelative);
         return jsJava.toPromiseBoolean(result);
+    }
+
+    /**
+     * Delete a list of objects from S3.
+     *
+     * @param s3Type       - S3 compartment type
+     * @param keyRelatives - A list of message specific suffix string to be appended to keyPrefix
+     * @return A list of the keys that were successfully deleted.
+     */
+    @JsFunction(description = "Delete a list of objects from S3.",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "s3Type",
+                            description = "S3 compartment type"),
+                    @JsParameter(type = String.class,
+                            name = "keyRelatives",
+                            description = "A list of message specific suffix string to be appended to keyPrefix")
+            },
+            returnType = @JsReturnType(type = Boolean.class,
+                    description = "A list of the keys that were successfully deleted."))
+    @HostAccess.Export
+    public Value deleteObjects(String s3Type, List<String> keyRelatives) {
+        S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
+        var result = delegate.deleteObjects(s3TypeEnum, keyRelatives);
+        return jsJava.toPromiseList(result);
     }
 
     /**
@@ -596,15 +694,34 @@ public class S3ClientJs {
                             name = "presignedUrl",
                             description = "Pre-signed URL for an S3 object")
             },
-            returnType = @JsReturnType(type = JsTLObject.class,
-                    description = "The S3 object"))
+            returnType = @JsReturnType(type = String.class,
+                    description = "The S3 object as a String"))
     @HostAccess.Export
-    public Value getPresignedObject(String presignedUrl) {
+    public Value getPresignedObjectString(String presignedUrl) {
         var result = delegate.getPresignedObjectBytes(presignedUrl)
-                .map(bytes -> new String(bytes, StandardCharsets.UTF_8))
-                .map(JsonObject::new)
-                .map(JsonObject::getMap);
-        return jsJava.toPromiseJson(result);
+                .map(bytes -> new String(bytes, StandardCharsets.UTF_8));
+        return jsJava.toPromiseString(result);
+    }
+
+    /**
+     * Fetch an S3 object for a given pre-signed URL.
+     *
+     * @param presignedUrl - Pre-signed URL for an S3 object
+     * @return The S3 object
+     */
+    @JsFunction(description = "Fetch an S3 object for a given pre-signed URL",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "presignedUrl",
+                            description = "Pre-signed URL for an S3 object")
+            },
+            returnType = @JsReturnType(type = JsTLObject.class,
+                    description = "An ArrayBuffer of the pre-signed url; empty if object is not found"))
+    @HostAccess.Export
+    public Value getPresignedObjectBytes(String presignedUrl) {
+        var result = delegate.getPresignedObjectBytes(presignedUrl)
+                .map(ByteBuffer::wrap);
+        return jsJava.toPromiseArrayBuffer(result);
     }
 
     /**

@@ -9,7 +9,6 @@ import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.utils.functional.Try;
-import io.vertx.core.json.Json;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.Before;
@@ -86,14 +85,12 @@ public class BottomlessContextPoolTest {
     @Test
     public void configTest() {
         int maxTotal = 99;
-        Map<String, String> jsContextOptions = Map.of(
-                "js.strict", "true"
-        );
+        Map<String, String> contextOptions = Map.of("js.strict", "true");
 
         configMap.put("jsContextMinIdle", 10);
         configMap.put("jsContextMaxIdle", 11);
         configMap.put("jsContextMaxTotal", maxTotal);
-        configMap.put("jsContextOptions", Json.encode(jsContextOptions));
+        configMap.put("jsContextOptions", Map.of("js.strict", true));
 
         BottomlessContextPool pool = new BottomlessContextPool("std", graalEngine, configMap, ".", logger);
         assertThat(pool.borrowContext().isSuccess(), is(true));
@@ -101,7 +98,7 @@ public class BottomlessContextPoolTest {
         Map<String, Object> cfg = pool.getConfig();
         assertThat(cfg, is(not(nullValue())));
         assertThat(cfg.get("type"), is(GraalContextPoolBuilder.PoolType.BOTTOMLESS));
-        assertThat(cfg.get("contextOptions"), is(jsContextOptions));
+        assertThat(cfg.get("contextOptions"), is(contextOptions));
 
         var poolConfig = (Map<String, Object>) cfg.get("poolConfig");
         assertThat(poolConfig.get("maxTotal"), is(maxTotal));

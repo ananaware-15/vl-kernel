@@ -17,7 +17,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Consumer;
 
 public class AwsHub {
 
@@ -50,24 +49,19 @@ public class AwsHub {
         this.schemaValidator = new SchemaValidator();
 
         // fetch the app schemas
-        vertx.rxExecuteBlocking(promise ->
-                Try.of(() -> schemasRepo
-                        .getListOfTypesAndRelationshipsSchemasForApp(moduleContext.getAppName())
-                        .filter(schemas -> schemas.size() > 0)
-                        .doOnSuccess(schemas -> {
-                            this.schemaValidator.loadSchema(
-                                    schemaValidator.toRegistryInfoList(schemas).get());
-                            contextLogger.info("Loaded schemas into SchemaValidator : " + schemas.size());
-                            schemaValidator.getAllSchemas().forEach(schema -> {
-                                contextLogger.info("id:" + schema.getSchemaId()
-                                        + ",version:" + schema.getSchemaVersion());
-                            });
-                        })
-                        .doOnError(throwable ->
-                                contextLogger.error("Failed to initialize SchemaValidator", throwable))
-                        .blockingGet())
-                        .onSuccess((Consumer<List<String>>) promise::complete)
-                        .onFailure(promise::fail));
+        List<String> schemas = schemasRepo.getListOfTypesAndRelationshipsSchemasForAppNonRx(moduleContext.getAppName());
+        schemaValidator.toRegistryInfoList(schemas)
+                .flatMap((schemasInfo -> Try.run(() -> this.schemaValidator.loadSchema(schemasInfo))))
+                .onSuccess(() -> {
+                    contextLogger.info("Loaded schemas into SchemaValidator : " + schemas.size());
+                    schemaValidator.getAllSchemas()
+                            .forEach(schema -> contextLogger.info("id:" + schema.getSchemaId()
+                                    + ",version:" + schema.getSchemaVersion()));
+                })
+                .onFailure(throwable -> contextLogger.error("Failed to initialize SchemaValidator", throwable))
+                .get();
+        //Calling the get at the end to propagate the failure of the Try if the above logic fails.
+        //Normally is should be chained with other Trys.
     }
 
     /**

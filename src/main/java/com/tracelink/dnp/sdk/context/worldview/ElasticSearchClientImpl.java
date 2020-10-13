@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.ElasticSearchClient;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESTypeEnum;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticSearchValidationResult;
 import com.tracelink.dnp.sdk.exceptions.ElasticSearchValidationException;
 import com.tracelink.dnp.utils.functional.Try;
@@ -34,15 +35,15 @@ public class ElasticSearchClientImpl extends BaseElasticSearchClient implements 
     /**
      * Constructor
      * @param contextLogger the contextLogger
-     * @param eventHeaders the eventHeaders
+     * @param dnpHeaderData the eventHeaders
      * @param schemaValidator the schemaValidator
      * @param restHighLevelClient restHighLevelClient used to communicate with ES
      */
     public ElasticSearchClientImpl(ContextLogger contextLogger,
-                                   EventHeaders eventHeaders,
+                                   DnpHeaderData dnpHeaderData,
                                    SchemaValidator schemaValidator,
                                    RestHighLevelClient restHighLevelClient) {
-        super(contextLogger, eventHeaders, schemaValidator);
+        super(contextLogger, dnpHeaderData, schemaValidator);
         this.restHighLevelClient = restHighLevelClient;
     }
 

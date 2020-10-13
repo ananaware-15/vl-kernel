@@ -1,7 +1,5 @@
 package com.tracelink.dnp.kernel.configs;
 
-import com.tracelink.dnp.kernel.cofigs.DeployConfigUtil;
-import com.tracelink.dnp.kernel.cofigs.DeploymentConfig;
 import io.vertx.core.json.JsonObject;
 import org.junit.Test;
 

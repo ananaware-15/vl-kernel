@@ -1,4 +1,4 @@
-package com.tracelink.dnp.kernel.cofigs;
+package com.tracelink.dnp.kernel.configs;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;

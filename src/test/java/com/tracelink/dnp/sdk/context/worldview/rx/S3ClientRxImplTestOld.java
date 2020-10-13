@@ -5,10 +5,14 @@ import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.vertx.core.json.JsonObject;
@@ -99,6 +103,7 @@ public class S3ClientRxImplTestOld {
     private static S3ClientBuilder s3ClientBuilder;
     private static S3AsyncClientBuilder s3AsyncClientBuilder;
     private static Vertx vertx;
+    private static DnpPolicyClientRxImpl dnpPolicyClientRxImplMock;
 
     @BeforeClass
     public static void before() {
@@ -168,8 +173,22 @@ public class S3ClientRxImplTestOld {
         boolean isLinkingOn = false;
         Set<String> linkingOffObjectTypes = new HashSet<>();
 
-        s3ClientRxImpl = new S3ClientRxImpl(vertx, eventHeadersMock, awsClientConfig, s3Client, s3AsyncClient,
-                s3MetricRegistry, new SchemaValidator(), contextLogger, null, isLinkingOn, linkingOffObjectTypes);
+        TLAuthzTokenClient tokenClientMock = Mockito.mock(TLAuthzTokenClient.class);
+        WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn, linkingOffObjectTypes);
+        dnpPolicyClientRxImplMock = Mockito.mock(DnpPolicyClientRxImpl.class);
+
+        s3ClientRxImpl = new S3ClientRxImpl(
+                vertx,
+                DnpHeaderDataAdapter.from(eventHeadersMock),
+                awsClientConfig,
+                s3Client,
+                s3AsyncClient,
+                s3MetricRegistry,
+                new SchemaValidator(),
+                dnpPolicyClientRxImplMock,
+                wvAccessControls,
+                contextLogger);
+
         spiedS3ClientRxImpl = spy(s3ClientRxImpl);
     }
 

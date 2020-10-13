@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticSearchClient;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticSearchClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticSearchClientRxImplTest;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
@@ -19,7 +20,6 @@ import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.exceptions.ElasticSearchMappingLoadingException;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.reactivex.Maybe;
@@ -114,7 +114,7 @@ public class ClientFactoryTest {
                         HttpHost.create(container.getHttpHostAddress())));
 
         elasticsearchClientRx = new ElasticSearchClientRxImpl(contextLogger,
-                eventHeadersMock,
+                DnpHeaderDataAdapter.from(eventHeadersMock),
                 schemaValidator,
                 restHighLevelClientRx);
 
@@ -132,7 +132,8 @@ public class ClientFactoryTest {
         BDDMockito.given(AwsClientConfigRegistry.getConfig(contextLogger, moduleContext))
                 .willReturn(Mockito.mock(AwsClientConfiguration.class));
 
-        clientFactoryMock = spy(new ElasticSearchClientFactory(contextLogger, eventHeadersMock, moduleContext, vertx));
+        clientFactoryMock = spy(new ElasticSearchClientFactory(contextLogger, DnpHeaderDataAdapter.from(eventHeadersMock),
+                moduleContext, vertx));
     }
 
     @Test

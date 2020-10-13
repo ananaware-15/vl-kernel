@@ -187,7 +187,7 @@
                                 <!--<entryPoint><shell>${docker.entryPoint}</shell></entryPoint>-->
                                 <runCmds>
                                     <run>useradd -d /home/tlkernel -m -s /bin/bash tlkernel</run>
-                                    <run>chown tlkernel /usr/verticles</run>
+                                    <run>chown tlkernel ${docker.verticle.home}</run>
                                 </runCmds>
                                 <user>tlkernel</user>
                                 <cmd>${docker.cmd}</cmd>

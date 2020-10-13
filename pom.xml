@@ -48,7 +48,7 @@
         </docker.cmd>
         <docker.basedir>/</docker.basedir>
         <docker.verticle.name>${main.verticle}</docker.verticle.name>
-        <docker.verticle.home>/usr/verticles</docker.verticle.home>
+        <docker.verticle.home>/Users/tlkernel/verticles</docker.verticle.home>
         <docker.helmclient>/usr/local/bin</docker.helmclient>
         <docker.verticle.file>${shadedServerJarName}-fat.jar</docker.verticle.file>
         <docker.container.port>8080</docker.container.port>

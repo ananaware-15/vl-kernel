@@ -53,15 +53,13 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
 
     private void processConfigChange(Map<String, Object> configMap) {
         boolean hotReload = MapUtils.getBoolean(configMap, "enableHotReload", true);
-        if (hotReload) {
-            //if the debuggingSource option is present then enable the debugger
-            var jsOptions = MapUtils.getMap(configMap, "jsContextOptions");
-            boolean enableDebugging = Objects.nonNull(jsOptions) && jsOptions.containsKey("debuggingSource");
-            if (enableDebugging) {
-                poolType = GraalContextPoolBuilder.PoolType.SINGLETON;
-            } else {
-                poolType = GraalContextPoolBuilder.PoolType.BOTTOMLESS;
-            }
+        //if the debuggingSource option is present then enable the debugger
+        var jsOptions = MapUtils.getMap(configMap, "jsContextOptions");
+        boolean enableDebugging = Objects.nonNull(jsOptions) && jsOptions.containsKey("debuggingSource");
+        if (enableDebugging) {
+            poolType = GraalContextPoolBuilder.PoolType.SINGLETON;
+        } else if (hotReload) {
+            poolType = GraalContextPoolBuilder.PoolType.BOTTOMLESS;
         } else {
             poolType = GraalContextPoolBuilder.PoolType.STANDARD;
         }

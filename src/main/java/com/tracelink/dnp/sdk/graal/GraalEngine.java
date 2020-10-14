@@ -48,6 +48,11 @@ public class GraalEngine {
     private final List<Source> polyfillScripts = Arrays.asList(
             //Setting all the polyfillScripts to internal so that they are not visible to external users when debugging
             Source.newBuilder(JsUtils.LANG,
+                    loadResource("/js/polyfill/json.js"),
+                    "/js/polyfill/json.js")
+                    .internal(true)
+                    .buildLiteral(),
+            Source.newBuilder(JsUtils.LANG,
                     loadResource("/js/polyfill/global.js"),
                     "/js/polyfill/global.js")
                     .internal(true)

@@ -49,6 +49,7 @@ public class GraalEngine {
             Source.create(JsUtils.LANG, loadResource("/js/polyfill/date.js")),
             Source.create(JsUtils.LANG, loadResource("/js/polyfill/console.js")),
             Source.create(JsUtils.LANG, loadResource("/js/polyfill/createPromise.js")),
+            Source.create(JsUtils.LANG, loadResource("/js/polyfill/javaToJsConversionUtil.js")),
             Source.create(JsUtils.LANG, loadResource("/js/polyfill/error/BadRequestError.js")),
             Source.create(JsUtils.LANG, loadResource("/js/polyfill/error/NotFoundError.js"))
     );
@@ -111,6 +112,21 @@ public class GraalEngine {
                             }
                         })
 
+                // map native js typed array to Vert.x Buffer
+                .targetTypeMapping(
+                        Value.class,
+                        Buffer.class,
+                        // ensure that the type really matches
+                        v -> isScriptObject(v) && v.hasArrayElements(),
+                        v -> {
+                            byte[] bytes = new byte[(int) v.getArraySize()];
+                            for (int i = 0; i < v.getArraySize(); ++i) {
+                                Value element = v.getArrayElement(i);
+                                bytes[i] = element.asByte();
+                            }
+                            return Buffer.buffer(Unpooled.wrappedBuffer(bytes));
+                        })
+
                 // map native Error Object to Throwable
                 .targetTypeMapping(
                         Value.class,
@@ -151,7 +167,7 @@ public class GraalEngine {
      * @param deployedAt   - Location where the module is deployed, to determine the root folder directory
      * @return New Graal Context
      */
-    public Context newContext(Map<String, String> buildOptions, String deployedAt) {
+    public GraalContext newContext(Map<String, String> buildOptions, String deployedAt) {
         final List<String> allowedClasses = Arrays.asList(
                 "java.lang.System",
                 "java.time.Instant",
@@ -266,7 +282,7 @@ public class GraalEngine {
         polyfillScripts.forEach(context::eval);
         bindings.removeMember("vertx");
 
-        return context;
+        return new GraalContext(context);
     }
 
     /**

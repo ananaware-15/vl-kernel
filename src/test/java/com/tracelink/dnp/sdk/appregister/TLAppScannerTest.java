@@ -1,0 +1,146 @@
+package com.tracelink.dnp.sdk.appregister;
+
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.utils.JsUtils;
+import io.vertx.reactivex.core.Vertx;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.Mock;
+import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+
+import java.util.concurrent.TimeUnit;
+
+import static org.hamcrest.Matchers.is;
+import static org.junit.Assert.assertThat;
+
+@RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
+public class TLAppScannerTest {
+
+    @Mock
+    private ContextLogger logger;
+
+    @Before
+    public void beforeEach() {
+        logger = PowerMockito.mock(ContextLogger.class);
+    }
+
+    @Test
+    public void testLegacy() {
+        String subPackage = "legacy";
+
+        TLAppScanner scanner = new TLAppScanner(Vertx.vertx(),
+                createModuleContext(subPackage),
+                createAnnotationProcessor(),
+                getBasePackageName(subPackage),
+                logger);
+
+        scanner.performScan()
+                .doOnSuccess(results -> {
+                    assertThat(results.getAppModules().size(), is(1));
+                    assertThat(results.getEventHandlers().size(), is(2));
+                    assertThat(results.getMessageHandlers().size(), is(0));
+                    assertThat(results.getConditionHandlers().size(), is(0));
+                    assertThat(results.getTransitionHandlers().size(), is(0));
+                })
+                .test()
+                .awaitDone(10, TimeUnit.SECONDS)
+                .assertNoErrors();
+    }
+
+    @Test
+    public void testDnp() {
+        String subPackage = "dnp";
+
+        TLAppScanner scanner = new TLAppScanner(Vertx.vertx(),
+                createModuleContext(subPackage),
+                createAnnotationProcessor(),
+                getBasePackageName(subPackage),
+                logger);
+
+        scanner.performScan()
+                .doOnSuccess(results -> {
+                    assertThat(results.getAppModules().size(), is(1));
+                    assertThat(results.getEventHandlers().size(), is(1));
+                    assertThat(results.getMessageHandlers().size(), is(3));
+                    assertThat(results.getConditionHandlers().size(), is(0));
+                    assertThat(results.getTransitionHandlers().size(), is(0));
+                })
+                .test()
+                .awaitDone(10, TimeUnit.SECONDS)
+                .assertNoErrors();
+    }
+
+    @Test
+    public void testDnpRX() {
+        String subPackage = "dnprx";
+
+        TLAppScanner scanner = new TLAppScanner(Vertx.vertx(),
+                createModuleContext(subPackage),
+                createAnnotationProcessor(),
+                getBasePackageName(subPackage),
+                logger);
+
+        scanner.performScan()
+                .doOnSuccess(results -> {
+                    assertThat(results.getAppModules().size(), is(1));
+                    assertThat(results.getEventHandlers().size(), is(1));
+                    assertThat(results.getMessageHandlers().size(), is(3));
+                    assertThat(results.getConditionHandlers().size(), is(1));
+                    assertThat(results.getTransitionHandlers().size(), is(1));
+                })
+                .test()
+                .awaitDone(10, TimeUnit.SECONDS)
+                .assertNoErrors();
+    }
+
+    @Test
+    public void testJs() {
+        String subPackage = "js";
+
+        TLAppScanner scanner = new TLAppScanner(Vertx.vertx(),
+                createModuleContext(subPackage),
+                createAnnotationProcessor(),
+                getBasePackageName(subPackage),
+                logger);
+
+        scanner.performScan()
+                .doOnSuccess(results -> {
+                    assertThat(results.getAppModules().size(), is(1));
+                    assertThat(results.getEventHandlers().size(), is(2));
+                    assertThat(results.getMessageHandlers().size(), is(0));
+                    assertThat(results.getConditionHandlers().size(), is(0));
+                    assertThat(results.getTransitionHandlers().size(), is(0));
+                })
+                .test()
+                .awaitDone(10, TimeUnit.SECONDS)
+                .assertNoErrors();
+    }
+
+    private ModuleContext createModuleContext(String subPackage) {
+        String dir;
+        if (subPackage.equals("js")) {
+            dir = JsUtils.getJarResourceFullPath("js/module1");
+        } else {
+            dir = getBasePackageName(subPackage).replaceAll("\\.", "/");
+        }
+
+        return ModuleContext.builder().withDeployedAt(dir).build();
+    }
+
+    private AnnotationProcessor createAnnotationProcessor() {
+        return new AnnotationProcessor(this.getClass().getClassLoader());
+    }
+
+    private String getBasePackageName(String subPackage) {
+        return "com.tracelink.dnp.sdk.appregister.testCases." + subPackage;
+    }
+}

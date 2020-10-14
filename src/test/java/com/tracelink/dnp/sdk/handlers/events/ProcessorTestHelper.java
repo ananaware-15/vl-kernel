@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.handlers.events;
 
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -15,10 +16,14 @@ import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wvcache.WVCacheConfigurationSettings;
+import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
+
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -32,11 +37,15 @@ public class ProcessorTestHelper {
     private static JsonObject defaultConfig;
     private static VaultKeyLoader vaultKeyLoader;
     private static TLOpaClient opaClient;
+    private static Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
 
-    static void init(Vertx vertx, JsonObject config, VaultKeyLoader vaultKeyLoader, TLOpaClient opaClient) {
+    static void init(Vertx vertx, JsonObject config, VaultKeyLoader vaultKeyLoader,
+                     TLOpaClient opaClient,
+                     Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap) {
         defaultConfig = config;
         defaultVertx = vertx;
         ProcessorTestHelper.vaultKeyLoader = vaultKeyLoader;
+        ProcessorTestHelper.memcachedClientDelegateMap = memcachedClientDelegateMap;
     }
 
     public static DnpEventProcessor buildProcessor(DnpEventHandler<HelloRequest, HelloResponse> handler) {
@@ -65,6 +74,7 @@ public class ProcessorTestHelper {
                 .withLicensePlate("12345")
                 .withEventHandler(handler)
                 .withVaultKeyLoader(vaultKeyLoader)
+                .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .buildNonRx("test")
                 .blockingGet();
     }
@@ -94,6 +104,7 @@ public class ProcessorTestHelper {
                 .withModuleContext(buildModuleContext())
                 .withLicensePlate("12345")
                 .withEventHandler(handler)
+                .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withVaultKeyLoader(vaultKeyLoader)
                 .buildRx("test")
                 .blockingGet();

@@ -1,14 +1,12 @@
 package com.tracelink.dnp.sdk.context.worldview.js.tldb;
 
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
-import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
-import com.tracelink.dnp.sdk.context.js.JsPromisify;
-import com.tracelink.dnp.sdk.context.worldview.TLDBClientBase;
+import com.tracelink.dnp.sdk.context.js.JsJava;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewDeleteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewWriteResultImpl;
@@ -26,16 +24,16 @@ import java.util.Set;
  */
 public class TLDBClientJs {
     private final TLDBClientRx tldbClient;
-    private final JsPromisify jsPromisify;
+    private final JsJava jsJava;
 
     /**
      * Initializes the TLDB javascript client.
      * @param tldbClientRx - The Rx TLDB client.
-     * @param jsPromisify - The javascript promise transformer.
+     * @param jsJava - The javascript promise transformer.
      */
-    public TLDBClientJs(TLDBClientRx tldbClientRx, JsPromisify jsPromisify) {
+    public TLDBClientJs(TLDBClientRx tldbClientRx, JsJava jsJava) {
         this.tldbClient = tldbClientRx;
-        this.jsPromisify = jsPromisify;
+        this.jsJava = jsJava;
     }
 
     /**
@@ -91,7 +89,7 @@ public class TLDBClientJs {
     @HostAccess.Export
     public Value getOne(String value, TLDBReadContext readContext) {
         var result = this.tldbClient.getOne(value, readContext.toInternal());
-        return jsPromisify.toPromiseJson(result);
+        return jsJava.toPromiseJson(result);
     }
 
     /**
@@ -119,7 +117,7 @@ public class TLDBClientJs {
     @HostAccess.Export
     public Value insertOne(String value, TLDBWriteContext writeContext) {
         var result = this.tldbClient.insertOne(value, writeContext.toInternal());
-        return jsPromisify.toPromiseJson(result);
+        return jsJava.toPromiseJson(result);
     }
 
     /**
@@ -147,7 +145,7 @@ public class TLDBClientJs {
     @HostAccess.Export
     public Value saveOne(String value, TLDBWriteContext writeContext) {
         var result = this.tldbClient.saveOne(value, writeContext.toInternal());
-        return jsPromisify.toPromiseJson(result);
+        return jsJava.toPromiseJson(result);
     }
 
     /**
@@ -175,7 +173,7 @@ public class TLDBClientJs {
     @HostAccess.Export
     public Value deleteOne(String value, TLDBWriteContext writeContext) {
         var result = this.tldbClient.deleteOne(value, writeContext.toInternal());
-        return jsPromisify.toPromiseJson(result);
+        return jsJava.toPromiseJson(result);
     }
 
     /**
@@ -203,7 +201,7 @@ public class TLDBClientJs {
     @HostAccess.Export
     public Value getOneLatest(String value, TLDBReadContext readContext) {
         var result = this.tldbClient.getOneLatest(value, readContext.toInternal());
-        return jsPromisify.toPromiseJson(result);
+        return jsJava.toPromiseJson(result);
     }
 
     /**
@@ -237,7 +235,7 @@ public class TLDBClientJs {
     @HostAccess.Export
     public Value scan(String value, int count, TLDBReadContext readContext) {
         var result = this.tldbClient.scan(value, count, readContext.toInternal());
-        return jsPromisify.toPromiseJson(result);
+        return jsJava.toPromiseJson(result);
     }
 
     /**
@@ -271,7 +269,7 @@ public class TLDBClientJs {
     @HostAccess.Export
     public Value scanLatest(String value, int count, TLDBReadContext readContext) {
         var result = this.tldbClient.scanLatest(value, count, readContext.toInternal());
-        return jsPromisify.toPromiseJson(result);
+        return jsJava.toPromiseJson(result);
     }
 
     /**
@@ -303,7 +301,7 @@ public class TLDBClientJs {
                 .toSingle()
                 .flatMap(q -> this.tldbClient.query(q, readContext.toInternal()));
 
-        return jsPromisify.toPromiseJson(result);
+        return jsJava.toPromiseJson(result);
     }
 
     /**
@@ -334,7 +332,7 @@ public class TLDBClientJs {
                 .map(json -> Json.decodeValue(json, Query.class))
                 .toSingle()
                 .flatMap(q -> this.tldbClient.queryLatest(q, readContext.toInternal()));
-        return jsPromisify.toPromiseJson(result);
+        return jsJava.toPromiseJson(result);
     }
 
     /**
@@ -362,7 +360,7 @@ public class TLDBClientJs {
     @HostAccess.Export
     public Value getMany(List<String> values, TLDBReadContext readContext) {
         var result = this.tldbClient.getMany(values, readContext.toInternal());
-        return jsPromisify.toPromiseJson(result);
+        return jsJava.toPromiseJson(result);
     }
 
     /**
@@ -390,7 +388,7 @@ public class TLDBClientJs {
     @HostAccess.Export
     public Value getManyLatest(List<String> values, TLDBReadContext readContext) {
         var result = this.tldbClient.getManyLatest(values, readContext.toInternal());
-        return jsPromisify.toPromiseJson(result);
+        return jsJava.toPromiseJson(result);
     }
 
     /**
@@ -418,7 +416,7 @@ public class TLDBClientJs {
     @HostAccess.Export
     public Value insertMany(List<String> values, TLDBWriteContext writeContext) {
         var result = this.tldbClient.insertMany(values, writeContext.toInternal());
-        return jsPromisify.toPromiseJson(result);
+        return jsJava.toPromiseJson(result);
     }
 
     /**
@@ -446,7 +444,7 @@ public class TLDBClientJs {
     @HostAccess.Export
     public Value saveMany(List<String> values, TLDBWriteContext writeContext) {
         var result = this.tldbClient.saveMany(values, writeContext.toInternal());
-        return jsPromisify.toPromiseJson(result);
+        return jsJava.toPromiseJson(result);
     }
 
     /**
@@ -474,7 +472,7 @@ public class TLDBClientJs {
     @HostAccess.Export
     public Value deleteMany(List<String> values, TLDBWriteContext writeContext) {
         var result = this.tldbClient.deleteMany(values, writeContext.toInternal());
-        return jsPromisify.toPromiseJson(result);
+        return jsJava.toPromiseJson(result);
     }
 
     /**
@@ -502,7 +500,7 @@ public class TLDBClientJs {
     @HostAccess.Export
     public Value batchWrite(TLDBWriteBatch batch, TLDBWriteContext writeContext) {
         var result = this.tldbClient.batchWrite(batch.getWriteBatch(), writeContext.toInternal());
-        return jsPromisify.toPromiseJson(result);
+        return jsJava.toPromiseJson(result);
     }
 
     /**
@@ -552,7 +550,7 @@ public class TLDBClientJs {
     @HostAccess.Export
     public Value getById(String id, Set<String> schemaIds, TLDBReadContext context) {
         var result = this.tldbClient.getById(id, schemaIds, context.toInternal());
-        return jsPromisify.toPromiseJson(result);
+        return jsJava.toPromiseJson(result);
     }
 
     /**
@@ -592,7 +590,7 @@ public class TLDBClientJs {
     @HostAccess.Export
     public Value getByIdAfterTransaction(String id, Set<String> schemaIds, long dbTxId, TLDBReadContext context) {
         var result = this.tldbClient.getByIdAfterTransaction(id, schemaIds, dbTxId, context.toInternal());
-        return  jsPromisify.toPromiseJson(result);
+        return  jsJava.toPromiseJson(result);
     }
 
     /**
@@ -626,7 +624,7 @@ public class TLDBClientJs {
     @HostAccess.Export
     public Value getByIdLatest(String id, Set<String> schemaIds, TLDBReadContext context) {
         var result = this.tldbClient.getByIdLatest(id, schemaIds, context.toInternal());
-        return jsPromisify.toPromiseJson(result);
+        return jsJava.toPromiseJson(result);
     }
 
     /**
@@ -660,7 +658,7 @@ public class TLDBClientJs {
     @HostAccess.Export
     public Value insertOne(String json, TLDBWriteContext context, boolean bypassWorkflow) {
         var result = this.tldbClient.insertOne(json, context.toInternal(), bypassWorkflow);
-        return jsPromisify.toPromiseJson(result);
+        return jsJava.toPromiseJson(result);
     }
 
     /**
@@ -694,6 +692,6 @@ public class TLDBClientJs {
     @HostAccess.Export
     public Value saveOne(String json, TLDBWriteContext context, boolean bypassWorkflow) {
         var result = this.tldbClient.saveOne(json, context.toInternal(), bypassWorkflow);
-        return jsPromisify.toPromiseJson(result);
+        return jsJava.toPromiseJson(result);
     }
 }

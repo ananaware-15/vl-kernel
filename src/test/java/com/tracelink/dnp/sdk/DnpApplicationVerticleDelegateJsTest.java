@@ -33,7 +33,6 @@ import io.vertx.core.Vertx;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
-import org.apache.commons.lang3.reflect.FieldUtils;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Ignore;
@@ -91,6 +90,7 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
 
     @Before
     public void beforeEach() throws Exception {
+        super.beforeEach();
 
         PrefixLookupManager prefixLookupManager = PowerMockito.mock(PrefixLookupManager.class);
         PowerMockito.when(prefixLookupManager.getPrefix(anyString(), anyString(), anyString()))
@@ -117,13 +117,12 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
         when(producerRegistry.getKafkaProducer()).thenReturn(Single.just(kafkaProducer));
         mockStatic(ProducerRegistry.class);
         when(ProducerRegistry.getInstance()).thenReturn(producerRegistry);
-        super.beforeEach();
-        Try.run(() -> FieldUtils.writeDeclaredStaticField(
-                JsUtils.class,
-                "JS_DIRECTORY",
-                JsUtils.getJarResourceFullPath("js"),
-                true)
-        ).onFailure(ex -> fail(ex.getMessage()));
+
+        defaultConfig = new com.tracelink.dnp.utils.parser.JsonObject();
+        defaultConfig.put("initialOwner", "test");
+        defaultConfig.put("initialInternalDataSpace", "test");
+        defaultConfig.put("initialOutboundDataSpace", "test");
+
         moduleContext = createModuleContext();
 
         parentVerticle = new TLApplicationVerticle();
@@ -136,13 +135,13 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
         opaClient = PowerMockito.mock(TLOpaClient.class);
         Whitebox.invokeMethod(parentVerticle, "setupThreadPool");
 
-        jsVerticleDelegate = new DnpApplicationVerticleDelegateJs(parentVerticle);
         TLDBDelegatorsCache.getInstance().init(new io.vertx.reactivex.core.Vertx(vertx));
         contextLogger = PowerMockito.mock(ContextLogger.class);
-        defaultConfig = new com.tracelink.dnp.utils.parser.JsonObject();
-        defaultConfig.put("initialOwner", "test");
-        defaultConfig.put("initialInternalDataSpace", "test");
-        defaultConfig.put("initialOutboundDataSpace", "test");
+
+        jsVerticleDelegate = new DnpApplicationVerticleDelegateJs(parentVerticle);
+        jsVerticleDelegate.initialize(moduleContext)
+                .test()
+                .assertNoErrors();
     }
 
     @After
@@ -347,6 +346,7 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                 .withModuleName(moduleName)
                 .withBuildName("testBuild")
                 .withAppName(appName)
+                .withConfigMap(defaultConfig.getMap())
                 .build();
     }
 }

@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.context.localization.js;
 
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.js.JsPromisify;
+import com.tracelink.dnp.sdk.context.js.JsJava;
 import com.tracelink.dnp.sdk.graal.module.FilesystemFolder;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
@@ -16,7 +16,7 @@ public class LocalizationHelperJs {
 
     private final Map<String, String> config;
     private final ModuleContext moduleContext;
-    private final JsPromisify jsPromisify;
+    private final JsJava jsJava;
     private Map<String, String> languageInfo = null;
 
     /**
@@ -24,12 +24,12 @@ public class LocalizationHelperJs {
      *
      * @param config        - Language configuration
      * @param moduleContext - Module context
-     * @param jsPromisify   - JS Promisify helper
+     * @param jsJava   - JS Promisify helper
      */
-    public LocalizationHelperJs(Map<String, String> config, ModuleContext moduleContext, JsPromisify jsPromisify) {
+    public LocalizationHelperJs(Map<String, String> config, ModuleContext moduleContext, JsJava jsJava) {
         this.config = config;
         this.moduleContext = moduleContext;
-        this.jsPromisify = jsPromisify;
+        this.jsJava = jsJava;
     }
 
     /**
@@ -54,7 +54,7 @@ public class LocalizationHelperJs {
 
         if (StringUtils.isEmpty(filename)) {
             String msg = "Language '" + lang + "' not configured and no default set";
-            return jsPromisify.toPromiseJson(Single.error(new IllegalArgumentException(msg)));
+            return jsJava.toPromiseJson(Single.error(new IllegalArgumentException(msg)));
         } else {
             var fileSystemFolder = FilesystemFolder.create(moduleContext.getDeployedAt());
             String relativePath = filename;
@@ -72,7 +72,7 @@ public class LocalizationHelperJs {
                 return languageInfo;
             });
 
-            return jsPromisify.toPromiseJson(result);
+            return jsJava.toPromiseJson(result);
         }
     }
 

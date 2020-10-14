@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.annotations.ScanResultHelper;
@@ -20,6 +21,8 @@ import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.sdk.utils.VerticleHelper;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.wvcache.WVCacheConfigurationSettings;
+import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -32,6 +35,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
@@ -42,6 +46,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     protected VaultKeyLoader vaultKeyLoader = null;
     private TLOpaClient opaClient;
     private TLPolicyLoader policyLoader;
+    private final Map<WVCacheConfigurationSettings, MemcachedClientDelegate>
+            memcachedClientDelegateMap = Maps.newConcurrentMap();
 
     @Override
     protected String getVerticleName() {
@@ -62,6 +68,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     public TLPolicyLoader getPolicyLoader() {
         return policyLoader;
+    }
+
+    public Map<WVCacheConfigurationSettings, MemcachedClientDelegate> getMemcachedClientDelegateMap() {
+        return memcachedClientDelegateMap;
     }
 
     /**
@@ -123,6 +133,12 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                         legacyDelegate.initialSettings)));
     }
 
+    @Override
+    protected void onConfigChange(Map<String, Object> configMap) {
+        super.onConfigChange(configMap);
+        internalDelegates.forEach(delegate -> delegate.onConfigChange(configMap));
+    }
+
     protected String getBasePackageForEvents() {
         return "";
     }
@@ -158,8 +174,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         baseLogger.info(StringUtils.join("Module Context Formed For Module: ", moduleContext.getModuleName(),
                 ", applicationName: ", moduleContext.getAppName(),
                 ", applicationId: ", moduleContext.getApplicationId(),
-                ", manifestIds: ", moduleContext.getManifestIds(),
-                ", appversionIds: ", moduleContext.getAppversionIds(),
+                ", manifestId: ", moduleContext.getManifestId(),
+                ", appversionId: ", moduleContext.getAppversionId(),
                 ", deploymentName: ", moduleContext.getDeploymentName()));
         if (!this.disableRouting) {
             baseLogger.info("Routing is enabled, prefix is: " + moduleContext.getPrefix());
@@ -179,11 +195,12 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         }
 
         AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
-
         annotationProcessor.setDeployedAt(moduleContext.getDeployedAt());
-        ScanUtils scanUtils = new ScanUtils(getBasePackageForHandlers(), baseLogger);
+
+        JavaAnnotationScanner javaAnnotationScanner =
+                new JavaAnnotationScanner(getBasePackageForHandlers(), baseLogger);
         Single<ScanResultHelper> scanResultHelperSingle =
-                scanUtils.scanForAnnotations(vertx, moduleContext, annotationProcessor);
+                javaAnnotationScanner.scanForAnnotations(vertx, moduleContext, annotationProcessor);
 
         var scanResultAndDelegates = scanResultHelperSingle
                     .map(result -> internalDelegates.stream()
@@ -277,7 +294,37 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     this.getClass(), logLicensePlate.generateChildLicensePlate(), parent.moduleContext);
         }
 
-        private Single<InternalDelegate> initialize(ModuleContext moduleContext) {
+        /**
+         * Method to register consumers
+         */
+        Completable registerConsumers(ModuleContext moduleContext, ScanResultHelper scanResultHelper) {
+
+            defaultLogger.info("IS DEBUG ENABLED {}, IS INFO ENABLED {}, IS ERROR ENABLED {}, IS WARN ENABLED {},"
+                            + " IS TRACE ENABLED {} ", parent.baseLogger.isDebugEnabled(),
+                    parent.baseLogger.isInfoEnabled(), parent.baseLogger.isErrorEnabled(),
+                    parent.baseLogger.isWarnEnabled(), parent.baseLogger.isTraceEnabled());
+
+            return Try.run(() -> {
+                if (parent.getBasePackageForEvents().length() == 0
+                        && (moduleContext.getJar() == null
+                        && moduleContext.getDeployedAt() == null)) {
+                    // Local mode doesn't have jar file, so it shouldn't fail
+                    if (!parent.isLocal) {
+                        throw new IllegalStateException("Jar must be configured: jar is null"
+                                + " and deployedAt is null");
+                    }
+                }
+            })
+                    .toMaybe()
+                    .ignoreElement()
+                    .andThen(Completable.defer(() ->
+                            registerHandlersAndAppModules(moduleContext, scanResultHelper)));
+        }
+
+        protected void onConfigChange(Map<String, Object> configMap) {
+        }
+
+        protected Single<InternalDelegate> initialize(ModuleContext moduleContext) {
             return Try.of(() -> {
                 defaultLogger.info("Initializing delegate " + this.getClass().getName());
                 initialSettings = new InitialSettings(moduleContext.getConfigMap(), moduleContext);
@@ -341,33 +388,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
         Single<ModuleContext> getModuleContext() {
             return Single.just(parent.moduleContext);
-        }
-
-        /**
-         * Method to register consumers
-         */
-        Completable registerConsumers(ModuleContext moduleContext, ScanResultHelper scanResultHelper) {
-
-            defaultLogger.info("IS DEBUG ENABLED {}, IS INFO ENABLED {}, IS ERROR ENABLED {}, IS WARN ENABLED {},"
-                            + " IS TRACE ENABLED {} ", parent.baseLogger.isDebugEnabled(),
-                    parent.baseLogger.isInfoEnabled(), parent.baseLogger.isErrorEnabled(),
-                    parent.baseLogger.isWarnEnabled(), parent.baseLogger.isTraceEnabled());
-
-            return Try.run(() -> {
-                if (parent.getBasePackageForEvents().length() == 0
-                        && (moduleContext.getJar() == null
-                        && moduleContext.getDeployedAt() == null)) {
-                    // Local mode doesn't have jar file, so it shouldn't fail
-                    if (!parent.isLocal) {
-                        throw new IllegalStateException("Jar must be configured: jar is null"
-                                + " and deployedAt is null");
-                    }
-                }
-            })
-                    .toMaybe()
-                    .ignoreElement()
-                    .andThen(Completable.defer(() ->
-                            registerHandlersAndAppModules(moduleContext, scanResultHelper)));
         }
     }
 }

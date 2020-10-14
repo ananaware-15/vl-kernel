@@ -40,7 +40,6 @@
 
         <!--     Turn Off Your Kit Profiler -->
         <docker.cmd>wget -q http://storage.googleapis.com/kubernetes-helm/helm-v2.10.0-linux-amd64.tar.gz -O - | tar -xzO linux-amd64/helm > /usr/local/bin/helm;chmod +x /usr/local/bin/helm; \
-            wget -P /usr/local/bin https://storage.googleapis.com/kubernetes-release/release/v1.13.12/bin/linux/amd64/kubectl;chmod +x /usr/local/bin/kubectl; \
             java $JAVA_JVM_ARGS \
             -DIGNITE_QUIET=true -Djava.net.preferIPv4Stack=true -DIGNITE_NO_SHUTDOWN_HOOK=true -DIGNITE_SKIP_CONFIGURATION_CONSISTENCY_CHECK=true \
             -XX:+UseG1GC -Xmx2g -Xms512m -XX:-UseAdaptiveSizePolicy -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/data/tmp \
@@ -186,6 +185,11 @@
                                 <workdir>${docker.verticle.home}</workdir>
                                 <optimise>true</optimise>
                                 <!--<entryPoint><shell>${docker.entryPoint}</shell></entryPoint>-->
+                                <runCmds>
+                                    <run>useradd -d /home/tlkernel -m -s /bin/bash tlkernel</run>
+                                    <run>chown tlkernel ${docker.verticle.home}</run>
+                                </runCmds>
+                                <user>tlkernel</user>
                                 <cmd>${docker.cmd}</cmd>
                             </build>
                         </image>

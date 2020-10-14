@@ -26,6 +26,7 @@ import org.apache.commons.lang3.NotImplementedException;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.utils.JsUtils.JS_DIRECTORY;
@@ -53,7 +54,14 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
     private void processConfigChange(Map<String, Object> configMap) {
         boolean hotReload = MapUtils.getBoolean(configMap, "enableHotReload", true);
         if (hotReload) {
-            poolType = GraalContextPoolBuilder.PoolType.BOTTOMLESS;
+            //if the debuggingSource option is present then enable the debugger
+            var jsOptions = MapUtils.getMap(configMap, "jsContextOptions");
+            boolean enableDebugging = Objects.nonNull(jsOptions) && jsOptions.containsKey("debuggingSource");
+            if (enableDebugging) {
+                poolType = GraalContextPoolBuilder.PoolType.SINGLETON;
+            } else {
+                poolType = GraalContextPoolBuilder.PoolType.BOTTOMLESS;
+            }
         } else {
             poolType = GraalContextPoolBuilder.PoolType.STANDARD;
         }
@@ -72,6 +80,10 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
         }
 
         logPoolCreate = true;
+    }
+
+    GraalContextPoolBuilder.PoolType getPoolType() {
+        return poolType;
     }
 
     @Override

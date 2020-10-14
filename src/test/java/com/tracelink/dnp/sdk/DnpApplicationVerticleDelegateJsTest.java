@@ -23,6 +23,7 @@ import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.transport.EventClientImplTest;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
+import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
 import com.tracelink.dnp.sdk.handlers.events.js.JsTLObject;
 import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
@@ -57,6 +58,7 @@ import org.powermock.reflect.Whitebox;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
@@ -384,6 +386,19 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
 
         JsonObject response = new JsonObject(responseTry.get());
         assertThat(response.getString("id"), is(id));
+    }
+
+    @Test
+    public void enableDebugging() {
+        //test debug disabled
+        var configMap = defaultConfig.getMap();
+        jsVerticleDelegate.onConfigChange(configMap);
+        assertEquals(jsVerticleDelegate.getPoolType(), GraalContextPoolBuilder.PoolType.BOTTOMLESS);
+
+        //test debug enabled
+        configMap.put("jsContextOptions", Map.of("debuggingSource", "sourceCode"));
+        jsVerticleDelegate.onConfigChange(configMap);
+        assertEquals(jsVerticleDelegate.getPoolType(), GraalContextPoolBuilder.PoolType.SINGLETON);
     }
 
     private EventClient setupForEventProcessingAndGetEventClient(String eventInputName) {

@@ -1,13 +1,18 @@
 package com.tracelink.dnp.sdk.graal.pool;
 
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.utils.functional.Try;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.Map;
+import java.util.Objects;
+
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
 public class SingletonContextPool extends ContextPoolBase implements GraalContextPool {
 
@@ -36,7 +41,7 @@ public class SingletonContextPool extends ContextPoolBase implements GraalContex
         super(logger);
 
         this.engine = engine;
-        this.contextOptions = getJsContextOptions(configMap);
+        this.contextOptions = getAndNormalizeContextOptions(configMap, name);
         this.deployedAt = deployedAt;
 
         this.configMap = Map.of(
@@ -44,6 +49,61 @@ public class SingletonContextPool extends ContextPoolBase implements GraalContex
                 "name", name,
                 "contextOptions", contextOptions
         );
+    }
+
+    Map<String, String> getAndNormalizeContextOptions(Map<String, Object> configMap, String sourceName) {
+        //if the inspect option is present then enable the debugger
+        Map<String, String> contextOptions = getJsContextOptions(configMap);
+        String debuggingSource = contextOptions.get("debuggingSource");
+        //The passed in options will be set to the engine.
+        //Removing the debuggingSource since it is not an engine option.
+        contextOptions.remove("debuggingSource");
+
+        //if the debuggingSource does not match the source name then remove the debugging options
+        //Note: The debugging options should be kept only for one pool where the sourceName matches the debuggingSource.
+        if (StringUtils.isNotEmpty(sourceName)
+                && !StringUtils.equals(sourceName, debuggingSource)) {
+            return Maps.filterEntries(contextOptions, entry -> Objects.nonNull(entry)
+                    && !StringUtils.contains(entry.getKey(), "debuggingSource")
+                    && !StringUtils.startsWith(entry.getKey(), "inspect.")
+                    && !StringUtils.contains(entry.getKey(), "inspect"));
+        } else {
+            //if the user sets the debuggingSource but forgets to set the inspect option then
+            //this logic will auto add the default inspect option.
+            contextOptions.putIfAbsent("inspect", "");
+        }
+
+        if (contextOptions.containsKey("inspect")) {
+            String inspectValue = contextOptions.get("inspect");
+            String hostAndPort = "localhost:9229";//this is the default value
+            if (StringUtils.isNotEmpty(inspectValue)) {
+                String host = "localhost";
+                String port;
+                if (inspectValue.contains(":")) {
+                    host = StringUtils.defaultIfEmpty(StringUtils.substringBefore(inspectValue, ":"),
+                            "localhost").trim();
+                    port = StringUtils.defaultIfEmpty(StringUtils.substringAfter(inspectValue, ":"),
+                            "9229").trim();
+                } else {
+                    //if only the port is specified
+                    //jsOptions.getInteger("inspect")
+                    port = Try.of(() -> Integer.valueOf(inspectValue))
+                            .onFailure(error ->
+                                    logger.error("Bad configuration value for inspect option {}. "
+                                                    + "The correct format for it is [host:port] or just [port]",
+                                            inspectValue))
+                            .orElse(9229).toString();
+                }
+                hostAndPort = host + ":" + port;
+            }
+            String path = contextOptions.getOrDefault("inspect.Path", uuid());
+            String url = String.format("devtools://devtools/bundled/js_app.html?ws=%s/%s", hostAndPort, path);
+            logger.info("Started JS debugging session on {}. Please open the following URL in Chrome {}",
+                    hostAndPort,
+                    url);
+            contextOptions.put("inspect", hostAndPort);
+        }
+        return contextOptions;
     }
 
     /**

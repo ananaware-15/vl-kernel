@@ -7,9 +7,11 @@ package com.tracelink.dnp.sdk.graal.module;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.sdk.utils.JsUtils;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.PolyglotException;
+import org.graalvm.polyglot.Source;
 import org.graalvm.polyglot.Value;
 import org.graalvm.polyglot.proxy.ProxyArray;
 
@@ -72,7 +74,10 @@ public class Module implements RequireFunction {
         if (parent != null) {
             this.jsonConstructor = parent.jsonConstructor;
         } else {
-            this.jsonConstructor = context.eval("js", "JSON");
+            Source jsonSource = Source.newBuilder(JsUtils.LANG, "JSON", "JSON")
+                    .internal(true)
+                    .buildLiteral();
+            this.jsonConstructor = context.eval(jsonSource);
         }
 
         this.folder = folder;
@@ -446,7 +451,10 @@ public class Module implements RequireFunction {
     }
 
     private Value newObject() throws PolyglotException {
-        return context.eval("js", "({})");
+        Source newObjectSource = Source.newBuilder(JsUtils.LANG, "({})", "new_object")
+                .internal(true)
+                .buildLiteral();
+        return context.eval(newObjectSource);
     }
 
     private static boolean isPrefixedModuleName(String module) {

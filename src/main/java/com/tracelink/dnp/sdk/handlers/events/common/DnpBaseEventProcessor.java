@@ -270,7 +270,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                 return processEvent(request, topic, replyTopic).toSingleDefault(timerStart);
                             })
                             .subscribe(this::handleOnComplete, ex -> logExceptionForConsumer(ex, messageConsumer));
-                    defaultLogger.info("Registered event handler [{}]", topic);
+                    defaultLogger.debug("Registered event handler [{}] @ [{}]", topic, address);
 
                     return messageConsumer;
                 })

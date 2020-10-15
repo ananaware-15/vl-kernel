@@ -129,10 +129,16 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
      * @return Completable
      */
     Completable createAndRegisterGenericEventProcessor(GenericEventHandlerRx handler, JsonObject config) {
+        defaultLogger.debug("Attempting register of generic event handler type [{}] for data object [{}]",
+                handler.getEventType(), handler.getDataObject());
         return setupEventProcessorBuilder(config, handler)
                 .buildGeneric(parent.moduleContext.getPrefix())
                 .doOnSuccess(eventProcessors::add)
-                .flatMapCompletable(proc -> proc.register(startupContext));
+                .flatMapCompletable(proc -> proc.register(startupContext))
+                .doOnComplete(() -> defaultLogger.info("Registered {} generic event handler [{}]",
+                        getType(), handler.getInput()))
+                .doOnError(ex -> defaultLogger.error("Failed to register " + getType()
+                        + " generic event handler [" + handler.getInput() + "]", ex));
     }
 
     private Single<CommonEventHandlerHelper> createCommonEventHandlerHelper(TLAppScannerResults scannerResults) {

@@ -1,9 +1,13 @@
 package com.tracelink.dnp.sdk.graal;
 
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.utils.functional.Try;
+import org.apache.commons.collections4.MapUtils;
 
 import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
 
 public interface GraalContextPool {
 
@@ -50,5 +54,21 @@ public interface GraalContextPool {
      */
     static GraalContextPoolBuilder builder() {
         return new GraalContextPoolBuilder();
+    }
+
+    /**
+     * Extracts the JsContextOptions out of a configMap.
+     *
+     * @param configMap - the configMap to extract the js context options from.
+     * @return a Map with keys and values as Strings representing the JsContextOptions.
+     */
+    static Map<String, String> getJsContextOptions(Map<String, Object> configMap) {
+        return Try.ofNullable(MapUtils.getMap(configMap, "jsContextOptions"))
+                .filter(MapUtils::isNotEmpty)
+                .map(map -> map.entrySet().stream()
+                        .filter(entry -> Objects.nonNull(entry.getKey()))
+                        .collect(Collectors
+                                .toMap(e -> e.getKey().toString(), e -> Objects.toString(e.getValue(), ""))))
+                .getOrElseGet(ex -> Maps.newHashMap());
     }
 }

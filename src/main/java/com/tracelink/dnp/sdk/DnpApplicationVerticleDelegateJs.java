@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk;
 
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.sdk.appregister.JsEventScanRecord;
 import com.tracelink.dnp.sdk.appregister.JsModuleScanRecord;
@@ -16,6 +17,7 @@ import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.js.DnpApplicationModuleHolderJs;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -23,17 +25,21 @@ import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.NotImplementedException;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.utils.JsUtils.JS_DIRECTORY;
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
 public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegate {
 
     private GraalContextPoolBuilder.PoolType poolType;
     private boolean logPoolCreate = true;
+    private Map<String, Object> configMapWithoutDebugOptions;
 
     DnpApplicationVerticleDelegateJs(TLApplicationVerticle parent) {
         super(parent);
@@ -59,8 +65,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
         }
 
         FileMonitor.getInstance().enable(hotReload);
-        defaultLogger.info("JS application verticle configured : hotReload=[{}] contextPoolType=[{}]",
-                hotReload, poolType);
+        defaultLogger.info("JS application verticle configured : hotReload=[{}]", hotReload);
 
         var poolOverrides = configMap.entrySet().stream()
                 .filter(es -> es.getKey().startsWith("jsContext"))
@@ -71,6 +76,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
             defaultLogger.info("Using JS context pool config overrides: " + String.join(", ", poolOverrides));
         }
 
+        this.configMapWithoutDebugOptions = createConfigMapWithoutDebugOptions(configMap);
         logPoolCreate = true;
     }
 
@@ -137,18 +143,89 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
     }
 
     private GraalContextPool createGraalContextPool(String name) {
+        //if the debuggingSource option is present then enable the debugger
+        var jsOptions = MapUtils.getMap(parent.moduleContext.getConfigMap(), "jsContextOptions");
+        boolean enableDebugging = Objects.nonNull(jsOptions)
+                && jsOptions.containsKey("debuggingSource")
+                && name.equals(jsOptions.get("debuggingSource"));
+
+        GraalContextPoolBuilder.PoolType poolTypeToUse = poolType;
+        Map<String, Object> configMapToUse = this.configMapWithoutDebugOptions;
+        if (enableDebugging) {
+            poolTypeToUse = GraalContextPoolBuilder.PoolType.SINGLETON;
+            configMapToUse = createConfigMapWithDebugOptions(parent.moduleContext.getConfigMap());
+        }
         var pool = GraalContextPool.builder()
                 .withEngine(new GraalEngine(getVertex(), defaultLogger))
                 .withModuleContext(parent.moduleContext)
+                .withConfig(configMapToUse)
                 .withName(name)
                 .withLogger(defaultLogger)
-                .build(poolType);
+                .build(poolTypeToUse);
 
-        if (logPoolCreate) {
+        if (logPoolCreate && !enableDebugging) {
             defaultLogger.info("Created context pool with config: {}", Json.encode(pool.getConfig()));
             logPoolCreate = false;
         }
 
         return pool;
+    }
+
+    private Map<String, Object> createConfigMapWithoutDebugOptions(Map<String, Object> configMap) {
+        Map<String, Object> filteredConfigMap = Maps.newHashMap(configMap);
+        if (filteredConfigMap.containsKey("jsContextOptions")) {
+            Map<String, String> contextOptions = GraalContextPool.getJsContextOptions(filteredConfigMap);
+            Map<String, String> filteredContextOptions = Maps.filterEntries(
+                    contextOptions, entry -> Objects.nonNull(entry)
+                            && !StringUtils.contains(entry.getKey(), "debuggingSource")
+                            && !StringUtils.startsWith(entry.getKey(), "inspect.")
+                            && !StringUtils.contains(entry.getKey(), "inspect"));
+            filteredConfigMap.put("jsContextOptions", filteredContextOptions);
+        }
+        return filteredConfigMap;
+    }
+
+    private Map<String, Object> createConfigMapWithDebugOptions(Map<String, Object> configMap) {
+        var configMapWithDebugOptions = Maps.newHashMap(configMap);
+        Map<String, String> contextOptions = GraalContextPool.getJsContextOptions(configMapWithDebugOptions);
+        //Removing the debuggingSource since it is not an engine option.
+        String debuggingSource = contextOptions.remove("debuggingSource");
+        //if the user sets the debuggingSource but forgets to set the inspect option then
+        //this logic will auto add the default inspect option.
+        contextOptions.putIfAbsent("inspect", "");
+
+        String inspectValue = contextOptions.get("inspect");
+        String hostAndPort = "localhost:9229";//this is the default value
+        if (StringUtils.isNotEmpty(inspectValue)) {
+            String host = "localhost";
+            String port;
+            if (inspectValue.contains(":")) {
+                host = StringUtils.defaultIfEmpty(StringUtils.substringBefore(inspectValue, ":"),
+                        "localhost").trim();
+                port = StringUtils.defaultIfEmpty(StringUtils.substringAfter(inspectValue, ":"),
+                        "9229").trim();
+            } else {
+                //if only the port is specified
+                //jsOptions.getInteger("inspect")
+                port = Try.of(() -> Integer.valueOf(inspectValue))
+                        .onFailure(error ->
+                                defaultLogger.error("Bad configuration value for inspect option {}. "
+                                                + "The correct format for it is [host:port] or just [port]",
+                                        inspectValue))
+                        .orElse(9229).toString();
+            }
+            hostAndPort = host + ":" + port;
+        }
+        String path = contextOptions.getOrDefault("inspect.Path", uuid());
+        String url = String.format("devtools://devtools/bundled/js_app.html?ws=%s/%s", hostAndPort, path);
+        defaultLogger.info("Started JS debugging session on {} for source {}. "
+                        + "Please open the following URL in Chrome {}",
+                hostAndPort,
+                debuggingSource,
+                url);
+        contextOptions.put("inspect", hostAndPort);
+
+        configMapWithDebugOptions.put("jsContextOptions", contextOptions);
+        return configMapWithDebugOptions;
     }
 }

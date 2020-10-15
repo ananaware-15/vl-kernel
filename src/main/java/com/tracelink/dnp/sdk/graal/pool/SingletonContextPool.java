@@ -36,7 +36,7 @@ public class SingletonContextPool extends ContextPoolBase implements GraalContex
         super(logger);
 
         this.engine = engine;
-        this.contextOptions = getJsContextOptions(configMap);
+        this.contextOptions = GraalContextPool.getJsContextOptions(configMap);
         this.deployedAt = deployedAt;
 
         this.configMap = Map.of(

@@ -65,7 +65,7 @@ public class StandardContextPool extends ContextPoolBase implements GraalContext
         config.setSoftMinEvictableIdleTimeMillis(
                 getLong(configMap, "jsContextIdleEvictMs", DEFAULT_IDLE_TIME_MS));
 
-        Map<String, String> contextOptions = getJsContextOptions(configMap);
+        Map<String, String> contextOptions = GraalContextPool.getJsContextOptions(configMap);
 
         var factory = new GraalContextFactory(engine, contextOptions, deployedAt);
 

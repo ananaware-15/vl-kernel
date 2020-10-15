@@ -4,9 +4,17 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 
 import java.util.HashMap;
+import java.util.Map;
 
 @JsClass(displayName = "any")
 public class JsTLObject extends HashMap<String, Object> implements TLObject {
+
+    public JsTLObject() {
+    }
+
+    public JsTLObject(Map<String, Object> map) {
+        super(map);
+    }
 
     /**
      * Associates the specified value with the specified key in this map.

@@ -135,7 +135,6 @@ class DefaultEventHandlerRegistrant {
 
     private Completable registerEventHandler(String dataObject, DataObjectEventType eventType) {
 
-        String logSuffix = "generic event handler type " + eventType + " for data object " + dataObject;
         return Maybe.fromCallable(() -> {
             GenericEventHandlerRx handler = null;
             switch (eventType) {
@@ -169,9 +168,7 @@ class DefaultEventHandlerRegistrant {
             }
 
             return handler;
-        }).flatMapCompletable(handler -> delegateRx.createAndRegisterGenericEventProcessor(handler, config))
-                .doOnComplete(() -> logger.info("Created and registered " + logSuffix))
-                .doOnError(ex -> logger.error("Failed to create/register " + logSuffix, ex));
+        }).flatMapCompletable(handler -> delegateRx.createAndRegisterGenericEventProcessor(handler, config));
     }
 
     private void setDelegateRx(DnpApplicationVerticleDelegateRx delegateRx) {

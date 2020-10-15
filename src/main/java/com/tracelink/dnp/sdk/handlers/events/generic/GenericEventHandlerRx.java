@@ -28,6 +28,14 @@ public abstract class GenericEventHandlerRx extends DnpEventHandlerRx<JsTLObject
         this.output = EventUtils.constructResponseEvent(dataObject, eventType);
     }
 
+    public String getDataObject() {
+        return dataObject;
+    }
+
+    public DataObjectEventType getEventType() {
+        return eventType;
+    }
+
     public String getInput() {
         return input;
     }

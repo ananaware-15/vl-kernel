@@ -58,6 +58,7 @@ public class TLDBWorkflowHelper {
      */
     public static Completable processWorkflow(String json, DnpContextRx context, boolean bypassWorkflow,
                                                   CommonConditionV1 condition, TLDBClientRxImpl tldb) {
+        context.log().debug("Are we bypassing workflow: " + bypassWorkflow);
         return (bypassWorkflow ? Completable.complete() : handleWorkflowConditions(json, context, condition, tldb));
     }
 
@@ -319,6 +320,7 @@ public class TLDBWorkflowHelper {
     public static Single<String> beginTransition(String json,
                                                   DnpContextRx context, boolean bypassWorkflow,
                                                   CommonConditionV1 condition) {
+        context.log().debug("Are we bypassing workflow: " + bypassWorkflow);
         return bypassWorkflow ? Single.just(json) : handleBeginTransition(json, context, condition);
     }
 

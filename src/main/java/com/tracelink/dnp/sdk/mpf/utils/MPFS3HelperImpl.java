@@ -65,14 +65,14 @@ public class MPFS3HelperImpl implements MPFS3Helper {
 
         S3ClientRxBuilder bldr = new S3ClientRxBuilder();
         bldr.withVertx(vertx)
-            .withModuleContext(moduleContext)
-            .withDnpHeaderData(DnpHeaderDataAdapter.from(mpfKafkaMessageInternal.getDnpMessageHeaderInternal()))
-            .withContextLogger(contextLogger)
-            // TODO(TLNK-22453): create a policyClient and a tokenClient once MPF Authz support is available
-            .withPolicyClientRx(getPolicyClient())
-            .withWvAccessControls(WvAccessControls.create(null,
-                    moduleContext.isLinking(),
-                    moduleContext.getLinkingOff()));
+                .withModuleContext(moduleContext)
+                .withDnpHeaderData(DnpHeaderDataAdapter.from(mpfKafkaMessageInternal.getDnpMessageHeaderInternal()))
+                .withContextLogger(contextLogger)
+                // TODO(TLNK-22453): create a policyClient and a tokenClient once MPF Authz support is available
+                .withPolicyClientRx(getPolicyClient())
+                .withWvAccessControls(WvAccessControls.create(null,
+                        moduleContext.isLinking(),
+                        moduleContext.getLinkingOff()));
 
         S3ClientRx s3Client = new S3ClientRxFactory(bldr).createClient();
 
@@ -100,14 +100,14 @@ public class MPFS3HelperImpl implements MPFS3Helper {
 
         S3ClientRxBuilder bldr = new S3ClientRxBuilder();
         bldr.withVertx(vertx)
-            .withModuleContext(moduleContext)
-            .withDnpHeaderData(DnpHeaderDataAdapter.from(messageInternal.getDnpMessageHeaderInternal()))
-            .withContextLogger(contextLogger)
-            // TODO (TLNK-22453): create a policyClient and a tokenClient once MPF Authz support is available
-            .withPolicyClientRx(getPolicyClient())
-            .withWvAccessControls(WvAccessControls.create(null,
-                moduleContext.isLinking(),
-                moduleContext.getLinkingOff()));
+                .withModuleContext(moduleContext)
+                .withDnpHeaderData(DnpHeaderDataAdapter.from(messageInternal.getDnpMessageHeaderInternal()))
+                .withContextLogger(contextLogger)
+                // TODO (TLNK-22453): create a policyClient and a tokenClient once MPF Authz support is available
+                .withPolicyClientRx(getPolicyClient())
+                .withWvAccessControls(WvAccessControls.create(null,
+                    moduleContext.isLinking(),
+                    moduleContext.getLinkingOff()));
 
 
         S3ClientRx s3Client = new S3ClientRxFactory(bldr).createClient();
@@ -125,12 +125,14 @@ public class MPFS3HelperImpl implements MPFS3Helper {
      */
     private PolicyClientRx getPolicyClient() {
         return new PolicyClientRx() {
+
             @Override
-            public Single<Boolean> verify(String s) {
+            public Single<Boolean> verify(String policyName) {
                 return Single.just(false);
             }
+
             @Override
-            public Single<Boolean> verify(String s, com.tracelink.dnp.utils.parser.JsonObject jsonObject) {
+            public Single<Boolean> verify(String policyName, com.tracelink.dnp.utils.parser.JsonObject jsonObject) {
                 return Single.just(false);
             }
         };

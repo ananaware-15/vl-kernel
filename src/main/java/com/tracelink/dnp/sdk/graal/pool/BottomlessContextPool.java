@@ -45,7 +45,7 @@ public class BottomlessContextPool extends ContextPoolBase implements GraalConte
 
         this.engine = engine;
         this.maxTotal = MapUtils.getInteger(configMap, "jsContextMaxTotal", DEFAULT_MAX_TOTAL);
-        this.contextOptions = getJsContextOptions(configMap);
+        this.contextOptions = GraalContextPool.getJsContextOptions(configMap);
         this.deployedAt = deployedAt;
 
         this.configMap = Map.of(

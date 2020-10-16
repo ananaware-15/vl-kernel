@@ -101,7 +101,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                         .flatMapCompletable(record -> createEventProcessor(record, config)
                                 .doOnSuccess(eventProcessors::add)
                                 .flatMapCompletable(processor -> processor.register(startupContext)
-                                        .doOnComplete(() -> defaultLogger.info("Registered {} event handler {}",
+                                        .doOnComplete(() -> defaultLogger.info("Registered {} event handler [{}]",
                                                 getType(), processor.getInput())))
                                 .doOnError(ex -> defaultLogger.error("Failed to register " + getType()
                                         + " event handler", ex))

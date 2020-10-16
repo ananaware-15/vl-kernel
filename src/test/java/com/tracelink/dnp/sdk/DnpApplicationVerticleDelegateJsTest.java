@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -23,6 +24,8 @@ import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.transport.EventClientImplTest;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
+import com.tracelink.dnp.sdk.graal.GraalContextPool;
+import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
 import com.tracelink.dnp.sdk.handlers.events.js.JsTLObject;
 import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
@@ -40,6 +43,7 @@ import io.vertx.core.Vertx;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
+import org.apache.commons.collections4.MapUtils;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Ignore;
@@ -57,6 +61,7 @@ import org.powermock.reflect.Whitebox;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
@@ -384,6 +389,85 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
 
         JsonObject response = new JsonObject(responseTry.get());
         assertThat(response.getString("id"), is(id));
+    }
+
+    @Test
+    public void enableDebugging() {
+        DnpApplicationVerticleDelegateJs jsDelegate = new DnpApplicationVerticleDelegateJs(parentVerticle);
+        Map<String, Object> configMap = Maps.newHashMap();
+        String name = "testSourceCode";
+        //test no context options. Therefore the debug is disabled
+        GraalContextPool pool = createPoolWithConfig(jsDelegate, configMap, "test");
+        assertThat(pool.getConfig().get("type"), is(GraalContextPoolBuilder.PoolType.BOTTOMLESS));
+        assertThat(getContextOptions(pool).isEmpty(), is(true));
+
+        //test debug enabled with only debuggingSource configured
+        configMap.put("jsContextOptions", Map.of("debuggingSource", name));
+        pool = createPoolWithConfig(jsDelegate, configMap, name);
+        assertThat(pool.getConfig().get("type"), is(GraalContextPoolBuilder.PoolType.SINGLETON));
+        assertThat(getContextOptions(pool).containsKey("debuggingSource"), is(false));
+        assertThat(getContextOptions(pool).get("inspect"), is("localhost:9229"));
+
+        //test debug enabled with inspect option set to empty
+        configMap.put("jsContextOptions",
+                Map.of("debuggingSource", name,
+                        "inspect", ""));
+        pool = createPoolWithConfig(jsDelegate, configMap, name);
+        assertThat(pool.getConfig().get("type"), is(GraalContextPoolBuilder.PoolType.SINGLETON));
+        assertThat(getContextOptions(pool).containsKey("debuggingSource"), is(false));
+        assertThat(getContextOptions(pool).get("inspect"), is("localhost:9229"));
+
+        //test debug enabled with inspect option set to specific host and port
+        configMap.put("jsContextOptions",
+                Map.of("debuggingSource", name,
+                        "inspect", "eth0:1234"));
+        pool = createPoolWithConfig(jsDelegate, configMap, name);
+        assertThat(pool.getConfig().get("type"), is(GraalContextPoolBuilder.PoolType.SINGLETON));
+        assertThat(getContextOptions(pool).containsKey("debuggingSource"), is(false));
+        assertThat(getContextOptions(pool).get("inspect"), is("eth0:1234"));
+
+        //test debug enabled with inspect option set to specific port and other inspect options
+        configMap.put("jsContextOptions",
+                Map.of("debuggingSource", name,
+                        "inspect", 1234,
+                        "inspect.Path", "local",
+                        "inspect.Suspend", false));
+        pool = createPoolWithConfig(jsDelegate, configMap, name);
+        assertThat(pool.getConfig().get("type"), is(GraalContextPoolBuilder.PoolType.SINGLETON));
+        assertThat(getContextOptions(pool).containsKey("debuggingSource"), is(false));
+        assertThat(getContextOptions(pool).get("inspect"), is("localhost:1234"));
+        assertThat(getContextOptions(pool).get("inspect.Path"), is("local"));
+        assertThat(getContextOptions(pool).get("inspect.Suspend"), is("false"));
+
+        //test debug options with inspect option set to specific port and other inspect options
+        //but the name of the debuggingSource does not match.
+        //Therefore the inspect options should not be part of the contextOptions and the debugging is disabled
+        configMap.put("jsContextOptions",
+                Map.of("debuggingSource", name,
+                        "inspect", 1234,
+                        "inspect.Path", "local",
+                        "inspect.Suspend", false));
+        pool = createPoolWithConfig(jsDelegate, configMap, "Handler1");
+        assertThat(pool.getConfig().get("type"), is(GraalContextPoolBuilder.PoolType.BOTTOMLESS));
+        assertThat(getContextOptions(pool).containsKey("debuggingSource"), is(false));
+        assertThat(getContextOptions(pool).containsKey("inspect"), is(false));
+        assertThat(getContextOptions(pool).containsKey("inspect.Path"), is(false));
+        assertThat(getContextOptions(pool).containsKey("inspect.Suspend"), is(false));
+        //setting back the original moduleContext to avoid interference with other tests in this class
+        parentVerticle.moduleContext = moduleContext;
+    }
+
+    private GraalContextPool createPoolWithConfig(DnpApplicationVerticleDelegateJs jsDelegate,
+                                                  Map<String, Object> configMap,
+                                                  String name) {
+        jsDelegate.parent.onConfigChange(configMap);
+        return Try.of(() ->
+                Whitebox.<GraalContextPool>invokeMethod(jsDelegate, "createGraalContextPool", name))
+                .get();
+    }
+
+    private Map<?, ?> getContextOptions(GraalContextPool pool) {
+        return MapUtils.getMap(pool.getConfig(), "contextOptions");
     }
 
     private EventClient setupForEventProcessingAndGetEventClient(String eventInputName) {

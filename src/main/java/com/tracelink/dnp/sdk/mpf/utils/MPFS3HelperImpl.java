@@ -118,7 +118,11 @@ public class MPFS3HelperImpl implements MPFS3Helper {
                 .flatMap(putObjectResponse -> Single.fromCallable(() -> kafkaMessageInternal));
     }
 
-    // TODO create policy client by using token once MPF Authz support is available
+    /**
+     * Create policy client for MPF, this method is temporary before AnthZ support will be enabled for MPF in SDK 2.7
+     * // TODO (TLNK-22453): create policy client by using token once MPF Authz support is available
+     * @return  policy client
+     */
     private PolicyClientRx getPolicyClient() {
         return new PolicyClientRx() {
             @Override

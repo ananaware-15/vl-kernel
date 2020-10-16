@@ -328,6 +328,19 @@ public class ElasticSearchClientRxImplTest {
         assertEquals(2, searchResponse.getHits().getTotalHits().value);
     }
 
+    @Test
+    public void testSearchWithAggregation() {
+        QueryObject queryObject = QueryObject.builder(
+                "user-schema.json",
+                "Hewitt OR Somerville")
+                .withAggregationQuery("{\"aggs\": {\"avg_age\":{\"avg\":{\"field\":\"data.age\"}}}}")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .build();
+        SearchResponse searchResponse = elasticsearchClientRx.search(ESTypeEnum.MUTABLE, queryObject).blockingGet();
+        assertEquals(2, searchResponse.getHits().getTotalHits().value);
+        System.out.println(searchResponse.toString());
+    }
+
     @Test(expected = ElasticsearchStatusException.class)
     public void testSearchFailedWhenWildCardDisabled() {
         QueryObject queryObject = QueryObject.builder(

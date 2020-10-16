@@ -8,6 +8,7 @@
     "firstName": "Andy",
     "lastName": "Roddick",
     "phone": "1234567890",
+    "age": 38,
     "address": {
       "addressLine1": "100 new street",
       "addressLine2": "",

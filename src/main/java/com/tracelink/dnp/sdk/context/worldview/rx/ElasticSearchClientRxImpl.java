@@ -1,14 +1,13 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
-import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticSearchClientRx;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticSearchClient;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
-import com.tracelink.dnp.sdk.exceptions.ElasticSearchValidationException;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticSearchValidationResult;
+import com.tracelink.dnp.sdk.exceptions.ElasticSearchValidationException;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
 import io.reactivex.Single;
@@ -20,8 +19,14 @@ import org.elasticsearch.action.get.MultiGetResponse;
 import org.elasticsearch.action.search.SearchRequest;
 import org.elasticsearch.action.search.SearchResponse;
 import org.elasticsearch.client.RequestOptions;
+import org.elasticsearch.common.settings.Settings;
+import org.elasticsearch.common.xcontent.NamedXContentRegistry;
+import org.elasticsearch.common.xcontent.XContentFactory;
+import org.elasticsearch.common.xcontent.XContentParser;
+import org.elasticsearch.common.xcontent.XContentType;
 import org.elasticsearch.index.query.QueryBuilders;
 import org.elasticsearch.index.query.QueryStringQueryBuilder;
+import org.elasticsearch.search.SearchModule;
 import org.elasticsearch.search.builder.SearchSourceBuilder;
 
 import java.util.Collections;
@@ -152,6 +157,17 @@ public class ElasticSearchClientRxImpl extends BaseElasticSearchClient implement
                             queryObject);
 
             searchSourceBuilder.query(queryStringBuilder);
+
+            String aggregationQuery = queryObject.getAggregationQuery();
+            if (aggregationQuery != null) {
+                SearchModule searchModule = new SearchModule(Settings.EMPTY, false, Collections.emptyList());
+                XContentParser parser = XContentFactory
+                        .xContent(XContentType.JSON)
+                        .createParser(new NamedXContentRegistry(searchModule.getNamedXContents()),
+                                null,
+                                aggregationQuery);
+                searchSourceBuilder.parseXContent(parser);
+            }
 
             return new SearchRequest()
                     .indices(getIndexByType(indexType))

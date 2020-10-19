@@ -51,7 +51,9 @@ public class ElasticSearchClientRxFactory extends ClientFactory {
 
             return clientClass.cast(RestHighLevelClient.create(vertx, RestClient.builder(
                     HttpHost.create(esEndpoint))
-                    .setHttpClientConfigCallback(callback -> callback.addInterceptorLast(interceptor))));
+                    .setHttpClientConfigCallback(callback -> callback.addInterceptorLast(interceptor))
+                    .setHttpClientConfigCallback(httpAsyncClientBuilder ->
+                            httpAsyncClientBuilder.setSSLHostnameVerifier((hostname, sslSession) -> true))));
         } else {
             throw createUnknownClassRuntimeException(clientClass);
         }

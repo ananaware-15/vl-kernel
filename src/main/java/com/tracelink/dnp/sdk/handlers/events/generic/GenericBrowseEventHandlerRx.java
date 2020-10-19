@@ -9,7 +9,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.api.models.ContentBrowserObject;
-import com.tracelink.dnp.sdk.handlers.events.js.JsTLObject;
+import com.tracelink.dnp.sdk.handlers.events.js.GenericTLObject;
 import com.tracelink.dnp.sdk.utils.EventUtils.DataObjectEventType;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -39,14 +39,14 @@ public class GenericBrowseEventHandlerRx extends GenericEventHandlerRx {
     }
 
     @Override
-    public Single<JsTLObject> processEvent(DnpContextRx context, JsTLObject event) {
+    public Single<GenericTLObject> processEvent(DnpContextRx context, GenericTLObject event) {
         var wvClient = new WvClientRx(context);
         return wvClient.queryAll(schemaId, dataObject)
                 .flatMap(this::handleResponse)
                 .doOnError(ex -> logError(context, ex));
     }
 
-    private Single<JsTLObject> handleResponse(ReadResult readResult) {
+    private Single<GenericTLObject> handleResponse(ReadResult readResult) {
         return Single.fromCallable(readResult::documents)
                 .flatMap(this::convertDocuments)
                 .map(this::createBrowserObject)
@@ -89,9 +89,9 @@ public class GenericBrowseEventHandlerRx extends GenericEventHandlerRx {
                 .withObjectTable(objectTable);
     }
 
-    private Single<JsTLObject> createResult(ContentBrowserObject browserObject) {
+    private Single<GenericTLObject> createResult(ContentBrowserObject browserObject) {
         return Single.fromCallable(() -> Json.encode(browserObject).orElse(""))
-                .map(result -> new JsTLObject().with("result", result));
+                .map(result -> new GenericTLObject().with("result", result));
     }
 
     private Map<String, Object> getAttributes(String payload, Configuration jsonPathConfig) {

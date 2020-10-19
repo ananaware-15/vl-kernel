@@ -26,7 +26,7 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
-import com.tracelink.dnp.sdk.handlers.events.js.JsTLObject;
+import com.tracelink.dnp.sdk.handlers.events.js.GenericTLObject;
 import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
@@ -262,9 +262,9 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
         JsonObject request1 = new JsonObject()
                 .put("message", message);
 
-        Try<JsTLObject> responseTry = eventClient.send(eventInputName,
-                Json.decodeValue(request1.encode(), JsTLObject.class),
-                JsTLObject.class);
+        Try<GenericTLObject> responseTry = eventClient.send(eventInputName,
+                Json.decodeValue(request1.encode(), GenericTLObject.class),
+                GenericTLObject.class);
 
         assertTrue(responseTry.isSuccess());
         String expected = "Handler1 '" + message
@@ -282,9 +282,9 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                 .put("message1", "Test")
                 .put("hello", "");
 
-        Try<JsTLObject> responseTry1 = eventClient.send(eventInputName,
-                Json.decodeValue(request1.encode(), JsTLObject.class),
-                JsTLObject.class);
+        Try<GenericTLObject> responseTry1 = eventClient.send(eventInputName,
+                Json.decodeValue(request1.encode(), GenericTLObject.class),
+                GenericTLObject.class);
 
         assertTrue(responseTry1.isFailure());
         assertTrue(responseTry1.getCause() instanceof BadRequestException);
@@ -312,9 +312,9 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
         JsonObject request1 = new JsonObject()
                 .put("message", message);
 
-        Try<JsTLObject> responseTry = eventClient.send(eventInputName,
-                Json.decodeValue(request1.encode(), JsTLObject.class),
-                JsTLObject.class);
+        Try<GenericTLObject> responseTry = eventClient.send(eventInputName,
+                Json.decodeValue(request1.encode(), GenericTLObject.class),
+                GenericTLObject.class);
 
         assertTrue(responseTry.isSuccess());
 
@@ -383,7 +383,7 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
         whiteboxTry.get().test().assertNoErrors();
 
         JsonObject request = new JsonObject()
-                .put("data", new JsTLObject().with("message", "Hello from the unit test"));
+                .put("data", new GenericTLObject().with("message", "Hello from the unit test"));
         Try<String> responseTry = eventClient.send(eventInputName, request.encode());
         assertTrue(responseTry.isSuccess());
 

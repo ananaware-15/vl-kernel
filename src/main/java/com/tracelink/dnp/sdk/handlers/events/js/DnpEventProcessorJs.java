@@ -37,10 +37,10 @@ import static java.util.Objects.nonNull;
 
 @SuppressWarnings("UnstableApiUsage")
 public class DnpEventProcessorJs
-        extends DnpBaseEventProcessor<JsTLObject, JsTLObject>
+        extends DnpBaseEventProcessor<GenericTLObject, GenericTLObject>
         implements TLEventProcessor {
 
-    private final JsHandler<JsTLObject, JsTLObject> handler;
+    private final JsHandler<GenericTLObject, GenericTLObject> handler;
 
     /**
      * Construct DnpEventProcessorRx.
@@ -124,9 +124,9 @@ public class DnpEventProcessorJs
     }
 
     @Override
-    protected Single<DnpIntermediateRequest<JsTLObject>> handleEvent(DnpIntermediateRequest<String> input,
-                                                                     JsTLObject request,
-                                                                     String topic) {
+    protected Single<DnpIntermediateRequest<GenericTLObject>> handleEvent(DnpIntermediateRequest<String> input,
+                                                                          GenericTLObject request,
+                                                                          String topic) {
         return verifyPolicy(input, request)
                 .filter(val -> val)
                 .switchIfEmpty(Single.error(new ForbiddenException("Unauthorized to execute the action")))
@@ -142,7 +142,7 @@ public class DnpEventProcessorJs
                 .doOnError(ex -> context.log().error("Failed to convert TLContext to DnpContextJs", ex));
     }
 
-    private Single<Boolean> verifyPolicy(DnpIntermediateRequest<String> input, JsTLObject request) {
+    private Single<Boolean> verifyPolicy(DnpIntermediateRequest<String> input, GenericTLObject request) {
         JsonObject payload = JsonObject.mapFrom(request).orElse(new JsonObject());
         if (handlerEnforcement) {
             String policyName = getPolicyName(input);

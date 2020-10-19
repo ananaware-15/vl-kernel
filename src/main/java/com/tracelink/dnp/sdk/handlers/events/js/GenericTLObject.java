@@ -7,12 +7,12 @@ import java.util.HashMap;
 import java.util.Map;
 
 @JsClass(displayName = "any")
-public class JsTLObject extends HashMap<String, Object> implements TLObject {
+public class GenericTLObject extends HashMap<String, Object> implements TLObject {
 
-    public JsTLObject() {
+    public GenericTLObject() {
     }
 
-    public JsTLObject(Map<String, Object> map) {
+    public GenericTLObject(Map<String, Object> map) {
         super(map);
     }
 
@@ -23,7 +23,7 @@ public class JsTLObject extends HashMap<String, Object> implements TLObject {
      * @param value - Value to be associated with the specified key
      * @return The current instance, for chaining
      */
-    public JsTLObject with(String key, Object value) {
+    public GenericTLObject with(String key, Object value) {
         put(key, value);
         return this;
     }

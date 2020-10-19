@@ -98,7 +98,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-           <version>2.4.0</version>
+           <version>2.4.0-integration-wv-es-api-SNAPSHOT</version>
         </dependency>
 
         <dependency>
@@ -489,6 +489,11 @@
         <dependency>
             <groupId>org.apache.lucene</groupId>
             <artifactId>lucene-core</artifactId>
+            <version>8.2.0</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.lucene</groupId>
+            <artifactId>lucene-queries</artifactId>
             <version>8.2.0</version>
         </dependency>
         <dependency>

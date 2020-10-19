@@ -15,9 +15,6 @@ import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.exceptions.ElasticSearchMappingLoadingException;
 import com.tracelink.dnp.sdk.utils.AWSRequestSigningInterceptor;
 import com.tracelink.dnp.utils.functional.Try;
-import io.reactivex.Maybe;
-import io.reactivex.Observable;
-import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -30,9 +27,11 @@ import software.amazon.awssdk.auth.signer.Aws4Signer;
 import software.amazon.awssdk.auth.signer.params.Aws4PresignerParams;
 
 import java.nio.charset.Charset;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * Abstract class that specifies common method to create different
@@ -129,12 +128,13 @@ public abstract class ClientFactory {
      * @param restHighLevelClient The rest high level api client
      * @return Responses for mapping loading operations {@code Single<{@link AcknowledgedResponse}>}
      */
-    protected Single<List<AcknowledgedResponse>> loadElasticsearchMapping(RestHighLevelClient restHighLevelClient) {
-        return getElasticsearchMapping().flattenAsObservable(items -> items)
+    protected List<AcknowledgedResponse> loadElasticsearchMapping(RestHighLevelClient restHighLevelClient) {
+        return getElasticsearchMapping().stream()
                 .flatMap(mapping ->
-                        Observable.fromArray(ESTypeEnum.values())
+                        Arrays.stream(ESTypeEnum.values()).distinct()
                         .map(type -> this.makeMappingRequest(type, mapping, restHighLevelClient)))
-                .toList();
+                .collect(Collectors.toList());
+
     }
 
     private AcknowledgedResponse makeMappingRequest(ESTypeEnum type,
@@ -150,33 +150,29 @@ public abstract class ClientFactory {
         });
     }
 
-    private Maybe<List<String>> getElasticsearchMapping() {
+    private List<String> getElasticsearchMapping() {
         // TODO: remove the call to getTestElasticSearchMapping once actual mapping has been created
-        return getTestElasticSearchMapping().flatMap(testList ->
-            SchemasRepo
-                    .getInstance(vertx, contextLogger)
-                    .getESMappingsForApp(dnpHeaderData.getAppName())
-                    .map(actualList -> {
-                        actualList.addAll(testList);
-                        return actualList;
-                    })
-                    .doOnError(err -> contextLogger.error("Failed to get mappings for elasticsearch", err))
-        );
-
+        List<String> esMapping = SchemasRepo.getInstance(vertx, contextLogger)
+                .getESMappingsForApp(dnpHeaderData.getAppName());
+        esMapping.addAll(getTestElasticSearchMapping());
+        return esMapping;
     }
 
-    private Maybe<List<String>> getTestElasticSearchMapping() {
-        return Maybe.fromCallable(() -> {
-            String dnpHikeSchema = IOUtils.toString(
-                    this.getClass().getResourceAsStream("/elasticsearch/mappings/dnpHike.mapping.json"),
-                    Charset.defaultCharset());
-            String dnpUserSchema = IOUtils.toString(
-                    this.getClass().getResourceAsStream("/elasticsearch/mappings/dnpUser.mapping.json"),
-                    Charset.defaultCharset());
+    private List<String> getTestElasticSearchMapping() {
+        return Try.of(() -> {
+                    String dnpHikeSchema = IOUtils.toString(
+                            this.getClass().getResourceAsStream("/elasticsearch/mappings/dnpHike.mapping.json"),
+                            Charset.defaultCharset());
+                    String dnpUserSchema = IOUtils.toString(
+                            this.getClass().getResourceAsStream("/elasticsearch/mappings/dnpUser.mapping.json"),
+                            Charset.defaultCharset());
 
-            return List.of(dnpHikeSchema, dnpUserSchema);
+                    return List.of(dnpHikeSchema, dnpUserSchema);
+                }
+        ).getOrElseGet(ex -> {
+            contextLogger.error("Exception thrown when loading elasticsearch mapping", ex);
+            throw new ElasticSearchMappingLoadingException("Cannot initialize elasticsearch mappings");
         });
-
 
     }
 }

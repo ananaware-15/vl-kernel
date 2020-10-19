@@ -22,7 +22,6 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaValidator;
-import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.http.HttpHost;
@@ -51,7 +50,6 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.BDDMockito;
-import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
@@ -80,9 +78,7 @@ public class ClientFactoryTest {
     private static ContextLogger contextLogger;
     private static ClientFactory clientFactoryMock;
     private static final Vertx vertx = Vertx.vertx();
-
-    @Mock
-    private static EventHeaders eventHeadersMock;
+    private static EventHeaders eventHeaders;
 
 
     @BeforeClass
@@ -108,13 +104,13 @@ public class ClientFactoryTest {
 
         moduleContext = Mockito.mock(ModuleContext.class);
         contextLogger = Utils.createStartUpLogger(ElasticSearchClientRxImpl.class, moduleContext);
-
         restHighLevelClientRx = io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient
                 .create(vertx, RestClient.builder(
                         HttpHost.create(container.getHttpHostAddress())));
 
+        eventHeaders = Mockito.mock(EventHeaders.class);
         elasticsearchClientRx = new ElasticSearchClientRxImpl(contextLogger,
-                DnpHeaderDataAdapter.from(eventHeadersMock),
+                DnpHeaderDataAdapter.from(eventHeaders),
                 schemaValidator,
                 restHighLevelClientRx);
 
@@ -132,7 +128,7 @@ public class ClientFactoryTest {
         BDDMockito.given(AwsClientConfigRegistry.getConfig(contextLogger, moduleContext))
                 .willReturn(Mockito.mock(AwsClientConfiguration.class));
 
-        clientFactoryMock = spy(new ElasticSearchClientFactory(contextLogger, DnpHeaderDataAdapter.from(eventHeadersMock),
+        clientFactoryMock = spy(new ElasticSearchClientFactory(contextLogger, DnpHeaderDataAdapter.from(eventHeaders),
                 moduleContext, vertx));
     }
 
@@ -141,11 +137,11 @@ public class ClientFactoryTest {
 
         String dnpUserMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUser.mapping.json");
         String dnpHikeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHike.mapping.json");
-        Maybe<List<String>> mappings = Maybe.just(List.of(dnpUserMapping, dnpHikeMapping));
+        List<String> mappings = List.of(dnpUserMapping, dnpHikeMapping);
         PowerMockito.doReturn(mappings).when(clientFactoryMock, "getElasticsearchMapping");
 
-        Single<List<AcknowledgedResponse>> response = clientFactoryMock.loadElasticsearchMapping(restHighLevelClient);
-        assertEquals(true, response.blockingGet().get(0).isAcknowledged());
+        List<AcknowledgedResponse> response = clientFactoryMock.loadElasticsearchMapping(restHighLevelClient);
+        assertEquals(true, response.get(0).isAcknowledged());
 
         Request mappingRequest = new Request("GET",
                 BaseElasticSearchClient.getIndexByType(ESTypeEnum.MUTABLE) + "/_mapping");
@@ -167,12 +163,12 @@ public class ClientFactoryTest {
         String dnpHikeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHike.mapping.json");
         String schemaIdTypeConflictMapping = ResourceUtils
                 .loadResource("/elasticsearch/mappings/schemaIdTypeConflict.mapping.json");
-        Maybe<List<String>> mappings = Maybe.just(List.of(dnpUserMapping, dnpHikeMapping, schemaIdTypeConflictMapping));
+        List<String> mappings = List.of(dnpUserMapping, dnpHikeMapping, schemaIdTypeConflictMapping);
         PowerMockito.doReturn(mappings).when(clientFactoryMock, "getElasticsearchMapping");
 
         try {
             List<AcknowledgedResponse> response = clientFactoryMock
-                    .loadElasticsearchMapping(restHighLevelClient).blockingGet();
+                    .loadElasticsearchMapping(restHighLevelClient);
         } catch (ElasticSearchMappingLoadingException exception) {
             assert(exception.getMessage().contains("Cannot initialize elasticsearch mappings"));
             throw exception;
@@ -185,12 +181,12 @@ public class ClientFactoryTest {
         // Step #1: Loading mappings
         String dnpUserMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUser.mapping.json");
         String dnpHikeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHike.mapping.json");
-        Maybe<List<String>> mappings = Maybe.just(List.of(dnpUserMapping, dnpHikeMapping));
+        List<String> mappings = List.of(dnpUserMapping, dnpHikeMapping);
         PowerMockito.doReturn(mappings).when(clientFactoryMock, "getElasticsearchMapping");
 
-        Single<List<AcknowledgedResponse>> loadResponse = clientFactoryMock
+        List<AcknowledgedResponse> loadResponse = clientFactoryMock
                 .loadElasticsearchMapping(restHighLevelClient);
-        assertEquals(true, loadResponse.blockingGet().get(0).isAcknowledged());
+        assertEquals(true, loadResponse.get(0).isAcknowledged());
 
         // Step #2: Index documents
         String dnpUserData = ResourceUtils.loadResource("/elasticsearch/data/dnpUser.data.json");

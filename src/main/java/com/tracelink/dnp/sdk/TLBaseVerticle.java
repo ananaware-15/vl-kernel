@@ -86,7 +86,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         vertxContext = vertx.getOrCreateContext();
         config = vertxContext.config();
         loadLocalConfig();
-        setupThreadPool();
+        int threadPoolSize = setupThreadPool();
 
         ModuleContext moduleContextFromConfig = ModuleContext.fromConfig(config);
         moduleContext = ModuleContext.builder(moduleContextFromConfig)
@@ -101,6 +101,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         baseLogger.info("Loaded config: {}", config.toString());
         baseLogger.info(String.format("Library SDK Version: %s",
                 TLBaseVerticle.class.getPackage().getImplementationVersion()));
+        baseLogger.info("Thread Pool Size: " + threadPoolSize);
 
         ModuleConfigMonitor.register(moduleContext.getModuleName(), this::onConfigChange);
 
@@ -120,9 +121,10 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         baseLogger = Utils.createStartUpLogger(this.getClass(), moduleContext);
     }
 
-    private synchronized void setupThreadPool() {
+    private synchronized int setupThreadPool() {
         if (threadPool == null || threadPool.isShutdown()) {
-            var threadPoolSize = Integer.parseInt(config.getString("threadPoolSize", "20"));
+            var threadPoolSize = Integer.parseInt(config.getJsonObject("moduleConfigMap")
+                                                        .getString("threadPoolSize", "20"));
 
             threadPool = Executors.newFixedThreadPool(threadPoolSize);
             TLThreadHelper.setThreadPoolExecutorService(threadPool);
@@ -130,8 +132,10 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
             var vertxEventLoopScheduler = RxHelper.scheduler(vertx.getDelegate());
             RxJavaPlugins.setComputationSchedulerHandler(scheduler -> vertxEventLoopScheduler);
             RxJavaPlugins.setIoSchedulerHandler(scheduler -> TLThreadHelper.getThreadPoolScheduler());
+            return threadPoolSize;
         }
         setupMessageThreadPoolIfNecessary();
+        return -1;
     }
 
     private synchronized void setupMessageThreadPoolIfNecessary() {

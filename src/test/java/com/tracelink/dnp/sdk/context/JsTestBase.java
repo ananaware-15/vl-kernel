@@ -12,6 +12,7 @@ import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.graal.FileMonitor;
 import com.tracelink.dnp.sdk.graal.GraalContext;
@@ -20,6 +21,7 @@ import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
@@ -54,10 +56,11 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
+import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({MPFConfigRetrieverRegistry.class, ProducerRegistry.class, KafkaProducer.class})
+@PrepareForTest({MPFConfigRetrieverRegistry.class, ProducerRegistry.class, KafkaProducer.class, MessageClientBase.class})
 public class JsTestBase extends ContextTestHelper {
     protected static final long TIMEOUT = 10000;
 
@@ -83,6 +86,7 @@ public class JsTestBase extends ContextTestHelper {
     protected DnpContextJs dnpContextJs;
     protected DnpContextRx dnpContext;
     protected ModuleContext moduleContext;
+    protected MPFS3HelperImpl mpfs3Helper;
 
     @SuppressWarnings({"FieldCanBeLocal", "unused"})
     private static MetricTestUtils metricTestUtils;
@@ -132,21 +136,8 @@ public class JsTestBase extends ContextTestHelper {
 
         TLDBDelegatorsCache.getInstance().init(vertx);
 
-        MPFConfigRetriever mpfConfigRetriever = mock(MPFConfigRetriever.class);
-        MPFConfigRetrieverRegistry mpfConfigRetrieverRegistry = mock(MPFConfigRetrieverRegistry.class);
-        when(mpfConfigRetrieverRegistry.getTlMpfConfigRetriever()).thenReturn(mpfConfigRetriever);
-
-        mockStatic(MPFConfigRetrieverRegistry.class);
-        when(MPFConfigRetrieverRegistry.getInstance()).thenReturn(mpfConfigRetrieverRegistry);
-
-        KafkaProducer kafkaProducer = mock(KafkaProducer.class);
-        mockStatic(KafkaProducer.class);
-        when(KafkaProducer.create(any(Vertx.class), anyMap())).thenReturn(kafkaProducer);
-
-        ProducerRegistry producerRegistry = mock(ProducerRegistry.class);
-        when(producerRegistry.getKafkaProducer()).thenReturn(Single.just(kafkaProducer));
-        mockStatic(ProducerRegistry.class);
-        when(ProducerRegistry.getInstance()).thenReturn(producerRegistry);
+        mpfs3Helper = mock(MPFS3HelperImpl.class);
+        whenNew(MPFS3HelperImpl.class).withAnyArguments().thenReturn(mpfs3Helper);
 
         JsonObject defaultConfig = new JsonObject();
         defaultConfig.put("initialOwner", "test");

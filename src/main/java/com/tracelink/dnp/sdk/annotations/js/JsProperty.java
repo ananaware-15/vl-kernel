@@ -10,7 +10,7 @@ import java.lang.annotation.Target;
 public @interface JsProperty {
 
     /**
-     * Property type.  Can be Boolean, Number, String, JsTLObject, or a user-defined type.
+     * Property type.  Can be Boolean, Number, String, GenericTLObject, or a user-defined type.
      *
      * @return Property type
      */

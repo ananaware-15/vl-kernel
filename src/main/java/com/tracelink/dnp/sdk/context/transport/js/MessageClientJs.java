@@ -7,7 +7,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.js.JsCompletable;
 import com.tracelink.dnp.sdk.context.js.JsJava;
 import com.tracelink.dnp.sdk.context.js.JsPromise;
-import com.tracelink.dnp.sdk.handlers.events.js.JsTLObject;
+import com.tracelink.dnp.sdk.handlers.events.js.GenericTLObject;
 import io.reactivex.Completable;
 import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
@@ -37,14 +37,14 @@ public class MessageClientJs {
                     @JsParameter(type = String.class,
                             name = "messageType",
                             description = "Message Type of payload"),
-                    @JsParameter(type = JsTLObject.class,
+                    @JsParameter(type = GenericTLObject.class,
                             name = "payload",
                             description = "Payload to publish")
             },
             returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public Value publishFact(String messageType, JsonObject payload) {
-        var result = delegate.publishFact(messageType, new JsTLObject(payload.getMap()));
+        var result = delegate.publishFact(messageType, new GenericTLObject(payload.getMap()));
         return createPromise(result);
     }
 
@@ -63,7 +63,7 @@ public class MessageClientJs {
                     @JsParameter(type = String.class,
                             name = "messageType",
                             description = "Message Type of payload"),
-                    @JsParameter(type = JsTLObject.class,
+                    @JsParameter(type = GenericTLObject.class,
                             name = "payload",
                             description = "Payload to publish"),
                     @JsParameter(type = String.class,
@@ -74,7 +74,7 @@ public class MessageClientJs {
     @HostAccess.Export
     public Value startMessageProcessing(String messageType, JsonObject payload, String messageService) {
         var result = delegate.startMessageProcessing(messageType,
-                new JsTLObject(payload.getMap()), messageService);
+                new GenericTLObject(payload.getMap()), messageService);
         return createPromise(result);
     }
 

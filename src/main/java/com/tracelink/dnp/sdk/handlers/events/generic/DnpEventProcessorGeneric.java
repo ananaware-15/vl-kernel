@@ -2,13 +2,13 @@ package com.tracelink.dnp.sdk.handlers.events.generic;
 
 import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
-import com.tracelink.dnp.sdk.handlers.events.js.JsTLObject;
+import com.tracelink.dnp.sdk.handlers.events.js.GenericTLObject;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.utils.functional.Try;
 
 import java.lang.annotation.Annotation;
 
-public class DnpEventProcessorGeneric extends DnpEventProcessorRx<JsTLObject, JsTLObject> {
+public class DnpEventProcessorGeneric extends DnpEventProcessorRx<GenericTLObject, GenericTLObject> {
 
     private final GenericEventHandlerRx eventHandler;
 

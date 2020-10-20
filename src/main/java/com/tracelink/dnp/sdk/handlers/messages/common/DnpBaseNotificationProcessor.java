@@ -12,12 +12,9 @@ import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.messages.TLFactMessage;
-import com.tracelink.dnp.api.messages.TLNotificationMessageReturn;
-import com.tracelink.dnp.api.messages.TLNotificationMessageReturnError;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLStartProcessingMessage;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.repo.TLNotificationHandlersRepo;
@@ -41,7 +38,7 @@ import java.util.concurrent.ExecutorService;
 /**
  * The class for BaseNotificationProcessor that has common methods for both rx and non-rx NotificationProcessor
  */
-public abstract class DnpBaseNotificationProcessor implements TLMessageProcessor {
+public abstract class DnpBaseNotificationProcessor extends DnpBaseProcessor {
 
     protected TLNotificationHandlersRepo notificationHandlersRepo;
     protected ContextLogger defaultLogger;
@@ -67,19 +64,21 @@ public abstract class DnpBaseNotificationProcessor implements TLMessageProcessor
 
     /**
      * Register notification processor
-     * @param context   - TLContext
+     *
+     * @param context - TLContext
      * @return Completable
      */
     @Override
     public Completable register(TLContext context) {
-        return Completable.fromRunnable(() ->
-                notificationHandlersRepo.addNotificationHandler(this)
-        );
+        return Completable.fromRunnable(() -> notificationHandlersRepo.addNotificationHandler(this))
+                .andThen(Completable.fromRunnable(() ->
+                        notificationHandlersRepo.addNotificationMessageService(messageService, messageType)));
     }
 
     /**
      * Un-Register notification processor
-     * @param context   - TLContext
+     *
+     * @param context - TLContext
      * @return Completable
      */
     @Override
@@ -91,7 +90,8 @@ public abstract class DnpBaseNotificationProcessor implements TLMessageProcessor
 
     /**
      * Get prefix for notification handler
-     * @return  prefix
+     *
+     * @return prefix
      */
     @Override
     public String getPrefix() {
@@ -112,6 +112,7 @@ public abstract class DnpBaseNotificationProcessor implements TLMessageProcessor
 
     /**
      * Abstract method to get annotations for reactive or nonreactive notification handlers
+     *
      * @return Try of TLMessageHandler
      */
     protected abstract Try<TLMessageHandler> getAnnotationInformation();

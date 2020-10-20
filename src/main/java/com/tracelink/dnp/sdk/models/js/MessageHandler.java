@@ -1,7 +1,9 @@
 package com.tracelink.dnp.sdk.models.js;
 
 import com.google.common.collect.Lists;
+import com.tracelink.dnp.api.annotation.TLMessageHandler;
 
+import java.lang.annotation.Annotation;
 import java.util.List;
 
 public class MessageHandler {
@@ -52,5 +54,37 @@ public class MessageHandler {
 
     public void setPolicies(List<String> policies) {
         this.policies = policies;
+    }
+
+    /**
+     * @return a TLMessageHandler containing the info of this object.
+     */
+    public TLMessageHandler toTlMessageHandler() {
+        return new TLMessageHandler() {
+            @Override
+            public Class<? extends Annotation> annotationType() {
+                return null;
+            }
+
+            @Override
+            public String messageType() {
+                return messageType;
+            }
+
+            @Override
+            public String messageService() {
+                return messageService;
+            }
+
+            @Override
+            public String[] uses() {
+                return uses.toArray(new String[0]);
+            }
+
+            @Override
+            public String[] policies() {
+                return policies.toArray(new String[0]);
+            }
+        };
     }
 }

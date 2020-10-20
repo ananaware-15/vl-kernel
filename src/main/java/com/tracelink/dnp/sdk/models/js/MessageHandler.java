@@ -4,30 +4,30 @@ import com.google.common.collect.Lists;
 
 import java.util.List;
 
-public class EventHandlers {
-    private String input;
-    private String output;
+public class MessageHandler {
+    private String messageType;
+    private String messageService;
     private String handler;
     private List<String> uses = Lists.newArrayList();
     private List<String> policies = Lists.newArrayList();
 
-    EventHandlers() {
+    MessageHandler() {
     }
 
-    public String getInput() {
-        return input;
+    public String getMessageType() {
+        return messageType;
     }
 
-    public void setInput(String input) {
-        this.input = input;
+    public void setMessageType(String messageType) {
+        this.messageType = messageType;
     }
 
-    public String getOutput() {
-        return output;
+    public String getMessageService() {
+        return messageService;
     }
 
-    public void setOutput(String output) {
-        this.output = output;
+    public void setMessageService(String messageService) {
+        this.messageService = messageService;
     }
 
     public String getHandler() {

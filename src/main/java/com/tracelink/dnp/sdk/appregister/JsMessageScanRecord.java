@@ -1,15 +1,15 @@
 package com.tracelink.dnp.sdk.appregister;
 
-import com.tracelink.dnp.sdk.models.js.MessageHandlers;
+import com.tracelink.dnp.sdk.models.js.MessageHandler;
 
 public class JsMessageScanRecord implements JsScanRecord {
-    private final MessageHandlers messageHandlerInfo;
+    private final MessageHandler messageHandlerInfo;
 
-    public JsMessageScanRecord(MessageHandlers messageHandlerInfo) {
+    public JsMessageScanRecord(MessageHandler messageHandlerInfo) {
         this.messageHandlerInfo = messageHandlerInfo;
     }
 
-    public MessageHandlers getMessageHandlerInfo() {
+    public MessageHandler getMessageHandlerInfo() {
         return messageHandlerInfo;
     }
 }

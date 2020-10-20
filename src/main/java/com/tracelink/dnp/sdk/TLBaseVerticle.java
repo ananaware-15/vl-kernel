@@ -36,6 +36,7 @@ import java.util.function.Function;
 public abstract class TLBaseVerticle extends AbstractVerticle {
 
     public static final String LOCAL_CONFIG_NAME = "localConfig.json";
+    private static final String MODULE_CONFIG_MAP_NAME = "moduleConfigMap";
 
     protected static ExecutorService threadPool;
     // A thread pool to handle non-reactive message handlers
@@ -125,8 +126,8 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     private synchronized void setupThreadPool() {
         if (threadPool == null || threadPool.isShutdown()) {
-            threadPoolSize = Integer.parseInt(config.getJsonObject("moduleConfigMap")
-                                                        .getString("threadPoolSize", "20"));
+            threadPoolSize = Integer.parseInt(config.getJsonObject(MODULE_CONFIG_MAP_NAME)
+                                                    .getString("threadPoolSize", "20"));
 
             threadPool = Executors.newFixedThreadPool(threadPoolSize);
             TLThreadHelper.setThreadPoolExecutorService(threadPool);
@@ -140,7 +141,8 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     private synchronized void setupMessageThreadPoolIfNecessary() {
         // Get configuration for message handlers threads pool
-        int msgThreadPoolSize = Integer.parseInt(config.getString("msgThreadPoolSize", "0"));
+        int msgThreadPoolSize = Integer.parseInt(config.getJsonObject(MODULE_CONFIG_MAP_NAME)
+                                                       .getString("msgThreadPoolSize", "0"));
         // Use a separate thread pool if configured, otherwise use the default thread pool
         if (msgThreadPoolSize > 0) {
             messageHandlersThreadPool = Executors.newFixedThreadPool(msgThreadPoolSize);

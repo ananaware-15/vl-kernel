@@ -16,7 +16,7 @@ import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
-import com.tracelink.dnp.sdk.models.js.DnpJsYml;
+import com.tracelink.dnp.sdk.models.js.EventHandler;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.utils.functional.Try;
@@ -170,7 +170,7 @@ public class DnpEventProcessorJs
          * @param handlerInfo the info of the java script handler.
          */
         public JsHandler(ModuleContext moduleContext,
-                         DnpJsYml.JsHandlerInfo handlerInfo,
+                         EventHandler handlerInfo,
                          Function<String, GraalContextPool> poolSupplier) {
             super(StringUtils.joinWith("/", moduleContext.getDeployedAt(), handlerInfo.getHandler()));
             this.name = createName(handlerInfo);
@@ -260,7 +260,7 @@ public class DnpEventProcessorJs
             return new TypeReferenceWrapper<>(clazzToken.resolveType(JsHandler.class.getTypeParameters()[1]));
         }
 
-        private static String createName(DnpJsYml.JsHandlerInfo handlerInfo) {
+        private static String createName(EventHandler handlerInfo) {
             String[] parts = handlerInfo.getHandler().split("/");
             return parts[parts.length - 1].replace(".js", "");
         }

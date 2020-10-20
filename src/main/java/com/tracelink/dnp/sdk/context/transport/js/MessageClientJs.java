@@ -4,11 +4,8 @@ import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
-import com.tracelink.dnp.sdk.context.js.JsCompletable;
 import com.tracelink.dnp.sdk.context.js.JsJava;
-import com.tracelink.dnp.sdk.context.js.JsPromise;
 import com.tracelink.dnp.sdk.handlers.events.js.GenericTLObject;
-import io.reactivex.Completable;
 import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
@@ -45,7 +42,7 @@ public class MessageClientJs {
     @HostAccess.Export
     public Value publishFact(String messageType, JsonObject payload) {
         var result = delegate.publishFact(messageType, new GenericTLObject(payload.getMap()));
-        return createPromise(result);
+        return jsJava.toCompletable(result);
     }
 
     /**
@@ -75,11 +72,6 @@ public class MessageClientJs {
     public Value startMessageProcessing(String messageType, JsonObject payload, String messageService) {
         var result = delegate.startMessageProcessing(messageType,
                 new GenericTLObject(payload.getMap()), messageService);
-        return createPromise(result);
-    }
-
-    private Value createPromise(Completable result) {
-        JsPromise executor = new JsCompletable(result);
-        return jsJava.createPromise((executor));
+        return jsJava.toCompletable(result);
     }
 }

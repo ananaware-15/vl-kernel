@@ -54,7 +54,7 @@ import static org.junit.Assert.assertEquals;
 /**
  * Tests for the {@link ElasticSearchClientRxImpl} class
  */
-//@Ignore
+@Ignore
 public class ElasticSearchClientRxImplTest {
 
     public static final String ELASTICSEARCH_DOCKER_IMAGE = "docker.elastic.co/elasticsearch/elasticsearch:7.4.0";

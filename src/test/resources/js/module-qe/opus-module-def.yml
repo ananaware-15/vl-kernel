@@ -1,11 +1,12 @@
-handlers:
-  - input: "qe:hello-request:v1"
-    output: "qe:hello-response:v1"
-    handler: /handlers/hello-world-handler.js
+handlerInformation:
+  eventHandlers:
+    - input: "qe:hello-request:v1"
+      output: "qe:hello-response:v1"
+      handler: /handlers/hello-world-handler.js
 
-  - input: "qe:hello-request2:v1"
-    output: "qe:hello-response2:v1"
-    handler: /handlers/hello-world-handler-2.js
+    - input: "qe:hello-request2:v1"
+      output: "qe:hello-response2:v1"
+      handler: /handlers/hello-world-handler-2.js
 moduleAnnotationData:
   dataObjects:
     - 'demo:world:v1'

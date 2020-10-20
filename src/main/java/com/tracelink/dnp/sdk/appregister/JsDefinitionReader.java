@@ -46,7 +46,7 @@ class JsDefinitionReader implements DnpScanner {
     @Override
     public Single<List<ScanRecord>> findEventHandlers() {
         return Single.just(moduleDefinition)
-                .map(moduleInfo -> moduleInfo.getHandlerInformation().getEventHandlers())
+                .map(moduleInfo -> moduleInfo.getHandlersInformation().getEventHandlers())
                 .map(infos -> infos.stream()
                         .map(JsEventScanRecord::new)
                         .collect(Collectors.toList()));
@@ -55,7 +55,7 @@ class JsDefinitionReader implements DnpScanner {
     @Override
     public Single<List<ScanRecord>> findMessageHandlers() {
         return Single.just(moduleDefinition)
-                .map(moduleInfo -> moduleInfo.getHandlerInformation().getMessageHandlers())
+                .map(moduleInfo -> moduleInfo.getHandlersInformation().getMessageHandlers())
                 .filter(CollectionUtils::isNotEmpty)
                 .map(info -> info.stream()
                         .map(messageHandlerInfo -> (ScanRecord) new JsMessageScanRecord(messageHandlerInfo))

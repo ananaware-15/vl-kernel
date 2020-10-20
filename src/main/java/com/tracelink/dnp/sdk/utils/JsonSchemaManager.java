@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.utils;
 import com.fasterxml.jackson.databind.JsonNode;
 
 import com.google.common.collect.Maps;
+import com.networknt.schema.JsonMetaSchema;
 import com.networknt.schema.JsonSchema;
 import com.networknt.schema.JsonSchemaFactory;
 import com.networknt.schema.SpecVersion;
@@ -37,7 +38,7 @@ import static org.apache.commons.lang3.StringUtils.splitByWholeSeparatorPreserve
 public class JsonSchemaManager {
     private static final String EVENTS_KEY = "events";
     private static final JsonSchemaManager INSTANCE = new JsonSchemaManager();
-    private JsonSchemaFactory jsonSchemaFactory = JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V4);
+    private JsonSchemaFactory jsonSchemaFactoryInternal = null;
     private Map<String, JsonSchema> topicToHeadersMap;
 
     private JsonSchemaManager() {
@@ -46,6 +47,13 @@ public class JsonSchemaManager {
 
     public static JsonSchemaManager getInstance() {
         return INSTANCE;
+    }
+
+    private JsonSchemaFactory getJsonSchemaFactory() throws SchemaValidationException {
+        if (jsonSchemaFactoryInternal == null) {
+            jsonSchemaFactoryInternal = JsonSchemaFactoryBuilder.getDefault();
+        }
+        return jsonSchemaFactoryInternal;
     }
 
 
@@ -62,13 +70,13 @@ public class JsonSchemaManager {
                     return Maybe.error(new BadRequestException("appName cannot be null or empty"));
                 }
                 return SchemasRepo.getInstance(vertx, contextLogger).getSchemaForEventAndApp(appName, eventName)
-                        .map(jsonSchemaFactory::getSchema);
+                        .map(schema -> getJsonSchemaFactory().getSchema(schema));
             }
 
             // If header load header
             return Try.of(() -> format("/schemas/headers/%s.json", topic))
                     .map(ResourceUtils::loadResource)
-                    .mapTry(jsonSchemaFactory::getSchema)
+                    .mapTry(schema -> getJsonSchemaFactory().getSchema(schema))
                     .peek(schema -> topicToHeadersMap.put(topic, schema))
                     .orElse(() -> Try.failure(new BadRequestException("Schema associated with " + topic
                             + " does not exists.")))

@@ -1,5 +1,5 @@
 handlersInformation:
-  eventHandler:
+  eventHandlers:
     - input: 'demo:hello-world3:v1'
       output: 'demo:hello-world3-response:v1'
       handler: /handlers/handler3.js

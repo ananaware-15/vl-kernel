@@ -1,5 +1,5 @@
-handlerInformation:
-  eventHandlers:
+handlersInformation:
+  eventHandler:
     - input: "qe:hello-request:v1"
       output: "qe:hello-response:v1"
       handler: /handlers/hello-world-handler.js

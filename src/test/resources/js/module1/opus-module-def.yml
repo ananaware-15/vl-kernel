@@ -1,5 +1,5 @@
-handlerInformation:
-  eventHandlers:
+handlersInformation:
+  eventHandler:
     - input: 'demo:hello-world:v1'
       output: 'demo:hello-world-response:v1'
       handler: /handlers/handler1.js
@@ -19,7 +19,7 @@ handlerInformation:
       policies:
         - 'Write:Allow:Prometheus-user, Read:Allow:Prometheus-user'
         - 'CRUDQB:Allow-test-user'
-  messageHandlers:
+  messageHandler:
     - messageType: 'applicationId:objectTypeId:logicalMessageTopicId:name'
       messageService: 'applicationId:name:messagePipelineId:messageServiceType'
       handler: /handler/messageHandler.js

@@ -1,11 +1,34 @@
 handlers:
-  - input: 'demo:hello-world:v1'
-    output: 'demo:hello-world-response:v1'
-    handler: /handlers/handler1.js
+  eventHandlers:
+    - input: 'demo:hello-world:v1'
+      output: 'demo:hello-world-response:v1'
+      handler: /handlers/handler1.js
+      uses:
+        - 'app:hello:v2'
+        - 'app:hello:v1'
+      policies:
+        - 'Write:Deny:tracelink-user, Read:Allow:tracelink-user'
+        - 'CRUDQB:Deny-test-user'
 
-  - input: 'demo:bye-world:v1'
-    output: 'demo:bye-world-response:v1'
-    handler: /handlers/handler2.js
+    - input: 'demo:bye-world:v1'
+      output: 'demo:bye-world-response:v1'
+      handler: /handlers/handler2.js
+      uses:
+        - 'app:hello:v2'
+        - 'app:hello:v1'
+      policies:
+        - 'Write:Allow:Prometheus-user, Read:Allow:Prometheus-user'
+        - 'CRUDQB:Allow-test-user'
+  messageHandlers:
+    - messageType: 'applicationId:objectTypeId:logicalMessageTopicId:name'
+      messageService: 'applicationId:name:messagePipelineId:messageServiceType'
+      handler: /handler/messageHandler.js
+      uses:
+        - 'demo:hello:v2'
+        - 'demo:bye:v2'
+      policies:
+        - 'Browse:Allow:*, Read:Allow:*'
+        - 'CRUDQB:Allow:prometheus-user'
 moduleAnnotationData:
   entry: mod.js
   dataObjects:

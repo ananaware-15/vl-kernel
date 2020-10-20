@@ -1,12 +1,10 @@
 package com.tracelink.dnp.sdk.utils;
 
-import com.tracelink.dnp.sdk.models.js.DnpJsYml;
-import com.tracelink.dnp.sdk.module.js.DnpApplicationModuleHolderJs;
+import com.tracelink.dnp.sdk.models.js.OpusModuleDefinition;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.dnp.utils.parser.Yaml;
-import io.reactivex.Single;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -16,27 +14,20 @@ import org.graalvm.polyglot.proxy.ProxyArray;
 import org.graalvm.polyglot.proxy.ProxyObject;
 
 import java.io.File;
-import java.io.IOException;
 import java.nio.charset.Charset;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.AbstractMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.function.Function;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_JS_APP_MODULE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.OPUS_MODULE_DEF_YML;
 
 public class JsUtils {
 
     public static final String LANG = "js";
-    public static String JS_DIRECTORY = EnvironmentUtils.getValue("JS_DIRECTORY", "./build/output/js");
     private static final String CODE_NAME = "TL_JS_SOURCE_CODE";
+    public static String JS_DIRECTORY = EnvironmentUtils.getValue("JS_DIRECTORY", "./build/output/js");
 
     /**
      * Wrap a native Java object for access in JavaScript.
@@ -101,10 +92,10 @@ public class JsUtils {
      * @param deploymentLocation moduleContext.deployedAt()
      * @return the java script module info.
      */
-    public static Try<DnpJsYml> loadModuleDefinition(String deploymentLocation) {
+    public static Try<OpusModuleDefinition> loadModuleDefinition(String deploymentLocation) {
         String opusModuleDef = StringUtils.join(deploymentLocation, "/", OPUS_MODULE_DEF_YML);
         return Try.of(() -> FileUtils.readFileToString(new File(opusModuleDef), Charset.defaultCharset()))
-                .flatMap(yml -> Yaml.IMPL.decodeValueRelaxed(yml, DnpJsYml.class));
+                .flatMap(yml -> Yaml.IMPL.decodeValueRelaxed(yml, OpusModuleDefinition.class));
     }
 
     public static String getJarResourceFullPath(String jarResourceRelativePath) {

@@ -8,15 +8,15 @@ public class OpusModuleDefinition {
     public OpusModuleDefinition() {
     }
 
-    public HandlersInformation getHandlerInformation() {
+    public HandlersInformation getHandlersInformation() {
         return handlersInformation;
     }
 
-    public void setHandlerInformation(HandlersInformation handlersInformation) {
+    public void setHandlersInformation(HandlersInformation handlersInformation) {
         this.handlersInformation = handlersInformation;
     }
 
-    public OpusModuleDefinition withHandlers(HandlersInformation handlers) {
+    public OpusModuleDefinition withHandlersInformation(HandlersInformation handlers) {
         this.handlersInformation = handlers;
         return this;
     }

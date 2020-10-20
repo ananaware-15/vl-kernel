@@ -1,4 +1,4 @@
-handlers:
+handlerInformation:
   eventHandlers:
     - input: 'demo:hello-world:v1'
       output: 'demo:hello-world-response:v1'

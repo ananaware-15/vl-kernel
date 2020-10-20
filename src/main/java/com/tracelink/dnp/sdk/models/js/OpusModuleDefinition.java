@@ -2,34 +2,34 @@ package com.tracelink.dnp.sdk.models.js;
 
 public class OpusModuleDefinition {
 
-    private HandlerInformation handlers = new HandlerInformation();
-    private JsTLApplicationModuleInfo moduleAnnotationData = new JsTLApplicationModuleInfo();
+    private HandlerInformation handlerInformation = new HandlerInformation();
+    private ModuleAnnotationData moduleAnnotationData = new ModuleAnnotationData();
 
     public OpusModuleDefinition() {
     }
 
-    public HandlerInformation getHandlers() {
-        return handlers;
+    public HandlerInformation getHandlerInformation() {
+        return handlerInformation;
     }
 
-    public void setHandlers(HandlerInformation handlers) {
-        this.handlers = handlers;
+    public void setHandlerInformation(HandlerInformation handlerInformation) {
+        this.handlerInformation = handlerInformation;
     }
 
     public OpusModuleDefinition withHandlers(HandlerInformation handlers) {
-        this.handlers = handlers;
+        this.handlerInformation = handlers;
         return this;
     }
 
-    public JsTLApplicationModuleInfo getModuleAnnotationData() {
+    public ModuleAnnotationData getModuleAnnotationData() {
         return moduleAnnotationData;
     }
 
-    public void setModuleAnnotationData(JsTLApplicationModuleInfo moduleAnnotationData) {
+    public void setModuleAnnotationData(ModuleAnnotationData moduleAnnotationData) {
         this.moduleAnnotationData = moduleAnnotationData;
     }
 
-    public OpusModuleDefinition withModuleAnnotationData(JsTLApplicationModuleInfo moduleAnnotationData) {
+    public OpusModuleDefinition withModuleAnnotationData(ModuleAnnotationData moduleAnnotationData) {
         this.moduleAnnotationData = moduleAnnotationData;
         return this;
     }

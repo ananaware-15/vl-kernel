@@ -6,25 +6,25 @@ import com.google.common.collect.Lists;
 import java.util.List;
 
 public class HandlerInformation {
-    private List<JsEventHandlerInfo> eventHandlers = Lists.newArrayList();
-    private List<JsMessageHandlerInfo> messageHandlers = Lists.newArrayList();
+    private List<EventHandlers> eventHandlers = Lists.newArrayList();
+    private List<MessageHandlers> messageHandlers = Lists.newArrayList();
 
     public HandlerInformation() {
     }
 
-    public List<JsEventHandlerInfo> getEventHandlers() {
+    public List<EventHandlers> getEventHandlers() {
         return eventHandlers;
     }
 
-    public void setEventHandlers(List<JsEventHandlerInfo> eventHandlers) {
+    public void setEventHandlers(List<EventHandlers> eventHandlers) {
         this.eventHandlers = eventHandlers;
     }
 
-    public List<JsMessageHandlerInfo> getMessageHandlers() {
+    public List<MessageHandlers> getMessageHandlers() {
         return messageHandlers;
     }
 
-    public void setMessageHandlers(List<JsMessageHandlerInfo> messageHandlers) {
+    public void setMessageHandlers(List<MessageHandlers> messageHandlers) {
         this.messageHandlers = messageHandlers;
     }
 }

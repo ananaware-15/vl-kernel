@@ -13,7 +13,7 @@ import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.generic.DnpEventProcessorGeneric;
 import com.tracelink.dnp.sdk.handlers.events.js.DnpEventProcessorJs;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
-import com.tracelink.dnp.sdk.models.js.JsEventHandlerInfo;
+import com.tracelink.dnp.sdk.models.js.EventHandlers;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
@@ -38,7 +38,7 @@ public class DnpEventProcessorBuilder {
     private String licensePlate;
     private DnpEventHandler eventHandler;
     private DnpEventHandlerRx eventHandlerRx;
-    private JsEventHandlerInfo jsHandlerInfo;
+    private EventHandlers jsHandlerInfo;
     private Function<String, GraalContextPool> jsContextPoolSupplier;
     private ModuleContext moduleContext;
     private VaultKeyLoader vaultKeyLoader;
@@ -113,7 +113,7 @@ public class DnpEventProcessorBuilder {
         return this;
     }
 
-    public DnpEventProcessorBuilder withJsHandlerInfo(JsEventHandlerInfo jsHandlerInfo) {
+    public DnpEventProcessorBuilder withJsHandlerInfo(EventHandlers jsHandlerInfo) {
         this.jsHandlerInfo = jsHandlerInfo;
         return this;
     }
@@ -173,7 +173,7 @@ public class DnpEventProcessorBuilder {
         return eventHandlerRx;
     }
 
-    public JsEventHandlerInfo getJsHandlerInfo() {
+    public EventHandlers getJsHandlerInfo() {
         return jsHandlerInfo;
     }
 

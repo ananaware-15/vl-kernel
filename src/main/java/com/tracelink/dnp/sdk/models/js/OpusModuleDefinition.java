@@ -2,8 +2,8 @@ package com.tracelink.dnp.sdk.models.js;
 
 public class OpusModuleDefinition {
 
-    private HandlersInformation handlersInformation = new HandlersInformation();
-    private ModuleAnnotationData moduleAnnotationData = new ModuleAnnotationData();
+    public HandlersInformation handlersInformation = new HandlersInformation();
+    public ModuleAnnotationData moduleAnnotationData = new ModuleAnnotationData();
 
     public OpusModuleDefinition() {
     }

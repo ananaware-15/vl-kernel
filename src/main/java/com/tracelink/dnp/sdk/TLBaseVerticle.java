@@ -23,6 +23,7 @@ import io.vertx.reactivex.RxHelper;
 import io.vertx.reactivex.core.AbstractVerticle;
 import io.vertx.reactivex.core.Context;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -39,6 +40,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     protected static ExecutorService threadPool;
     // A thread pool to handle non-reactive message handlers
     protected static ExecutorService messageHandlersThreadPool;
+    protected int threadPoolSize;
     protected String namespace;
     protected JsonObject config;
     protected boolean isLocal;
@@ -86,7 +88,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         vertxContext = vertx.getOrCreateContext();
         config = vertxContext.config();
         loadLocalConfig();
-        int threadPoolSize = setupThreadPool();
+        setupThreadPool();
 
         ModuleContext moduleContextFromConfig = ModuleContext.fromConfig(config);
         moduleContext = ModuleContext.builder(moduleContextFromConfig)
@@ -99,9 +101,9 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         baseLogger = Utils.createStartUpLogger(this.getClass(), moduleContext);
         baseLogger.info("Starting module: " + moduleContext.getModuleName());
         baseLogger.info("Loaded config: {}", config.toString());
+        baseLogger.info("Initialized thread pool with size " + threadPoolSize);
         baseLogger.info(String.format("Library SDK Version: %s",
                 TLBaseVerticle.class.getPackage().getImplementationVersion()));
-        baseLogger.info("Thread Pool Size: " + threadPoolSize);
 
         ModuleConfigMonitor.register(moduleContext.getModuleName(), this::onConfigChange);
 
@@ -121,9 +123,9 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         baseLogger = Utils.createStartUpLogger(this.getClass(), moduleContext);
     }
 
-    private synchronized int setupThreadPool() {
+    private synchronized void setupThreadPool() {
         if (threadPool == null || threadPool.isShutdown()) {
-            var threadPoolSize = Integer.parseInt(config.getJsonObject("moduleConfigMap")
+            threadPoolSize = Integer.parseInt(config.getJsonObject("moduleConfigMap")
                                                         .getString("threadPoolSize", "20"));
 
             threadPool = Executors.newFixedThreadPool(threadPoolSize);
@@ -132,10 +134,8 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
             var vertxEventLoopScheduler = RxHelper.scheduler(vertx.getDelegate());
             RxJavaPlugins.setComputationSchedulerHandler(scheduler -> vertxEventLoopScheduler);
             RxJavaPlugins.setIoSchedulerHandler(scheduler -> TLThreadHelper.getThreadPoolScheduler());
-            return threadPoolSize;
         }
         setupMessageThreadPoolIfNecessary();
-        return -1;
     }
 
     private synchronized void setupMessageThreadPoolIfNecessary() {

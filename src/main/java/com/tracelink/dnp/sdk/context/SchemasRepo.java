@@ -157,13 +157,12 @@ public class SchemasRepo implements TLCache {
      * @param appName app name
      * @return List of Json Schemas as strings
      */
-    public Maybe<List<String>> getESMappingsForApp(String appName) {
-        return getSchemasForApp(appName)
-                .map(appSchemas -> appSchemas.entrySet().stream()
+    public List<String> getESMappingsForApp(String appName) {
+        return schemasCache.getOrDefault(appName, Maps.newHashMap())
+                .entrySet().stream()
                         .filter(entry -> entry.getKey().startsWith(ES_MAPPINGS_KEY))
                         .map(Map.Entry::getValue)
-                        .collect(Collectors.toList())
-                );
+                        .collect(Collectors.toList());
     }
 
     /**

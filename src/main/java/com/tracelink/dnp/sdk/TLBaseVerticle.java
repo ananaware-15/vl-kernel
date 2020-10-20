@@ -154,7 +154,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
      */
     private String getStringFromConfigMap(String key, String def) {
         JsonObject configMap = config.getJsonObject("moduleConfigMap");
-        return configMap == null ? null : configMap.getString(key, def);
+        return configMap == null ? def : configMap.getString(key, def);
     }
 
     private Completable postBuildLookupMgrStage() {

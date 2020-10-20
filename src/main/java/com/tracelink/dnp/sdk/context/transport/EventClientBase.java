@@ -328,7 +328,8 @@ public class EventClientBase {
     private Single<HeaderInfo> createHeaderInfoForCondition(String appName, TLObject payload) {
         return Single.fromCallable(() -> {
             CommonConditionV1 condition = (CommonConditionV1) payload;
-            return String.join(":", condition.getData().getFromState().getBaseState(),
+            return String.join(":", "condition",
+                condition.getData().getFromState().getBaseState(),
                 condition.getData().getToState().getBaseState(),
                 condition.getData().getObjectType());
         }).flatMap(topic -> createHeaderInfoUsingAlteredPrefixKey(topic, appName, CONDITION_HANDLER_EVENT))
@@ -351,7 +352,8 @@ public class EventClientBase {
     private Single<HeaderInfo> createHeaderInfoForTransition(String appName, TLObject payload) {
         return Single.fromCallable(() -> {
             CommonTransitionV1 transition = (CommonTransitionV1) payload;
-            return String.join(":", transition.getData().getFromState().getBaseState(),
+            return String.join(":", "transition",
+                transition.getData().getFromState().getBaseState(),
                 transition.getData().getToState().getBaseState(),
                 transition.getData().getObjectType());
         }).flatMap(topic -> createHeaderInfoUsingAlteredPrefixKey(topic, appName, TRANSITION_HANDLER_EVENT))

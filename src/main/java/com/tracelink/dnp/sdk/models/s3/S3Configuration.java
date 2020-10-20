@@ -18,9 +18,6 @@ public class S3Configuration {
     private Boolean failOnClassNotMapped = true;
 
     @JsonProperty
-    private Boolean enableAccessControl = true;
-
-    @JsonProperty
     private String environment = "";
 
     @JsonProperty
@@ -80,14 +77,6 @@ public class S3Configuration {
 
     public void setFailOnClassNotMapped(Boolean failOnClassNotMapped) {
         this.failOnClassNotMapped = failOnClassNotMapped;
-    }
-
-    public Boolean getEnableAccessControl() {
-        return enableAccessControl;
-    }
-
-    public void setEnableAccessControl(Boolean enableAccessControl) {
-        this.enableAccessControl = enableAccessControl;
     }
 
     public List<S3BucketConfiguration> getConfiguredBuckets() {

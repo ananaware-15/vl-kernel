@@ -23,6 +23,7 @@ import io.vertx.reactivex.RxHelper;
 import io.vertx.reactivex.core.AbstractVerticle;
 import io.vertx.reactivex.core.Context;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -39,6 +40,8 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     protected static ExecutorService threadPool;
     // A thread pool to handle non-reactive message handlers
     protected static ExecutorService messageHandlersThreadPool;
+    private int threadPoolSize;
+    private int msgThreadPoolSize;
     protected String namespace;
     protected JsonObject config;
     protected boolean isLocal;
@@ -101,6 +104,12 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         baseLogger.info("Loaded config: {}", config.toString());
         baseLogger.info(String.format("Library SDK Version: %s",
                 TLBaseVerticle.class.getPackage().getImplementationVersion()));
+        baseLogger.info("Initialized thread pool with size {}", threadPoolSize);
+        if (msgThreadPoolSize > 0) {
+            baseLogger.info("Initialized messaging thread pool with size {}", msgThreadPoolSize);
+        } else {
+            baseLogger.info("No msgThreadPoolSize specified; using default thread pool for messages.");
+        }
 
         ModuleConfigMonitor.register(moduleContext.getModuleName(), this::onConfigChange);
 
@@ -122,7 +131,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     private synchronized void setupThreadPool() {
         if (threadPool == null || threadPool.isShutdown()) {
-            var threadPoolSize = Integer.parseInt(config.getString("threadPoolSize", "20"));
+            threadPoolSize = Integer.parseInt(getStringFromConfigMap("threadPoolSize", "20"));
 
             threadPool = Executors.newFixedThreadPool(threadPoolSize);
             TLThreadHelper.setThreadPoolExecutorService(threadPool);
@@ -136,7 +145,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     private synchronized void setupMessageThreadPoolIfNecessary() {
         // Get configuration for message handlers threads pool
-        int msgThreadPoolSize = Integer.parseInt(config.getString("msgThreadPoolSize", "0"));
+        msgThreadPoolSize = Integer.parseInt(getStringFromConfigMap("msgThreadPoolSize", "0"));
         // Use a separate thread pool if configured, otherwise use the default thread pool
         if (msgThreadPoolSize > 0) {
             messageHandlersThreadPool = Executors.newFixedThreadPool(msgThreadPoolSize);
@@ -144,6 +153,14 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
             // Use the event handler thread pool by default
             messageHandlersThreadPool = threadPool;
         }
+    }
+
+    /**
+     * Extract a String value from the Config Map nested in the Vert.x Config object.
+     */
+    private String getStringFromConfigMap(String key, String def) {
+        JsonObject configMap = config.getJsonObject("moduleConfigMap");
+        return configMap == null ? def : configMap.getString(key, def);
     }
 
     private Completable postBuildLookupMgrStage() {

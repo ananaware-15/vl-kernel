@@ -50,9 +50,15 @@ public class ElasticSearchClientFactory extends ClientFactory {
             String esEndpoint = getElasticsearchEndpoint();
 
             contextLogger.info("es endpoint configured to {}", esEndpoint);
-            return clientClass.cast(new RestHighLevelClient(
+            RestHighLevelClient restHighLevelClient = new RestHighLevelClient(
                     RestClient.builder(HttpHost.create(esEndpoint))
-                            .setHttpClientConfigCallback(hacb -> hacb.addInterceptorLast(interceptor))));
+                            .setHttpClientConfigCallback(
+                                    httpAsyncClientBuilder -> httpAsyncClientBuilder
+                                            .addInterceptorLast(interceptor)
+                                            .setSSLHostnameVerifier((hostname, session) -> true)));
+
+            loadElasticsearchMapping(restHighLevelClient);
+            return clientClass.cast(restHighLevelClient);
         } else {
             throw createUnknownClassRuntimeException(clientClass);
         }

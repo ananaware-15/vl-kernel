@@ -29,15 +29,15 @@ class JsDefinitionReader implements DnpScanner {
      */
     JsDefinitionReader(ModuleContext moduleContext, ContextLogger logger) {
         this.moduleDefinition = loadModuleDefinition(moduleContext.getDeployedAt(), logger)
-                .orElse(new OpusModuleDefinition().withModuleAnnotationData(null));
+                .orElse(new OpusModuleDefinition().withModuleInformation(null));
     }
 
     @SuppressWarnings({"UnstableApiUsage"})
     @Override
     public Single<List<ScanRecord>> findApplicationModules() {
         return Single.just(moduleDefinition)
-                .filter(def -> Objects.nonNull(def.getModuleAnnotationData()))
-                .map(OpusModuleDefinition::getModuleAnnotationData)
+                .filter(def -> Objects.nonNull(def.getModuleInformation()))
+                .map(OpusModuleDefinition::getModuleInformation)
                 .map(modData -> (ScanRecord) new JsModuleScanRecord(modData))
                 .map(Collections::singletonList)
                 .switchIfEmpty(Single.just(Collections.emptyList()));

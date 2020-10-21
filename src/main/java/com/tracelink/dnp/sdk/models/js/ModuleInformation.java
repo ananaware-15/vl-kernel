@@ -7,7 +7,7 @@ import java.util.List;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_JS_APP_MODULE;
 
-public class ModuleAnnotationData {
+public class ModuleInformation {
     private String entry;
     private List<String> dataObjects = Lists.newArrayList();
     private List<String> nonPersistentObject = Lists.newArrayList();
@@ -17,7 +17,7 @@ public class ModuleAnnotationData {
     private boolean linking = false;
     private List<String> linkingOff = Lists.newArrayList();
 
-    public ModuleAnnotationData() {
+    public ModuleInformation() {
     }
 
     public String getEntry() {

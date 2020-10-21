@@ -94,7 +94,6 @@ public class TLBaseVerticleTest {
                 "  \"moduleName\": \"module1\",\n" +
                 "  \"buildName\":  \"build1\",\n" +
                 "  \"appName\": \"app1\",\n" +
-                "  \"threadPoolSize\": \"10\",\n" +
                 "  \"moduleConfigMap\": {\n" +
                 "    \"s3bucket\": \"default-s3bucket\",\n" +
                 "    \"initialOutboundDataSpace\":\"default\",\n" +
@@ -104,7 +103,8 @@ public class TLBaseVerticleTest {
                 "    \"moduleName\": \"module1\",\n" +
                 "    \"provider\": \"tracelink\",\n" +
                 "    \"buildName\":  \"build-number-1\",\n" +
-                "    \"applicationName\": \"app1\"\n" +
+                "    \"applicationName\": \"app1\",\n" +
+                "    \"threadPoolSize\": \"10\"\n" +
                 "  }\n" +
                 "}";
 
@@ -127,7 +127,6 @@ public class TLBaseVerticleTest {
                 "  \"moduleName\": \"module1\",\n" +
                 "  \"buildName\":  \"build1\",\n" +
                 "  \"appName\": \"app1\",\n" +
-                "  \"threadPoolSize\": \"10\",\n" +
                 "  \"moduleConfigMap\": {\n" +
                 "    \"s3bucket\": \"default-s3bucket\",\n" +
                 "    \"initialOutboundDataSpace\":\"default\",\n" +
@@ -137,7 +136,8 @@ public class TLBaseVerticleTest {
                 "    \"moduleName\": \"module1\",\n" +
                 "    \"provider\": \"tracelink\",\n" +
                 "    \"buildName\":  \"build-number-1\",\n" +
-                "    \"applicationName\": \"app1\"\n" +
+                "    \"applicationName\": \"app1\",\n" +
+                "    \"threadPoolSize\": \"10\"\n" +
                 "  }\n" +
                 "}";
 
@@ -160,8 +160,6 @@ public class TLBaseVerticleTest {
                 "  \"moduleName\": \"module1\",\n" +
                 "  \"buildName\":  \"build1\",\n" +
                 "  \"appName\": \"app1\",\n" +
-                "  \"threadPoolSize\": \"20\",\n" +
-                "  \"msgThreadPoolSize\": \"10\",\n" +
                 "  \"moduleConfigMap\": {\n" +
                 "    \"s3bucket\": \"default-s3bucket\",\n" +
                 "    \"initialOutboundDataSpace\":\"default\",\n" +
@@ -171,7 +169,9 @@ public class TLBaseVerticleTest {
                 "    \"moduleName\": \"module1\",\n" +
                 "    \"provider\": \"tracelink\",\n" +
                 "    \"buildName\":  \"build-number-1\",\n" +
-                "    \"applicationName\": \"app1\"\n" +
+                "    \"applicationName\": \"app1\",\n" +
+                "    \"threadPoolSize\": \"20\",\n" +
+                "    \"msgThreadPoolSize\": \"10\"\n" +
                 "  }\n" +
                 "}";
 

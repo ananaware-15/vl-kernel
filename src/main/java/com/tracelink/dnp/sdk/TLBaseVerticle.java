@@ -102,12 +102,14 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         baseLogger = Utils.createStartUpLogger(this.getClass(), moduleContext);
         baseLogger.info("Starting module: " + moduleContext.getModuleName());
         baseLogger.info("Loaded config: {}", config.toString());
-        baseLogger.info("Initialized thread pool with size " + threadPoolSize);
-        baseLogger.info(msgThreadPoolSize > 0
-                ? "Initialized messaging thread pool with size " + msgThreadPoolSize
-                : "No msgThreadPoolSize specified; using default thread pool for messages.");
         baseLogger.info(String.format("Library SDK Version: %s",
                 TLBaseVerticle.class.getPackage().getImplementationVersion()));
+        baseLogger.info("Initialized thread pool with size {}", threadPoolSize);
+        if (msgThreadPoolSize > 0) {
+            baseLogger.info("Initialized messaging thread pool with size {}", msgThreadPoolSize);
+        } else {
+            baseLogger.info("No msgThreadPoolSize specified; using default thread pool for messages.");
+        }
 
         ModuleConfigMonitor.register(moduleContext.getModuleName(), this::onConfigChange);
 

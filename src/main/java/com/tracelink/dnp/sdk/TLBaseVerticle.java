@@ -139,7 +139,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     private synchronized void setupMessageThreadPoolIfNecessary() {
         // Get configuration for message handlers threads pool
-        int msgThreadPoolSize = Integer.parseInt(getStringFromConfigMap("msgThreadPoolSize", "0"));
+        int msgThreadPoolSize = Integer.parseInt(config.getString("msgThreadPoolSize", "0"));
         // Use a separate thread pool if configured, otherwise use the default thread pool
         if (msgThreadPoolSize > 0) {
             messageHandlersThreadPool = Executors.newFixedThreadPool(msgThreadPoolSize);

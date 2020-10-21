@@ -60,7 +60,6 @@
         "serverSideEncryption": true
       }
     ],
-    "failOnClassNotMapped": true,
-    "enableAccessControl": true
+    "failOnClassNotMapped": true
   }
 }

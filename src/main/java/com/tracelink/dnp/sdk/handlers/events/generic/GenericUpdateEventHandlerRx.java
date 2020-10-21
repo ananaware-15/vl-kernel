@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.handlers.events.generic;
 
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.sdk.handlers.events.js.JsTLObject;
+import com.tracelink.dnp.sdk.handlers.events.js.GenericTLObject;
 import com.tracelink.dnp.sdk.utils.EventUtils.DataObjectEventType;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
@@ -18,7 +18,7 @@ public class GenericUpdateEventHandlerRx extends GenericEventHandlerRx {
     }
 
     @Override
-    public Single<JsTLObject> processEvent(DnpContextRx context, JsTLObject event) {
+    public Single<GenericTLObject> processEvent(DnpContextRx context, GenericTLObject event) {
 
         var wvClient = new WvClientRx(context);
         return Single.just(event)
@@ -27,7 +27,7 @@ public class GenericUpdateEventHandlerRx extends GenericEventHandlerRx {
                         .with("schemaVersion", schemaVersion))
                 .map(Json::encode)
                 .flatMap(wvClient::update)
-                .map(objectId -> new JsTLObject().with("id", objectId))
+                .map(objectId -> new GenericTLObject().with("id", objectId))
                 .doOnError(ex -> logError(context, ex));
     }
 }

@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.handlers.events.generic;
 
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.sdk.handlers.events.js.JsTLObject;
+import com.tracelink.dnp.sdk.handlers.events.js.GenericTLObject;
 import com.tracelink.dnp.sdk.utils.EventUtils.DataObjectEventType;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
@@ -19,7 +19,7 @@ public class GenericReadEventHandlerRx extends GenericEventHandlerRx {
     }
 
     @Override
-    public Single<JsTLObject> processEvent(DnpContextRx context, JsTLObject event) {
+    public Single<GenericTLObject> processEvent(DnpContextRx context, GenericTLObject event) {
 
         var wvClient = new WvClientRx(context);
         return Try.ofNullable(event.get("id"))
@@ -27,7 +27,7 @@ public class GenericReadEventHandlerRx extends GenericEventHandlerRx {
                 .toSingle()
                 .map(Object::toString)
                 .flatMap(id -> wvClient.read(id, schemaId))
-                .map(json -> Json.decodeValue(json, JsTLObject.class))
+                .map(json -> Json.decodeValue(json, GenericTLObject.class))
                 .doOnError(ex -> logError(context, ex));
     }
 }

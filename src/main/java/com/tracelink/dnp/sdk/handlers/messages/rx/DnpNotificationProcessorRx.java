@@ -9,7 +9,6 @@
 package com.tracelink.dnp.sdk.handlers.messages.rx;
 
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
-import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
@@ -22,7 +21,6 @@ import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
@@ -33,18 +31,17 @@ import java.util.concurrent.ExecutorService;
  */
 public class DnpNotificationProcessorRx extends DnpBaseNotificationProcessor {
 
-    private TLNotificationMessageHandlerRx notificationMessageHandler;
-    private String messageService;
-    private String messageType;
+    private final TLNotificationMessageHandlerRx notificationMessageHandler;
 
     /**
      * The constructor method for DnpNotificationProcessorRx
-     * @param vertx                         - vertx
-     * @param threadPool                    - thread pool to execute non-reactive message handlers
-     * @param moduleConfig                  - module configs
-     * @param moduleContext                 - module context
-     * @param notificationMessageHandler    - notification handler
-     * @param licensePlate                  - license plate
+     *
+     * @param vertx                      - vertx
+     * @param threadPool                 - thread pool to execute non-reactive message handlers
+     * @param moduleConfig               - module configs
+     * @param moduleContext              - module context
+     * @param notificationMessageHandler - notification handler
+     * @param licensePlate               - license plate
      */
     public DnpNotificationProcessorRx(Vertx vertx,
                                       ExecutorService threadPool,
@@ -55,34 +52,17 @@ public class DnpNotificationProcessorRx extends DnpBaseNotificationProcessor {
 
         super(vertx, threadPool, moduleConfig, moduleContext, licensePlate);
         this.notificationMessageHandler = notificationMessageHandler;
-
-        getAnnotationInformation()
-                .onSuccess(annotations -> {
-                    this.messageService = annotations.messageService();
-                    this.messageType = annotations.messageType();
-                })
-                .orElseThrow(err -> {
-                    String errMsg = String.format("Fail to get message handler annotation for %s",
-                            this.getClass().getSimpleName());
-                    throw new IllegalArgumentException(errMsg, err);
-                });
+        initMessageServiceAndType();
     }
 
     /**
      * Get annotation for reactive notification handler
+     *
      * @return Try of TLMessageHandler
      */
     @Override
     protected Try<TLMessageHandler> getAnnotationInformation() {
         return AnnotationProcessor.getAnnotation(notificationMessageHandler.getClass(), TLMessageHandler.class);
-    }
-
-    @Override
-    public Completable register(TLContext context) {
-        return super.register(context)
-                .andThen(Completable.fromRunnable(() ->
-                        notificationHandlersRepo.addNotificationMessageService(messageService, messageType))
-                );
     }
 
     @Override
@@ -96,10 +76,5 @@ public class DnpNotificationProcessorRx extends DnpBaseNotificationProcessor {
                         .getOrElseGet(err -> Single.error(new MessageProcessException(err.getMessage(), err)))
                         .flatMap(NotificationMessageUtils.handleNotificationMessageReturn())
                 );
-    }
-
-    @Override
-    public String getName() {
-        return String.format("%s:%s", messageService, messageType);
     }
 }

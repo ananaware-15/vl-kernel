@@ -1,7 +1,8 @@
-handlers:
-  - input: 'demo:hello-world3:v1'
-    output: 'demo:hello-world3-response:v1'
-    handler: /handlers/handler3.js
-  - input: 'demo:bye-world4:v1'
-    output: 'demo:bye-world4-response:v1'
-    handler: /handlers/handler4.js
+handlersInformation:
+  eventHandlers:
+    - input: 'demo:hello-world3:v1'
+      output: 'demo:hello-world3-response:v1'
+      handler: /handlers/handler3.js
+    - input: 'demo:bye-world4:v1'
+      output: 'demo:bye-world4-response:v1'
+      handler: /handlers/handler4.js

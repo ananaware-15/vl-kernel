@@ -16,7 +16,7 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
-import com.tracelink.dnp.sdk.handlers.events.js.JsTLObject;
+import com.tracelink.dnp.sdk.handlers.events.js.GenericTLObject;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
@@ -121,7 +121,7 @@ class WvClientRx {
      * @param schemaId - Schema ID
      * @return Query results
      */
-    public Single<ReadResult> query(JsTLObject event, String schemaId) {
+    public Single<ReadResult> query(GenericTLObject event, String schemaId) {
         return Json.convertValue(event, Query.class)
                 .flatMap(query -> validateQuerySchemaId(query, schemaId))
                 .mapException(ex -> new IllegalArgumentException("schemaId and the event do not match"))

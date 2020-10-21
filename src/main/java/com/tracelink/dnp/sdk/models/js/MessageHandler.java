@@ -63,7 +63,7 @@ public class MessageHandler {
         return new TLMessageHandler() {
             @Override
             public Class<? extends Annotation> annotationType() {
-                return null;
+                return TLMessageHandler.class;
             }
 
             @Override

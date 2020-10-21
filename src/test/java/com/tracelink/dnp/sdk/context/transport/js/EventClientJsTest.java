@@ -31,7 +31,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 @RunWith(PowerMockRunner.class)
 public class EventClientJsTest extends JsTestBase {
 
-    private static final String scriptLocation = "src/test/resources/js/context/event/eventClientTest.js";
+    private static final String scriptLocation = "src/test/resources/js/context/transport/eventClientTest.js";
     private static final String REQ_MSG = "DEMO";
     private static final String RESP_MSG = ":RESP";
     private static final String ERR_MSG = "Expected error";

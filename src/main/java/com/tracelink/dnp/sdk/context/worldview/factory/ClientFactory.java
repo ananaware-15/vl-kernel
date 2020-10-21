@@ -151,9 +151,9 @@ public abstract class ClientFactory {
     }
 
     private List<String> getElasticsearchMapping() {
-        // TODO: remove the call to getTestElasticSearchMapping once actual mapping has been created
         List<String> esMapping = SchemasRepo.getInstance(vertx, contextLogger)
                 .getESMappingsForApp(dnpHeaderData.getAppName());
+        // TODO: remove the call to getTestElasticSearchMapping once actual mapping has been created
         esMapping.addAll(getTestElasticSearchMapping());
         return esMapping;
     }

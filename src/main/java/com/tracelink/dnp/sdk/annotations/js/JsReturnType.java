@@ -6,7 +6,7 @@ package com.tracelink.dnp.sdk.annotations.js;
 public @interface JsReturnType {
 
     /**
-     * Return type.  Can be Boolean, Number, String, JsTLObject, or a user-defined type.
+     * Return type.  Can be Boolean, Number, String, GenericTLObject, or a user-defined type.
      *
      * @return Class type
      */

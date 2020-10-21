@@ -45,17 +45,17 @@ public abstract class BaseElasticSearchClient {
      * @param doc the doc to index
      * @return the IndexRequest
      */
-    protected IndexRequest toIndexRequest(String indexName, Map<String, Object> doc) {
+    protected IndexRequest toIndexRequest(String indexName, Map<String, Object> doc, DocWriteRequest.OpType opType) {
         if (doc.containsKey("schemaId") && doc.containsKey("id")) {
             return new IndexRequest(indexName)
                     .source(doc)
                     .id(String.format("%s%s", doc.get("schemaId"), doc.get("id")))
-                    .opType(DocWriteRequest.OpType.INDEX);
+                    .opType(opType);
         } else {
             //without an id, every doc is added as a new record - eg. no updates
             return new IndexRequest(indexName)
                     .source(doc)
-                    .opType(DocWriteRequest.OpType.INDEX);
+                    .opType(opType);
         }
     }
 

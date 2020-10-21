@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.js;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.parser.Json;
+import io.reactivex.Completable;
 import io.reactivex.Single;
 import org.graalvm.polyglot.Value;
 
@@ -114,5 +115,15 @@ public class JsJava {
     public Value toArrayBuffer(ByteBuffer byteBuffer) {
         verifyContextInitialization();
         return this.toArrayBufferFunction.execute(byteBuffer);
+    }
+
+    /**
+     * Converts {@code Completable} result to Value.
+     * @param result - Rx API result
+     * @return Encoded javascript promise
+     */
+    public Value toCompletable(Completable result) {
+        JsPromise executor = new JsCompletable(result);
+        return this.createPromise((executor));
     }
 }

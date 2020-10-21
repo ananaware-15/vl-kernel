@@ -11,6 +11,7 @@ import com.tracelink.dnp.sdk.exceptions.ElasticSearchValidationException;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
 import io.reactivex.Single;
+import org.elasticsearch.action.DocWriteRequest;
 import org.elasticsearch.action.bulk.BulkRequest;
 import org.elasticsearch.action.bulk.BulkResponse;
 import org.elasticsearch.action.delete.DeleteRequest;
@@ -80,23 +81,7 @@ public class ElasticSearchClientRxImpl extends BaseElasticSearchClient implement
      *     the index request.
      */
     public Single<BulkResponse> index(ESTypeEnum indexType, List<String> payload) {
-
-        contextLogger.debug("received index request for {} with payload size {}", indexType, payload.size());
-        return Single.fromCallable(() -> {
-            BulkRequest request = new BulkRequest();
-            Map<Boolean, List<ElasticSearchValidationResult>> toJson = payload.stream().map(this::validateDoc)
-                    .collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess()));
-
-            List<ElasticSearchValidationResult> successes = toJson.getOrDefault(Boolean.TRUE, Collections.emptyList());
-            List<ElasticSearchValidationResult> failures = toJson.getOrDefault(Boolean.FALSE, Collections.emptyList());
-            if (failures.size() > 0) {
-                throw new ElasticSearchValidationException("unable to validate 1 or more supplied docs", failures);
-            }
-            successes.stream().map(s -> s.getResult().get().getMap())
-                    .map(mitem -> toIndexRequest(getIndexByType(indexType), mitem))
-                    .forEachOrdered(request::add);
-            return request;
-        }).flatMap(request -> restHighLevelClient.rxBulkAsync(request, RequestOptions.DEFAULT));
+        return indexInternal(indexType, payload, DocWriteRequest.OpType.INDEX);
     }
 
     /**
@@ -104,7 +89,7 @@ public class ElasticSearchClientRxImpl extends BaseElasticSearchClient implement
      */
     @Override
     public Single<BulkResponse> update(ESTypeEnum indexType, List<String> payload) {
-        throw new UnsupportedOperationException();
+        return indexInternal(indexType, payload, DocWriteRequest.OpType.UPDATE);
     }
 
     /**
@@ -112,7 +97,7 @@ public class ElasticSearchClientRxImpl extends BaseElasticSearchClient implement
      */
     @Override
     public Single<BulkResponse> create(ESTypeEnum indexType, List<String> payload) {
-        throw new UnsupportedOperationException();
+        return indexInternal(indexType, payload, DocWriteRequest.OpType.CREATE);
     }
 
     /**
@@ -174,5 +159,27 @@ public class ElasticSearchClientRxImpl extends BaseElasticSearchClient implement
                     .source(searchSourceBuilder);
         }).flatMap(searchRequest -> restHighLevelClient.rxSearchAsync(searchRequest, RequestOptions.DEFAULT));
 
+    }
+
+    private Single<BulkResponse> indexInternal(ESTypeEnum indexType,
+                                               List<String> payload,
+                                               DocWriteRequest.OpType opType) {
+
+        contextLogger.debug("received index request for {} with payload size {}", indexType, payload.size());
+        return Single.fromCallable(() -> {
+            BulkRequest request = new BulkRequest();
+            Map<Boolean, List<ElasticSearchValidationResult>> toJson = payload.stream().map(this::validateDoc)
+                    .collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess()));
+
+            List<ElasticSearchValidationResult> successes = toJson.getOrDefault(Boolean.TRUE, Collections.emptyList());
+            List<ElasticSearchValidationResult> failures = toJson.getOrDefault(Boolean.FALSE, Collections.emptyList());
+            if (failures.size() > 0) {
+                throw new ElasticSearchValidationException("unable to validate 1 or more supplied docs", failures);
+            }
+            successes.stream().map(s -> s.getResult().get().getMap())
+                    .map(mitem -> toIndexRequest(getIndexByType(indexType), mitem, opType))
+                    .forEachOrdered(request::add);
+            return request;
+        }).flatMap(request -> restHighLevelClient.rxBulkAsync(request, RequestOptions.DEFAULT));
     }
 }

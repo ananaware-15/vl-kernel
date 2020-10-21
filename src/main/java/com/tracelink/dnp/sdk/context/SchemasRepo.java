@@ -32,11 +32,13 @@ import java.util.stream.Collectors;
 public class SchemasRepo implements TLCache {
     public static final String TYPES_KEY = "types";
     public static final String RELATIONSHIPS_KEY = "relationships";
+    public static final String ES_MAPPINGS_KEY = "es_mappings";
     private static final List<String> SCHEMA_DIRS = Collections.unmodifiableList(
             Lists.newArrayList(
                     "/schemas/types",
                     "/schemas/relationships",
-                    "/schemas/events"));
+                    "/schemas/events",
+                    "/schemas/es_mappings"));
     private final ConcurrentHashMap<String, Map<String, String>> schemasCache;
     private final ContextLogger contextLogger;
     private static SchemasRepo INSTANCE = null;
@@ -144,6 +146,23 @@ public class SchemasRepo implements TLCache {
             var output = schemasCache.getOrDefault(appName, Maps.newHashMap());
             promise.complete(output);
         });
+    }
+
+    /**
+     * Method to get list of elasticsearch mappings
+     *
+     *  We extract mappings for documents to be indexed into elasticsearch
+     *    Path require is schemas/es_mappings
+     *
+     * @param appName app name
+     * @return List of Json Schemas as strings
+     */
+    public List<String> getESMappingsForApp(String appName) {
+        return schemasCache.getOrDefault(appName, Maps.newHashMap())
+                .entrySet().stream()
+                        .filter(entry -> entry.getKey().startsWith(ES_MAPPINGS_KEY))
+                        .map(Map.Entry::getValue)
+                        .collect(Collectors.toList());
     }
 
     /**

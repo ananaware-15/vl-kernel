@@ -1,16 +1,16 @@
 package com.tracelink.dnp.sdk.appregister;
 
-import com.tracelink.dnp.sdk.models.js.ModuleAnnotationData;
+import com.tracelink.dnp.sdk.models.js.ModuleInformation;
 
 public class JsModuleScanRecord implements JsScanRecord {
 
-    private final ModuleAnnotationData moduleAnnotation;
+    private final ModuleInformation moduleAnnotation;
 
-    JsModuleScanRecord(ModuleAnnotationData moduleAnnotation) {
+    JsModuleScanRecord(ModuleInformation moduleAnnotation) {
         this.moduleAnnotation = moduleAnnotation;
     }
 
-    public ModuleAnnotationData getModuleAnnotation() {
+    public ModuleInformation getModuleAnnotation() {
         return moduleAnnotation;
     }
 }

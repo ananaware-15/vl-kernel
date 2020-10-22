@@ -29,7 +29,7 @@ handlersInformation:
       policies:
         - 'Browse:Allow:*, Read:Allow:*'
         - 'CRUDQB:Allow:prometheus-user'
-moduleAnnotationData:
+moduleInformation:
   entry: mod.js
   dataObjects:
     - 'demo:world:v1'

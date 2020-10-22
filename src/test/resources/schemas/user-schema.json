@@ -49,6 +49,9 @@
         "lastName": {
           "type": "string"
         },
+        "age": {
+          "type": "integer"
+        },
         "phone": {
           "type": "string"
         },

@@ -29,6 +29,7 @@ import org.elasticsearch.action.search.SearchResponse;
 import org.elasticsearch.client.RestClient;
 import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
 import org.elasticsearch.rest.RestStatus;
+import org.elasticsearch.search.aggregations.metrics.Avg;
 import org.junit.Ignore;
 import org.mockito.Mockito;
 import org.junit.Assert;
@@ -338,7 +339,8 @@ public class ElasticSearchClientRxImplTest {
                 .build();
         SearchResponse searchResponse = elasticsearchClientRx.search(ESTypeEnum.MUTABLE, queryObject).blockingGet();
         assertEquals(2, searchResponse.getHits().getTotalHits().value);
-        System.out.println(searchResponse.toString());
+        Avg agg = searchResponse.getAggregations().get("avg_age");
+        assertEquals(38.5, agg.getValue(), 0);
     }
 
     @Test(expected = ElasticsearchStatusException.class)

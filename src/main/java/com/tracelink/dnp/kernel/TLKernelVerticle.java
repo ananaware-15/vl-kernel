@@ -144,12 +144,9 @@ public class TLKernelVerticle extends TLBaseVerticle {
         // Initialize WV clients cache
         WorldviewClientsCache.getInstance().init(vertx);
 
-        // TODO On change listener
-        // tlConfigRetriever.registerListener();
-
         router = Router.router(vertx);
 
-        // TODO Needs to be revisted, this is a simple health check to start
+        // TODO Needs to be revisited, this is a simple health check to start
         HealthCheckHandler healthCheckHandler = HealthCheckHandler.createWithHealthChecks(HealthChecks.create(vertx));
         router.get("/health").handler(healthCheckHandler);
 
@@ -231,7 +228,9 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     private void onConfigChange(ConfigChange configChange) {
-        configChangePublisher.onNext(configChange);
+        if (!configChange.getNewConfiguration().isEmpty()) {
+            configChangePublisher.onNext(configChange);
+        }
     }
 
     private Single<List<String>> handleConfigChange(ConfigChange configChange) {

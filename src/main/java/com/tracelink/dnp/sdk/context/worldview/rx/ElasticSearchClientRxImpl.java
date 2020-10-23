@@ -156,7 +156,9 @@ public class ElasticSearchClientRxImpl extends BaseElasticSearchClient implement
                                     + "schemaId:\"" + queryObject.getSchemaId() + "\""),
                             queryObject);
 
-            searchSourceBuilder.query(queryStringBuilder);
+            searchSourceBuilder.query(queryStringBuilder)
+                    .from(queryObject.getResultFrom())
+                    .size(queryObject.getResultSize());
 
             String aggregationQuery = queryObject.getAggregationQuery();
             if (aggregationQuery != null) {

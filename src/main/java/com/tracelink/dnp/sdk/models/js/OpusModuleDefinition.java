@@ -3,7 +3,7 @@ package com.tracelink.dnp.sdk.models.js;
 public class OpusModuleDefinition {
 
     private HandlersInformation handlersInformation = new HandlersInformation();
-    private ModuleAnnotationData moduleAnnotationData = new ModuleAnnotationData();
+    private ModuleInformation moduleInformation = new ModuleInformation();
 
     public OpusModuleDefinition() {
     }
@@ -21,16 +21,16 @@ public class OpusModuleDefinition {
         return this;
     }
 
-    public ModuleAnnotationData getModuleAnnotationData() {
-        return moduleAnnotationData;
+    public ModuleInformation getModuleInformation() {
+        return moduleInformation;
     }
 
-    public void setModuleAnnotationData(ModuleAnnotationData moduleAnnotationData) {
-        this.moduleAnnotationData = moduleAnnotationData;
+    public void setModuleInformation(ModuleInformation moduleInformation) {
+        this.moduleInformation = moduleInformation;
     }
 
-    public OpusModuleDefinition withModuleAnnotationData(ModuleAnnotationData moduleAnnotationData) {
-        this.moduleAnnotationData = moduleAnnotationData;
+    public OpusModuleDefinition withModuleInformation(ModuleInformation moduleInformation) {
+        this.moduleInformation = moduleInformation;
         return this;
     }
 }

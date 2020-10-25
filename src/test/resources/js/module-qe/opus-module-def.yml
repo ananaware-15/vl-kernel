@@ -7,7 +7,7 @@ handlersInformation:
     - input: "qe:hello-request2:v1"
       output: "qe:hello-response2:v1"
       handler: /handlers/hello-world-handler-2.js
-moduleAnnotationData:
+moduleInformation:
   dataObjects:
     - 'demo:world:v1'
   customActions:

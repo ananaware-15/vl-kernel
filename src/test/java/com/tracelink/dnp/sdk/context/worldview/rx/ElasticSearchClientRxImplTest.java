@@ -29,6 +29,7 @@ import org.elasticsearch.action.search.SearchResponse;
 import org.elasticsearch.client.RestClient;
 import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
 import org.elasticsearch.rest.RestStatus;
+import org.elasticsearch.search.aggregations.metrics.Avg;
 import org.junit.Ignore;
 import org.mockito.Mockito;
 import org.junit.Assert;
@@ -329,6 +330,40 @@ public class ElasticSearchClientRxImplTest {
     }
 
     @Test
+    public void testSearchWithPagination() {
+        QueryObject queryObject = QueryObject.builder(
+                "user-schema.json",
+                "Hewitt OR Somerville")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .withResultFrom(0)
+                .withResultSize(1)
+                .build();
+        SearchResponse searchResponse = elasticsearchClientRx.search(ESTypeEnum.MUTABLE, queryObject).blockingGet();
+        assertEquals(1, searchResponse.getHits().getHits().length);
+
+        QueryObject queryObject2 = QueryObject.builder(
+                "user-schema.json",
+                "Hewitt OR Somerville")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .withResultFrom(1)
+                .withResultSize(1)
+                .build();
+
+        SearchResponse searchResponse2 = elasticsearchClientRx.search(ESTypeEnum.MUTABLE, queryObject2).blockingGet();
+        assertEquals(1, searchResponse2.getHits().getHits().length);
+
+        QueryObject queryObject3 = QueryObject.builder(
+                "user-schema.json",
+                "Hewitt OR Somerville")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .withResultFrom(0)
+                .withResultSize(3)
+                .build();
+        SearchResponse searchResponse3 = elasticsearchClientRx.search(ESTypeEnum.MUTABLE, queryObject3).blockingGet();
+        assertEquals(2, searchResponse3.getHits().getHits().length);
+    }
+
+    @Test
     public void testSearchWithAggregation() {
         QueryObject queryObject = QueryObject.builder(
                 "user-schema.json",
@@ -338,7 +373,8 @@ public class ElasticSearchClientRxImplTest {
                 .build();
         SearchResponse searchResponse = elasticsearchClientRx.search(ESTypeEnum.MUTABLE, queryObject).blockingGet();
         assertEquals(2, searchResponse.getHits().getTotalHits().value);
-        System.out.println(searchResponse.toString());
+        Avg agg = searchResponse.getAggregations().get("avg_age");
+        assertEquals(38.5, agg.getValue(), 0);
     }
 
     @Test(expected = ElasticsearchStatusException.class)

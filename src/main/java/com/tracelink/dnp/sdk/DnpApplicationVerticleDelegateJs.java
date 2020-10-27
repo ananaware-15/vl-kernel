@@ -122,7 +122,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
     protected Single<TLEventProcessor> createEventProcessor(ScanRecord scanRecord, JsonObject config) {
         return Single.just(scanRecord)
                 .map(JsEventScanRecord.class::cast)
-                .map(JsEventScanRecord::getHandlerInfo)
+                .map(JsEventScanRecord::getEventHandlerInfo)
                 .flatMap(handlerInfo -> new DnpEventProcessorBuilder()
                         .withJsHandlerInfo(handlerInfo)
                         .withJsContextPoolSupplier(this::createGraalContextPool)

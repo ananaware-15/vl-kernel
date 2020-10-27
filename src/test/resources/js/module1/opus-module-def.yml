@@ -9,7 +9,6 @@ handlersInformation:
       policies:
         - 'Write:Deny:tracelink-user, Read:Allow:tracelink-user'
         - 'CRUDQB:Deny-test-user'
-
     - input: 'demo:bye-world:v1'
       output: 'demo:bye-world-response:v1'
       handler: /handlers/handler2.js
@@ -23,16 +22,40 @@ handlersInformation:
     - messageType: 'applicationId:objectTypeId:logicalMessageTopicId:name'
       messageService: 'applicationId:name:messagePipelineId:messageServiceType'
       handler: /handler/messageHandler.js
+      handlerType: 'decider'
       uses:
         - 'demo:hello:v2'
         - 'demo:bye:v2'
       policies:
         - 'Browse:Allow:*, Read:Allow:*'
         - 'CRUDQB:Allow:prometheus-user'
+  conditionEventHandlers:
+    - fromState: "BEGIN"
+      toState: "END"
+      objectType:
+        - 'demo:hello:v2'
+        - 'demo:bye:v2'
+      handler: /handler/condition.js
+      uses:
+        - 'app:hello:v2'
+        - 'app:hello:v1'
+  transitionEventHandlers:
+    - fromState: "BEGIN"
+      toState: "END"
+      objectType:
+        - 'demo:hello:v2'
+        - 'demo:bye:v2'
+      handler: /handler/transition.js
+      uses:
+        - 'app:hello:v2'
+        - 'app:hello:v1'
 moduleInformation:
   entry: mod.js
   dataObjects:
-    - 'demo:world:v1'
+    types:
+      - 'demo:world:v1'
+    relationships:
+      - 'demo:wnvContainsWorld:v1'
   uses:
     - 'application-manager:create-application:v1'
     - 'environment-manager:read-deployment-information:v1'

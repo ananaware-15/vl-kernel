@@ -7,6 +7,17 @@ handlersInformation:
     - input: "qe:hello-request2:v1"
       output: "qe:hello-response2:v1"
       handler: /handlers/hello-world-handler-2.js
+  messageHandlers:
+    - messageType: 'applicationId:objectTypeId:logicalMessageTopicId:name'
+      messageService: 'applicationId:name:messagePipelineId:messageServiceType'
+      handler: /handlers/deciderMessageHandler.js
+      handlerType: 'decider'
+      uses:
+        - 'demo:hello:v2'
+        - 'demo:bye:v2'
+      policies:
+        - 'Browse:Allow:*, Read:Allow:*'
+        - 'CRUDQB:Allow:prometheus-user'
 moduleInformation:
   dataObjects:
     - 'demo:world:v1'

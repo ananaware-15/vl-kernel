@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.sdk.appregister.JsEventScanRecord;
+import com.tracelink.dnp.sdk.appregister.JsMessageScanRecord;
 import com.tracelink.dnp.sdk.appregister.JsModuleScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -15,6 +16,7 @@ import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.js.DnpApplicationModuleHolderJs;
 import com.tracelink.dnp.utils.functional.Try;
@@ -24,7 +26,6 @@ import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import org.apache.commons.collections4.MapUtils;
-import org.apache.commons.lang3.NotImplementedException;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
@@ -139,7 +140,18 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
 
     @Override
     protected Single<TLMessageProcessor> createMessageProcessor(ScanRecord scanRecord, JsonObject config) {
-        return Single.error(new NotImplementedException("JavaScript message handlers not yet supported"));
+        return Single.just(scanRecord)
+                .map(JsMessageScanRecord.class::cast)
+                .map(JsMessageScanRecord::getMessageHandlerInfo)
+                .flatMap(messageHandlerInfo -> new DnpMessageProcessorBuilder()
+                        .withJsHandlerInfo(messageHandlerInfo)
+                        .withJsContextPoolSupplier(this::createGraalContextPool)
+                        .withVertx(getVertex())
+                        .withModuleConfig(config)
+                        .withThreadPool(TLBaseVerticle.messageHandlersThreadPool)
+                        .withModuleContext(parent.moduleContext)
+                        .withLicensePlate(defaultLogger.getLicensePlate())
+                        .buildJs());
     }
 
     private GraalContextPool createGraalContextPool(String name) {

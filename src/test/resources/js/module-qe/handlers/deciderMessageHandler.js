@@ -1,0 +1,25 @@
+function processMessage(context, mpfContext, tlObject) {
+    console.log('***** MpfContext: ' + mpfContext);
+    console.log('***** TlObject: ' + tlObject);
+
+    var response;
+
+    if(tlObject.name === "giveMeBadResult") {
+        response = {
+                  "errorInfo": "Here is your bad result"
+              };
+    } else {
+        response = {
+                "deciderMessage": {
+                    "messageService": "app-name:decider-service:v1",
+                    "messageType": mpfContext.inputMessageType,
+                    "payload": {
+                            "message": "decider-payload"
+                        }
+                    }
+                };
+    }
+
+    console.log('***** ABOUT TO RETURN FROM JS: ' + JSON.stringify(response));
+    return response;
+}

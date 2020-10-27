@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.utils;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.collect.Maps;
 import com.networknt.schema.JsonMetaSchema;
 import com.networknt.schema.JsonSchemaFactory;
 import com.networknt.schema.uri.ClasspathURLFactory;
@@ -12,24 +13,25 @@ import com.networknt.schema.uri.URISchemeFetcher;
 import com.networknt.schema.uri.URLFactory;
 import com.networknt.schema.uri.URLFetcher;
 import com.networknt.schema.urn.URNFactory;
-import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
+import com.tracelink.dnp.utils.functional.Try;
 
 import java.lang.reflect.Constructor;
-import java.lang.reflect.InvocationTargetException;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.Map;
 
 public class JsonSchemaFactoryBuilder {
     private ObjectMapper objectMapper = new ObjectMapper();
     private String defaultMetaSchemaURI;
-    private final Map<String, URIFactory> uriFactoryMap = new HashMap<String, URIFactory>();
-    private final Map<String, URIFetcher> uriFetcherMap = new HashMap<String, URIFetcher>();
+    private final Map<String, URIFactory> uriFactoryMap = Maps.newHashMap();
+    private final Map<String, URIFetcher> uriFetcherMap = Maps.newHashMap();
     private URNFactory urnFactory;
-    private final Map<String, JsonMetaSchema> jsonMetaSchemas = new HashMap<String, JsonMetaSchema>();
-    private final Map<String, String> uriMap = new HashMap<String, String>();
+    private final Map<String, JsonMetaSchema> jsonMetaSchemas = Maps.newHashMap();
+    private final Map<String, String> uriMap = Maps.newHashMap();
 
+    /**
+     * Construct a new JsonSchemaFactoryBuilder.
+     */
     public JsonSchemaFactoryBuilder() {
         // Adds support for creating {@link URL}s.
         final URIFactory urlFactory = new URLFactory();
@@ -65,9 +67,9 @@ public class JsonSchemaFactoryBuilder {
     /**
      * Maps a number of schemes to a {@link URIFactory}.
      *
-     * @param uriFactory the uri factory that will be used for the given schemes.
-     * @param schemes    the scheme that the uri factory will be assocaited with.
-     * @return this builder.
+     * @param uriFactory - The uri factory that will be used for the given schemes
+     * @param schemes    - The scheme that the uri factory will be associated with
+     * @return This builder, for chaining
      */
     public JsonSchemaFactoryBuilder uriFactory(final URIFactory uriFactory, final String... schemes) {
         for (final String scheme : schemes) {
@@ -79,9 +81,9 @@ public class JsonSchemaFactoryBuilder {
     /**
      * Maps a number of schemes to a {@link URIFetcher}.
      *
-     * @param uriFetcher the uri fetcher that will be used for the given schemes.
-     * @param schemes    the scheme that the uri fetcher will be assocaited with.
-     * @return this builder.
+     * @param uriFetcher - The uri fetcher that will be used for the given schemes
+     * @param schemes    - The scheme that the uri fetcher will be assocaited with
+     * @return This builder, for chaining
      */
     public JsonSchemaFactoryBuilder uriFetcher(final URIFetcher uriFetcher, final String... schemes) {
         for (final String scheme : schemes) {
@@ -90,11 +92,23 @@ public class JsonSchemaFactoryBuilder {
         return this;
     }
 
+    /**
+     * Add meta schema.
+     *
+     * @param jsonMetaSchema - JSON meta schema
+     * @return This builder, for chaining
+     */
     public JsonSchemaFactoryBuilder addMetaSchema(final JsonMetaSchema jsonMetaSchema) {
         this.jsonMetaSchemas.put(jsonMetaSchema.getUri(), jsonMetaSchema);
         return this;
     }
 
+    /**
+     * Add meta schemas.
+     *
+     * @param jsonMetaSchemas - JSON meta schemas
+     * @return This builder, for chaining
+     */
     public JsonSchemaFactoryBuilder addMetaSchemas(final Collection<? extends JsonMetaSchema> jsonMetaSchemas) {
         for (JsonMetaSchema jsonMetaSchema : jsonMetaSchemas) {
             this.jsonMetaSchemas.put(jsonMetaSchema.getUri(), jsonMetaSchema);
@@ -102,40 +116,73 @@ public class JsonSchemaFactoryBuilder {
         return this;
     }
 
+    /**
+     * Add URI mappings.
+     *
+     * @param map - URI mappings
+     * @return This builder, for chaining
+     */
     public JsonSchemaFactoryBuilder addUriMappings(final Map<String, String> map) {
         this.uriMap.putAll(map);
         return this;
     }
 
+    /**
+     * Add URN factory.
+     *
+     * @param urnFactory - URN factory
+     * @return This builder, for chaining
+     */
     public JsonSchemaFactoryBuilder addUrnFactory(URNFactory urnFactory) {
         this.urnFactory = urnFactory;
         return this;
     }
 
+    /**
+     * Build a new instance of a JSON schema factory.
+     *
+     * @return JSON schema factory
+     * @throws SchemaValidationException - Error creating factory
+     */
     public JsonSchemaFactory build() throws SchemaValidationException {
-        // create builtin keywords with (custom) formats.
-        Constructor constructor = JsonSchemaFactory.class.getConstructors()[0];
-        constructor.setAccessible(true);
+        return Try.of(() -> {
+            // create builtin keywords with (custom) formats.
+            Constructor<JsonSchemaFactory> constructor =
+                    JsonSchemaFactory.class.getDeclaredConstructor(ObjectMapper.class,
+                            String.class,
+                            URISchemeFactory.class,
+                            URISchemeFetcher.class,
+                            URNFactory.class,
+                            Map.class,
+                            Map.class);
+            constructor.setAccessible(true);
 
-        try {
-            return (JsonSchemaFactory) constructor.newInstance(
+            return constructor.newInstance(
                     objectMapper == null ? new ObjectMapper() : objectMapper,
                     defaultMetaSchemaURI,
-                    new TLURISchemeFactory(uriFactoryMap),
+                    new TlURISchemeFactory(uriFactoryMap),
                     new URISchemeFetcher(uriFetcherMap),
                     urnFactory,
                     jsonMetaSchemas,
-                    uriMap
-            );
-        } catch (InstantiationException | IllegalAccessException | InvocationTargetException e) {
-           throw new SchemaValidationException(e.getMessage());
-        }
+                    uriMap);
+        }).orElseThrow(ex -> new SchemaValidationException(ex.getMessage(), ex));
     }
 
+    /**
+     * Create a new instance of a factory builder.
+     *
+     * @return New JSON schema factory builder
+     */
     public static JsonSchemaFactoryBuilder builder() {
         return new JsonSchemaFactoryBuilder();
     }
 
+    /**
+     * Get the default JSON schema factory.
+     *
+     * @return Default JSON schema factory
+     * @throws SchemaValidationException - Error creating factory
+     */
     public static JsonSchemaFactory getDefault() throws SchemaValidationException {
         JsonMetaSchema metaSchema = JsonMetaSchema.getV4();
         return builder()

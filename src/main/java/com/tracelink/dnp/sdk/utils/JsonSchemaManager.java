@@ -1,23 +1,17 @@
 package com.tracelink.dnp.sdk.utils;
 
 import com.fasterxml.jackson.databind.JsonNode;
-
 import com.google.common.collect.Maps;
-import com.networknt.schema.JsonMetaSchema;
 import com.networknt.schema.JsonSchema;
 import com.networknt.schema.JsonSchemaFactory;
-import com.networknt.schema.SpecVersion;
 import com.networknt.schema.ValidationMessage;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
-import com.tracelink.dnp.sdk.events.TLEventProcessor;
-import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
-import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.vertx.reactivex.core.Vertx;
@@ -27,19 +21,16 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
-import io.micrometer.core.instrument.Timer;
 
 import static java.lang.String.format;
-import static org.apache.commons.collections4.IteratorUtils.toList;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 import static org.apache.commons.lang3.StringUtils.join;
-import static org.apache.commons.lang3.StringUtils.splitByWholeSeparatorPreserveAllTokens;
 
 public class JsonSchemaManager {
     private static final String EVENTS_KEY = "events";
     private static final JsonSchemaManager INSTANCE = new JsonSchemaManager();
     private JsonSchemaFactory jsonSchemaFactoryInternal = null;
-    private Map<String, JsonSchema> topicToHeadersMap;
+    private final Map<String, JsonSchema> topicToHeadersMap;
 
     private JsonSchemaManager() {
         this.topicToHeadersMap = Maps.newHashMap();
@@ -153,7 +144,5 @@ public class JsonSchemaManager {
                                 .map(Completable::complete)
                                 .getOrElseGet(Completable::error));
         }
-
-
     }
 }

@@ -6,8 +6,8 @@ import com.networknt.schema.uri.URISchemeFactory;
 import java.net.URI;
 import java.util.Map;
 
-public class TLURISchemeFactory extends URISchemeFactory {
-    public TLURISchemeFactory(Map<String, URIFactory> uriFactories) {
+public class TlURISchemeFactory extends URISchemeFactory {
+    public TlURISchemeFactory(Map<String, URIFactory> uriFactories) {
         super(uriFactories);
     }
 

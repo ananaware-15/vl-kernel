@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
+import com.tracelink.dnp.api.messages.TLDeciderMessageReturnError;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
@@ -30,7 +31,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.function.Function;
 
 /**
- * The class for reactive decider processor
+ * The class for java script decider message processor
  */
 public class DnpDeciderProcessorJs extends DnpBaseDeciderProcessor {
 
@@ -39,7 +40,7 @@ public class DnpDeciderProcessorJs extends DnpBaseDeciderProcessor {
     private final TLMessageHandler annotationInformation;
 
     /**
-     * The constructor method for DnpDeciderProcessorRx
+     * The constructor method for DnpDeciderProcessorJs
      *
      * @param vertx         - vertx
      * @param threadPool    - thread pool to execute non-reactive message handlers
@@ -58,8 +59,7 @@ public class DnpDeciderProcessorJs extends DnpBaseDeciderProcessor {
                                  Function<String, GraalContextPool> poolSupplier) {
 
         super(vertx, threadPool, moduleConfig, moduleContext, licensePlate);
-        this.messageHandler = new MessageHandlerJs<>(TLDeciderMessageReturn.class,
-                moduleContext, handlerInfo, poolSupplier);
+        this.messageHandler = new MessageHandlerJs<>(moduleContext, handlerInfo, poolSupplier);
         this.annotationInformation = handlerInfo.toTlMessageHandler();
         initMessageServiceAndType();
     }
@@ -75,8 +75,12 @@ public class DnpDeciderProcessorJs extends DnpBaseDeciderProcessor {
         return mpfIntermidateMessage.getContext()
                 .switchIfEmpty(Single.error(new MPFInternalServerErrorException("Fail to get DnpContextJs")))
                 .map(DnpContextJs.class::cast)
-                .flatMap(dnpContextJs -> messageHandler.processMessage(dnpContextJs, mpfContext,
-                        mpfIntermidateMessage.getPayload())
+                .flatMap(dnpContextJs -> messageHandler.processMessage(
+                        dnpContextJs,
+                        mpfContext,
+                        mpfIntermidateMessage.getPayload(),
+                        TLDeciderMessageReturnSuccess.class,
+                        TLDeciderMessageReturnError.class)
                         .doOnError(err -> Single.error(new MessageProcessException(err.getMessage(), err)))
                         .flatMap(DeciderMessageUtils.handleDeciderMessageReturn()));
     }

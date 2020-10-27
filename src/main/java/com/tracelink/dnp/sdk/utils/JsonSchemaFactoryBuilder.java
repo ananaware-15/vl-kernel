@@ -14,6 +14,7 @@ import com.networknt.schema.uri.URLFactory;
 import com.networknt.schema.uri.URLFetcher;
 import com.networknt.schema.urn.URNFactory;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
+import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.utils.functional.Try;
 
 import java.lang.reflect.Constructor;
@@ -28,6 +29,8 @@ public class JsonSchemaFactoryBuilder {
     private URNFactory urnFactory;
     private final Map<String, JsonMetaSchema> jsonMetaSchemas = Maps.newHashMap();
     private final Map<String, String> uriMap = Maps.newHashMap();
+    private ModuleType moduleType;
+    private String deployedAt;
 
     /**
      * Construct a new JsonSchemaFactoryBuilder.
@@ -138,6 +141,16 @@ public class JsonSchemaFactoryBuilder {
         return this;
     }
 
+    public JsonSchemaFactoryBuilder moduleType(ModuleType moduleType) {
+        this.moduleType = moduleType;
+        return this;
+    }
+
+    public JsonSchemaFactoryBuilder deployedAt(String deployedAt) {
+        this.deployedAt = deployedAt;
+        return this;
+    }
+
     /**
      * Build a new instance of a JSON schema factory.
      *
@@ -160,7 +173,7 @@ public class JsonSchemaFactoryBuilder {
             return constructor.newInstance(
                     objectMapper == null ? new ObjectMapper() : objectMapper,
                     defaultMetaSchemaURI,
-                    new TlURISchemeFactory(uriFactoryMap),
+                    new TlURISchemeFactory(uriFactoryMap, moduleType, deployedAt),
                     new URISchemeFetcher(uriFetcherMap),
                     urnFactory,
                     jsonMetaSchemas,
@@ -183,11 +196,15 @@ public class JsonSchemaFactoryBuilder {
      * @return Default JSON schema factory
      * @throws SchemaValidationException - Error creating factory
      */
-    public static JsonSchemaFactory getDefault() throws SchemaValidationException {
+    public static JsonSchemaFactory getDefault(ModuleType moduleType, String deployedAt)
+            throws SchemaValidationException {
+
         JsonMetaSchema metaSchema = JsonMetaSchema.getV4();
         return builder()
                 .defaultMetaSchemaURI(metaSchema.getUri())
                 .addMetaSchema(metaSchema)
+                .moduleType(moduleType)
+                .deployedAt(deployedAt)
                 .build();
     }
 }

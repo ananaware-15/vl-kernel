@@ -20,7 +20,8 @@ handlersInformation:
         - 'CRUDQB:Allow:prometheus-user'
 moduleInformation:
   dataObjects:
-    - 'demo:world:v1'
+    types:
+      - 'demo:world:v1'
   customActions:
     - 'demo:bye-world:v1'
   linking: true

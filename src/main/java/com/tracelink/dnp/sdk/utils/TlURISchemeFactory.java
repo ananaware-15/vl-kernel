@@ -12,6 +12,13 @@ public class TlURISchemeFactory extends URISchemeFactory {
     private final ModuleType moduleType;
     private final String deployedAt;
 
+    /**
+     * Construct TlURISchemeFactory.
+     *
+     * @param uriFactories - URI factories map
+     * @param moduleType   - Module type
+     * @param deployedAt   - Deployment location
+     */
     public TlURISchemeFactory(Map<String, URIFactory> uriFactories, ModuleType moduleType, String deployedAt) {
         super(uriFactories);
 

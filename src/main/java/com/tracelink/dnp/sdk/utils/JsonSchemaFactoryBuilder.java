@@ -193,6 +193,8 @@ public class JsonSchemaFactoryBuilder {
     /**
      * Get the default JSON schema factory.
      *
+     * @param moduleType - Module type
+     * @param deployedAt - Deployment location
      * @return Default JSON schema factory
      * @throws SchemaValidationException - Error creating factory
      */

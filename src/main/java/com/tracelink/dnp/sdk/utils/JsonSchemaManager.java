@@ -41,6 +41,12 @@ public class JsonSchemaManager {
         this.deployedAt = deployedAt;
     }
 
+    /**
+     * Get the JsonSchemaManager instance for the given module.
+     *
+     * @param moduleContext - Module context
+     * @return JsonSchemaManager instance (creatd on first access)
+     */
     public static JsonSchemaManager getInstance(ModuleContext moduleContext) {
         String key = instanceKey(moduleContext);
         return INSTANCES.computeIfAbsent(key,

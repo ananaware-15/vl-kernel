@@ -10,7 +10,9 @@ import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
+import com.tracelink.dnp.api.messages.TLMessageErrorType;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.appregister.TLAppScanner;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
@@ -424,6 +426,46 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
 
     @Test
     public void invokeProcessOnRegisteredDeciderMessageHandlerSuccess() {
+        MPFIntermidateMessage message = registerMessageHandlersAndCreateDeciderInputMessage("testName");
+        jsVerticleDelegate.messageProcessors.get(0).processMessage(message)
+                .doOnError(err -> fail(err.getMessage()))
+                .test()
+                .assertValue(CollectionUtils::isNotEmpty)
+                .assertValue(list -> list.get(0).getPayload().contains("decider-payload"))
+                .awaitDone(5, TimeUnit.SECONDS);
+    }
+
+    @Test
+    public void invokeProcessOnRegisteredDeciderMessageHandlerError() {
+        MPFIntermidateMessage message = registerMessageHandlersAndCreateDeciderInputMessage("giveMeBadResult");
+        jsVerticleDelegate.messageProcessors.get(0).processMessage(message)
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .assertError(MessageProcessException.class)
+                .assertErrorMessage("Here is your bad result")
+                .assertError(error -> ((MessageProcessException) error).getErrorType().equals(TLMessageErrorType.TRANSIENT_ERROR))
+                .assertError(error -> ((MessageProcessException) error).getErrorCode() == 400)
+                .awaitDone(5, TimeUnit.SECONDS);
+    }
+
+    private MPFIntermidateMessage registerMessageHandlersAndCreateDeciderInputMessage(String messagePayloadName) {
+        registerMessageHandlersForTest();
+
+        MPFBaseUtil.MessagePayload messagePayload = new MPFBaseUtil.MessagePayload();
+        messagePayload.setId("testId");
+        messagePayload.setName(messagePayloadName);
+        MessageInternal messageInternal = MPFBaseUtil.createMockDeciderMessageInternal(messagePayload);
+        messageInternal.getMpfHeaderInternal().setPayloadSchemaName(MPFBaseUtil.PAYLOAD_SCHEMA_NAME);
+
+        MPFContext mpfContext = MPFContextImpl.builder()
+                .withInputMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE)
+                .build();
+        return new MPFIntermidateMessage(messageInternal,
+                Maybe.just(jsVerticleDelegate.startupContext),
+                mpfContext);
+    }
+
+    private void registerMessageHandlersForTest() {
         mockStatic(PojoSchemaUtils.class);
         when(PojoSchemaUtils.getFullClassName(MPFBaseUtil.PAYLOAD_SCHEMA_NAME)).thenReturn(MPFBaseUtil.MessagePayload.class.getName());
 
@@ -437,26 +479,6 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                 .flatMapCompletable(results -> jsVerticleDelegate.registerHandlersAndAppModules(moduleContext, results))
                 .test()
                 .assertNoErrors()
-                .awaitDone(5, TimeUnit.SECONDS);
-
-        MPFBaseUtil.MessagePayload messagePayload = new MPFBaseUtil.MessagePayload();
-        messagePayload.setId("testId");
-        messagePayload.setName("testName");
-        MessageInternal messageInternal = MPFBaseUtil.createMockDeciderMessageInternal(messagePayload);
-        messageInternal.getMpfHeaderInternal().setPayloadSchemaName(MPFBaseUtil.PAYLOAD_SCHEMA_NAME);
-
-        MPFContext mpfContext = MPFContextImpl.builder()
-                .withInputMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE)
-                .build();
-        MPFIntermidateMessage message = new MPFIntermidateMessage(messageInternal,
-                Maybe.just(jsVerticleDelegate.startupContext),
-                mpfContext);
-        jsVerticleDelegate.messageProcessors.get(0).processMessage(message)
-                .doOnError(err -> fail(err.getMessage()))
-                .doOnSuccess(System.out::println)
-                .test()
-                .assertValue(CollectionUtils::isNotEmpty)
-                .assertValue(list -> list.get(0).getPayload().contains("decider-payload"))
                 .awaitDone(5, TimeUnit.SECONDS);
     }
 

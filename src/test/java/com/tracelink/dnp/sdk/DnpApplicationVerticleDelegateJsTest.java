@@ -30,6 +30,7 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
 import com.tracelink.dnp.sdk.handlers.events.js.GenericTLObject;
+import com.tracelink.dnp.sdk.handlers.messages.js.DnpActivityProcessorJs;
 import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextImpl;
@@ -238,7 +239,7 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
         assertThat(holder.linkingOff(), containsInAnyOrder("demo:universe:v1", "demo:multiverse:v1"));
 
         assertThat(jsVerticleDelegate.eventProcessors.size(), is(2));
-        assertThat(jsVerticleDelegate.messageProcessors.size(), is(1));
+        assertThat(jsVerticleDelegate.messageProcessors.size(), is(2));
 
         jsVerticleDelegate.onStartup()
                 .doOnError(err -> fail(err.getMessage()))
@@ -459,6 +460,50 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
 
         MPFContext mpfContext = MPFContextImpl.builder()
                 .withInputMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE)
+                .build();
+        return new MPFIntermidateMessage(messageInternal,
+                Maybe.just(jsVerticleDelegate.startupContext),
+                mpfContext);
+    }
+
+    @Test
+    public void invokeProcessOnRegisteredActivityMessageHandlerSuccess() {
+        MPFIntermidateMessage message = registerMessageHandlersAndCreateActivityInputMessage("testName");
+        jsVerticleDelegate.messageProcessors.stream().filter(processor -> processor instanceof DnpActivityProcessorJs)
+                .findFirst()
+                .orElseThrow()
+                .processMessage(message)
+                .doOnError(err -> fail(err.getMessage()))
+                .test()
+                .assertValue(CollectionUtils::isNotEmpty)
+                .assertValue(list -> list.get(0).getPayload().contains("activity-payload"))
+                .awaitDone(5, TimeUnit.SECONDS);
+    }
+
+    @Test
+    public void invokeProcessOnRegisteredActivityMessageHandlerError() {
+        MPFIntermidateMessage message = registerMessageHandlersAndCreateDeciderInputMessage("giveMeBadResult");
+        jsVerticleDelegate.messageProcessors.get(0).processMessage(message)
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .assertError(MessageProcessException.class)
+                .assertErrorMessage("Here is your bad result")
+                .assertError(error -> ((MessageProcessException) error).getErrorType().equals(TLMessageErrorType.TRANSIENT_ERROR))
+                .assertError(error -> ((MessageProcessException) error).getErrorCode() == 400)
+                .awaitDone(5, TimeUnit.SECONDS);
+    }
+
+    private MPFIntermidateMessage registerMessageHandlersAndCreateActivityInputMessage(String messagePayloadName) {
+        registerMessageHandlersForTest();
+
+        MPFBaseUtil.MessagePayload messagePayload = new MPFBaseUtil.MessagePayload();
+        messagePayload.setId("testId");
+        messagePayload.setName(messagePayloadName);
+        MessageInternal messageInternal = MPFBaseUtil.createMockActivityRequestMessageInternal(messagePayload);
+        messageInternal.getMpfHeaderInternal().setPayloadSchemaName(MPFBaseUtil.PAYLOAD_SCHEMA_NAME);
+
+        MPFContext mpfContext = MPFContextImpl.builder()
+                .withInputMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE)
                 .build();
         return new MPFIntermidateMessage(messageInternal,
                 Maybe.just(jsVerticleDelegate.startupContext),

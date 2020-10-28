@@ -1,17 +1,17 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
-import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticSearchClientRx;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticSearchClient;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
-import com.tracelink.dnp.sdk.exceptions.ElasticSearchValidationException;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticSearchValidationResult;
+import com.tracelink.dnp.sdk.exceptions.ElasticSearchValidationException;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
 import io.reactivex.Single;
+import org.elasticsearch.action.DocWriteRequest;
 import org.elasticsearch.action.bulk.BulkRequest;
 import org.elasticsearch.action.bulk.BulkResponse;
 import org.elasticsearch.action.delete.DeleteRequest;
@@ -20,8 +20,14 @@ import org.elasticsearch.action.get.MultiGetResponse;
 import org.elasticsearch.action.search.SearchRequest;
 import org.elasticsearch.action.search.SearchResponse;
 import org.elasticsearch.client.RequestOptions;
+import org.elasticsearch.common.settings.Settings;
+import org.elasticsearch.common.xcontent.NamedXContentRegistry;
+import org.elasticsearch.common.xcontent.XContentFactory;
+import org.elasticsearch.common.xcontent.XContentParser;
+import org.elasticsearch.common.xcontent.XContentType;
 import org.elasticsearch.index.query.QueryBuilders;
 import org.elasticsearch.index.query.QueryStringQueryBuilder;
+import org.elasticsearch.search.SearchModule;
 import org.elasticsearch.search.builder.SearchSourceBuilder;
 
 import java.util.Collections;
@@ -75,23 +81,7 @@ public class ElasticSearchClientRxImpl extends BaseElasticSearchClient implement
      *     the index request.
      */
     public Single<BulkResponse> index(ESTypeEnum indexType, List<String> payload) {
-
-        contextLogger.debug("received index request for {} with payload size {}", indexType, payload.size());
-        return Single.fromCallable(() -> {
-            BulkRequest request = new BulkRequest();
-            Map<Boolean, List<ElasticSearchValidationResult>> toJson = payload.stream().map(this::validateDoc)
-                    .collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess()));
-
-            List<ElasticSearchValidationResult> successes = toJson.getOrDefault(Boolean.TRUE, Collections.emptyList());
-            List<ElasticSearchValidationResult> failures = toJson.getOrDefault(Boolean.FALSE, Collections.emptyList());
-            if (failures.size() > 0) {
-                throw new ElasticSearchValidationException("unable to validate 1 or more supplied docs", failures);
-            }
-            successes.stream().map(s -> s.getResult().get().getMap())
-                    .map(mitem -> toIndexRequest(getIndexByType(indexType), mitem))
-                    .forEachOrdered(request::add);
-            return request;
-        }).flatMap(request -> restHighLevelClient.rxBulkAsync(request, RequestOptions.DEFAULT));
+        return indexInternal(indexType, payload, DocWriteRequest.OpType.INDEX);
     }
 
     /**
@@ -99,7 +89,7 @@ public class ElasticSearchClientRxImpl extends BaseElasticSearchClient implement
      */
     @Override
     public Single<BulkResponse> update(ESTypeEnum indexType, List<String> payload) {
-        throw new UnsupportedOperationException();
+        return indexInternal(indexType, payload, DocWriteRequest.OpType.UPDATE);
     }
 
     /**
@@ -107,7 +97,7 @@ public class ElasticSearchClientRxImpl extends BaseElasticSearchClient implement
      */
     @Override
     public Single<BulkResponse> create(ESTypeEnum indexType, List<String> payload) {
-        throw new UnsupportedOperationException();
+        return indexInternal(indexType, payload, DocWriteRequest.OpType.CREATE);
     }
 
     /**
@@ -151,12 +141,53 @@ public class ElasticSearchClientRxImpl extends BaseElasticSearchClient implement
                                     + "schemaId:\"" + queryObject.getSchemaId() + "\""),
                             queryObject);
 
-            searchSourceBuilder.query(queryStringBuilder);
+            searchSourceBuilder.query(queryStringBuilder)
+                    .from(queryObject.getResultFrom())
+                    .size(queryObject.getResultSize());
+
+            String aggregationQuery = queryObject.getAggregationQuery();
+            if (aggregationQuery != null) {
+                SearchModule searchModule = new SearchModule(Settings.EMPTY, false, Collections.emptyList());
+                XContentParser parser = XContentFactory
+                        .xContent(XContentType.JSON)
+                        .createParser(new NamedXContentRegistry(searchModule.getNamedXContents()),
+                                null,
+                                aggregationQuery);
+                searchSourceBuilder.parseXContent(parser);
+            }
 
             return new SearchRequest()
                     .indices(getIndexByType(indexType))
                     .source(searchSourceBuilder);
         }).flatMap(searchRequest -> restHighLevelClient.rxSearchAsync(searchRequest, RequestOptions.DEFAULT));
 
+    }
+
+    private Single<BulkResponse> indexInternal(ESTypeEnum indexType,
+                                               List<String> payload,
+                                               DocWriteRequest.OpType opType) {
+
+        contextLogger.debug("received index request for {} with payload size {}", indexType, payload.size());
+        return Single.fromCallable(() -> {
+            BulkRequest request = new BulkRequest();
+            Map<Boolean, List<ElasticSearchValidationResult>> toJson = payload.stream().map(this::validateDoc)
+                    .collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess()));
+
+            List<ElasticSearchValidationResult> successes = toJson.getOrDefault(Boolean.TRUE, Collections.emptyList());
+            List<ElasticSearchValidationResult> failures = toJson.getOrDefault(Boolean.FALSE, Collections.emptyList());
+            if (failures.size() > 0) {
+                throw new ElasticSearchValidationException("unable to validate 1 or more supplied docs", failures);
+            }
+            successes.stream().map(s -> s.getResult().get().getMap())
+                    .map(mitem -> {
+                        DocWriteRequest<?> req =
+                                opType == DocWriteRequest.OpType.UPDATE
+                                        ? toUpdateRequest(getIndexByType(indexType), mitem) :
+                                        toIndexRequest(getIndexByType(indexType), mitem, opType);
+                        return req;
+                    })
+                    .forEachOrdered(request::add);
+            return request;
+        }).flatMap(request -> restHighLevelClient.rxBulkAsync(request, RequestOptions.DEFAULT));
     }
 }

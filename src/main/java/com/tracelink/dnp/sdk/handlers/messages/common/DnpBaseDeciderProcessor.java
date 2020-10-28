@@ -39,7 +39,7 @@ import java.util.concurrent.ExecutorService;
 /**
  * The class for BaseDeciderProcessor that has common methods for both rx and non-rx DeciderProcessor
  */
-public abstract class DnpBaseDeciderProcessor extends DnpBaseProcessor {
+public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
 
     protected TLDecidersRepo decidersRepo;
     protected ContextLogger defaultLogger;

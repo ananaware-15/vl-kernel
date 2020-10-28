@@ -38,7 +38,7 @@ import java.util.concurrent.ExecutorService;
 /**
  * The class for BaseNotificationProcessor that has common methods for both rx and non-rx NotificationProcessor
  */
-public abstract class DnpBaseNotificationProcessor extends DnpBaseProcessor {
+public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcessor {
 
     protected TLNotificationHandlersRepo notificationHandlersRepo;
     protected ContextLogger defaultLogger;

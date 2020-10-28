@@ -15,15 +15,12 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev1.Me
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
-import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryEntryInternal;
-import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryInternal;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryInternal;
-import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
 import io.vertx.kafka.client.producer.RecordMetadata;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -31,8 +28,9 @@ import java.util.Map;
 
 /**
  * Base Test class for MPF Test classes that share common helper methods, configs and constants.
- *
+ * <p>
  * Create 08JUL2020
+ *
  * @author jlaske
  */
 public class MPFBaseUtil {
@@ -48,15 +46,15 @@ public class MPFBaseUtil {
     public static final String MOCK_INITIAL_OUTBOUND_DATASPACE = "default";
     public static final String MOCK_INITIAL_OWNER = "prometheus";
 
-    public static final String FACT_MESSAGE_TYPE = APP_NAME +":fact:v1";
-    public static final String DECIDER_MESSAGE_TYPE = APP_NAME +":decider:v1";
-    public static final String ACTIVITY_MESSAGE_TYPE = APP_NAME +":activity:v1";
+    public static final String FACT_MESSAGE_TYPE = APP_NAME + ":fact:v1";
+    public static final String DECIDER_MESSAGE_TYPE = APP_NAME + ":decider:v1";
+    public static final String ACTIVITY_MESSAGE_TYPE = APP_NAME + ":activity:v1";
 
-    public static final String FACT_MESSAGE_SERVICE = APP_NAME +":fact-service:v1";
-    public static final String DECIDER_MESSAGE_SERVICE = APP_NAME +":decider-service:v1";
-    public static final String ACTIVITY_MESSAGE_SERVICE = APP_NAME +":activity-service:v1";
+    public static final String FACT_MESSAGE_SERVICE = APP_NAME + ":fact-service:v1";
+    public static final String DECIDER_MESSAGE_SERVICE = APP_NAME + ":decider-service:v1";
+    public static final String ACTIVITY_MESSAGE_SERVICE = APP_NAME + ":activity-service:v1";
 
-    public static final String PAYLOAD_SCHEMA_NAME = APP_NAME +":payload:v1";
+    public static final String PAYLOAD_SCHEMA_NAME = APP_NAME + ":payload:v1";
 
     public static final String DATASPACE = "dataspace";
     public static final String LICENSE_PLATE = "licensePlate";
@@ -202,7 +200,7 @@ public class MPFBaseUtil {
         return messageService;
     }
 
-    public static AppMessageInfo getMockAppMessageInfo(){
+    public static AppMessageInfo getMockAppMessageInfo() {
         List<MessagePipeline> messagePipelines = new ArrayList<>();
         messagePipelines.add(getMockMessagePipeline());
 
@@ -264,8 +262,12 @@ public class MPFBaseUtil {
     }
 
     public static MessageInternal createMockDeciderMessageInternal() {
+        return createMockDeciderMessageInternal(new MessagePayload());
+    }
+
+    public static MessageInternal createMockDeciderMessageInternal(MessagePayload messagePayload) {
         return DeciderMessageUtils.createStartMessageInternal(createMockDNPMessageHeaderInternal(),
-                DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, new MessagePayload()).blockingGet();
+                DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, messagePayload).blockingGet();
     }
 
     public static MessageInternal createMockActivityRequestMessageInternal() {

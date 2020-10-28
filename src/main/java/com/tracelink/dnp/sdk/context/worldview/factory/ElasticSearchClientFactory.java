@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.context.worldview.factory;
 
-import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.ElasticSearchClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -52,11 +51,12 @@ public class ElasticSearchClientFactory extends ClientFactory {
             contextLogger.info("es endpoint configured to {}", esEndpoint);
             RestHighLevelClient restHighLevelClient = new RestHighLevelClient(
                     RestClient.builder(HttpHost.create(esEndpoint))
-                            .setHttpClientConfigCallback(
-                                    httpAsyncClientBuilder -> httpAsyncClientBuilder
+                            .setHttpClientConfigCallback(httpAsyncClientBuilder ->
+                                    httpAsyncClientBuilder
                                             .addInterceptorLast(interceptor)
-                                            .setSSLHostnameVerifier((hostname, session) -> true)));
-
+                                            .setSSLHostnameVerifier((hostname, sslSession) -> true)
+                            )
+            );
             loadElasticsearchMapping(restHighLevelClient);
             return clientClass.cast(restHighLevelClient);
         } else {

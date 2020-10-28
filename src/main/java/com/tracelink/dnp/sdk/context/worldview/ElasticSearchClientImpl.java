@@ -10,6 +10,8 @@ import com.tracelink.dnp.sdk.context.worldview.result.ElasticSearchValidationRes
 import com.tracelink.dnp.sdk.exceptions.ElasticSearchValidationException;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.utils.schema.SchemaValidator;
+import io.reactivex.Single;
+import org.elasticsearch.action.DocWriteRequest;
 import org.elasticsearch.action.bulk.BulkRequest;
 import org.elasticsearch.action.bulk.BulkResponse;
 import org.elasticsearch.action.delete.DeleteRequest;
@@ -52,40 +54,23 @@ public class ElasticSearchClientImpl extends BaseElasticSearchClient implements 
      */
     @Override
     public Try<BulkResponse> index(ESTypeEnum indexType, List<String> payload) {
-        return Try.of(() -> {
-            BulkRequest request = new BulkRequest();
-
-            Map<Boolean, List<ElasticSearchValidationResult>> toJson = payload.stream().map(this::validateDoc)
-                    .collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess()));
-
-            List<ElasticSearchValidationResult> successes = toJson.getOrDefault(Boolean.TRUE, Collections.emptyList());
-            List<ElasticSearchValidationResult> failures = toJson.getOrDefault(Boolean.FALSE, Collections.emptyList());
-
-            if (failures.size() > 0) {
-                throw new ElasticSearchValidationException("unable to validate 1 or more supplied docs", failures);
-            }
-
-            successes.stream().map(s -> s.getResult().get().getMap())
-                    .map(mitem -> toIndexRequest(getIndexByType(indexType), mitem))
-                    .forEachOrdered(request::add);
-            return restHighLevelClient.bulk(request, RequestOptions.DEFAULT);
-        });
+        return indexInternal(indexType, payload, DocWriteRequest.OpType.INDEX);
     }
 
     /**
      * {@inheritDoc}
      */
     @Override
-    public Try<BulkResponse> update(ESTypeEnum esTypeEnum, List<String> keys) {
-        throw new UnsupportedOperationException();
+    public Try<BulkResponse> update(ESTypeEnum indexType, List<String> payload) {
+        return indexInternal(indexType, payload, DocWriteRequest.OpType.UPDATE);
     }
 
     /**
      * {@inheritDoc}
      */
     @Override
-    public Try<BulkResponse> create(ESTypeEnum esTypeEnum, List<String> keys) {
-        throw new UnsupportedOperationException();
+    public Try<BulkResponse> create(ESTypeEnum indexType, List<String> payload) {
+        return indexInternal(indexType, payload, DocWriteRequest.OpType.CREATE);
     }
 
     /**
@@ -137,6 +122,33 @@ public class ElasticSearchClientImpl extends BaseElasticSearchClient implements 
                     .indices(getIndexByType(indexType))
                     .source(searchSourceBuilder);
             return restHighLevelClient.search(searchRequest, RequestOptions.DEFAULT);
+        });
+    }
+
+    private Try<BulkResponse> indexInternal(ESTypeEnum indexType, List<String> payload, DocWriteRequest.OpType opType) {
+        return Try.of(() -> {
+            BulkRequest request = new BulkRequest();
+
+            Map<Boolean, List<ElasticSearchValidationResult>> toJson = payload.stream().map(this::validateDoc)
+                    .collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess()));
+
+            List<ElasticSearchValidationResult> successes = toJson.getOrDefault(Boolean.TRUE, Collections.emptyList());
+            List<ElasticSearchValidationResult> failures = toJson.getOrDefault(Boolean.FALSE, Collections.emptyList());
+
+            if (failures.size() > 0) {
+                throw new ElasticSearchValidationException("unable to validate 1 or more supplied docs", failures);
+            }
+
+            successes.stream().map(s -> s.getResult().get().getMap())
+                    .map(mitem -> {
+                        DocWriteRequest<?> req =
+                                opType == DocWriteRequest.OpType.UPDATE
+                                        ? toUpdateRequest(getIndexByType(indexType), mitem) :
+                                        toIndexRequest(getIndexByType(indexType), mitem, opType);
+                        return req;
+                    })
+                    .forEachOrdered(request::add);
+            return restHighLevelClient.bulk(request, RequestOptions.DEFAULT);
         });
     }
 }

@@ -7,17 +7,18 @@ import java.util.List;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_JS_APP_MODULE;
 
-public class ModuleAnnotationData {
+public class ModuleInformation {
     private String entry;
-    private List<String> dataObjects = Lists.newArrayList();
+    private DataObject dataObjects = new DataObject();
     private List<String> nonPersistentObject = Lists.newArrayList();
     private List<String> customActions = Lists.newArrayList();
     private List<String> uses = Lists.newArrayList();
     private List<String> policies = Lists.newArrayList();
     private boolean linking = false;
     private List<String> linkingOff = Lists.newArrayList();
+    private List<ProxyEvent> proxyEvents = Lists.newArrayList();
 
-    public ModuleAnnotationData() {
+    public ModuleInformation() {
     }
 
     public String getEntry() {
@@ -28,11 +29,11 @@ public class ModuleAnnotationData {
         this.entry = entry;
     }
 
-    public List<String> getDataObjects() {
+    public DataObject getDataObjects() {
         return dataObjects;
     }
 
-    public void setDataObjects(List<String> dataObjects) {
+    public void setDataObjects(DataObject dataObjects) {
         this.dataObjects = dataObjects;
     }
 
@@ -82,5 +83,13 @@ public class ModuleAnnotationData {
 
     public void setLinkingOff(List<String> linkingOff) {
         this.linkingOff = linkingOff;
+    }
+
+    public List<ProxyEvent> getProxyEvents() {
+        return proxyEvents;
+    }
+
+    public void setProxyEvents(List<ProxyEvent> proxyEvents) {
+        this.proxyEvents = proxyEvents;
     }
 }

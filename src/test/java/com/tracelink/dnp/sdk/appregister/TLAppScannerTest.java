@@ -117,8 +117,8 @@ public class TLAppScannerTest {
                     assertThat(results.getAppModules().size(), is(1));
                     assertThat(results.getEventHandlers().size(), is(2));
                     assertThat(results.getMessageHandlers().size(), is(1));
-                    assertThat(results.getConditionHandlers().size(), is(0));
-                    assertThat(results.getTransitionHandlers().size(), is(0));
+                    assertThat(results.getConditionHandlers().size(), is(1));
+                    assertThat(results.getTransitionHandlers().size(), is(1));
                 })
                 .test()
                 .awaitDone(10, TimeUnit.SECONDS)

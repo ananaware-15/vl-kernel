@@ -19,6 +19,7 @@ public class MessageHandler {
     private String handlerType;
     private List<String> uses = Lists.newArrayList();
     private List<String> policies = Lists.newArrayList();
+    private List<Transition> transitions = Lists.newArrayList();
 
     MessageHandler() {
     }
@@ -51,10 +52,6 @@ public class MessageHandler {
         return handlerType;
     }
 
-    public MessageHandlerType getHandlerTypeAsEnum() {
-        return SUPPORTED_HANDLER_TYPES.get(this.handlerType);
-    }
-
     /**
      * @param handlerType the handler type.
      */
@@ -64,6 +61,10 @@ public class MessageHandler {
                     + "Supported types are " + SUPPORTED_HANDLER_TYPES.keySet());
         }
         this.handlerType = handlerType;
+    }
+
+    public MessageHandlerType getHandlerTypeAsEnum() {
+        return SUPPORTED_HANDLER_TYPES.get(this.handlerType);
     }
 
     public List<String> getUses() {
@@ -80,6 +81,14 @@ public class MessageHandler {
 
     public void setPolicies(List<String> policies) {
         this.policies = policies;
+    }
+
+    public List<Transition> getTransitions() {
+        return transitions;
+    }
+
+    public void setTransitions(List<Transition> transitions) {
+        this.transitions = transitions;
     }
 
     /**

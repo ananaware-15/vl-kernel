@@ -14,6 +14,7 @@ import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.messages.MPFStackEntry;
 import com.tracelink.dnp.api.messages.TLDeciderMessage;
 import com.tracelink.dnp.api.messages.TLStartProcessingMessage;
+import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
@@ -31,6 +32,7 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 
@@ -51,6 +53,7 @@ class MessageHandlerJs<T> extends JsEntity {
         this.poolSupplier = poolSupplier;
         this.name = createName(handlerInfo);
         this.graalContextPool = poolSupplier.apply(createName(handlerInfo));
+        ModuleConfigMonitor.register(moduleContext.getModuleName(), this::onConfigChange);
     }
 
     private static String createName(MessageHandler handlerInfo) {
@@ -58,7 +61,7 @@ class MessageHandlerJs<T> extends JsEntity {
         return parts[parts.length - 1].replace(".js", "");
     }
 
-    void reloadGraalContextPool() {
+    private void onConfigChange(Map<String, Object> configMap) {
         graalContextPool = poolSupplier.apply(name);
     }
 

@@ -12,7 +12,6 @@ public class EnvironmentUtils {
     private static final int MESSAGE_RETRIES = getValue("MESSAGE_RETRIES", 5);
     private static final int EVENT_PROCESSOR_BUFFER_SIZE = getValue("EVENT_PROCESSOR_BUFFER_SIZE", 256);
 
-
     /**
      * Get the current namespace (aka environment).
      *

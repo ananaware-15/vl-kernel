@@ -179,7 +179,13 @@ public class ElasticSearchClientRxImpl extends BaseElasticSearchClient implement
                 throw new ElasticSearchValidationException("unable to validate 1 or more supplied docs", failures);
             }
             successes.stream().map(s -> s.getResult().get().getMap())
-                    .map(mitem -> toIndexRequest(getIndexByType(indexType), mitem, opType))
+                    .map(mitem -> {
+                        DocWriteRequest<?> req =
+                                opType == DocWriteRequest.OpType.UPDATE
+                                        ? toUpdateRequest(getIndexByType(indexType), mitem) :
+                                        toIndexRequest(getIndexByType(indexType), mitem, opType);
+                        return req;
+                    })
                     .forEachOrdered(request::add);
             return request;
         }).flatMap(request -> restHighLevelClient.rxBulkAsync(request, RequestOptions.DEFAULT));

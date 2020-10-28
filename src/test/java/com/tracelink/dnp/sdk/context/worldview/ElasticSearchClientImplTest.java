@@ -42,7 +42,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.sdk.context.worldview.rx.ElasticSearchClientRxImplTest.readCSV;
+import static com.tracelink.dnp.sdk.context.worldview.rx.ElasticSearchClientRxImplTest.readCSVIntoElasticsearchData;
 import static com.tracelink.dnp.sdk.context.worldview.rx.ElasticSearchClientRxImplTest.loadSchemaValidator;
 import static com.tracelink.dnp.sdk.context.worldview.rx.ElasticSearchClientRxImplTest.ELASTICSEARCH_DOCKER_IMAGE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.ElasticSearchClientRxImplTest.ELASTICSEARCH_USERNAME;
@@ -94,9 +94,9 @@ public class ElasticSearchClientImplTest {
                                                           schemaValidator,
                                                           restHighLevelClient);
 
-        String payloadToBeDeleted = ResourceUtils.loadResource("/data/user_1.json");
-        String payloadToBeSearched1 = ResourceUtils.loadResource("/data/user_2.json");
-        String payloadToBeSearched2 = ResourceUtils.loadResource("/data/user_3.json");
+        String payloadToBeDeleted = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer1.data.json");
+        String payloadToBeSearched1 = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer2.data.json");
+        String payloadToBeSearched2 = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer3.data.json");
 
         List<String> payload = Arrays.asList(payloadToBeDeleted, payloadToBeSearched1, payloadToBeSearched2);
         Try<BulkResponse> response = elasticsearchClient.index(ESTypeEnum.MUTABLE, payload);
@@ -109,7 +109,7 @@ public class ElasticSearchClientImplTest {
     @Test
     public void testValidateWithValidDocuments() {
         // load a user object from a local json file
-        String userDataStr = ResourceUtils.loadResource("/data/user.json");
+        String userDataStr = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer.data.json");
         JsonNode userData = Json.decodeValue(userDataStr, JsonNode.class).get();
 
         //add it to our list of documents to be validated
@@ -128,7 +128,7 @@ public class ElasticSearchClientImplTest {
     @Test
     public void testValidateWithValidCity() {
         // load a user object from a local json file
-        String userDataStr = ResourceUtils.loadResource("/data/city.json");
+        String userDataStr = ResourceUtils.loadResource("/elasticsearch/data/dnpCity.data.json");
         JsonNode userData = Json.decodeValue(userDataStr, JsonNode.class).get();
 
         //add it to our list of documents to be validated
@@ -147,7 +147,7 @@ public class ElasticSearchClientImplTest {
     @Test
     public void testIndexWithValidCity() {
         // load a user object from a local json file
-        String userDataStr = ResourceUtils.loadResource("/data/city.json");
+        String userDataStr = ResourceUtils.loadResource("/elasticsearch/data/dnpCity.data.json");
         JsonNode userData = Json.decodeValue(userDataStr, JsonNode.class).get();
 
         //add it to our list of documents to be validated
@@ -164,10 +164,10 @@ public class ElasticSearchClientImplTest {
     @Test
     public void testValidateWithBothGoodAndBad() {
         // load a user object from a local json file
-        String badDataStr = ResourceUtils.loadResource("/data/bad-user.json");
+        String badDataStr = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer.bad.data.json");
         // JsonNode badData = Json.decodeValue(userDataStr, JsonNode.class).get();
 
-        String goodDataStr = ResourceUtils.loadResource("/data/user.json");
+        String goodDataStr = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer.data.json");
         // JsonNode goodData = Json.decodeValue(userDataStr, JsonNode.class).get();
 
         //add it to our list of documents to be validated
@@ -185,7 +185,7 @@ public class ElasticSearchClientImplTest {
     @Test
     public void testValidateWithInvalidDocuments() {
         // load a user object from a local json file
-        String userDataStr = ResourceUtils.loadResource("/data/bad-user.json");
+        String userDataStr = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer.bad.data.json");
         JsonNode userData = Json.decodeValue(userDataStr, JsonNode.class).get();
 
         //add it to our list of documents to be validated
@@ -202,8 +202,8 @@ public class ElasticSearchClientImplTest {
     public void testIndexCityData() throws Exception {
         int num_to_index = 10;
         InputStream in = this.getClass().getClassLoader()
-                .getResourceAsStream("data/tldb/ma_cities.csv");
-        List<JsonNode> docx = readCSV(num_to_index, in);
+                .getResourceAsStream("elasticsearch/data/ma_cities.csv");
+        List<JsonNode> docx = readCSVIntoElasticsearchData(num_to_index, in, "dnpCity");
         List<String> docs = docx.stream().map(JsonNode::toString).collect(Collectors.toList());
 
 
@@ -229,8 +229,8 @@ public class ElasticSearchClientImplTest {
     public void testIndexCityDataWithBadData() throws Exception {
         int num_to_index = 10;
         InputStream in = this.getClass().getClassLoader()
-                .getResourceAsStream("data/tldb/ma_cities.csv");
-        List<JsonNode> docx = readCSV(num_to_index, in);
+                .getResourceAsStream("elasticsearch/data/ma_cities.csv");
+        List<JsonNode> docx = readCSVIntoElasticsearchData(num_to_index, in, "dnpCity");
         List<String> docs = docx.stream().map(i -> i.toString()).collect(Collectors.toList());
 
         //misformat item by replacing ," with ,'
@@ -252,13 +252,13 @@ public class ElasticSearchClientImplTest {
         Assert.assertNotNull(exc.getFailedItems());
         Assert.assertTrue(exc.getFailedItems().get(0).getInputToValidate().contains(BAD_JSON));
         Assert.assertTrue(exc.getFailedItems().get(0).getResult().getCause().getMessage()
-                .startsWith("Failed to decode: {\"schemaVersion\":\"1\",'data\":"));
+                .startsWith("Failed to decode: {\"schemaVersion\":\"1\",'schemaId\":"));
     }
 
     @Test
     public void testSearch() {
         QueryObject queryObject = QueryObject.builder(
-                "user-schema.json",
+                "dnpPlayer",
                 "Hewitt OR Somerville")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
@@ -269,7 +269,7 @@ public class ElasticSearchClientImplTest {
     @Test
     public void testSearchFailedWhenWildCardDisabled() {
         QueryObject queryObject = QueryObject.builder(
-                "user-schema.json",
+                "dnpPlayer",
                 "*Hewitt OR Somerville")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, false)
                 .build();
@@ -282,7 +282,7 @@ public class ElasticSearchClientImplTest {
     @Test
     public void testSearchWithNonExistingSchema() {
         QueryObject queryObject = QueryObject.builder(
-                "random-schema.json",
+                "random-schema",
                 "Hewitt OR Somerville")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
@@ -293,7 +293,7 @@ public class ElasticSearchClientImplTest {
     @Test
     public void testSearchWithNoMatchingQueryString() {
         QueryObject queryObject = QueryObject.builder(
-                "user-schema.json",
+                "dnpPlayer",
                 "random query string")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
@@ -304,7 +304,7 @@ public class ElasticSearchClientImplTest {
     @Test(expected = ClassCastException.class)
     public void testSearchWithIncorrectQueryStringParam() {
         QueryObject queryObject = QueryObject.builder(
-                "user-schema.json",
+                "dnpPlayer",
                 "Hewitt OR Somerville")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, "incorrect_type")
                 .build();
@@ -315,7 +315,7 @@ public class ElasticSearchClientImplTest {
     @Test
     public void testDelete() {
         BulkResponse deleteReponse = elasticsearchClient
-                .delete(ESTypeEnum.MUTABLE, List.of("user-schema.json#00001"))
+                .delete(ESTypeEnum.MUTABLE, List.of("dnpPlayer00001"))
                 .get();
 
         Assert.assertEquals(RestStatus.OK,deleteReponse.getItems()[0].status());

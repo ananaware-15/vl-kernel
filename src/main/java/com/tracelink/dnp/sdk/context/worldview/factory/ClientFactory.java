@@ -153,6 +153,10 @@ public abstract class ClientFactory {
     private List<String> getElasticsearchMapping() {
         List<String> esMapping = SchemasRepo.getInstance(vertx, contextLogger)
                 .getESMappingsForApp(dnpHeaderData.getAppName());
+
+        // disable indexing fields not yet specified in the mapping
+        esMapping.add("{\"dynamic\": \"strict\"}");
+
         // TODO: remove the call to getTestElasticSearchMapping once actual mapping has been created
         esMapping.addAll(getTestElasticSearchMapping());
         return esMapping;
@@ -160,14 +164,18 @@ public abstract class ClientFactory {
 
     private List<String> getTestElasticSearchMapping() {
         return Try.of(() -> {
-                    String dnpHikeSchema = IOUtils.toString(
-                            this.getClass().getResourceAsStream("/elasticsearch/mappings/dnpHike.mapping.json"),
+                    String dnpCityMapping = IOUtils.toString(
+                            this.getClass().getResourceAsStream("/elasticsearch/mappings/dnpCity.mapping.json"),
                             Charset.defaultCharset());
-                    String dnpUserSchema = IOUtils.toString(
+                    String dnpUserMapping = IOUtils.toString(
                             this.getClass().getResourceAsStream("/elasticsearch/mappings/dnpUser.mapping.json"),
                             Charset.defaultCharset());
+                    String dnpPlayerMapping = IOUtils.toString(
+                            this.getClass().getResourceAsStream("/elasticsearch/mappings/dnpPlayer.mapping.json"),
+                            Charset.defaultCharset());
 
-                    return List.of(dnpHikeSchema, dnpUserSchema);
+
+                    return List.of(dnpCityMapping, dnpUserMapping, dnpPlayerMapping);
                 }
         ).getOrElseGet(ex -> {
             contextLogger.error("Exception thrown when loading elasticsearch mapping", ex);

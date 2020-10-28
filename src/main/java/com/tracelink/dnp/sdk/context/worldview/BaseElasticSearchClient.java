@@ -9,12 +9,16 @@ import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticSearchValidationResult;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.common.util.Guid;
 import com.tracelink.wv.utils.schema.SchemaValidator;
+import org.apache.commons.lang3.StringUtils;
 import org.elasticsearch.action.DocWriteRequest;
 import org.elasticsearch.action.index.IndexRequest;
+import org.elasticsearch.action.update.UpdateRequest;
 import org.elasticsearch.index.query.Operator;
 import org.elasticsearch.index.query.QueryStringQueryBuilder;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -46,17 +50,19 @@ public abstract class BaseElasticSearchClient {
      * @return the IndexRequest
      */
     protected IndexRequest toIndexRequest(String indexName, Map<String, Object> doc, DocWriteRequest.OpType opType) {
-        if (doc.containsKey("schemaId") && doc.containsKey("id")) {
-            return new IndexRequest(indexName)
-                    .source(doc)
-                    .id(String.format("%s%s", doc.get("schemaId"), doc.get("id")))
-                    .opType(opType);
-        } else {
-            //without an id, every doc is added as a new record - eg. no updates
-            return new IndexRequest(indexName)
-                    .source(doc)
-                    .opType(opType);
+        if (!doc.containsKey("id")
+                || (doc.containsKey("id") && StringUtils.isEmpty((String) doc.get("id")))) {
+            doc.put("id", Guid.type1());
         }
+        return new IndexRequest(indexName)
+                .source(doc)
+                .id(String.format("%s%s", doc.get("schemaId"), doc.get("id")))
+                .opType(opType);
+    }
+
+    protected UpdateRequest toUpdateRequest(String indexName, Map<String, Object> doc) {
+        String id = String.format("%s%s", doc.get("schemaId"), doc.get("id"));
+        return new UpdateRequest(indexName, id).doc(doc);
     }
 
     protected ElasticSearchValidationResult validateDoc(String doc) {

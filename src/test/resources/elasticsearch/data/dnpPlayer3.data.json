@@ -1,10 +1,10 @@
 {
   "id": "00003",
-  "schemaId": "user-schema.json",
+  "schemaId": "dnpPlayer",
   "schemaVersion": 1,
   "dataVersion": 1,
   "lastUpdatedDateTime": 1588702416919,
-  "data": {
+  "dnpPlayer": {
     "firstName": "Llyton",
     "lastName": "Hewitt",
     "phone": "1234567890",

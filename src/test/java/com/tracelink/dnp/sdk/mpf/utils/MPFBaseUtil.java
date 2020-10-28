@@ -271,8 +271,12 @@ public class MPFBaseUtil {
     }
 
     public static MessageInternal createMockActivityRequestMessageInternal() {
+        return createMockActivityRequestMessageInternal(new MessagePayload());
+    }
+
+    public static MessageInternal createMockActivityRequestMessageInternal(MessagePayload messagePayload) {
         MessageInternal messageInternal = DeciderMessageUtils.createStartMessageInternal(createMockDNPMessageHeaderInternal(),
-                DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, new MessagePayload()).blockingGet();
+                DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, messagePayload).blockingGet();
 
         MessageUtils.updateMPFContextForHistory(messageInternal);
         MPFStackEntryInternal stackEntryInternal = new MPFStackEntryInternal();

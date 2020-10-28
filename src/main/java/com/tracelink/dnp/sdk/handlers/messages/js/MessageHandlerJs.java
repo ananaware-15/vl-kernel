@@ -12,6 +12,7 @@ import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.messages.MPFStackEntry;
+import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLDeciderMessage;
 import com.tracelink.dnp.api.messages.TLStartProcessingMessage;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
@@ -44,6 +45,7 @@ class MessageHandlerJs<T> extends JsEntity {
     static {
         registerTlDeciderMessageDeserializer();
         registerTlMPFContextSerializer();
+        registerTlActivityMessageReturnSuccessDeserializer();
     }
 
     public MessageHandlerJs(ModuleContext moduleContext,
@@ -109,7 +111,7 @@ class MessageHandlerJs<T> extends JsEntity {
     private static class TLDeciderMessageDeserializer extends StdDeserializer<TLDeciderMessage> {
 
         public TLDeciderMessageDeserializer() {
-            super((Class<?>) null);
+            super(TLDeciderMessage.class);
         }
 
         @Override
@@ -151,7 +153,7 @@ class MessageHandlerJs<T> extends JsEntity {
     private static class TlMPFContextSerializer extends StdSerializer<MPFContext> {
 
         protected TlMPFContextSerializer() {
-            super((Class<MPFContext>) null);
+            super(MPFContext.class);
         }
 
         @Override
@@ -185,6 +187,45 @@ class MessageHandlerJs<T> extends JsEntity {
                 }
                 gen.writeEndObject();
             }
+        }
+    }
+
+    /**
+     * Registers a specialized Deserializer for TlActivityMessageReturnSuccess class because one of the fields
+     * is defined as a interface.
+     * By default the mapper fails to deserialize the TlActivityMessageReturnSuccess.
+     */
+    private static void registerTlActivityMessageReturnSuccessDeserializer() {
+        SimpleModule simpleModule = new SimpleModule();
+        simpleModule.addDeserializer(TLActivityMessageReturnSuccess.class,
+                new TlActivityMessageReturnSuccessDeserializer());
+        Json.IMPL.getMapper().registerModule(simpleModule);
+    }
+
+    private static class TlActivityMessageReturnSuccessDeserializer
+            extends StdDeserializer<TLActivityMessageReturnSuccess> {
+
+        protected TlActivityMessageReturnSuccessDeserializer() {
+            super(TLActivityMessageReturnSuccess.class);
+        }
+
+        @Override
+        public TLActivityMessageReturnSuccess deserialize(JsonParser parser, DeserializationContext ctxt)
+                throws IOException {
+            TLActivityMessageReturnSuccess message = new TLActivityMessageReturnSuccess();
+            JsonNode node = parser.readValueAsTree();
+            if (Objects.nonNull(node)) {
+                JsonNode messageTypeNode = node.get("messageType");
+                if (Objects.nonNull(messageTypeNode)) {
+                    message.setMessageType(messageTypeNode.asText());
+                }
+
+                JsonNode payloadNode = node.get("responsePayload");
+                if (Objects.nonNull(payloadNode)) {
+                    message.setResponsePayload(Json.convertValue(payloadNode, GenericTLObject.class).get());
+                }
+            }
+            return message;
         }
     }
 }

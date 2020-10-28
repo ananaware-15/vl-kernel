@@ -57,7 +57,9 @@ public class ElasticSearchClientFactory extends ClientFactory {
                                             .setSSLHostnameVerifier((hostname, sslSession) -> true)
                             )
             );
-            loadElasticsearchMapping(restHighLevelClient);
+            if (!esEndpoint.equals("disabled")) {
+                loadElasticsearchMapping(restHighLevelClient);
+            }
             return clientClass.cast(restHighLevelClient);
         } else {
             throw createUnknownClassRuntimeException(clientClass);

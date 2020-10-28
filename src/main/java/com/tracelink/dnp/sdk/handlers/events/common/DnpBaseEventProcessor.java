@@ -232,8 +232,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
                     String addressFQN = prefix + topic;
                     final String address;
-                    //todo: remove the check for checkCommonEventTopic once the routes are created as part of TLNK-18688
-                    if (!PropertiesUtils.disableRouting() && !checkCommonEventTopic(topic)) {
+                    if (!PropertiesUtils.disableRouting()) {
                         defaultLogger.info("prefix is {}, topic is {}, the FQN is {}", prefix, topic, addressFQN);
                         address = addressFQN;
                     } else {
@@ -272,16 +271,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                     defaultLogger.error(msg, ex);
                     return Try.failure(new InternalServerErrorException(msg, ex));
                 });
-    }
-
-    /**
-     * Checks if the topic being registered belongs to a common event handler.
-     *
-     * @param topic name of the request
-     * @return true if the topic is in the list of known common topics
-     */
-    private boolean checkCommonEventTopic(String topic) {
-        return GlobalConstants.COMMON_EVENT_TOPICS.contains(topic);
     }
 
     private void handleOnComplete(Timer.Sample processTimer) {

@@ -140,7 +140,13 @@ public class ElasticSearchClientImpl extends BaseElasticSearchClient implements 
             }
 
             successes.stream().map(s -> s.getResult().get().getMap())
-                    .map(mitem -> toIndexRequest(getIndexByType(indexType), mitem, opType))
+                    .map(mitem -> {
+                        DocWriteRequest<?> req =
+                                opType == DocWriteRequest.OpType.UPDATE
+                                        ? toUpdateRequest(getIndexByType(indexType), mitem) :
+                                        toIndexRequest(getIndexByType(indexType), mitem, opType);
+                        return req;
+                    })
                     .forEachOrdered(request::add);
             return restHighLevelClient.bulk(request, RequestOptions.DEFAULT);
         });

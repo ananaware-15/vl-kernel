@@ -5,6 +5,10 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
+import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
+import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
+import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
@@ -15,6 +19,8 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.redisclient.exception.KeyNotFoundException;
+
 import io.reactivex.Single;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
@@ -28,6 +34,7 @@ import org.mockito.Mock;
 import org.powermock.api.mockito.PowerMockito;
 
 import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.Objects;
 
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
@@ -47,6 +54,9 @@ public class EventClientRxImplTest {
     private static final String RESP_MSG = "DEMO:RESP";
     private static final String ERR_MSG = "Expected error";
     private static final String EVENT_BUS_FAIL_MSG = "Event Bus failure";
+    private static final String INVALID_EVENT = "Invalid Event";
+    private static final String CONDITION_HANDLER_EVENT = "common:condition:v1";
+    private static final String TRANSITION_HANDLER_EVENT = "common:transition:v1";
 
     @Mock
     private Vertx vertx;
@@ -223,6 +233,268 @@ public class EventClientRxImplTest {
                         && ex.getCause().getMessage().equals(EVENT_BUS_FAIL_MSG));
     }
 
+    @Test
+    public void testSendConditionSuccess() {
+        CommonConditionV1 condition = mockCommonConditionEvent();
+        HeadersInternalRequestHeaderV2 headerRequest = createRequestHeader(CONDITION_HANDLER_EVENT);
+        DnpContextBuilder builder = fill(headerRequest, DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
+
+        HeadersInternalResponseHeaderV2 headerResponse = createResponseHeader(CONDITION_HANDLER_EVENT).withIsErr(false);
+        String headerStr = Json.encode(headerResponse);
+        MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
+        headerMap.add("headerJson", headerStr);
+
+        Message<Object> response = PowerMockito.mock(Message.class);
+        PowerMockito.when(response.headers()).thenReturn(headerMap);
+        PowerMockito.when(response.body()).thenReturn(Json.encode(new HelloResponse(RESP_MSG)));
+        mockEventBusForSuccess(headerResponse);
+
+        PowerMockito.when(eventBus.rxRequest(anyString(), any(), any(DeliveryOptions.class)))
+            .thenReturn(Single.just(response));
+
+        EventClientRx eventClient = createClient(builder);
+        eventClient.sendCondition(condition)
+            .test()
+            .assertNoErrors();
+    }
+
+    @Test
+    public void testSendConditionSuccessWithPrefixNotFound() {
+        PowerMockito.when(prefixLookupManager.getPrefix(anyString(), anyString(), anyString()))
+            .thenReturn(Single.error(new KeyNotFoundException()));
+
+        CommonConditionV1 condition = mockCommonConditionEvent();
+        HeadersInternalRequestHeaderV2 headerRequest = createRequestHeader(CONDITION_HANDLER_EVENT);
+        DnpContextBuilder builder = fill(headerRequest, DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
+
+        HeadersInternalResponseHeaderV2 headerResponse = createResponseHeader(CONDITION_HANDLER_EVENT).withIsErr(false);
+        String headerStr = Json.encode(headerResponse);
+        MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
+        headerMap.add("headerJson", headerStr);
+        mockEventBusForSuccess(headerResponse);
+
+        Message<Object> response = PowerMockito.mock(Message.class);
+        PowerMockito.when(response.headers()).thenReturn(headerMap);
+        PowerMockito.when(response.body()).thenReturn(Json.encode(new HelloResponse(RESP_MSG)));
+
+        PowerMockito.when(eventBus.rxRequest(anyString(), any(), any(DeliveryOptions.class)))
+            .thenReturn(Single.just(response));
+
+        EventClientRx eventClient = createClient(builder);
+        eventClient.sendCondition(condition)
+            .test()
+            .assertNoErrors();
+    }
+
+    @Test
+    public void testSendConditionMissingPayloadFailure() {
+        HeadersInternalRequestHeaderV2 headerRequest = createRequestHeader(CONDITION_HANDLER_EVENT);
+
+        HeadersInternalResponseHeaderV2 headerResponse = createResponseHeader(CONDITION_HANDLER_EVENT).withIsErr(false);
+        String headerStr = Json.encode(headerResponse);
+        MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
+        headerMap.add("headerJson", headerStr);
+        mockEventBusForFailure();
+        DnpContextBuilder builder = fill(headerRequest, DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
+
+        Message<Object> response = PowerMockito.mock(Message.class);
+        PowerMockito.when(response.headers()).thenReturn(headerMap);
+        PowerMockito.when(response.body()).thenReturn(Json.encode(new HelloResponse(RESP_MSG)));
+
+        PowerMockito.when(eventBus.rxRequest(anyString(), any(), any(DeliveryOptions.class)))
+            .thenReturn(Single.just(response));
+
+        EventClientRx eventClient = createClient(builder);
+        eventClient.sendCondition(null)
+            .test()
+            .assertError(ex -> ex instanceof BadRequestException
+                    && ex.getMessage().equals(INVALID_EVENT));
+    }
+
+    @Test
+    public void testSendConditionWrongPayloadFailure() {
+        CommonTransitionV1 notACondition = mockCommonTransitionEvent();
+        HeadersInternalRequestHeaderV2 headerRequest = createRequestHeader(CONDITION_HANDLER_EVENT);
+
+        HeadersInternalResponseHeaderV2 headerResponse = createResponseHeader(CONDITION_HANDLER_EVENT).withIsErr(false);
+        String headerStr = Json.encode(headerResponse);
+        MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
+        headerMap.add("headerJson", headerStr);
+        mockEventBusForFailure();
+        DnpContextBuilder builder = fill(headerRequest, DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
+
+        Message<Object> response = PowerMockito.mock(Message.class);
+        PowerMockito.when(response.headers()).thenReturn(headerMap);
+        PowerMockito.when(response.body()).thenReturn(Json.encode(new HelloResponse(RESP_MSG)));
+
+        PowerMockito.when(eventBus.rxRequest(anyString(), any(), any(DeliveryOptions.class)))
+            .thenReturn(Single.just(response));
+
+        EventClientRx eventClient = createClient(builder);
+        eventClient.sendCondition(notACondition)
+            .test()
+            .assertError(ex -> ex instanceof BadRequestException
+                    && ex.getMessage().equals(INVALID_EVENT));
+    }
+
+    @Test
+    public void testSendConditionMissingDataFailure() {
+        CommonConditionV1 condition = mockCommonConditionEvent();
+        condition.withData(null);
+        HeadersInternalRequestHeaderV2 headerRequest = createRequestHeader(CONDITION_HANDLER_EVENT);
+
+        HeadersInternalResponseHeaderV2 headerResponse = createResponseHeader(CONDITION_HANDLER_EVENT).withIsErr(false);
+        String headerStr = Json.encode(headerResponse);
+        MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
+        headerMap.add("headerJson", headerStr);
+        mockEventBusForFailure();
+        DnpContextBuilder builder = fill(headerRequest, DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
+
+        Message<Object> response = PowerMockito.mock(Message.class);
+        PowerMockito.when(response.headers()).thenReturn(headerMap);
+        PowerMockito.when(response.body()).thenReturn(Json.encode(new HelloResponse(RESP_MSG)));
+
+        PowerMockito.when(eventBus.rxRequest(anyString(), any(), any(DeliveryOptions.class)))
+            .thenReturn(Single.just(response));
+
+        EventClientRx eventClient = createClient(builder);
+        eventClient.sendCondition(condition)
+            .test()
+            .assertError(ex -> ex instanceof BadRequestException
+                    && ex.getMessage().equals(INVALID_EVENT));
+    }
+
+    @Test
+    public void testSendTransitionSuccess() {
+        CommonTransitionV1 transition = mockCommonTransitionEvent();
+        HeadersInternalRequestHeaderV2 headerRequest = createRequestHeader(TRANSITION_HANDLER_EVENT);
+
+        HeadersInternalResponseHeaderV2 headerResponse = createResponseHeader(TRANSITION_HANDLER_EVENT).withIsErr(false);
+        String headerStr = Json.encode(headerResponse);
+        MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
+        headerMap.add("headerJson", headerStr);
+        mockEventBusForSuccess(headerResponse);
+        DnpContextBuilder builder = fill(headerRequest, DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
+
+        Message<Object> response = PowerMockito.mock(Message.class);
+        PowerMockito.when(response.headers()).thenReturn(headerMap);
+        PowerMockito.when(response.body()).thenReturn(Json.encode(new HelloResponse(RESP_MSG)));
+
+        PowerMockito.when(eventBus.rxRequest(anyString(), any(), any(DeliveryOptions.class)))
+            .thenReturn(Single.just(response));
+
+        EventClientRx eventClient = createClient(builder);
+        eventClient.sendTransition(transition)
+            .test()
+            .assertNoErrors();
+    }
+
+    @Test
+    public void testSendTransitionSuccessWithPrefixNotFound() {
+        PowerMockito.when(prefixLookupManager.getPrefix(anyString(), anyString(), anyString()))
+            .thenReturn(Single.error(new KeyNotFoundException()));
+
+        CommonTransitionV1 transition = mockCommonTransitionEvent();
+        HeadersInternalRequestHeaderV2 headerRequest = createRequestHeader(TRANSITION_HANDLER_EVENT);
+
+        HeadersInternalResponseHeaderV2 headerResponse = createResponseHeader(TRANSITION_HANDLER_EVENT).withIsErr(false);
+        String headerStr = Json.encode(headerResponse);
+        MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
+        headerMap.add("headerJson", headerStr);
+        mockEventBusForSuccess(headerResponse);
+        DnpContextBuilder builder = fill(headerRequest, DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
+
+        Message<Object> response = PowerMockito.mock(Message.class);
+        PowerMockito.when(response.headers()).thenReturn(headerMap);
+        PowerMockito.when(response.body()).thenReturn(Json.encode(new HelloResponse(RESP_MSG)));
+
+        PowerMockito.when(eventBus.rxRequest(anyString(), any(), any(DeliveryOptions.class)))
+            .thenReturn(Single.just(response));
+
+        EventClientRx eventClient = createClient(builder);
+        eventClient.sendTransition(transition)
+            .test()
+            .assertNoErrors();
+    }
+
+    @Test
+    public void testSendTransitionMissingPayloadFailure() {
+        HeadersInternalRequestHeaderV2 headerRequest = createRequestHeader(TRANSITION_HANDLER_EVENT);
+
+        HeadersInternalResponseHeaderV2 headerResponse = createResponseHeader(TRANSITION_HANDLER_EVENT).withIsErr(false);
+        String headerStr = Json.encode(headerResponse);
+        MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
+        headerMap.add("headerJson", headerStr);
+        mockEventBusForFailure();
+        DnpContextBuilder builder = fill(headerRequest, DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
+
+        Message<Object> response = PowerMockito.mock(Message.class);
+        PowerMockito.when(response.headers()).thenReturn(headerMap);
+        PowerMockito.when(response.body()).thenReturn(Json.encode(new HelloResponse(RESP_MSG)));
+
+        PowerMockito.when(eventBus.rxRequest(anyString(), any(), any(DeliveryOptions.class)))
+            .thenReturn(Single.just(response));
+
+        EventClientRx eventClient = createClient(builder);
+        eventClient.sendTransition(null)
+            .test()
+            .assertError(ex -> ex instanceof BadRequestException
+                    && ex.getMessage().equals(INVALID_EVENT));
+    }
+
+    @Test
+    public void testSendTransitionWrongPayloadFailure() {
+        CommonConditionV1 notATransition = mockCommonConditionEvent();
+        HeadersInternalRequestHeaderV2 headerRequest = createRequestHeader(TRANSITION_HANDLER_EVENT);
+
+        HeadersInternalResponseHeaderV2 headerResponse = createResponseHeader(TRANSITION_HANDLER_EVENT).withIsErr(false);
+        String headerStr = Json.encode(headerResponse);
+        MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
+        headerMap.add("headerJson", headerStr);
+        mockEventBusForFailure();
+        DnpContextBuilder builder = fill(headerRequest, DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
+
+        Message<Object> response = PowerMockito.mock(Message.class);
+        PowerMockito.when(response.headers()).thenReturn(headerMap);
+        PowerMockito.when(response.body()).thenReturn(Json.encode(new HelloResponse(RESP_MSG)));
+
+        PowerMockito.when(eventBus.rxRequest(anyString(), any(), any(DeliveryOptions.class)))
+            .thenReturn(Single.just(response));
+
+        EventClientRx eventClient = createClient(builder);
+        eventClient.sendTransition(null)
+            .test()
+            .assertError(ex -> ex instanceof BadRequestException
+                && ex.getMessage().equals(INVALID_EVENT));
+    }
+
+    @Test
+    public void testSendTransitionMissingDataFailure() {
+        CommonTransitionV1 transition = mockCommonTransitionEvent();
+        transition.withData(null);
+        HeadersInternalRequestHeaderV2 headerRequest = createRequestHeader(TRANSITION_HANDLER_EVENT);
+
+        HeadersInternalResponseHeaderV2 headerResponse = createResponseHeader(TRANSITION_HANDLER_EVENT).withIsErr(false);
+        String headerStr = Json.encode(headerResponse);
+        MultiMap headerMap = MultiMap.caseInsensitiveMultiMap();
+        headerMap.add("headerJson", headerStr);
+        mockEventBusForFailure();
+        DnpContextBuilder builder = fill(headerRequest, DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
+
+        Message<Object> response = PowerMockito.mock(Message.class);
+        PowerMockito.when(response.headers()).thenReturn(headerMap);
+        PowerMockito.when(response.body()).thenReturn(Json.encode(new HelloResponse(RESP_MSG)));
+
+        PowerMockito.when(eventBus.rxRequest(anyString(), any(), any(DeliveryOptions.class)))
+            .thenReturn(Single.just(response));
+
+        EventClientRx eventClient = createClient(builder);
+        eventClient.sendTransition(null)
+            .test()
+            .assertError(ex -> ex instanceof BadRequestException
+                && ex.getMessage().equals(INVALID_EVENT));
+    }
+
     private void mockEventBusForResponseSuccess(String eventName) {
         mockEventBusForSuccess(createResponseHeader(eventName).withIsErr(false));
     }
@@ -279,5 +551,21 @@ public class EventClientRxImplTest {
 
     private EventClientRx createClient(DnpContextBuilder builder) {
         return new EventClientRxImpl(builder, prefixLookupManager);
+    }
+
+    private CommonConditionV1 mockCommonConditionEvent() {
+        return new CommonConditionV1()
+            .withData(new com.tracelink.dnp.pojos.common.conditionv1.Data()
+                .withFromState(new WorkflowState().withBaseState("Begin"))
+                .withToState(new WorkflowState().withBaseState("NewState"))
+                .withObjectType("objectType"));
+    }
+
+    private CommonTransitionV1 mockCommonTransitionEvent() {
+        return new CommonTransitionV1()
+            .withData(new com.tracelink.dnp.pojos.common.transitionv1.Data()
+                .withFromState(new com.tracelink.dnp.pojos.common.transitionv1.WorkflowState().withBaseState("Begin"))
+                .withToState(new com.tracelink.dnp.pojos.common.transitionv1.WorkflowState().withBaseState("NewState"))
+                .withObjectType("objectType"));
     }
 }

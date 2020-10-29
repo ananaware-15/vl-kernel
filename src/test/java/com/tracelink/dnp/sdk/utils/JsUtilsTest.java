@@ -15,7 +15,7 @@ public class JsUtilsTest {
         JsUtils.loadModuleDefinition(JsUtils.getJarResourceFullPath("js/module1"))
                 .onSuccess(moduleDefinition -> {
                     assertThat(moduleDefinition.getModuleInformation(), is(notNullValue()));
-                    assertThat(moduleDefinition.getModuleInformation().getEntry(), is("mod.js"));
+                    assertThat(moduleDefinition.getModuleInformation().getModuleFileName(), is("mod.js"));
                     assertThat(moduleDefinition.getModuleInformation().getUses().size(), is(4));
                     assertThat(moduleDefinition.getModuleInformation().getUses().get(0),
                             is("application-manager:create-application:v1"));
@@ -92,7 +92,7 @@ public class JsUtilsTest {
         JsUtils.loadModuleDefinition(JsUtils.getJarResourceFullPath("js/module2"))
                 .onSuccess(moduleDefinition -> {
                     assertThat(moduleDefinition.getModuleInformation(), is(notNullValue()));
-                    assertThat(moduleDefinition.getModuleInformation().getEntry(), is(DEFAULT_JS_APP_MODULE));
+                    assertThat(moduleDefinition.getModuleInformation().getModuleFileName(), is(DEFAULT_JS_APP_MODULE));
                     assertThat(moduleDefinition.getModuleInformation().getUses().size(), is(0));
                     assertThat(moduleDefinition.getModuleInformation().getCustomActions().size(), is(0));
                     assertThat(moduleDefinition.getModuleInformation().getDataObjects().getTypes().size(), is(0));

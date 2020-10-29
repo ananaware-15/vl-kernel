@@ -9,9 +9,8 @@ public class TransitionEventHandler {
     private String toState;
     private String handler;
     private List<String> objectType = Lists.newArrayList();
-    private List<String> uses = Lists.newArrayList();
 
-    TransitionEventHandler(){
+    TransitionEventHandler() {
     }
 
     public String getFromState() {
@@ -44,13 +43,5 @@ public class TransitionEventHandler {
 
     public void setObjectType(List<String> objectType) {
         this.objectType = objectType;
-    }
-
-    public List<String> getUses() {
-        return uses;
-    }
-
-    public void setUses(List<String> uses) {
-        this.uses = uses;
     }
 }

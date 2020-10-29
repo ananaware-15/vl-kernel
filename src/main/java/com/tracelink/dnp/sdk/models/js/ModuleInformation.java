@@ -13,7 +13,8 @@ public class ModuleInformation {
     private List<String> nonPersistentObject = Lists.newArrayList();
     private List<String> customActions = Lists.newArrayList();
     private List<String> uses = Lists.newArrayList();
-    private List<String> policies = Lists.newArrayList();
+    private List<String> enforcementPoints = Lists.newArrayList();
+    private List<String> permissions = Lists.newArrayList();
     private boolean linking = false;
     private List<String> linkingOff = Lists.newArrayList();
     private List<ProxyEvent> proxyEvents = Lists.newArrayList();
@@ -61,12 +62,12 @@ public class ModuleInformation {
         this.uses = uses;
     }
 
-    public List<String> getPolicies() {
-        return policies;
+    public List<String> getEnforcementPoints() {
+        return enforcementPoints;
     }
 
-    public void setPolicies(List<String> policies) {
-        this.policies = policies;
+    public void setEnforcementPoints(List<String> enforcementPoints) {
+        this.enforcementPoints = enforcementPoints;
     }
 
     public boolean isLinking() {
@@ -91,5 +92,13 @@ public class ModuleInformation {
 
     public void setProxyEvents(List<ProxyEvent> proxyEvents) {
         this.proxyEvents = proxyEvents;
+    }
+
+    public List<String> getPermissions() {
+        return permissions;
+    }
+
+    public void setPermissions(List<String> permissions) {
+        this.permissions = permissions;
     }
 }

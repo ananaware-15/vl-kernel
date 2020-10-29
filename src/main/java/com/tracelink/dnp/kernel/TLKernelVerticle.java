@@ -10,6 +10,7 @@ import com.tracelink.dnp.sdk.TLBaseVerticle;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.config.TLConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.TLThreadHelper;
@@ -62,7 +63,6 @@ import static java.lang.String.format;
 public class TLKernelVerticle extends TLBaseVerticle {
 
     private static String bucket_name = "";
-    private static final String JS_MODULE = "javascript";
     private final String currentDir = System.getProperty("user.dir");
     private static final String JS_ARTIFACT_BUCKET = "jsArtifactBucket";
     private static final String DEFAULT_JS_BUCKET = StringUtils.join(EnvironmentUtils.getValue("cluster",
@@ -75,7 +75,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private PublishSubject<ConfigChange> configChangePublisher;
 
 
-    private static Maybe<DeploymentData> expandJarToTmpDir(Vertx vertx, DeploymentData dd, String moduleType) {
+    private static Maybe<DeploymentData> expandJarToTmpDir(Vertx vertx, DeploymentData dd, ModuleType moduleType) {
         return vertx.rxExecuteBlocking(promise -> {
             ResourceUtils.expandJarToTempDirectory(dd.jarPath())
                     .map(tempDirPath -> moveTempDirIfJs(tempDirPath, moduleType))
@@ -98,10 +98,11 @@ public class TLKernelVerticle extends TLBaseVerticle {
      * @param moduleType moduleTYpe
      * @return path based on moduleType
      */
-    private static Path moveTempDirIfJs(Path tempDirPath, String moduleType) {
-        if (!StringUtils.equalsIgnoreCase(moduleType, JS_MODULE)) {
+    private static Path moveTempDirIfJs(Path tempDirPath, ModuleType moduleType) {
+        if (moduleType != ModuleType.JAVASCRIPT) {
             return tempDirPath;
         }
+
         Try.run(() -> FileUtils.moveDirectoryToDirectory(tempDirPath.toFile(), new File(JS_DIRECTORY), true))
                 .onFailure(err -> kernelLogger.error("Error While moving tmp directory to js location", err));
         var finalModuleLocation = JS_DIRECTORY + "/" + tempDirPath.getFileName();
@@ -425,7 +426,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
     private GetObjectRequest.Builder downloadJarReq(String name, GetObjectRequest.Builder gor,
                                                     ModuleContext moduleContext) {
-        if (StringUtils.equalsIgnoreCase(moduleContext.getModuleType(), JS_MODULE)) {
+        if (moduleContext.getModuleType() == ModuleType.JAVASCRIPT) {
             var jsArtifactBucket = Try.ofNullable(moduleContext.getConfigMap().get(JS_ARTIFACT_BUCKET))
                     .map(Object::toString)
                     .orElse(DEFAULT_JS_BUCKET);
@@ -483,7 +484,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     private String getArtifactName(ModuleContext moduleContext) {
-        return StringUtils.equals(moduleContext.getModuleType(), JS_MODULE)
+        return moduleContext.getModuleType() == ModuleType.JAVASCRIPT
                 ? moduleContext.getJsFile()
                 : moduleContext.getJar();
     }

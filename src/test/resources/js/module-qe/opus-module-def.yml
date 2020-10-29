@@ -16,6 +16,10 @@ handlersInformation:
       messageService: 'applicationId:name:messagePipelineId:messageServiceType'
       handler: /handlers/activityMessageHandler.js
       handlerType: 'activity'
+    - messageType: 'applicationId:objectTypeId:logicalMessageTopicId:name'
+      messageService: 'applicationId:name:messagePipelineId:messageServiceType'
+      handler: /handlers/notificationMessageHandler.js
+      handlerType: 'notification'
 moduleInformation:
   dataObjects:
     types:

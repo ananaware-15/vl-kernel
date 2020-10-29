@@ -1,0 +1,39 @@
+function processMessage(context, mpfContext, tlObject) {
+    console.log('***** MpfContext: ' + mpfContext);
+    console.log('***** TlObject: ' + tlObject);
+
+    var response;
+
+    if(tlObject.name === "giveMeBadResult") {
+        response = {
+                "errorResponse" : {
+                    "type": "TRANSIENT_ERROR",
+                    "errorCode": 400,
+                    "errorInfo": "Here is your bad result"
+                }
+              };
+    } else {
+        response = {
+                "startProcessingMessages": [
+                    {
+                        "messageService": "app-name:fact-service:v1",
+                        "messageType": mpfContext.inputMessageType,
+                        "payload": {
+                            "message": "notification-payload"
+                        }
+                    }
+                ],
+                "facts": [
+                    {
+                        "messageType": mpfContext.inputMessageType,
+                        "payload": {
+                              "message": "notification-payload"
+                         }
+                    }
+                ]
+             };
+    }
+
+    console.log('***** ABOUT TO RETURN FROM JS: ' + JSON.stringify(response));
+    return response;
+}

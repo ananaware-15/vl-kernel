@@ -292,8 +292,12 @@ public class MPFBaseUtil {
     }
 
     public static MessageInternal createMockFactMessageInternal() {
+        return createMockFactMessageInternal(new MessagePayload());
+    }
+
+    public static MessageInternal createMockFactMessageInternal(MessagePayload messagePayload) {
         return NotificationMessageUtils.createFactMessageInternal(createMockDNPMessageHeaderInternal(),
-                FACT_MESSAGE_TYPE, new MessagePayload()).blockingGet();
+                FACT_MESSAGE_TYPE, messagePayload).blockingGet();
     }
 
     public static MPFHeaderInternal createMockDeciderMPFHeaderInternal() {

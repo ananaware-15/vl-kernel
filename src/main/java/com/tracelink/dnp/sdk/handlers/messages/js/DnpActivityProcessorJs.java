@@ -24,6 +24,7 @@ import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.utils.ActivityMessageUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
@@ -73,7 +74,8 @@ public class DnpActivityProcessorJs extends DnpBaseActivityProcessor {
     protected Single<TLActivityMessageReturnSuccess> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
         return mpfIntermidateMessage.getContext()
-                .switchIfEmpty(Single.error(new MPFInternalServerErrorException("Fail to get DnpContextJs")))
+                .switchIfEmpty(Maybe.error(new MPFInternalServerErrorException("Fail to get DnpContextJs")))
+                .toSingle()
                 .map(DnpContextJs.class::cast)
                 .flatMap(dnpContextJs -> messageHandler.processMessage(
                         dnpContextJs,
@@ -81,7 +83,7 @@ public class DnpActivityProcessorJs extends DnpBaseActivityProcessor {
                         mpfIntermidateMessage.getPayload(),
                         TLActivityMessageReturnSuccess.class,
                         TLActivityMessageReturnError.class)
-                        .doOnError(err -> Single.error(new MessageProcessException(err.getMessage(), err)))
+                        .onErrorResumeNext(err -> Single.error(new MessageProcessException(err.getMessage(), err)))
                         .flatMap(ActivityMessageUtils.handleActivityMessageReturn()));
     }
 }

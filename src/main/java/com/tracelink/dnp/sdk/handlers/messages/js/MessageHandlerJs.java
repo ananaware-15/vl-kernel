@@ -12,8 +12,10 @@ import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.messages.MPFStackEntry;
+import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLDeciderMessage;
 import com.tracelink.dnp.api.messages.TLStartProcessingMessage;
+import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
@@ -31,6 +33,7 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 
@@ -42,6 +45,7 @@ class MessageHandlerJs<T> extends JsEntity {
     static {
         registerTlDeciderMessageDeserializer();
         registerTlMPFContextSerializer();
+        registerTlActivityMessageReturnSuccessDeserializer();
     }
 
     public MessageHandlerJs(ModuleContext moduleContext,
@@ -51,6 +55,7 @@ class MessageHandlerJs<T> extends JsEntity {
         this.poolSupplier = poolSupplier;
         this.name = createName(handlerInfo);
         this.graalContextPool = poolSupplier.apply(createName(handlerInfo));
+        ModuleConfigMonitor.register(moduleContext.getModuleName(), this::onConfigChange);
     }
 
     private static String createName(MessageHandler handlerInfo) {
@@ -58,7 +63,7 @@ class MessageHandlerJs<T> extends JsEntity {
         return parts[parts.length - 1].replace(".js", "");
     }
 
-    void reloadGraalContextPool() {
+    private void onConfigChange(Map<String, Object> configMap) {
         graalContextPool = poolSupplier.apply(name);
     }
 
@@ -106,7 +111,7 @@ class MessageHandlerJs<T> extends JsEntity {
     private static class TLDeciderMessageDeserializer extends StdDeserializer<TLDeciderMessage> {
 
         public TLDeciderMessageDeserializer() {
-            super((Class<?>) null);
+            super(TLDeciderMessage.class);
         }
 
         @Override
@@ -148,7 +153,7 @@ class MessageHandlerJs<T> extends JsEntity {
     private static class TlMPFContextSerializer extends StdSerializer<MPFContext> {
 
         protected TlMPFContextSerializer() {
-            super((Class<MPFContext>) null);
+            super(MPFContext.class);
         }
 
         @Override
@@ -182,6 +187,45 @@ class MessageHandlerJs<T> extends JsEntity {
                 }
                 gen.writeEndObject();
             }
+        }
+    }
+
+    /**
+     * Registers a specialized Deserializer for TlActivityMessageReturnSuccess class because one of the fields
+     * is defined as a interface.
+     * By default the mapper fails to deserialize the TlActivityMessageReturnSuccess.
+     */
+    private static void registerTlActivityMessageReturnSuccessDeserializer() {
+        SimpleModule simpleModule = new SimpleModule();
+        simpleModule.addDeserializer(TLActivityMessageReturnSuccess.class,
+                new TlActivityMessageReturnSuccessDeserializer());
+        Json.IMPL.getMapper().registerModule(simpleModule);
+    }
+
+    private static class TlActivityMessageReturnSuccessDeserializer
+            extends StdDeserializer<TLActivityMessageReturnSuccess> {
+
+        protected TlActivityMessageReturnSuccessDeserializer() {
+            super(TLActivityMessageReturnSuccess.class);
+        }
+
+        @Override
+        public TLActivityMessageReturnSuccess deserialize(JsonParser parser, DeserializationContext ctxt)
+                throws IOException {
+            TLActivityMessageReturnSuccess message = new TLActivityMessageReturnSuccess();
+            JsonNode node = parser.readValueAsTree();
+            if (Objects.nonNull(node)) {
+                JsonNode messageTypeNode = node.get("messageType");
+                if (Objects.nonNull(messageTypeNode)) {
+                    message.setMessageType(messageTypeNode.asText());
+                }
+
+                JsonNode payloadNode = node.get("responsePayload");
+                if (Objects.nonNull(payloadNode)) {
+                    message.setResponsePayload(Json.convertValue(payloadNode, GenericTLObject.class).get());
+                }
+            }
+            return message;
         }
     }
 }

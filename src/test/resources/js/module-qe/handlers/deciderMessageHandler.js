@@ -6,7 +6,11 @@ function processMessage(context, mpfContext, tlObject) {
 
     if(tlObject.name === "giveMeBadResult") {
         response = {
-                  "errorInfo": "Here is your bad result"
+                "errorResponse" : {
+                    "type": "TRANSIENT_ERROR",
+                    "errorCode": 400,
+                    "errorInfo": "Here is your bad result"
+                }
               };
     } else {
         response = {

@@ -12,6 +12,10 @@ handlersInformation:
       messageService: 'applicationId:name:messagePipelineId:messageServiceType'
       handler: /handlers/deciderMessageHandler.js
       handlerType: 'decider'
+    - messageType: 'applicationId:objectTypeId:logicalMessageTopicId:name'
+      messageService: 'applicationId:name:messagePipelineId:messageServiceType'
+      handler: /handlers/activityMessageHandler.js
+      handlerType: 'activity'
 moduleInformation:
   dataObjects:
     types:

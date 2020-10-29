@@ -138,7 +138,7 @@
     },
     {
       "indexName": "index-fts-age",
-      "category": "ELASTICSEARCH_FTS",
+      "category": "NORMAL",
       "dataType": "long",
       "fields": [
         "/dnpUser/age"

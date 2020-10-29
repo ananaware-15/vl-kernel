@@ -1,15 +1,9 @@
 package com.tracelink.dnp.sdk.models.js;
 
-import com.google.common.collect.Lists;
-
-import java.util.List;
-
 public class EventHandler {
     private String input;
     private String output;
     private String handler;
-    private List<String> uses = Lists.newArrayList();
-    private List<String> policies = Lists.newArrayList();
 
     EventHandler() {
     }
@@ -36,21 +30,5 @@ public class EventHandler {
 
     public void setHandler(String handler) {
         this.handler = handler;
-    }
-
-    public List<String> getUses() {
-        return uses;
-    }
-
-    public void setUses(List<String> uses) {
-        this.uses = uses;
-    }
-
-    public List<String> getPolicies() {
-        return policies;
-    }
-
-    public void setPolicies(List<String> policies) {
-        this.policies = policies;
     }
 }

@@ -12,32 +12,14 @@ handlersInformation:
       messageService: 'applicationId:name:messagePipelineId:messageServiceType'
       handler: /handlers/deciderMessageHandler.js
       handlerType: 'decider'
-      uses:
-        - 'demo:hello:v2'
-        - 'demo:bye:v2'
-      policies:
-        - 'Browse:Allow:*, Read:Allow:*'
-        - 'CRUDQB:Allow:prometheus-user'
     - messageType: 'applicationId:objectTypeId:logicalMessageTopicId:name'
       messageService: 'applicationId:name:messagePipelineId:messageServiceType'
       handler: /handlers/activityMessageHandler.js
       handlerType: 'activity'
-      uses:
-        - 'demo:hello:v2'
-        - 'demo:bye:v2'
-      policies:
-        - 'Browse:Allow:*, Read:Allow:*'
-        - 'CRUDQB:Allow:prometheus-user'
     - messageType: 'applicationId:objectTypeId:logicalMessageTopicId:name'
       messageService: 'applicationId:name:messagePipelineId:messageServiceType'
       handler: /handlers/notificationMessageHandler.js
       handlerType: 'notification'
-      uses:
-        - 'demo:hello:v2'
-        - 'demo:bye:v2'
-      policies:
-        - 'Browse:Allow:*, Read:Allow:*'
-        - 'CRUDQB:Allow:prometheus-user'
 moduleInformation:
   dataObjects:
     types:

@@ -8,7 +8,7 @@ import java.util.List;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_JS_APP_MODULE;
 
 public class ModuleInformation {
-    private String entry;
+    private String moduleFileName;
     private DataObject dataObjects = new DataObject();
     private List<String> nonPersistentObject = Lists.newArrayList();
     private List<String> customActions = Lists.newArrayList();
@@ -22,12 +22,12 @@ public class ModuleInformation {
     public ModuleInformation() {
     }
 
-    public String getEntry() {
-        return StringUtils.defaultIfEmpty(entry, DEFAULT_JS_APP_MODULE);
+    public String getModuleFileName() {
+        return StringUtils.defaultIfEmpty(moduleFileName, DEFAULT_JS_APP_MODULE);
     }
 
-    public void setEntry(String entry) {
-        this.entry = entry;
+    public void setModuleFileName(String moduleFileName) {
+        this.moduleFileName = moduleFileName;
     }
 
     public DataObject getDataObjects() {

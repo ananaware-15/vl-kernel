@@ -33,7 +33,7 @@ handlersInformation:
         - 'demo:hello:v2'
       handler: /handler/transition.js
 moduleInformation:
-  entry: mod.js
+  moduleFileName: mod.js
   dataObjects:
     types:
       - "demo:hello:v1"

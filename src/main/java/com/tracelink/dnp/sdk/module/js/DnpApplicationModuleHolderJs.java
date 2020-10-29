@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.module.js;
 
 import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.Iterables;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.sdk.appregister.JsModuleScanRecord;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -38,7 +39,10 @@ public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
         this.applicationModuleName = moduleContext.getModuleName();
         this.graalContextPool = graalContextPool;
         this.jsModule = new JsModule(StringUtils.join(moduleContext.getDeployedAt(), "/", mod.getEntry()));
-        this.dataObjects = ImmutableSet.copyOf(mod.getDataObjects());
+        this.dataObjects = Try.of(() -> Iterables.concat(mod.getDataObjects().getTypes(),
+                mod.getDataObjects().getRelationships()))
+                .map(ImmutableSet::copyOf)
+                .orElse(ImmutableSet.<String>builder().build());
         this.nonPersistentObject = ImmutableSet.copyOf(mod.getNonPersistentObject());
         this.linking = mod.isLinking();
         this.linkingOff = ImmutableSet.copyOf(mod.getLinkingOff());

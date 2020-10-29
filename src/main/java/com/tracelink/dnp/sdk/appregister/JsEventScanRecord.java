@@ -4,13 +4,13 @@ import com.tracelink.dnp.sdk.models.js.EventHandler;
 
 public class JsEventScanRecord implements JsScanRecord {
 
-    private final EventHandler handlerInfo;
+    private final EventHandler eventHandlerInfo;
 
-    JsEventScanRecord(EventHandler handlerInfo) {
-        this.handlerInfo = handlerInfo;
+    JsEventScanRecord(EventHandler eventHandlerInfo) {
+        this.eventHandlerInfo = eventHandlerInfo;
     }
 
-    public EventHandler getHandlerInfo() {
-        return handlerInfo;
+    public EventHandler getEventHandlerInfo() {
+        return eventHandlerInfo;
     }
 }

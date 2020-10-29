@@ -5,7 +5,7 @@
       "index": true,
       "store": true
     },
-    "dataSpace": {
+    "dataspace": {
       "type": "text",
       "index": true,
       "store": true
@@ -21,6 +21,11 @@
       "index": true,
       "store": true
     },
+    "id": {
+      "type": "text",
+      "index": true,
+      "store": true
+    },
     "schemaVersion": {
       "type": "integer",
       "index": true,
@@ -29,7 +34,7 @@
     "dataVersion": {
       "type": "integer",
       "index": false,
-      "store": false
+      "store": true
     },
     "dnpHike": {
       "dynamic": false,

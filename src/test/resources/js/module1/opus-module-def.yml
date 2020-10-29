@@ -9,7 +9,6 @@ handlersInformation:
       policies:
         - 'Write:Deny:tracelink-user, Read:Allow:tracelink-user'
         - 'CRUDQB:Deny-test-user'
-
     - input: 'demo:bye-world:v1'
       output: 'demo:bye-world-response:v1'
       handler: /handlers/handler2.js
@@ -23,21 +22,60 @@ handlersInformation:
     - messageType: 'applicationId:objectTypeId:logicalMessageTopicId:name'
       messageService: 'applicationId:name:messagePipelineId:messageServiceType'
       handler: /handler/messageHandler.js
+      handlerType: 'notification'
       uses:
         - 'demo:hello:v2'
         - 'demo:bye:v2'
       policies:
         - 'Browse:Allow:*, Read:Allow:*'
         - 'CRUDQB:Allow:prometheus-user'
+      transitions:
+        - fromState: "Begin"
+          toState: "Original"
+          objectType: "test-workflow:testDocument:v1"
+          defaultSubscription: true
+        - fromState: "Original"
+          toState: "draft"
+          objectType: "test-workflow:testDocument:v1"
+          defaultSubscription: true
+  conditionEventHandlers:
+    - fromState: "BEGIN"
+      toState: "END"
+      objectType:
+        - 'demo:hello:v2'
+        - 'demo:bye:v2'
+      handler: /handler/condition.js
+      uses:
+        - 'app:hello:v2'
+        - 'app:hello:v1'
+  transitionEventHandlers:
+    - fromState: "BEGIN"
+      toState: "END"
+      objectType:
+        - 'demo:hello:v2'
+        - 'demo:bye:v2'
+      handler: /handler/transition.js
+      uses:
+        - 'app:hello:v2'
+        - 'app:hello:v1'
 moduleInformation:
   entry: mod.js
   dataObjects:
-    - 'demo:world:v1'
+    types:
+      - 'demo:world:v1'
+    relationships:
+      - 'demo:wnvContainsWorld:v1'
   uses:
     - 'application-manager:create-application:v1'
     - 'environment-manager:read-deployment-information:v1'
   customActions:
     - 'demo:bye-world:v1'
+  proxyEvents:
+    - input: "application-manager:create-application:v1"
+      output: "application-manager:create-application-response:v1"
+      policies:
+        - 'deny:user1'
+        - 'allow:user2'
   policies:
     - 'deny:user1'
     - 'allow:user2'

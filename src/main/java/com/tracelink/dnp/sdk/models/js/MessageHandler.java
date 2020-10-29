@@ -2,16 +2,24 @@ package com.tracelink.dnp.sdk.models.js;
 
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
+import com.tracelink.dnp.sdk.handlers.messages.common.MessageHandlerType;
 
 import java.lang.annotation.Annotation;
 import java.util.List;
+import java.util.Map;
 
 public class MessageHandler {
+    private static final Map<String, MessageHandlerType> SUPPORTED_HANDLER_TYPES = Map.of(
+            "activity", MessageHandlerType.ACTIVITY_JS,
+            "decider", MessageHandlerType.DECIDER_JS,
+            "notification", MessageHandlerType.NOTIFICATION_JS);
     private String messageType;
     private String messageService;
     private String handler;
+    private String handlerType;
     private List<String> uses = Lists.newArrayList();
     private List<String> policies = Lists.newArrayList();
+    private List<Transition> transitions = Lists.newArrayList();
 
     MessageHandler() {
     }
@@ -40,6 +48,25 @@ public class MessageHandler {
         this.handler = handler;
     }
 
+    public String getHandlerType() {
+        return handlerType;
+    }
+
+    /**
+     * @param handlerType the handler type.
+     */
+    public void setHandlerType(String handlerType) {
+        if (!SUPPORTED_HANDLER_TYPES.containsKey(handlerType)) {
+            throw new IllegalArgumentException("The handler type " + handlerType + "is not supported. "
+                    + "Supported types are " + SUPPORTED_HANDLER_TYPES.keySet());
+        }
+        this.handlerType = handlerType;
+    }
+
+    public MessageHandlerType getHandlerTypeAsEnum() {
+        return SUPPORTED_HANDLER_TYPES.get(this.handlerType);
+    }
+
     public List<String> getUses() {
         return uses;
     }
@@ -54,6 +81,14 @@ public class MessageHandler {
 
     public void setPolicies(List<String> policies) {
         this.policies = policies;
+    }
+
+    public List<Transition> getTransitions() {
+        return transitions;
+    }
+
+    public void setTransitions(List<Transition> transitions) {
+        this.transitions = transitions;
     }
 
     /**

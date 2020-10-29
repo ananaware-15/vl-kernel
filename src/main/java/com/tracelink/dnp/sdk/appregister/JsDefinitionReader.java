@@ -65,12 +65,24 @@ class JsDefinitionReader implements DnpScanner {
 
     @Override
     public Single<List<ScanRecord>> findConditionHandlers() {
-        return Single.just(Collections.emptyList());
+        return Single.just(moduleDefinition)
+                .map(moduleInfo -> moduleInfo.getHandlersInformation().getConditionEventHandlers())
+                .filter(CollectionUtils::isNotEmpty)
+                .map(info -> info.stream()
+                        .map(conditionHandlerInfo -> (ScanRecord) new JsConditionEventScanRecord(conditionHandlerInfo))
+                        .collect(Collectors.toList()))
+                .switchIfEmpty(Single.just(Collections.emptyList()));
     }
 
     @Override
     public Single<List<ScanRecord>> findTransitionHandlers() {
-        return Single.just(Collections.emptyList());
+        return Single.just(moduleDefinition)
+                .map(moduleInfo -> moduleInfo.getHandlersInformation().getTransitionEventHandlers())
+                .filter(CollectionUtils::isNotEmpty)
+                .map(info -> info.stream()
+                        .map(conditionHandlerInfo -> (ScanRecord) new JsTransitionEventScanRecord(conditionHandlerInfo))
+                        .collect(Collectors.toList()))
+                .switchIfEmpty(Single.just(Collections.emptyList()));
     }
 
     private Try<OpusModuleDefinition> loadModuleDefinition(String deployedAt, ContextLogger logger) {

@@ -91,14 +91,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
-import static org.powermock.api.mockito.PowerMockito.mock;
-import static org.powermock.api.mockito.PowerMockito.mockStatic;
+import static org.powermock.api.mockito.PowerMockito.*;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 @PrepareForTest({MPFConfigRetrieverRegistry.class, ProducerRegistry.class, KafkaProducer.class, ApplicationHealthCheck.class,
-        EnvironmentUtils.class, TLDBDelegatorsCache.class, PojoSchemaUtils.class})
+        EnvironmentUtils.class, TLDBDelegatorsCache.class, PojoSchemaUtils.class, System.class})
 public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
     private static final String appName = "qe";
     private static final String moduleName = "module-qe";
@@ -172,6 +171,9 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
         when(producerRegistry.getKafkaProducer()).thenReturn(Single.just(kafkaProducer));
         mockStatic(ProducerRegistry.class);
         when(ProducerRegistry.getInstance()).thenReturn(producerRegistry);
+        //mockStatic(System.class);
+        //when(System.getenv("THREAD_POOL_SIZE")).thenReturn("20");
+        //doReturn("20").when(System.getenv("threadPoolSize"));
 
         defaultConfig = new com.tracelink.dnp.utils.parser.JsonObject();
         defaultConfig.put("initialOwner", "test");

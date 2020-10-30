@@ -8,6 +8,7 @@ import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TLThreadHelper;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -131,7 +132,10 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     private synchronized void setupThreadPool() {
         if (threadPool == null || threadPool.isShutdown()) {
-            threadPoolSize = Integer.parseInt(getStringFromConfigMap("threadPoolSize", "20"));
+            //threadPoolSize = EnvironmentUtils.getValue("THREAD_POOL_SIZE", 20);
+            //Integer.parseInt(getStringFromConfigMap("threadPoolSize", "20"));
+            threadPoolSize = EnvironmentUtils.getThreadPoolSize();
+            System.out.println("THREAD POOL SIZE IS " + threadPoolSize);
 
             threadPool = Executors.newFixedThreadPool(threadPoolSize);
             TLThreadHelper.setThreadPoolExecutorService(threadPool);

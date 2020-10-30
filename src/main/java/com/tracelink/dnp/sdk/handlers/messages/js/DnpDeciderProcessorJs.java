@@ -9,9 +9,6 @@
 package com.tracelink.dnp.sdk.handlers.messages.js;
 
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
-import com.tracelink.dnp.api.context.messages.MPFContext;
-import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
-import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnError;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
@@ -34,10 +31,7 @@ import java.util.function.Function;
  * The class for java script decider message processor
  */
 public class DnpDeciderProcessorJs extends DnpBaseDeciderProcessor {
-
-
     private final MessageHandlerJs<TLDeciderMessageReturn> messageHandler;
-    private final TLMessageHandler annotationInformation;
 
     /**
      * The constructor method for DnpDeciderProcessorJs
@@ -60,28 +54,23 @@ public class DnpDeciderProcessorJs extends DnpBaseDeciderProcessor {
 
         super(vertx, threadPool, moduleConfig, moduleContext, licensePlate);
         this.messageHandler = new MessageHandlerJs<>(moduleContext, handlerInfo, poolSupplier);
-        this.annotationInformation = handlerInfo.toTlMessageHandler();
         initMessageServiceAndType();
     }
 
     @Override
     protected Try<TLMessageHandler> getAnnotationInformation() {
-        return Try.success(this.annotationInformation);
+        return this.messageHandler.getAnnotationInformation();
     }
 
     @Override
     protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
-        MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
-        return mpfIntermidateMessage.getContext()
-                .switchIfEmpty(Single.error(new MPFInternalServerErrorException("Fail to get DnpContextJs")))
-                .map(DnpContextJs.class::cast)
-                .flatMap(dnpContextJs -> messageHandler.processMessage(
-                        dnpContextJs,
-                        mpfContext,
-                        mpfIntermidateMessage.getPayload(),
+        return getHandlerArguments(mpfIntermidateMessage, DnpContextJs.class)
+                .flatMap(handlerArgs -> messageHandler.processMessage(
+                        handlerArgs.getLeft(),
+                        handlerArgs.getMiddle(),
+                        handlerArgs.getRight(),
                         TLDeciderMessageReturnSuccess.class,
                         TLDeciderMessageReturnError.class)
-                        .doOnError(err -> Single.error(new MessageProcessException(err.getMessage(), err)))
                         .flatMap(DeciderMessageUtils.handleDeciderMessageReturn()));
     }
 }

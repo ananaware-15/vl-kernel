@@ -24,7 +24,6 @@ import io.vertx.reactivex.RxHelper;
 import io.vertx.reactivex.core.AbstractVerticle;
 import io.vertx.reactivex.core.Context;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -105,11 +104,12 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         baseLogger.info("Loaded config: {}", config.toString());
         baseLogger.info(String.format("Library SDK Version: %s",
                 TLBaseVerticle.class.getPackage().getImplementationVersion()));
-        baseLogger.info("Initialized thread pool with size {}", threadPoolSize);
+
+        if (threadPoolSize > 0) {
+            baseLogger.info("Initialized thread pool with size {}", threadPoolSize);
+        }
         if (msgThreadPoolSize > 0) {
             baseLogger.info("Initialized messaging thread pool with size {}", msgThreadPoolSize);
-        } else {
-            baseLogger.info("No msgThreadPoolSize specified; using default thread pool for messages.");
         }
 
         ModuleConfigMonitor.register(moduleContext.getModuleName(), this::onConfigChange);
@@ -132,11 +132,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     private synchronized void setupThreadPool() {
         if (threadPool == null || threadPool.isShutdown()) {
-            //threadPoolSize = EnvironmentUtils.getValue("THREAD_POOL_SIZE", 20);
-            //Integer.parseInt(getStringFromConfigMap("threadPoolSize", "20"));
             threadPoolSize = EnvironmentUtils.getThreadPoolSize();
-            System.out.println("THREAD POOL SIZE IS " + threadPoolSize);
-
             threadPool = Executors.newFixedThreadPool(threadPoolSize);
             TLThreadHelper.setThreadPoolExecutorService(threadPool);
 

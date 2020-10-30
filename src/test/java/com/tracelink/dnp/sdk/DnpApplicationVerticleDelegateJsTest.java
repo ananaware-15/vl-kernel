@@ -185,7 +185,7 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
         parentVerticle.init(this.vertx, Mockito.mock(Context.class));
         parentVerticle.moduleContext = moduleContext;
         parentVerticle.baseLogger = Utils.createStartUpLogger(TLApplicationVerticle.class, moduleContext);
-        parentVerticle.config = new JsonObject().put("threadPoolSize", 1);
+        parentVerticle.config = new JsonObject();
         parentVerticle.vaultKeyLoader = mock(VaultKeyLoader.class);
         opaClient = PowerMockito.mock(TLOpaClient.class);
         Whitebox.invokeMethod(parentVerticle, "setupThreadPool");

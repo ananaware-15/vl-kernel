@@ -1,8 +1,15 @@
 package com.tracelink.dnp.sdk.handlers.messages.common;
 
+import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
+import com.tracelink.dnp.api.context.messages.MPFContext;
+import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
+import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.Maybe;
+import io.reactivex.Single;
+import org.apache.commons.lang3.tuple.Triple;
 
 abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     protected String messageService;
@@ -19,6 +26,16 @@ abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
                             this.getClass().getSimpleName());
                     throw new IllegalArgumentException(errMsg, err);
                 });
+    }
+
+    protected static <T> Single<Triple<T, MPFContext, TLObject>> getHandlerArguments(
+            MPFIntermidateMessage mpfIntermidateMessage, Class<T> dnpContextClass) {
+        MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
+        return mpfIntermidateMessage.getContext()
+                .switchIfEmpty(Maybe.error(new MPFInternalServerErrorException("Fail to get DnpContextJs")))
+                .toSingle()
+                .map(dnpContextClass::cast)
+                .map(dnpContextJs -> Triple.of(dnpContextJs, mpfContext, mpfIntermidateMessage.getPayload()));
     }
 
     @Override

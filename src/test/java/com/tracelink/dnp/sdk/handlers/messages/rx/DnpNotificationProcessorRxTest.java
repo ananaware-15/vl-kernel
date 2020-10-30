@@ -8,7 +8,6 @@
 
 package com.tracelink.dnp.sdk.handlers.messages.rx;
 
-import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -24,7 +23,6 @@ import org.junit.Test;
 
 /**
  * The test class for DnpNotificationProcessor
- *
  */
 public class DnpNotificationProcessorRxTest extends DnpBaseNotificationProcessorTest {
 
@@ -38,6 +36,7 @@ public class DnpNotificationProcessorRxTest extends DnpBaseNotificationProcessor
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
+
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
@@ -71,6 +70,6 @@ public class DnpNotificationProcessorRxTest extends DnpBaseNotificationProcessor
         DnpNotificationProcessorRx notificationProcessorTestRx = new DnpNotificationProcessorRx(vertx, threadPool, moduleConfig,
                 moduleContext, new NotificationRx1(), licensePlate);
 
-        Assert.assertEquals(notificationProcessorTestRx.getName(), PROCESSOR_MSG_SERVICE + ":" +PROCESSOR_MSG_TYPE);
+        Assert.assertEquals(notificationProcessorTestRx.getName(), PROCESSOR_MSG_SERVICE + ":" + PROCESSOR_MSG_TYPE);
     }
 }

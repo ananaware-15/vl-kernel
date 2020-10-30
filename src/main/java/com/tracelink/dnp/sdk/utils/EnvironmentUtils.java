@@ -33,6 +33,7 @@ public class EnvironmentUtils {
 
     /**
      * Gets the number of retries the event bus should use before passing ServiceTempUnavailable up the stack
+     *
      * @return Number of retry
      */
     public static int getEventRetries() {
@@ -42,6 +43,7 @@ public class EnvironmentUtils {
     /**
      * Gets the number of retries the MPF should use before putting message with TRANSIENT_ERROR to
      * the dead letter queue topic
+     *
      * @return Number of retry
      */
     public static int getMessageRetries() {
@@ -50,12 +52,18 @@ public class EnvironmentUtils {
 
     /**
      * Gets the size of the event buffer for the processors
+     *
      * @return Size of buffers
      */
     public static int getEventProcessorBufferSize() {
         return EVENT_PROCESSOR_BUFFER_SIZE;
     }
 
+    /**
+     * Gets the size of the thread pool shared among modules running in the container.
+     *
+     * @return Thread pool size
+     */
     public static int getThreadPoolSize() {
         return THREAD_POOL_SIZE;
     }
@@ -90,11 +98,6 @@ public class EnvironmentUtils {
      * @return The value of the variable, or {@code def} if variable is not defined
      */
     public static int getValue(String name, int def) {
-        System.out.println("in get value with name " + name + " and def " + def);
-        Try<String> value = getValue(name);
-        if (value == null) {
-            System.out.println("TRY IS NULL");
-        }
         return getValue(name).mapTry(Integer::parseInt).orElse(def);
     }
 

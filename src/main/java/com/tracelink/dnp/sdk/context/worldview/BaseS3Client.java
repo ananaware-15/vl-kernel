@@ -139,10 +139,10 @@ public abstract class BaseS3Client {
         Try.run(() -> parseBuckets(s3Configuration))
                 .orElseThrow(throwable -> new WvConfigException("Could not parse buckets for S3 client.", throwable));
 
-        bucketMap.forEach((key, value) -> contextLogger.info("Bucket: " + key + " => " + value));
+        bucketMap.forEach((key, value) -> contextLogger.debug("Bucket: {} => {}", key, value));
 
         s3TypeToBucketMap.forEach((key, value) ->
-                contextLogger.info("Category: " + key.getSimpleName() + ", Bucket: " + join(value, ",")));
+                contextLogger.debug("Category: {} , Bucket: {}", key.getSimpleName(), join(value, ",")));
 
         String archiveBucket = bucketMap.values().stream()
                 .filter(S3BucketConfiguration::getArchiveBucket)
@@ -151,9 +151,9 @@ public abstract class BaseS3Client {
                 .orElse(null);
 
         if (!isEmpty(archiveBucket)) {
-            contextLogger.info("Archiving is configured to use bucket " + archiveBucket);
+            contextLogger.debug("Archiving is configured to use bucket " + archiveBucket);
         } else {
-            contextLogger.info("S3 archiving is not configured");
+            contextLogger.debug("S3 archiving is not configured");
         }
 
         for (Class<? extends IS3Category> c : S3_BUCKET_TYPE_CLASSES) {
@@ -186,9 +186,8 @@ public abstract class BaseS3Client {
                         s3BucketConfiguration.getBucketName() + ":" + s3BucketConfiguration.getBucket())
                 .collect(Collectors.toList());
 
-        contextLogger.info("Buckets:[" + join(bucketNameStrings, ", ") + "]");
-        contextLogger.info("Archive Bucket: " + Maybe.just(Try.ofNullable(archiveBucketName).orElse("--")));
-
+        contextLogger.info("Buckets: {}", bucketNameStrings);
+        contextLogger.info("Archive Bucket: {}", StringUtils.defaultIfEmpty(archiveBucketName, "--"));
     }
 
     private void parseBuckets(S3Configuration s3Configuration) throws WvConfigException {

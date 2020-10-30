@@ -112,6 +112,13 @@ public abstract class ClientFactory {
         return new AWSRequestSigningInterceptor(signer, params);
     }
 
+    /**
+     * The default value of esEndpoint for running locally is "disabled"
+     * To test with local elasticsearch, in default-s3-config.json
+     * set the value of elasticsearchConfiguration.vpcEndpoint to "http://localhost:9200"
+     *
+     * @return elasticsearch endpoint URL
+     */
     protected String getElasticsearchEndpoint() {
         String esEndpoint = DEFAULT_ES_ENDPOINT;
         if (awsClientConfiguration.getElasticsearchConfiguration() != null

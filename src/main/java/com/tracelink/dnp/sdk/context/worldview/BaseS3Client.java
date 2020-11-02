@@ -373,7 +373,10 @@ public abstract class BaseS3Client {
 
             return vertx.rxExecuteBlocking(promise -> {
                 Try.of(() -> s3Client.getObject(request))
-                        .onSuccess(response -> promise.complete(response))
+                        .onSuccess(response -> {
+                            Try.run(() -> promise.complete(response))
+                                    .andFinallyTry(response::close);
+                        })
                         .onFailure(e -> promise.fail(e));
             }).flatMapSingle(response -> Single.fromCallable(() -> true))
                     .onErrorResumeNext(ex -> {

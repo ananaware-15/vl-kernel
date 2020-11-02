@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.js.cache;
 
+import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
@@ -10,8 +11,8 @@ import io.reactivex.Single;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
 
+import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * The Memcached javascript client.
@@ -61,17 +62,18 @@ public class MemcachedClientJs {
     @JsFunction(description = "Gets key pair value from memcached based on collection of keys.",
             parameters = {
                     @JsParameter(
-                            type = Set.class,
+                            type = String.class,
+                            isArray = true,
                             name = "keys",
-                            description = "The keys."
+                            description = "The keys to get from cache."
                     )
             },
             returnType = @JsReturnType(
                     type = String.class,
                     description = "The cached value."))
     @HostAccess.Export
-    public Value get(Set<String> keys) {
-        Single<Map<String, String>> result = this.memcachedClientRx.get(keys);
+    public Value get(List<String> keys) {
+        Single<Map<String, String>> result = this.memcachedClientRx.get(Sets.newHashSet(keys));
         return this.jsJava.toPromiseJson(result);
     }
 
@@ -134,16 +136,17 @@ public class MemcachedClientJs {
             parameters = {
                     @JsParameter(
                             type = String.class,
-                            name = "key",
-                            description = "The key."
+                            isArray = true,
+                            name = "keys",
+                            description = "The keys to delete from the cache."
                     )
             },
             returnType = @JsReturnType(
                     type = String.class,
                     description = "The cache operation result."))
     @HostAccess.Export
-    public Value delete(Set<String> keys) {
-        Completable result = this.memcachedClientRx.delete(keys);
+    public Value delete(List<String> keys) {
+        Completable result = this.memcachedClientRx.delete(Sets.newHashSet(keys));
         return this.jsJava.toCompletable(result);
     }
 }

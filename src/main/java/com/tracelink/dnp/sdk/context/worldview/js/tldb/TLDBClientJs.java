@@ -18,6 +18,8 @@ import org.graalvm.polyglot.Value;
 
 import java.util.List;
 
+import static com.google.common.collect.Lists.newArrayList;
+
 /**
  * The TLDB javascript client.
  */
@@ -336,16 +338,17 @@ public class TLDBClientJs {
 
     /**
      * Gets many documents.
-     * @param values - The values.
+     * @param keys - The keys of the documents to get.
      * @param readContext - The read context.
      * @return - The read result.
      */
     @JsFunction(description = "Get many documents from TraceLink Database.",
             parameters = {
                     @JsParameter(
-                            type = List.class,
-                            name = "values",
-                            description = "The values."
+                            type = String.class,
+                            isArray = true,
+                            name = "keys",
+                            description = "The keys of the documents to get."
                     ),
                     @JsParameter(
                             type = TLDBReadContext.class,
@@ -357,23 +360,24 @@ public class TLDBClientJs {
                     type = WorldviewReadResultImpl.class,
                     description = "The TraceLink database read result."))
     @HostAccess.Export
-    public Value getMany(List<String> values, TLDBReadContext readContext) {
-        var result = this.tldbClient.getMany(values, readContext.toInternal());
+    public Value getMany(List<String> keys, TLDBReadContext readContext) {
+        var result = this.tldbClient.getMany(newArrayList(keys), readContext.toInternal());
         return jsJava.toPromiseJson(result);
     }
 
     /**
      * Gets many latest documents.
-     * @param values - The values.
+     * @param keys - The keys of the documents to get.
      * @param readContext - The read context.
      * @return - The read result.
      */
     @JsFunction(description = "Get many latest documents from TraceLink Database.",
             parameters = {
                     @JsParameter(
-                            type = List.class,
-                            name = "values",
-                            description = "The values."
+                            type = String.class,
+                            isArray = true,
+                            name = "keys",
+                            description = "The keys of the documents to get."
                     ),
                     @JsParameter(
                             type = TLDBReadContext.class,
@@ -385,8 +389,8 @@ public class TLDBClientJs {
                     type = WorldviewReadResultImpl.class,
                     description = "The TraceLink database read result."))
     @HostAccess.Export
-    public Value getManyLatest(List<String> values, TLDBReadContext readContext) {
-        var result = this.tldbClient.getManyLatest(values, readContext.toInternal());
+    public Value getManyLatest(List<String> keys, TLDBReadContext readContext) {
+        var result = this.tldbClient.getManyLatest(newArrayList(keys), readContext.toInternal());
         return jsJava.toPromiseJson(result);
     }
 
@@ -399,9 +403,10 @@ public class TLDBClientJs {
     @JsFunction(description = "Inserts many documents into TraceLink Database.",
             parameters = {
                     @JsParameter(
-                            type = List.class,
+                            type = String.class,
+                            isArray = true,
                             name = "values",
-                            description = "The values."
+                            description = "The documents to insert, in JSON string format."
                     ),
                     @JsParameter(
                             type = TLDBWriteContext.class,
@@ -414,7 +419,7 @@ public class TLDBClientJs {
                     description = "The TraceLink database write result."))
     @HostAccess.Export
     public Value insertMany(List<String> values, TLDBWriteContext writeContext) {
-        var result = this.tldbClient.insertMany(values, writeContext.toInternal());
+        var result = this.tldbClient.insertMany(newArrayList(values), writeContext.toInternal());
         return jsJava.toPromiseJson(result);
     }
 
@@ -427,9 +432,10 @@ public class TLDBClientJs {
     @JsFunction(description = "Saves many documents into TraceLink Database.",
             parameters = {
                     @JsParameter(
-                            type = List.class,
+                            type = String.class,
+                            isArray = true,
                             name = "values",
-                            description = "The values."
+                            description = "The documents to save, in JSON string format."
                     ),
                     @JsParameter(
                             type = TLDBWriteContext.class,
@@ -442,22 +448,23 @@ public class TLDBClientJs {
                     description = "The TraceLink database write result."))
     @HostAccess.Export
     public Value saveMany(List<String> values, TLDBWriteContext writeContext) {
-        var result = this.tldbClient.saveMany(values, writeContext.toInternal());
+        var result = this.tldbClient.saveMany(newArrayList(values), writeContext.toInternal());
         return jsJava.toPromiseJson(result);
     }
 
     /**
      * Deletes many documents.
-     * @param values - The values.
+     * @param keys - The keys to delete.
      * @param writeContext - The write context.
      * @return - The delete result.
      */
     @JsFunction(description = "Deletes many documents from TraceLink Database.",
             parameters = {
                     @JsParameter(
-                            type = List.class,
-                            name = "values",
-                            description = "The values."
+                            type = String.class,
+                            isArray = true,
+                            name = "keys",
+                            description = "The keys to delete."
                     ),
                     @JsParameter(
                             type = TLDBWriteContext.class,
@@ -469,8 +476,8 @@ public class TLDBClientJs {
                     type = WorldviewDeleteResultImpl.class,
                     description = "The TraceLink database delete result."))
     @HostAccess.Export
-    public Value deleteMany(List<String> values, TLDBWriteContext writeContext) {
-        var result = this.tldbClient.deleteMany(values, writeContext.toInternal());
+    public Value deleteMany(List<String> keys, TLDBWriteContext writeContext) {
+        var result = this.tldbClient.deleteMany(newArrayList(keys), writeContext.toInternal());
         return jsJava.toPromiseJson(result);
     }
 

@@ -18,8 +18,6 @@ import org.graalvm.polyglot.Value;
 
 import java.util.List;
 
-import static com.google.common.collect.Lists.newArrayList;
-
 /**
  * The TLDB javascript client.
  */
@@ -361,7 +359,7 @@ public class TLDBClientJs {
                     description = "The TraceLink database read result."))
     @HostAccess.Export
     public Value getMany(List<String> keys, TLDBReadContext readContext) {
-        var result = this.tldbClient.getMany(newArrayList(keys), readContext.toInternal());
+        var result = this.tldbClient.getMany(keys, readContext.toInternal());
         return jsJava.toPromiseJson(result);
     }
 
@@ -390,7 +388,7 @@ public class TLDBClientJs {
                     description = "The TraceLink database read result."))
     @HostAccess.Export
     public Value getManyLatest(List<String> keys, TLDBReadContext readContext) {
-        var result = this.tldbClient.getManyLatest(newArrayList(keys), readContext.toInternal());
+        var result = this.tldbClient.getManyLatest(keys, readContext.toInternal());
         return jsJava.toPromiseJson(result);
     }
 
@@ -419,7 +417,7 @@ public class TLDBClientJs {
                     description = "The TraceLink database write result."))
     @HostAccess.Export
     public Value insertMany(List<String> values, TLDBWriteContext writeContext) {
-        var result = this.tldbClient.insertMany(newArrayList(values), writeContext.toInternal());
+        var result = this.tldbClient.insertMany(values, writeContext.toInternal());
         return jsJava.toPromiseJson(result);
     }
 
@@ -448,7 +446,7 @@ public class TLDBClientJs {
                     description = "The TraceLink database write result."))
     @HostAccess.Export
     public Value saveMany(List<String> values, TLDBWriteContext writeContext) {
-        var result = this.tldbClient.saveMany(newArrayList(values), writeContext.toInternal());
+        var result = this.tldbClient.saveMany(values, writeContext.toInternal());
         return jsJava.toPromiseJson(result);
     }
 
@@ -477,7 +475,7 @@ public class TLDBClientJs {
                     description = "The TraceLink database delete result."))
     @HostAccess.Export
     public Value deleteMany(List<String> keys, TLDBWriteContext writeContext) {
-        var result = this.tldbClient.deleteMany(newArrayList(keys), writeContext.toInternal());
+        var result = this.tldbClient.deleteMany(keys, writeContext.toInternal());
         return jsJava.toPromiseJson(result);
     }
 

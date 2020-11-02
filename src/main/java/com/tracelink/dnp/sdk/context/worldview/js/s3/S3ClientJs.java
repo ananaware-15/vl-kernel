@@ -23,7 +23,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.stream.Collectors;
 
-import static com.google.common.collect.Lists.newArrayList;
 import static org.apache.commons.lang3.StringUtils.EMPTY;
 
 public class S3ClientJs {
@@ -651,7 +650,7 @@ public class S3ClientJs {
     @HostAccess.Export
     public Value deleteObjects(String s3Type, List<String> keyRelatives) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
-        var result = delegate.deleteObjects(s3TypeEnum, newArrayList(keyRelatives));
+        var result = delegate.deleteObjects(s3TypeEnum, keyRelatives);
         return jsJava.toPromiseList(result);
     }
 

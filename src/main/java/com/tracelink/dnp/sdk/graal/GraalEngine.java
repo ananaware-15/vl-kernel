@@ -26,6 +26,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
@@ -122,6 +123,15 @@ public class GraalEngine {
 
                 // Ensure Arrays are exposed as Set when the Java API is accepting Set
                 .targetTypeMapping(List.class, Set.class, null, HashSet::new)
+
+                // Create new ArrayList for JS lists, in case Java wishes to iterate over the list
+                // using multiple threads (i.e. Observable.fromIterable)
+                .targetTypeMapping(
+                        List.class,
+                        List.class, v -> {
+                            final Value it = Value.asValue(v);
+                            return it.hasMembers() && it.hasArrayElements();
+                        }, ArrayList::new)
 
                 // Ensure Arrays are exposed as List when the Java API is accepting Object
                 .targetTypeMapping(

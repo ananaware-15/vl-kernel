@@ -9,9 +9,6 @@
 package com.tracelink.dnp.sdk.handlers.messages.js;
 
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
-import com.tracelink.dnp.api.context.messages.MPFContext;
-import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
-import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturn;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnError;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
@@ -34,10 +31,7 @@ import java.util.function.Function;
  * The class for java script activity message processor
  */
 public class DnpActivityProcessorJs extends DnpBaseActivityProcessor {
-
-
     private final MessageHandlerJs<TLActivityMessageReturn> messageHandler;
-    private final TLMessageHandler annotationInformation;
 
     /**
      * The constructor method for DnpActivityProcessorJs
@@ -60,28 +54,23 @@ public class DnpActivityProcessorJs extends DnpBaseActivityProcessor {
 
         super(vertx, threadPool, moduleConfig, moduleContext, licensePlate);
         this.messageHandler = new MessageHandlerJs<>(moduleContext, handlerInfo, poolSupplier);
-        this.annotationInformation = handlerInfo.toTlMessageHandler();
         initMessageServiceAndType();
     }
 
     @Override
     protected Try<TLMessageHandler> getAnnotationInformation() {
-        return Try.success(this.annotationInformation);
+        return this.messageHandler.getAnnotationInformation();
     }
 
     @Override
     protected Single<TLActivityMessageReturnSuccess> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
-        MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
-        return mpfIntermidateMessage.getContext()
-                .switchIfEmpty(Single.error(new MPFInternalServerErrorException("Fail to get DnpContextJs")))
-                .map(DnpContextJs.class::cast)
-                .flatMap(dnpContextJs -> messageHandler.processMessage(
-                        dnpContextJs,
-                        mpfContext,
-                        mpfIntermidateMessage.getPayload(),
+        return getHandlerArguments(mpfIntermidateMessage, DnpContextJs.class)
+                .flatMap(handlerArgs -> messageHandler.processMessage(
+                        handlerArgs.getLeft(),
+                        handlerArgs.getMiddle(),
+                        handlerArgs.getRight(),
                         TLActivityMessageReturnSuccess.class,
                         TLActivityMessageReturnError.class)
-                        .doOnError(err -> Single.error(new MessageProcessException(err.getMessage(), err)))
                         .flatMap(ActivityMessageUtils.handleActivityMessageReturn()));
     }
 }

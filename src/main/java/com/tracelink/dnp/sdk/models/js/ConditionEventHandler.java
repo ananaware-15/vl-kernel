@@ -9,9 +9,8 @@ public class ConditionEventHandler {
     private String toState;
     private String handler;
     private List<String> objectType = Lists.newArrayList();
-    private List<String> uses = Lists.newArrayList();
 
-    ConditionEventHandler(){
+    ConditionEventHandler() {
     }
 
     public String getFromState() {
@@ -44,13 +43,5 @@ public class ConditionEventHandler {
 
     public void setObjectType(List<String> objectType) {
         this.objectType = objectType;
-    }
-
-    public List<String> getUses() {
-        return uses;
-    }
-
-    public void setUses(List<String> uses) {
-        this.uses = uses;
     }
 }

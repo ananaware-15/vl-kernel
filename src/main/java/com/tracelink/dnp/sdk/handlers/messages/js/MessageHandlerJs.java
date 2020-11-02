@@ -10,8 +10,10 @@ import com.fasterxml.jackson.databind.module.SimpleModule;
 import com.fasterxml.jackson.databind.ser.std.StdSerializer;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.messages.MPFStackEntry;
+import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.messages.TLDeciderMessage;
 import com.tracelink.dnp.api.messages.TLStartProcessingMessage;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
@@ -40,8 +42,10 @@ class MessageHandlerJs<T> extends JsEntity {
     private final String name;
     private final Function<String, GraalContextPool> poolSupplier;
     private GraalContextPool graalContextPool;
+    private final TLMessageHandler annotationInformation;
 
     static {
+        registerTLObjectDeserializer();
         registerTlDeciderMessageDeserializer();
         registerTlMPFContextSerializer();
     }
@@ -53,6 +57,7 @@ class MessageHandlerJs<T> extends JsEntity {
         this.poolSupplier = poolSupplier;
         this.name = createName(handlerInfo);
         this.graalContextPool = poolSupplier.apply(createName(handlerInfo));
+        this.annotationInformation = handlerInfo.toTlMessageHandler();
         ModuleConfigMonitor.register(moduleContext.getModuleName(), this::onConfigChange);
     }
 
@@ -63,6 +68,10 @@ class MessageHandlerJs<T> extends JsEntity {
 
     private void onConfigChange(Map<String, Object> configMap) {
         graalContextPool = poolSupplier.apply(name);
+    }
+
+    public Try<TLMessageHandler> getAnnotationInformation() {
+        return Try.success(this.annotationInformation);
     }
 
     public Single<T> processMessage(DnpContextJs dnpContextJs,
@@ -76,7 +85,8 @@ class MessageHandlerJs<T> extends JsEntity {
                 dnpContextJs,
                 JsUtils.wrapObjectForJavaScript(mpfContext),
                 JsUtils.wrapObjectForJavaScript(tlObject))
-                .flatMap(json -> this.toMessageReturn(json, successReturnClass, errorReturnClass));
+                .flatMap(json -> this.toMessageReturn(json, successReturnClass, errorReturnClass))
+                .onErrorResumeNext(err -> Single.error(new MessageProcessException(err.getMessage(), err)));
     }
 
     private Single<T> toMessageReturn(String json,
@@ -97,6 +107,31 @@ class MessageHandlerJs<T> extends JsEntity {
     }
 
     /**
+     * Registers a specialized Deserializer for TLObject class because it is an interface and by default
+     * the mapper fails to deserialize the TLObject class.
+     */
+    private static void registerTLObjectDeserializer() {
+        SimpleModule simpleModule = new SimpleModule();
+        simpleModule.addDeserializer(TLObject.class, new TLObjectDeserializer());
+        Json.IMPL.getMapper().registerModule(simpleModule);
+    }
+
+    private static class TLObjectDeserializer extends StdDeserializer<TLObject> {
+
+        protected TLObjectDeserializer() {
+            super(TLObject.class);
+        }
+
+        @Override
+        public TLObject deserialize(JsonParser parser, DeserializationContext ctxt) throws IOException {
+            JsonNode node = parser.readValueAsTree();
+            return Objects.isNull(node)
+                   ? new GenericTLObject()
+                   : Json.convertValue(node, GenericTLObject.class).orElseThrow(IOException::new);
+        }
+    }
+
+    /**
      * Registers a specialized Deserializer for TLDeciderMessage class because it is an abstract class and by default
      * the mapper fails to deserialize the TLDeciderMessage class.
      */
@@ -109,31 +144,13 @@ class MessageHandlerJs<T> extends JsEntity {
     private static class TLDeciderMessageDeserializer extends StdDeserializer<TLDeciderMessage> {
 
         public TLDeciderMessageDeserializer() {
-            super((Class<?>) null);
+            super(TLDeciderMessage.class);
         }
 
         @Override
-        public TLDeciderMessage deserialize(JsonParser parser, DeserializationContext ctxt)
-                throws IOException {
-            TLDeciderMessage message = new TLStartProcessingMessage();
+        public TLDeciderMessage deserialize(JsonParser parser, DeserializationContext ctxt) throws IOException {
             JsonNode node = parser.readValueAsTree();
-            if (Objects.nonNull(node)) {
-                JsonNode messageServiceNode = node.get("messageService");
-                if (Objects.nonNull(messageServiceNode)) {
-                    message.setMessageService(messageServiceNode.asText());
-                }
-
-                JsonNode messageTypeNode = node.get("messageType");
-                if (Objects.nonNull(messageTypeNode)) {
-                    message.setMessageType(messageTypeNode.asText());
-                }
-
-                JsonNode payloadNode = node.get("payload");
-                if (Objects.nonNull(payloadNode)) {
-                    message.setPayload(Json.convertValue(payloadNode, GenericTLObject.class).get());
-                }
-            }
-            return message;
+            return Json.convertValue(node, TLStartProcessingMessage.class).orElseThrow(IOException::new);
         }
     }
 
@@ -151,7 +168,7 @@ class MessageHandlerJs<T> extends JsEntity {
     private static class TlMPFContextSerializer extends StdSerializer<MPFContext> {
 
         protected TlMPFContextSerializer() {
-            super((Class<MPFContext>) null);
+            super(MPFContext.class);
         }
 
         @Override

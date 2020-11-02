@@ -17,8 +17,6 @@ public class MessageHandler {
     private String messageService;
     private String handler;
     private String handlerType;
-    private List<String> uses = Lists.newArrayList();
-    private List<String> policies = Lists.newArrayList();
     private List<Transition> transitions = Lists.newArrayList();
 
     MessageHandler() {
@@ -67,22 +65,6 @@ public class MessageHandler {
         return SUPPORTED_HANDLER_TYPES.get(this.handlerType);
     }
 
-    public List<String> getUses() {
-        return uses;
-    }
-
-    public void setUses(List<String> uses) {
-        this.uses = uses;
-    }
-
-    public List<String> getPolicies() {
-        return policies;
-    }
-
-    public void setPolicies(List<String> policies) {
-        this.policies = policies;
-    }
-
     public List<Transition> getTransitions() {
         return transitions;
     }
@@ -113,12 +95,12 @@ public class MessageHandler {
 
             @Override
             public String[] uses() {
-                return uses.toArray(new String[0]);
+                return new String[0];
             }
 
             @Override
             public String[] policies() {
-                return policies.toArray(new String[0]);
+                return new String[0];
             }
         };
     }

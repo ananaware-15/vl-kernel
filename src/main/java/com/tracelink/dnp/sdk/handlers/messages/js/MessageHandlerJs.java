@@ -81,7 +81,7 @@ class MessageHandlerJs<T> extends JsEntity {
                                     Class<? extends T> errorReturnClass) {
         return asyncExecute(graalContextPool,
                 dnpContextJs,
-                "processMessage",
+                "handleMessage",
                 dnpContextJs,
                 JsUtils.wrapObjectForJavaScript(mpfContext),
                 JsUtils.wrapObjectForJavaScript(tlObject))

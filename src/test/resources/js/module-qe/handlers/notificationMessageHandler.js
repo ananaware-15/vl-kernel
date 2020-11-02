@@ -1,4 +1,11 @@
-function processMessage(context, mpfContext, tlObject) {
+/**
+ * Handle message.
+ *
+ * @param {*} context - DNP context
+ * @param (*) mpfContext - MPF context
+ * @param {*} tlObject - Incoming message
+ */
+function handleMessage(context, mpfContext, tlObject) {
     console.log('***** MpfContext: ' + mpfContext);
     console.log('***** TlObject: ' + tlObject);
 

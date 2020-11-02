@@ -641,6 +641,7 @@ public class S3ClientJs {
                             name = "s3Type",
                             description = "S3 compartment type"),
                     @JsParameter(type = String.class,
+                            isArray = true,
                             name = "keyRelatives",
                             description = "A list of message specific suffix string to be appended to keyPrefix")
             },
@@ -818,9 +819,10 @@ public class S3ClientJs {
                     @JsParameter(type = String.class,
                             name = "keyRelative",
                             description = "Message specific suffix string to be appended to keyPrefix"),
-                    @JsParameter(type = List.class,
+                    @JsParameter(type = GenericTLObject.class,
+                            isArray = true,
                             name = "parts",
-                            description = "Collection of JsCompletedPart data types"),
+                            description = "Collection of JsonObject objects"),
                     @JsParameter(type = Integer.class,
                             name = "uploadId",
                             description = "Upload ID identifying the multipart upload whose part is being uploaded. "

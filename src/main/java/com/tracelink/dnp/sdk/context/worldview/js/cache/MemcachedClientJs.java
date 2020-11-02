@@ -61,9 +61,10 @@ public class MemcachedClientJs {
     @JsFunction(description = "Gets key pair value from memcached based on collection of keys.",
             parameters = {
                     @JsParameter(
-                            type = Set.class,
+                            type = String.class,
+                            isArray = true,
                             name = "keys",
-                            description = "The keys."
+                            description = "The keys to get from cache."
                     )
             },
             returnType = @JsReturnType(
@@ -134,8 +135,9 @@ public class MemcachedClientJs {
             parameters = {
                     @JsParameter(
                             type = String.class,
-                            name = "key",
-                            description = "The key."
+                            isArray = true,
+                            name = "keys",
+                            description = "The keys to delete from the cache."
                     )
             },
             returnType = @JsReturnType(

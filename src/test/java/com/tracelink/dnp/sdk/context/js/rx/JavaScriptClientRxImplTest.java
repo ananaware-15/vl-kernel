@@ -8,6 +8,7 @@ import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -88,6 +89,28 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
         execute.test()
                 .assertError(throwable -> throwable instanceof BadRequestException)
                 .assertError(throwable -> throwable.getMessage().startsWith("JavaScript error 'Error: fail'"));
+    }
+
+    @Test(timeout = TIMEOUT)
+    public void executeWithLongValues() {
+        String codeToExecute = "function handleEvent(context, event) {\n" +
+                "    console.log('***** Hello from handleEvent: ' + event);\n" +
+                "    var response = {\n" +
+                "         \"aptBusinessObjectId\" :\"karate-000001\" ,\n" +
+                "         \"incidentSummary\" : \"Incident- created by Karate Tests\",\n" +
+                "         \"createdByDepartment\" : \"Karate department\",\n" +
+                "         \"dateSubmitted\" : 1603196925224\n" +
+                "        \n" +
+                "      }\n;\n" +
+                "    console.log('***** Returning stringify response: ' + JSON.stringify(response));\n" +
+                "    return response;\n" +
+                "}";
+        String msg = "testLong";
+        Single<String> execute = execute(msg, codeToExecute, dnpContext);
+        execute.doOnError(Throwable::printStackTrace)
+                .test()
+                .assertNoErrors()
+                .assertValue(res -> JsonObject.fromJson(res).get().getLong("dateSubmitted") == 1603196925224L);
     }
 
     private Single<String> execute(String msg, String sourceCode, DnpContextRx dnpContextRx) {

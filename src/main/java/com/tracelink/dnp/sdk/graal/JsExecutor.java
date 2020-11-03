@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
@@ -95,11 +96,15 @@ public class JsExecutor {
         return Try.of(() -> {
             context.eval(sourceCode);//this is evaluated the first time then it is used from cache.
             Value jsBinding = context.getBindings(JsUtils.LANG);
-            if (jsBinding.hasMember(funcName)) {
-                Value jsFunction = jsBinding.getMember(funcName);
-                return jsFunction.execute(funcArgs);
+            Optional<Value> jsFunction = Optional.ofNullable(jsBinding.getMember(funcName));
+            if (jsFunction.isEmpty()) {
+                jsFunction = Optional.ofNullable(jsBinding.getMember("exports")).map(val -> val.getMember(funcName));
+            }
+
+            if (jsFunction.isPresent()) {
+                return jsFunction.get().execute(funcArgs);
             } else {
-                throw new UnsupportedOperationException(funcName);
+                throw new UnsupportedOperationException("Unable to find JavaScript function: " + funcName);
             }
         }).recoverWith(ex -> {
             Throwable throwable = ex;

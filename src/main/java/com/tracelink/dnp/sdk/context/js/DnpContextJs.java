@@ -18,18 +18,12 @@ import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Source;
-import org.graalvm.polyglot.Value;
 
 import java.util.Map;
 
 import static com.tracelink.dnp.utils.ResourceUtils.loadResource;
 
 public class DnpContextJs implements TLContext {
-
-    @FunctionalInterface
-    public interface CreatePromiseFunction {
-        Value create(JsPromise jsPromise);
-    }
 
     private final JsJava jsJava;
     private final ConfigurationClientJs configuration;

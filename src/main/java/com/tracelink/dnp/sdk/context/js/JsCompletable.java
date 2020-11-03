@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.js;
 
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import io.reactivex.Completable;
+import io.reactivex.schedulers.Schedulers;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
 
@@ -16,9 +17,11 @@ public class JsCompletable implements JsPromise {
     @Override
     @HostAccess.Export
     public void then(Value onResolve, Value onReject) {
-        source.andThen(Completable.fromAction(() -> tryResolve(onResolve, onReject)))
-                .onErrorResumeNext(ex -> Completable.fromAction(() -> onReject.execute(exToValue(ex))))
-                .subscribe();
+        source.subscribeOn(Schedulers.io())
+                .toObservable()
+                .blockingSubscribe(x -> { /* Required by interface but not used */ },
+                        ex -> onReject.execute(exToValue(ex)),
+                        () -> tryResolve(onResolve, onReject));
     }
 
     private void tryResolve(Value onResolve, Value onReject) {

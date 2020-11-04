@@ -100,7 +100,7 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
      *
      * @param appName   - the application name
      * @param owner     - the application owner
-     * @param eventName - the event name
+     * @param eventName - the event name or for transition and condition events fromState:toState:objectType
      * @return the prefix value based on application name, owner and event name
      */
     @Override

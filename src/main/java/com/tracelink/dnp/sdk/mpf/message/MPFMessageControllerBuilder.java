@@ -30,6 +30,9 @@ import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
+import java.util.HashMap;
+import java.util.concurrent.ConcurrentHashMap;
+
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
 import static java.util.Objects.isNull;
 
@@ -101,6 +104,9 @@ public class MPFMessageControllerBuilder {
                             moduleContext))
                     .withModuleContext(moduleContext)
                     .withVertx(vertx)
+                    // TODO(TLNK-22453) use MemcachedClientDelegateMap from TLApplicationVerticle
+                    //  to support memcache client
+                    .withMemcachedClientDelegateMap(new ConcurrentHashMap<>())
                     .build();
         } else if (messageProcessor instanceof DnpDeciderProcessorRx
                 || messageProcessor instanceof DnpActivityProcessorRx
@@ -115,6 +121,9 @@ public class MPFMessageControllerBuilder {
                             moduleContext))
                     .withModuleContext(moduleContext)
                     .withVertx(vertx)
+                    // TODO(TLNK-22453) use MemcachedClientDelegateMap from TLApplicationVerticle
+                    //  to support memcache client
+                    .withMemcachedClientDelegateMap(new ConcurrentHashMap<>())
                     .build();
         } else if (messageProcessor instanceof DnpDeciderProcessorJs
                 || messageProcessor instanceof DnpActivityProcessorJs

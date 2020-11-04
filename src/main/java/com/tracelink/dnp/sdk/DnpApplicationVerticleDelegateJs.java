@@ -267,8 +267,8 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
     /**
      * Reads the JsYml data and builds condition handlers.
      *
+     * @param conditionHandlers list of from state, to state, object types
      * @return Completable of operation
-     * @param conditionHandlers
      */
     private Completable buildJsConditionHandlers(List<ScanRecord> conditionHandlers) {
         return Single.just(conditionHandlers).flatMapCompletable(
@@ -302,8 +302,8 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
     /**
      * Reads the JsYml data and builds transition action handlers.
      *
+     * @param transitionRecords list of from state, to state, object types
      * @return Completable of operation
-     * @param transitionRecords
      */
     private Completable buildJsTransitionActionHandlers(List<ScanRecord> transitionRecords) {
         return Single.just(transitionRecords).flatMapCompletable(

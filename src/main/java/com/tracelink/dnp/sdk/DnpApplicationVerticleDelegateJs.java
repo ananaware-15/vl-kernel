@@ -1,11 +1,15 @@
 package com.tracelink.dnp.sdk;
 
+import com.ibm.icu.impl.Pair;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.sdk.appregister.JsConditionEventScanRecord;
 import com.tracelink.dnp.sdk.appregister.JsEventScanRecord;
 import com.tracelink.dnp.sdk.appregister.JsMessageScanRecord;
 import com.tracelink.dnp.sdk.appregister.JsModuleScanRecord;
+import com.tracelink.dnp.sdk.appregister.JsTransitionEventScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
+import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
@@ -13,16 +17,24 @@ import com.tracelink.dnp.sdk.graal.FileMonitor;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
+import com.tracelink.dnp.sdk.graal.JsConditionHandler;
+import com.tracelink.dnp.sdk.graal.JsConditionHandlerRepo;
+import com.tracelink.dnp.sdk.graal.JsTransitionActionHandler;
+import com.tracelink.dnp.sdk.graal.JsTransitionActionHandlerRepo;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
+import com.tracelink.dnp.sdk.models.js.ConditionEventHandlerInfo;
+import com.tracelink.dnp.sdk.models.js.TransitionEventHandlerInfo;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.js.DnpApplicationModuleHolderJs;
+import com.tracelink.dnp.sdk.utils.TransitionKey;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
+import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import org.apache.commons.collections4.MapUtils;
@@ -153,6 +165,17 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                         .withLicensePlate(defaultLogger.getLicensePlate())
                         .buildJs());
     }
+    
+    @Override
+    protected Completable postRegistration(ModuleContext moduleContext, TLAppScannerResults scannerResults) {
+        return buildJsConditionHandlers(scannerResults.getConditionHandlers())
+                .doOnError(error -> defaultLogger.error(
+                        "Encountered issue while building condition JS handlers: ", error))
+                .andThen(Completable.defer(() ->
+                        buildJsTransitionActionHandlers(scannerResults.getTransitionHandlers())))
+                .doOnError(error -> defaultLogger.error(
+                        "Encountered issue while building transition JS handlers: ", error));
+    }
 
     private GraalContextPool createGraalContextPool(String name) {
         //if the debuggingSource option is present then enable the debugger
@@ -239,5 +262,75 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
 
         configMapWithDebugOptions.put("jsContextOptions", contextOptions);
         return configMapWithDebugOptions;
+    }
+    
+    /**
+     * Reads the JsYml data and builds condition handlers.
+     *
+     * @return Completable of operation
+     * @param conditionHandlers
+     */
+    private Completable buildJsConditionHandlers(List<ScanRecord> conditionHandlers) {
+        return Single.just(conditionHandlers).flatMapCompletable(
+                conditions -> Observable.fromIterable(conditions).map(JsConditionEventScanRecord.class::cast)
+                        .flatMapCompletable(conditionInfo -> registerJsConditionHandler(
+                                conditionInfo.getConditionEventHandlerInfo())
+                                // ignore the error if handlers fail to register
+                                .onErrorComplete())).doOnComplete(() -> defaultLogger
+                .info("Total {} Condition Handlers registered: {}", getType(),
+                        JsConditionHandlerRepo.getJsConditionHandlers().size()));
+    }
+
+    /**
+     * Takes a single js condition info and adds it to the repo map.
+     *
+     * @param conditionInfo condition aspects
+     * @return Completable of operation
+     */
+    private Completable registerJsConditionHandler(ConditionEventHandlerInfo conditionInfo) {
+        List<TransitionKey> keyList = conditionInfo.getObjectType().stream().map(objectType ->
+                new TransitionKey(conditionInfo.getFromState(), conditionInfo.getToState(), objectType))
+                .collect(Collectors.toList());
+        String contextName = conditionInfo.getFromState() + ":" + conditionInfo.getToState() + ":"
+                + conditionInfo.getObjectType().toString();
+        JsConditionHandler jsConditionHandler = new JsConditionHandler(conditionInfo.getHandler(), conditionInfo,
+                createGraalContextPool(contextName), null);
+        keyList.forEach(key -> JsConditionHandlerRepo.putJsConditionHandler(key, jsConditionHandler));
+        return Completable.complete();
+    }
+
+    /**
+     * Reads the JsYml data and builds transition action handlers.
+     *
+     * @return Completable of operation
+     * @param transitionRecords
+     */
+    private Completable buildJsTransitionActionHandlers(List<ScanRecord> transitionRecords) {
+        return Single.just(transitionRecords).flatMapCompletable(
+                transitions -> Observable.fromIterable(transitions).map(JsTransitionEventScanRecord.class::cast)
+                        .flatMapCompletable(transitionInfo -> registerJsTransitionHandler(
+                                transitionInfo.getTransitionEventHandlerInfo())
+                                // ignore the error if handlers fail to register
+                                .onErrorComplete())).doOnComplete(() -> defaultLogger
+                .info("Total {} Transition Action Handlers registered: {}", getType(),
+                        JsTransitionActionHandlerRepo.getJsTransitionActionHandlers().size()));
+    }
+
+    /**
+     * Takes a single js transition info and adds it to the repo map.
+     *
+     * @param transitionInfo transition aspects
+     * @return Completable of operation
+     */
+    private Completable registerJsTransitionHandler(TransitionEventHandlerInfo transitionInfo) {
+        List<TransitionKey> keyList = transitionInfo.getObjectType().stream().map(objectType ->
+                new TransitionKey(transitionInfo.getFromState(), transitionInfo.getToState(), objectType))
+                .collect(Collectors.toList());
+        String contextName = transitionInfo.getFromState() + ":" + transitionInfo.getToState() + ":"
+                + transitionInfo.getObjectType().toString();
+        JsTransitionActionHandler jsTransitionHandler = new JsTransitionActionHandler(transitionInfo.getHandler(),
+                transitionInfo, createGraalContextPool(contextName), null);
+        keyList.forEach(key -> JsTransitionActionHandlerRepo.putJsTransitionActionHandler(key, jsTransitionHandler));
+        return Completable.complete();
     }
 }

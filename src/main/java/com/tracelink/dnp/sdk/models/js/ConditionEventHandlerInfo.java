@@ -4,13 +4,13 @@ import com.google.common.collect.Lists;
 
 import java.util.List;
 
-public class ConditionEventHandler {
+public class ConditionEventHandlerInfo {
     private String fromState;
     private String toState;
     private String handler;
     private List<String> objectType = Lists.newArrayList();
 
-    ConditionEventHandler() {
+    ConditionEventHandlerInfo() {
     }
 
     public String getFromState() {

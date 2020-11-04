@@ -1,15 +1,15 @@
 package com.tracelink.dnp.sdk.appregister;
 
-import com.tracelink.dnp.sdk.models.js.TransitionEventHandler;
+import com.tracelink.dnp.sdk.models.js.TransitionEventHandlerInfo;
 
 public class JsTransitionEventScanRecord implements JsScanRecord {
-    private final TransitionEventHandler transitionEventHandlerInfo;
+    private final TransitionEventHandlerInfo transitionEventHandlerInfo;
 
-    public JsTransitionEventScanRecord(TransitionEventHandler transitionEventHandlerInfo) {
+    public JsTransitionEventScanRecord(TransitionEventHandlerInfo transitionEventHandlerInfo) {
         this.transitionEventHandlerInfo = transitionEventHandlerInfo;
     }
 
-    public TransitionEventHandler getTransitionEventHandlerInfo() {
+    public TransitionEventHandlerInfo getTransitionEventHandlerInfo() {
         return transitionEventHandlerInfo;
     }
 }

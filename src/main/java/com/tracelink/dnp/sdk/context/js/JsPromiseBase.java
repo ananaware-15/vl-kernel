@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.js;
 
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
 
@@ -19,22 +20,21 @@ public abstract class JsPromiseBase<T> implements JsPromise {
     @Override
     @HostAccess.Export
     public void then(Value onResolve, Value onReject) {
-        source.map(resp -> tryResolve(resp, onResolve, onReject))
-                .onErrorResumeNext(ex -> Single.fromCallable(() -> onReject.execute(exToValue(ex))))
-                .subscribe();
+        source.subscribeOn(Schedulers.io())
+                .toObservable()
+                .blockingSubscribe(resp -> tryResolve(resp, onResolve, onReject),
+                        ex -> onReject.execute(exToValue(ex)));
     }
 
     abstract Value convertResponseToValue(T resp);
 
-    private Value tryResolve(T resp, Value onResolve, Value onReject) {
-        Value result;
+    private void tryResolve(T resp, Value onResolve, Value onReject) {
         try {
             Value data = convertResponseToValue(resp);
-            result = onResolve.execute(data);
+            onResolve.execute(data);
         } catch (Exception ex) {
-            result = onReject.execute(exToValue(ex));
+            onReject.execute(exToValue(ex));
         }
-        return result;
     }
 
     private Value exToValue(Throwable ex) {

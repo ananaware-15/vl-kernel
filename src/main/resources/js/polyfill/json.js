@@ -42,18 +42,18 @@
   //JSON.stringify does not know how to stringify a number that is a bigint or a java double with precision more than 1
   //if part of a graal ProxyObject.
   //Because of that we added this method that iterates over object values and converts the number values properly.
-  function sanitizeNumberValues(obj){
-    for(var key in obj) {
-       var keyValue = obj[key];
-       if(typeof keyValue === "object"){
-         sanitizeNumberValues(keyValue);
-       } else if(typeof keyValue === 'number'){
-          if(Number.isInteger(keyValue)){
-            obj[key] = Number.parseInt(keyValue);
-          } else {
-            obj[key] = Number.parseFloat(keyValue);
-          }
-       }
+  function sanitizeNumberValues(obj) {
+    for (var key in obj) {
+      var keyValue = obj[key];
+      if (typeof keyValue === "object") {
+        sanitizeNumberValues(keyValue);
+      } else if (typeof keyValue === 'number') {
+        if (Number.isInteger(keyValue)) {
+          obj[key] = Number.parseInt(keyValue);
+        } else {
+          obj[key] = Number.parseFloat(keyValue);
+        }
+      }
     }
   }
 

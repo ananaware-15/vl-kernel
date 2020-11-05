@@ -85,14 +85,14 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** Begin Test %s", DnpEventProcessorRxTest.class));
+        System.out.println("**** Begin Test " + DnpEventProcessorRxTest.class);
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** End Test %s", DnpEventProcessorRxTest.class));
+        System.out.println("**** End Test " + DnpEventProcessorRxTest.class);
         System.out.println("*************************************************************");
     }
 
@@ -341,6 +341,7 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
 
     @Test
     public void testHandlerFullPipeSuccess() throws InterruptedException {
+        System.out.println("**** testHandlerFullPipeSuccess");
         String payloadText = "TEST FULL";
         Message<Object> reply = runFullPipelineTest(payloadText, new TLEventHandlerRxGood(), true, true);
 
@@ -362,6 +363,7 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
 
     @Test
     public void testHandlerErrorFullPipe() throws InterruptedException {
+        System.out.println("**** testHandlerErrorFullPipe");
         String payloadText = "TEST FULL";
         Message<Object> reply = runFullPipelineTest(payloadText, new TLEventHandlerRxProcessFail(), false, true);
 
@@ -381,6 +383,7 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
 
     @Test
     public void testHandlerServiceUnavailableErrorFullPipe() throws InterruptedException {
+        System.out.println("**** testHandlerServiceUnavailableErrorFullPipe");
         PowerMockito.when(ApplicationHealthCheck.isHealthy()).thenReturn(false);
         String payloadText = "TEST FULL";
         Message<Object> reply = runFullPipelineTest(payloadText, new TLEventHandlerRxProcessFail(), false, false);

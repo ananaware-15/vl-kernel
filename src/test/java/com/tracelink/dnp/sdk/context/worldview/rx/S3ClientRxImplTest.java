@@ -3,7 +3,6 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
@@ -56,7 +55,7 @@ import static org.junit.Assert.assertNotNull;
  */
 @Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 public class S3ClientRxImplTest extends S3ClientTestBase {
-    static S3ClientRx s3ClientRxUnderTest;
+    static S3ClientRxImpl s3ClientRxUnderTest;
     static String appName = "s3ClientAppRx-Tester";
     static String dataspace = "default";
     static String ownerId = "tracelink";
@@ -140,7 +139,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         Map<String, String> metadata = new HashMap<>();
         metadata.put("ownerId", ownerId);
-        metadata.put("schemaId", "dnpPlayer.schema.json");
+        metadata.put("schemaId", "user-schema.json");
         metadata.put("objectTypeSchemaVersion", "1");
         PowerMockito.doReturn(Single.just(metadata))
                 .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
@@ -148,7 +147,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         // add a test modeled json object
         String testKey1 = "test-json-object";
         JsonObject jsonObject = new JsonObject()
-                .put("schemaId", "dnpPlayer.schema.json")
+                .put("schemaId", "user-schema.json")
                 .put("objectTypeSchemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("firstName", "Mickey")
@@ -210,6 +209,22 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         final String result = testObserver.values().get(0);
         System.out.println(result);
         Assert.assertTrue(result.startsWith("https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com"));
+    }
+
+    @Test
+    public void testGetPresignedUrl_Authorized_WithCustomFileName() {
+        // make opa return true (approving the action)
+        Mockito.when(dnpPolicyClientRxImplMock.verify("worldview.presignedURLpolicy")).thenReturn(Single.just(true));
+        // add custom filename in S3Options
+        S3Options s3Options = S3Options.builder().withCustomFilenameForDownload("hello_world.txt").build();
+        Single<String> single = s3ClientRxUnderTest.getPresignedUrl(S3TypeEnum.DYNAMIC, "test-json-object", 10, s3Options);
+        TestObserver<String> testObserver = single.test();
+        testObserver.awaitTerminalEvent();
+        testObserver.assertNoErrors().assertComplete();
+        final String result = testObserver.values().get(0);
+        System.out.println(result);
+        Assert.assertTrue(result.startsWith("https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com"));
+        Assert.assertTrue(result.contains("response-content-disposition"));
     }
 
     @Test
@@ -499,7 +514,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         String testKey = "testPutAndGetModeledData";
 
         JsonObject jsonObject = new JsonObject()
-                .put("schemaId", "dnpPlayer.schema.json")
+                .put("schemaId", "user-schema.json")
                 .put("objectTypeSchemaVersion", 1)
                 .put("dataVersion", 123)
                 .put("description", "hello world")
@@ -570,7 +585,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         System.out.println("-- testPutModeledData_InvalidJsonData --");
         String testKey = "testPutModeledData_InvalidJsonData";
         JsonObject jsonObject = new JsonObject()
-                .put("schemaId", "dnpPlayer.schema.json")
+                .put("schemaId", "user-schema.json")
                 .put("objectTypeSchemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("firstName", "Donald")
@@ -605,7 +620,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         System.out.println("-- testPutModeledData_InvalidSchemaId --");
         String testKey = "testPutModeledData_InvalidSchemaId";
         JsonObject jsonObject = new JsonObject()
-                .put("schemaId", "invalid-dnpPlayer.schema.json")
+                .put("schemaId", "invalid-user-schema.json")
                 .put("objectTypeSchemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("firstName", "Donald")
@@ -643,7 +658,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         System.out.println("-- testPutModeledData_InvalidSchemaVersion --");
         String testKey = "testPutModeledData_InvalidSchemaVersion";
         JsonObject jsonObject = new JsonObject()
-                .put("schemaId", "dnpPlayer.schema.json")
+                .put("schemaId", "user-schema.json")
                 .put("objectTypeSchemaVersion", 10)
                 .put("data", new JsonObject()
                         .put("firstName", "Donald")
@@ -732,7 +747,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         System.out.println("-- testUpdateAndGetModeledData --");
         String testKey = "test-json-object";
         JsonObject jsonObject = new JsonObject()
-                .put("schemaId", "dnpPlayer.schema.json")
+                .put("schemaId", "user-schema.json")
                 .put("objectTypeSchemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("firstName", "New Mickey")
@@ -796,14 +811,14 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         Map<String, String> metadata = new HashMap<>();
         metadata.put("ownerId", ownerId);
-        metadata.put("schemaId", "dnpPlayer.schema.json");
+        metadata.put("schemaId", "user-schema.json");
         metadata.put("objectTypeSchemaVersion", "1");
         PowerMockito.doReturn(Single.just(metadata))
                 .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
         // same schema version
         JsonObject jsonObjectV1 = new JsonObject()
-                .put("schemaId", "dnpPlayer.schema.json")
+                .put("schemaId", "user-schema.json")
                 .put("objectTypeSchemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("firstName", "New Mickey")
@@ -837,14 +852,14 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         metadata = new HashMap<>();
         metadata.put("ownerId", ownerId);
-        metadata.put("schemaId", "dnpPlayer.schema.json");
+        metadata.put("schemaId", "user-schema.json");
         metadata.put("objectTypeSchemaVersion", "1");
         PowerMockito.doReturn(Single.just(metadata))
                 .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
         // higher schema version
         JsonObject jsonObjectV2 = new JsonObject()
-                .put("schemaId", "dnpPlayer.schema.json")
+                .put("schemaId", "user-schema.json")
                 .put("objectTypeSchemaVersion", 2)
                 .put("data", new JsonObject()
                         .put("firstName", "New Mickey")
@@ -880,7 +895,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         // lower schema version
         metadata = new HashMap<>();
         metadata.put("ownerId", ownerId);
-        metadata.put("schemaId", "dnpPlayer.schema.json");
+        metadata.put("schemaId", "user-schema.json");
         metadata.put("objectTypeSchemaVersion", "2");
         PowerMockito.doReturn(Single.just(metadata))
                 .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
@@ -904,13 +919,13 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         // invalid schema version
         metadata = new HashMap<>();
         metadata.put("ownerId", ownerId);
-        metadata.put("schemaId", "dnpPlayer.schema.json");
+        metadata.put("schemaId", "user-schema.json");
         metadata.put("objectTypeSchemaVersion", "2");
         PowerMockito.doReturn(Single.just(metadata))
                 .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
         JsonObject jsonObjectV2WithInvalidSchemaId = new JsonObject()
-                .put("schemaId", "invalid-dnpPlayer.schema.json")
+                .put("schemaId", "invalid-user-schema.json")
                 .put("objectTypeSchemaVersion", 2)
                 .put("data", new JsonObject()
                         .put("firstName", "New Mickey")
@@ -948,7 +963,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         System.out.println("-- testUpdateModeledData_InvalidJsonObject --");
         String testKey = "test-json-object";
         JsonObject jsonObject = new JsonObject()
-                .put("schemaId", "dnpPlayer.schema.json")
+                .put("schemaId", "user-schema.json")
                 .put("objectTypeSchemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("firstName", "New Mickey")
@@ -983,7 +998,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         System.out.println("-- testUpdateModeledData_InvalidJsonObject --");
         String testKey = "invalid-json-object";
         JsonObject jsonObject = new JsonObject()
-                .put("schemaId", "dnpPlayer.schema.json")
+                .put("schemaId", "user-schema.json")
                 .put("objectTypeSchemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("firstName", "New Mickey")

@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
@@ -24,7 +25,6 @@ import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaValidator;
-import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.MapUtils;
@@ -291,7 +291,6 @@ public abstract class BaseS3Client {
                 return getBucketByType(EphemeralS3.class);
             case STATIC:
                 return getBucketByType(StaticS3.class);
-
             case DYNAMIC:
             default:
                 // For now we'll return the Dynamic type for default.
@@ -316,9 +315,11 @@ public abstract class BaseS3Client {
         );
     }
 
-    protected Single<String> getPresignedUrlInternal(S3TypeEnum s3TypeEnum,
-                                                     String keyRelative,
-                                                     int signatureDurationInMinutes) {
+    protected Single<String> getPresignedUrlInternal(
+            S3TypeEnum s3TypeEnum,
+            String keyRelative,
+            int signatureDurationInMinutes,
+            S3Options s3Options) {
         final String bucket = this.getBucketByType(s3TypeEnum);
         final String fullKey = this.generateKey(s3TypeEnum, keyRelative);
 
@@ -326,17 +327,22 @@ public abstract class BaseS3Client {
                 .flatMap(existed -> {
                     if (existed) {
                         return Single.fromCallable(() -> {
-                            GetObjectRequest getObjectRequest =
+                            GetObjectRequest.Builder getObjectRequestBuilder =
                                     GetObjectRequest.builder()
                                             .bucket(bucket)
-                                            .key(fullKey)
-                                            .build();
+                                            .key(fullKey);
+
+                            // if a custom filename is set in the S3Options, add it to the request builder
+                            if (!isNull(s3Options) && !isEmpty(s3Options.getCustomFilenameForDownload())) {
+                                getObjectRequestBuilder.responseContentDisposition("attachment; filename="
+                                        + s3Options.getCustomFilenameForDownload());
+                            }
 
                             // Create a GetObjectPresignRequest to specify the signature duration
                             GetObjectPresignRequest getObjectPresignRequest =
                                     GetObjectPresignRequest.builder()
                                             .signatureDuration(Duration.ofMinutes(signatureDurationInMinutes))
-                                            .getObjectRequest(getObjectRequest)
+                                            .getObjectRequest(getObjectRequestBuilder.build())
                                             .build();
 
                             PresignedGetObjectRequest presignedRequest =

@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview.js.s3;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
+import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
@@ -660,6 +661,7 @@ public class S3ClientJs {
      * @param s3Type                     - S3 compartment type
      * @param keyRelative                - Message specific suffix string to be appended to keyPrefix
      * @param signatureDurationInMinutes - The duration of validity of the presigned URL
+     * @param s3Options                  - S3Options to have optional "customFilenameForDownload"
      * @return A pre-signed URL for the requested S3 object
      */
     @JsFunction(description = "Generate a pre-signed URL for a given S3 object",
@@ -672,14 +674,22 @@ public class S3ClientJs {
                             description = "Message specific suffix string to be appended to keyPrefix"),
                     @JsParameter(type = Integer.class,
                             name = "signatureDurationInMinutes",
-                            description = "The duration of validity of the pre-signed URL")
+                            description = "The duration of validity of the pre-signed URL"),
+                    @JsParameter(type = JsS3Options.class,
+                            name = "s3Options",
+                            description = "S3Options to input optional field to set a custom filename to download")
             },
             returnType = @JsReturnType(type = String.class,
                     description = "A pre-signed URL for the requested S3 object"))
     @HostAccess.Export
-    public Value getPresignedUrl(String s3Type, String keyRelative, int signatureDurationInMinutes) {
+    public Value getPresignedUrl(
+            String s3Type,
+            String keyRelative,
+            int signatureDurationInMinutes,
+            JsonObject s3Options) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
-        var result = delegate.getPresignedUrl(s3TypeEnum, keyRelative, signatureDurationInMinutes);
+        S3Options s3OptionsJava = JsS3Options.toS3Options(s3Options);
+        var result = delegate.getPresignedUrl(s3TypeEnum, keyRelative, signatureDurationInMinutes, s3OptionsJava);
         return jsJava.toPromiseString(result);
     }
 

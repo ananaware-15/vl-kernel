@@ -1,4 +1,4 @@
-import { Worker } from '/common/Worker'
+import { Worker } from '../common/Worker'
 
 /**
  * Handle event "qe:hello-request:v1".
@@ -6,7 +6,7 @@ import { Worker } from '/common/Worker'
  * @param {*} context - DNP context
  * @param {*} event   - Incoming event
  */
-function handleEvent(context, event) {
+exports.handleEvent = function (context, event) {
     const id = Math.floor((Math.random() * 100) + 1);
 
     console.log('Handler1 "' + event.message + '" : ' + id)
@@ -19,8 +19,4 @@ function handleEvent(context, event) {
     }
 
     return response;
-}
-
-module.exports = {
-    handleEvent: handleEvent
 }

@@ -34,17 +34,14 @@ import io.reactivex.Single;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
 import org.apache.commons.lang3.BooleanUtils;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
 @SuppressWarnings("rawtypes")
 final class LegacyApplicationVerticleDelegate extends InternalDelegate {
-    private final List<ApplicationModuleData> applicationModules = Lists.newArrayList();
     private final List<EventHandlerData> eventHandlers = Lists.newArrayList();
     Context startupContext;
-    private List<TLEventProcessor> processorList = new ArrayList<>();
     private static final String ENV_MANAGER_APP_NAME = "environment-manager";
     private static final String AUTHZ_MANAGER_APP_NAME = "authorization-manager";
 
@@ -126,13 +123,14 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
         var createContextResult = createContext()
                 .doOnSuccess(context -> startupContext = context);
 
-        if (applicationModules.size() > 0) {
+        if (appModuleHolders.size() > 0) {
             return createContextResult
                     .flatMap(this::initialSecretClientRx)
                     .flatMapCompletable(startupContext -> {
-                        var appStarters = applicationModules.stream()
+                        var appStarters = appModuleHolders.stream()
                                 .peek(applicationModuleData -> defaultLogger.info("Starting {}",
                                         applicationModuleData.toString()))
+                                .map(ApplicationModuleData.class::cast)
                                 .map(ApplicationModuleData::applicationModule)
                                 .map(module -> startModule(module)
                                         .doOnError(ex ->
@@ -194,18 +192,19 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
     @Override
     public Completable onStop() {
 
-        if (applicationModules.size() > 0 && startupContext != null) {
-            return Observable.fromIterable(applicationModules)
+        if (appModuleHolders.size() > 0 && startupContext != null) {
+            return Observable.fromIterable(appModuleHolders)
                     .doOnNext(applicationModuleData -> defaultLogger.info("Stopping {}",
                             applicationModuleData.toString()))
+                    .map(ApplicationModuleData.class::cast)
                     .map(ApplicationModuleData::applicationModule)
                     .flatMapCompletable(this::stopModule)
                     .doOnError(ex -> defaultLogger.error("Failed to stop Legacy application module", ex))
                     .onErrorComplete()
                     .doOnComplete(() -> {
                         defaultLogger.info("Successfully stopped all ({}) Legacy application modules",
-                                applicationModules.size());
-                        applicationModules.clear();
+                                appModuleHolders.size());
+                        appModuleHolders.clear();
                     });
         }
         return Completable.complete()
@@ -231,9 +230,10 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
          * Remove the WorldviewClient from WorldviewClientCache,
          * Unregister processors.
          */
-        var completableProcessor = processorList.stream()
+        var completableProcessor = eventProcessors.stream()
                 .peek(ign -> WorldviewClientsCache.getInstance()
                         .removeWvClientsForApp(parent.moduleContext.getAppName()))
+                .map(TLEventProcessor.class::cast)
                 .map(tlEventProcessor -> tlEventProcessor.unregister()
                         .doOnError(err -> defaultLogger.error("Error while unregistering handler", err)))
                 .collect(Collectors.toList());
@@ -241,8 +241,8 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
         return Completable.merge(completableProcessor)
                 .doOnComplete(() -> {
                     defaultLogger.debug("Successfully unregistered ({}) Legacy event processors",
-                            processorList.size());
-                    processorList.clear();
+                            eventProcessors.size());
+                    eventProcessors.clear();
                 })
                 .doOnError(ex -> defaultLogger.error("Failed to unregister Legacy event processors", ex))
                 .onErrorComplete();
@@ -275,7 +275,7 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                                 .onErrorComplete()))
                 .doOnComplete(() ->
                         defaultLogger.debug("Registered {} {} Application Modules for module {}",
-                                applicationModules.size(), getType(), moduleContext.getModuleName()));
+                                appModuleHolders.size(), getType(), moduleContext.getModuleName()));
     }
 
     private Completable registerEventHandlers(ModuleContext moduleContext, List<ScanRecord> scanRecords) {
@@ -308,8 +308,8 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                 .withOpaClient(parent.getOpaClient())
                 .withPolicyLoader(parent.getPolicyLoader())
                 .build()
-                .doOnSuccess(processor -> processorList.add(processor))
-                .flatMap(processor -> processor.register())
+                .doOnSuccess(eventProcessors::add)
+                .flatMap(TLEventProcessor::register)
                 .doOnError(ex -> defaultLogger.error("failed to register event handler, error: ", ex))
                 .doOnSuccess(eventBusHandler ->
                         handlerData.setEventBusHandler((MessageConsumer<String>) eventBusHandler))
@@ -381,7 +381,7 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                         .map(dataBuilder -> dataBuilder.withModuleContext(moduleContext))
                         .map(dataBuilder -> dataBuilder.withHandler(classHandler))
                         .flatMap(eventHandlerDataBuilder -> Single.fromCallable(eventHandlerDataBuilder::build))
-                        .doOnSuccess(data -> eventHandlers.add(data)));
+                        .doOnSuccess(eventHandlers::add));
     }
 
     private Single<ApplicationModuleData> convertToAppModule(Class clazz) {
@@ -390,6 +390,6 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                 .flatMap(builder -> createApplicationModule(clazz, builder))
                 .map(b -> b.withClazz(clazz))
                 .flatMap(applicationModuleDataBuilder -> Single.fromCallable(applicationModuleDataBuilder::build))
-                .doOnSuccess(data -> applicationModules.add(data));
+                .doOnSuccess(appModuleHolders::add);
     }
 }

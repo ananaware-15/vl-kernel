@@ -94,7 +94,6 @@ public class DefaultEventHandlerRegistrantTest {
         TLApplicationVerticle vertical = new TLApplicationVerticle();
         Vertx vertx = Vertx.vertx();
         io.vertx.core.json.JsonObject verticleConfig = new io.vertx.core.json.JsonObject();
-        verticleConfig.put("threadPoolSize", "1");
 
         Whitebox.setInternalState(vertical, "vertx", vertx);
         Whitebox.setInternalState(vertical, "config", verticleConfig);

@@ -41,7 +41,6 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
 import org.hamcrest.junit.MatcherAssert;
-import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -82,6 +81,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 @PrepareForTest({TLDBDelegator.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class DnpEventProcessorRxTest extends ProcessorTestBase {
+
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
@@ -89,6 +89,7 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
+
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
@@ -97,14 +98,12 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
     }
 
     @Before
-    public void init() {
+    public void beforeEach() throws Exception {
+        super.beforeEach();
         Whitebox.setInternalState(MPFConfigRetrieverRegistry.getInstance(), "initialized", true);
         Whitebox.setInternalState(ProducerRegistry.getInstance(), "initialized", true);
         mockTLDBClientRxInit();
     }
-
-    @After
-    public void clean() {}
 
     @Test
     public void testRegister() {

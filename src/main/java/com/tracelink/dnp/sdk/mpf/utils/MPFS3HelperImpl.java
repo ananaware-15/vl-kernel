@@ -8,11 +8,14 @@ package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
+import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxBuilder;
@@ -62,14 +65,14 @@ public class MPFS3HelperImpl implements MPFS3Helper {
 
         S3ClientRxBuilder bldr = new S3ClientRxBuilder();
         bldr.withVertx(vertx)
-            .withModuleContext(moduleContext)
-            .withDnpHeaderData(DnpHeaderDataAdapter.from(mpfKafkaMessageInternal.getDnpMessageHeaderInternal()))
-            .withContextLogger(contextLogger);
-//          TODO: find a way to get a policyClient and a tokenClient
-//            .withPolicyClientRx(dnpContextRx.policy())
-//            .withWvAccessControls(WvAccessControls.create(tokenClient,
-//                                                          moduleContext.isLinking(),
-//                                                          moduleContext.getLinkingOff()));
+                .withModuleContext(moduleContext)
+                .withDnpHeaderData(DnpHeaderDataAdapter.from(mpfKafkaMessageInternal.getDnpMessageHeaderInternal()))
+                .withContextLogger(contextLogger)
+                // TODO(TLNK-22453): create a policyClient and a tokenClient once MPF Authz support is available
+                .withPolicyClientRx(getPolicyClient())
+                .withWvAccessControls(WvAccessControls.create(null,
+                        moduleContext.isLinking(),
+                        moduleContext.getLinkingOff()));
 
         S3ClientRx s3Client = new S3ClientRxFactory(bldr).createClient();
 
@@ -97,14 +100,15 @@ public class MPFS3HelperImpl implements MPFS3Helper {
 
         S3ClientRxBuilder bldr = new S3ClientRxBuilder();
         bldr.withVertx(vertx)
-            .withModuleContext(moduleContext)
-            .withDnpHeaderData(DnpHeaderDataAdapter.from(messageInternal.getDnpMessageHeaderInternal()))
-            .withContextLogger(contextLogger);
-//          TODO: find a way to get a policyClient and a tokenClient
-//            .withPolicyClientRx(dnpContextRx.policy())
-//            .withWvAccessControls(WvAccessControls.create(tokenClient,
-//                                                          moduleContext.isLinking(),
-//                                                          moduleContext.getLinkingOff()));
+                .withModuleContext(moduleContext)
+                .withDnpHeaderData(DnpHeaderDataAdapter.from(messageInternal.getDnpMessageHeaderInternal()))
+                .withContextLogger(contextLogger)
+                // TODO (TLNK-22453): create a policyClient and a tokenClient once MPF Authz support is available
+                .withPolicyClientRx(getPolicyClient())
+                .withWvAccessControls(WvAccessControls.create(null,
+                    moduleContext.isLinking(),
+                    moduleContext.getLinkingOff()));
+
 
         S3ClientRx s3Client = new S3ClientRxFactory(bldr).createClient();
         MPFKafkaMessageInternal kafkaMessageInternal =
@@ -112,6 +116,26 @@ public class MPFS3HelperImpl implements MPFS3Helper {
         return s3Client
                 .putString(S3TypeEnum.DYNAMIC, kafkaMessageInternal.getS3ObjectId(), Json.encode(messageInternal))
                 .flatMap(putObjectResponse -> Single.fromCallable(() -> kafkaMessageInternal));
+    }
+
+    /**
+     * Create policy client for MPF, this method is temporary before AnthZ support will be enabled for MPF in SDK 2.7
+     * // TODO (TLNK-22453): create policy client by using token once MPF Authz support is available
+     * @return  policy client
+     */
+    private PolicyClientRx getPolicyClient() {
+        return new PolicyClientRx() {
+
+            @Override
+            public Single<Boolean> verify(String policyName) {
+                return Single.just(false);
+            }
+
+            @Override
+            public Single<Boolean> verify(String policyName, com.tracelink.dnp.utils.parser.JsonObject jsonObject) {
+                return Single.just(false);
+            }
+        };
     }
 
 }

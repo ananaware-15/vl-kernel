@@ -1,6 +1,9 @@
 package com.tracelink.dnp.sdk.module.js;
 
+import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.Iterables;
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.sdk.appregister.JsModuleScanRecord;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
@@ -10,31 +13,65 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import org.apache.commons.lang3.StringUtils;
 
+import java.util.Set;
+
 public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
     private final String applicationModuleName;
     private final JsModule jsModule;
     private final GraalContextPool graalContextPool;
+    private final Set<String> dataObjects;
+    private final Set<String> nonPersistentObject;
+    private final boolean linking;
+    private final Set<String> linkingOff;
 
     /**
      * Construct DnpApplicationModuleHolderJs.
      *
-     * @param moduleContext    - Module context the application name
-     * @param appModuleFile    - Name of the module entry point file
-     * @param graalContextPool - The graal context pool
+     * @param moduleContext    - Module context
+     * @param graalContextPool - Graal context pool
+     * @param record           - Scan record
      */
     public DnpApplicationModuleHolderJs(ModuleContext moduleContext,
-                                        String appModuleFile,
-                                        GraalContextPool graalContextPool) {
+                                        GraalContextPool graalContextPool,
+                                        JsModuleScanRecord record) {
+        var mod = record.getModuleAnnotation();
 
         this.applicationModuleName = moduleContext.getModuleName();
-        this.jsModule = new JsModule(StringUtils.join(moduleContext.getDeployedAt(), "/", appModuleFile));
         this.graalContextPool = graalContextPool;
+        this.jsModule = new JsModule(StringUtils.join(moduleContext.getDeployedAt(), "/", mod.getModuleFileName()));
+        this.dataObjects = Try.of(() -> Iterables.concat(mod.getDataObjects().getTypes(),
+                mod.getDataObjects().getRelationships()))
+                .map(ImmutableSet::copyOf)
+                .orElse(ImmutableSet.<String>builder().build());
+        this.nonPersistentObject = ImmutableSet.copyOf(mod.getNonPersistentObject());
+        this.linking = mod.isLinking();
+        this.linkingOff = ImmutableSet.copyOf(mod.getLinkingOff());
     }
 
     private Try<DnpContextJs> getContext(TLContext context) {
         return Try.of(() -> (DnpContextJs) context)
                 .onFailure(ex -> context.log()
                         .error("Failed to convert TLContext to " + DnpContextJs.class.getName(), ex));
+    }
+
+    @Override
+    public Set<String> dataObjects() {
+        return dataObjects;
+    }
+
+    @Override
+    public Set<String> nonPersistentObject() {
+        return nonPersistentObject;
+    }
+
+    @Override
+    public boolean linking() {
+        return linking;
+    }
+
+    @Override
+    public Set<String> linkingOff() {
+        return linkingOff;
     }
 
     @Override

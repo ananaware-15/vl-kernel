@@ -1,16 +1,16 @@
 package com.tracelink.dnp.sdk.appregister;
 
-import com.tracelink.dnp.sdk.models.js.DnpJsYml;
+import com.tracelink.dnp.sdk.models.js.EventHandler;
 
 public class JsEventScanRecord implements JsScanRecord {
 
-    private final DnpJsYml.JsHandlerInfo handlerInfo;
+    private final EventHandler eventHandlerInfo;
 
-    JsEventScanRecord(DnpJsYml.JsHandlerInfo handlerInfo) {
-        this.handlerInfo = handlerInfo;
+    JsEventScanRecord(EventHandler eventHandlerInfo) {
+        this.eventHandlerInfo = eventHandlerInfo;
     }
 
-    public DnpJsYml.JsHandlerInfo getHandlerInfo() {
-        return handlerInfo;
+    public EventHandler getEventHandlerInfo() {
+        return eventHandlerInfo;
     }
 }

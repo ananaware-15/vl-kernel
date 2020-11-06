@@ -348,7 +348,7 @@ public class MessageUtils {
                         payloadClazz).toSingle())
                 .map(TLObject.class::cast)
                 .onErrorResumeNext(err ->
-                        Single.error(new MPFBadRequestException("Payload schema doesn't match configured schema"))
+                        Single.error(new MPFBadRequestException("Payload schema doesn't match configured schema", err))
                 );
 
     }

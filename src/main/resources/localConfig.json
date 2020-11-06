@@ -15,7 +15,7 @@
     "logging": {
       "loggingLevel": [
         {
-          "packageName": "root",
+          "packageName": "com.tracelink.dnp.sdk",
           "logLevel": "DEBUG"
         }
       ]

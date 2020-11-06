@@ -7,9 +7,11 @@ package com.tracelink.dnp.sdk.graal.module;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.sdk.utils.JsUtils;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.PolyglotException;
+import org.graalvm.polyglot.Source;
 import org.graalvm.polyglot.Value;
 import org.graalvm.polyglot.proxy.ProxyArray;
 
@@ -23,6 +25,8 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 public class Module implements RequireFunction {
+    private static ThreadLocal<Map<String, Value>> refCache = new ThreadLocal<>();
+
     @HostAccess.Export
     public Value main;
     private final boolean isMain;
@@ -30,34 +34,33 @@ public class Module implements RequireFunction {
     private final Context context;
     private final Value jsonConstructor;
 
-    private final Folder folder;
+    private final Folder rootFolder;
     private final ModuleCache cache;
 
     private final Module mainModule;
 
     private final Value module;
     private final List<Value> children = new ArrayList<>();
-    private Value exports;
-    private static ThreadLocal<Map<String, Value>> refCache = new ThreadLocal<>();
     private final List<Pattern> allowedHostAccessClassFilters;
     private final ESModuleIO io;
     private final ContextLogger logger;
+    private Value exports;
 
     /**
      * Construct a new Module.
      *
-     * @param context  - Graal context
-     * @param folder   - Source folder
-     * @param cache    - Module cache
-     * @param filename - Source filename
-     * @param module   - Module
-     * @param exports  - Exports
-     * @param parent   - Parent module
-     * @param root     - Root module
-     * @param logger   - Logger
+     * @param context    - Graal context
+     * @param rootFolder - Source folder
+     * @param cache      - Module cache
+     * @param filename   - Source filename
+     * @param module     - Module
+     * @param exports    - Exports
+     * @param parent     - Parent module
+     * @param root       - Root module
+     * @param logger     - Logger
      */
     public Module(Context context,
-                  Folder folder,
+                  Folder rootFolder,
                   ModuleCache cache,
                   String filename,
                   Value module,
@@ -72,10 +75,13 @@ public class Module implements RequireFunction {
         if (parent != null) {
             this.jsonConstructor = parent.jsonConstructor;
         } else {
-            this.jsonConstructor = context.eval("js", "JSON");
+            Source jsonSource = Source.newBuilder(JsUtils.LANG, "JSON", "JSON")
+                    .internal(true)
+                    .buildLiteral();
+            this.jsonConstructor = context.eval(jsonSource);
         }
 
-        this.folder = folder;
+        this.rootFolder = rootFolder;
         this.cache = cache;
         if (root != null) {
             this.mainModule = root;
@@ -112,7 +118,7 @@ public class Module implements RequireFunction {
 
         Module found = null;
 
-        Folder resolvedFolder = resolveFolder(folder, folderParts);
+        Folder resolvedFolder = resolveFolder(rootFolder, folderParts);
 
         // Let's make sure each thread gets its own refCache
         if (refCache.get() == null) {
@@ -137,16 +143,16 @@ public class Module implements RequireFunction {
             if (isPrefixedModuleName(module)) {
                 found = attemptToLoadFromThisFolder(resolvedFolder, filename);
                 if (logger.isDebugEnabled() && Objects.nonNull(found)) {
-                    logger.debug("Found JS Module {} locally in {}", module, found.folder.getPath());
+                    logger.debug("Found JS Module {} locally in {}", module, found.rootFolder.getPath());
                 }
             }
 
             // Then, if not successful, we'll look at node_modules in the current folder and then
             // in all parent folders until we reach the top.
             if (found == null) {
-                found = searchForModuleInNodeModules(folder, folderParts, filename);
+                found = searchForModuleInNodeModules(rootFolder, folderParts, filename);
                 if (logger.isDebugEnabled() && Objects.nonNull(found)) {
-                    logger.debug("Found JS Module {} in Node modules in {}", module, found.folder.getPath());
+                    logger.debug("Found JS Module {} in Node modules in {}", module, found.rootFolder.getPath());
                 }
             }
 
@@ -184,7 +190,6 @@ public class Module implements RequireFunction {
         }
 
         return loadJSModule(module, parts);
-
     }
 
     private Module searchForModuleInNodeModules(
@@ -249,13 +254,13 @@ public class Module implements RequireFunction {
                 String content = code;
                 if (isMain) {
                     content = io.stripShebang(content);
-                    content = io.adapt(content);
                 } else {
                     content = io.stripBOM(content);
-                    content = io.adapt(content);
                 }
+                content = io.adapt(content);
+
                 String fullPath = parent.getPath() + tentativeFilename;
-                return compileModuleAndPutInCache(parent, fullPath, content);
+                return compileModuleAndPutInCache(fullPath, content);
             }
         }
 
@@ -327,13 +332,12 @@ public class Module implements RequireFunction {
         String content = code;
         if (isMain) {
             content = io.stripShebang(content);
-            content = io.adapt(content);
         } else {
             content = io.stripBOM(content);
-            content = io.adapt(content);
         }
+        content = io.adapt(content);
 
-        return compileModuleAndPutInCache(parent, parent.getPath() + "index.js", content);
+        return compileModuleAndPutInCache(parent.getPath() + "index.js", content);
     }
 
     private Module loadModuleThroughIndexJson(Folder parent) throws PolyglotException {
@@ -342,18 +346,18 @@ public class Module implements RequireFunction {
             return null;
         }
 
-        return compileModuleAndPutInCache(parent, parent.getPath() + "index.json", code);
+        return compileModuleAndPutInCache(parent.getPath() + "index.json", code);
     }
 
-    private Module compileModuleAndPutInCache(Folder parent, String fullPath, String code)
+    private Module compileModuleAndPutInCache(String fullPath, String code)
             throws PolyglotException {
 
         Module created;
         String lowercaseFullPath = fullPath.toLowerCase();
         if (lowercaseFullPath.endsWith(".js")) {
-            created = compileJavaScriptModule(parent, fullPath, code);
+            created = compileJavaScriptModule(fullPath, code);
         } else if (lowercaseFullPath.endsWith(".json")) {
-            created = compileJsonModule(parent, fullPath, code);
+            created = compileJsonModule(fullPath, code);
         } else {
             // Unsupported module type
             return null;
@@ -366,7 +370,7 @@ public class Module implements RequireFunction {
         return created;
     }
 
-    private Module compileJavaScriptModule(Folder parent, String fullPath, String code)
+    private Module compileJavaScriptModule(String fullPath, String code)
             throws PolyglotException {
 
         Value module = newObject();
@@ -378,7 +382,7 @@ public class Module implements RequireFunction {
         }
 
         Module created =
-                new Module(context, parent, cache, fullPath, module, exports, this, this.mainModule, logger);
+                new Module(context, rootFolder, cache, fullPath, module, exports, this, mainModule, logger);
 
         String[] split = Paths.splitPath(fullPath);
         String filename = split[split.length - 1];
@@ -401,12 +405,12 @@ public class Module implements RequireFunction {
         return created;
     }
 
-    private Module compileJsonModule(Folder parent, String fullPath, String code)
+    private Module compileJsonModule(String fullPath, String code)
             throws PolyglotException {
         Value module = newObject();
         Value exports = newObject();
         Module created =
-                new Module(context, parent, cache, fullPath, module, exports, this, this.mainModule, logger);
+                new Module(context, rootFolder, cache, fullPath, module, exports, this, mainModule, logger);
         created.exports = parseJson(code);
         created.setLoaded();
         return created;
@@ -446,7 +450,10 @@ public class Module implements RequireFunction {
     }
 
     private Value newObject() throws PolyglotException {
-        return context.eval("js", "({})");
+        Source newObjectSource = Source.newBuilder(JsUtils.LANG, "({})", "new_object")
+                .internal(true)
+                .buildLiteral();
+        return context.eval(newObjectSource);
     }
 
     private static boolean isPrefixedModuleName(String module) {

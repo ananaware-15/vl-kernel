@@ -22,7 +22,6 @@ import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
 import io.reactivex.functions.Function;
 import org.apache.commons.lang3.StringUtils;
-import org.jetbrains.annotations.NotNull;
 
 import java.util.Comparator;
 import java.util.List;
@@ -35,9 +34,10 @@ public class ActivityMessageUtils {
     /**
      * The method to create a new MessageInternal instance according to the previous MessageInternal
      * and the TLActivityMessageReturnSuccess
-     * @param preMessageInternal    - the previous MessageInternal instance
-     * @param successMsg            - TLActivityMessageReturnSuccess
-     * @return  a new MessageInternal instance
+     *
+     * @param preMessageInternal - the previous MessageInternal instance
+     * @param successMsg         - TLActivityMessageReturnSuccess
+     * @return a new MessageInternal instance
      */
     public static Single<MessageInternal> createActivityMessageInternal(MessageInternal preMessageInternal,
                                                                         TLActivityMessageReturnSuccess successMsg) {
@@ -63,9 +63,10 @@ public class ActivityMessageUtils {
 
     /**
      * The method to create MPF header from activity return
-     * @param messageInternal   - MessageInternal
-     * @param messageType       - message type
-     * @return  Single of a new MPFHeaderInternal object
+     *
+     * @param messageInternal - MessageInternal
+     * @param messageType     - message type
+     * @return Single of a new MPFHeaderInternal object
      */
     private static Single<MPFHeaderInternal> generateMPFHeaderForActivity(MessageInternal messageInternal,
                                                                           String messageType) {
@@ -92,19 +93,21 @@ public class ActivityMessageUtils {
 
     /**
      * Function to handle Activity Message return
-     * @return  - TLActivityMessageReturnSuccess or the corresponding single error if its an error return
+     *
+     * @return - TLActivityMessageReturnSuccess or the corresponding single error if its an error return
      */
-    public static Function handleActivityMessageReturn() {
+    public static Function<TLActivityMessageReturn,
+            Single<TLActivityMessageReturnSuccess>> handleActivityMessageReturn() {
         return activityMessageReturn -> {
             if (activityMessageReturn == null) {
                 return Single.error(new MPFBadRequestException("TLActivityMessageReturn is empty"));
-            } else if (((TLActivityMessageReturn) activityMessageReturn).isError()) {
+            } else if (activityMessageReturn.isError()) {
                 TLMessageErrorResponse errorResponse
-                        = ((TLActivityMessageReturnError)activityMessageReturn).getErrorResponse();
+                        = ((TLActivityMessageReturnError) activityMessageReturn).getErrorResponse();
                 return Single.error(MPFErrorHandlingUtil
                         .createDnpExceptionFromTLMessageErrorResponse((errorResponse)));
             } else {
-                return Single.fromCallable(() -> (TLActivityMessageReturnSuccess)activityMessageReturn);
+                return Single.fromCallable(() -> (TLActivityMessageReturnSuccess) activityMessageReturn);
             }
         };
     }

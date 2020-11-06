@@ -27,17 +27,20 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.stream.Collectors;
 
 public class SchemasRepo implements TLCache {
     public static final String TYPES_KEY = "types";
     public static final String RELATIONSHIPS_KEY = "relationships";
+    public static final String ES_MAPPINGS_KEY = "es_mappings";
     private static final List<String> SCHEMA_DIRS = Collections.unmodifiableList(
             Lists.newArrayList(
                     "/schemas/types",
                     "/schemas/relationships",
-                    "/schemas/events"));
-    private final ConcurrentHashMap<String, Map<String, String>> schemasCache;
+                    "/schemas/events",
+                    "/schemas/es_mappings"));
+    private final ConcurrentHashMap<String, ConcurrentMap<String, String>> schemasCache;
     private final ContextLogger contextLogger;
     private static SchemasRepo INSTANCE = null;
     private static final Object LOCK = new Object();
@@ -74,8 +77,7 @@ public class SchemasRepo implements TLCache {
      *
      * @return - all schemas as a set of string
      */
-    public Single<Map<String, String>> getSchemasFromResource() {
-
+    public Single<ConcurrentMap<String, String>> getSchemasFromResource() {
         return getSchemasFromResource(getClass());
     }
 
@@ -85,7 +87,7 @@ public class SchemasRepo implements TLCache {
      * @param clazz - Clazz to use classloader
      * @return - all schemas as a set of string
      */
-    public Single<Map<String, String>> getSchemasFromResource(Class<?> clazz) {
+    public Single<ConcurrentMap<String, String>> getSchemasFromResource(Class<?> clazz) {
 
         return Single.fromCallable(() -> clazz.getClassLoader().getResource("schemas"))
                 .doOnError(ex -> contextLogger.error("Failed to load directory", ex))
@@ -100,7 +102,7 @@ public class SchemasRepo implements TLCache {
      * @param dirPath - a path for schema
      * @return - all schemas as a set of string
      */
-    public Single<Map<String, String>> getSchemasFromDirPath(@Nonnull Path dirPath) {
+    public Single<ConcurrentHashMap<String,String>> getSchemasFromDirPath(@Nonnull Path dirPath) {
         contextLogger.debug("Loading schemas from: " + dirPath.toString());
         List<Path> listOfFiles = Try.of(() -> Files.walk(dirPath)
                 .collect(Collectors.toList()))
@@ -114,6 +116,7 @@ public class SchemasRepo implements TLCache {
                     int length = locationArray.length;
                     return locationArray[length - 2] + "/" + locationArray[length - 1];
                 }, this::readContentAsStringFromPath)
+                .map(m -> new ConcurrentHashMap<String,String>(m))
                 .doOnError(ex -> contextLogger.error("Failed to get schemas from path: "
                         + dirPath.toString()));
     }
@@ -141,9 +144,26 @@ public class SchemasRepo implements TLCache {
      */
     public Maybe<Map<String, String>> getSchemasForApp(String appName) {
         return vertx.rxExecuteBlocking(promise -> {
-            var output = schemasCache.getOrDefault(appName, Maps.newHashMap());
+            var output = schemasCache.getOrDefault(appName, Maps.newConcurrentMap());
             promise.complete(output);
         });
+    }
+
+    /**
+     * Method to get list of elasticsearch mappings
+     *
+     *  We extract mappings for documents to be indexed into elasticsearch
+     *    Path require is schemas/es_mappings
+     *
+     * @param appName app name
+     * @return List of Json Schemas as strings
+     */
+    public List<String> getESMappingsForApp(String appName) {
+        return schemasCache.getOrDefault(appName, Maps.newConcurrentMap())
+                .entrySet().stream()
+                        .filter(entry -> entry.getKey().startsWith(ES_MAPPINGS_KEY))
+                        .map(Map.Entry::getValue)
+                        .collect(Collectors.toList());
     }
 
     /**
@@ -180,7 +200,7 @@ public class SchemasRepo implements TLCache {
      * @return List of Json Schemas as strings
      */
     public List<String> getListOfTypesAndRelationshipsSchemasForAppNonRx(String appName) {
-        return schemasCache.getOrDefault(appName, Maps.newHashMap())
+        return schemasCache.getOrDefault(appName, Maps.newConcurrentMap())
                 .entrySet().stream()
                 .filter(entry -> entry.getKey().startsWith(TYPES_KEY)
                         || entry.getKey().startsWith(RELATIONSHIPS_KEY)
@@ -208,7 +228,7 @@ public class SchemasRepo implements TLCache {
      * @param schemas - a set of new schemas that want to replace the existing schemas
      * @return - a Try to indicate succeed or not
      */
-    public Completable putSchemasForApp(String appName, Map<String, String> schemas) {
+    public Completable putSchemasForApp(String appName, ConcurrentMap<String, String> schemas) {
         return vertx.rxExecuteBlocking(promise -> {
             Try.run(() -> schemasCache.put(appName, schemas))
                     .onSuccess(() -> {
@@ -263,10 +283,11 @@ public class SchemasRepo implements TLCache {
      * @param mapOfEventAndSchema - schema for event
      * @return - Try of Void
      */
-    public Completable appendSchemasForApp(String appName, Map<String, String> mapOfEventAndSchema) {
+    public Completable appendSchemasForApp(String appName, ConcurrentMap<String, String> mapOfEventAndSchema) {
+        var eventSchemas = new ConcurrentHashMap<>(mapOfEventAndSchema);
         return vertx.rxExecuteBlocking(promise -> {
-            var schemasForApp = schemasCache.getOrDefault(appName, Maps.newHashMap());
-            schemasForApp.putAll(mapOfEventAndSchema);
+            var schemasForApp = schemasCache.getOrDefault(appName, Maps.newConcurrentMap());
+            schemasForApp.putAll(eventSchemas);
             Try.run(() -> schemasCache.put(appName, schemasForApp))
                     .onSuccess(() -> {
                         notify(appName, schemasForApp);
@@ -340,7 +361,7 @@ public class SchemasRepo implements TLCache {
                                                 }))
                                 .toMap(Pair::getLeft, Pair::getRight)
                                 .flatMapCompletable(mapOfTypesAndSchema ->
-                                        appendSchemasForApp(appName, mapOfTypesAndSchema)))
+                                        appendSchemasForApp(appName, new ConcurrentHashMap<>(mapOfTypesAndSchema))))
                 //printing schemas that were loaded
                 .andThen(getSchemasForApp(appName)
                         .doOnSuccess(schemasForApp -> {

@@ -1,6 +1,11 @@
 package com.tracelink.dnp.sdk;
 
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.sdk.appregister.JsEventScanRecord;
+import com.tracelink.dnp.sdk.appregister.JsMessageScanRecord;
+import com.tracelink.dnp.sdk.appregister.JsModuleScanRecord;
+import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
@@ -11,46 +16,37 @@ import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
-import com.tracelink.dnp.sdk.models.js.DnpJsYml;
+import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.js.DnpApplicationModuleHolderJs;
-import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
-import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import org.apache.commons.collections4.MapUtils;
-import org.apache.commons.lang3.NotImplementedException;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.utils.JsUtils.JS_DIRECTORY;
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
 public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegate {
 
     private GraalContextPoolBuilder.PoolType poolType;
     private boolean logPoolCreate = true;
-    private DnpJsYml moduleDefinition = null;
+    private Map<String, Object> configMapWithoutDebugOptions;
 
     DnpApplicationVerticleDelegateJs(TLApplicationVerticle parent) {
         super(parent);
 
         FileMonitor.getInstance().initialize(parent.getVertx(), JS_DIRECTORY, defaultLogger);
         processConfigChange(parent.moduleContext.getConfigMap());
-    }
-
-    @Override
-    protected Single<TLApplicationVerticle.InternalDelegate> initialize(ModuleContext moduleContext) {
-        return super.initialize(moduleContext)
-                .flatMap(x -> JsUtils.loadModuleDefinition(moduleContext.getDeployedAt()))
-                .doOnSuccess(def -> moduleDefinition = def)
-                .map(x -> this);
     }
 
     @Override
@@ -70,8 +66,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
         }
 
         FileMonitor.getInstance().enable(hotReload);
-        defaultLogger.info("JS application verticle configured : hotReload=[{}] contextPoolType=[{}]",
-                hotReload, poolType);
+        defaultLogger.info("JS application verticle configured : hotReload=[{}]", hotReload);
 
         var poolOverrides = configMap.entrySet().stream()
                 .filter(es -> es.getKey().startsWith("jsContext"))
@@ -82,31 +77,8 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
             defaultLogger.info("Using JS context pool config overrides: " + String.join(", ", poolOverrides));
         }
 
+        this.configMapWithoutDebugOptions = createConfigMapWithoutDebugOptions(configMap);
         logPoolCreate = true;
-    }
-
-    @Override
-    Completable loadSchemasToCacheRepo(ModuleContext moduleContext, List<Class> classes) {
-        return Completable.defer(() ->
-                SchemasRepo.getInstance(parent.getRxVertx(), defaultLogger).loadJsSchemasToCacheRepo(moduleContext))
-                .doOnError(error -> defaultLogger.error("Failed to load " + getType() + " schemas", error))
-                .doOnComplete(() -> defaultLogger.info("Successfully loaded {} schemas", getType()));
-    }
-
-    private GraalContextPool createGraalContextPool(String name) {
-        var pool = GraalContextPool.builder()
-                .withEngine(new GraalEngine(getVertex(), defaultLogger))
-                .withModuleContext(parent.moduleContext)
-                .withName(name)
-                .withLogger(defaultLogger)
-                .build(poolType);
-
-        if (logPoolCreate) {
-            defaultLogger.info("Created context pool with config: {}", Json.encode(pool.getConfig()));
-            logPoolCreate = false;
-        }
-
-        return pool;
     }
 
     @Override
@@ -115,43 +87,20 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
     }
 
     @Override
-    protected Single<TLApplicationModuleHolder> createModule(Class clazz) {
-        throw new NotImplementedException("The " + this.getClass().getName()
-                + " does not implement createModule method based on a class");
+    protected Completable loadSchemasToCacheRepo(ModuleContext moduleContext, List<ScanRecord> scanRecords) {
+        return Completable.defer(() ->
+                SchemasRepo.getInstance(parent.getRxVertx(), defaultLogger).loadJsSchemasToCacheRepo(moduleContext))
+                .doOnError(error -> defaultLogger.error("Failed to load " + getType() + " schemas", error))
+                .doOnComplete(() -> defaultLogger.info("Successfully loaded {} schemas", getType()));
     }
 
     @Override
-    Single<TLEventProcessor> createEventProcessor(Class clazz, JsonObject configMapAsJsonObject) {
-        throw new NotImplementedException("The " + this.getClass().getName()
-                + " does not implement createProcessor method based on class");
-    }
-
-    /**
-     * The abstract method for reactive and non-reactive DnpApplicationVerticleDelegate
-     * to create different type of message handler processor
-     *
-     * @param clazz                 - message handler class
-     * @param configMapAsJsonObject - module config
-     * @return Single of TLMessageProcessor
-     */
-    @Override
-    Single<TLMessageProcessor> createMessageProcessor(Class clazz, JsonObject configMapAsJsonObject) {
-        throw new NotImplementedException("The " + this.getClass().getName()
-                + " does not implement createMessageProcessor method based on class");
-    }
-
-    @Override
-    protected Completable registerApplicationModules(ModuleContext moduleContext, List<Class> modulesClasses) {
-        return Try.ofNullable(moduleDefinition)
-                .map(def -> def.getModuleAnnotationData().getEntry())
-                .toSingle()
-                .map(appModuleFile -> new DnpApplicationModuleHolderJs(moduleContext,
-                        appModuleFile, createGraalContextPool(moduleContext.getModuleName())))
-                .map(appModuleHolders::add)
-                .ignoreElement()
-                .doOnError(error -> defaultLogger.error("Failed to register JS module ", error))
-                .doOnComplete(() -> defaultLogger.debug("Registered {} {} Application Modules for module {}",
-                        appModuleHolders.size(), getType(), moduleContext.getModuleName()));
+    protected Single<TLApplicationModuleHolder> createModule(ScanRecord scanRecord) {
+        return Single.just(scanRecord)
+                .map(JsModuleScanRecord.class::cast)
+                .map(record -> new DnpApplicationModuleHolderJs(parent.moduleContext,
+                        createGraalContextPool(parent.moduleContext.getModuleName()),
+                        record));
     }
 
     @Override
@@ -170,42 +119,125 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
     }
 
     @Override
-    protected Completable registerEventHandlers(JsonObject configMapAsJsonObject,
-                                                List<Class> handlersClasses) {
-
-        return Try.ofNullable(moduleDefinition)
-                .map(DnpJsYml::getHandlers)
-                .toSingle()
-                .flatMapCompletable(handlersInfo -> Observable.fromIterable(handlersInfo)
-                        .flatMapCompletable(handlerInfo ->
-                                createAndRegisterProcessor(handlerInfo, configMapAsJsonObject)
-                                        // ignore the error if handlers fail to register
-                                        .onErrorComplete()))
-                .doOnComplete(() -> defaultLogger.info("Total {} Event Handlers registered: {}",
-                        getType(), eventProcessors.size()));
-    }
-
-    private Completable createAndRegisterProcessor(DnpJsYml.JsHandlerInfo handlerInfo,
-                                                   JsonObject configMapAsJsonObject) {
-        return Single.just(handlerInfo)
-                .flatMap(hInfo -> new DnpEventProcessorBuilder()
-                        .withJsHandlerInfo(hInfo)
+    protected Single<TLEventProcessor> createEventProcessor(ScanRecord scanRecord, JsonObject config) {
+        return Single.just(scanRecord)
+                .map(JsEventScanRecord.class::cast)
+                .map(JsEventScanRecord::getEventHandlerInfo)
+                .flatMap(handlerInfo -> new DnpEventProcessorBuilder()
+                        .withJsHandlerInfo(handlerInfo)
                         .withJsContextPoolSupplier(this::createGraalContextPool)
                         .withVertx(getVertex())
                         .withOpaClient(parent.getOpaClient())
-                        .withModuleConfig(configMapAsJsonObject)
+                        .withModuleConfig(config)
                         .withModuleContext(parent.moduleContext)
                         .withThreadPool(TLBaseVerticle.threadPool)
                         .withVaultKeyLoader(parent.getVaultKeyLoader())
                         .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
                         .withLicensePlate(defaultLogger.getLicensePlate())
                         .withPolicyLoader(parent.getPolicyLoader())
-                        .buildJs(parent.moduleContext.getPrefix()))
-                .doOnSuccess(eventProcessors::add)
-                .flatMapCompletable(processor -> processor.register(startupContext))
-                .doOnError(ex -> defaultLogger.error("failed to register " + getType()
-                        + " event handler, error: ", ex))
-                // ignore error if handler fails to register, we want to keep proceeding
-                .onErrorComplete();
+                        .buildJs(parent.moduleContext.getPrefix()));
+    }
+
+    @Override
+    protected Single<TLMessageProcessor> createMessageProcessor(ScanRecord scanRecord, JsonObject config) {
+        return Single.just(scanRecord)
+                .map(JsMessageScanRecord.class::cast)
+                .map(JsMessageScanRecord::getMessageHandlerInfo)
+                .flatMap(messageHandlerInfo -> new DnpMessageProcessorBuilder()
+                        .withJsHandlerInfo(messageHandlerInfo)
+                        .withJsContextPoolSupplier(this::createGraalContextPool)
+                        .withVertx(getVertex())
+                        .withModuleConfig(config)
+                        .withThreadPool(TLBaseVerticle.messageHandlersThreadPool)
+                        .withModuleContext(parent.moduleContext)
+                        .withLicensePlate(defaultLogger.getLicensePlate())
+                        .buildJs());
+    }
+
+    private GraalContextPool createGraalContextPool(String name) {
+        //if the debuggingSource option is present then enable the debugger
+        var jsOptions = MapUtils.getMap(parent.moduleContext.getConfigMap(), "jsContextOptions");
+        boolean enableDebugging = Objects.nonNull(jsOptions)
+                && jsOptions.containsKey("debuggingSource")
+                && name.equals(jsOptions.get("debuggingSource"));
+
+        GraalContextPoolBuilder.PoolType poolTypeToUse = poolType;
+        Map<String, Object> configMapToUse = this.configMapWithoutDebugOptions;
+        if (enableDebugging) {
+            poolTypeToUse = GraalContextPoolBuilder.PoolType.SINGLETON;
+            configMapToUse = createConfigMapWithDebugOptions(parent.moduleContext.getConfigMap());
+        }
+        var pool = GraalContextPool.builder()
+                .withEngine(new GraalEngine(getVertex(), defaultLogger))
+                .withModuleContext(parent.moduleContext)
+                .withConfig(configMapToUse)
+                .withName(name)
+                .withLogger(defaultLogger)
+                .build(poolTypeToUse);
+
+        if (logPoolCreate && !enableDebugging) {
+            defaultLogger.info("Created context pool with config: {}", Json.encode(pool.getConfig()));
+            logPoolCreate = false;
+        }
+
+        return pool;
+    }
+
+    private Map<String, Object> createConfigMapWithoutDebugOptions(Map<String, Object> configMap) {
+        Map<String, Object> filteredConfigMap = Maps.newHashMap(configMap);
+        if (filteredConfigMap.containsKey("jsContextOptions")) {
+            Map<String, String> contextOptions = GraalContextPool.getJsContextOptions(filteredConfigMap);
+            Map<String, String> filteredContextOptions = Maps.filterEntries(
+                    contextOptions, entry -> Objects.nonNull(entry)
+                            && !StringUtils.contains(entry.getKey(), "debuggingSource")
+                            && !StringUtils.startsWith(entry.getKey(), "inspect.")
+                            && !StringUtils.contains(entry.getKey(), "inspect"));
+            filteredConfigMap.put("jsContextOptions", filteredContextOptions);
+        }
+        return filteredConfigMap;
+    }
+
+    private Map<String, Object> createConfigMapWithDebugOptions(Map<String, Object> configMap) {
+        var configMapWithDebugOptions = Maps.newHashMap(configMap);
+        Map<String, String> contextOptions = GraalContextPool.getJsContextOptions(configMapWithDebugOptions);
+        //Removing the debuggingSource since it is not an engine option.
+        String debuggingSource = contextOptions.remove("debuggingSource");
+        //if the user sets the debuggingSource but forgets to set the inspect option then
+        //this logic will auto add the default inspect option.
+        contextOptions.putIfAbsent("inspect", "");
+
+        String inspectValue = contextOptions.get("inspect");
+        String hostAndPort = "localhost:9229";//this is the default value
+        if (StringUtils.isNotEmpty(inspectValue)) {
+            String host = "localhost";
+            String port;
+            if (inspectValue.contains(":")) {
+                host = StringUtils.defaultIfEmpty(StringUtils.substringBefore(inspectValue, ":"),
+                        "localhost").trim();
+                port = StringUtils.defaultIfEmpty(StringUtils.substringAfter(inspectValue, ":"),
+                        "9229").trim();
+            } else {
+                //if only the port is specified
+                //jsOptions.getInteger("inspect")
+                port = Try.of(() -> Integer.valueOf(inspectValue))
+                        .onFailure(error ->
+                                defaultLogger.error("Bad configuration value for inspect option {}. "
+                                                + "The correct format for it is [host:port] or just [port]",
+                                        inspectValue))
+                        .orElse(9229).toString();
+            }
+            hostAndPort = host + ":" + port;
+        }
+        String path = contextOptions.getOrDefault("inspect.Path", uuid());
+        String url = String.format("devtools://devtools/bundled/js_app.html?ws=%s/%s", hostAndPort, path);
+        defaultLogger.info("Started JS debugging session on {} for source {}. "
+                        + "Please open the following URL in Chrome {}",
+                hostAndPort,
+                debuggingSource,
+                url);
+        contextOptions.put("inspect", hostAndPort);
+
+        configMapWithDebugOptions.put("jsContextOptions", contextOptions);
+        return configMapWithDebugOptions;
     }
 }

@@ -7,7 +7,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.js.JsJava;
-import com.tracelink.dnp.sdk.handlers.events.js.JsTLObject;
+import com.tracelink.dnp.sdk.handlers.events.js.GenericTLObject;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
@@ -76,7 +76,7 @@ public class S3ClientJs {
                             name = "keyRelative",
                             description = "Message specific suffix string to be appended to keyPrefix")
             },
-            returnType = @JsReturnType(type = JsTLObject.class,
+            returnType = @JsReturnType(type = GenericTLObject.class,
                     description = "An object containing the metadata fields and data of the object in S3 as a String;"
                             + " empty if object is not found"))
     @HostAccess.Export
@@ -105,7 +105,7 @@ public class S3ClientJs {
                             name = "keyRelative",
                             description = "Message specific suffix string to be appended to keyPrefix")
             },
-            returnType = @JsReturnType(type = JsTLObject.class,
+            returnType = @JsReturnType(type = GenericTLObject.class,
                     description = "An ArrayBuffer of the object from S3;"
                             + " empty if object is not found"))
     @HostAccess.Export
@@ -163,7 +163,7 @@ public class S3ClientJs {
                     @JsParameter(type = String.class,
                             name = "keyRelative",
                             description = "Message specific suffix string to be appended to keyPrefix"),
-                    @JsParameter(type = JsTLObject.class,
+                    @JsParameter(type = GenericTLObject.class,
                             name = "data",
                             description = "Data to upload")
             },
@@ -191,7 +191,7 @@ public class S3ClientJs {
                     @JsParameter(type = String.class,
                             name = "keyRelative",
                             description = "Message specific suffix string to be appended to keyPrefix"),
-                    @JsParameter(type = JsTLObject.class,
+                    @JsParameter(type = GenericTLObject.class,
                             name = "data",
                             description = "Data to upload"),
                     @JsParameter(type = JsS3Options.class,
@@ -228,7 +228,7 @@ public class S3ClientJs {
                     @JsParameter(type = String.class,
                             name = "keyRelative",
                             description = "Message specific suffix string to be appended to keyPrefix"),
-                    @JsParameter(type = JsTLObject.class,
+                    @JsParameter(type = GenericTLObject.class,
                             name = "data",
                             description = "ArrayBuffer to upload")
             },
@@ -256,7 +256,7 @@ public class S3ClientJs {
                     @JsParameter(type = String.class,
                             name = "keyRelative",
                             description = "Message specific suffix string to be appended to keyPrefix"),
-                    @JsParameter(type = JsTLObject.class,
+                    @JsParameter(type = GenericTLObject.class,
                             name = "data",
                             description = "ArrayBuffer to upload"),
                     @JsParameter(type = JsS3Options.class,
@@ -320,7 +320,7 @@ public class S3ClientJs {
                     @JsParameter(type = String.class,
                             name = "keyRelative",
                             description = "Message specific suffix string to be appended to keyPrefix"),
-                    @JsParameter(type = JsTLObject.class,
+                    @JsParameter(type = GenericTLObject.class,
                             name = "data",
                             description = "Data to upload")
             },
@@ -348,7 +348,7 @@ public class S3ClientJs {
                     @JsParameter(type = String.class,
                             name = "keyRelative",
                             description = "Message specific suffix string to be appended to keyPrefix"),
-                    @JsParameter(type = JsTLObject.class,
+                    @JsParameter(type = GenericTLObject.class,
                             name = "data",
                             description = "Data to upload"),
                     @JsParameter(type = JsS3Options.class,
@@ -385,7 +385,7 @@ public class S3ClientJs {
                     @JsParameter(type = String.class,
                             name = "keyRelative",
                             description = "Message specific suffix string to be appended to keyPrefix"),
-                    @JsParameter(type = JsTLObject.class,
+                    @JsParameter(type = GenericTLObject.class,
                             name = "data",
                             description = "A typed array or an ArrayBuffer wrapping a ByteBuffer to be uploaded")
             },
@@ -414,7 +414,7 @@ public class S3ClientJs {
                     @JsParameter(type = String.class,
                             name = "keyRelative",
                             description = "Message specific suffix string to be appended to keyPrefix"),
-                    @JsParameter(type = JsTLObject.class,
+                    @JsParameter(type = GenericTLObject.class,
                             name = "data",
                             description = "ArrayBuffer to upload"),
                     @JsParameter(type = JsS3Options.class,
@@ -641,6 +641,7 @@ public class S3ClientJs {
                             name = "s3Type",
                             description = "S3 compartment type"),
                     @JsParameter(type = String.class,
+                            isArray = true,
                             name = "keyRelatives",
                             description = "A list of message specific suffix string to be appended to keyPrefix")
             },
@@ -715,7 +716,7 @@ public class S3ClientJs {
                             name = "presignedUrl",
                             description = "Pre-signed URL for an S3 object")
             },
-            returnType = @JsReturnType(type = JsTLObject.class,
+            returnType = @JsReturnType(type = GenericTLObject.class,
                     description = "An ArrayBuffer of the pre-signed url; empty if object is not found"))
     @HostAccess.Export
     public Value getPresignedObjectBytes(String presignedUrl) {
@@ -818,9 +819,10 @@ public class S3ClientJs {
                     @JsParameter(type = String.class,
                             name = "keyRelative",
                             description = "Message specific suffix string to be appended to keyPrefix"),
-                    @JsParameter(type = List.class,
+                    @JsParameter(type = GenericTLObject.class,
+                            isArray = true,
                             name = "parts",
-                            description = "Collection of JsCompletedPart data types"),
+                            description = "Collection of JsonObject objects"),
                     @JsParameter(type = Integer.class,
                             name = "uploadId",
                             description = "Upload ID identifying the multipart upload whose part is being uploaded. "

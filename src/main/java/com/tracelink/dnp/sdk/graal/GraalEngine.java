@@ -9,6 +9,7 @@ import com.tracelink.dnp.sdk.utils.TlLogHandler;
 import io.netty.buffer.Unpooled;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Engine;
@@ -25,6 +26,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
@@ -34,6 +36,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.utils.ResourceUtils.loadResource;
 
@@ -44,14 +47,47 @@ public class GraalEngine {
     private final HostAccess hostAccess;
     private final Engine engine;
     private final List<Source> polyfillScripts = Arrays.asList(
-            Source.create(JsUtils.LANG, loadResource("/js/polyfill/json.js")),
-            Source.create(JsUtils.LANG, loadResource("/js/polyfill/global.js")),
-            Source.create(JsUtils.LANG, loadResource("/js/polyfill/date.js")),
-            Source.create(JsUtils.LANG, loadResource("/js/polyfill/console.js")),
-            Source.create(JsUtils.LANG, loadResource("/js/polyfill/createPromise.js")),
-            Source.create(JsUtils.LANG, loadResource("/js/polyfill/javaToJsConversionUtil.js")),
-            Source.create(JsUtils.LANG, loadResource("/js/polyfill/error/BadRequestError.js")),
-            Source.create(JsUtils.LANG, loadResource("/js/polyfill/error/NotFoundError.js"))
+            //Setting all the polyfillScripts to internal so that they are not visible to external users when debugging
+            Source.newBuilder(JsUtils.LANG,
+                    loadResource("/js/polyfill/json.js"),
+                    "/js/polyfill/json.js")
+                    .internal(true)
+                    .buildLiteral(),
+            Source.newBuilder(JsUtils.LANG,
+                    loadResource("/js/polyfill/global.js"),
+                    "/js/polyfill/global.js")
+                    .internal(true)
+                    .buildLiteral(),
+            Source.newBuilder(JsUtils.LANG,
+                    loadResource("/js/polyfill/date.js"),
+                    "/js/polyfill/date.js")
+                    .internal(true)
+                    .buildLiteral(),
+            Source.newBuilder(JsUtils.LANG,
+                    loadResource("/js/polyfill/console.js"),
+                    "/js/polyfill/console.js")
+                    .internal(true)
+                    .buildLiteral(),
+            Source.newBuilder(JsUtils.LANG,
+                    loadResource("/js/polyfill/createPromise.js"),
+                    "/js/polyfill/createPromise.js")
+                    .internal(true)
+                    .buildLiteral(),
+            Source.newBuilder(JsUtils.LANG,
+                    loadResource("/js/polyfill/javaToJsConversionUtil.js"),
+                    "/js/polyfill/javaToJsConversionUtil.js")
+                    .internal(true)
+                    .buildLiteral(),
+            Source.newBuilder(JsUtils.LANG,
+                    loadResource("/js/polyfill/error/BadRequestError.js"),
+                    "/js/polyfill/error/BadRequestError.js")
+                    .internal(true)
+                    .buildLiteral(),
+            Source.newBuilder(JsUtils.LANG,
+                    loadResource("/js/polyfill/error/NotFoundError.js"),
+                    "/js/polyfill/error/NotFoundError.js")
+                    .internal(true)
+                    .buildLiteral()
     );
 
     /**
@@ -87,6 +123,15 @@ public class GraalEngine {
 
                 // Ensure Arrays are exposed as Set when the Java API is accepting Set
                 .targetTypeMapping(List.class, Set.class, null, HashSet::new)
+
+                // Create new ArrayList for JS lists, in case Java wishes to iterate over the list
+                // using multiple threads (i.e. Observable.fromIterable)
+                .targetTypeMapping(
+                        List.class,
+                        List.class, v -> {
+                            final Value it = Value.asValue(v);
+                            return it.hasMembers() && it.hasArrayElements();
+                        }, ArrayList::new)
 
                 // Ensure Arrays are exposed as List when the Java API is accepting Object
                 .targetTypeMapping(
@@ -190,12 +235,19 @@ public class GraalEngine {
         // When the "inspect" option is used Graal requires the Context to be on its own dedicated Engine
         String keyword = "inspect";
         String prefix = keyword + ".";
-        boolean attachToEngine = Optional.ofNullable(buildOptions)
-                .map(bo -> bo.keySet().stream().noneMatch(key -> key.equals(keyword) || key.startsWith(prefix)))
-                .orElse(true);
+        List<String> inspectOptionsKeys = Optional.ofNullable(buildOptions)
+                .map(options -> options.keySet().stream()
+                        .filter(key -> key.equals(keyword) || key.startsWith(prefix))
+                        .collect(Collectors.toList()))
+                .orElse(null);
 
-        if (attachToEngine) {
+        if (CollectionUtils.isEmpty(inspectOptionsKeys)) {
             builder.engine(engine);
+        } else {
+            Engine.Builder debuggingEngineBuilder = Engine.newBuilder().logHandler(new TlLogHandler(this.loggerJs));
+            //The inspect options apply only to the engine not the context itself.
+            inspectOptionsKeys.forEach(key -> debuggingEngineBuilder.option(key, buildOptions.remove(key)));
+            builder.engine(debuggingEngineBuilder.build());
         }
 
         // allow specifying the custom ecma version

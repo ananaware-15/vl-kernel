@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.graal.module;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import org.graalvm.polyglot.Context;
+import org.graalvm.polyglot.Source;
 import org.graalvm.polyglot.Value;
 
 public class Require {
@@ -33,8 +34,12 @@ public class Require {
      */
     public static Module enable(Context context, Folder folder, Value bindings, ContextLogger logger) {
 
-        Value module = context.eval(JsUtils.LANG, "({})");
-        Value exports = context.eval(JsUtils.LANG, "({})");
+        Value module = context.eval(Source.newBuilder(JsUtils.LANG, "({})", "module")
+                .internal(true)
+                .buildLiteral());
+        Value exports = context.eval(Source.newBuilder(JsUtils.LANG, "({})", "exports")
+                .internal(true)
+                .buildLiteral());
 
         Module created = new Module(context, folder, new ModuleCache(), "<main>",
                 module, exports, null, null, logger);

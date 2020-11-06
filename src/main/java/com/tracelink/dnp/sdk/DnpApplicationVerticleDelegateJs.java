@@ -28,6 +28,7 @@ import com.tracelink.dnp.sdk.models.js.ConditionEventHandlerInfo;
 import com.tracelink.dnp.sdk.models.js.TransitionEventHandlerInfo;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.js.DnpApplicationModuleHolderJs;
+import com.tracelink.dnp.sdk.utils.CommonEventHandlerHelper;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -165,10 +166,16 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                         .withLicensePlate(defaultLogger.getLicensePlate())
                         .buildJs());
     }
-    
+
     @Override
     protected Completable postRegistration(ModuleContext moduleContext, TLAppScannerResults scannerResults) {
-        return buildJsConditionHandlers(moduleContext, scannerResults.getConditionHandlers())
+        return EventProcessorRegistrationHelperRx
+                .registerCommonEventHandlers(moduleContext, JsonObject.of(moduleContext.getConfigMap()),
+                        new CommonEventHandlerHelper(), defaultLogger, getVertex(), parent, startupContext)
+                .doOnError(error -> defaultLogger.error(
+                        "Encountered issue while registering java common event handlers: ", error))
+                .andThen(Completable.defer(() ->
+                        buildJsConditionHandlers(moduleContext, scannerResults.getConditionHandlers())))
                 .doOnError(error -> defaultLogger.error(
                         "Encountered issue while building condition JS handlers: ", error))
                 .andThen(Completable.defer(() ->

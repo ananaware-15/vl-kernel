@@ -31,21 +31,21 @@
     ],
     "configuredBuckets": [
       {
-        "bucket": "platinum-olymtest01-dnp-dynamic",
+        "bucket": "devkubvir-devtest03-dnp-dynamic",
         "bucketName": "dynamic",
         "clientSideEncryption": true,
         "defaultBucket": true,
         "serverSideEncryption": false
       },
       {
-        "bucket": "platinum-olymtest01-dnp-ephemeral",
+        "bucket": "devkubvir-devtest03-dnp-ephemeral",
         "bucketName": "ephemeral",
         "clientSideEncryption": false,
         "defaultBucket": false,
         "serverSideEncryption": true
       },
       {
-        "bucket": "platinum-olymtest01-dnp-archive",
+        "bucket": "devkubvir-devtest03-dnp-archive",
         "bucketName": "archive",
         "clientSideEncryption": false,
         "defaultBucket": false,
@@ -53,7 +53,7 @@
         "serverSideEncryption": true
       },
       {
-        "bucket": "platinum-olymtest01-dnp-static",
+        "bucket": "devkubvir-devtest03-dnp-static",
         "bucketName": "static",
         "clientSideEncryption": false,
         "defaultBucket": false,

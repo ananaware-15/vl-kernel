@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.js.rx;
 
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.js.rx.JavaScriptClientRx;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
@@ -8,6 +9,7 @@ import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -18,6 +20,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
 
@@ -88,6 +91,66 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
         execute.test()
                 .assertError(throwable -> throwable instanceof BadRequestException)
                 .assertError(throwable -> throwable.getMessage().startsWith("JavaScript error 'Error: fail'"));
+    }
+
+    @Test(timeout = TIMEOUT)
+    public void testJavaToJsToJavaConversionTypes() {
+        Instant now = Instant.now();
+        Map<String, Object> eventInnerObject = Map.of(
+                "stringValue", "DYNAMIC",
+                "intValue", 160,
+                "longValue", 1603245024456L,
+                "floatValue", 16.02f,
+                "doubleValue", 1603245.024456,
+                "booleanValue", true,
+                "instantValue", now
+        );
+
+        Map<String, Object> event = Maps.newHashMap(eventInnerObject);
+        event.put("innerObjectValue", eventInnerObject);
+
+        String codeToExecute = "function handleEvent(context, event) {\n" +
+                "    console.log('***** Hello from handleEvent: ' + event);\n" +
+                "    const jsonObject = {\n" +
+                "        'stringValue': \"TEST\",\n" +
+                "        'intValue': 160,\n" +
+                "        'longValue': 1603245024456,\n" +
+                "        'floatValue': 16.02,\n" +
+                "        'doubleValue': 1603245.024456,\n" +
+                "        'booleanValue': true," +
+                "    };\n" +
+                //stringifying and object created from JS
+                "    const jsonObjectAsString = JSON.stringify(jsonObject);\n     " +
+                "    console.log('***** jsonObjectAsString : ' + jsonObjectAsString);\n" +
+                //stringifying and object created from Java and passed to the JS as a ProxyObject
+                "    const payload = JSON.stringify(event);\n" +
+                "    console.log('***** Returning stringify response: ' + payload);\n" +
+                "    return payload;\n" +
+                "}";
+        JavaScriptClientRx jsClient = createJavaScriptClient();
+        Single<String> execute = jsClient.execute(codeToExecute, "handleEvent", dnpContext, event);
+        execute.doOnError(Throwable::printStackTrace)
+                .test()
+                .assertNoErrors()
+                .assertValue(res -> {
+                    JsonObject jsonObject = JsonObject.fromJson(res).get();
+                    JsonObject jsonInnerObject = jsonObject.getJsonObject("innerObjectValue");
+                    return jsonObject.getString("stringValue").equals("DYNAMIC")
+                            && jsonObject.getInteger("intValue").equals(160)
+                            && jsonObject.getLong("longValue").equals(1603245024456L)
+                            && jsonObject.getFloat("floatValue").equals(16.02f)
+                            && jsonObject.getDouble("doubleValue").equals(1603245.024456)
+                            && jsonObject.getBoolean("booleanValue").equals(true)
+                            && jsonObject.getInstant("instantValue").equals(now)
+                            //testing the inner object values
+                            && jsonInnerObject.getString("stringValue").equals("DYNAMIC")
+                            && jsonInnerObject.getInteger("intValue").equals(160)
+                            && jsonInnerObject.getLong("longValue").equals(1603245024456L)
+                            && jsonInnerObject.getFloat("floatValue").equals(16.02f)
+                            && jsonInnerObject.getDouble("doubleValue").equals(1603245.024456)
+                            && jsonInnerObject.getBoolean("booleanValue").equals(true)
+                            && jsonInnerObject.getInstant("instantValue").equals(now);
+                });
     }
 
     private Single<String> execute(String msg, String sourceCode, DnpContextRx dnpContextRx) {

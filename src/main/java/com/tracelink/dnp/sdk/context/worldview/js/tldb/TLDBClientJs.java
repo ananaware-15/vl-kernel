@@ -121,6 +121,40 @@ public class TLDBClientJs {
     }
 
     /**
+     * Insert one record into LogicalDB. Allows the bypass of workflow-based operations if they are not required.
+     * @param json a json represents data to be inserted
+     * @param context write request context
+     * @param bypassWorkflow allows the bypass of workflow operations
+     * @return The write result.
+     */
+    @JsFunction(description = "Insert one record into LogicalDB. Allows the bypass of workflow-based operations.",
+            parameters = {
+                    @JsParameter(
+                            type = String.class,
+                            name = "json",
+                            description = "The record to be saved."
+                    ),
+                    @JsParameter(
+                            type = TLDBWriteContext.class,
+                            name = "writeContext",
+                            description = "The TraceLink database write context."
+                    ),
+                    @JsParameter(
+                            type = Boolean.class,
+                            name = "bypassWorkflow",
+                            description = "Bypass workflow operations"
+                    )
+            },
+            returnType = @JsReturnType(
+                    type = WorldviewReadResultImpl.class,
+                    description = "The TraceLink database read result."))
+    @HostAccess.Export
+    public Value insertOne(String json, TLDBWriteContext context, boolean bypassWorkflow) {
+        var result = this.tldbClient.insertOne(json, context.toInternal(), bypassWorkflow);
+        return jsJava.toPromiseJson(result);
+    }
+
+    /**
      * Saves one document.
      * @param value - The value.
      * @param writeContext - The write context.
@@ -145,6 +179,40 @@ public class TLDBClientJs {
     @HostAccess.Export
     public Value saveOne(String value, TLDBWriteContext writeContext) {
         var result = this.tldbClient.saveOne(value, writeContext.toInternal());
+        return jsJava.toPromiseJson(result);
+    }
+
+    /**
+     * Save one record into LogicalDB. Allows the bypass of workflow-based operations if they are not required.
+     * @param json the record to be saved
+     * @param context write request context
+     * @param bypassWorkflow set to true to ignore workflow-related calls if workflow isn't necessary
+     * @return The write result.
+     */
+    @JsFunction(description = "Save one record into LogicalDB. Allows the bypass of workflow-based operations",
+            parameters = {
+                    @JsParameter(
+                            type = String.class,
+                            name = "json",
+                            description = "The record to be saved."
+                    ),
+                    @JsParameter(
+                            type = TLDBWriteContext.class,
+                            name = "writeContext",
+                            description = "The TraceLink database write context."
+                    ),
+                    @JsParameter(
+                            type = Boolean.class,
+                            name = "bypassWorkflow",
+                            description = "Bypass workflow operations"
+                    )
+            },
+            returnType = @JsReturnType(
+                    type = WorldviewWriteResultImpl.class,
+                    description = "The TraceLink database write result."))
+    @HostAccess.Export
+    public Value saveOne(String json, TLDBWriteContext context, boolean bypassWorkflow) {
+        var result = this.tldbClient.saveOne(json, context.toInternal(), bypassWorkflow);
         return jsJava.toPromiseJson(result);
     }
 
@@ -624,74 +692,6 @@ public class TLDBClientJs {
     @HostAccess.Export
     public Value getByIdLatest(String id, Set<String> schemaIds, TLDBReadContext context) {
         var result = this.tldbClient.getByIdLatest(id, schemaIds, context.toInternal());
-        return jsJava.toPromiseJson(result);
-    }
-
-    /**
-     * Insert one record into LogicalDB. Allows the bypass of workflow-based operations if they are not required.
-     * @param json a json represents data to be inserted
-     * @param context write request context
-     * @param bypassWorkflow allows the bypass of workflow operations
-     * @return The write result.
-     */
-    @JsFunction(description = "Insert one record into LogicalDB. Allows the bypass of workflow-based operations.",
-            parameters = {
-                    @JsParameter(
-                            type = String.class,
-                            name = "json",
-                            description = "The record to be saved."
-                    ),
-                    @JsParameter(
-                            type = TLDBWriteContext.class,
-                            name = "writeContext",
-                            description = "The TraceLink database write context."
-                    ),
-                    @JsParameter(
-                            type = Boolean.class,
-                            name = "bypassWorkflow",
-                            description = "Bypass workflow operations"
-                    )
-            },
-            returnType = @JsReturnType(
-                    type = WorldviewReadResultImpl.class,
-                    description = "The TraceLink database read result."))
-    @HostAccess.Export
-    public Value insertOne(String json, TLDBWriteContext context, boolean bypassWorkflow) {
-        var result = this.tldbClient.insertOne(json, context.toInternal(), bypassWorkflow);
-        return jsJava.toPromiseJson(result);
-    }
-
-    /**
-     * Save one record into LogicalDB. Allows the bypass of workflow-based operations if they are not required.
-     * @param json the record to be saved
-     * @param context write request context
-     * @param bypassWorkflow set to true to ignore workflow-related calls if workflow isn't necessary
-     * @return The write result.
-     */
-    @JsFunction(description = "Save one record into LogicalDB. Allows the bypass of workflow-based operations",
-            parameters = {
-                    @JsParameter(
-                            type = String.class,
-                            name = "json",
-                            description = "The record to be saved."
-                    ),
-                    @JsParameter(
-                            type = TLDBWriteContext.class,
-                            name = "writeContext",
-                            description = "The TraceLink database write context."
-                    ),
-                    @JsParameter(
-                            type = Boolean.class,
-                            name = "bypassWorkflow",
-                            description = "Bypass workflow operations"
-                    )
-            },
-            returnType = @JsReturnType(
-                    type = WorldviewWriteResultImpl.class,
-                    description = "The TraceLink database write result."))
-    @HostAccess.Export
-    public Value saveOne(String json, TLDBWriteContext context, boolean bypassWorkflow) {
-        var result = this.tldbClient.saveOne(json, context.toInternal(), bypassWorkflow);
         return jsJava.toPromiseJson(result);
     }
 }

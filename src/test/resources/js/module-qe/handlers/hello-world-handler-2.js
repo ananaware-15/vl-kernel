@@ -1,4 +1,4 @@
-import { Worker } from '/common/Worker'
+import { Worker } from '../common/Worker'
 
 /**
  * Handle event "qe:hello-request2:v1".

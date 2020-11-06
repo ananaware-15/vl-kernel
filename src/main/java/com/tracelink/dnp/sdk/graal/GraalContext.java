@@ -17,6 +17,7 @@ public class GraalContext {
     }
 
     public Value eval(Source source) {
+        ThreadLocalSource.set(source);
         return cachedSource.computeIfAbsent(source.hashCode(), hash -> context.eval(source));
     }
 

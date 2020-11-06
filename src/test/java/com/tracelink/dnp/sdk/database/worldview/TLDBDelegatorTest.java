@@ -10,6 +10,7 @@ import org.junit.Test;
 import org.powermock.reflect.Whitebox;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 
 public class TLDBDelegatorTest {
 
@@ -18,7 +19,7 @@ public class TLDBDelegatorTest {
         TLDBDelegator delegator = TLDBDelegator.builder().build();
         TLDBDelegator.ReadContextPack contextPack = new TLDBDelegator.ReadContextPack();
         // create context pack
-        ReadContext readContext = ReadContext.builder().setKeyOnly(true).build();
+        ReadContext readContext = ReadContext.builder().setKeyOnly(true).setLuceneFieldsOnly(true).build();
         contextPack.setOwnerId(Guid.type1());
         contextPack.setRequesterMemberships(Sets.newHashSet(Guid.type1(), Guid.type1()));
         contextPack.setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class));
@@ -30,6 +31,11 @@ public class TLDBDelegatorTest {
         assertEquals(contextPack.getRequesterMemberships(), internalContext.getRequesterMemberships());
         assertEquals(contextPack.getContextLogger(), internalContext.getLogger());
         assertEquals(contextPack.getReadContext().isKeyOnly(), internalContext.isKeyOnly());
+        assertEquals(contextPack.getReadContext().isLuceneFieldsOnly(), internalContext.isLuceneFieldsOnly());
+        // test if keyOnly and luceneFieldsOnly are false by default
+        ReadContext defaultReadContext = ReadContext.builder().build();
+        assertFalse(defaultReadContext.isKeyOnly());
+        assertFalse(defaultReadContext.isLuceneFieldsOnly());
     }
 
     @Test

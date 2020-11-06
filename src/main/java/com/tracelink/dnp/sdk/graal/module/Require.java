@@ -41,7 +41,7 @@ public class Require {
                 .internal(true)
                 .buildLiteral());
 
-        Module created = new Module(context, folder, new ModuleCache(), "<main>",
+        Module created = new Module(context, folder, folder, new ModuleCache(), "<main>",
                 module, exports, null, null, logger);
 
         created.setLoaded();

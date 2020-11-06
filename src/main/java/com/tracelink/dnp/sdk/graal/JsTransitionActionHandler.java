@@ -11,6 +11,10 @@ import com.tracelink.dnp.api.annotation.TLTransitionEventHandler;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.models.js.TransitionEventHandlerInfo;
 
+import java.lang.annotation.Annotation;
+
+import io.reactivex.Single;
+
 /**
  * Implemented by a javascript class that handles condition checking.
  */
@@ -25,16 +29,40 @@ public class JsTransitionActionHandler extends JsEntity {
      * @param sourceCodeLocation   the source code location
      * @param transitionHandlerInfo the condition handler info
      * @param graalContextPool     the graal context pool
-     * @param annotationData       the annotation data
      */
     public JsTransitionActionHandler(String sourceCodeLocation,
                                      TransitionEventHandlerInfo transitionHandlerInfo,
-                                     GraalContextPool graalContextPool,
-                                     TLTransitionEventHandler annotationData) {
+                                     GraalContextPool graalContextPool) {
         super(sourceCodeLocation);
         this.transitionHandlerInfo = transitionHandlerInfo;
         this.graalContextPool = graalContextPool;
-        this.annotationData = annotationData;
+        this.annotationData = new TLTransitionEventHandler() {
+
+            @Override
+            public Class<? extends Annotation> annotationType() {
+                return null;
+            }
+
+            @Override
+            public String fromState() {
+                return transitionHandlerInfo.getFromState();
+            }
+
+            @Override
+            public String toState() {
+                return transitionHandlerInfo.getToState();
+            }
+
+            @Override
+            public String objectType() {
+                return transitionHandlerInfo.getObjectType().get(0);
+            }
+
+            @Override
+            public String[] uses() {
+                return new String[0];
+            }
+        };
     }
 
     /**
@@ -71,7 +99,8 @@ public class JsTransitionActionHandler extends JsEntity {
      * @param transition transition details
      * @return true if the transition succeeds
      */
-    public boolean triggerTransition(DnpContextJs context, TLObject transition) {
-        return true;
+    public Single<Boolean> triggerTransition(DnpContextJs context, TLObject transition) {
+        return execute(graalContextPool, context, "triggerTransition", transition).toSingle()
+                .map(Boolean::valueOf);
     }
 }

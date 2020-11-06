@@ -118,7 +118,7 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
     protected Completable postRegistration(ModuleContext moduleContext, TLAppScannerResults scannerResults) {
         JsonObject config = JsonObject.of(moduleContext.getConfigMap());
         return createCommonEventHandlerHelper(scannerResults)
-                .flatMapCompletable(helper -> registerCommonEventHandlers(config, helper));
+                .flatMapCompletable(helper -> registerCommonEventHandlers(moduleContext, config, helper));
     }
 
     /**
@@ -196,28 +196,34 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
     /**
      * Registers a copy of every common event handler not specific to the module.
      *
+     *
+     * @param moduleContext         Module information
      * @param configMapAsJsonObject module config
      * @param commonHelper          Contains objects needed to instantiate common helpers
      * @return Completable for registration
      */
-    private Completable registerCommonEventHandlers(JsonObject configMapAsJsonObject,
+    private Completable registerCommonEventHandlers(ModuleContext moduleContext,
+                                                    JsonObject configMapAsJsonObject,
                                                     CommonEventHandlerHelper commonHelper) {
-        return createConditionProcessor(configMapAsJsonObject, commonHelper)
-                .andThen(createTransitionProcessor(configMapAsJsonObject, commonHelper));
+        return createConditionProcessor(moduleContext, configMapAsJsonObject, commonHelper)
+                .andThen(createTransitionProcessor(moduleContext, configMapAsJsonObject, commonHelper));
 
     }
 
     /**
      * Creates a processor for Condition handlers.
      *
+     *
+     * @param moduleContext         Module information
      * @param configMapAsJsonObject map of config
      * @param helper                Common Event Handler Helper
      * @return Event Processor
      */
-    private Completable createConditionProcessor(JsonObject configMapAsJsonObject,
+    private Completable createConditionProcessor(ModuleContext moduleContext,
+                                                 JsonObject configMapAsJsonObject,
                                                  CommonEventHandlerHelper helper) {
         return helper.getConditions().isEmpty() ? Completable.complete()
-                : Single.fromCallable(() -> new CommonConditionEventHandler(helper.getConditions()))
+                : Single.fromCallable(() -> new CommonConditionEventHandler(moduleContext, helper.getConditions()))
                 .map(DnpEventHandlerRx.class::cast)
                 .doOnError(ex -> defaultLogger.error(
                         "This not a valid condition event handler", ex))
@@ -228,14 +234,17 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
     /**
      * Creates a processor for Condition handlers.
      *
+     *
+     * @param moduleContext         Module information
      * @param configMapAsJsonObject map of config
      * @param helper                Common Event Handler Helper
      * @return Event Processor
      */
-    private Completable createTransitionProcessor(JsonObject configMapAsJsonObject,
+    private Completable createTransitionProcessor(ModuleContext moduleContext,
+                                                  JsonObject configMapAsJsonObject,
                                                   CommonEventHandlerHelper helper) {
         return helper.getTransitions().isEmpty() ? Completable.complete()
-                : Single.fromCallable(() -> new CommonTransitionEventHandler(helper.getTransitions()))
+                : Single.fromCallable(() -> new CommonTransitionEventHandler(moduleContext, helper.getTransitions()))
                 .map(DnpEventHandlerRx.class::cast)
                 .doOnError(ex -> defaultLogger.error(
                         "This not a valid transition event handler", ex))

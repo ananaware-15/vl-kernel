@@ -11,9 +11,9 @@ import java.nio.file.Files;
 import java.nio.file.Paths;
 
 public class JsEntity {
-    private final String sourceCodeLocation;
-    private Source sourceCode;
-    private final ESModuleIO io;
+    protected final String sourceCodeLocation;
+    protected Source sourceCode;
+    protected final ESModuleIO io;
 
     /**
      * Construct new JsEntity.

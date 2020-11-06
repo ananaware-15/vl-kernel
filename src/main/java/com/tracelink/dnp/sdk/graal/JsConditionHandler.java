@@ -11,6 +11,10 @@ import com.tracelink.dnp.api.annotation.TLConditionHandler;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.models.js.ConditionEventHandlerInfo;
 
+import java.lang.annotation.Annotation;
+
+import io.reactivex.Single;
+
 /**
  * Implemented by a javascript class that handles condition checking.
  */
@@ -25,16 +29,40 @@ public class JsConditionHandler extends JsEntity {
      * @param sourceCodeLocation   the source code location
      * @param conditionHandlerInfo the condition handler info
      * @param graalContextPool     the graal context pool
-     * @param annotationData       the annotation data
      */
     public JsConditionHandler(String sourceCodeLocation,
                               ConditionEventHandlerInfo conditionHandlerInfo,
-                              GraalContextPool graalContextPool,
-                              TLConditionHandler annotationData) {
+                              GraalContextPool graalContextPool) {
         super(sourceCodeLocation);
         this.conditionHandlerInfo = conditionHandlerInfo;
         this.graalContextPool = graalContextPool;
-        this.annotationData = annotationData;
+        this.annotationData = new TLConditionHandler() {
+
+            @Override
+            public Class<? extends Annotation> annotationType() {
+                return null;
+            }
+
+            @Override
+            public String fromState() {
+                return conditionHandlerInfo.getFromState();
+            }
+
+            @Override
+            public String toState() {
+                return conditionHandlerInfo.getToState();
+            }
+
+            @Override
+            public String objectType() {
+                return conditionHandlerInfo.getObjectType().get(0);
+            }
+
+            @Override
+            public String[] uses() {
+                return new String[0];
+            }
+        };
     }
 
     /**
@@ -71,7 +99,8 @@ public class JsConditionHandler extends JsEntity {
      * @param condition condition details
      * @return true if the condition is valid
      */
-    public boolean evaluateCondition(DnpContextJs context, TLObject condition) {
-        return true;
+    public Single<Boolean> evaluateCondition(DnpContextJs context, TLObject condition) {
+        return execute(graalContextPool, context, "evaluateCondition", condition).toSingle()
+                .map(Boolean::valueOf);
     }
 }

@@ -13,6 +13,10 @@ import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.Data;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.graal.JsConditionHandler;
+import com.tracelink.dnp.sdk.graal.JsConditionHandlerRepo;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
 
 import java.util.HashMap;
@@ -29,6 +33,7 @@ import io.reactivex.Single;
 )
 public class CommonConditionEventHandler extends DnpEventHandlerRx<CommonConditionV1, CommonConditionResponseV1> {
 
+    ModuleContext moduleContext;
     Map<TransitionKey, Object> conditionMap;
 
     /**
@@ -39,7 +44,15 @@ public class CommonConditionEventHandler extends DnpEventHandlerRx<CommonConditi
     }
 
 
-    public CommonConditionEventHandler(Map<TransitionKey, Object> conditionMap) {
+    /**
+     * Instantiates a new Common condition event handler.
+     *
+     * @param moduleContext Module information
+     * @param conditionMap  the condition map
+     */
+    public CommonConditionEventHandler(ModuleContext moduleContext,
+                                       Map<TransitionKey, Object> conditionMap) {
+        this.moduleContext = moduleContext;
         this.conditionMap = conditionMap;
     }
 
@@ -57,6 +70,10 @@ public class CommonConditionEventHandler extends DnpEventHandlerRx<CommonConditi
                         context.log().debug("Workflow: CommonConditionEventHandler Map contains key");
                         TLCondition condition = (TLCondition) conditionMap.get(conditionKey);
                         result = condition.evaluateCondition(context, event);
+                    } else if (JsConditionHandlerRepo.getJsConditionHandlers().containsKey(conditionKey)) {
+                        context.log().debug("Workflow: JsConditionHandlerRepo Map contains key");
+                        JsConditionHandler handler = JsConditionHandlerRepo.getJsConditionHandler(conditionKey);
+                        result = handler.evaluateCondition(new DnpContextJs(context, moduleContext), event);
                     }
                     return result;
                 })

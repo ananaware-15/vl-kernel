@@ -10,6 +10,8 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.graal.JsConditionHandlerRepo;
+import com.tracelink.dnp.sdk.graal.JsTransitionActionHandlerRepo;
 import com.tracelink.dnp.sdk.handlers.conditions.CommonConditionEventHandler;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
@@ -72,13 +74,23 @@ public class EventProcessorRegistrationHelperRx {
                                                         Vertx vertx,
                                                         TLApplicationVerticle parent,
                                                         TLContext startupContext) {
-        return helper.getConditions().isEmpty() ? Completable.complete()
+        return conditionMapsEmpty(helper) ? Completable.complete()
                 : Single.fromCallable(() -> new CommonConditionEventHandler(moduleContext, helper.getConditions()))
                 .map(DnpEventHandlerRx.class::cast)
                 .doOnError(ex -> defaultLogger.error(
                         "This not a valid condition event handler", ex))
                 .flatMap(handler -> buildEventProcessor(configMapAsJsonObject, handler, vertx, parent, defaultLogger))
                 .flatMapCompletable(processor -> registerEventProcessor(processor, startupContext, defaultLogger));
+    }
+
+    /**
+     * Checks if there are condition handlers.
+     *
+     * @param helper Contains java condition handler map
+     * @return true if no conditions anywhere
+     */
+    private static boolean conditionMapsEmpty(CommonEventHandlerHelper helper) {
+        return helper.getConditions().isEmpty() && JsConditionHandlerRepo.getJsConditionHandlers().isEmpty();
     }
 
     /**
@@ -100,13 +112,24 @@ public class EventProcessorRegistrationHelperRx {
                                                          Vertx vertx,
                                                          TLApplicationVerticle parent,
                                                          TLContext startupContext) {
-        return helper.getTransitions().isEmpty() ? Completable.complete()
+        return transitionMapsEmpty(helper) ? Completable.complete()
                 : Single.fromCallable(() -> new CommonTransitionEventHandler(moduleContext, helper.getTransitions()))
                 .map(DnpEventHandlerRx.class::cast)
                 .doOnError(ex -> defaultLogger.error(
                         "This not a valid transition event handler", ex))
                 .flatMap(handler -> buildEventProcessor(configMapAsJsonObject, handler, vertx, parent, defaultLogger))
                 .flatMapCompletable(processor -> registerEventProcessor(processor, startupContext, defaultLogger));
+    }
+
+    /**
+     * Checks if there are transition handlers.
+     *
+     * @param helper Contains java transition handler map
+     * @return true if no transitions anywhere
+     */
+    private static boolean transitionMapsEmpty(CommonEventHandlerHelper helper) {
+        return helper.getTransitions().isEmpty()
+                && JsTransitionActionHandlerRepo.getJsTransitionActionHandlers().isEmpty();
     }
 
     /**

@@ -169,19 +169,18 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
 
     @Override
     protected Completable postRegistration(ModuleContext moduleContext, TLAppScannerResults scannerResults) {
-        return EventProcessorRegistrationHelperRx
-                .registerCommonEventHandlers(moduleContext, JsonObject.of(moduleContext.getConfigMap()),
-                        new CommonEventHandlerHelper(), defaultLogger, getVertex(), parent, startupContext)
-                .doOnError(error -> defaultLogger.error(
-                        "Encountered issue while registering java common event handlers: ", error))
-                .andThen(Completable.defer(() ->
-                        buildJsConditionHandlers(moduleContext, scannerResults.getConditionHandlers())))
+        return buildJsConditionHandlers(moduleContext, scannerResults.getConditionHandlers())
                 .doOnError(error -> defaultLogger.error(
                         "Encountered issue while building condition JS handlers: ", error))
                 .andThen(Completable.defer(() ->
                         buildJsTransitionActionHandlers(moduleContext, scannerResults.getTransitionHandlers())))
                 .doOnError(error -> defaultLogger.error(
-                        "Encountered issue while building transition JS handlers: ", error));
+                        "Encountered issue while building transition JS handlers: ", error))
+                .andThen(Completable.defer(() -> EventProcessorRegistrationHelperRx
+                        .registerCommonEventHandlers(moduleContext, JsonObject.of(moduleContext.getConfigMap()),
+                                new CommonEventHandlerHelper(), defaultLogger, getVertex(), parent, startupContext)))
+                .doOnError(error -> defaultLogger.error(
+                        "Encountered issue while registering java common event handlers: ", error));
     }
 
     private GraalContextPool createGraalContextPool(String name) {

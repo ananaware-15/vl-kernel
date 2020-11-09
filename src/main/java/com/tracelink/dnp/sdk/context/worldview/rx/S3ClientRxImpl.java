@@ -11,6 +11,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -999,27 +1000,38 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     public Single<String> getPresignedUrl(
             S3TypeEnum s3TypeEnum,
             String keyRelative,
-            int signatureDurationInMinutes) {
+            int signatureDurationInMinutes,
+            S3Options s3Options) {
         contextLogger.debug("Invoked getPresignedUrl on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
         s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.GET_PRE_SIGNED_URL).get()
                 .increment();
         return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.GET_PRE_SIGNED_URL).get()
-                .record(() -> getPresignedUrlWithAuthzCheck(s3TypeEnum, keyRelative, signatureDurationInMinutes));
+                .record(() -> getPresignedUrlWithAuthzCheck(
+                        s3TypeEnum,
+                        keyRelative,
+                        signatureDurationInMinutes,
+                        s3Options
+                ));
     }
 
 
     private Single<String> getPresignedUrlWithAuthzCheck(S3TypeEnum s3TypeEnum, String keyRelative,
-                                                         int signatureDurationInMinutes) {
+                                                         int signatureDurationInMinutes, S3Options s3Options) {
         return verifyPolicy(PRESIGN_URL_POLICYNAME)
                 .filter(b -> b)
                 .switchIfEmpty(Single.error(new ForbiddenException("caller is not authorized to run getPresignedUrl")))
                 .flatMap(x -> super.getPresignedUrlInternal(s3TypeEnum, keyRelative,
-                        signatureDurationInMinutes));
+                        signatureDurationInMinutes, s3Options));
     }
 
 
     private Single<Boolean> verifyPolicy(String policyName) {
+        // if running locally, return true
+        if (PropertiesUtils.isLocal()) {
+            return Single.just(true);
+        }
+
         if (policyClientRx == null) {
             throw new IllegalStateException("policyClientRx is null but this operation is dependent on it");
         }

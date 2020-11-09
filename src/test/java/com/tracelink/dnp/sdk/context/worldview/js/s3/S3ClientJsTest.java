@@ -58,6 +58,7 @@ import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.junit.Assert.assertThat;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -231,8 +232,6 @@ public class S3ClientJsTest extends JsTestBase {
                     assertThat(result.get("expiration"), is(putObjectResponse.expiration()));
                     assertThat(result.get("versionId"), is(putObjectResponse.versionId()));
                     assertThat(result.get("dataToStore"), is("test"));
-                    assertThat(JsonObject.of((Map<String, Object>) result.get("s3Options")),
-                            is(JsonObject.mapFrom(s3Options).get()));
                     var good = respToMap((String) result.get("good"));
                     assertThat(good.get("eTag"), is(putObjectResponse.eTag()));
                     assertThat(good.get("expiration"), is(putObjectResponse.expiration()));
@@ -319,8 +318,6 @@ public class S3ClientJsTest extends JsTestBase {
                     assertThat(result.get("expiration"), is(putObjectResponse.expiration()));
                     assertThat(result.get("versionId"), is(putObjectResponse.versionId()));
                     assertThat(result.get("dataToStore"), is(myTestData.toString()));
-                    assertThat(JsonObject.of((Map<String, Object>) result.get("s3Options")),
-                            is(JsonObject.mapFrom(s3Options).get()));
                     var good = respToMap((String) result.get("good"));
                     assertThat(good.get("eTag"), is(putObjectResponse.eTag()));
                     assertThat(good.get("expiration"), is(putObjectResponse.expiration()));
@@ -444,21 +441,26 @@ public class S3ClientJsTest extends JsTestBase {
 
     @Test
     public void getPresignedTest() {
-        String presignedUrl = "http://foo.bar/moo.txt";
+        String presignedUrl = "https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com/dynamic/default/s3ClientAppRx-Tester/test-json-object?response-content-disposition=attachment%3B%20filename%3Dhello_world.txt&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20201106T170647Z&X-Amz-SignedHeaders=host&X-Amz-Expires=600&X-Amz-Credential=AKIA3NHCGESS7PZXS6WR%2F20201106%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Signature=3705c0ed13ea44de40a05ae4e81ebd8d2e5c2288e06749ec899749b2dc1bc9d2";
         byte[] bytes = myTestData.toString().getBytes(StandardCharsets.UTF_8);
 
-        PowerMockito.when(s3Client.getPresignedUrl(any(), anyString(), anyInt())).thenReturn(Single.just(presignedUrl));
+        PowerMockito.when(s3Client.getPresignedUrl(any(), anyString(), anyInt(), any())).thenReturn(Single.just(presignedUrl));
         PowerMockito.when(s3Client.getPresignedObjectBytes(anyString())).thenAnswer(inv -> {
             String url = inv.getArgument(0);
             return url.equals(presignedUrl) ? Single.just(bytes) : Single.error(new NotFoundException("Not Found"));
         });
 
-        String event = createEventWithData("presigned", bytes);
+        JsS3Options s3Options = createS3Options().withCustomFilenameForDownload("hello.txt");
+        String event = createEvent("presigned",
+                Pair.of("data", bytes),
+                Pair.of("s3Options", s3Options));
+        System.out.println(event);
         jsEntity.asyncExecute(event)
                 .doOnSuccess(resp -> {
                     assertThat(resp, is(not(emptyOrNullString())));
                     var result = respToMap(resp);
                     assertThat(result.get("url"), is(presignedUrl));
+                    assertTrue(result.get("url").toString().contains("response-content-disposition"));
                     byte[] objBytes = toByteArray((List) result.get("obj"));
                     var retrievedData = Json.decodeValue(new String(objBytes), MyTestData.class).get();
                     assertThat(retrievedData.name, is(myTestData.name));

@@ -988,7 +988,8 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
         s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.GET_PRE_SIGNED_URL).get()
                 .increment();
         return Try.of(() ->
-                super.getPresignedUrlInternal(s3TypeEnum, keyRelative, signatureDurationInMinutes).blockingGet())
+                super.getPresignedUrlInternal(s3TypeEnum, keyRelative, signatureDurationInMinutes, null)
+                        .blockingGet())
                 .mapException(Throwable::getCause);
     }
 

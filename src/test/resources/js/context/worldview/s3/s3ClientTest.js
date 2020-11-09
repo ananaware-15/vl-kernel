@@ -249,7 +249,7 @@ async function deleteObjects(s3, event) {
 }
 
 async function presigned(s3, event) {
-    let url = await s3.getPresignedUrl(event.s3Type, event.key, 10);
+    let url = await s3.getPresignedUrl(event.s3Type, event.key, 10, event.s3Options);
     var obj;
     try {
         obj = await s3.getPresignedObjectBytes(url);

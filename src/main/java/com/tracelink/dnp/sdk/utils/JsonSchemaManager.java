@@ -9,7 +9,6 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -33,11 +32,9 @@ public class JsonSchemaManager {
     private static final Map<String, JsonSchemaManager> INSTANCES = Maps.newConcurrentMap();
     private JsonSchemaFactory jsonSchemaFactoryInternal = null;
     private final Map<String, JsonSchema> topicToHeadersMap = Maps.newHashMap();
-    private final ModuleType moduleType;
     private final String deployedAt;
 
-    private JsonSchemaManager(ModuleType moduleType, String deployedAt) {
-        this.moduleType = moduleType;
+    private JsonSchemaManager(String deployedAt) {
         this.deployedAt = deployedAt;
     }
 
@@ -49,8 +46,7 @@ public class JsonSchemaManager {
      */
     public static JsonSchemaManager getInstance(ModuleContext moduleContext) {
         String key = instanceKey(moduleContext);
-        return INSTANCES.computeIfAbsent(key,
-                k -> new JsonSchemaManager(moduleContext.getModuleType(), moduleContext.getDeployedAt()));
+        return INSTANCES.computeIfAbsent(key, k -> new JsonSchemaManager(moduleContext.getDeployedAt()));
     }
 
     private static String instanceKey(ModuleContext moduleContext) {
@@ -59,7 +55,7 @@ public class JsonSchemaManager {
 
     private JsonSchemaFactory getJsonSchemaFactory() throws SchemaValidationException {
         if (jsonSchemaFactoryInternal == null) {
-            jsonSchemaFactoryInternal = JsonSchemaFactoryBuilder.getDefault(moduleType, deployedAt);
+            jsonSchemaFactoryInternal = JsonSchemaFactoryBuilder.getDefault(deployedAt);
         }
         return jsonSchemaFactoryInternal;
     }

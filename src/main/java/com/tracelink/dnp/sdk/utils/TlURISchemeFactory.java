@@ -2,33 +2,32 @@ package com.tracelink.dnp.sdk.utils;
 
 import com.networknt.schema.uri.URIFactory;
 import com.networknt.schema.uri.URISchemeFactory;
-import com.tracelink.dnp.sdk.context.ModuleType;
 
 import java.net.URI;
 import java.util.Map;
 
 public class TlURISchemeFactory extends URISchemeFactory {
 
-    private final ModuleType moduleType;
-    private final String deployedAt;
+    private final String typeUriPrefix;
 
     /**
      * Construct TlURISchemeFactory.
      *
      * @param uriFactories - URI factories map
-     * @param moduleType   - Module type
      * @param deployedAt   - Deployment location
      */
-    public TlURISchemeFactory(Map<String, URIFactory> uriFactories, ModuleType moduleType, String deployedAt) {
+    public TlURISchemeFactory(Map<String, URIFactory> uriFactories, String deployedAt) {
         super(uriFactories);
 
-        this.moduleType = moduleType;
-        this.deployedAt = deployedAt;
+        if (PropertiesUtils.isLocal()) {
+            typeUriPrefix = "resource:/schemas/types/";
+        } else {
+            typeUriPrefix = "file:" + deployedAt + "/schemas/types/";
+        }
     }
 
     @Override
     public URI create(String uri) {
-        System.out.printf("***** TlURISchemeFactory.create(uri) [%s]\n", uri);
         try {
             return super.create(uri);
         } catch (IllegalArgumentException ex) {
@@ -38,7 +37,6 @@ public class TlURISchemeFactory extends URISchemeFactory {
 
     @Override
     public URI create(URI baseURI, String segment) {
-        System.out.printf("***** TlURISchemeFactory.create(baseURI, segment) [%s]:[%s]\n", baseURI, segment);
         try {
             return super.create(baseURI, segment);
         } catch (IllegalArgumentException ex) {
@@ -47,10 +45,6 @@ public class TlURISchemeFactory extends URISchemeFactory {
     }
 
     private String createUriForType(String type) {
-        if (PropertiesUtils.isLocal()) {
-            return "resource:/schemas/types/" + type;
-        } else {
-            return "file:" + deployedAt + "/schemas/types/" + type;
-        }
+        return typeUriPrefix + type;
     }
 }

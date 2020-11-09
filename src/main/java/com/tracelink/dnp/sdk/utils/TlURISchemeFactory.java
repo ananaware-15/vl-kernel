@@ -28,6 +28,7 @@ public class TlURISchemeFactory extends URISchemeFactory {
 
     @Override
     public URI create(String uri) {
+        System.out.printf("***** TlURISchemeFactory.create(uri) [%s]\n", uri);
         try {
             return super.create(uri);
         } catch (IllegalArgumentException ex) {
@@ -37,6 +38,7 @@ public class TlURISchemeFactory extends URISchemeFactory {
 
     @Override
     public URI create(URI baseURI, String segment) {
+        System.out.printf("***** TlURISchemeFactory.create(baseURI, segment) [%s]:[%s]\n", baseURI, segment);
         try {
             return super.create(baseURI, segment);
         } catch (IllegalArgumentException ex) {

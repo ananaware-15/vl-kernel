@@ -496,7 +496,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         return validateJson(input, topic)
                 .onErrorResumeNext(ex ->
                         Single.error(exceptionUtils.createDnpError(
-                                new BadRequestException(ex.getMessage()), input.event(), topic)));
+                                new SchemaValidationException(ex.getMessage()), input.event(), topic)));
     }
 
     private Single<Pair<DeliveryOptions, DnpIntermediateRequest<String>>> createAndValidateResponse(

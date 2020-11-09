@@ -29,7 +29,6 @@ public class JsonSchemaFactoryBuilder {
     private URNFactory urnFactory;
     private final Map<String, JsonMetaSchema> jsonMetaSchemas = Maps.newHashMap();
     private final Map<String, String> uriMap = Maps.newHashMap();
-    private ModuleType moduleType;
     private String deployedAt;
 
     /**
@@ -141,11 +140,6 @@ public class JsonSchemaFactoryBuilder {
         return this;
     }
 
-    public JsonSchemaFactoryBuilder moduleType(ModuleType moduleType) {
-        this.moduleType = moduleType;
-        return this;
-    }
-
     public JsonSchemaFactoryBuilder deployedAt(String deployedAt) {
         this.deployedAt = deployedAt;
         return this;
@@ -173,7 +167,7 @@ public class JsonSchemaFactoryBuilder {
             return constructor.newInstance(
                     objectMapper == null ? new ObjectMapper() : objectMapper,
                     defaultMetaSchemaURI,
-                    new TlURISchemeFactory(uriFactoryMap, moduleType, deployedAt),
+                    new TlURISchemeFactory(uriFactoryMap, deployedAt),
                     new URISchemeFetcher(uriFetcherMap),
                     urnFactory,
                     jsonMetaSchemas,
@@ -193,19 +187,17 @@ public class JsonSchemaFactoryBuilder {
     /**
      * Get the default JSON schema factory.
      *
-     * @param moduleType - Module type
      * @param deployedAt - Deployment location
      * @return Default JSON schema factory
      * @throws SchemaValidationException - Error creating factory
      */
-    public static JsonSchemaFactory getDefault(ModuleType moduleType, String deployedAt)
+    public static JsonSchemaFactory getDefault(String deployedAt)
             throws SchemaValidationException {
 
         JsonMetaSchema metaSchema = JsonMetaSchema.getV4();
         return builder()
                 .defaultMetaSchemaURI(metaSchema.getUri())
                 .addMetaSchema(metaSchema)
-                .moduleType(moduleType)
                 .deployedAt(deployedAt)
                 .build();
     }

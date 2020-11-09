@@ -47,10 +47,10 @@ public class TlURISchemeFactory extends URISchemeFactory {
     }
 
     private String createUriForType(String type) {
-        if (moduleType == ModuleType.JAVASCRIPT) {
-            return "file:" + deployedAt + "/schemas/types/" + type;
-        } else {
+        if (PropertiesUtils.isLocal()) {
             return "resource:/schemas/types/" + type;
+        } else {
+            return "file:" + deployedAt + "/schemas/types/" + type;
         }
     }
 }

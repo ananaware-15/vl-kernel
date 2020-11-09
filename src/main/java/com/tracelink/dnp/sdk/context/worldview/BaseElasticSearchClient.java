@@ -1,12 +1,11 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
-import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
-import com.tracelink.dnp.sdk.context.worldview.result.ElasticSearchValidationResult;
+import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.util.Guid;
@@ -18,7 +17,6 @@ import org.elasticsearch.action.update.UpdateRequest;
 import org.elasticsearch.index.query.Operator;
 import org.elasticsearch.index.query.QueryStringQueryBuilder;
 
-import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -26,13 +24,13 @@ import java.util.stream.Collectors;
 /**
  * Class to hold common functionalities between rx and non-rx client
  */
-public abstract class BaseElasticSearchClient {
+public abstract class BaseElasticsearchClient {
 
     protected final ContextLogger contextLogger;
     protected final DnpHeaderData dnpHeaderData;
     protected final SchemaValidator schemaValidator;
 
-    protected BaseElasticSearchClient(ContextLogger contextLogger,
+    protected BaseElasticsearchClient(ContextLogger contextLogger,
                                       DnpHeaderData dnpHeaderData,
                                       SchemaValidator schemaValidator) {
         this.contextLogger = contextLogger;
@@ -65,19 +63,19 @@ public abstract class BaseElasticSearchClient {
         return new UpdateRequest(indexName, id).doc(doc);
     }
 
-    protected ElasticSearchValidationResult validateDoc(String doc) {
+    protected ElasticsearchValidationResult validateDoc(String doc) {
         try {
             Try<JsonObject> jsonObject = JsonObject.fromJson(doc);
             if (jsonObject.isFailure()) {
-                return new ElasticSearchValidationResult(doc, jsonObject);
+                return new ElasticsearchValidationResult(doc, jsonObject);
             }
             if (!jsonObject.get().containsKey("schemaId")) {
                 throw new NoSuchFieldException("field schemaId not found");
             }
             schemaValidator.validateData(jsonObject.get().getString("schemaId"), doc).get();
-            return new ElasticSearchValidationResult(doc, jsonObject);
+            return new ElasticsearchValidationResult(doc, jsonObject);
         } catch (Throwable t) {
-            return new ElasticSearchValidationResult(doc, Try.failure(t));
+            return new ElasticsearchValidationResult(doc, Try.failure(t));
         }
     }
 
@@ -89,7 +87,7 @@ public abstract class BaseElasticSearchClient {
      * @param documentList The list of documents to validate
      * @return a list of validationResults.
      */
-    public final List<ElasticSearchValidationResult> validateDocs(List<String> documentList) {
+    public final List<ElasticsearchValidationResult> validateDocs(List<String> documentList) {
         return documentList.stream()
                 .map(this::validateDoc)
                 .collect(Collectors.toList());

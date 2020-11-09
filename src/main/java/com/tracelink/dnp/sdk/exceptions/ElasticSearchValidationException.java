@@ -1,33 +1,33 @@
 package com.tracelink.dnp.sdk.exceptions;
 
-import com.tracelink.dnp.sdk.context.worldview.result.ElasticSearchValidationResult;
+import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
 
 import java.util.List;
 
-public class ElasticSearchValidationException extends com.tracelink.dnp.api.exceptions.ValidationException {
+public class ElasticsearchValidationException extends com.tracelink.dnp.api.exceptions.ValidationException {
 
-    private List<ElasticSearchValidationResult> failedItems;
+    private List<ElasticsearchValidationResult> failedItems;
 
-    public ElasticSearchValidationException(String msg) {
+    public ElasticsearchValidationException(String msg) {
         super(msg);
     }
 
-    public ElasticSearchValidationException(String msg, List<ElasticSearchValidationResult> failedItems) {
+    public ElasticsearchValidationException(String msg, List<ElasticsearchValidationResult> failedItems) {
         super(msg);
         this.failedItems = failedItems;
     }
 
-    public ElasticSearchValidationException(String msg, Throwable throwable) {
+    public ElasticsearchValidationException(String msg, Throwable throwable) {
         super(msg, throwable);
     }
 
-    public ElasticSearchValidationException(String msg, Throwable throwable,
-                                            List<ElasticSearchValidationResult> failedItems) {
+    public ElasticsearchValidationException(String msg, Throwable throwable,
+                                            List<ElasticsearchValidationResult> failedItems) {
         super(msg, throwable);
         this.failedItems = failedItems;
     }
 
-    public List<ElasticSearchValidationResult> getFailedItems() {
+    public List<ElasticsearchValidationResult> getFailedItems() {
         return failedItems;
     }
 }

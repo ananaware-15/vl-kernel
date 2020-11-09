@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.exceptions;
 
-public class ElasticSearchMappingLoadingException extends RuntimeException {
-    public ElasticSearchMappingLoadingException(String message) {
+public class ElasticsearchMappingLoadingException extends RuntimeException {
+    public ElasticsearchMappingLoadingException(String message) {
         super(message);
     }
 }

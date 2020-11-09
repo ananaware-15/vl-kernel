@@ -4,14 +4,14 @@ import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESTypeEnum;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.worldview.BaseElasticSearchClient;
+import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
-import com.tracelink.dnp.sdk.context.worldview.rx.ElasticSearchClientRxImpl;
-import com.tracelink.dnp.sdk.context.worldview.rx.ElasticSearchClientRxImplTest;
+import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImplTest;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
-import com.tracelink.dnp.sdk.exceptions.ElasticSearchMappingLoadingException;
+import com.tracelink.dnp.sdk.exceptions.ElasticsearchMappingLoadingException;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -47,7 +47,7 @@ import org.testcontainers.elasticsearch.ElasticsearchContainer;
 
 import java.util.List;
 
-import static com.tracelink.dnp.sdk.context.worldview.rx.ElasticSearchClientRxImplTest.*;
+import static com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImplTest.*;
 import static org.junit.Assert.assertEquals;
 import static org.powermock.api.mockito.PowerMockito.spy;
 
@@ -55,11 +55,11 @@ import static org.powermock.api.mockito.PowerMockito.spy;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
-@PrepareForTest({ClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticSearchClientFactory.class})
+@PrepareForTest({ClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class})
 public class ClientFactoryTest {
 
     private static RestHighLevelClient restHighLevelClient;
-    private static ElasticSearchClientRxImpl elasticsearchClientRx;
+    private static ElasticsearchClientRxImpl elasticsearchClientRx;
     private static io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient restHighLevelClientRx;
     private static ModuleContext moduleContext;
     private static ContextLogger contextLogger;
@@ -81,22 +81,22 @@ public class ClientFactoryTest {
                 HttpHost.create(container.getHttpHostAddress())));
 
         CreateIndexRequest createMutableIndexRequest =
-                new CreateIndexRequest(BaseElasticSearchClient.getIndexByType(ESTypeEnum.MUTABLE));
+                new CreateIndexRequest(BaseElasticsearchClient.getIndexByType(ESTypeEnum.MUTABLE));
         CreateIndexRequest createWriteOnceIndexRequest =
-                new CreateIndexRequest(BaseElasticSearchClient.getIndexByType(ESTypeEnum.WRITE_ONCE));
+                new CreateIndexRequest(BaseElasticsearchClient.getIndexByType(ESTypeEnum.WRITE_ONCE));
         restHighLevelClient.indices().create(createMutableIndexRequest, RequestOptions.DEFAULT);
         restHighLevelClient.indices().create(createWriteOnceIndexRequest, RequestOptions.DEFAULT);
 
-        SchemaValidator schemaValidator = ElasticSearchClientRxImplTest.loadSchemaValidator();
+        SchemaValidator schemaValidator = ElasticsearchClientRxImplTest.loadSchemaValidator();
 
         moduleContext = Mockito.mock(ModuleContext.class);
-        contextLogger = Utils.createStartUpLogger(ElasticSearchClientRxImpl.class, moduleContext);
+        contextLogger = Utils.createStartUpLogger(ElasticsearchClientRxImpl.class, moduleContext);
         restHighLevelClientRx = io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient
                 .create(vertx, RestClient.builder(
                         HttpHost.create(container.getHttpHostAddress())));
 
         eventHeaders = Mockito.mock(EventHeaders.class);
-        elasticsearchClientRx = new ElasticSearchClientRxImpl(contextLogger,
+        elasticsearchClientRx = new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 schemaValidator,
                 restHighLevelClientRx);
@@ -115,7 +115,7 @@ public class ClientFactoryTest {
         BDDMockito.given(AwsClientConfigRegistry.getConfig(contextLogger, moduleContext))
                 .willReturn(Mockito.mock(AwsClientConfiguration.class));
 
-        clientFactoryMock = spy(new ElasticSearchClientFactory(contextLogger, DnpHeaderDataAdapter.from(eventHeaders),
+        clientFactoryMock = spy(new ElasticsearchClientFactory(contextLogger, DnpHeaderDataAdapter.from(eventHeaders),
                 moduleContext, vertx));
     }
 
@@ -131,7 +131,7 @@ public class ClientFactoryTest {
         assertEquals(true, response.get(0).isAcknowledged());
 
         Request mappingRequest = new Request("GET",
-                BaseElasticSearchClient.getIndexByType(ESTypeEnum.MUTABLE) + "/_mapping");
+                BaseElasticsearchClient.getIndexByType(ESTypeEnum.MUTABLE) + "/_mapping");
         Response mappingResponse = restHighLevelClient.getLowLevelClient().performRequest(mappingRequest);
 
         JsonObject mappingJson = JsonObject.fromJson(EntityUtils.toString(mappingResponse.getEntity())).get();
@@ -143,7 +143,7 @@ public class ClientFactoryTest {
                 .getJsonObject("username").getString("type"));
     }
 
-    @Test(expected = ElasticSearchMappingLoadingException.class)
+    @Test(expected = ElasticsearchMappingLoadingException.class)
     public void testLoadMappingsFieldWithConflictingType() throws Exception {
 
         String dnpUserMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUser.mapping.json");
@@ -156,7 +156,7 @@ public class ClientFactoryTest {
         try {
             List<AcknowledgedResponse> response = clientFactoryMock
                     .loadElasticsearchMapping(restHighLevelClient);
-        } catch (ElasticSearchMappingLoadingException exception) {
+        } catch (ElasticsearchMappingLoadingException exception) {
             assert(exception.getMessage().contains("Cannot initialize elasticsearch mappings"));
             throw exception;
         }

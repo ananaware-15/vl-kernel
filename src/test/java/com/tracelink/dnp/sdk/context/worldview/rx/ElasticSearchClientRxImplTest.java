@@ -12,15 +12,15 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESTypeEnum;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.worldview.BaseElasticSearchClient;
+import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.factory.ClientFactory;
-import com.tracelink.dnp.sdk.context.worldview.factory.ElasticSearchClientFactory;
+import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
-import com.tracelink.dnp.sdk.exceptions.ElasticSearchValidationException;
-import com.tracelink.dnp.sdk.context.worldview.result.ElasticSearchValidationResult;
+import com.tracelink.dnp.sdk.exceptions.ElasticsearchValidationException;
+import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.Json;
@@ -81,14 +81,14 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Tests for the {@link ElasticSearchClientRxImpl} class
+ * Tests for the {@link ElasticsearchClientRxImpl} class
  */
 @Ignore
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
-@PrepareForTest({ClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticSearchClientFactory.class})
-public class ElasticSearchClientRxImplTest {
+@PrepareForTest({ClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class})
+public class ElasticsearchClientRxImplTest {
 
     @Rule
     public final TestName name = new TestName();
@@ -98,7 +98,7 @@ public class ElasticSearchClientRxImplTest {
     public static final String ELASTICSEARCH_PASSWORD = "changeme";
 
     private static org.elasticsearch.client.RestHighLevelClient restHighLevelClient;
-    private static ElasticSearchClientRxImpl elasticsearchClientRx;
+    private static ElasticsearchClientRxImpl elasticsearchClientRx;
     private static io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient restHighLevelClientRx;
     private static ModuleContext moduleContext;
     private static ContextLogger contextLogger;
@@ -109,7 +109,7 @@ public class ElasticSearchClientRxImplTest {
     @BeforeClass
     public static void before() throws Exception {
         System.out.println("*************************************************************");
-        System.out.printf("**** Begin Test %s%n", ElasticSearchClientRxImplTest.class.getSimpleName());
+        System.out.printf("**** Begin Test %s%n", ElasticsearchClientRxImplTest.class.getSimpleName());
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
 
@@ -125,9 +125,9 @@ public class ElasticSearchClientRxImplTest {
 
         // Create elasticsearch indices
         CreateIndexRequest createMutableIndexRequest =
-                new CreateIndexRequest(BaseElasticSearchClient.getIndexByType(ESTypeEnum.MUTABLE));
+                new CreateIndexRequest(BaseElasticsearchClient.getIndexByType(ESTypeEnum.MUTABLE));
         CreateIndexRequest createWriteOnceIndexRequest =
-                new CreateIndexRequest(BaseElasticSearchClient.getIndexByType(ESTypeEnum.WRITE_ONCE));
+                new CreateIndexRequest(BaseElasticsearchClient.getIndexByType(ESTypeEnum.WRITE_ONCE));
         restHighLevelClient.indices().create(createMutableIndexRequest, RequestOptions.DEFAULT);
         restHighLevelClient.indices().create(createWriteOnceIndexRequest, RequestOptions.DEFAULT);
 
@@ -135,7 +135,7 @@ public class ElasticSearchClientRxImplTest {
 
         //create the module context
         moduleContext = Mockito.mock(ModuleContext.class); //ModuleContext.fromConfig(vertxJsonObject);
-        contextLogger = Utils.createStartUpLogger(ElasticSearchClientRxImpl.class, moduleContext);
+        contextLogger = Utils.createStartUpLogger(ElasticsearchClientRxImpl.class, moduleContext);
 
         restHighLevelClientRx = io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient
                 .create(vertx, RestClient.builder(
@@ -147,7 +147,7 @@ public class ElasticSearchClientRxImplTest {
         String dataspace = "default";
         Mockito.when(eventHeaders.dataSpace()).thenReturn(dataspace);
 
-        elasticsearchClientRx = new ElasticSearchClientRxImpl(contextLogger,
+        elasticsearchClientRx = new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 schemaValidator,
                 restHighLevelClientRx);
@@ -159,7 +159,7 @@ public class ElasticSearchClientRxImplTest {
         BDDMockito.given(AwsClientConfigRegistry.getConfig(contextLogger, moduleContext))
                 .willReturn(Mockito.mock(AwsClientConfiguration.class));
 
-        clientFactoryMock = new ElasticSearchClientFactory(contextLogger, DnpHeaderDataAdapter.from(eventHeaders),
+        clientFactoryMock = new ElasticsearchClientFactory(contextLogger, DnpHeaderDataAdapter.from(eventHeaders),
                 moduleContext, vertx);
 
         WhiteboxImpl.invokeMethod(clientFactoryMock, "loadElasticsearchMapping", restHighLevelClient);
@@ -243,7 +243,7 @@ public class ElasticSearchClientRxImplTest {
         docs.add(userData.toString());
 
         try {
-            Map<Boolean, List<ElasticSearchValidationResult>> results = elasticsearchClientRx.validateDocs(docs)
+            Map<Boolean, List<ElasticsearchValidationResult>> results = elasticsearchClientRx.validateDocs(docs)
                     .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
             Assert.assertEquals(1, results.get(Boolean.TRUE).size());
         } catch (Throwable t) {
@@ -263,7 +263,7 @@ public class ElasticSearchClientRxImplTest {
         docs.add(userData.toString());
 
         try {
-            Map<Boolean, List<ElasticSearchValidationResult>> results = elasticsearchClientRx.validateDocs(docs)
+            Map<Boolean, List<ElasticsearchValidationResult>> results = elasticsearchClientRx.validateDocs(docs)
                     .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
             Assert.assertEquals(1, results.get(Boolean.TRUE).size());
         } catch (Throwable t) {
@@ -282,7 +282,7 @@ public class ElasticSearchClientRxImplTest {
         List<String> docs = new ArrayList<>();
         docs.add(userData.toString());
 
-        Map<Boolean, List<ElasticSearchValidationResult>> results = elasticsearchClientRx.validateDocs(docs)
+        Map<Boolean, List<ElasticsearchValidationResult>> results = elasticsearchClientRx.validateDocs(docs)
                 .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
 
         Assert.assertEquals(1, results.get(Boolean.TRUE).size());
@@ -304,7 +304,7 @@ public class ElasticSearchClientRxImplTest {
         docs.add(goodDataStr);
         docs.add(badDataStr);
 
-        Map<Boolean, List<ElasticSearchValidationResult>> results = elasticsearchClientRx.validateDocs(docs)
+        Map<Boolean, List<ElasticsearchValidationResult>> results = elasticsearchClientRx.validateDocs(docs)
                 .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
 
         Assert.assertEquals(1, results.get(Boolean.TRUE).size());
@@ -322,7 +322,7 @@ public class ElasticSearchClientRxImplTest {
         List<String> docs = new ArrayList<>();
         docs.add(userData.toString());
 
-        Map<Boolean, List<ElasticSearchValidationResult>> results = elasticsearchClientRx.validateDocs(docs)
+        Map<Boolean, List<ElasticsearchValidationResult>> results = elasticsearchClientRx.validateDocs(docs)
                 .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
         Assert.assertEquals(0, results.get(Boolean.TRUE).size());
         Assert.assertEquals(1, results.get(Boolean.FALSE).size());
@@ -383,8 +383,8 @@ public class ElasticSearchClientRxImplTest {
                 });
 
         Assert.assertNotNull("Exception expected, but not received", errs[0]);
-        assert errs[0] instanceof ElasticSearchValidationException;
-        ElasticSearchValidationException exc = (ElasticSearchValidationException) errs[0];
+        assert errs[0] instanceof ElasticsearchValidationException;
+        ElasticsearchValidationException exc = (ElasticsearchValidationException) errs[0];
         Assert.assertNotNull(exc.getFailedItems());
         assertTrue(exc.getFailedItems().get(0).getInputToValidate().contains(BAD_JSON));
         assertTrue(exc.getFailedItems().get(0).getResult().getCause().getMessage()
@@ -536,13 +536,13 @@ public class ElasticSearchClientRxImplTest {
 
         // Step #2: Get documents count
         Request countRequest = new Request("GET",
-                BaseElasticSearchClient.getIndexByType(ESTypeEnum.MUTABLE) + "/_count");
+                BaseElasticsearchClient.getIndexByType(ESTypeEnum.MUTABLE) + "/_count");
         Response countResponse = restHighLevelClient.getLowLevelClient().performRequest(countRequest);
         System.out.println("***** Number of indexed documents: " + EntityUtils.toString(countResponse.getEntity()));
 
         // Step #3: Get dnpUser document
         Request getRequest = new Request("GET",
-                BaseElasticSearchClient.getIndexByType(ESTypeEnum.MUTABLE) + "/_doc/dnpUser123");
+                BaseElasticsearchClient.getIndexByType(ESTypeEnum.MUTABLE) + "/_doc/dnpUser123");
         Response getResponse = restHighLevelClient.getLowLevelClient().performRequest(getRequest);
         System.out.println("***** dnpUser indexed document *********");
         printPrettyJson(EntityUtils.toString(getResponse.getEntity()));
@@ -596,7 +596,7 @@ public class ElasticSearchClientRxImplTest {
         Thread.sleep(3000);
 
         Request getRequest = new Request("GET",
-                BaseElasticSearchClient.getIndexByType(ESTypeEnum.MUTABLE) + "/_doc/" + docId);
+                BaseElasticsearchClient.getIndexByType(ESTypeEnum.MUTABLE) + "/_doc/" + docId);
         Response getResponse = restHighLevelClient.getLowLevelClient().performRequest(getRequest);
         JsonObject dnpUser = JsonObject.fromJson(EntityUtils.toString(getResponse.getEntity())).get();
         assertEquals(docId, dnpUser.getString("_id"));
@@ -664,7 +664,7 @@ public class ElasticSearchClientRxImplTest {
 
         // Step #2: Check document before update
         Request beforeUpdateGetRequest = new Request("GET",
-                BaseElasticSearchClient.getIndexByType(ESTypeEnum.MUTABLE) + "/_doc/dnpUser123");
+                BaseElasticsearchClient.getIndexByType(ESTypeEnum.MUTABLE) + "/_doc/dnpUser123");
         Response beforeUpdateGetResponse = restHighLevelClient
                 .getLowLevelClient()
                 .performRequest(beforeUpdateGetRequest);
@@ -692,7 +692,7 @@ public class ElasticSearchClientRxImplTest {
 
         // Step #2: Check document after update
         Request afterUpdateGetRequest = new Request("GET",
-                BaseElasticSearchClient.getIndexByType(ESTypeEnum.MUTABLE) + "/_doc/dnpUser123");
+                BaseElasticsearchClient.getIndexByType(ESTypeEnum.MUTABLE) + "/_doc/dnpUser123");
         Response afterUpdateGetResponse = restHighLevelClient
                 .getLowLevelClient()
                 .performRequest(afterUpdateGetRequest);

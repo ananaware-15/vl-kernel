@@ -1,0 +1,94 @@
+/**
+ * Handle incoming event.
+ *
+ * @param {*} context - DNP context
+ * @param {*} event - Event data
+ */
+async function handleEvent(context, event) {
+    const elasticsearch = context.worldview().elasticsearch();
+
+    switch (event.type) {
+        case 'index':
+            return await index(elasticsearch, event);
+        case 'create':
+            return await create(elasticsearch, event);
+        case 'update':
+            return await update(elasticsearch, event);
+        case 'delete':
+            return await deleteDocument(elasticsearch, event);
+        case 'get':
+            return await get(elasticsearch, event);
+        case 'search':
+            return await search(elasticsearch, event);
+        default:
+            throw new Error('Invalid event type: ' + event.type);
+    }
+
+    async function index(elasticsearch, event) {
+        let result = await elasticsearch.index(event.esType, event.payload);
+        return {
+            'good': JSON.stringify(result),
+            'docId': result.jsBulkItemResponses[0].id,
+            'hasFailures': result.hasFailures,
+            'tookInMillis': result.tookInMillis,
+            'ingestTookInMillis': result.ingestTookInMillis,
+            'opType': result.jsBulkItemResponses[0].opType
+        };
+    }
+
+    async function create(elasticsearch, event) {
+        let result = await elasticsearch.create(event.esType, event.payload);
+        return {
+            'good': JSON.stringify(result),
+            'docId': result.jsBulkItemResponses[0].id,
+            'hasFailures': result.hasFailures,
+            'tookInMillis': result.tookInMillis,
+            'ingestTookInMillis': result.ingestTookInMillis,
+            'hasFailures': result.hasFailures,
+            'failureRestStatus': result.jsBulkItemResponses[0].failureRestStatus
+        };
+    }
+
+    async function update(elasticsearch, event) {
+        let result = await elasticsearch.update(event.esType, event.payload);
+        return {
+            'good': JSON.stringify(result),
+            'docId': result.jsBulkItemResponses[0].id,
+            'hasFailures': result.hasFailures,
+            'tookInMillis': result.tookInMillis,
+            'ingestTookInMillis': result.ingestTookInMillis,
+            'hasFailures': result.hasFailures,
+            'failureRestStatus': result.jsBulkItemResponses[0].failureRestStatus
+        };
+    }
+
+    async function deleteDocument(elasticsearch, event) {
+        let result = await elasticsearch.delete(event.esType, event.keys);
+        return {
+            'good': JSON.stringify(result),
+            'hasFailures': result.hasFailures,
+            'tookInMillis': result.tookInMillis,
+            'ingestTookInMillis': result.ingestTookInMillis,
+            'hasFailures': result.hasFailures,
+            'responseResult': result.jsBulkItemResponses[0].responseResult
+        };
+    }
+
+    async function get(elasticsearch, event) {
+        let result = await elasticsearch.get(event.esType, event.keys);
+        return {
+            'good': JSON.stringify(result),
+            'doc': result.jsMultiGetItemResponses[0].id
+        };
+    }
+
+    async function search(elasticsearch, event) {
+        let result = await elasticsearch.search(event.esType, event.queryObject);
+        return {
+            'good': JSON.stringify(result, (key, value) =>
+                typeof value === 'bigint' ? value.toString() : value),
+            'totalHits': result.jsSearchHits.jsTotalHits.value,
+            'docId': result.jsSearchHits.hits[0].id
+        };
+    }
+}

@@ -1,11 +1,10 @@
 package com.tracelink.dnp.sdk.context.worldview.factory;
 
-import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.worldview.rx.ElasticSearchClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
-import com.tracelink.dnp.sdk.context.worldview.rx.ElasticSearchClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
 import com.tracelink.dnp.sdk.utils.AWSRequestSigningInterceptor;
 import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
 import io.vertx.reactivex.core.Vertx;
@@ -17,9 +16,9 @@ import java.util.Collections;
 /**
  * Factory class to create rx Elasticsearch client
  */
-public class ElasticSearchClientRxFactory extends ClientFactory {
+public class ElasticsearchClientRxFactory extends ClientFactory {
 
-    public ElasticSearchClientRxFactory(ContextLogger contextLogger,
+    public ElasticsearchClientRxFactory(ContextLogger contextLogger,
                                         DnpHeaderData dnpHeaderData,
                                         ModuleContext moduleContext,
                                         Vertx vertx) {
@@ -31,10 +30,10 @@ public class ElasticSearchClientRxFactory extends ClientFactory {
      * {@inheritDoc}
      */
     @Override
-    public ElasticSearchClientRx createClient() {
+    public ElasticsearchClientRx createClient() {
 
         loadClients(contextLogger, dnpHeaderData.getDataSpace());
-        return new ElasticSearchClientRxImpl(contextLogger,
+        return new ElasticsearchClientRxImpl(contextLogger,
                                              dnpHeaderData,
                 awsHub.getSchemaValidator(),
                 (RestHighLevelClient) coreClients.get(RestHighLevelClient.class));

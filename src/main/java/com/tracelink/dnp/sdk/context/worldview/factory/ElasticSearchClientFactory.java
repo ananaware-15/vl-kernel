@@ -1,9 +1,9 @@
 package com.tracelink.dnp.sdk.context.worldview.factory;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.worldview.ElasticSearchClient;
+import com.tracelink.dnp.api.context.worldview.ElasticsearchClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.worldview.ElasticSearchClientImpl;
+import com.tracelink.dnp.sdk.context.worldview.ElasticsearchClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.utils.AWSRequestSigningInterceptor;
 import io.vertx.reactivex.core.Vertx;
@@ -16,9 +16,9 @@ import java.util.Collections;
 /**
  * Factory class to create non-rx Elasticsearch client
  */
-public class ElasticSearchClientFactory extends ClientFactory {
+public class ElasticsearchClientFactory extends ClientFactory {
 
-    public ElasticSearchClientFactory(ContextLogger contextLogger,
+    public ElasticsearchClientFactory(ContextLogger contextLogger,
                                       DnpHeaderData dnpHeaderData,
                                       ModuleContext moduleContext,
                                       Vertx vertx) {
@@ -30,10 +30,10 @@ public class ElasticSearchClientFactory extends ClientFactory {
      * {@inheritDoc}
      */
     @Override
-    public ElasticSearchClient createClient() {
+    public ElasticsearchClient createClient() {
 
         loadClients(contextLogger, dnpHeaderData.getDataSpace());
-        return new ElasticSearchClientImpl(contextLogger,
+        return new ElasticsearchClientImpl(contextLogger,
                 dnpHeaderData,
                 awsHub.getSchemaValidator(),
                 (RestHighLevelClient) coreClients.get(RestHighLevelClient.class));

@@ -83,7 +83,8 @@ public class BottomlessContextPool extends ContextPoolBase implements GraalConte
     @Override
     public Try<Void> returnContext(GraalContext context) {
         return Try.run(context::close)
-                .onSuccess(borrowCount::decrementAndGet);
+                .onSuccess(borrowCount::decrementAndGet)
+                .onFailure(ex -> System.out.println("******" + ex + "*****"));
     }
 
     /**

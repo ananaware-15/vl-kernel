@@ -141,6 +141,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
         DnpContextBuilder ctxBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withVertx(vertx)
+                .withModuleContext(moduleContext)
                 .withVaultKeyLoader(builder.getVaultKeyLoader())
                 .withPolicyLoader(builder.getPolicyLoader())
                 .withOpaClient(builder.getOpaClient())

@@ -21,6 +21,7 @@ import org.graalvm.polyglot.Value;
 
 import java.io.File;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -123,6 +124,11 @@ public class GraalEngine {
 
                 // Ensure Arrays are exposed as Set when the Java API is accepting Set
                 .targetTypeMapping(List.class, Set.class, null, HashSet::new)
+                // if a long is encountered just return it. This rule is to prevent the execution fall to the next rule.
+                .targetTypeMapping(Long.class, Object.class, null, v -> v)
+                // graal converts doubles in scientific format. In order to get them in the engineering format
+                // we have to convert them to a BigDecimal and then invoke the doubleValue method.
+                .targetTypeMapping(Double.class, Object.class, null, v -> BigDecimal.valueOf(v).doubleValue())
 
                 // Create new ArrayList for JS lists, in case Java wishes to iterate over the list
                 // using multiple threads (i.e. Observable.fromIterable)

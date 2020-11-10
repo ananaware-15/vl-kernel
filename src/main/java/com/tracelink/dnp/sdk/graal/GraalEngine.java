@@ -21,6 +21,7 @@ import org.graalvm.polyglot.Value;
 
 import java.io.File;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -123,6 +124,9 @@ public class GraalEngine {
 
                 // Ensure Arrays are exposed as Set when the Java API is accepting Set
                 .targetTypeMapping(List.class, Set.class, null, HashSet::new)
+                // JavaScript holds the value of a Long or Double in a bigint so in order to decode a bigint value
+                // properly we need to put it into a BigDecimal
+                .targetTypeMapping(Double.class, Object.class, null, BigDecimal::valueOf)
 
                 // Create new ArrayList for JS lists, in case Java wishes to iterate over the list
                 // using multiple threads (i.e. Observable.fromIterable)

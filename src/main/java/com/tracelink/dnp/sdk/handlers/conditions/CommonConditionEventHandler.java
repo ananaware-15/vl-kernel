@@ -16,6 +16,7 @@ import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.JsConditionHandler;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
 
 import org.apache.commons.lang.StringUtils;
@@ -36,6 +37,7 @@ public class CommonConditionEventHandler extends DnpEventHandlerRx<CommonConditi
 
     ModuleContext moduleContext;
     Map<TransitionKey, Object> conditionMap;
+    String type;
 
     /**
      * Default Constructor.
@@ -50,11 +52,14 @@ public class CommonConditionEventHandler extends DnpEventHandlerRx<CommonConditi
      *
      * @param moduleContext Module information
      * @param conditionMap  the condition map
+     * @param type          DnpJs or DnpRx
      */
     public CommonConditionEventHandler(ModuleContext moduleContext,
-                                       Map<TransitionKey, Object> conditionMap) {
+                                       Map<TransitionKey, Object> conditionMap,
+                                       String type) {
         this.moduleContext = moduleContext;
         this.conditionMap = conditionMap;
+        this.type = type;
     }
 
     @Override
@@ -92,15 +97,15 @@ public class CommonConditionEventHandler extends DnpEventHandlerRx<CommonConditi
      * Processes the condition event to return a response.
      *
      * @param context DnpContext
-     * @param key identifier for the handler
-     * @param event condition info
+     * @param key     identifier for the handler
+     * @param event   condition info
      * @return true if condition succeeds
      */
     private Single<Boolean> handleCondition(DnpContextRx context,
-                                                       TransitionKey key,
-                                                       CommonConditionV1 event) {
+                                            TransitionKey key,
+                                            CommonConditionV1 event) {
         Single<Boolean> result = Single.just(true);
-        if (StringUtils.equals(moduleContext.getModuleType(), "javascript")) {
+        if (StringUtils.equals(type, GlobalConstants.DNP_JS_TYPE)) {
             context.log().debug("Workflow: CommonConditionEventHandlerJs Map contains key");
             JsConditionHandler handler = (JsConditionHandler) conditionMap.get(key);
             return handler.evaluateCondition(new DnpContextJs(context, moduleContext), event);

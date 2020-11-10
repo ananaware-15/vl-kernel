@@ -16,6 +16,7 @@ import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.JsTransitionActionHandler;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
 
 import org.apache.commons.lang.StringUtils;
@@ -37,6 +38,7 @@ public class CommonTransitionEventHandler
 
     ModuleContext moduleContext;
     Map<TransitionKey, Object> transitionMap;
+    String type;
 
     /**
      * Instantiates a new Common transition event handler.
@@ -50,11 +52,14 @@ public class CommonTransitionEventHandler
      *
      * @param moduleContext Module information
      * @param transitionMap the transition map
+     * @param type          DnpJs or DnpRx
      */
     public CommonTransitionEventHandler(ModuleContext moduleContext,
-                                        Map<TransitionKey, Object> transitionMap) {
+                                        Map<TransitionKey, Object> transitionMap,
+                                        String type) {
         this.moduleContext = moduleContext;
         this.transitionMap = transitionMap;
+        this.type = type;
     }
 
     @Override
@@ -92,14 +97,14 @@ public class CommonTransitionEventHandler
      * Processes the transition event to return a response.
      *
      * @param context DnpContext
-     * @param key identifier for the handler
-     * @param event transition info
+     * @param key     identifier for the handler
+     * @param event   transition info
      * @return true if transition succeeds
      */
     private Single<Boolean> handleTransition(DnpContextRx context, TransitionKey key,
-                                                        CommonTransitionV1 event) {
+                                             CommonTransitionV1 event) {
         Single<Boolean> result = Single.just(true);
-        if (StringUtils.equals(moduleContext.getModuleType(), "javascript")) {
+        if (StringUtils.equals(type, GlobalConstants.DNP_JS_TYPE)) {
             context.log().debug("Workflow: CommonTransitionEventHandlerJs Map contains key");
             JsTransitionActionHandler handler = (JsTransitionActionHandler) transitionMap.get(key);
             result = handler.triggerTransition(new DnpContextJs(context, moduleContext), event);

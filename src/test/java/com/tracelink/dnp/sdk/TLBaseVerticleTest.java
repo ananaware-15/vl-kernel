@@ -9,6 +9,7 @@
 package com.tracelink.dnp.sdk;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
@@ -17,6 +18,10 @@ import org.junit.Assert;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.reflect.Whitebox;
 
 import static java.lang.String.format;
@@ -24,6 +29,8 @@ import static java.lang.String.format;
 /**
  * The test class for TLBaseVerticle
  */
+@RunWith(PowerMockRunner.class)
+@PrepareForTest({EnvironmentUtils.class})
 public class TLBaseVerticleTest {
 
     Vertx vertx;
@@ -88,13 +95,15 @@ public class TLBaseVerticleTest {
         Whitebox.setInternalState(baseVerticle, "vertx", vertx);
         Whitebox.setInternalState(baseVerticle, "baseLogger", baselogger);
 
+        PowerMockito.mockStatic(EnvironmentUtils.class);
+        PowerMockito.when(EnvironmentUtils.getThreadPoolSize()).thenReturn(10);
+
         String eventThreadPoolConfig = "{\n" +
                 "  \"deploymentName\": \"dep1\",\n" +
                 "  \"provider\": \"tracelink\",\n" +
                 "  \"moduleName\": \"module1\",\n" +
                 "  \"buildName\":  \"build1\",\n" +
                 "  \"appName\": \"app1\",\n" +
-                "  \"threadPoolSize\": \"10\",\n" +
                 "  \"moduleConfigMap\": {\n" +
                 "    \"s3bucket\": \"default-s3bucket\",\n" +
                 "    \"initialOutboundDataSpace\":\"default\",\n" +
@@ -121,13 +130,15 @@ public class TLBaseVerticleTest {
         Whitebox.setInternalState(baseVerticle, "vertx", vertx);
         Whitebox.setInternalState(baseVerticle, "baseLogger", baselogger);
 
+        PowerMockito.mockStatic(EnvironmentUtils.class);
+        PowerMockito.when(EnvironmentUtils.getThreadPoolSize()).thenReturn(10);
+
         String inValidEventThreadPoolConfig = "{\n" +
                 "  \"deploymentName\": \"dep1\",\n" +
                 "  \"provider\": \"tracelink\",\n" +
                 "  \"moduleName\": \"module1\",\n" +
                 "  \"buildName\":  \"build1\",\n" +
                 "  \"appName\": \"app1\",\n" +
-                "  \"threadPoolSize\": \"10\",\n" +
                 "  \"moduleConfigMap\": {\n" +
                 "    \"s3bucket\": \"default-s3bucket\",\n" +
                 "    \"initialOutboundDataSpace\":\"default\",\n" +
@@ -154,14 +165,15 @@ public class TLBaseVerticleTest {
         Whitebox.setInternalState(baseVerticle, "vertx", vertx);
         Whitebox.setInternalState(baseVerticle, "baseLogger", baselogger);
 
+        PowerMockito.mockStatic(EnvironmentUtils.class);
+        PowerMockito.when(EnvironmentUtils.getThreadPoolSize()).thenReturn(20);
+
         String messageThreadPoolConfig = "{\n" +
                 "  \"deploymentName\": \"dep1\",\n" +
                 "  \"provider\": \"tracelink\",\n" +
                 "  \"moduleName\": \"module1\",\n" +
                 "  \"buildName\":  \"build1\",\n" +
                 "  \"appName\": \"app1\",\n" +
-                "  \"threadPoolSize\": \"20\",\n" +
-                "  \"msgThreadPoolSize\": \"10\",\n" +
                 "  \"moduleConfigMap\": {\n" +
                 "    \"s3bucket\": \"default-s3bucket\",\n" +
                 "    \"initialOutboundDataSpace\":\"default\",\n" +
@@ -171,7 +183,8 @@ public class TLBaseVerticleTest {
                 "    \"moduleName\": \"module1\",\n" +
                 "    \"provider\": \"tracelink\",\n" +
                 "    \"buildName\":  \"build-number-1\",\n" +
-                "    \"applicationName\": \"app1\"\n" +
+                "    \"applicationName\": \"app1\",\n" +
+                "    \"msgThreadPoolSize\": \"10\"\n" +
                 "  }\n" +
                 "}";
 

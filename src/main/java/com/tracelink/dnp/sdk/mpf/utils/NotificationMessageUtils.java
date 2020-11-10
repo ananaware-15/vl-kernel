@@ -25,9 +25,6 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.common.util.Guid;
 import io.reactivex.Single;
 import io.reactivex.functions.Function;
-import org.jetbrains.annotations.NotNull;
-
-import java.util.UUID;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 
@@ -39,10 +36,11 @@ public class NotificationMessageUtils {
 
     /**
      * The method to create a MessageInternal instance for fact message
-     * @param dnpMessageHeaderInternal      - dnp message header
-     * @param messageType                   - message type
-     * @param payload                       - payload
-     * @return  a single of MessageInternal
+     *
+     * @param dnpMessageHeaderInternal - dnp message header
+     * @param messageType              - message type
+     * @param payload                  - payload
+     * @return a single of MessageInternal
      */
     public static Single<MessageInternal> createFactMessageInternal(DNPMessageHeaderInternal dnpMessageHeaderInternal,
                                                                     String messageType, TLObject payload) {
@@ -90,19 +88,21 @@ public class NotificationMessageUtils {
 
     /**
      * Function to handle Notification handler message return
-     * @return  - TLNotificationMessageReturnSuccess or the corresponding single error if its an error return
+     *
+     * @return - TLNotificationMessageReturnSuccess or the corresponding single error if its an error return
      */
-    public static Function handleNotificationMessageReturn() {
+    public static Function<TLNotificationMessageReturn,
+            Single<TLNotificationMessageReturnSuccess>> handleNotificationMessageReturn() {
         return notificationMessageReturn -> {
             if (notificationMessageReturn == null) {
                 return Single.error(new MPFBadRequestException("TLNotificationMessageReturn is empty"));
-            } else if (((TLNotificationMessageReturn) notificationMessageReturn).isError()) {
+            } else if ((notificationMessageReturn).isError()) {
                 TLMessageErrorResponse errorResponse
-                        = ((TLNotificationMessageReturnError)notificationMessageReturn).getErrorResponse();
+                        = ((TLNotificationMessageReturnError) notificationMessageReturn).getErrorResponse();
                 return Single.error(MPFErrorHandlingUtil
                         .createDnpExceptionFromTLMessageErrorResponse((errorResponse)));
             } else {
-                return Single.fromCallable(() -> (TLNotificationMessageReturnSuccess)notificationMessageReturn);
+                return Single.fromCallable(() -> (TLNotificationMessageReturnSuccess) notificationMessageReturn);
             }
         };
     }

@@ -36,7 +36,7 @@ public class DnpApplicationModuleHolderJsTest extends JsTestBase {
                 .build();
 
         ModuleInformation moduleAnnotation = new ModuleInformation();
-        moduleAnnotation.setEntry("mod.js");
+        moduleAnnotation.setModuleFileName("mod.js");
 
         JsModuleScanRecord record = PowerMockito.mock(JsModuleScanRecord.class);
         PowerMockito.when(record.getModuleAnnotation()).thenReturn(moduleAnnotation);

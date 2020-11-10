@@ -7,6 +7,7 @@ package com.tracelink.dnp.sdk.graal.module;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.sdk.graal.ThreadLocalSource;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.HostAccess;
@@ -15,6 +16,7 @@ import org.graalvm.polyglot.Source;
 import org.graalvm.polyglot.Value;
 import org.graalvm.polyglot.proxy.ProxyArray;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -25,6 +27,8 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 public class Module implements RequireFunction {
+    private static ThreadLocal<Map<String, Value>> refCache = new ThreadLocal<>();
+
     @HostAccess.Export
     public Value main;
     private final boolean isMain;
@@ -32,34 +36,36 @@ public class Module implements RequireFunction {
     private final Context context;
     private final Value jsonConstructor;
 
-    private final Folder folder;
+    private final Folder rootFolder;
+    private final Folder currentFolder;
     private final ModuleCache cache;
 
     private final Module mainModule;
 
     private final Value module;
     private final List<Value> children = new ArrayList<>();
-    private Value exports;
-    private static ThreadLocal<Map<String, Value>> refCache = new ThreadLocal<>();
     private final List<Pattern> allowedHostAccessClassFilters;
     private final ESModuleIO io;
     private final ContextLogger logger;
+    private Value exports;
 
     /**
      * Construct a new Module.
      *
-     * @param context  - Graal context
-     * @param folder   - Source folder
-     * @param cache    - Module cache
-     * @param filename - Source filename
-     * @param module   - Module
-     * @param exports  - Exports
-     * @param parent   - Parent module
-     * @param root     - Root module
-     * @param logger   - Logger
+     * @param context       - Graal context
+     * @param rootFolder    - Root folder (deployedAt)
+     * @param currentFolder - Current working directory
+     * @param cache         - Module cache
+     * @param filename      - Source filename
+     * @param module        - Module
+     * @param exports       - Exports
+     * @param parent        - Parent module
+     * @param root          - Root module
+     * @param logger        - Logger
      */
     public Module(Context context,
-                  Folder folder,
+                  Folder rootFolder,
+                  Folder currentFolder,
                   ModuleCache cache,
                   String filename,
                   Value module,
@@ -80,7 +86,8 @@ public class Module implements RequireFunction {
             this.jsonConstructor = context.eval(jsonSource);
         }
 
-        this.folder = folder;
+        this.rootFolder = rootFolder;
+        this.currentFolder = currentFolder;
         this.cache = cache;
         if (root != null) {
             this.mainModule = root;
@@ -108,7 +115,7 @@ public class Module implements RequireFunction {
         module.putMember("loaded", true);
     }
 
-    private Value loadJSModule(String module, String[] parts) {
+    private Value loadJSModule(Folder parent, String module, String[] parts) {
 
         logger.debug("Attempting to load JS module {}", module);
         String[] folderParts = Arrays.copyOfRange(parts, 0, parts.length - 1);
@@ -117,7 +124,7 @@ public class Module implements RequireFunction {
 
         Module found = null;
 
-        Folder resolvedFolder = resolveFolder(folder, folderParts);
+        Folder resolvedFolder = resolveFolder(parent, folderParts);
 
         // Let's make sure each thread gets its own refCache
         if (refCache.get() == null) {
@@ -127,7 +134,6 @@ public class Module implements RequireFunction {
         String requestedFullPath = null;
         if (resolvedFolder != null) {
             requestedFullPath = resolvedFolder.getPath() + filename;
-            logger.debug("JS Module {} resolved to {}", module, requestedFullPath);
             Value cachedExports = refCache.get().get(requestedFullPath);
             if (cachedExports != null) {
                 return cachedExports;
@@ -142,16 +148,18 @@ public class Module implements RequireFunction {
             if (isPrefixedModuleName(module)) {
                 found = attemptToLoadFromThisFolder(resolvedFolder, filename);
                 if (logger.isDebugEnabled() && Objects.nonNull(found)) {
-                    logger.debug("Found JS Module {} locally in {}", module, found.folder.getPath());
+                    logger.debug("JS import [{}] resolved locally [{}]",
+                            module, found.currentFolder.getPath());
                 }
             }
 
             // Then, if not successful, we'll look at node_modules in the current folder and then
             // in all parent folders until we reach the top.
             if (found == null) {
-                found = searchForModuleInNodeModules(folder, folderParts, filename);
+                found = searchForModuleInNodeModules(rootFolder, folderParts, filename);
                 if (logger.isDebugEnabled() && Objects.nonNull(found)) {
-                    logger.debug("Found JS Module {} in Node modules in {}", module, found.folder.getPath());
+                    logger.debug("JS import [{}] resolved in Node modules [{}]",
+                            module, found.currentFolder.getPath());
                 }
             }
 
@@ -188,8 +196,16 @@ public class Module implements RequireFunction {
             return loadInternalAPI(module);
         }
 
-        return loadJSModule(module, parts);
+        Folder parent = ThreadLocalSource.get()
+                .filter(source -> rootFolder.equals(currentFolder))
+                .map(source -> Path.of(source.getName()).getParent())
+                .map(path -> Path.of(rootFolder.getPath()).relativize(path))
+                .map(Object::toString)
+                .map(rootFolder::getFolder)
+                .filter(Objects::nonNull)
+                .orElse(currentFolder);
 
+        return loadJSModule(parent, module, parts);
     }
 
     private Module searchForModuleInNodeModules(
@@ -254,11 +270,11 @@ public class Module implements RequireFunction {
                 String content = code;
                 if (isMain) {
                     content = io.stripShebang(content);
-                    content = io.adapt(content);
                 } else {
                     content = io.stripBOM(content);
-                    content = io.adapt(content);
                 }
+                content = io.adapt(content);
+
                 String fullPath = parent.getPath() + tentativeFilename;
                 return compileModuleAndPutInCache(parent, fullPath, content);
             }
@@ -332,11 +348,10 @@ public class Module implements RequireFunction {
         String content = code;
         if (isMain) {
             content = io.stripShebang(content);
-            content = io.adapt(content);
         } else {
             content = io.stripBOM(content);
-            content = io.adapt(content);
         }
+        content = io.adapt(content);
 
         return compileModuleAndPutInCache(parent, parent.getPath() + "index.js", content);
     }
@@ -355,7 +370,7 @@ public class Module implements RequireFunction {
 
         Module created;
         String lowercaseFullPath = fullPath.toLowerCase();
-        if (lowercaseFullPath.endsWith(".js")) {
+        if (lowercaseFullPath.endsWith(".js") || lowercaseFullPath.endsWith(".mjs")) {
             created = compileJavaScriptModule(parent, fullPath, code);
         } else if (lowercaseFullPath.endsWith(".json")) {
             created = compileJsonModule(parent, fullPath, code);
@@ -383,7 +398,7 @@ public class Module implements RequireFunction {
         }
 
         Module created =
-                new Module(context, parent, cache, fullPath, module, exports, this, this.mainModule, logger);
+                new Module(context, rootFolder, parent, cache, fullPath, module, exports, this, mainModule, logger);
 
         String[] split = Paths.splitPath(fullPath);
         String filename = split[split.length - 1];
@@ -393,9 +408,11 @@ public class Module implements RequireFunction {
         // to eval to override global context, but it caused problems Object.create.
         //
         // The \n at the end is to take care of files ending with a comment
-        Value function =
-                context.eval(
-                        "js", "(function (exports, require, module, __filename, __dirname) {" + code + "\n})");
+        Source source = Source.newBuilder(JsUtils.LANG,
+                "(function (exports, require, module, __filename, __dirname) {" + code + "\n})",
+                fullPath)
+                .buildLiteral();
+        Value function = context.eval(source);
         function.execute(created.exports, created, created.module, filename, dirname);
 
         // Scripts are free to replace the global exports symbol with their own, so we
@@ -411,7 +428,7 @@ public class Module implements RequireFunction {
         Value module = newObject();
         Value exports = newObject();
         Module created =
-                new Module(context, parent, cache, fullPath, module, exports, this, this.mainModule, logger);
+                new Module(context, rootFolder, parent, cache, fullPath, module, exports, this, mainModule, logger);
         created.exports = parseJson(code);
         created.setLoaded();
         return created;
@@ -462,7 +479,7 @@ public class Module implements RequireFunction {
     }
 
     private static String[] getFilenamesToAttempt(String filename) {
-        return new String[] {filename, filename + ".js", filename + ".mjs", filename + ".json"};
+        return new String[]{filename, filename + ".js", filename + ".mjs", filename + ".json"};
     }
 
     static class WrappedList implements ProxyArray {
@@ -531,14 +548,14 @@ public class Module implements RequireFunction {
         return Pattern.compile(
                 (negate ? "^(?!" : "")
                         + regex
-                                // replace dots
-                                .replace(".", "(\\.|/)")
-                                // replace stars
-                                .replace("*", "[^\\.]+")
-                                // replace double stars
-                                .replace("[^\\.]+[^\\.]+", ".*")
-                                // replace ?
-                                .replace("?", "\\w")
+                        // replace dots
+                        .replace(".", "(\\.|/)")
+                        // replace stars
+                        .replace("*", "[^\\.]+")
+                        // replace double stars
+                        .replace("[^\\.]+[^\\.]+", ".*")
+                        // replace ?
+                        .replace("?", "\\w")
                         + (negate ? "$).*$" : "")
         );
     }

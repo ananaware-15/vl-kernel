@@ -8,12 +8,13 @@ import java.util.List;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_JS_APP_MODULE;
 
 public class ModuleInformation {
-    private String entry;
+    private String moduleFileName;
     private DataObject dataObjects = new DataObject();
     private List<String> nonPersistentObject = Lists.newArrayList();
     private List<String> customActions = Lists.newArrayList();
     private List<String> uses = Lists.newArrayList();
-    private List<String> policies = Lists.newArrayList();
+    private List<String> enforcementPoints = Lists.newArrayList();
+    private List<String> permissions = Lists.newArrayList();
     private boolean linking = false;
     private List<String> linkingOff = Lists.newArrayList();
     private List<ProxyEvent> proxyEvents = Lists.newArrayList();
@@ -21,12 +22,12 @@ public class ModuleInformation {
     public ModuleInformation() {
     }
 
-    public String getEntry() {
-        return StringUtils.defaultIfEmpty(entry, DEFAULT_JS_APP_MODULE);
+    public String getModuleFileName() {
+        return StringUtils.defaultIfEmpty(moduleFileName, DEFAULT_JS_APP_MODULE);
     }
 
-    public void setEntry(String entry) {
-        this.entry = entry;
+    public void setModuleFileName(String moduleFileName) {
+        this.moduleFileName = moduleFileName;
     }
 
     public DataObject getDataObjects() {
@@ -61,12 +62,12 @@ public class ModuleInformation {
         this.uses = uses;
     }
 
-    public List<String> getPolicies() {
-        return policies;
+    public List<String> getEnforcementPoints() {
+        return enforcementPoints;
     }
 
-    public void setPolicies(List<String> policies) {
-        this.policies = policies;
+    public void setEnforcementPoints(List<String> enforcementPoints) {
+        this.enforcementPoints = enforcementPoints;
     }
 
     public boolean isLinking() {
@@ -91,5 +92,13 @@ public class ModuleInformation {
 
     public void setProxyEvents(List<ProxyEvent> proxyEvents) {
         this.proxyEvents = proxyEvents;
+    }
+
+    public List<String> getPermissions() {
+        return permissions;
+    }
+
+    public void setPermissions(List<String> permissions) {
+        this.permissions = permissions;
     }
 }

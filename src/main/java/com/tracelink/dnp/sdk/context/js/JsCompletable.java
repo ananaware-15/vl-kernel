@@ -17,10 +17,11 @@ public class JsCompletable implements JsPromise {
     @Override
     @HostAccess.Export
     public void then(Value onResolve, Value onReject) {
-        source.andThen(Completable.fromAction(() -> tryResolve(onResolve, onReject)))
-                .onErrorResumeNext(ex -> Completable.fromAction(() -> onReject.execute(exToValue(ex))))
-                .subscribeOn(Schedulers.io())
-                .subscribe();
+        source.subscribeOn(Schedulers.io())
+                .toObservable()
+                .blockingSubscribe(x -> { /* Required by interface but not used */ },
+                        ex -> onReject.execute(exToValue(ex)),
+                        () -> tryResolve(onResolve, onReject));
     }
 
     private void tryResolve(Value onResolve, Value onReject) {

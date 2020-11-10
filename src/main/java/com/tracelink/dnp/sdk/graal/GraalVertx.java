@@ -56,4 +56,6 @@ public class GraalVertx  {
     public boolean cancelTimer(long id) {
         return delegate.cancelTimer(id);
     }
+
+    public Vertx getDelegate() { return delegate; }
 }

@@ -124,8 +124,10 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
                 "    console.log('***** jsonObjectAsString : ' + jsonObjectAsString);\n" +
                 //stringifying and object created from Java and passed to the JS as a ProxyObject
                 "    const payload = JSON.stringify(event);\n" +
-                "    console.log('***** Returning stringify response: ' + payload);\n" +
-                "    return payload;\n" +
+                "    console.log('***** Stringify response: ' + payload);\n" +
+                "    const parsedPayload = JSON.parse(payload);" +
+                "    console.log('***** Parsed response: ' + parsedPayload);\n" +
+                "    return parsedPayload;\n" +
                 "}";
         JavaScriptClientRx jsClient = createJavaScriptClient();
         Single<String> execute = jsClient.execute(codeToExecute, "handleEvent", dnpContext, event);
@@ -150,7 +152,11 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
                             && jsonInnerObject.getDouble("doubleValue").equals(1603245.024456)
                             && jsonInnerObject.getBoolean("booleanValue").equals(true)
                             && jsonInnerObject.getInstant("instantValue").equals(now);
-                });
+                })
+                // verify if JSON.parse gets serialized properly for long and float values.
+                .assertValue(res -> res.contains("1603245024456")
+                        //testing if the float value was converted properly and does not have extra precision digits.
+                        && res.contains(":16.02,"));
     }
 
     private Single<String> execute(String msg, String sourceCode, DnpContextRx dnpContextRx) {

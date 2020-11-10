@@ -268,6 +268,70 @@ async function batchWrite(context, event) {
     return result;
 }
 
+/** TLDB getById example **/
+async function getById(context, event) {
+    const readContext = context.worldview().tldb().createReadContext();
+    readContext.setKeyOnly(false);
+    const getByIdResult = await context.worldview().tldb().getById(event.message, ["schemaId1", "schemaId2"], readContext);
+    console.log('getByIdResult.dbTxId = ' + getByIdResult.dbTxId);
+    console.log('getByIdResult.schemaIds = ' + getByIdResult.schemaIds);
+
+    return getByIdResult;
+}
+
+/** TLDB getByIdAfterTransaction example **/
+async function getByIdAfterTransaction(context, event) {
+    const readContext = context.worldview().tldb().createReadContext();
+    readContext.setKeyOnly(false);
+    const getByIdAfterTransactionResult = await context.worldview().tldb().getByIdAfterTransaction(event.message, ["schema1", "schema2"], 1049, readContext);
+    console.log('getByIdAfterTransactionResult.dbTxId = ' + getByIdAfterTransactionResult.dbTxId);
+    console.log('getByIdAfterTransactionResult.schemaIds = ' + getByIdAfterTransactionResult.schemaIds);
+
+    return getByIdAfterTransactionResult;
+}
+
+/** TLDB getByIdLatest example **/
+async function getByIdLatest(context, event) {
+    const readContext = context.worldview().tldb().createReadContext();
+    readContext.setKeyOnly(false);
+
+    const getByIdLatestResult = await context.worldview().tldb().getByIdLatest(event.message, ["schema1", "schema2"], readContext);
+    console.log('getByIdLatestResult.dbTxId = ' + getByIdLatestResult.dbTxId);
+    console.log('getByIdLatestResult.schemaIds = ' + getByIdLatestResult.schemaIds);
+
+    return getByIdLatestResult;
+}
+
+/** TLDB insertOne overload example **/
+async function insertOneOverload(context, event, bypassWorkflow) {
+    const writeContext = context.worldview().tldb().createWriteContext();
+    const result = await context.worldview().tldb().insertOne(event.message, writeContext, true);
+
+    console.log('result.dbTxId = ' + result.dbTxId);
+
+    // Documents
+    for (const document of result.documents) {
+       console.log('result.documents[0].payload = ' + document.payload);
+       console.log('result.documents[0].primaryKey = ' + document.primaryKey);
+
+       // Metadata
+       console.log('result.documents[0].metadata.schemaVersion = ' + document.metadata.schemaVersion);
+       console.log('result.documents[0].metadata.dataVersion = ' + document.metadata.dataVersion);
+       console.log('result.documents[0].metadata.schemaId = ' + document.metadata.schemaId);
+       console.log('result.documents[0].metadata.dbTxId = ' + document.metadata.dbTxId);
+       console.log('result.documents[0].metadata.indexTarget = ' + document.metadata.indexTarget);
+       console.log('result.documents[0].metadata.primaryKey = ' + document.metadata.primaryKey);
+    }
+    return result;
+}
+
+/** TLDB saveOneOverload example **/
+async function saveOneOverload(context, event, bypassWorkflow) {
+    const writeContext = context.worldview().tldb().createWriteContext();
+    const result = await context.worldview().tldb().saveOne(event.message, writeContext, false);
+    return result;
+}
+
 /**
  * Handle incoming event.
  *
@@ -306,6 +370,16 @@ async function handleEvent(context, event) {
             return await deleteMany(context, event);
         case 'batchWrite':
             return await batchWrite(context, event);
+        case 'getById':
+            return await getById(context, event);
+        case 'getByIdAfterTransaction':
+            return await getByIdAfterTransaction(context, event);
+        case 'getByIdLatest':
+            return await getByIdLatest(context, event);
+        case 'insertOneOverload':
+            return await insertOneOverload(context, event, true);
+        case 'saveOneOverload':
+            return await saveOneOverload(context, event, true);
         default:
             throw new Error('Invalid message: ' + event.message);
     }

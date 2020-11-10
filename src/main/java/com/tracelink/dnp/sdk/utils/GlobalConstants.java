@@ -1,8 +1,5 @@
 package com.tracelink.dnp.sdk.utils;
 
-import com.tracelink.dnp.sdk.handlers.conditions.CommonConditionEventHandler;
-import com.tracelink.dnp.sdk.handlers.transitions.CommonTransitionEventHandler;
-
 import java.util.Arrays;
 import java.util.List;
 

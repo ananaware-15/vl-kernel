@@ -8,7 +8,6 @@ package com.tracelink.dnp.sdk.handlers.transitions;
 
 import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.handlers.conditions.TLCondition;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.api.handlers.transitions.TLTransition;
 import com.tracelink.dnp.pojos.common.transitionresponsev1.CommonTransitionResponseV1;
@@ -16,11 +15,10 @@ import com.tracelink.dnp.pojos.common.transitionresponsev1.Data;
 import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.graal.JsConditionHandler;
-import com.tracelink.dnp.sdk.graal.JsConditionHandlerRepo;
 import com.tracelink.dnp.sdk.graal.JsTransitionActionHandler;
-import com.tracelink.dnp.sdk.graal.JsTransitionActionHandlerRepo;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
+
+import org.apache.commons.lang.StringUtils;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -34,7 +32,8 @@ import io.reactivex.Single;
         input = "common:transition:v1",
         output = "common:transition-response:v1"
 )
-public class CommonTransitionEventHandler extends DnpEventHandlerRx<CommonTransitionV1, CommonTransitionResponseV1> {
+public class CommonTransitionEventHandler
+        extends DnpEventHandlerRx<CommonTransitionV1, CommonTransitionResponseV1> {
 
     ModuleContext moduleContext;
     Map<TransitionKey, Object> transitionMap;
@@ -69,15 +68,7 @@ public class CommonTransitionEventHandler extends DnpEventHandlerRx<CommonTransi
                     Single<Boolean> result = Single.just(true);
                     context.log().debug("Workflow: CommonTransitionEventHandler Before checking Map");
                     if (transitionMap.containsKey(transitionKey)) {
-                        context.log().debug("Workflow: CommonTransitionEventHandler Map contains key");
-                        TLTransition transition = (TLTransition) transitionMap.get(transitionKey);
-                        result = transition.triggerTransition(context, event);
-                    } else if (JsTransitionActionHandlerRepo.getJsTransitionActionHandlers()
-                            .containsKey(transitionKey)) {
-                        context.log().debug("Workflow: JsTransitionActionHandlerRepo Map contains key");
-                        JsTransitionActionHandler handler = JsTransitionActionHandlerRepo
-                                .getJsTransitionActionHandler(transitionKey);
-                        result = handler.triggerTransition(new DnpContextJs(context, moduleContext), event);
+                        result = handleTransition(context, transitionKey, event);
                     }
                     return result;
                 })
@@ -86,8 +77,37 @@ public class CommonTransitionEventHandler extends DnpEventHandlerRx<CommonTransi
 
     }
 
+    /**
+     * Uses data from the transition request to form a key that only one handler will recognize.
+     *
+     * @param event transition data
+     * @return key to identify proper handler
+     */
     private TransitionKey getTransitionKey(CommonTransitionV1 event) {
         return new TransitionKey(event.getData().getFromState().getBaseState(),
                 event.getData().getToState().getBaseState(), event.getData().getObjectType());
+    }
+
+    /**
+     * Processes the transition event to return a response.
+     *
+     * @param context DnpContext
+     * @param key identifier for the handler
+     * @param event transition info
+     * @return true if transition succeeds
+     */
+    private Single<Boolean> handleTransition(DnpContextRx context, TransitionKey key,
+                                                        CommonTransitionV1 event) {
+        Single<Boolean> result = Single.just(true);
+        if (StringUtils.equals(moduleContext.getModuleType(), "javascript")) {
+            context.log().debug("Workflow: CommonTransitionEventHandlerJs Map contains key");
+            JsTransitionActionHandler handler = (JsTransitionActionHandler) transitionMap.get(key);
+            result = handler.triggerTransition(new DnpContextJs(context, moduleContext), event);
+        } else {
+            context.log().debug("Workflow: CommonTransitionEventHandlerRx Map contains key");
+            TLTransition transition = (TLTransition) transitionMap.get(key);
+            result = transition.triggerTransition(context, event);
+        }
+        return result;
     }
 }

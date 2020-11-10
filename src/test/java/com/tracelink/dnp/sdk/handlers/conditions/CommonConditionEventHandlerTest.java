@@ -14,6 +14,7 @@ import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionRespons
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.pojos.common.conditionv1.Data;
 import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
 
 import junit.framework.TestCase;
@@ -67,6 +68,7 @@ public class CommonConditionEventHandlerTest extends TestCase {
         context = spy(DnpContextRx.class);
         when(context.log()).thenReturn(mock(ContextLogger.class));
         handler = spy(CommonConditionEventHandler.class);
+        handler.moduleContext =  new ModuleContext.ModuleContextBuilder().withModuleType("java").build();
         event = new CommonConditionV1();
     }
 

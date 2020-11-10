@@ -17,9 +17,7 @@ import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.sdk.graal.JsConditionHandler;
-import com.tracelink.dnp.sdk.graal.JsConditionHandlerRepo;
 import com.tracelink.dnp.sdk.graal.JsTransitionActionHandler;
-import com.tracelink.dnp.sdk.graal.JsTransitionActionHandlerRepo;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
@@ -169,16 +167,17 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
 
     @Override
     protected Completable postRegistration(ModuleContext moduleContext, TLAppScannerResults scannerResults) {
-        return buildJsConditionHandlers(moduleContext, scannerResults.getConditionHandlers())
+        CommonEventHandlerHelper commonHelper = new CommonEventHandlerHelper();
+        return buildJsConditionHandlers(moduleContext, scannerResults.getConditionHandlers(), commonHelper)
                 .doOnError(error -> defaultLogger.error(
                         "Encountered issue while building condition JS handlers: ", error))
                 .andThen(Completable.defer(() ->
-                        buildJsTransitionActionHandlers(moduleContext, scannerResults.getTransitionHandlers())))
+                        buildJsTransitionActionHandlers(moduleContext, scannerResults.getTransitionHandlers(),
+                                commonHelper)))
                 .doOnError(error -> defaultLogger.error(
                         "Encountered issue while building transition JS handlers: ", error))
-                .andThen(Completable.defer(() -> EventProcessorRegistrationHelperRx
-                        .registerCommonEventHandlers(moduleContext, JsonObject.of(moduleContext.getConfigMap()),
-                                new CommonEventHandlerHelper(), defaultLogger, getVertex(), parent, startupContext)))
+                .andThen(Completable.defer(() -> registerCommonEventHandlers(moduleContext,
+                        JsonObject.of(moduleContext.getConfigMap()), commonHelper)))
                 .doOnError(error -> defaultLogger.error(
                         "Encountered issue while registering java common event handlers: ", error));
     }
@@ -275,17 +274,18 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
      *
      * @param moduleContext     Module information
      * @param conditionHandlers list of from state, to state, object types
+     * @param commonHelper      Contains maps to populate to register common helpers
      * @return Completable of operation
      */
-    private Completable buildJsConditionHandlers(ModuleContext moduleContext, List<ScanRecord> conditionHandlers) {
+    private Completable buildJsConditionHandlers(ModuleContext moduleContext, List<ScanRecord> conditionHandlers,
+                                                 CommonEventHandlerHelper commonHelper) {
         return Single.just(conditionHandlers).flatMapCompletable(
                 conditions -> Observable.fromIterable(conditions).map(JsConditionEventScanRecord.class::cast)
                         .flatMapCompletable(conditionInfo -> registerJsConditionHandler(moduleContext,
-                                conditionInfo.getConditionEventHandlerInfo())
+                                conditionInfo.getConditionEventHandlerInfo(), commonHelper)
                                 // ignore the error if handlers fail to register
                                 .onErrorComplete())).doOnComplete(() -> defaultLogger
-                .info("Total {} Condition Handlers registered: {}", getType(),
-                        JsConditionHandlerRepo.getJsConditionHandlers().size()));
+                .info("Total {} Condition Handlers registered: {}", getType(), commonHelper.getConditions().size()));
     }
 
     /**
@@ -293,10 +293,12 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
      *
      * @param moduleContext Module information
      * @param conditionInfo condition aspects
+     * @param commonHelper      Contains maps to populate to register common helpers
      * @return Completable of operation
      */
     private Completable registerJsConditionHandler(ModuleContext moduleContext,
-                                                   ConditionEventHandlerInfo conditionInfo) {
+                                                   ConditionEventHandlerInfo conditionInfo,
+                                                   CommonEventHandlerHelper commonHelper) {
         List<TransitionKey> keyList = conditionInfo.getObjectType().stream().map(objectType ->
                 new TransitionKey(conditionInfo.getFromState(), conditionInfo.getToState(), objectType))
                 .collect(Collectors.toList());
@@ -307,7 +309,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
             conditionInfo.setObjectType(Collections.singletonList(key.getObjectType()));
             JsConditionHandler jsConditionHandler = new JsConditionHandler(location, conditionInfo,
                     createGraalContextPool(contextName));
-            JsConditionHandlerRepo.putJsConditionHandler(key, jsConditionHandler);
+            commonHelper.getConditions().put(key, jsConditionHandler);
         });
         return Completable.complete();
     }
@@ -317,18 +319,20 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
      *
      * @param moduleContext     Module information
      * @param transitionRecords list of from state, to state, object types
+     * @param commonHelper      Contains maps to populate to register common helpers
      * @return Completable of operation
      */
     private Completable buildJsTransitionActionHandlers(ModuleContext moduleContext,
-                                                        List<ScanRecord> transitionRecords) {
+                                                        List<ScanRecord> transitionRecords,
+                                                        CommonEventHandlerHelper commonHelper) {
         return Single.just(transitionRecords).flatMapCompletable(
                 transitions -> Observable.fromIterable(transitions).map(JsTransitionEventScanRecord.class::cast)
                         .flatMapCompletable(transitionInfo -> registerJsTransitionHandler(moduleContext,
-                                transitionInfo.getTransitionEventHandlerInfo())
+                                transitionInfo.getTransitionEventHandlerInfo(), commonHelper)
                                 // ignore the error if handlers fail to register
                                 .onErrorComplete())).doOnComplete(() -> defaultLogger
                 .info("Total {} Transition Action Handlers registered: {}", getType(),
-                        JsTransitionActionHandlerRepo.getJsTransitionActionHandlers().size()));
+                        commonHelper.getTransitions().size()));
     }
 
     /**
@@ -336,10 +340,12 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
      *
      * @param moduleContext  Module information
      * @param transitionInfo transition aspects
+     * @param commonHelper   Contains maps to populate to register common helpers
      * @return Completable of operation
      */
     private Completable registerJsTransitionHandler(ModuleContext moduleContext,
-                                                    TransitionEventHandlerInfo transitionInfo) {
+                                                    TransitionEventHandlerInfo transitionInfo,
+                                                    CommonEventHandlerHelper commonHelper) {
         List<TransitionKey> keyList = transitionInfo.getObjectType().stream().map(objectType ->
                 new TransitionKey(transitionInfo.getFromState(), transitionInfo.getToState(), objectType))
                 .collect(Collectors.toList());
@@ -350,7 +356,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
             transitionInfo.setObjectType(Collections.singletonList(key.getObjectType()));
             JsTransitionActionHandler jsTransitionHandler = new JsTransitionActionHandler(location,
                     transitionInfo, createGraalContextPool(contextName));
-            JsTransitionActionHandlerRepo.putJsTransitionActionHandler(key, jsTransitionHandler);
+            commonHelper.getTransitions().put(key, jsTransitionHandler);
         });
         return Completable.complete();
     }

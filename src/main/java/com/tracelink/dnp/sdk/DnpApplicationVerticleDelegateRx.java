@@ -11,14 +11,10 @@ import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
-import com.tracelink.dnp.sdk.handlers.conditions.CommonConditionEventHandler;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
-import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.events.generic.GenericEventHandlerRx;
-import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
-import com.tracelink.dnp.sdk.handlers.transitions.CommonTransitionEventHandler;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.rx.DnpApplicationModuleHolderRx;
 import com.tracelink.dnp.sdk.utils.CommonEventHandlerHelper;
@@ -28,6 +24,7 @@ import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
@@ -84,8 +81,7 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
                 .createEventProcessor(scanRecord,
                         defaultLogger,
                         DnpEventHandlerRx.class,
-                        handler -> EventProcessorRegistrationHelperRx.buildEventProcessor(
-                                config, handler, getVertex(), parent, defaultLogger));
+                        handler -> buildEventProcessor(config, handler));
     }
 
     @Override
@@ -119,9 +115,7 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
     protected Completable postRegistration(ModuleContext moduleContext, TLAppScannerResults scannerResults) {
         JsonObject config = JsonObject.of(moduleContext.getConfigMap());
         return createCommonEventHandlerHelper(scannerResults)
-                .flatMapCompletable(helper ->
-                        EventProcessorRegistrationHelperRx.registerCommonEventHandlers(moduleContext, config, helper,
-                                defaultLogger, getVertex(), parent, startupContext));
+                .flatMapCompletable(helper -> registerCommonEventHandlers(moduleContext, config, helper));
     }
 
     /**
@@ -134,8 +128,7 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
     Completable createAndRegisterGenericEventProcessor(GenericEventHandlerRx handler, JsonObject config) {
         defaultLogger.debug("Attempting register of generic event handler type [{}] for data object [{}]",
                 handler.getEventType(), handler.getDataObject());
-        return EventProcessorRegistrationHelperRx
-                .setupEventProcessorBuilder(config, handler, getVertex(), parent, defaultLogger)
+        return setupEventProcessorBuilder(config, handler)
                 .buildGeneric(parent.moduleContext.getPrefix())
                 .doOnSuccess(eventProcessors::add)
                 .flatMapCompletable(proc -> proc.register(startupContext))
@@ -145,6 +138,12 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
                         + " generic event handler [" + handler.getInput() + "]", ex));
     }
 
+    /**
+     * Builds object with transition and condition handler maps.
+     *
+     * @param scannerResults Contains raw condition and transition information
+     * @return helper with condition/transition maps
+     */
     private Single<CommonEventHandlerHelper> createCommonEventHandlerHelper(TLAppScannerResults scannerResults) {
         var conditionMaps =
                 buildTransitionMap(scannerResults.getConditionHandlers(), getConditionKeyFunction());

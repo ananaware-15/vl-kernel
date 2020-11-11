@@ -8,8 +8,10 @@ package com.tracelink.dnp.sdk.graal;
 
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLConditionHandler;
+import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.models.js.ConditionEventHandlerInfo;
+import com.tracelink.dnp.sdk.utils.JsUtils;
 
 import java.lang.annotation.Annotation;
 
@@ -99,8 +101,8 @@ public class JsConditionHandler extends JsEntity {
      * @param condition condition details
      * @return true if the condition is valid
      */
-    public Single<Boolean> evaluateCondition(DnpContextJs context, TLObject condition) {
-        return execute(graalContextPool, context, "evaluateCondition", context, condition).toSingle()
-                .map(Boolean::valueOf);
+    public Single<Boolean> evaluateCondition(DnpContextJs context, CommonConditionV1 condition) {
+        return execute(graalContextPool, context, "evaluateCondition", context,
+                JsUtils.wrapAnyObjectForJavaScript(condition)).toSingle().map(Boolean::valueOf);
     }
 }

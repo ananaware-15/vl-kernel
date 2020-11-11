@@ -8,8 +8,10 @@ package com.tracelink.dnp.sdk.graal;
 
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLTransitionEventHandler;
+import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.models.js.TransitionEventHandlerInfo;
+import com.tracelink.dnp.sdk.utils.JsUtils;
 
 import java.lang.annotation.Annotation;
 
@@ -99,8 +101,8 @@ public class JsTransitionActionHandler extends JsEntity {
      * @param transition transition details
      * @return true if the transition succeeds
      */
-    public Single<Boolean> triggerTransition(DnpContextJs context, TLObject transition) {
-        return execute(graalContextPool, context, "triggerTransition", context, transition).toSingle()
-                .map(Boolean::valueOf);
+    public Single<Boolean> triggerTransition(DnpContextJs context, CommonTransitionV1 transition) {
+        return execute(graalContextPool, context, "triggerTransition", context,
+                JsUtils.wrapAnyObjectForJavaScript(transition)).toSingle().map(Boolean::valueOf);
     }
 }

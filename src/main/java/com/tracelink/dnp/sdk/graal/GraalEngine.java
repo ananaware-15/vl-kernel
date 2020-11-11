@@ -9,7 +9,7 @@ import com.tracelink.dnp.sdk.utils.TlLogHandler;
 import io.netty.buffer.Unpooled;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.reactivex.core.Vertx;
-import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Engine;
@@ -37,7 +37,6 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.utils.ResourceUtils.loadResource;
 
@@ -98,6 +97,17 @@ public class GraalEngine {
      * @param contextLogger - Logger to use for the engine itself
      */
     public GraalEngine(Vertx vertx, ContextLogger contextLogger) {
+        this(vertx, contextLogger, null);
+    }
+
+    /**
+     * Construct a new GraalEngine.
+     *
+     * @param vertx         - Vertx instance
+     * @param contextLogger - Logger to use for the engine itself
+     * @param debugOptions  - Debug options
+     */
+    public GraalEngine(Vertx vertx, ContextLogger contextLogger, Map<String, String> debugOptions) {
         this.vertx = new GraalVertx(vertx);
         this.loggerJs = new ContextLoggerJs(contextLogger);
 
@@ -206,9 +216,12 @@ public class GraalEngine {
                 .build();
 
         final var logHandler = new TlLogHandler(contextLogger);
-        engine = Engine.newBuilder()
-                .logHandler(logHandler)
-                .build();
+        Engine.Builder builder = Engine.newBuilder().logHandler(logHandler);
+        if (MapUtils.isNotEmpty(debugOptions)) {
+            builder.options(debugOptions);
+            contextLogger.info("Creating Graal Engine with following debugging options : " + debugOptions);
+        }
+        engine = builder.build();
     }
 
     /**
@@ -238,26 +251,11 @@ public class GraalEngine {
                 .allowHostClassLookup(allowedClasses::contains)
                 .option("js.intl-402", "true");
 
-        // When the "inspect" option is used Graal requires the Context to be on its own dedicated Engine
-        String keyword = "inspect";
-        String prefix = keyword + ".";
-        List<String> inspectOptionsKeys = Optional.ofNullable(buildOptions)
-                .map(options -> options.keySet().stream()
-                        .filter(key -> key.equals(keyword) || key.startsWith(prefix))
-                        .collect(Collectors.toList()))
-                .orElse(null);
+        // Set the engine
+        builder.engine(engine);
 
-        if (CollectionUtils.isEmpty(inspectOptionsKeys)) {
-            builder.engine(engine);
-        } else {
-            Engine.Builder debuggingEngineBuilder = Engine.newBuilder().logHandler(new TlLogHandler(this.loggerJs));
-            //The inspect options apply only to the engine not the context itself.
-            inspectOptionsKeys.forEach(key -> debuggingEngineBuilder.option(key, buildOptions.remove(key)));
-            builder.engine(debuggingEngineBuilder.build());
-        }
-
-        // allow specifying the custom ecma version
-        builder.option("js.ecmascript-version", System.getProperty("js.ecmascript-version", "2019"));
+        // Allow specifying the custom ecma version
+        builder.option("js.ecmascript-version", System.getProperty("js.ecmascript-version", "2020"));
 
         // Set any custom options
         Optional.ofNullable(buildOptions)

@@ -7,9 +7,6 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import org.graalvm.polyglot.Source;
 
-import java.nio.file.Files;
-import java.nio.file.Paths;
-
 public class JsEntity {
     private final String sourceCodeLocation;
     private Source sourceCode;
@@ -24,26 +21,27 @@ public class JsEntity {
         this.io = new ESModuleIO();
         this.sourceCodeLocation = sourceCodeLocation;
 
-        FileMonitor.getInstance().notifyOnUpdate(sourceCodeLocation, this::reloadSourceFile);
         reloadSourceFile();
+        FileMonitor.getInstance().notifyOnUpdate(sourceCodeLocation, this::reloadSourceFile);
     }
 
     /**
      * Reload JavaScript source file from disk.
      */
     public final void reloadSourceFile() {
-        Try.run(() -> {
-            String contentType = sourceCodeLocation.endsWith(".mjs")
-                    ? "application/javascript+module"
-                    : "application/javascript";
-            var code = Files.readString(Paths.get(this.sourceCodeLocation));
-            var content = io.adapt(code);
-            this.sourceCode = Source.newBuilder(JsUtils.LANG,
-                    content,
-                    this.sourceCodeLocation)
-                    .mimeType(contentType)
-                    .build();
-        }).orElseThrow(RuntimeException::new);
+        Try.success(sourceCodeLocation)
+                .flatMap(io::adaptFile)
+                .mapTry(file -> {
+                    String contentType = sourceCodeLocation.endsWith(".mjs")
+                            ? "application/javascript+module"
+                            : "application/javascript";
+                    return Source.newBuilder(JsUtils.LANG, file)
+                            .name(sourceCodeLocation)
+                            .mimeType(contentType)
+                            .build();
+                })
+                .onSuccess(this::setSourceCode)
+                .orElseThrow(RuntimeException::new);
     }
 
     /**
@@ -87,5 +85,9 @@ public class JsEntity {
                                        String funcName,
                                        Object... funcArgs) {
         return JsExecutor.asyncExecute(this.sourceCode, graalContextPool, dnpContextJs, funcName, funcArgs);
+    }
+
+    private void setSourceCode(Source sourceCode) {
+        this.sourceCode = sourceCode;
     }
 }

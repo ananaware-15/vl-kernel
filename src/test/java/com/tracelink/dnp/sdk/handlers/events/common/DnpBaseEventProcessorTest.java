@@ -1,10 +1,8 @@
 package com.tracelink.dnp.sdk.handlers.events.common;
 
 import com.networknt.schema.JsonSchemaException;
-import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
-import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.events.impl.IntermediateRequest;

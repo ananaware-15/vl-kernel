@@ -4,12 +4,13 @@
  * www.tracelink.com
  */
 
-package com.tracelink.dnp.sdk.graal;
+package com.tracelink.dnp.sdk.handlers.conditions;
 
-import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLConditionHandler;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.graal.GraalContextPool;
+import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.models.js.ConditionEventHandlerInfo;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 

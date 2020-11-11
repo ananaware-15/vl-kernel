@@ -68,7 +68,6 @@ public class CommonConditionEventHandlerTest extends TestCase {
         context = spy(DnpContextRx.class);
         when(context.log()).thenReturn(mock(ContextLogger.class));
         handler = spy(CommonConditionEventHandler.class);
-        handler.moduleContext =  new ModuleContext.ModuleContextBuilder().withModuleType("java").build();
         event = new CommonConditionV1();
     }
 

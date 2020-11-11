@@ -67,7 +67,6 @@ public class CommonTransitionEventHandlerTest extends TestCase {
         context = spy(DnpContextRx.class);
         when(context.log()).thenReturn(mock(ContextLogger.class));
         handler = spy(CommonTransitionEventHandler.class);
-        handler.moduleContext =  new ModuleContext.ModuleContextBuilder().withModuleType("java").build();
         event = new CommonTransitionV1();
     }
 

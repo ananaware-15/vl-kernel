@@ -8,9 +8,9 @@ import io.reactivex.Single;
 import org.graalvm.polyglot.Source;
 
 public class JsEntity {
-    protected final String sourceCodeLocation;
-    protected Source sourceCode;
-    protected final ESModuleIO io;
+    private final String sourceCodeLocation;
+    private Source sourceCode;
+    private final ESModuleIO io;
 
     /**
      * Construct new JsEntity.

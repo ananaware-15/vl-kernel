@@ -78,7 +78,10 @@ async function handleEvent(context, event) {
         let result = await elasticsearch.get(event.indexType, event.keys);
         return {
             'good': JSON.stringify(result),
-            'doc': result.jsMultiGetItemResponses[0].id
+            'queryDocId': result.jsMultiGetItemResponses[0].id,
+            'sourceAsMapDocId': "sourceAsMap" in result.jsMultiGetItemResponses[0] ?
+                result.jsMultiGetItemResponses[0].sourceAsMap.schemaId +
+                result.jsMultiGetItemResponses[0].sourceAsMap.id : 'N/A'
         };
     }
 

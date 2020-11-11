@@ -205,23 +205,18 @@ public class ElasticsearchClientJsTest extends JsTestBase {
         String getEvent = createEvent(List.of(
                 Pair.of("type", "get"),
                 Pair.of("indexType", "MUTABLE"),
-                Pair.of("keys", Lists.newArrayList(payload))));
+                Pair.of("keys", Lists.newArrayList(payloadDocId))));
 
         jsEntity.asyncExecute(getEvent)
                 .doOnSuccess(resp -> {
                     assertThat(resp, is(not(emptyOrNullString())));
                     var result = respToMap(resp);
-                    String schemaId = JsonObject.fromJson(result.get("doc").toString()).get()
-                            .getString("schemaId");
-                    String id = JsonObject.fromJson(result.get("doc").toString()).get().getString("id");
-                    assertEquals(payloadDocId, schemaId + id);
+                    assertEquals(payloadDocId, result.get("queryDocId"));
+                    assertEquals(payloadDocId, result.get("sourceAsMapDocId"));
                 })
                 .blockingGet();
 
         JsonObject original = JsonObject.fromJson(payload).get();
-        String schemaId = original.getString("schemaId");
-        String id = original.getString("id");
-        String docId = schemaId + id;
         String deleteEvent = createEvent(List.of(
                 Pair.of("type", "delete"),
                 Pair.of("indexType", "MUTABLE"),
@@ -294,7 +289,25 @@ public class ElasticsearchClientJsTest extends JsTestBase {
     }
 
     @Test
-    public void deleteNonExistingDocumentTest() throws InterruptedException {
+    public void getNonExistingDocumentTest() {
+        String nonExistingDocId = "dummyDocId";
+        String getEvent = createEvent(List.of(
+                Pair.of("type", "get"),
+                Pair.of("indexType", "MUTABLE"),
+                Pair.of("keys", Lists.newArrayList(nonExistingDocId))));
+
+        jsEntity.asyncExecute(getEvent)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    assertEquals(nonExistingDocId, result.get("queryDocId"));
+                    assertEquals("N/A", result.get("sourceAsMapDocId"));
+                })
+                .blockingGet();
+    }
+
+    @Test
+    public void deleteNonExistingDocumentTest() {
         String event = createEvent(List.of(
                 Pair.of("type", "delete"),
                 Pair.of("indexType", "MUTABLE"),
@@ -303,14 +316,13 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                 .doOnSuccess(resp -> {
                     assertThat(resp, is(not(emptyOrNullString())));
                     var result = respToMap(resp);
-                    System.out.println(resp);
                     assertEquals("NOT_FOUND", result.get("responseResult"));
                 })
                 .blockingGet();
     }
 
     @Test
-    public void indexAndSearchTest() throws InterruptedException {
+    public void indexAndSearchTest() {
         String indexEvent = createEvent(List.of(
                 Pair.of("type", "index"),
                 Pair.of("indexType", "MUTABLE"),
@@ -340,7 +352,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
     }
 
     @Test
-    public void indexAndSearchWithOptionalParamsTest() throws InterruptedException {
+    public void indexAndSearchWithOptionalParamsTest() {
         String indexEvent = createEvent(List.of(
                 Pair.of("type", "index"),
                 Pair.of("indexType", "MUTABLE"),
@@ -408,11 +420,11 @@ public class ElasticsearchClientJsTest extends JsTestBase {
     }
 
     private JsQueryObject createQueryObjectWithOptionalParams(String schemaId,
-                                            String queryString,
-                                            String aggregationQuery,
-                                            Map<QueryStringParamKey, Object> queryStringParams,
-                                            int resultFrom,
-                                            int resultSize) {
+                                                              String queryString,
+                                                              String aggregationQuery,
+                                                              Map<QueryStringParamKey, Object> queryStringParams,
+                                                              int resultFrom,
+                                                              int resultSize) {
 
         return new JsQueryObject()
                 .withSchemaId(schemaId)

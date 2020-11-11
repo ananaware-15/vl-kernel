@@ -3,11 +3,14 @@ package com.tracelink.dnp.sdk.context.worldview.js.elasticsearch;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import org.elasticsearch.action.get.MultiGetItemResponse;
 
+import java.util.Map;
+
 public class JsMultiGetItemResponse {
 
     private String index;
     private String type;
     private String id;
+    private Map<String, Object> sourceAsMap;
 
     /**
      * Build a new JsMultiGetItemResponse from an Elasticsearch response.
@@ -19,7 +22,8 @@ public class JsMultiGetItemResponse {
         return new JsMultiGetItemResponse()
                 .withIndex(multiGetItemResponse.getIndex())
                 .withType(multiGetItemResponse.getType())
-                .withId(multiGetItemResponse.getId());
+                .withId(multiGetItemResponse.getId())
+                .withSourceAsMap(multiGetItemResponse.getResponse().getSourceAsMap());
     }
 
     @JsonProperty("index")
@@ -61,6 +65,20 @@ public class JsMultiGetItemResponse {
 
     public JsMultiGetItemResponse withId(String id) {
         this.id = id;
+        return this;
+    }
+
+    @JsonProperty("sourceAsMap")
+    public Map<String, Object> getSourceAsMap() {
+        return sourceAsMap;
+    }
+
+    public void setSourceAsMap(Map<String, Object> id) {
+        this.sourceAsMap = sourceAsMap;
+    }
+
+    public JsMultiGetItemResponse withSourceAsMap(Map<String, Object> sourceAsMap) {
+        this.sourceAsMap = sourceAsMap;
         return this;
     }
 }

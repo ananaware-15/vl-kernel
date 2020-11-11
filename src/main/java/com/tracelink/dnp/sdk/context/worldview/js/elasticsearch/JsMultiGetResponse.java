@@ -22,7 +22,6 @@ public class JsMultiGetResponse {
     public static JsMultiGetResponse fromElasticsearchResponse(MultiGetResponse multiGetResponse) {
         return new JsMultiGetResponse()
                 .withResponses(multiGetResponse.getResponses());
-
     }
 
     @JsonProperty("jsMultiGetItemResponses")

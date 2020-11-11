@@ -25,7 +25,7 @@ async function handleEvent(context, event) {
     }
 
     async function index(elasticsearch, event) {
-        let result = await elasticsearch.index(event.esType, event.payload);
+        let result = await elasticsearch.index(event.indexType, event.payload);
         return {
             'good': JSON.stringify(result),
             'docId': result.jsBulkItemResponses[0].id,
@@ -37,7 +37,7 @@ async function handleEvent(context, event) {
     }
 
     async function create(elasticsearch, event) {
-        let result = await elasticsearch.create(event.esType, event.payload);
+        let result = await elasticsearch.create(event.indexType, event.payload);
         return {
             'good': JSON.stringify(result),
             'docId': result.jsBulkItemResponses[0].id,
@@ -50,7 +50,7 @@ async function handleEvent(context, event) {
     }
 
     async function update(elasticsearch, event) {
-        let result = await elasticsearch.update(event.esType, event.payload);
+        let result = await elasticsearch.update(event.indexType, event.payload);
         return {
             'good': JSON.stringify(result),
             'docId': result.jsBulkItemResponses[0].id,
@@ -63,7 +63,7 @@ async function handleEvent(context, event) {
     }
 
     async function deleteDocument(elasticsearch, event) {
-        let result = await elasticsearch.delete(event.esType, event.keys);
+        let result = await elasticsearch.delete(event.indexType, event.keys);
         return {
             'good': JSON.stringify(result),
             'hasFailures': result.hasFailures,
@@ -75,7 +75,7 @@ async function handleEvent(context, event) {
     }
 
     async function get(elasticsearch, event) {
-        let result = await elasticsearch.get(event.esType, event.keys);
+        let result = await elasticsearch.get(event.indexType, event.keys);
         return {
             'good': JSON.stringify(result),
             'doc': result.jsMultiGetItemResponses[0].id
@@ -83,12 +83,13 @@ async function handleEvent(context, event) {
     }
 
     async function search(elasticsearch, event) {
-        let result = await elasticsearch.search(event.esType, event.queryObject);
+        let result = await elasticsearch.search(event.indexType, event.queryObject);
         return {
             'good': JSON.stringify(result, (key, value) =>
                 typeof value === 'bigint' ? value.toString() : value),
             'totalHits': result.jsSearchHits.jsTotalHits.value,
-            'docId': result.jsSearchHits.hits[0].id
+            'docId': result.jsSearchHits.hits[0].id,
+            'avgAge': "jsAggregations" in result ? result.jsAggregations.asMap.avg_age.valueAsString : 'N/A'
         };
     }
 }

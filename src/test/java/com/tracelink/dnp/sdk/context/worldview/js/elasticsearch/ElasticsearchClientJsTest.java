@@ -180,7 +180,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
     public void indexAndUpdateAndGetAndDeleteTest() {
         String indexEvent = createEvent(List.of(
                 Pair.of("type", "index"),
-                Pair.of("esType", "MUTABLE"),
+                Pair.of("indexType", "MUTABLE"),
                 Pair.of("payload", Lists.newArrayList(payload))));
         jsEntity.asyncExecute(indexEvent)
                 .doOnSuccess(resp -> {
@@ -192,7 +192,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
 
         String updateEvent = createEvent(List.of(
                 Pair.of("type", "update"),
-                Pair.of("esType", "MUTABLE"),
+                Pair.of("indexType", "MUTABLE"),
                 Pair.of("payload", Lists.newArrayList(payload))));
         jsEntity.asyncExecute(updateEvent)
                 .doOnSuccess(resp -> {
@@ -204,7 +204,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
 
         String getEvent = createEvent(List.of(
                 Pair.of("type", "get"),
-                Pair.of("esType", "MUTABLE"),
+                Pair.of("indexType", "MUTABLE"),
                 Pair.of("keys", Lists.newArrayList(payload))));
 
         jsEntity.asyncExecute(getEvent)
@@ -224,7 +224,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
         String docId = schemaId + id;
         String deleteEvent = createEvent(List.of(
                 Pair.of("type", "delete"),
-                Pair.of("esType", "MUTABLE"),
+                Pair.of("indexType", "MUTABLE"),
                 Pair.of("keys", Lists.newArrayList(payloadDocId))));
         jsEntity.asyncExecute(deleteEvent)
                 .doOnSuccess(resp -> {
@@ -239,7 +239,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
     public void updateNonExistingDocumentTest() {
         String updateEvent = createEvent(List.of(
                 Pair.of("type", "update"),
-                Pair.of("esType", "MUTABLE"),
+                Pair.of("indexType", "MUTABLE"),
                 Pair.of("payload", Lists.newArrayList(payload))));
         jsEntity.asyncExecute(updateEvent)
                 .doOnSuccess(resp -> {
@@ -255,7 +255,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
     public void createTest() {
         String event = createEvent(List.of(
                 Pair.of("type", "create"),
-                Pair.of("esType", "MUTABLE"),
+                Pair.of("indexType", "MUTABLE"),
                 Pair.of("payload", Lists.newArrayList(payload))));
         jsEntity.asyncExecute(event)
                 .doOnSuccess(resp -> {
@@ -270,7 +270,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
     public void createExistingDocumentTest() {
         String indexEvent = createEvent(List.of(
                 Pair.of("type", "index"),
-                Pair.of("esType", "MUTABLE"),
+                Pair.of("indexType", "MUTABLE"),
                 Pair.of("payload", Lists.newArrayList(payload))));
         jsEntity.asyncExecute(indexEvent)
                 .doOnSuccess(resp -> {
@@ -282,7 +282,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
 
         String event = createEvent(List.of(
                 Pair.of("type", "create"),
-                Pair.of("esType", "MUTABLE"),
+                Pair.of("indexType", "MUTABLE"),
                 Pair.of("payload", Lists.newArrayList(payload))));
         jsEntity.asyncExecute(event)
                 .doOnSuccess(resp -> {
@@ -297,7 +297,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
     public void deleteNonExistingDocumentTest() throws InterruptedException {
         String event = createEvent(List.of(
                 Pair.of("type", "delete"),
-                Pair.of("esType", "MUTABLE"),
+                Pair.of("indexType", "MUTABLE"),
                 Pair.of("keys", Lists.newArrayList(payloadDocId))));
         jsEntity.asyncExecute(event)
                 .doOnSuccess(resp -> {
@@ -313,7 +313,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
     public void indexAndSearchTest() throws InterruptedException {
         String indexEvent = createEvent(List.of(
                 Pair.of("type", "index"),
-                Pair.of("esType", "MUTABLE"),
+                Pair.of("indexType", "MUTABLE"),
                 Pair.of("payload", Lists.newArrayList(payload))));
         jsEntity.asyncExecute(indexEvent)
                 .doOnSuccess(resp -> {
@@ -326,13 +326,14 @@ public class ElasticsearchClientJsTest extends JsTestBase {
 
         String event = createEvent(List.of(
                 Pair.of("type", "search"),
-                Pair.of("esType", "MUTABLE"),
+                Pair.of("indexType", "MUTABLE"),
                 Pair.of("queryObject", createQueryObject("dnpPlayer",
                         "Carlos"))));
         jsEntity.asyncExecute(event)
                 .doOnSuccess(resp -> {
                     assertThat(resp, is(not(emptyOrNullString())));
                     var result = respToMap(resp);
+                    assertEquals(1, result.get("totalHits"));
                     assertEquals(payloadDocId, result.get("docId"));
                 })
                 .blockingGet();
@@ -342,7 +343,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
     public void indexAndSearchWithOptionalParamsTest() throws InterruptedException {
         String indexEvent = createEvent(List.of(
                 Pair.of("type", "index"),
-                Pair.of("esType", "MUTABLE"),
+                Pair.of("indexType", "MUTABLE"),
                 Pair.of("payload", Lists.newArrayList(payload))));
         jsEntity.asyncExecute(indexEvent)
                 .doOnSuccess(resp -> {
@@ -355,9 +356,10 @@ public class ElasticsearchClientJsTest extends JsTestBase {
 
         String event = createEvent(List.of(
                 Pair.of("type", "search"),
-                Pair.of("esType", "MUTABLE"),
+                Pair.of("indexType", "MUTABLE"),
                 Pair.of("queryObject", createQueryObjectWithOptionalParams("dnpPlayer",
                         "Carlos",
+                        "{\"aggs\": {\"avg_age\":{\"avg\":{\"field\":\"dnpPlayer.age\"}}}}",
                         Map.of(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true,
                                 QueryStringParamKey.BOOST, 1.0f,
                                 QueryStringParamKey.DEFAULT_OPERATOR, "OR",
@@ -368,8 +370,8 @@ public class ElasticsearchClientJsTest extends JsTestBase {
         jsEntity.asyncExecute(event)
                 .doOnSuccess(resp -> {
                     assertThat(resp, is(not(emptyOrNullString())));
-                    System.out.println(resp);
                     var result = respToMap(resp);
+                    assertEquals("44.0", result.get("avgAge"));
                     assertEquals(payloadDocId, result.get("docId"));
                 })
                 .blockingGet();
@@ -382,7 +384,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
         String docId = schemaId + id;
         String deleteEvent = createEvent(List.of(
                 Pair.of("type", "delete"),
-                Pair.of("esType", "MUTABLE"),
+                Pair.of("indexType", "MUTABLE"),
                 Pair.of("keys", Lists.newArrayList(payloadDocId))));
         jsEntity.asyncExecute(deleteEvent).blockingGet();
     }
@@ -407,6 +409,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
 
     private JsQueryObject createQueryObjectWithOptionalParams(String schemaId,
                                             String queryString,
+                                            String aggregationQuery,
                                             Map<QueryStringParamKey, Object> queryStringParams,
                                             int resultFrom,
                                             int resultSize) {
@@ -414,6 +417,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
         return new JsQueryObject()
                 .withSchemaId(schemaId)
                 .withQueryString(queryString)
+                .withAggregationQuery(aggregationQuery)
                 .withQueryStringParams(queryStringParams)
                 .withResultFrom(resultFrom)
                 .withResultSize(resultSize);

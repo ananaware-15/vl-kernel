@@ -1,10 +1,12 @@
 package com.tracelink.dnp.sdk.context.worldview.js.elasticsearch;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import org.elasticsearch.action.search.SearchResponse;
 import org.elasticsearch.rest.RestStatus;
 import org.elasticsearch.search.SearchHits;
+import org.elasticsearch.search.aggregations.Aggregations;
 
 @JsClass(displayName = "ElasticsearchSearchResponse",
         description = "Response from Elasticsearch search action")
@@ -13,6 +15,7 @@ public class JsSearchResponse {
     private Long tookInMillis;
     private RestStatus status;
     private JsSearchHits jsSearchHits;
+    private JsAggregations jsAggregations;
 
     /**
      * Build a new JsSearchResponse from an Elasticsearch response.
@@ -24,7 +27,8 @@ public class JsSearchResponse {
         return new JsSearchResponse()
                 .withTookInMillis(searchResponse.getTook().getMillis())
                 .withStatus(searchResponse.status())
-                .withSearchHits(searchResponse.getHits());
+                .withSearchHits(searchResponse.getHits())
+                .withAggregations(searchResponse.getAggregations());
 
     }
 
@@ -67,6 +71,29 @@ public class JsSearchResponse {
 
     public JsSearchResponse withSearchHits(SearchHits searchHits) {
         this.jsSearchHits = JsSearchHits.fromElasticsearchResponse(searchHits);
+        return this;
+    }
+
+    @JsonProperty("jsAggregations")
+    @JsonInclude(JsonInclude.Include.NON_DEFAULT)
+    public JsAggregations getAggregations() {
+        return jsAggregations;
+    }
+
+    public void setJsAggregations(JsAggregations jsAggregations) {
+        this.jsAggregations = jsAggregations;
+    }
+
+    /**
+     * Return JsSearchResponse with Aggregations
+     *
+     * @param aggregations  Elasticsearch aggregations response
+     * @return JsSearchResponse
+     */
+    public JsSearchResponse withAggregations(Aggregations aggregations) {
+        if (aggregations != null) {
+            this.jsAggregations = JsAggregations.fromElasticsearchResponse(aggregations);
+        }
         return this;
     }
 }

@@ -39,8 +39,8 @@ public class JsQueryObject {
 
                 // special cases
                 if (QueryStringParamKey.valueOf(key).getClassName() == Float.class
-                        && value instanceof Double) {
-                    value = ((Double) value).floatValue();
+                        && value instanceof Long) {
+                    value = ((Long) value).floatValue();
                 }
                 if (QueryStringParamKey.valueOf(key) == QueryStringParamKey.FUZZINESS) {
                     Fuzziness fuzziness;
@@ -53,13 +53,15 @@ public class JsQueryObject {
                 }
                 if (QueryStringParamKey.valueOf(key) == QueryStringParamKey.FIELDS) {
                     Map<String, Float> modifiedFields = new HashMap<>();
-                    ((Map<String, Double>) value).forEach((fieldKey, doubleValue) -> {
-                        float floatValue = doubleValue.floatValue();
+                    ((Map<String, Long>) value).forEach((fieldKey, longValue) -> {
+                        float floatValue = longValue.floatValue();
                         modifiedFields.put(fieldKey, floatValue);
                     });
                     value = modifiedFields;
                 }
-                builder.addQueryStringParams(QueryStringParamKey.valueOf(key), value);
+                builder.addQueryStringParams(
+                        QueryStringParamKey.valueOf(key),
+                        QueryStringParamKey.valueOf(key).getClassName().cast(value));
             }
         }
         if (json.getString("aggregationQuery") != null) {

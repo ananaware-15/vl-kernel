@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.graal;
 
+import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
 import com.tracelink.dnp.sdk.graal.module.ESModuleIOV;
@@ -24,7 +25,6 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.net.MalformedURLException;
 import java.net.URI;
-import java.net.URISyntaxException;
 import java.net.URL;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
@@ -36,10 +36,9 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.Consumer;
-import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.utils.ResourceUtils.loadResource;
 
@@ -149,7 +148,6 @@ public class GraalEngine {
          * function and then applies this function
          * @throws NullPointerException if before is null
          *
-         * @see #andThen(java.util.function.Function)
          */
         default <V> GraalFunction<V, R> compose(GraalFunction<? super V, ? extends T> before) {
             Objects.requireNonNull(before);
@@ -169,7 +167,6 @@ public class GraalEngine {
          * applies the {@code after} function
          * @throws NullPointerException if after is null
          *
-         * @see #compose(java.util.function.Function)
          */
         default <V> GraalFunction<T, V> andThen(GraalFunction<? super R, ? extends V> after) {
             Objects.requireNonNull(after);
@@ -329,14 +326,16 @@ public class GraalEngine {
      * @return New Graal Context
      */
     public GraalContext newContext(Map<String, String> buildOptions, String deployedAt) {
-        final List<String> allowedClasses = Arrays.asList(
+        final List<Pattern> allowedClasses = createHostClassAllowedFilters(Lists.newArrayList(
                     "java.lang.System",
                     "java.net.URI",
                     "java.time.Instant",
                     "com.tracelink.dnp.sdk.graal.module.ESModuleIOV",
                     "io.vertx.core.json.Json",
+                    "com.tracelink.dnp.api.**",
                     "io.vertx.core.json.JsonArray",
-                    "io.vertx.core.json.JsonObject");
+                    "io.vertx.core.json.JsonObject"));
+
 
         final Context.Builder builder = Context.newBuilder(JsUtils.LANG)
                     .allowCreateProcess(false)
@@ -347,7 +346,7 @@ public class GraalEngine {
                     .allowHostAccess(hostAccess)
                     .allowPolyglotAccess(PolyglotAccess.ALL)
                     .allowHostClassLoading(false)
-                    .allowHostClassLookup(allowedClasses::contains)
+                    .allowHostClassLookup(test -> allowedFilter(allowedClasses, test))
                     .option("js.intl-402", "true");
 
         // Set the engine
@@ -512,5 +511,40 @@ public class GraalEngine {
             }
         }
         return new StackTraceElement("<async>", methodName == null ? "<error>" : methodName, filename, lineNumber);
+    }
+
+    private boolean allowedFilter(List<Pattern> allowed, String test) {
+        return allowed.stream()
+                    .anyMatch(pattern -> pattern.matcher(test).matches());
+    }
+
+    static List<Pattern> createHostClassAllowedFilters(List<String> globs) {
+        return globs.stream()
+                    .map(GraalEngine::createPattern)
+                    .collect(Collectors.toList());
+    }
+
+    private static Pattern createPattern(String glob) {
+        boolean negate = false;
+        String regex = glob;
+
+        if (glob.charAt(0) == '!') {
+            negate = true;
+            regex = glob.substring(1);
+        }
+
+        return Pattern.compile(
+                    (negate ? "^(?!" : "")
+                                + regex
+                                // replace dots
+                                .replace(".", "(\\.|/)")
+                                // replace stars
+                                .replace("*", "[^\\.]+")
+                                // replace double stars
+                                .replace("[^\\.]+[^\\.]+", ".*")
+                                // replace ?
+                                .replace("?", "\\w")
+                                + (negate ? "$).*$" : "")
+        );
     }
 }

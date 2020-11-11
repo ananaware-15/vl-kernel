@@ -15,7 +15,6 @@
  */
 // Since we intend to use the Function constructor.
 (function (global) {
-    const URI = Java.type('java.net.URI');
     const ESModuleIOV = Java.type('com.tracelink.dnp.sdk.graal.module.ESModuleIOV');
     const io = new ESModuleIOV(global.vertx);
 

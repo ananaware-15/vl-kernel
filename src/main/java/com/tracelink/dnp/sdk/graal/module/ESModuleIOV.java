@@ -15,7 +15,11 @@
  */
 package com.tracelink.dnp.sdk.graal.module;
 
+import com.tracelink.dnp.sdk.context.ApplicationContext;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.graal.GraalVertx;
+import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.Handler;
 import io.vertx.core.Vertx;
 import io.vertx.core.buffer.Buffer;
@@ -25,14 +29,18 @@ import io.vertx.core.logging.LoggerFactory;
 import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.HostAccess;
 
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintStream;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
+import static java.lang.String.format;
 
 public class ESModuleIOV {
 
@@ -257,6 +265,18 @@ public class ESModuleIOV {
         return readFile(new URI(uri), main);
     }
 
+    private boolean checkFileToLoadInRoot(URI maybeChild) {
+        var root = ApplicationContext.getRootDir().orElseThrow(e -> new InternalException("No root directory set"));
+        var rootURI = Try.of(() -> new URI(root));
+        final URI child;
+        if (maybeChild.getScheme() != null) {
+           child = Try.of(() -> new URI(maybeChild.getPath().split("://")[0])).orElse(maybeChild);
+        } else {
+            child = maybeChild;
+        }
+        return rootURI.map(r -> !r.relativize(child).getPath().startsWith("/")).orElse(false);
+    }
+
     @HostAccess.Export
     public String readFile(URI uri, boolean main) throws IOException {
         Buffer buffer;
@@ -266,6 +286,10 @@ public class ESModuleIOV {
                 buffer = fs.readFileBlocking(uri.getPath().substring(1));
                 break;
             case "file":
+//                if (!checkFileToLoadInRoot(uri)) {
+//                    String errmsg = format("Cannot load file from outside root dir root[%s] attempted[%s]", ApplicationContext.getRootDir(), uri.toString());
+//                    throw new IOException(errmsg);
+//                }
                 buffer = fs.readFileBlocking(uri.getPath());
                 break;
             default:
@@ -339,5 +363,10 @@ public class ESModuleIOV {
     public void runOnContext(Handler<Void> handler) {
 
        handler.handle(null);
+    }
+
+    @HostAccess.Export
+    public String uuidv4() {
+        return UUID.randomUUID().toString();
     }
 }

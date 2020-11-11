@@ -6,7 +6,7 @@
   "buildName":  "1.0.0-SNAPSHOT",
   "moduleName": "module-test",
   "appName": "test",
-  "deployedAt": ".",
+  "deployedAt": "/Users/cdriscoll/repos/prometheus/module-user-admin",
   "moduleConfigMap": {
     "s3bucket": "platinum-olymtest03-dnp-dynamic",
     "initialOutboundDataSpace": "default",

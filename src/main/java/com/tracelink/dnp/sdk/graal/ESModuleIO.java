@@ -27,11 +27,14 @@ import io.vertx.core.logging.LoggerFactory;
 import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.HostAccess;
 
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintStream;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.regex.Matcher;
@@ -48,6 +51,24 @@ public class ESModuleIO {
     private static final Pattern aliasDef = Pattern.compile("(\\*|[a-zA-Z_$][0-9a-zA-Z_$]*) as ([a-zA-Z_$][0-9a-zA-Z_$]*)", Pattern.DOTALL);
 
     private Vertx vertx;
+
+    /**
+     * Reads a file from disk, adapts it, and writes it back if the contents have changed.
+     *
+     * @param filename - File to read/write
+     * @return The File
+     */
+    public Try<File> adaptFile(String filename) {
+        return Try.of(() -> {
+            Path filePath = Path.of(filename).toAbsolutePath().normalize();
+            var code = Files.readString(filePath);
+            var content = adapt(code);
+            if (!code.equals(content)) {
+                Files.writeString(filePath, content);
+            }
+            return filePath.toFile();
+        });
+    }
 
     @HostAccess.Export
     private static String replace(String source, Pattern pattern, Function<Matcher, String> fn) {

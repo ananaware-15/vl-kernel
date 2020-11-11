@@ -70,6 +70,8 @@
                 name: sourceURL
             });
 
+            console.log("************* " + JSON.stringify(module))
+
             func.apply(module, [module.exports, module.require, module, module.filename, dir]);
             module.loaded = true;
             module.main = main;
@@ -102,11 +104,14 @@
     };
 
     function Require(id, parent) {
+        console.log("************* Require" + id + " " + JSON.stringify(this))
         const uri = Require.resolve(id, parent);
 
         if (!uri) {
+            console.log("************* ModuleError was not found" + id + " " + parent)
             throw new ModuleError('Module "' + id + '" was not found', 'MODULE_NOT_FOUND');
         }
+
 
         if (Require.cache[uri]) {
             return Require.cache[uri];
@@ -118,7 +123,7 @@
     }
 
     Require.resolve = function (id, parent) {
-        
+        console.log("************* " + id + " " + parent)
         const roots = findRoots(parent);
         let start = id.substring(0, 2);
         for (let i = 0; i < roots.length; ++i) {

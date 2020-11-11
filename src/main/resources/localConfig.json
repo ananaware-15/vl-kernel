@@ -5,8 +5,8 @@
   "provider": "tracelink",
   "buildName":  "1.0.0-SNAPSHOT",
   "moduleName": "module-test",
-  "appName": "test",
-  "deployedAt": "/Users/cdriscoll/repos/prometheus/module-user-admin",
+  "appName": "demo-motd",
+  "deployedAt": "/Users/cdriscoll/repos/prometheus/module-demo-jsmotd",
   "moduleConfigMap": {
     "s3bucket": "platinum-olymtest03-dnp-dynamic",
     "initialOutboundDataSpace": "default",

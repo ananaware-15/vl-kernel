@@ -81,6 +81,11 @@ public class GraalEngine {
                     .internal(true)
                     .buildLiteral(),
             Source.newBuilder(JsUtils.LANG,
+                        loadResource("/js/polyfill/uuid.js"),
+                        "/js/polyfill/uuid.js")
+                        .internal(true)
+                        .buildLiteral(),
+            Source.newBuilder(JsUtils.LANG,
                     loadResource("/js/polyfill/error/BadRequestError.js"),
                     "/js/polyfill/error/BadRequestError.js")
                     .internal(true)
@@ -316,6 +321,13 @@ public class GraalEngine {
         engine = builder.build();
     }
 
+    @HostAccess.Export
+    public void registerCodec(Class className) {
+        vertx.getDelegate().eventBus()
+                    .unregisterCodec(className.getName())
+                    .registerCodec(new JSObjectMessageCodec(className.getName()));
+    }
+    
     /**
      * Create a new Context.
      *

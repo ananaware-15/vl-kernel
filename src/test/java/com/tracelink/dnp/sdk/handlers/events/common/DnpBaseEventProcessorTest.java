@@ -218,59 +218,6 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
     }
 
     @Test
-    public void testSchemaValidationFailed2() throws Throwable {
-        DnpEventProcessor processor = buildProcessor(new TLEventHandlerGood());
-        assertThat(processor, is(not(nullValue())));
-
-        String eventName = "foo:bar:v1";
-        String eventBody = "DEMO PAYLOAD";
-        Message<String> event = buildMockEvent(eventName, eventBody, false);
-
-        String configJson = "{"
-                + "\"s3bucket\":\"my-bucket\","
-                + "\"logging\":{"
-                + "  \"businessContext\":{"
-                + "    \"HelloRequest\":["
-                + "      {\"name\":\"msg\",\"expression\":\"$.message\"}"
-                + "    ]"
-                + "  }"
-                + "}," +
-                "\"initialOwner\":\"me\"}";
-        JsonObject configObj = JsonObject.fromJson(configJson).orElseThrow(RuntimeException::new);
-
-        DnpContext context = DnpContextBuilder.forProcessor(processor)
-                .withHeader(header)
-                .withConfig(configObj)
-                .withLogger(contextLogger)
-                .withModuleContext(moduleContext)
-                .withVertx(vertx)
-                .withOpaClient(opaClient)
-                .withPolicyLoader(policyLoader)
-                .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
-                .buildNonRx()
-                .map(DnpContext.class::cast)
-                .blockingGet();
-
-        DnpIntermediateRequest intermediateRequest =
-                DnpIntermediateRequest.builder().withPayload(eventBody).withHandlerContext(context).build();
-
-        Try<Single<DnpIntermediateRequest<String>>> whiteBoxResult =
-                Try.of(() -> Whitebox.invokeMethod(processor, "validateRequest", intermediateRequest, eventName));
-
-        whiteBoxResult.orElseThrow(ex -> {
-            if (ex instanceof NullPointerException) {
-                System.out.println("EXCEPTION IS NPE");
-            } else if (ex instanceof SchemaValidationException) {
-                System.out.println("EXCEPTION IS SVE");
-            } else {
-                System.out.println("EXCEPTION IS IDK");
-            }
-            return ex;
-        });
-        assertThat(whiteBoxResult.isSuccess(), is(true));
-    }
-
-    @Test
     public void testIsEnableHandlerEnforcementStringSuccess() {
         JsonObject config = new JsonObject();
         config.put("enableHandlerEnforcement", "true");

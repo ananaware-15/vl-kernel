@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.graal;
 
+import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.graal.module.ESModuleIO;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
@@ -18,7 +18,8 @@ public class JsEntity {
      * @param sourceCodeLocation the location of java script source code.
      */
     public JsEntity(String sourceCodeLocation) {
-        this.io = new ESModuleIO();
+        var vertx = VertxUtils.getInstance().getVertx().get();
+        this.io = new ESModuleIO(new GraalVertx(vertx));
         this.sourceCodeLocation = sourceCodeLocation;
 
         reloadSourceFile();

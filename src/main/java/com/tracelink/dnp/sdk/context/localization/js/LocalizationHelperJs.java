@@ -1,8 +1,10 @@
 package com.tracelink.dnp.sdk.context.localization.js;
 
+import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.JsJava;
-import com.tracelink.dnp.sdk.graal.module.FilesystemFolder;
+import com.tracelink.dnp.sdk.graal.ESModuleIO;
+import com.tracelink.dnp.sdk.graal.GraalVertx;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Single;
@@ -18,6 +20,7 @@ public class LocalizationHelperJs {
     private final ModuleContext moduleContext;
     private final JsJava jsJava;
     private Map<String, String> languageInfo = null;
+    private final ESModuleIO io;
 
     /**
      * Construct LocalizationHelperJs.
@@ -30,6 +33,8 @@ public class LocalizationHelperJs {
         this.config = config;
         this.moduleContext = moduleContext;
         this.jsJava = jsJava;
+        var vertx = VertxUtils.getInstance().getVertx().get();
+        this.io = new ESModuleIO(new GraalVertx(vertx));
     }
 
     /**
@@ -56,11 +61,10 @@ public class LocalizationHelperJs {
             String msg = "Language '" + lang + "' not configured and no default set";
             return jsJava.toPromiseJson(Single.error(new IllegalArgumentException(msg)));
         } else {
-            var fileSystemFolder = FilesystemFolder.create(moduleContext.getDeployedAt());
             String relativePath = filename;
 
             var result = Single.fromCallable(() -> {
-                String data = fileSystemFolder.getFile(relativePath);
+                String data = io.readFile(relativePath);
                 if (StringUtils.isEmpty(data)) {
                     throw new IllegalArgumentException("Unable to load '" + relativePath + "': File not found");
                 }

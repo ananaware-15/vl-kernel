@@ -3,8 +3,6 @@ package com.tracelink.dnp.sdk.graal;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
-import com.tracelink.dnp.sdk.graal.module.ESModuleIOV;
-import com.tracelink.dnp.sdk.graal.module.FilesystemFolder;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.TlLogHandler;
 import io.netty.buffer.Unpooled;
@@ -330,7 +328,7 @@ public class GraalEngine {
                     "java.lang.System",
                     "java.net.URI",
                     "java.time.Instant",
-                    "com.tracelink.dnp.sdk.graal.module.ESModuleIOV",
+                    "com.tracelink.dnp.sdk.graal.ESModuleIO",
                     "io.vertx.core.json.Json",
                     "com.tracelink.dnp.api.**",
                     "io.vertx.core.json.JsonArray",
@@ -387,13 +385,13 @@ public class GraalEngine {
         // that root by using ../../...
         // In other words, it behaves as is the root folder was the root of the filesystem.
         loggerJs.debug("Setting root directory to {}", deployedAt);
-        var fileSystemFolder = FilesystemFolder.create(deployedAt);
+//        var fileSystemFolder = FilesystemFolder.create(deployedAt);
 //        Require.enable(context, fileSystemFolder, loggerJs);
 
 
         // Override the default load function to allow proper mapping of file for debugging
 
-        var io = new ESModuleIOV(vertx);
+        var io = new ESModuleIO(vertx);
         bindings.putMember("load", new GraalFunction<Object, Value>() {
             @Override
             public Value apply(Object value) {

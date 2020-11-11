@@ -13,12 +13,10 @@
  *
  *  You may elect to redistribute this code under either of these licenses.
  */
-package com.tracelink.dnp.sdk.graal.module;
+package com.tracelink.dnp.sdk.graal;
 
 import com.tracelink.dnp.sdk.context.ApplicationContext;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
-import com.tracelink.dnp.sdk.graal.GraalVertx;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.Handler;
 import io.vertx.core.Vertx;
@@ -29,7 +27,6 @@ import io.vertx.core.logging.LoggerFactory;
 import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.HostAccess;
 
-import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintStream;
@@ -42,9 +39,9 @@ import java.util.regex.Pattern;
 
 import static java.lang.String.format;
 
-public class ESModuleIOV {
+public class ESModuleIO {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger(ESModuleIOV.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(ESModuleIO.class);
 
     private static final Pattern importDef = Pattern.compile("import (\\* as [a-zA-Z_$][0-9a-zA-Z_$]*|\\{.+?}) from ['\"]([0-9a-zA-Z_$@./\\- ]+)['\"];?", Pattern.DOTALL);
     private static final Pattern exportDef = Pattern.compile("\\{(.+?)}", Pattern.DOTALL);
@@ -121,7 +118,7 @@ public class ESModuleIOV {
     private final FileSystem fs;
 
     @HostAccess.Export
-    public ESModuleIOV(GraalVertx vertx) {
+    public ESModuleIO(GraalVertx vertx) {
         this.vertx = vertx.getDelegate().getDelegate();
         this.fs = this.vertx.fileSystem();
     }

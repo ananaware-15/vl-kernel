@@ -127,6 +127,11 @@ public class JsUtils {
             List<Object> list = (List<Object>) object;
             list = list.stream().filter(Objects::nonNull).map(JsUtils::wrapObject).collect(Collectors.toList());
             return Value.asValue(ProxyArray.fromList(list));
+        } else if (object instanceof Float) {
+            // graal converts a float to a double before passing it to Javascript.
+            // the problem is that when it does that it adds extra precision numbers.
+            // so in order to pass the original value we get the string out of a float and then convert it to a double.
+            return Double.valueOf(object.toString());
         } else {
             return object;
         }

@@ -199,7 +199,8 @@ public class Module implements RequireFunction {
         Folder parent = ThreadLocalSource.get()
                 .filter(source -> rootFolder.equals(currentFolder))
                 .map(source -> Path.of(source.getName()).getParent())
-                .map(path -> Path.of(rootFolder.getPath()).relativize(path))
+                .map(Path::toAbsolutePath)
+                .map(path -> Path.of(rootFolder.getPath()).toAbsolutePath().relativize(path))
                 .map(Object::toString)
                 .map(rootFolder::getFolder)
                 .filter(Objects::nonNull)
@@ -408,9 +409,11 @@ public class Module implements RequireFunction {
         // to eval to override global context, but it caused problems Object.create.
         //
         // The \n at the end is to take care of files ending with a comment
-        Value function =
-                context.eval(
-                        "js", "(function (exports, require, module, __filename, __dirname) {" + code + "\n})");
+        Source source = Source.newBuilder(JsUtils.LANG,
+                "(function (exports, require, module, __filename, __dirname) {" + code + "\n})",
+                fullPath)
+                .buildLiteral();
+        Value function = context.eval(source);
         function.execute(created.exports, created, created.module, filename, dirname);
 
         // Scripts are free to replace the global exports symbol with their own, so we
@@ -546,14 +549,14 @@ public class Module implements RequireFunction {
         return Pattern.compile(
                 (negate ? "^(?!" : "")
                         + regex
-                                // replace dots
-                                .replace(".", "(\\.|/)")
-                                // replace stars
-                                .replace("*", "[^\\.]+")
-                                // replace double stars
-                                .replace("[^\\.]+[^\\.]+", ".*")
-                                // replace ?
-                                .replace("?", "\\w")
+                        // replace dots
+                        .replace(".", "(\\.|/)")
+                        // replace stars
+                        .replace("*", "[^\\.]+")
+                        // replace double stars
+                        .replace("[^\\.]+[^\\.]+", ".*")
+                        // replace ?
+                        .replace("?", "\\w")
                         + (negate ? "$).*$" : "")
         );
     }

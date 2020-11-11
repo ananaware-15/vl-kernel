@@ -1,5 +1,10 @@
 package com.tracelink.dnp.sdk.graal.module;
 
+import com.tracelink.dnp.utils.functional.Try;
+
+import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -16,6 +21,23 @@ public class ESModuleIO {
     private static final Pattern ALIAS_PATTERN =
             Pattern.compile("(\\*|[a-zA-Z_$][0-9a-zA-Z_$]*) as ([a-zA-Z_$][0-9a-zA-Z_$]*)", Pattern.DOTALL);
 
+    /**
+     * Reads a file from disk, adapts it, and writes it back if the contents have changed.
+     *
+     * @param filename - File to read/write
+     * @return The File
+     */
+    public Try<File> adaptFile(String filename) {
+        return Try.of(() -> {
+            Path filePath = Path.of(filename).toAbsolutePath().normalize();
+            var code = Files.readString(filePath);
+            var content = adapt(code);
+            if (!code.equals(content)) {
+                Files.writeString(filePath, content);
+            }
+            return filePath.toFile();
+        });
+    }
 
     /**
      * Parse the given JavaScript statement and convert.

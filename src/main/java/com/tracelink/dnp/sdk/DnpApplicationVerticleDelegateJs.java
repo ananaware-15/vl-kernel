@@ -191,12 +191,22 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
 
         GraalContextPoolBuilder.PoolType poolTypeToUse = poolType;
         Map<String, Object> configMapToUse = this.configMapWithoutDebugOptions;
+        Map<String, String> inspectOptions = null;
         if (enableDebugging) {
-            poolTypeToUse = GraalContextPoolBuilder.PoolType.SINGLETON;
+            poolTypeToUse = GraalContextPoolBuilder.PoolType.BOTTOMLESS;
             configMapToUse = createConfigMapWithDebugOptions(parent.moduleContext.getConfigMap());
+            Map<String, String> jsContextOptionsToUse = GraalContextPool.getJsContextOptions(configMapToUse);
+
+            String keyword = "inspect";
+            String prefix = keyword + ".";
+            inspectOptions = Maps.filterKeys(Maps.newHashMap(jsContextOptionsToUse),
+                    key -> Objects.nonNull(key) && (key.equals(keyword) || key.startsWith(prefix)));
+            inspectOptions.keySet().forEach(jsContextOptionsToUse::remove);
+            configMapToUse.put("jsContextOptions", jsContextOptionsToUse);
         }
+
         var pool = GraalContextPool.builder()
-                .withEngine(new GraalEngine(getVertex(), defaultLogger))
+                .withEngine(new GraalEngine(getVertex(), defaultLogger, inspectOptions))
                 .withModuleContext(parent.moduleContext)
                 .withConfig(configMapToUse)
                 .withName(name)

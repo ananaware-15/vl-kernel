@@ -839,6 +839,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
         writeContext.setLinking(contextPack.isLinking());
         writeContext.setLinkingOff(contextPack.getLinkingOff());
         writeContext.setSkipVerChk(contextPack.getWriteContext().isSkipVerChk());
+        writeContext.setSkipDerivedFieldWithRelationshipLookup(
+                contextPack.getWriteContext().isSkipDerivedFieldWithRelationshipLookup());
         return writeContext;
     }
 

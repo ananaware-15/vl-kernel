@@ -8,6 +8,7 @@ import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.authzclient.policy.TLRxPolicyClientImpl;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.exceptions.InternalKeyMismatchException;
 import com.tracelink.dnp.utils.functional.Try;
 import io.jsonwebtoken.Claims;
@@ -100,6 +101,7 @@ public class TLAuthzClientTest {
 
         ctxBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withVertx(Vertx.vertx())
+                .withModuleContext(ModuleContext.builder().build())
                 .withVaultKeyLoader(vaultKeyLoader)
                 .withPolicyLoader(mock(TLPolicyLoader.class))
                 .withOpaClient(opaClient)

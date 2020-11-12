@@ -75,6 +75,7 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
 
         DnpContextBuilder builder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withVertx(parent.getRxVertx())
+                .withModuleContext(parent.moduleContext)
                 .withVaultKeyLoader(parent.getVaultKeyLoader())
                 .withPolicyLoader(parent.getPolicyLoader())
                 .withOpaClient(parent.getOpaClient())

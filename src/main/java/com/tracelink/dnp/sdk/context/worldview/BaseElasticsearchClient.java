@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.worldview.elasticsearch.ESTypeEnum;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
@@ -189,7 +189,7 @@ public abstract class BaseElasticsearchClient {
      * @param indexType type of index
      * @return String
      */
-    public static String getIndexByType(ESTypeEnum indexType) {
+    public static String getIndexByType(ESIndexTypeEnum indexType) {
         switch (indexType) {
             case WRITE_ONCE:
                 return "write_once";

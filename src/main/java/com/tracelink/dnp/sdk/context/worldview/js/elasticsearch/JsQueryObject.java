@@ -91,7 +91,7 @@ public class JsQueryObject {
 
     @JsProperty(type = String.class,
             name = "queryString",
-            description = "The queryString")
+            description = "The query string")
     @JsonProperty("queryString")
     public String getQueryString() {
         return queryString;
@@ -104,7 +104,7 @@ public class JsQueryObject {
 
     @JsProperty(type = String.class,
             name = "aggregationQuery",
-            description = "The aggregationQuery")
+            description = "The aggregation query")
     @JsonInclude(JsonInclude.Include.NON_DEFAULT)
     @JsonProperty("aggregationQuery")
     public String getAggregationQuery() {
@@ -151,7 +151,7 @@ public class JsQueryObject {
      */
     @JsProperty(type = GenericTLObject.class,
             name = "queryStringParams",
-            description = "The queryStringParams")
+            description = "Settings for query string query")
     @JsonInclude(JsonInclude.Include.NON_DEFAULT)
     @JsonProperty("queryStringParams")
     public Map<QueryStringParamKey, Object> getQueryStringParams() {

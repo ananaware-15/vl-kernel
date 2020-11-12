@@ -3,7 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.ElasticsearchClient;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
-import com.tracelink.dnp.api.context.worldview.elasticsearch.ESTypeEnum;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchValidationException;
@@ -51,7 +51,7 @@ public class ElasticsearchClientImpl extends BaseElasticsearchClient implements 
      * {@inheritDoc}
      */
     @Override
-    public Try<BulkResponse> index(ESTypeEnum indexType, List<String> payload) {
+    public Try<BulkResponse> index(ESIndexTypeEnum indexType, List<String> payload) {
         return indexInternal(indexType, payload, DocWriteRequest.OpType.INDEX);
     }
 
@@ -59,7 +59,7 @@ public class ElasticsearchClientImpl extends BaseElasticsearchClient implements 
      * {@inheritDoc}
      */
     @Override
-    public Try<BulkResponse> update(ESTypeEnum indexType, List<String> payload) {
+    public Try<BulkResponse> update(ESIndexTypeEnum indexType, List<String> payload) {
         return indexInternal(indexType, payload, DocWriteRequest.OpType.UPDATE);
     }
 
@@ -67,7 +67,7 @@ public class ElasticsearchClientImpl extends BaseElasticsearchClient implements 
      * {@inheritDoc}
      */
     @Override
-    public Try<BulkResponse> create(ESTypeEnum indexType, List<String> payload) {
+    public Try<BulkResponse> create(ESIndexTypeEnum indexType, List<String> payload) {
         return indexInternal(indexType, payload, DocWriteRequest.OpType.CREATE);
     }
 
@@ -75,7 +75,7 @@ public class ElasticsearchClientImpl extends BaseElasticsearchClient implements 
      * {@inheritDoc}
      */
     @Override
-    public Try<MultiGetResponse> get(ESTypeEnum indexType, List<String> keys) {
+    public Try<MultiGetResponse> get(ESIndexTypeEnum indexType, List<String> keys) {
         return Try.of(() -> {
             MultiGetRequest request = new MultiGetRequest();
             String indexName = getIndexByType(indexType);
@@ -90,7 +90,7 @@ public class ElasticsearchClientImpl extends BaseElasticsearchClient implements 
      * {@inheritDoc}
      */
     @Override
-    public Try<BulkResponse> delete(ESTypeEnum indexType, List<String> keys) {
+    public Try<BulkResponse> delete(ESIndexTypeEnum indexType, List<String> keys) {
         return Try.of(() -> {
             BulkRequest request = new BulkRequest();
             String indexName = getIndexByType(indexType);
@@ -105,7 +105,7 @@ public class ElasticsearchClientImpl extends BaseElasticsearchClient implements 
      * {@inheritDoc}
      */
     @Override
-    public Try<SearchResponse> search(ESTypeEnum indexType, QueryObject queryObject) {
+    public Try<SearchResponse> search(ESIndexTypeEnum indexType, QueryObject queryObject) {
         return Try.of(() -> {
             SearchSourceBuilder searchSourceBuilder = new SearchSourceBuilder();
             QueryStringQueryBuilder queryStringBuilder =
@@ -123,7 +123,9 @@ public class ElasticsearchClientImpl extends BaseElasticsearchClient implements 
         });
     }
 
-    private Try<BulkResponse> indexInternal(ESTypeEnum indexType, List<String> payload, DocWriteRequest.OpType opType) {
+    private Try<BulkResponse> indexInternal(ESIndexTypeEnum indexType,
+                                            List<String> payload,
+                                            DocWriteRequest.OpType opType) {
         return Try.of(() -> {
             BulkRequest request = new BulkRequest();
 

@@ -5,7 +5,7 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.context.worldview.elasticsearch.ESTypeEnum;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.sdk.context.JsTestBase;
@@ -106,9 +106,9 @@ public class ElasticsearchClientJsTest extends JsTestBase {
 
         // Create elasticsearch indices
         CreateIndexRequest createMutableIndexRequest =
-                new CreateIndexRequest(BaseElasticsearchClient.getIndexByType(ESTypeEnum.MUTABLE));
+                new CreateIndexRequest(BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE));
         CreateIndexRequest createWriteOnceIndexRequest =
-                new CreateIndexRequest(BaseElasticsearchClient.getIndexByType(ESTypeEnum.WRITE_ONCE));
+                new CreateIndexRequest(BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.WRITE_ONCE));
         restHighLevelClient.indices().create(createMutableIndexRequest, RequestOptions.DEFAULT);
         restHighLevelClient.indices().create(createWriteOnceIndexRequest, RequestOptions.DEFAULT);
 

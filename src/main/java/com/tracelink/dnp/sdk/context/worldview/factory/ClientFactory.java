@@ -2,7 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview.factory;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.AwsClient;
-import com.tracelink.dnp.api.context.worldview.elasticsearch.ESTypeEnum;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.BaseClientBuilder;
@@ -138,13 +138,13 @@ public abstract class ClientFactory {
     protected List<AcknowledgedResponse> loadElasticsearchMapping(RestHighLevelClient restHighLevelClient) {
         return getElasticsearchMapping().stream()
                 .flatMap(mapping ->
-                        Arrays.stream(ESTypeEnum.values()).distinct()
+                        Arrays.stream(ESIndexTypeEnum.values()).distinct()
                         .map(type -> this.makeMappingRequest(type, mapping, restHighLevelClient)))
                 .collect(Collectors.toList());
 
     }
 
-    private AcknowledgedResponse makeMappingRequest(ESTypeEnum type,
+    private AcknowledgedResponse makeMappingRequest(ESIndexTypeEnum type,
                                                     String mapping,
                                                     RestHighLevelClient restHighLevelClient) {
         return Try.of(() -> {

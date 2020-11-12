@@ -2,7 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview.factory;
 
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.worldview.elasticsearch.ESTypeEnum;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
@@ -81,9 +81,9 @@ public class ClientFactoryTest {
                 HttpHost.create(container.getHttpHostAddress())));
 
         CreateIndexRequest createMutableIndexRequest =
-                new CreateIndexRequest(BaseElasticsearchClient.getIndexByType(ESTypeEnum.MUTABLE));
+                new CreateIndexRequest(BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE));
         CreateIndexRequest createWriteOnceIndexRequest =
-                new CreateIndexRequest(BaseElasticsearchClient.getIndexByType(ESTypeEnum.WRITE_ONCE));
+                new CreateIndexRequest(BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.WRITE_ONCE));
         restHighLevelClient.indices().create(createMutableIndexRequest, RequestOptions.DEFAULT);
         restHighLevelClient.indices().create(createWriteOnceIndexRequest, RequestOptions.DEFAULT);
 
@@ -131,7 +131,7 @@ public class ClientFactoryTest {
         assertEquals(true, response.get(0).isAcknowledged());
 
         Request mappingRequest = new Request("GET",
-                BaseElasticsearchClient.getIndexByType(ESTypeEnum.MUTABLE) + "/_mapping");
+                BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE) + "/_mapping");
         Response mappingResponse = restHighLevelClient.getLowLevelClient().performRequest(mappingRequest);
 
         JsonObject mappingJson = JsonObject.fromJson(EntityUtils.toString(mappingResponse.getEntity())).get();

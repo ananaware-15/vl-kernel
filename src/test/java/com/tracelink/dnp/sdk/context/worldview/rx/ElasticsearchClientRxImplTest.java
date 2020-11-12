@@ -10,7 +10,7 @@ import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
-import com.tracelink.dnp.api.context.worldview.elasticsearch.ESTypeEnum;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
@@ -125,9 +125,9 @@ public class ElasticsearchClientRxImplTest {
 
         // Create elasticsearch indices
         CreateIndexRequest createMutableIndexRequest =
-                new CreateIndexRequest(BaseElasticsearchClient.getIndexByType(ESTypeEnum.MUTABLE));
+                new CreateIndexRequest(BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE));
         CreateIndexRequest createWriteOnceIndexRequest =
-                new CreateIndexRequest(BaseElasticsearchClient.getIndexByType(ESTypeEnum.WRITE_ONCE));
+                new CreateIndexRequest(BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.WRITE_ONCE));
         restHighLevelClient.indices().create(createMutableIndexRequest, RequestOptions.DEFAULT);
         restHighLevelClient.indices().create(createWriteOnceIndexRequest, RequestOptions.DEFAULT);
 
@@ -169,7 +169,7 @@ public class ElasticsearchClientRxImplTest {
         String payloadToBeSearched2 = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer3.data.json");
 
         List<String> payload = Arrays.asList(payloadToBeDeleted, payloadToBeSearched1, payloadToBeSearched2);
-        Single<BulkResponse> response = elasticsearchClientRx.index(ESTypeEnum.MUTABLE, payload);
+        Single<BulkResponse> response = elasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, payload);
         assertEquals(200, response.blockingGet().status().getStatus());
 
         //Sleep for 1 sec to ensure that the indexing is done
@@ -338,7 +338,7 @@ public class ElasticsearchClientRxImplTest {
         List<String> docs = docx.stream().map(JsonNode::toString).collect(Collectors.toList());
         System.out.println(docs.get(0));
 
-        Single<BulkResponse> response = elasticsearchClientRx.index(ESTypeEnum.MUTABLE, docs);
+        Single<BulkResponse> response = elasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, docs);
         BulkResponse bulkResponse = response.blockingGet();
 
         Assert.assertNotNull(bulkResponse);
@@ -369,7 +369,7 @@ public class ElasticsearchClientRxImplTest {
         String BAD_JSON = ",'";
         docs.set(4, docs.get(4).replace(",\"", BAD_JSON));
 
-        Single<BulkResponse> response = elasticsearchClientRx.index(ESTypeEnum.MUTABLE, docs);
+        Single<BulkResponse> response = elasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, docs);
 
         final BulkResponse[] bulkResponse = {null};
         final Throwable[] errs = {null};
@@ -399,7 +399,7 @@ public class ElasticsearchClientRxImplTest {
                 "Hewitt OR Somerville")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
-        SearchResponse searchResponse = elasticsearchClientRx.search(ESTypeEnum.MUTABLE, queryObject).blockingGet();
+        SearchResponse searchResponse = elasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
         assertEquals(2, searchResponse.getHits().getTotalHits().value);
     }
 
@@ -413,7 +413,7 @@ public class ElasticsearchClientRxImplTest {
                 .withResultFrom(0)
                 .withResultSize(1)
                 .build();
-        SearchResponse searchResponse = elasticsearchClientRx.search(ESTypeEnum.MUTABLE, queryObject).blockingGet();
+        SearchResponse searchResponse = elasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
         assertEquals(1, searchResponse.getHits().getHits().length);
 
         QueryObject queryObject2 = QueryObject.builder(
@@ -424,7 +424,7 @@ public class ElasticsearchClientRxImplTest {
                 .withResultSize(1)
                 .build();
 
-        SearchResponse searchResponse2 = elasticsearchClientRx.search(ESTypeEnum.MUTABLE, queryObject2).blockingGet();
+        SearchResponse searchResponse2 = elasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject2).blockingGet();
         assertEquals(1, searchResponse2.getHits().getHits().length);
 
         QueryObject queryObject3 = QueryObject.builder(
@@ -434,7 +434,7 @@ public class ElasticsearchClientRxImplTest {
                 .withResultFrom(0)
                 .withResultSize(3)
                 .build();
-        SearchResponse searchResponse3 = elasticsearchClientRx.search(ESTypeEnum.MUTABLE, queryObject3).blockingGet();
+        SearchResponse searchResponse3 = elasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject3).blockingGet();
         assertEquals(2, searchResponse3.getHits().getHits().length);
     }
 
@@ -447,7 +447,7 @@ public class ElasticsearchClientRxImplTest {
                 .withAggregationQuery("{\"aggs\": {\"avg_age\":{\"avg\":{\"field\":\"dnpPlayer.age\"}}}}")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
-        SearchResponse searchResponse = elasticsearchClientRx.search(ESTypeEnum.MUTABLE, queryObject).blockingGet();
+        SearchResponse searchResponse = elasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
         assertEquals(2, searchResponse.getHits().getTotalHits().value);
         Avg agg = searchResponse.getAggregations().get("avg_age");
         assertEquals(38.5, agg.getValue(), 0);
@@ -461,7 +461,7 @@ public class ElasticsearchClientRxImplTest {
                 "*Hewitt OR Somerville")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, false)
                 .build();
-        SearchResponse searchResponse = elasticsearchClientRx.search(ESTypeEnum.MUTABLE, queryObject).blockingGet();
+        SearchResponse searchResponse = elasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
     }
 
     @Test
@@ -472,7 +472,7 @@ public class ElasticsearchClientRxImplTest {
                 "Hewitt OR Somerville")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
-        SearchResponse searchResponse = elasticsearchClientRx.search(ESTypeEnum.MUTABLE, queryObject).blockingGet();
+        SearchResponse searchResponse = elasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
         assertEquals(0, searchResponse.getHits().getTotalHits().value);
     }
 
@@ -484,7 +484,7 @@ public class ElasticsearchClientRxImplTest {
                 "random query string")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
-        SearchResponse searchResponse = elasticsearchClientRx.search(ESTypeEnum.MUTABLE, queryObject).blockingGet();
+        SearchResponse searchResponse = elasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
         assertEquals(0, searchResponse.getHits().getTotalHits().value);
     }
 
@@ -496,7 +496,7 @@ public class ElasticsearchClientRxImplTest {
                 "Hewitt OR Somerville")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, "incorrect_type")
                 .build();
-        SearchResponse searchResponse = elasticsearchClientRx.search(ESTypeEnum.MUTABLE, queryObject).blockingGet();
+        SearchResponse searchResponse = elasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
         assertEquals(0, searchResponse.getHits().getTotalHits().value);
     }
 
@@ -504,7 +504,7 @@ public class ElasticsearchClientRxImplTest {
     public void testDelete() {
         System.out.println("***** " + name.getMethodName() + " *****");
         BulkResponse deleteReponse = elasticsearchClientRx
-                .delete(ESTypeEnum.MUTABLE, List.of("dnpPlayer00001"))
+                .delete(ESIndexTypeEnum.MUTABLE, List.of("dnpPlayer00001"))
                 .blockingGet();
 
         Assert.assertEquals(RestStatus.OK, deleteReponse.getItems()[0].status());
@@ -514,7 +514,7 @@ public class ElasticsearchClientRxImplTest {
     public void testDeleteNonExistingDocument() {
         System.out.println("***** " + name.getMethodName() + " *****");
         BulkResponse deleteReponse = elasticsearchClientRx
-                .delete(ESTypeEnum.MUTABLE, List.of("random_id"))
+                .delete(ESIndexTypeEnum.MUTABLE, List.of("random_id"))
                 .blockingGet();
 
         Assert.assertEquals(RestStatus.NOT_FOUND, deleteReponse.getItems()[0].status());
@@ -528,7 +528,7 @@ public class ElasticsearchClientRxImplTest {
         String dnpUserData = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.data.json");
         List<String> payload = List.of(dnpUserData);
 
-        Single<BulkResponse> indexResponse = elasticsearchClientRx.index(ESTypeEnum.MUTABLE, payload);
+        Single<BulkResponse> indexResponse = elasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, payload);
         System.out.println(indexResponse.blockingGet().getItems()[0].getResponse().toString());
         assertEquals(200, indexResponse.blockingGet().status().getStatus());
         assertEquals("dnpUser123", indexResponse.blockingGet().getItems()[0].getResponse().getId());
@@ -536,13 +536,13 @@ public class ElasticsearchClientRxImplTest {
 
         // Step #2: Get documents count
         Request countRequest = new Request("GET",
-                BaseElasticsearchClient.getIndexByType(ESTypeEnum.MUTABLE) + "/_count");
+                BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE) + "/_count");
         Response countResponse = restHighLevelClient.getLowLevelClient().performRequest(countRequest);
         System.out.println("***** Number of indexed documents: " + EntityUtils.toString(countResponse.getEntity()));
 
         // Step #3: Get dnpUser document
         Request getRequest = new Request("GET",
-                BaseElasticsearchClient.getIndexByType(ESTypeEnum.MUTABLE) + "/_doc/dnpUser123");
+                BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE) + "/_doc/dnpUser123");
         Response getResponse = restHighLevelClient.getLowLevelClient().performRequest(getRequest);
         System.out.println("***** dnpUser indexed document *********");
         printPrettyJson(EntityUtils.toString(getResponse.getEntity()));
@@ -553,7 +553,7 @@ public class ElasticsearchClientRxImplTest {
                 "john")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
-        SearchResponse dnpUserSearchResponse = elasticsearchClientRx.search(ESTypeEnum.MUTABLE, dnpUserQueryObject).blockingGet();
+        SearchResponse dnpUserSearchResponse = elasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, dnpUserQueryObject).blockingGet();
         assertEquals(1, dnpUserSearchResponse.getHits().getTotalHits().value);
         System.out.println("***** dnpUser search result *********");
         printPrettyJson(dnpUserSearchResponse.getHits().getAt(0).getSourceAsString());
@@ -564,7 +564,7 @@ public class ElasticsearchClientRxImplTest {
                 "pulpit")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
-        SearchResponse dnpSearchResponse = elasticsearchClientRx.search(ESTypeEnum.MUTABLE, dnpQueryObject).blockingGet();
+        SearchResponse dnpSearchResponse = elasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, dnpQueryObject).blockingGet();
         assertEquals(0, dnpSearchResponse.getHits().getTotalHits().value);
     }
 
@@ -575,7 +575,7 @@ public class ElasticsearchClientRxImplTest {
         String dnpUserData = ResourceUtils.loadResource("/elasticsearch/data/dnpHike.data.json");
         List<String> payload = List.of(dnpUserData);
 
-        Single<BulkResponse> indexResponse = elasticsearchClientRx.index(ESTypeEnum.MUTABLE, payload);
+        Single<BulkResponse> indexResponse = elasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, payload);
         assertEquals(200, indexResponse.blockingGet().status().getStatus());
         assertTrue(indexResponse.blockingGet().getItems()[0].getFailureMessage()
                 .contains("dynamic introduction of [dnpHike] within [_doc] is not allowed"));
@@ -590,13 +590,13 @@ public class ElasticsearchClientRxImplTest {
         String dnpUserData = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.missing_id.data.json");
         List<String> payload = List.of(dnpUserData);
 
-        Single<BulkResponse> indexResponse = elasticsearchClientRx.index(ESTypeEnum.MUTABLE, payload);
+        Single<BulkResponse> indexResponse = elasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, payload);
         assertEquals(200, indexResponse.blockingGet().status().getStatus());
         String docId = indexResponse.blockingGet().getItems()[0].getResponse().getId();
         Thread.sleep(3000);
 
         Request getRequest = new Request("GET",
-                BaseElasticsearchClient.getIndexByType(ESTypeEnum.MUTABLE) + "/_doc/" + docId);
+                BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE) + "/_doc/" + docId);
         Response getResponse = restHighLevelClient.getLowLevelClient().performRequest(getRequest);
         JsonObject dnpUser = JsonObject.fromJson(EntityUtils.toString(getResponse.getEntity())).get();
         assertEquals(docId, dnpUser.getString("_id"));
@@ -616,11 +616,11 @@ public class ElasticsearchClientRxImplTest {
         String dnpUserData = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.data.json");
         List<String> payload = List.of(dnpUserData);
 
-        Single<BulkResponse> indexResponse = elasticsearchClientRx.index(ESTypeEnum.MUTABLE, payload);
+        Single<BulkResponse> indexResponse = elasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, payload);
         assertEquals(200, indexResponse.blockingGet().status().getStatus());
         Thread.sleep(3000);
 
-        Single<BulkResponse> createResponse = elasticsearchClientRx.create(ESTypeEnum.MUTABLE, payload);
+        Single<BulkResponse> createResponse = elasticsearchClientRx.create(ESIndexTypeEnum.MUTABLE, payload);
         assertEquals(200, createResponse.blockingGet().status().getStatus());
         assertEquals(RestStatus.CONFLICT, createResponse.blockingGet().getItems()[0].getFailure().getStatus());
     }
@@ -639,14 +639,14 @@ public class ElasticsearchClientRxImplTest {
         String dnpUserKey = "dnpUser123";
         List<String> key = List.of(dnpUserKey);
 
-        Single<BulkResponse> deleteResponse = elasticsearchClientRx.delete(ESTypeEnum.MUTABLE, key);
+        Single<BulkResponse> deleteResponse = elasticsearchClientRx.delete(ESIndexTypeEnum.MUTABLE, key);
         assertEquals(200, deleteResponse.blockingGet().status().getStatus());
         Thread.sleep(3000);
 
         String dnpUserData = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.data.json");
         List<String> payload = List.of(dnpUserData);
 
-        Single<BulkResponse> updateResponse = elasticsearchClientRx.update(ESTypeEnum.MUTABLE, payload);
+        Single<BulkResponse> updateResponse = elasticsearchClientRx.update(ESIndexTypeEnum.MUTABLE, payload);
         assertEquals(200, updateResponse.blockingGet().status().getStatus());
         assertEquals(RestStatus.NOT_FOUND, updateResponse.blockingGet().getItems()[0].getFailure().getStatus());
 
@@ -658,13 +658,13 @@ public class ElasticsearchClientRxImplTest {
         // Step #1: Index document
         String dnpUserData = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.data.json");
         List<String> indexPayload = List.of(dnpUserData);
-        Single<BulkResponse> indexResponse = elasticsearchClientRx.index(ESTypeEnum.MUTABLE, indexPayload);
+        Single<BulkResponse> indexResponse = elasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, indexPayload);
         assertEquals(200, indexResponse.blockingGet().status().getStatus());
         Thread.sleep(3000);
 
         // Step #2: Check document before update
         Request beforeUpdateGetRequest = new Request("GET",
-                BaseElasticsearchClient.getIndexByType(ESTypeEnum.MUTABLE) + "/_doc/dnpUser123");
+                BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE) + "/_doc/dnpUser123");
         Response beforeUpdateGetResponse = restHighLevelClient
                 .getLowLevelClient()
                 .performRequest(beforeUpdateGetRequest);
@@ -683,16 +683,16 @@ public class ElasticsearchClientRxImplTest {
 
         Single<BulkResponse> updateResponse;
         if (opType==DocWriteRequest.OpType.INDEX) {
-            updateResponse = elasticsearchClientRx.index(ESTypeEnum.MUTABLE, updatePayload);
+            updateResponse = elasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, updatePayload);
         } else {
-            updateResponse = elasticsearchClientRx.update(ESTypeEnum.MUTABLE, updatePayload);
+            updateResponse = elasticsearchClientRx.update(ESIndexTypeEnum.MUTABLE, updatePayload);
         }
         assertEquals(200, updateResponse.blockingGet().status().getStatus());
         assertEquals(RestStatus.OK, updateResponse.blockingGet().getItems()[0].status());
 
         // Step #2: Check document after update
         Request afterUpdateGetRequest = new Request("GET",
-                BaseElasticsearchClient.getIndexByType(ESTypeEnum.MUTABLE) + "/_doc/dnpUser123");
+                BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE) + "/_doc/dnpUser123");
         Response afterUpdateGetResponse = restHighLevelClient
                 .getLowLevelClient()
                 .performRequest(afterUpdateGetRequest);

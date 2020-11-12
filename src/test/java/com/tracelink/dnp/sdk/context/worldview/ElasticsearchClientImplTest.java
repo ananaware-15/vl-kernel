@@ -5,7 +5,7 @@ import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
-import com.tracelink.dnp.api.context.worldview.elasticsearch.ESTypeEnum;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
@@ -99,7 +99,7 @@ public class ElasticsearchClientImplTest {
         String payloadToBeSearched2 = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer3.data.json");
 
         List<String> payload = Arrays.asList(payloadToBeDeleted, payloadToBeSearched1, payloadToBeSearched2);
-        Try<BulkResponse> response = elasticsearchClient.index(ESTypeEnum.MUTABLE, payload);
+        Try<BulkResponse> response = elasticsearchClient.index(ESIndexTypeEnum.MUTABLE, payload);
         assertEquals(200, response.get().status().getStatus());
 
         //Sleep for 1 sec to ensure that the indexing is done
@@ -207,7 +207,7 @@ public class ElasticsearchClientImplTest {
         List<String> docs = docx.stream().map(JsonNode::toString).collect(Collectors.toList());
 
 
-        Try<BulkResponse> response = elasticsearchClient.index(ESTypeEnum.MUTABLE, docs);
+        Try<BulkResponse> response = elasticsearchClient.index(ESIndexTypeEnum.MUTABLE, docs);
         BulkResponse bulkResponse = response.get();
 
         Assert.assertNotNull(bulkResponse);
@@ -237,7 +237,7 @@ public class ElasticsearchClientImplTest {
         String BAD_JSON = ",'";
         docs.set(4, docs.get(4).replace(",\"", BAD_JSON));
 
-        Try<BulkResponse> response = elasticsearchClient.index(ESTypeEnum.MUTABLE, docs);
+        Try<BulkResponse> response = elasticsearchClient.index(ESIndexTypeEnum.MUTABLE, docs);
 
         final Throwable[] errs = {null};
         response.onFailure(
@@ -262,7 +262,7 @@ public class ElasticsearchClientImplTest {
                 "Hewitt OR Somerville")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
-        SearchResponse searchResponse = elasticsearchClient.search(ESTypeEnum.MUTABLE, queryObject).get();
+        SearchResponse searchResponse = elasticsearchClient.search(ESIndexTypeEnum.MUTABLE, queryObject).get();
         assertEquals(2, searchResponse.getHits().getTotalHits().value);
     }
 
@@ -273,7 +273,7 @@ public class ElasticsearchClientImplTest {
                 "*Hewitt OR Somerville")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, false)
                 .build();
-        Try<SearchResponse> searchResponseTry = elasticsearchClient.search(ESTypeEnum.MUTABLE, queryObject);
+        Try<SearchResponse> searchResponseTry = elasticsearchClient.search(ESIndexTypeEnum.MUTABLE, queryObject);
         Throwable ex = searchResponseTry.onFailure(e -> contextLogger.info(e.getMessage())).getCause();
         assert ex instanceof ElasticsearchStatusException;
 
@@ -286,7 +286,7 @@ public class ElasticsearchClientImplTest {
                 "Hewitt OR Somerville")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
-        SearchResponse searchResponse = elasticsearchClient.search(ESTypeEnum.MUTABLE, queryObject).get();
+        SearchResponse searchResponse = elasticsearchClient.search(ESIndexTypeEnum.MUTABLE, queryObject).get();
         assertEquals(0, searchResponse.getHits().getTotalHits().value);
     }
 
@@ -297,7 +297,7 @@ public class ElasticsearchClientImplTest {
                 "random query string")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
-        SearchResponse searchResponse = elasticsearchClient.search(ESTypeEnum.MUTABLE, queryObject).get();
+        SearchResponse searchResponse = elasticsearchClient.search(ESIndexTypeEnum.MUTABLE, queryObject).get();
         assertEquals(0, searchResponse.getHits().getTotalHits().value);
     }
 
@@ -308,14 +308,14 @@ public class ElasticsearchClientImplTest {
                 "Hewitt OR Somerville")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, "incorrect_type")
                 .build();
-        SearchResponse searchResponse = elasticsearchClient.search(ESTypeEnum.MUTABLE, queryObject).get();
+        SearchResponse searchResponse = elasticsearchClient.search(ESIndexTypeEnum.MUTABLE, queryObject).get();
         assertEquals(0, searchResponse.getHits().getTotalHits().value);
     }
 
     @Test
     public void testDelete() {
         BulkResponse deleteReponse = elasticsearchClient
-                .delete(ESTypeEnum.MUTABLE, List.of("dnpPlayer00001"))
+                .delete(ESIndexTypeEnum.MUTABLE, List.of("dnpPlayer00001"))
                 .get();
 
         Assert.assertEquals(RestStatus.OK,deleteReponse.getItems()[0].status());
@@ -324,7 +324,7 @@ public class ElasticsearchClientImplTest {
     @Test
     public void testDeleteNonExistingDocument() {
         BulkResponse deleteReponse = elasticsearchClient
-                .delete(ESTypeEnum.MUTABLE, List.of("random_id"))
+                .delete(ESIndexTypeEnum.MUTABLE, List.of("random_id"))
                 .get();
 
         Assert.assertEquals(RestStatus.NOT_FOUND,deleteReponse.getItems()[0].status());

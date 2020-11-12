@@ -72,7 +72,6 @@ public class ElasticsearchClientJs {
         ESIndexTypeEnum indexType = JsESIndexType.convert(esIndexType);
         var result = delegate.update(indexType, payload)
                 .map(JsBulkResponse::fromElasticsearchResponse);
-        ;
         return jsJava.toPromiseJson(result);
     }
 
@@ -99,7 +98,6 @@ public class ElasticsearchClientJs {
         ESIndexTypeEnum indexType = JsESIndexType.convert(esIndexType);
         var result = delegate.create(indexType, payload)
                 .map(JsBulkResponse::fromElasticsearchResponse);
-        ;
         return jsJava.toPromiseJson(result);
     }
 

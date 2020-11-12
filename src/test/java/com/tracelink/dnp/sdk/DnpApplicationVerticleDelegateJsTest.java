@@ -324,7 +324,7 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                 GenericTLObject.class);
 
         assertTrue(responseTry1.isFailure());
-        assertTrue(responseTry1.getCause() instanceof BadRequestException);
+        assertTrue(responseTry1.getCause() instanceof SchemaValidationException);
         assertTrue(Stream.of(
                 "validation-failed",
                 "message: is missing but it is required")

@@ -8,7 +8,6 @@ import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.vertx.core.json.JsonObject;
 import org.apache.commons.lang3.StringUtils;
 
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -20,7 +19,7 @@ public class ModuleContext {
     private final String deploymentName;
     private final String provider;
     private final String moduleName;
-    private final String moduleType;
+    private final ModuleType moduleType;
     private final String buildName;
     private final String appName;
     private final String applicationId;
@@ -54,7 +53,7 @@ public class ModuleContext {
         this.deploymentName = moduleContextBuilder.deploymentName;
         this.provider = moduleContextBuilder.provider;
         this.moduleName = moduleContextBuilder.moduleName;
-        this.moduleType = moduleContextBuilder.moduleType;
+        this.moduleType = ModuleType.fromName(moduleContextBuilder.moduleType);
         this.buildName = moduleContextBuilder.buildName;
         this.appName = appName;
         this.applicationId = applicationId;
@@ -117,7 +116,7 @@ public class ModuleContext {
                 .withDeploymentName(context.deploymentName)
                 .withProvider(context.provider)
                 .withModuleName(context.moduleName)
-                .withModuleType(context.moduleType)
+                .withModuleType(context.moduleType.name())
                 .withBuildName(context.buildName)
                 .withAppName(context.appName)
                 .withApplicationId(context.applicationId)
@@ -144,7 +143,7 @@ public class ModuleContext {
         return moduleName;
     }
 
-    public String getModuleType() {
+    public ModuleType getModuleType() {
         return moduleType;
     }
 

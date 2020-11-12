@@ -84,6 +84,7 @@ public class TLEventBusClientTest {
     private static final List<String> SYSTEM_PROPERTIES = Arrays.asList("local", "disableRouting", "skipVaultInit", "debugVaultInst");
     private static Vertx vertx;
     private static TLOpaClient opaClient;
+    private ModuleContext moduleContext;
     private PrefixLookupManager prefixLookupManager;
     private ContextLogger contextLogger;
     private static String deploymentId;
@@ -92,7 +93,7 @@ public class TLEventBusClientTest {
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** Begin Test %s", TLEventBusClientTest.class.getSimpleName()));
+        System.out.println("**** Begin Test " + TLEventBusClientTest.class.getSimpleName());
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
 
@@ -106,7 +107,7 @@ public class TLEventBusClientTest {
         SYSTEM_PROPERTIES.forEach(System::clearProperty);
 
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** End Test %s", TLEventBusClientTest.class.getSimpleName()));
+        System.out.println("**** End Test " + TLEventBusClientTest.class.getSimpleName());
         System.out.println("*************************************************************");
         if (Objects.nonNull(zkServer)) {
             zkServer.stop();
@@ -115,7 +116,6 @@ public class TLEventBusClientTest {
         vertx.close();
     }
 
-    @SuppressWarnings("ResultOfMethodCallIgnored")
     @Before
     public void setUp() throws MalformedURLException {
 
@@ -125,7 +125,7 @@ public class TLEventBusClientTest {
                 "initialOwner", "tracelink"
         );
 
-        ModuleContext moduleContext = ModuleContext.builder()
+        moduleContext = ModuleContext.builder()
                 .withDeploymentName("dep1")
                 .withProvider("tracelink")
                 .withModuleName("module-unit-test")
@@ -247,6 +247,7 @@ public class TLEventBusClientTest {
     private Context setContext(String eventName) {
         var builder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withVertx(vertx)
+                .withModuleContext(moduleContext)
                 .withLogger(contextLogger)
                 .withVaultKeyLoader(mock(VaultKeyLoader.class))
                 .withOpaClient(opaClient)

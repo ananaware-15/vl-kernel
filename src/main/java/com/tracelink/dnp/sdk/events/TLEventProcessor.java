@@ -160,6 +160,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject>
 
         DnpContextBuilder ctxBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withVertx(vertx)
+                .withModuleContext(moduleContext)
                 .withVaultKeyLoader(builder.getVaultKeyLoader())
                 .withPolicyLoader(builder.getPolicyLoader())
                 .withOpaClient(builder.getOpaClient())

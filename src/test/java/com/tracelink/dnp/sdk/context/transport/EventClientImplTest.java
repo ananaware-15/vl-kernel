@@ -12,6 +12,7 @@ import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.utils.functional.Try;
@@ -248,6 +249,7 @@ public class EventClientImplTest {
     private EventClient createClient(HeadersInternalRequestHeaderV2 header) {
         DnpContextBuilder ctxBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withVertx(vertx)
+                .withModuleContext(ModuleContext.builder().build())
                 .withVaultKeyLoader(mock(VaultKeyLoader.class))
                 .withPolicyLoader(mock(TLPolicyLoader.class))
                 .withOpaClient(opaClient)

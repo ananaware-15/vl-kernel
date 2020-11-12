@@ -1,0 +1,438 @@
+package com.tracelink.dnp.sdk.context.worldview.js.elasticsearch;
+
+import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.context.headers.EventHeaders;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
+import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
+import com.tracelink.dnp.sdk.context.JsTestBase;
+import com.tracelink.dnp.sdk.context.JsTestEntity;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
+import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
+import com.tracelink.dnp.sdk.context.worldview.factory.ClientFactory;
+import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientFactory;
+import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImplTest;
+import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
+import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.utils.ResourceUtils;
+import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.dnp.utils.parser.TypeReferences;
+import com.tracelink.wv.utils.schema.SchemaValidator;
+import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.tuple.Pair;
+import org.apache.http.HttpHost;
+import org.apache.http.auth.AuthScope;
+import org.apache.http.auth.UsernamePasswordCredentials;
+import org.apache.http.client.CredentialsProvider;
+import org.apache.http.impl.client.BasicCredentialsProvider;
+import org.elasticsearch.client.RequestOptions;
+import org.elasticsearch.client.RestClient;
+import org.elasticsearch.client.indices.CreateIndexRequest;
+import org.elasticsearch.common.unit.Fuzziness;
+import org.junit.Before;
+import org.junit.BeforeClass;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.BDDMockito;
+import org.mockito.Mockito;
+import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+import org.powermock.reflect.internal.WhiteboxImpl;
+import org.testcontainers.elasticsearch.ElasticsearchContainer;
+
+import java.util.List;
+import java.util.Map;
+
+import static org.hamcrest.Matchers.*;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThat;
+
+@RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
+@PrepareForTest({ClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class})
+public class ElasticsearchClientJsTest extends JsTestBase {
+
+    private static final String scriptLocation = "src/test/resources/js/context/worldview/elasticsearch/elasticsearchClientTest.js";
+    private static String payload = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer1.data.json");
+
+    private static io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient restHighLevelClientRx;
+    public static final String ELASTICSEARCH_DOCKER_IMAGE = "docker.elastic.co/elasticsearch/elasticsearch:7.4.0";
+    public static final String ELASTICSEARCH_USERNAME = "elastic";
+    public static final String ELASTICSEARCH_PASSWORD = "changeme";
+    private static final Vertx vertx = Vertx.vertx();
+    private static String payloadDocId;
+
+    private JsTestEntity jsEntity;
+
+    public ElasticsearchClientJsTest() {
+        super(scriptLocation);
+    }
+
+    @BeforeClass
+    public static void before() throws Exception {
+        System.out.println("*************************************************************");
+        System.out.printf("**** Begin Test %s%n", ElasticsearchClientRxImplTest.class.getSimpleName());
+        System.out.println("**** Any warning and errors after this point are expected");
+        System.out.println("*************************************************************");
+
+        JsonObject original = JsonObject.fromJson(payload).get();
+        String schemaId = original.getString("schemaId");
+        String id = original.getString("id");
+        payloadDocId = schemaId + id;
+
+        ElasticsearchContainer container = new ElasticsearchContainer(ELASTICSEARCH_DOCKER_IMAGE);
+        container.start();
+
+        final CredentialsProvider credentialsProvider = new BasicCredentialsProvider();
+        credentialsProvider.setCredentials(AuthScope.ANY,
+                new UsernamePasswordCredentials(ELASTICSEARCH_USERNAME, ELASTICSEARCH_PASSWORD));
+
+        org.elasticsearch.client.RestHighLevelClient restHighLevelClient = new org.elasticsearch.client.RestHighLevelClient(RestClient.builder(
+                HttpHost.create(container.getHttpHostAddress())));
+
+        // Create elasticsearch indices
+        CreateIndexRequest createMutableIndexRequest =
+                new CreateIndexRequest(BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE));
+        CreateIndexRequest createWriteOnceIndexRequest =
+                new CreateIndexRequest(BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.WRITE_ONCE));
+        restHighLevelClient.indices().create(createMutableIndexRequest, RequestOptions.DEFAULT);
+        restHighLevelClient.indices().create(createWriteOnceIndexRequest, RequestOptions.DEFAULT);
+
+        //create the module context
+        ModuleContext moduleContext = Mockito.mock(ModuleContext.class); //ModuleContext.fromConfig(vertxJsonObject);
+        ContextLogger contextLogger = Utils.createStartUpLogger(ElasticsearchClientRxImpl.class, moduleContext);
+
+        EventHeaders eventHeaders = Mockito.mock(EventHeaders.class);
+        String appName = "ESClientAppRx-Tester";
+        Mockito.when(eventHeaders.appName()).thenReturn(appName);
+        String dataspace = "default";
+        Mockito.when(eventHeaders.dataSpace()).thenReturn(dataspace);
+
+        PowerMockito.mockStatic(AwsHub.class);
+        BDDMockito.given(AwsHub.getInstance(vertx, moduleContext, contextLogger))
+                .willReturn(Mockito.mock(AwsHub.class));
+        PowerMockito.mockStatic(AwsClientConfigRegistry.class);
+        BDDMockito.given(AwsClientConfigRegistry.getConfig(contextLogger, moduleContext))
+                .willReturn(Mockito.mock(AwsClientConfiguration.class));
+
+        ClientFactory clientFactoryMock = new ElasticsearchClientFactory(contextLogger, DnpHeaderDataAdapter.from(eventHeaders),
+                moduleContext, vertx);
+
+        WhiteboxImpl.invokeMethod(clientFactoryMock, "loadElasticsearchMapping", restHighLevelClient);
+
+        //Sleep for 1 sec to ensure that the indexing is done
+        Thread.sleep(1000);
+
+        restHighLevelClientRx =
+                io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient
+                        .create(vertx, RestClient.builder(
+                                HttpHost.create(container.getHttpHostAddress())));
+    }
+
+    @Before
+    public void beforeEach() throws Exception {
+        super.beforeEach();
+
+        SchemaValidator schemaValidator = ElasticsearchClientRxImplTest.loadSchemaValidator();
+
+        //create the module context
+        ModuleContext moduleContext = Mockito.mock(ModuleContext.class); //ModuleContext.fromConfig(vertxJsonObject);
+        ContextLogger contextLogger = Utils.createStartUpLogger(ElasticsearchClientRxImpl.class, moduleContext);
+
+        EventHeaders eventHeaders = Mockito.mock(EventHeaders.class);
+        String appName = "ESClientAppRx-Tester";
+        Mockito.when(eventHeaders.appName()).thenReturn(appName);
+        String dataspace = "default";
+        Mockito.when(eventHeaders.dataSpace()).thenReturn(dataspace);
+
+        ElasticsearchClientRxImpl elasticsearchClientRx = new ElasticsearchClientRxImpl(contextLogger,
+                DnpHeaderDataAdapter.from(eventHeaders),
+                schemaValidator,
+                restHighLevelClientRx);
+
+        WorldviewClientRx worldviewClientRx = PowerMockito.mock(WorldviewClientRx.class);
+        PowerMockito.when(worldviewClientRx.elasticsearch()).thenReturn(elasticsearchClientRx);
+
+        DnpContextRx contextSpy = Mockito.spy(dnpContext);
+        PowerMockito.when(contextSpy.worldview()).thenReturn(worldviewClientRx);
+
+        jsEntity = createEntity(new DnpContextJs(contextSpy, moduleContext));
+
+        deleteDoc();
+
+    }
+
+    @Test
+    public void indexAndUpdateAndGetAndDeleteTest() {
+        String indexEvent = createEvent(List.of(
+                Pair.of("type", "index"),
+                Pair.of("indexType", "MUTABLE"),
+                Pair.of("payload", Lists.newArrayList(payload))));
+        jsEntity.asyncExecute(indexEvent)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    assertEquals(payloadDocId, result.get("docId"));
+                })
+                .blockingGet();
+
+        String updateEvent = createEvent(List.of(
+                Pair.of("type", "update"),
+                Pair.of("indexType", "MUTABLE"),
+                Pair.of("payload", Lists.newArrayList(payload))));
+        jsEntity.asyncExecute(updateEvent)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    assertEquals(payloadDocId, result.get("docId"));
+                })
+                .blockingGet();
+
+        String getEvent = createEvent(List.of(
+                Pair.of("type", "get"),
+                Pair.of("indexType", "MUTABLE"),
+                Pair.of("keys", Lists.newArrayList(payloadDocId))));
+
+        jsEntity.asyncExecute(getEvent)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    assertEquals(payloadDocId, result.get("queryDocId"));
+                    assertEquals(payloadDocId, result.get("sourceAsMapDocId"));
+                })
+                .blockingGet();
+
+        JsonObject original = JsonObject.fromJson(payload).get();
+        String deleteEvent = createEvent(List.of(
+                Pair.of("type", "delete"),
+                Pair.of("indexType", "MUTABLE"),
+                Pair.of("keys", Lists.newArrayList(payloadDocId))));
+        jsEntity.asyncExecute(deleteEvent)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    assertEquals("DELETED", result.get("responseResult"));
+                })
+                .blockingGet();
+    }
+
+    @Test
+    public void updateNonExistingDocumentTest() {
+        String updateEvent = createEvent(List.of(
+                Pair.of("type", "update"),
+                Pair.of("indexType", "MUTABLE"),
+                Pair.of("payload", Lists.newArrayList(payload))));
+        jsEntity.asyncExecute(updateEvent)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    assertEquals("NOT_FOUND", result.get("failureRestStatus"));
+                })
+                .blockingGet();
+
+    }
+
+    @Test
+    public void createTest() {
+        String event = createEvent(List.of(
+                Pair.of("type", "create"),
+                Pair.of("indexType", "MUTABLE"),
+                Pair.of("payload", Lists.newArrayList(payload))));
+        jsEntity.asyncExecute(event)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    assertEquals(payloadDocId, result.get("docId"));
+                })
+                .blockingGet();
+    }
+
+    @Test
+    public void createExistingDocumentTest() {
+        String indexEvent = createEvent(List.of(
+                Pair.of("type", "index"),
+                Pair.of("indexType", "MUTABLE"),
+                Pair.of("payload", Lists.newArrayList(payload))));
+        jsEntity.asyncExecute(indexEvent)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    assertEquals(payloadDocId, result.get("docId"));
+                })
+                .blockingGet();
+
+        String event = createEvent(List.of(
+                Pair.of("type", "create"),
+                Pair.of("indexType", "MUTABLE"),
+                Pair.of("payload", Lists.newArrayList(payload))));
+        jsEntity.asyncExecute(event)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    assertEquals("CONFLICT", result.get("failureRestStatus"));
+                })
+                .blockingGet();
+    }
+
+    @Test
+    public void getNonExistingDocumentTest() {
+        String nonExistingDocId = "dummyDocId";
+        String getEvent = createEvent(List.of(
+                Pair.of("type", "get"),
+                Pair.of("indexType", "MUTABLE"),
+                Pair.of("keys", Lists.newArrayList(nonExistingDocId))));
+
+        jsEntity.asyncExecute(getEvent)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    assertEquals(nonExistingDocId, result.get("queryDocId"));
+                    assertEquals("N/A", result.get("sourceAsMapDocId"));
+                })
+                .blockingGet();
+    }
+
+    @Test
+    public void deleteNonExistingDocumentTest() {
+        String event = createEvent(List.of(
+                Pair.of("type", "delete"),
+                Pair.of("indexType", "MUTABLE"),
+                Pair.of("keys", Lists.newArrayList(payloadDocId))));
+        jsEntity.asyncExecute(event)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    assertEquals("NOT_FOUND", result.get("responseResult"));
+                })
+                .blockingGet();
+    }
+
+    @Test
+    public void indexAndSearchTest() {
+        String indexEvent = createEvent(List.of(
+                Pair.of("type", "index"),
+                Pair.of("indexType", "MUTABLE"),
+                Pair.of("payload", Lists.newArrayList(payload))));
+        jsEntity.asyncExecute(indexEvent)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    assertEquals(payloadDocId, result.get("docId"));
+
+                })
+                .blockingGet();
+
+        String event = createEvent(List.of(
+                Pair.of("type", "search"),
+                Pair.of("indexType", "MUTABLE"),
+                Pair.of("queryObject", createQueryObject("dnpPlayer",
+                        "Carlos"))));
+        jsEntity.asyncExecute(event)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    assertEquals(1, result.get("totalHits"));
+                    assertEquals(payloadDocId, result.get("docId"));
+                })
+                .blockingGet();
+    }
+
+    @Test
+    public void indexAndSearchWithOptionalParamsTest() {
+        String indexEvent = createEvent(List.of(
+                Pair.of("type", "index"),
+                Pair.of("indexType", "MUTABLE"),
+                Pair.of("payload", Lists.newArrayList(payload))));
+        jsEntity.asyncExecute(indexEvent)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    assertEquals(payloadDocId, result.get("docId"));
+
+                })
+                .blockingGet();
+
+        String event = createEvent(List.of(
+                Pair.of("type", "search"),
+                Pair.of("indexType", "MUTABLE"),
+                Pair.of("queryObject", createQueryObjectWithOptionalParams("dnpPlayer",
+                        "Carlos",
+                        "{\"aggs\": {\"avg_age\":{\"avg\":{\"field\":\"dnpPlayer.age\"}}}}",
+                        Map.of(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true,
+                                QueryStringParamKey.BOOST, 1.0f,
+                                QueryStringParamKey.DEFAULT_OPERATOR, "OR",
+                                QueryStringParamKey.FUZZINESS, Fuzziness.build("AUTO:4,6"),
+                                QueryStringParamKey.FIELDS, Map.of("dnpPlayer.firstName", 1.0f)),
+                        0,
+                        20))));
+        jsEntity.asyncExecute(event)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    assertEquals("44.0", result.get("avgAge"));
+                    assertEquals(payloadDocId, result.get("docId"));
+                })
+                .blockingGet();
+    }
+
+    private void deleteDoc() {
+        JsonObject original = JsonObject.fromJson(payload).get();
+        String schemaId = original.getString("schemaId");
+        String id = original.getString("id");
+        String docId = schemaId + id;
+        String deleteEvent = createEvent(List.of(
+                Pair.of("type", "delete"),
+                Pair.of("indexType", "MUTABLE"),
+                Pair.of("keys", Lists.newArrayList(payloadDocId))));
+        jsEntity.asyncExecute(deleteEvent).blockingGet();
+    }
+
+    private String createEvent(List<Pair<String, Object>> elements) {
+        Map<String, Object> event = Maps.newHashMap();
+        elements.forEach(el -> event.put(el.getLeft(), el.getRight()));
+        return Json.encode(event).orElse("");
+    }
+
+    private Map<String, Object> respToMap(String resp) {
+        return Json.decodeValue(resp, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+    }
+
+    private JsQueryObject createQueryObject(String schemaId,
+                                            String queryString) {
+
+        return new JsQueryObject()
+                .withSchemaId(schemaId)
+                .withQueryString(queryString);
+    }
+
+    private JsQueryObject createQueryObjectWithOptionalParams(String schemaId,
+                                                              String queryString,
+                                                              String aggregationQuery,
+                                                              Map<QueryStringParamKey, Object> queryStringParams,
+                                                              int resultFrom,
+                                                              int resultSize) {
+
+        return new JsQueryObject()
+                .withSchemaId(schemaId)
+                .withQueryString(queryString)
+                .withAggregationQuery(aggregationQuery)
+                .withQueryStringParams(queryStringParams)
+                .withResultFrom(resultFrom)
+                .withResultSize(resultSize);
+    }
+
+}

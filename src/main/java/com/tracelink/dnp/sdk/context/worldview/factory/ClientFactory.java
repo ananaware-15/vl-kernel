@@ -2,17 +2,17 @@ package com.tracelink.dnp.sdk.context.worldview.factory;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.AwsClient;
-import com.tracelink.dnp.api.context.worldview.elasticsearch.ESTypeEnum;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.BaseClientBuilder;
-import com.tracelink.dnp.sdk.context.worldview.BaseElasticSearchClient;
+import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3ClientBuilder;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
-import com.tracelink.dnp.sdk.exceptions.ElasticSearchMappingLoadingException;
+import com.tracelink.dnp.sdk.exceptions.ElasticsearchMappingLoadingException;
 import com.tracelink.dnp.sdk.utils.AWSRequestSigningInterceptor;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.reactivex.core.Vertx;
@@ -138,22 +138,22 @@ public abstract class ClientFactory {
     protected List<AcknowledgedResponse> loadElasticsearchMapping(RestHighLevelClient restHighLevelClient) {
         return getElasticsearchMapping().stream()
                 .flatMap(mapping ->
-                        Arrays.stream(ESTypeEnum.values()).distinct()
+                        Arrays.stream(ESIndexTypeEnum.values()).distinct()
                         .map(type -> this.makeMappingRequest(type, mapping, restHighLevelClient)))
                 .collect(Collectors.toList());
 
     }
 
-    private AcknowledgedResponse makeMappingRequest(ESTypeEnum type,
+    private AcknowledgedResponse makeMappingRequest(ESIndexTypeEnum type,
                                                     String mapping,
                                                     RestHighLevelClient restHighLevelClient) {
         return Try.of(() -> {
-            PutMappingRequest request = new PutMappingRequest(BaseElasticSearchClient.getIndexByType(type));
+            PutMappingRequest request = new PutMappingRequest(BaseElasticsearchClient.getIndexByType(type));
             request.source(mapping, XContentType.JSON);
             return restHighLevelClient.indices().putMapping(request, RequestOptions.DEFAULT);
         }).getOrElseGet(ex -> {
             contextLogger.error("Exception thrown when writing elasticsearch mapping " + mapping, ex);
-            throw new ElasticSearchMappingLoadingException("Cannot initialize elasticsearch mappings");
+            throw new ElasticsearchMappingLoadingException("Cannot initialize elasticsearch mappings");
         });
     }
 
@@ -164,12 +164,12 @@ public abstract class ClientFactory {
         // disable indexing fields not yet specified in the mapping
         esMapping.add("{\"dynamic\": \"strict\"}");
 
-        // TODO: remove the call to getTestElasticSearchMapping once actual mapping has been created
-        esMapping.addAll(getTestElasticSearchMapping());
+        // TODO: remove the call to getTestElasticsearchMapping once actual mapping has been created
+        esMapping.addAll(getTestElasticsearchMapping());
         return esMapping;
     }
 
-    private List<String> getTestElasticSearchMapping() {
+    private List<String> getTestElasticsearchMapping() {
         return Try.of(() -> {
                     String dnpCityMapping = IOUtils.toString(
                             this.getClass().getResourceAsStream("/elasticsearch/mappings/dnpCity.mapping.json"),
@@ -186,7 +186,7 @@ public abstract class ClientFactory {
                 }
         ).getOrElseGet(ex -> {
             contextLogger.error("Exception thrown when loading elasticsearch mapping", ex);
-            throw new ElasticSearchMappingLoadingException("Cannot initialize elasticsearch mappings");
+            throw new ElasticsearchMappingLoadingException("Cannot initialize elasticsearch mappings");
         });
 
     }

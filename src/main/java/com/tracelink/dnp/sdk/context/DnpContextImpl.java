@@ -10,7 +10,7 @@ import com.tracelink.dnp.api.context.policy.PolicyClient;
 import com.tracelink.dnp.api.context.secret.SecretClient;
 import com.tracelink.dnp.api.context.timer.TimerClient;
 import com.tracelink.dnp.api.context.transport.TransportClient;
-import com.tracelink.dnp.api.context.worldview.ElasticSearchClient;
+import com.tracelink.dnp.api.context.worldview.ElasticsearchClient;
 import com.tracelink.dnp.api.context.worldview.MemcachedClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
@@ -28,7 +28,7 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
-import com.tracelink.dnp.sdk.context.worldview.factory.ElasticSearchClientFactory;
+import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -103,7 +103,7 @@ public class DnpContextImpl implements DnpContext {
                 .map(memcachedClient -> WorldviewClientImpl.builder()
                         .withMemcached(memcachedClient)
                         .withS3(getS3(vertx, moduleContext, tokenClient, this))
-                        .withElasticsearch(getElasticSearch(vertx, headers.event(), logger, moduleContext)))
+                        .withElasticsearch(getElasticsearch(vertx, headers.event(), logger, moduleContext)))
                 .flatMapMaybe(builder -> {
                     if (EnvironmentUtils.isWvEnabled()) {
                         return getTldb(vertx, headers, moduleContext, tokenClient)
@@ -169,12 +169,12 @@ public class DnpContextImpl implements DnpContext {
         return new S3ClientFactory(bldr).createClient();
     }
 
-    private static ElasticSearchClient getElasticSearch(
+    private static ElasticsearchClient getElasticsearch(
             Vertx vertx,
             EventHeaders eventHeaders,
             ContextLogger logger,
             ModuleContext moduleContext) {
-        return new ElasticSearchClientFactory(logger, DnpHeaderDataAdapter.from(eventHeaders),
+        return new ElasticsearchClientFactory(logger, DnpHeaderDataAdapter.from(eventHeaders),
                 moduleContext, vertx).createClient();
     }
 

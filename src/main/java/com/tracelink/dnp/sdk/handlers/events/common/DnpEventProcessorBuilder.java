@@ -4,22 +4,28 @@ import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
+import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
+import com.tracelink.dnp.sdk.handlers.events.generic.DnpEventProcessorGeneric;
 import com.tracelink.dnp.sdk.handlers.events.js.DnpEventProcessorJs;
-import com.tracelink.dnp.sdk.handlers.events.js.JsTLObject;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
-import com.tracelink.dnp.sdk.models.js.DnpJsYml;
+import com.tracelink.dnp.sdk.models.js.EventHandler;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wvcache.WVCacheConfigurationSettings;
+import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.ObjectUtils;
 
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
+import java.util.function.Function;
 
 import static java.util.Objects.isNull;
 
@@ -32,10 +38,14 @@ public class DnpEventProcessorBuilder {
     private String licensePlate;
     private DnpEventHandler eventHandler;
     private DnpEventHandlerRx eventHandlerRx;
-    private DnpJsYml.JsHandlerInfo jsHandlerInfo;
-    private GraalContextPool jsContextPool;
+    private EventHandler jsHandlerInfo;
+    private Function<String, GraalContextPool> jsContextPoolSupplier;
     private ModuleContext moduleContext;
     private VaultKeyLoader vaultKeyLoader;
+    private TLOpaClient opaClient;
+    private TLPolicyLoader policyLoader;
+    private Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
+    private String prefix;
 
     /**
      * Construct a new builder for the given event handler.
@@ -103,13 +113,13 @@ public class DnpEventProcessorBuilder {
         return this;
     }
 
-    public DnpEventProcessorBuilder withJsHandlerInfo(DnpJsYml.JsHandlerInfo jsHandlerInfo) {
+    public DnpEventProcessorBuilder withJsHandlerInfo(EventHandler jsHandlerInfo) {
         this.jsHandlerInfo = jsHandlerInfo;
         return this;
     }
 
-    public DnpEventProcessorBuilder withJsContextPool(GraalContextPool jsContextPool) {
-        this.jsContextPool = jsContextPool;
+    public DnpEventProcessorBuilder withJsContextPoolSupplier(Function<String, GraalContextPool> poolSupplier) {
+        this.jsContextPoolSupplier = poolSupplier;
         return this;
     }
 
@@ -118,47 +128,132 @@ public class DnpEventProcessorBuilder {
         return this;
     }
 
+    public DnpEventProcessorBuilder withPolicyLoader(TLPolicyLoader policyLoader) {
+        this.policyLoader = policyLoader;
+        return this;
+    }
+
     public DnpEventProcessorBuilder withModuleContext(ModuleContext moduleContext) {
         this.moduleContext = moduleContext;
         return this;
     }
 
+    public DnpEventProcessorBuilder withOpaClient(TLOpaClient opaClient) {
+        this.opaClient = opaClient;
+        return this;
+    }
+
+    public DnpEventProcessorBuilder withMemcachedClientDelegateMap(
+            Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap) {
+        this.memcachedClientDelegateMap = memcachedClientDelegateMap;
+        return this;
+    }
+
+    public Vertx getVertx() {
+        return vertx;
+    }
+
+    public ExecutorService getThreadPool() {
+        return threadPool;
+    }
+
+    public JsonObject getConfig() {
+        return config;
+    }
+
+    public String getLicensePlate() {
+        return licensePlate;
+    }
+
+    public DnpEventHandler getEventHandler() {
+        return eventHandler;
+    }
+
+    public DnpEventHandlerRx getEventHandlerRx() {
+        return eventHandlerRx;
+    }
+
+    public EventHandler getJsHandlerInfo() {
+        return jsHandlerInfo;
+    }
+
+    public Function<String, GraalContextPool> getJsContextPoolSupplier() {
+        return jsContextPoolSupplier;
+    }
+
+    public ModuleContext getModuleContext() {
+        return moduleContext;
+    }
+
+    public VaultKeyLoader getVaultKeyLoader() {
+        return vaultKeyLoader;
+    }
+
+    public TLOpaClient getOpaClient() {
+        return opaClient;
+    }
+
+    public TLPolicyLoader getPolicyLoader() {
+        return policyLoader;
+    }
+
+    public Map<WVCacheConfigurationSettings, MemcachedClientDelegate> getMemcachedClientDelegateMap() {
+        return memcachedClientDelegateMap;
+    }
+
+    public String getPrefix() {
+        return prefix;
+    }
+
     /**
      * Build the DNP event processor.
      *
-     * @param prefix - Module prefex
+     * @param prefix - Module prefix
      * @return DNP event processor
      */
     public Single<DnpEventProcessor> buildNonRx(String prefix) {
-        return preflightCheck()
+        return preflightCheck(prefix)
                 .flatMap(x -> preflightCheckHandler())
-                .flatMap(x -> buildProcessor(prefix))
+                .flatMap(x -> buildProcessor())
                 .toSingle();
     }
 
     /**
      * Build the DNP RX event processor.
      *
-     * @param prefix - Module prefex
+     * @param prefix - Module prefix
      * @return DNP event processor
      */
     public Single<DnpEventProcessorRx> buildRx(String prefix) {
-        return preflightCheck()
+        return preflightCheck(prefix)
                 .flatMap(x -> preflightCheckHandlerRx())
-                .flatMap(x -> buildProcessorRx(prefix))
+                .flatMap(x -> buildProcessorRx())
                 .toSingle();
     }
 
     /**
      * Build the DNP JS event processor.
      *
-     * @param prefix - Module prefex
+     * @param prefix - Module prefix
      * @return DNP event processor
      */
     public Single<DnpEventProcessorJs> buildJs(String prefix) {
-        return preflightCheck()
+        return preflightCheck(prefix)
                 .flatMap(x -> preflightCheckHandlerJs())
-                .flatMap(x -> buildProcessorJs(prefix))
+                .flatMap(x -> buildProcessorJs())
+                .toSingle();
+    }
+
+    /**
+     * Build the DNP Generic RX event processor.
+     *
+     * @param prefix - Module prefix
+     * @return DNP event processor
+     */
+    public Single<DnpEventProcessorGeneric> buildGeneric(String prefix) {
+        return preflightCheck(prefix)
+                .flatMap(x -> preflightCheckHandlerRx())
+                .flatMap(x -> buildProcessorGeneric())
                 .toSingle();
     }
 
@@ -169,12 +264,13 @@ public class DnpEventProcessorBuilder {
      * @return Event processor
      */
     public Single<? extends TLEventProcessor> build(String prefix) {
-        return preflightCheck()
-                .flatMap(x -> isNull(eventHandler) ? buildProcessorRx(prefix) : buildProcessor(prefix))
+        return preflightCheck(prefix)
+                .flatMap(x -> isNull(eventHandler) ? buildProcessorRx() : buildProcessor())
                 .toSingle();
     }
 
-    private Try<Void> preflightCheck() {
+    private Try<Void> preflightCheck(String prefix) {
+        this.prefix = prefix;
         return Try.run(() -> {
             if (!ObjectUtils.allNotNull(vertx, threadPool, config, licensePlate, moduleContext, vaultKeyLoader)
                     || (isNull(eventHandler) && isNull(eventHandlerRx) && isNull(jsHandlerInfo))) {
@@ -198,7 +294,15 @@ public class DnpEventProcessorBuilder {
                 if (isNull(vaultKeyLoader)) {
                     missing.add("vaultKeyLoader");
                 }
-
+                if (isNull(opaClient)) {
+                    missing.add("opaClient");
+                }
+                if (isNull(policyLoader)) {
+                    missing.add("policyLoader");
+                }
+                if (isNull(memcachedClientDelegateMap)) {
+                    missing.add("memcachedClientDelegateMap");
+                }
                 throw new IllegalArgumentException("Builder missing required components: " + missing);
             }
         });
@@ -225,25 +329,25 @@ public class DnpEventProcessorBuilder {
             if (isNull(jsHandlerInfo)) {
                 throw new IllegalArgumentException("Builder missing required components: [jsHandlerInfo]");
             }
-            if (isNull(jsContextPool)) {
-                throw new IllegalArgumentException("Builder missing required components: [jsContextPool]");
+            if (isNull(jsContextPoolSupplier)) {
+                throw new IllegalArgumentException("Builder missing required components: [jsContextPoolSupplier]");
             }
         });
     }
 
-    private Try<DnpEventProcessor> buildProcessor(String prefix) {
-        return Try.of(() -> new DnpEventProcessor(vertx, threadPool, config, licensePlate, prefix,
-                moduleContext, vaultKeyLoader, eventHandler));
+    private Try<DnpEventProcessor> buildProcessor() {
+        return Try.of(() -> new DnpEventProcessor(this));
     }
 
-    private Try<DnpEventProcessorRx> buildProcessorRx(String prefix) {
-        return Try.of(() -> new DnpEventProcessorRx(vertx, threadPool, config, licensePlate, prefix,
-                moduleContext, vaultKeyLoader, eventHandlerRx));
+    private Try<DnpEventProcessorRx> buildProcessorRx() {
+        return Try.of(() -> new DnpEventProcessorRx(this));
     }
 
-    private Try<DnpEventProcessorJs> buildProcessorJs(String prefix) {
-        return Try.of(() -> new DnpEventProcessorJs<JsTLObject, JsTLObject>(
-                vertx, threadPool, config, licensePlate, prefix, vaultKeyLoader,
-                moduleContext, jsHandlerInfo, jsContextPool));
+    private Try<DnpEventProcessorJs> buildProcessorJs() {
+        return Try.of(() -> new DnpEventProcessorJs(this));
+    }
+
+    private Try<DnpEventProcessorGeneric> buildProcessorGeneric() {
+        return Try.of(() -> new DnpEventProcessorGeneric(this));
     }
 }

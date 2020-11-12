@@ -5,18 +5,16 @@ import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.transport.EventClientBase;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
 public class EventClientRxImpl extends EventClientBase implements EventClientRx {
 
-    EventClientRxImpl(Vertx vertx,
-                      PrefixLookupManager prefixLookupManager,
-                      HeadersInternalRequestHeaderV2 header,
-                      ContextLogger logger) {
-
-        super(vertx, prefixLookupManager, header, logger);
+    EventClientRxImpl(DnpContextBuilder builder, PrefixLookupManager prefixLookupManager) {
+        super(builder, prefixLookupManager);
     }
 
     /**
@@ -105,5 +103,15 @@ public class EventClientRxImpl extends EventClientBase implements EventClientRx 
     @Override
     public Single<String> send(String eventName, String appName, String serializedRequest) {
         return sendRx(eventName, appName, serializedRequest);
+    }
+
+    @Override
+    public Single<TLObject> sendCondition(TLObject data) {
+        return sendConditionRx(data);
+    }
+
+    @Override
+    public Single<TLObject> sendTransition(TLObject data) {
+        return sendTransitionRx(data);
     }
 }

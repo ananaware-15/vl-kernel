@@ -6,13 +6,19 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.GatewayTimeoutException;
-import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
+import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
+import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
+import com.tracelink.dnp.pojos.common.transitionresponsev1.CommonTransitionResponseV1;
+import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.events.client.models.HeaderInfo;
 import com.tracelink.dnp.sdk.events.client.models.TopicAndDeliveryOptions;
 import com.tracelink.dnp.sdk.events.client.models.VertxEvent;
@@ -21,9 +27,12 @@ import com.tracelink.dnp.sdk.metrics.EventBusMetrics;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.redisclient.exception.KeyNotFoundException;
+
 import io.reactivex.Flowable;
 import io.reactivex.Single;
 import io.reactivex.functions.BiFunction;
@@ -42,6 +51,9 @@ public class EventClientBase {
     private static final String FORWARDING_SERVICE_COMMON_ADDR = "forward-event";
     private static final String EVENT_HEADER_FIELD = "headerJson";
     private static final String HEADER_VERSION_FIELD = "headerVersion";
+    private static final String CONDITION_HANDLER_EVENT = "common:condition:v1";
+    private static final String TRANSITION_HANDLER_EVENT = "common:transition:v1";
+    private static final String INVALID_EVENT = "Invalid Event";
 
     private final Vertx vertx;
     private final PrefixLookupManager prefixLookupManager;
@@ -51,16 +63,14 @@ public class EventClientBase {
     private final PropertiesUtils propertiesUtils = new PropertiesUtils();
     private final ErrorHandlingUtils errorUtils = new ErrorHandlingUtils();
 
-    protected EventClientBase(Vertx vertx,
-                              PrefixLookupManager prefixLookupManager,
-                              HeadersInternalRequestHeaderV2 header,
-                              ContextLogger logger) {
+    protected EventClientBase(DnpContextBuilder builder,
+                              PrefixLookupManager prefixLookupManager) {
 
-        this.vertx = vertx;
+        this.vertx = builder.getVertx();
         this.prefixLookupManager = prefixLookupManager;
-        this.header = header;
-        this.logger = logger;
-        this.utils = new EventUtils(vertx, logger);
+        this.header = builder.getHeader();
+        this.logger = builder.getLogger();
+        this.utils = new EventUtils(builder);
     }
 
     protected Single<String> getAppName(String topic) {
@@ -96,6 +106,43 @@ public class EventClientBase {
                 .onErrorResumeNext(ex -> Single.error(mapException(ex, eventName, appName)));
     }
 
+    protected Single<TLObject> sendConditionRx(TLObject data) {
+        return getAppName(CONDITION_HANDLER_EVENT)
+            .flatMap(appName -> createConditionEvent(appName, data)
+            .flatMap(this::sendMsg)
+            .flatMap(response -> Json.decodeValue(response, CommonConditionResponseV1.class).toSingle())
+            .onErrorResumeNext(ex -> {
+                Single<CommonConditionResponseV1> resp;
+                // check if error is the key not found, if so return successful response
+                if (ex instanceof KeyNotFoundException) {
+                    resp = Single.just(new CommonConditionResponseV1().withData(
+                        new com.tracelink.dnp.pojos.common.conditionresponsev1.Data().withIsConditionSuccess(true)));
+                } else {
+                    resp = Single.error(mapException(ex, CONDITION_HANDLER_EVENT, appName));
+                }
+                return resp;
+            }));
+    }
+
+    protected Single<TLObject> sendTransitionRx(TLObject data) {
+        return getAppName(TRANSITION_HANDLER_EVENT)
+            .flatMap(appName -> createTransitionEvent(appName, data)
+            .flatMap(this::sendMsg)
+            .flatMap(response -> Json.decodeValue(response, CommonTransitionResponseV1.class).toSingle())
+            .onErrorResumeNext(ex -> {
+                Single<CommonTransitionResponseV1> resp;
+                // check if error is the key not found, if so return successful response
+                if (ex instanceof KeyNotFoundException) {
+                    resp = Single.just(new CommonTransitionResponseV1().withData(
+                        new com.tracelink.dnp.pojos.common.transitionresponsev1.Data().withIsTransitionSuccess(true)));
+                } else {
+                    resp = Single.error(mapException(ex, TRANSITION_HANDLER_EVENT, appName));
+                }
+                return resp;
+            }));
+
+    }
+
     private Single<VertxEvent> createEvent(String topic, String appName, TLObject payload) {
         return Single.just(Optional.ofNullable(payload))
                 .flatMap(header -> createHeaderInfo(topic, appName))
@@ -116,6 +163,28 @@ public class EventClientBase {
                 .doOnError(ex -> logger.error("Failed to create event: " + ex.getMessage()));
     }
 
+    private Single<VertxEvent> createConditionEvent(String appName, TLObject payload) {
+        return Single.fromCallable(() -> Optional.ofNullable(payload)
+            .orElseThrow(() -> new BadRequestException(INVALID_EVENT)))
+            .flatMap(event -> createHeaderInfoForCondition(appName, event))
+            .flatMap(this::createDeliveryOptions)
+            .flatMap(options -> Single.fromCallable(() -> new VertxEvent(options, payload)))
+            .doOnSuccess(vertxEvent -> logger.debug("Successfully created VertxEvent for: {} {}",
+                vertxEvent.prefix(), vertxEvent.topic()))
+            .doOnError(ex -> logger.error("Failed to create event: " + ex.getMessage()));
+    }
+
+    private Single<VertxEvent> createTransitionEvent(String appName, TLObject payload) {
+        return Single.fromCallable(() -> Optional.ofNullable(payload)
+            .orElseThrow(() -> new BadRequestException(INVALID_EVENT)))
+            .flatMap(event -> createHeaderInfoForTransition(appName, event))
+            .flatMap(this::createDeliveryOptions)
+            .flatMap(options -> Single.fromCallable(() -> new VertxEvent(options, payload)))
+            .doOnSuccess(vertxEvent -> logger.debug("Successfully created VertxEvent for: {} {}",
+                vertxEvent.prefix(), vertxEvent.topic()))
+            .doOnError(ex -> logger.error("Failed to create event: " + ex.getMessage()));
+    }
+
     private Single<String> sendMsg(VertxEvent event) {
         String address;
         if (propertiesUtils.disableRouting()) {
@@ -127,7 +196,6 @@ public class EventClientBase {
         }
 
         JsonObject payload = Optional.ofNullable(event.payload()).orElse(new JsonObject());
-
 
         BiFunction<Throwable, Integer, Pair<Throwable, Integer>> zip = (ex, retryCount) -> {
             logger.error("Failure response count:{} ex:{}", retryCount, ex.getClass().getSimpleName());
@@ -217,15 +285,85 @@ public class EventClientBase {
 
     private Single<HeaderInfo> createHeaderInfo(String topic, String appName) {
         HeadersInternalRequestHeaderV2 eventHeader = utils.createHeaderV2(header, appName, topic);
-        String decodedHeder = Json.encode(eventHeader).orElse("");
-        logger.trace("Decoded header: " + decodedHeder);
+        String decodedHeader = Json.encode(eventHeader).orElse("");
+        logger.trace("Decoded header: " + decodedHeader);
         return getPrefix(eventHeader)
                 .map(prefix -> new HeaderInfo(eventHeader.getEventName(),
-                        decodedHeder,
+                        decodedHeader,
                         eventHeader.getHeaderVersion(),
                         eventHeader.getContext().getAppName(),
                         eventHeader.getContext().getOwnerId(),
                         prefix));
+    }
+
+    /**
+     * Creates a header using the eventName, but uses a topic of fromState:toState:objectType to get the prefix.
+     *
+     * @param topic     - fromState:toState:objectType
+     * @param appName   - application name
+     * @param eventName - name of the event
+     * @return Single of HeaderInfo
+     */
+    private Single<HeaderInfo> createHeaderInfoUsingAlteredPrefixKey(String topic, String appName, String eventName) {
+        HeadersInternalRequestHeaderV2 eventHeaderForPrefix = utils.createHeaderV2(header, appName, topic);
+        HeadersInternalRequestHeaderV2 eventHeader = utils.createHeaderV2(header, appName, eventName);
+        String decodedHeader = Json.encode(eventHeader).orElse("");
+        logger.trace("Decoded header: " + decodedHeader);
+        return getPrefix(eventHeaderForPrefix)
+            .map(prefix -> new HeaderInfo(eventName,
+                decodedHeader,
+                eventHeader.getHeaderVersion(),
+                eventHeader.getContext().getAppName(),
+                eventHeader.getContext().getOwnerId(),
+                prefix));
+    }
+
+    /**
+     * Creates header information for a condition event.
+     *
+     * @param appName - application name
+     * @param payload - payload of a condition event
+     * @return Single of HeaderInfo
+     */
+    private Single<HeaderInfo> createHeaderInfoForCondition(String appName, TLObject payload) {
+        return Single.fromCallable(() -> {
+            CommonConditionV1 condition = (CommonConditionV1) payload;
+            return String.join(":", "condition",
+                condition.getData().getFromState().getBaseState(),
+                condition.getData().getToState().getBaseState(),
+                condition.getData().getObjectType());
+        }).flatMap(topic -> createHeaderInfoUsingAlteredPrefixKey(topic, appName, CONDITION_HANDLER_EVENT))
+            .onErrorResumeNext(ex -> {
+                Single<HeaderInfo> error = Single.error(new BadRequestException(INVALID_EVENT, ex));
+                if (ex instanceof KeyNotFoundException) {
+                    error = Single.error(ex);
+                }
+                return error;
+            });
+    }
+
+    /**
+     * Creates header information for a transition event.
+     *
+     * @param appName - application name
+     * @param payload - payload of a transition event
+     * @return Single of HeaderInfo
+     */
+    private Single<HeaderInfo> createHeaderInfoForTransition(String appName, TLObject payload) {
+        return Single.fromCallable(() -> {
+            CommonTransitionV1 transition = (CommonTransitionV1) payload;
+            return String.join(":", "transition",
+                transition.getData().getFromState().getBaseState(),
+                transition.getData().getToState().getBaseState(),
+                transition.getData().getObjectType());
+        }).flatMap(topic -> createHeaderInfoUsingAlteredPrefixKey(topic, appName, TRANSITION_HANDLER_EVENT))
+            .onErrorResumeNext(ex -> {
+                Single<HeaderInfo> error = Single.error(new BadRequestException(INVALID_EVENT, ex));
+                if (ex instanceof KeyNotFoundException) {
+                    error = Single.error(ex);
+                }
+                return error;
+            });
     }
 
     private Single<String> getPrefix(HeadersInternalRequestHeaderV2 headerV2) {

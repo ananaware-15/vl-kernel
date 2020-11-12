@@ -1,39 +1,99 @@
 package com.tracelink.dnp.sdk.context;
 
+import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.transport.TransportClient;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
+import com.tracelink.dnp.api.context.worldview.ElasticSearchClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
+import com.tracelink.dnp.api.context.worldview.rx.ElasticSearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
+import com.tracelink.dnp.pojos.headers.HeaderContextV2;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
+import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
+import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
+import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
+import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.common.model.tcp.DbConfig;
+import com.tracelink.wvcache.WVCacheConfigurationSettings;
+import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Maybe;
 import io.vertx.micrometer.backends.BackendRegistries;
+import io.vertx.reactivex.core.Vertx;
+import io.vertx.reactivex.core.eventbus.EventBus;
+import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.junit.Before;
-import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 
-@PrepareForTest({DnpContextImpl.class, DnpContextRxImpl.class,
-        BackendRegistries.class, DefaultMetricRegistry.class, SMClientRxFactory.class})
+import java.util.Map;
+
+import static com.tracelink.dnp.utils.DnpUtils.utcNow;
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.powermock.api.mockito.PowerMockito.mock;
+
+@PrepareForTest({DnpContextImpl.class, DnpContextRxImpl.class, BackendRegistries.class, DefaultMetricRegistry.class,
+        MPFConfigRetrieverRegistry.class, ProducerRegistry.class,
+        KafkaProducer.class, MPFMessagePipelineManagerRegistry.class, SMClientRxFactory.class})
 public class ContextTestHelper {
 
+    protected JsonObject defaultConfig;
+    protected HeadersInternalRequestHeaderV2 header;
+    protected ModuleContext moduleContext;
     protected MetricTestUtils metricTestUtils;
 
     @Mock
-    protected Counter processEventSuccess;
+    protected ContextLogger contextLogger;
 
     @Mock
-    protected Counter processEventFailed;
+    protected Vertx vertx;
+
+    @Mock
+    protected EventBus eventBus;
+
+    @Mock
+    protected TLOpaClient opaClient;
+
+    @Mock
+    protected TLPolicyLoader policyLoader;
+
+    @Spy
+    protected Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
+
+    @Mock
+    protected VaultKeyLoader vaultKeyLoader;
+
+    @Mock
+    protected Counter handleEventSuccess;
+
+    @Mock
+    protected Counter handleEventFailed;
+
+    @Mock
+    protected Timer handleEvent;
 
     @Mock
     protected Timer processEvent;
@@ -42,47 +102,106 @@ public class ContextTestHelper {
     public void beforeEach() throws Exception {
         System.setProperty("local", "true");
 
-        mockS3Client();
-        mockS3ClientRx();
+        mockAWSClient();
+        mockAWSClientRx();
 
         mockSecretClientRx();
 
-        processEventSuccess = PowerMockito.mock(Counter.class);
-        processEventFailed = PowerMockito.mock(Counter.class);
+        contextLogger = mock(ContextLogger.class);
+        vertx = mock(Vertx.class);
+        eventBus = mock(EventBus.class);
+        vaultKeyLoader = mock(VaultKeyLoader.class);
+        policyLoader = mock(TLPolicyLoader.class);
+        opaClient = mock(TLOpaClient.class);
+        memcachedClientDelegateMap = Maps.newConcurrentMap();
+        PowerMockito.when(vertx.eventBus()).thenReturn(eventBus);
+
+        defaultConfig = new JsonObject();
+        defaultConfig.put("initialOwner", "test");
+        defaultConfig.put("initialInternalDataSpace", "test");
+        defaultConfig.put("initialOutboundDataSpace", "test");
+
+        header = createRequestHeader("foo:foo-bar:v1");
+        moduleContext = buildModuleContext(defaultConfig);
+
+        handleEventSuccess = PowerMockito.mock(Counter.class);
+        handleEventFailed = PowerMockito.mock(Counter.class);
+        handleEvent = PowerMockito.mock(Timer.class);
         processEvent = PowerMockito.mock(Timer.class);
 
         metricTestUtils = new MetricTestUtils();
-        metricTestUtils.addCounter(processEventSuccess, "success");
-        metricTestUtils.addCounter(processEventFailed, "failed");
+        metricTestUtils.addCounter(handleEventSuccess, "success");
+        metricTestUtils.addCounter(handleEventFailed, "failed");
+        metricTestUtils.addTimer(handleEvent, "handleEvent");
         metricTestUtils.addTimer(processEvent, "processEvent");
+        MPFTestBaseHelper.initMocks();
     }
 
-    public static void mockS3Client() {
-        mockS3Client(PowerMockito.mock(S3Client.class));
+    public static void mockAWSClient() {
+        mockAWSClient(PowerMockito.mock(S3Client.class),
+                PowerMockito.mock(ElasticSearchClient.class));
     }
 
-    public static void mockS3Client(S3Client s3Client) {
+    public static void mockAWSClient(S3Client s3Client,
+                                     ElasticSearchClient elasticSearchClient) {
         PowerMockito.spy(DnpContextImpl.class);
-        Try.run(() ->
-                PowerMockito.doReturn(s3Client).when(DnpContextImpl.class,
-                        "getS3",
-                        ArgumentMatchers.any(EventHeaders.class),
-                        ArgumentMatchers.any(ContextLogger.class),
-                        ArgumentMatchers.any(ModuleContext.class)));
+        Try.run(() -> {
+            PowerMockito.doReturn(s3Client).when(DnpContextImpl.class,
+                    "getS3",
+                                 any(Vertx.class),
+                                 any(ModuleContext.class),
+                                 any(TLAuthzTokenClient.class),
+                                 any(DnpContext.class));
+            PowerMockito.doReturn(elasticSearchClient).when(DnpContextImpl.class,
+                    "getElasticSearch",
+                    any(Vertx.class),
+                    any(EventHeaders.class),
+                    any(ContextLogger.class),
+                    any(ModuleContext.class));
+        });
     }
 
-    public static void mockS3ClientRx() {
-        mockS3ClientRx(PowerMockito.mock(S3ClientRx.class));
+    public static void mockAWSClientRx() {
+        mockAWSClientRx(PowerMockito.mock(S3ClientRx.class),
+                PowerMockito.mock(ElasticSearchClientRx.class));
     }
 
-    public static void mockS3ClientRx(S3ClientRx s3ClientRx) {
+    public static void mockAWSClientRx(S3ClientRx s3ClientRx,
+                                       ElasticSearchClientRx elasticSearchClientRx) {
         PowerMockito.spy(DnpContextRxImpl.class);
-        Try.run(() ->
-                PowerMockito.doReturn(s3ClientRx).when(DnpContextRxImpl.class,
-                        "getS3",
-                        ArgumentMatchers.any(EventHeaders.class),
-                        ArgumentMatchers.any(ContextLogger.class),
-                        ArgumentMatchers.any(ModuleContext.class)));
+        Try.run(() -> {
+            PowerMockito.doReturn(s3ClientRx).when(DnpContextRxImpl.class,
+                    "getS3",
+                       any(Vertx.class),
+                       any(ModuleContext.class),
+                       any(TLAuthzTokenClient.class),
+                       any(DnpContextRx.class));
+            PowerMockito.doReturn(elasticSearchClientRx).when(DnpContextRxImpl.class,
+                    "getElasticSearch",
+                    any(Vertx.class),
+                    any(EventHeaders.class),
+                    any(ContextLogger.class),
+                    any(ModuleContext.class));
+        });
+    }
+
+    protected TLDBDelegator prepareMockTLDBClient() {
+        PowerMockito.mockStatic(EnvironmentUtils.class);
+        PowerMockito.when(EnvironmentUtils.isWvEnabled()).thenReturn(true);
+        PowerMockito.when(EnvironmentUtils.getEventProcessorBufferSize()).thenReturn(256);
+        PowerMockito.when(EnvironmentUtils.getEventRetries()).thenReturn(2);
+        PowerMockito.when(EnvironmentUtils.getValue(anyString(), anyString())).thenCallRealMethod();
+
+        TLDBDelegator tldbDelegator = PowerMockito.mock(TLDBDelegator.class);
+
+        TLDBDelegatorsCache tldbDelegatorsCache = PowerMockito.mock(TLDBDelegatorsCache.class);
+        PowerMockito.when(tldbDelegatorsCache.getClient(any(Vertx.class), any(DbConfig.class)))
+                .thenReturn(Maybe.just(tldbDelegator));
+
+        PowerMockito.mockStatic(TLDBDelegatorsCache.class);
+        PowerMockito.when(TLDBDelegatorsCache.getInstance()).thenReturn(tldbDelegatorsCache);
+
+        return tldbDelegator;
     }
 
     public static void mockSecretClientRx() {
@@ -94,8 +213,60 @@ public class ContextTestHelper {
         Try.run(() ->
                 PowerMockito.doReturn(Maybe.just(vaultClientRx)).when(SMClientRxFactory.class,
                         "getInstance",
-                        ArgumentMatchers.any(DnpContextBuilder.class),
-                        ArgumentMatchers.any(TransportClientRx.class),
-                        ArgumentMatchers.any(ConfigurationClient.class)));
+                        any(DnpContextBuilder.class),
+                        any(TransportClientRx.class),
+                        any(ConfigurationClient.class)));
+    }
+
+    protected DnpContextBuilder fillContextBuilder(DnpContextBuilder builder) {
+        return builder.withConfig(defaultConfig)
+                .withHeader(header)
+                .withLogger(contextLogger)
+                .withModuleContext(moduleContext)
+                .withVaultKeyLoader(vaultKeyLoader)
+                .withOpaClient(opaClient)
+                .withPolicyLoader(policyLoader)
+                .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
+                .withVertx(vertx);
+    }
+
+    protected ModuleContext buildModuleContext(JsonObject moduleConfig) {
+        io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject();
+        config.put("deploymentName", "dep1");
+        config.put("provider", "tracelink");
+        config.put("moduleName", "module-unit-test");
+        config.put("buildName", "build1");
+        config.put("appName", "test");
+        config.put("applicationId", uuid());
+        config.put("deployedAt", ".");
+        config.put("moduleConfigMap", new io.vertx.core.json.JsonObject(moduleConfig.getMap()));
+
+        return ModuleContext.fromConfig(config);
+    }
+
+    protected HeadersInternalRequestHeaderV2 createRequestHeader(String eventName) {
+        return new HeadersInternalRequestHeaderV2()
+                .withContext(createHeaderContext())
+                .withDataspace("default")
+                .withEventName(eventName)
+                .withLicensePlate("XXYY");
+    }
+
+    protected HeadersInternalResponseHeaderV2 createResponseHeader(String eventName) {
+        return new HeadersInternalResponseHeaderV2()
+                .withContext(createHeaderContext())
+                .withDataspace("default")
+                .withEventName(eventName)
+                .withLicensePlate("XXYY");
+    }
+
+    private HeaderContextV2 createHeaderContext() {
+        return new HeaderContextV2()
+                .withAuthzToken("Authz")
+                .withEventId(uuid())
+                .withOwnerId(uuid())
+                .withPublisher(uuid())
+                .withAppName("qe")
+                .withTimestamp(utcNow());
     }
 }

@@ -8,7 +8,7 @@ public class PropertiesUtils {
      * Check if it's running in local mode
      * @return isLocal
      */
-    public boolean isLocal() {
+    public static boolean isLocal() {
         return getBooleanProperty("local", "false");
     }
 
@@ -16,9 +16,17 @@ public class PropertiesUtils {
      * Check if disabled dynamic routing
      * @return disableRouting
      */
-    public boolean disableRouting() {
+    public static boolean disableRouting() {
         // disableRouting can be set as true if both islocal and disableRouting are set as true
         return getBooleanProperty("disableRouting", "false");
+    }
+
+    /**
+     * Check if workflow should be enabled
+     * @return workflowEnabled
+     */
+    public static boolean workflowEnabledLocal() {
+        return getBooleanProperty("workflowEnabled", "false");
     }
 
     /**

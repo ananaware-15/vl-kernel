@@ -1,0 +1,262 @@
+/*
+ *
+ *  * Copyright (C) 2020. TraceLink Inc.
+ *  * All rights reserved.
+ *  * www.tracelink.com
+ *
+ */
+
+package com.tracelink.dnp.sdk.mpf.processor;
+
+import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.annotation.TLMessageHandler;
+import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.context.messages.MPFContext;
+import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
+import com.tracelink.dnp.api.exceptions.MessageProcessException;
+import com.tracelink.dnp.api.handlers.messages.TLDeciderMessageHandler;
+import com.tracelink.dnp.api.messages.TLActivityRequestMessage;
+import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
+import com.tracelink.dnp.api.messages.TLDeciderMessageReturnError;
+import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
+import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
+import com.tracelink.dnp.api.messages.TLMessageErrorType;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
+import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.handlers.messages.DnpDeciderProcessor;
+import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
+import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
+import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MessagePayload;
+import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
+import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Maybe;
+import io.vertx.reactivex.core.Vertx;
+import org.junit.After;
+import org.junit.AfterClass;
+import org.junit.Assert;
+import org.junit.Before;
+import org.junit.BeforeClass;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.mockito.Mockito;
+import org.powermock.api.mockito.PowerMockito;
+import org.powermock.modules.junit4.PowerMockRunner;
+
+import java.util.Timer;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+
+@RunWith(PowerMockRunner.class)
+public class DnpDeciderProcessorNonRxTest extends MPFTestBaseHelper {
+    private volatile TLDeciderMessageHandler deciderMessageHandler;
+    private volatile DnpDeciderProcessor dnpDeciderProcessor;
+    private MessageInternal messageInternal;
+    private MPFIntermidateMessage mpfIntermidateMessage;
+    private TLContext context = mock(TLContext.class);
+    private MPFContext mpfContext = mock(MPFContext.class);
+    private static ClassLoader classLoader;
+    private static ModuleContext moduleContext;
+
+    @BeforeClass
+    public static void before() {
+        System.out.println("*************************************************************");
+        System.out.println(String.format("**** Begin Test %s", DnpDeciderProcessorNonRxTest.class));
+        System.out.println("**** Any warning and errors after this point are expected");
+        System.out.println("*************************************************************");
+        moduleContext = ConfigUtilsForTest.getGeneralModuleContext();
+        JsonObject moduleConfig = new JsonObject(moduleContext.getConfigMap());
+    }
+    @AfterClass
+    public static void after() {
+        System.out.println("*************************************************************");
+        System.out.println(String.format("**** End Test %s", DnpDeciderProcessorNonRxTest.class));
+        System.out.println("*************************************************************");
+    }
+
+    @Before
+    public void beforeEach() throws Exception {
+        classLoader = mock(ClassLoader.class);
+        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV1.class;
+        PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
+
+        io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
+        ModuleContext configModuleContext = ModuleContext.fromConfig(config);
+        moduleContext = ModuleContext.builder(configModuleContext)
+                .withModuleClassLoader(classLoader).build();
+        init();
+    }
+
+    public void init() {
+        super.init();
+        deciderMessageHandler = mock(Decider.class);
+        messageInternal = MPFBaseUtil.createMockDeciderMessageInternal();
+        context = mock(DnpContext.class);
+        mpfContext = mock(MPFContext.class);
+        mpfIntermidateMessage = new MPFIntermidateMessage(messageInternal, Maybe.just(context),
+                mpfContext);
+
+        Vertx vertx = mock(Vertx.class);
+        ExecutorService threadPool = Executors.newFixedThreadPool(1);
+        JsonObject moduleCofig = mock(JsonObject.class);
+        dnpDeciderProcessor = new DnpDeciderProcessor(vertx, threadPool,
+                moduleCofig, moduleContext, deciderMessageHandler, "lp");
+        dnpDeciderProcessor = spy(dnpDeciderProcessor);
+    }
+
+    @After
+    public void clean() {
+
+    }
+
+    @Test
+    public void deciderPositiveTest() {
+
+        TLDeciderMessageReturnSuccess returnSuccess = new TLDeciderMessageReturnSuccess();
+        TLActivityRequestMessage requestMessage = new TLActivityRequestMessage();
+        requestMessage.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
+        requestMessage.setMessageService(MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE);
+        requestMessage.setPayload(new MessagePayload());
+        returnSuccess.setDeciderMessage(requestMessage);
+
+        Mockito.when(deciderMessageHandler.processMessage(any(), any(), any()))
+                .thenReturn(returnSuccess);
+
+        dnpDeciderProcessor
+                .processMessage(mpfIntermidateMessage)
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void noDecisionMessageFailureTest() {
+        TLDeciderMessageReturnSuccess returnSuccess = new TLDeciderMessageReturnSuccess();
+        Mockito.when(deciderMessageHandler.processMessage(any(), any(), any()))
+                .thenReturn(returnSuccess);
+        try {
+            dnpDeciderProcessor
+                    .processMessage(mpfIntermidateMessage)
+                    .blockingGet();
+            Assert.fail("No exception thrown from a negative test");
+        } catch (Exception e) {
+            Mockito.verify(deciderMessageHandler, times(1))
+                    .processMessage(any(), any(), any());
+            Assert.assertTrue(e.getCause() instanceof MPFBadRequestException);
+            Assert.assertEquals(e.getCause().getMessage(), "deciderMessage is empty");
+        }
+    }
+
+
+    @Test
+    public void transientExceptionFailureTest() throws Exception{
+        TLDeciderMessageReturnError errorReturn = new TLDeciderMessageReturnError();
+        TLMessageErrorResponse errorResponse = new TLMessageErrorResponse();
+        errorResponse.setType(TLMessageErrorType.TRANSIENT_ERROR);
+        errorResponse.setErrorInfo("TRANSIENT_ERROR_MESSAGE");
+        errorResponse.setErrorCode(503);
+        errorReturn.setErrorResponse(errorResponse);
+
+        try {
+            Mockito.when(deciderMessageHandler.processMessage(any(), any(), any()))
+                    .thenReturn(errorReturn);
+
+            dnpDeciderProcessor.processMessage(mpfIntermidateMessage).blockingGet();
+            Assert.fail("No exception thrown from a negative test");
+        } catch (Exception e) {
+            Mockito.verify(deciderMessageHandler, times(5))
+                    .processMessage(any(), any(), any());
+            Assert.assertTrue(e.getCause() instanceof MessageProcessException);
+        }
+    }
+
+    @Test
+    public void permanentExceptionFailureTest() {
+        TLDeciderMessageReturnError errorReturn = new TLDeciderMessageReturnError();
+        TLMessageErrorResponse errorResponse = new TLMessageErrorResponse();
+        errorResponse.setType(TLMessageErrorType.PERMANENT_ERROR);
+        errorResponse.setErrorInfo("PERMANENT_ERROR_MESSAGE");
+        errorResponse.setErrorCode(400);
+        errorReturn.setErrorResponse(errorResponse);
+
+        Mockito.when(deciderMessageHandler.processMessage(any(), any(), any()))
+                .thenReturn(errorReturn);
+
+        try {
+            dnpDeciderProcessor
+                    .processMessage(mpfIntermidateMessage)
+                    .blockingGet();
+            Assert.fail("No exception thrown from a negative test");
+        } catch (Exception e) {
+            Mockito.verify(deciderMessageHandler, times(1))
+                    .processMessage(any(), any(), any());
+            Assert.assertTrue(e.getCause() instanceof MessageProcessException);
+            Assert.assertEquals(e.getCause().getMessage(), "PERMANENT_ERROR_MESSAGE");
+        }
+    }
+
+    @Test
+    public void permanentInfrastructureExceptionFailureTest() {
+        TLDeciderMessageReturnError errorReturn = new TLDeciderMessageReturnError();
+        TLMessageErrorResponse errorResponse = new TLMessageErrorResponse();
+        errorResponse.setType(TLMessageErrorType.PERMANENT_INFRASTRUCTURE_ERROR);
+        errorResponse.setErrorInfo("PERMANENT_INFRASTRUCTURE_ERROR_MESSAGE");
+        errorResponse.setErrorCode(500);
+        errorReturn.setErrorResponse(errorResponse);
+
+        Mockito.when(deciderMessageHandler.processMessage(any(), any(), any()))
+                .thenReturn(errorReturn);
+
+        try {
+            dnpDeciderProcessor
+                    .processMessage(mpfIntermidateMessage)
+                    .blockingGet();
+            Assert.fail("No exception thrown from a negative test");
+        } catch (Exception e) {
+            Mockito.verify(deciderMessageHandler, times(1))
+                    .processMessage(any(), any(), any());
+            Assert.assertTrue(e.getCause() instanceof MessageProcessException);
+            Assert.assertEquals(e.getCause().getMessage(), "PERMANENT_INFRASTRUCTURE_ERROR_MESSAGE");
+        }
+    }
+
+    @Test
+    public void handlerThrowExceptionFailureTest() {
+
+
+        Mockito.when(deciderMessageHandler.processMessage(any(), any(), any()))
+                .thenThrow(new IllegalStateException("Illegal State"));
+
+        try {
+            dnpDeciderProcessor
+                    .processMessage(mpfIntermidateMessage)
+                    .blockingGet();
+            Assert.fail("No exception thrown from a negative test");
+        } catch (Exception e) {
+            Mockito.verify(deciderMessageHandler, times(1))
+                    .processMessage(any(), any(), any());
+            Assert.assertTrue(e.getCause() instanceof MessageProcessException);
+            Assert.assertEquals(e.getCause().getMessage(), "Illegal State");
+        }
+    }
+
+    @TLMessageHandler(
+            messageType = "app-name:decider:v1",
+            messageService = "app-name:decider-service:v1"
+    )
+    public static class Decider extends TLDeciderMessageHandler{
+
+        @Override
+        public TLDeciderMessageReturn processMessage(DnpContext dnpContext, MPFContext mpfContext, TLObject payload) {
+            return null;
+        }
+    }
+}

@@ -8,49 +8,65 @@ import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.vertx.core.json.JsonObject;
 import org.apache.commons.lang3.StringUtils;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 public class ModuleContext {
 
     private final String deploymentName;
     private final String provider;
     private final String moduleName;
+    private final String moduleType;
     private final String buildName;
     private final String appName;
     private final String applicationId;
-    private final List<String> manifestIds;
-    private final List<String> appversionIds;
+    private final String manifestId;
+    private final String appversionId;
     private final String jar;
+    private final String jsFile;
     private final String deployedAt;
     private final String aws;
     private final List<ModuleVerticleConfig> configs;
     private final Map<String, Object> configMap;
+    private final ClassLoader moduleClassLoader;
+    // for access control
+    private boolean linking = false;
+    private Set<String> linkingOff = new HashSet<>();
 
     private ModuleContext(ModuleContextBuilder moduleContextBuilder) {
         String appName = StringUtils.defaultString(moduleContextBuilder.appName);
         String applicationId = StringUtils.defaultString(moduleContextBuilder.applicationId);
+        String manifestId = StringUtils.defaultString(moduleContextBuilder.manifestId);
+        String appversionId = StringUtils.defaultString(moduleContextBuilder.appversionId);
 
         Map<String, Object> configMap = Optional.ofNullable(moduleContextBuilder.configMap)
                 .map(Maps::newHashMap)
                 .orElse(Maps.newHashMap());
         configMap.put("appName", appName);
         configMap.put("applicationId", applicationId);
+        configMap.put("manifestId", manifestId);
+        configMap.put("appversionId", appversionId);
 
         this.deploymentName = moduleContextBuilder.deploymentName;
         this.provider = moduleContextBuilder.provider;
         this.moduleName = moduleContextBuilder.moduleName;
+        this.moduleType = moduleContextBuilder.moduleType;
         this.buildName = moduleContextBuilder.buildName;
         this.appName = appName;
         this.applicationId = applicationId;
-        this.manifestIds = Optional.ofNullable(moduleContextBuilder.manifestIds).orElse(Lists.newArrayList());
-        this.appversionIds = Optional.ofNullable(moduleContextBuilder.appversionIds).orElse(Lists.newArrayList());
+        this.manifestId = manifestId;
+        this.appversionId = appversionId;
         this.jar = moduleContextBuilder.jar;
+        this.jsFile = moduleContextBuilder.jsFile;
         this.deployedAt = moduleContextBuilder.deployedAt;
         this.aws = moduleContextBuilder.aws;
         this.configs = Optional.ofNullable(moduleContextBuilder.configs).orElse(Lists.newArrayList());
         this.configMap = configMap;
+        this.moduleClassLoader = moduleContextBuilder.moduleClassLoader;
     }
 
     /**
@@ -63,12 +79,15 @@ public class ModuleContext {
         return builder()
                 .withDeploymentName(config.getString("deploymentName"))
                 .withProvider(config.getString("provider"))
-                .withApplicationId(config.getString("applicationId"))
                 .withModuleName(config.getString("moduleName"))
+                .withModuleType(config.getString("moduleType"))
                 .withBuildName(config.getString("buildName"))
                 .withAppName(config.getString("appName"))
                 .withApplicationId(config.getString("applicationId"))
+                .withManifestId(config.getString("manifestId"))
+                .withAppversionId(config.getString("appversionId"))
                 .withJar(config.getString("jar"))
+                .withJsFile(config.getString("jsFile"))
                 .withDeployedAt(config.getString("deployedAt"))
                 .withAws(config.getString("aws"))
                 .withConfigMap(Try.ofNullable(config.getJsonObject("moduleConfigMap"))
@@ -98,16 +117,19 @@ public class ModuleContext {
                 .withDeploymentName(context.deploymentName)
                 .withProvider(context.provider)
                 .withModuleName(context.moduleName)
+                .withModuleType(context.moduleType)
                 .withBuildName(context.buildName)
                 .withAppName(context.appName)
                 .withApplicationId(context.applicationId)
-                .withManifestIds(context.manifestIds)
-                .withAppversionIds(context.appversionIds)
+                .withManifestId(context.manifestId)
+                .withAppversionId(context.appversionId)
                 .withJar(context.jar)
+                .withJsFile(context.jsFile)
                 .withDeployedAt(context.deployedAt)
                 .withAws(context.aws)
                 .withConfigs(context.configs)
-                .withConfigMap(context.configMap);
+                .withConfigMap(context.configMap)
+                .withModuleClassLoader(context.moduleClassLoader);
     }
 
     public String getDeploymentName() {
@@ -122,6 +144,10 @@ public class ModuleContext {
         return moduleName;
     }
 
+    public String getModuleType() {
+        return moduleType;
+    }
+
     public String getBuildName() {
         return buildName;
     }
@@ -134,16 +160,20 @@ public class ModuleContext {
         return applicationId;
     }
 
-    public List<String> getManifestIds() {
-        return manifestIds;
+    public String getManifestId() {
+        return manifestId;
     }
 
-    public List<String> getAppversionIds() {
-        return appversionIds;
+    public String getAppversionId() {
+        return appversionId;
     }
 
     public String getJar() {
         return jar;
+    }
+
+    public String getJsFile() {
+        return jsFile;
     }
 
     public String getDeployedAt() {
@@ -161,6 +191,27 @@ public class ModuleContext {
     public Map<String, Object> getConfigMap() {
         return configMap;
     }
+    
+    public ClassLoader getModuleClassLoader() {
+        return moduleClassLoader;
+    }
+
+
+    public boolean isLinking() {
+        return linking;
+    }
+
+    public void setLinking(boolean linking) {
+        this.linking = linking;
+    }
+
+    public Set<String> getLinkingOff() {
+        return linkingOff;
+    }
+
+    public void setLinkingOff(Set<String> linkingOff) {
+        this.linkingOff = linkingOff;
+    }
 
     /**
      * Get the prefix for event handlers of the module
@@ -168,9 +219,12 @@ public class ModuleContext {
      * @return prefix   - prefix
      */
     public String getPrefix() {
-
-        return String.format("%s:%s:%s:%s:%s:",
+        // Note: Event FQN format
+        // depId:manifestId/appversionId:provider:moduleName:moduleBuild:app:
+        String id = StringUtils.isNotEmpty(this.appversionId) ? this.appversionId : this.manifestId;
+        return String.format("%s:%s:%s:%s:%s:%s:",
                 this.deploymentName,
+                id,
                 this.provider,
                 this.moduleName,
                 this.buildName,
@@ -182,16 +236,19 @@ public class ModuleContext {
         private String deploymentName;
         private String provider;
         private String moduleName;
+        private String moduleType;
         private String buildName;
         private String appName;
         private String applicationId;
-        private List<String> manifestIds;
-        private List<String> appversionIds;
+        private String manifestId;
+        private String appversionId;
         private String jar;
+        private String jsFile;
         private String deployedAt;
         private String aws;
         private List<ModuleVerticleConfig> configs;
         private Map<String, Object> configMap;
+        private ClassLoader moduleClassLoader;
 
         public ModuleContextBuilder() {
         }
@@ -211,6 +268,11 @@ public class ModuleContext {
             return this;
         }
 
+        public ModuleContextBuilder withModuleType(String moduleType) {
+            this.moduleType = moduleType;
+            return this;
+        }
+
         public ModuleContextBuilder withBuildName(String buildName) {
             this.buildName = buildName;
             return this;
@@ -226,18 +288,23 @@ public class ModuleContext {
             return this;
         }
 
-        public ModuleContextBuilder withManifestIds(List<String> manifestIds) {
-            this.manifestIds = manifestIds;
+        public ModuleContextBuilder withManifestId(String manifestId) {
+            this.manifestId = manifestId;
             return this;
         }
 
-        public ModuleContextBuilder withAppversionIds(List<String> appversionIds) {
-            this.appversionIds = appversionIds;
+        public ModuleContextBuilder withAppversionId(String appversionId) {
+            this.appversionId = appversionId;
             return this;
         }
 
         public ModuleContextBuilder withJar(String jar) {
             this.jar = jar;
+            return this;
+        }
+
+        public ModuleContextBuilder withJsFile(String jsFile) {
+            this.jsFile = jsFile;
             return this;
         }
 
@@ -258,6 +325,11 @@ public class ModuleContext {
 
         public ModuleContextBuilder withConfigMap(Map<String, Object> configMap) {
             this.configMap = configMap;
+            return this;
+        }
+
+        public ModuleContextBuilder withModuleClassLoader(ClassLoader moduleClassLoader) {
+            this.moduleClassLoader = moduleClassLoader;
             return this;
         }
 
@@ -289,12 +361,12 @@ public class ModuleContext {
             return applicationId;
         }
 
-        public List<String> getManifestIds() {
-            return manifestIds;
+        public String getManifestId() {
+            return manifestId;
         }
 
-        public List<String> getAppversionIds() {
-            return appversionIds;
+        public String getAppversionId() {
+            return appversionId;
         }
 
         public String getJar() {
@@ -315,6 +387,10 @@ public class ModuleContext {
 
         public Map<String, Object> getConfigMap() {
             return configMap;
+        }
+
+        public ClassLoader getModuleClassLoader() {
+            return moduleClassLoader;
         }
     }
 

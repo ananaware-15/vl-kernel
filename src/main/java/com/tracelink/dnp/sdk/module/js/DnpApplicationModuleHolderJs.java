@@ -1,43 +1,51 @@
 package com.tracelink.dnp.sdk.module.js;
 
+import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.Iterables;
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.sdk.appregister.JsModuleScanRecord;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.context.js.JsEntity;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
+import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import org.apache.commons.lang3.StringUtils;
 
-import static com.tracelink.dnp.sdk.utils.JsUtils.JS_DIRECTORY;
+import java.util.Set;
 
 public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
     private final String applicationModuleName;
     private final JsModule jsModule;
     private final GraalContextPool graalContextPool;
+    private final Set<String> dataObjects;
+    private final Set<String> nonPersistentObject;
+    private final boolean linking;
+    private final Set<String> linkingOff;
 
     /**
-     * @param applicationModuleName the application name.
-     * @param graalContextPool      the graal context pool.
+     * Construct DnpApplicationModuleHolderJs.
+     *
+     * @param moduleContext    - Module context
+     * @param graalContextPool - Graal context pool
+     * @param record           - Scan record
      */
-    public DnpApplicationModuleHolderJs(String applicationModuleName,
-                                        GraalContextPool graalContextPool) {
-        this(applicationModuleName,
-                StringUtils.joinWith("/", JS_DIRECTORY, applicationModuleName, "module.js"),
-                graalContextPool);
-    }
+    public DnpApplicationModuleHolderJs(ModuleContext moduleContext,
+                                        GraalContextPool graalContextPool,
+                                        JsModuleScanRecord record) {
+        var mod = record.getModuleAnnotation();
 
-    /**
-     * @param applicationModuleName the application name.
-     * @param sourceFileLocation    the java script source file location.
-     * @param graalContextPool      the graal context pool.
-     */
-    public DnpApplicationModuleHolderJs(String applicationModuleName,
-                                        String sourceFileLocation,
-                                        GraalContextPool graalContextPool) {
-        this.applicationModuleName = applicationModuleName;
-        this.jsModule = new JsModule(sourceFileLocation);
+        this.applicationModuleName = moduleContext.getModuleName();
         this.graalContextPool = graalContextPool;
+        this.jsModule = new JsModule(StringUtils.join(moduleContext.getDeployedAt(), "/", mod.getModuleFileName()));
+        this.dataObjects = Try.of(() -> Iterables.concat(mod.getDataObjects().getTypes(),
+                mod.getDataObjects().getRelationships()))
+                .map(ImmutableSet::copyOf)
+                .orElse(ImmutableSet.<String>builder().build());
+        this.nonPersistentObject = ImmutableSet.copyOf(mod.getNonPersistentObject());
+        this.linking = mod.isLinking();
+        this.linkingOff = ImmutableSet.copyOf(mod.getLinkingOff());
     }
 
     private Try<DnpContextJs> getContext(TLContext context) {
@@ -46,8 +54,24 @@ public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
                         .error("Failed to convert TLContext to " + DnpContextJs.class.getName(), ex));
     }
 
-    public String getApplicationModuleName() {
-        return applicationModuleName;
+    @Override
+    public Set<String> dataObjects() {
+        return dataObjects;
+    }
+
+    @Override
+    public Set<String> nonPersistentObject() {
+        return nonPersistentObject;
+    }
+
+    @Override
+    public boolean linking() {
+        return linking;
+    }
+
+    @Override
+    public Set<String> linkingOff() {
+        return linkingOff;
     }
 
     @Override

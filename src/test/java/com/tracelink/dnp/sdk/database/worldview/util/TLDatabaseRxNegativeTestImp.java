@@ -33,6 +33,10 @@ public class TLDatabaseRxNegativeTestImp implements TLDatabaseRx {
     public static String GET_MANY_ERROR_MSG = "Expected mocking error for negative tests for getMany()";
     public static String QUERY_ERROR_MSG = "Expected mocking error for negative tests for query()";
     public static String SCAN_ERROR_MSG = "Expected mocking error for negative tests for scan()";
+    public static String INVALID_TRANSITION = "Invalid transition";
+    public static String TRANSITION_FAILED = "TLDB Write succeeded, but transition failed.";
+    public static String INVALID_BASE_STATE_FOR_TRANSITION = "Invalid BaseState for Transition";
+    public static String WORKFLOW_MANAGER_ERROR = "Could not reach workflow manager";
 
     @Override
     public Single<WriteResult> insertOne(String s, WriteContext writeContext) {
@@ -42,6 +46,11 @@ public class TLDatabaseRxNegativeTestImp implements TLDatabaseRx {
     @Override
     public Single<ReadResult> getOne(String s, ReadContext readContext) {
         return Single.error(new InternalServerErrorException(GET_ONE_ERROR_MSG));
+    }
+
+    @Override
+    public Single<ReadResult> getById(String s, Set<String> set, ReadContext readContext) {
+        return Single.error(new InternalServerErrorException(GET_BY_ID_ERROR_MSG));
     }
 
     @Override

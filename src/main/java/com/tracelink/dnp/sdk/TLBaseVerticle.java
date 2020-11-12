@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk;
 
-import com.google.common.base.Strings;
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -13,7 +12,6 @@ import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TLThreadHelper;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
-import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.redisclient.utils.RedisEnvironment;
@@ -24,11 +22,14 @@ import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.RxHelper;
 import io.vertx.reactivex.core.AbstractVerticle;
 import io.vertx.reactivex.core.Context;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 
 
 public abstract class TLBaseVerticle extends AbstractVerticle {
@@ -36,6 +37,8 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     public static final String LOCAL_CONFIG_NAME = "localConfig.json";
 
     protected static ExecutorService threadPool;
+    // A thread pool to handle non-reactive message handlers
+    protected static ExecutorService messageHandlersThreadPool;
     protected String namespace;
     protected JsonObject config;
     protected boolean isLocal;
@@ -75,6 +78,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     private Completable startupRoutine() {
         //set vertx instance in VertxUtils for lib-admin-utils library
         VertxUtils.getInstance().init(vertx);
+
         // Create PrefixLookupManager and AWS client
         // To disable routing if people set both isLocal and disableRouting as true
         isLocal = propertiesUtils.isLocal();
@@ -84,7 +88,10 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         loadLocalConfig();
         setupThreadPool();
 
-        moduleContext = ModuleContext.fromConfig(config);
+        ModuleContext moduleContextFromConfig = ModuleContext.fromConfig(config);
+        moduleContext = ModuleContext.builder(moduleContextFromConfig)
+                .withModuleClassLoader(this.getClass().getClassLoader())
+                .build();
         if (config.size() > 0) {
             ApplicationContext.init(moduleContext);
         }
@@ -105,7 +112,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         }
     }
 
-    private void onConfigChange(Map<String, Object> configMap) {
+    protected void onConfigChange(Map<String, Object> configMap) {
         baseLogger.info("onConfigChange : new  : {}", Json.encode(configMap).orElse(""));
         baseLogger.info("onConfigChange : prev : {}", Json.encode(moduleContext.getConfigMap()).orElse(""));
 
@@ -123,6 +130,19 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
             var vertxEventLoopScheduler = RxHelper.scheduler(vertx.getDelegate());
             RxJavaPlugins.setComputationSchedulerHandler(scheduler -> vertxEventLoopScheduler);
             RxJavaPlugins.setIoSchedulerHandler(scheduler -> TLThreadHelper.getThreadPoolScheduler());
+        }
+        setupMessageThreadPoolIfNecessary();
+    }
+
+    private synchronized void setupMessageThreadPoolIfNecessary() {
+        // Get configuration for message handlers threads pool
+        int msgThreadPoolSize = Integer.parseInt(config.getString("msgThreadPoolSize", "0"));
+        // Use a separate thread pool if configured, otherwise use the default thread pool
+        if (msgThreadPoolSize > 0) {
+            messageHandlersThreadPool = Executors.newFixedThreadPool(msgThreadPoolSize);
+        } else {
+            // Use the event handler thread pool by default
+            messageHandlersThreadPool = threadPool;
         }
     }
 
@@ -153,25 +173,30 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     private void loadLocalConfig() {
         if (isLocal) {
             Try.of(() -> ResourceUtils.loadResource(LOCAL_CONFIG_NAME))
-                    .filter(cfg -> !Strings.isNullOrEmpty(cfg))
-                    .onSuccess(this::parseLocalConfig);
+                    .filter(StringUtils::isNotEmpty)
+                    .flatMap(this::parseLocalConfig)
+                    .mapException(ex -> ex instanceof NoSuchElementException
+                            ? new IllegalArgumentException("File missing or empty")
+                            : ex)
+                    .onFailure(ex -> {
+                        String msg = "Failed to load config file '" + LOCAL_CONFIG_NAME + "'";
+                        if (baseLogger != null) {
+                            baseLogger.error(msg, ex);
+                        } else {
+                            System.err.println("ERROR: " + msg);
+                            ex.printStackTrace(System.err);
+                        }
+                    });
         }
     }
 
     private Try<com.tracelink.dnp.utils.parser.JsonObject> parseLocalConfig(String cfgStr) {
-        return Try.ofNullable(cfgStr)
-                .flatMap(cfg -> {
-                    if (cfg.isEmpty()) {
-                        return Try.failure(new NullPointerException("Got empty config"));
-                    } else {
-                        return Json.decodeValue(cfg, Map.class);
-                    }
-                })
-                .map(s -> new com.tracelink.dnp.utils.parser.JsonObject(s))
-                .onSuccess(configJson -> configJson.getMap()
-                        .entrySet()
-                        .forEach(entry -> config.put(entry.getKey(), entry.getValue()))
-                );
+        return Try.success(cfgStr)
+                .flatMap(cfg -> Json.decodeValue(cfg, Map.class))
+                .map((Function<Map, com.tracelink.dnp.utils.parser.JsonObject>)
+                        com.tracelink.dnp.utils.parser.JsonObject::new)
+                .onSuccess(configJson ->
+                        configJson.getMap().forEach((key, value) -> config.put(key, value)));
     }
 
     @Override
@@ -278,7 +303,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     /**
      * Method to register consumers
-     * 
+     *
      * @return Completable of the consumer registration progress
      */
     public abstract Completable registerConsumers();

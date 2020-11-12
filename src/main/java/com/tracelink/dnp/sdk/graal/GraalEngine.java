@@ -1,14 +1,16 @@
 package com.tracelink.dnp.sdk.graal;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
+import com.tracelink.dnp.sdk.graal.module.FilesystemFolder;
+import com.tracelink.dnp.sdk.graal.module.Require;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.TlLogHandler;
-import com.tracelink.dnp.utils.functional.Try;
 import io.netty.buffer.Unpooled;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Engine;
 import org.graalvm.polyglot.EnvironmentAccess;
@@ -17,17 +19,24 @@ import org.graalvm.polyglot.PolyglotAccess;
 import org.graalvm.polyglot.Source;
 import org.graalvm.polyglot.Value;
 
+import java.io.File;
+import java.io.IOException;
+import java.net.MalformedURLException;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.net.URL;
 import java.nio.ByteBuffer;
-import java.nio.file.Files;
-import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.NoSuchElementException;
+import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.utils.ResourceUtils.loadResource;
 
@@ -38,11 +47,47 @@ public class GraalEngine {
     private final HostAccess hostAccess;
     private final Engine engine;
     private final List<Source> polyfillScripts = Arrays.asList(
-            Source.create(JsUtils.LANG, loadResource("/js/polyfill/json.js")),
-            Source.create(JsUtils.LANG, loadResource("/js/polyfill/global.js")),
-            Source.create(JsUtils.LANG, loadResource("/js/polyfill/date.js")),
-            Source.create(JsUtils.LANG, loadResource("/js/polyfill/console.js")),
-            Source.create(JsUtils.LANG, loadResource("/js/polyfill/createPromise.js"))
+            //Setting all the polyfillScripts to internal so that they are not visible to external users when debugging
+            Source.newBuilder(JsUtils.LANG,
+                    loadResource("/js/polyfill/json.js"),
+                    "/js/polyfill/json.js")
+                    .internal(true)
+                    .buildLiteral(),
+            Source.newBuilder(JsUtils.LANG,
+                    loadResource("/js/polyfill/global.js"),
+                    "/js/polyfill/global.js")
+                    .internal(true)
+                    .buildLiteral(),
+            Source.newBuilder(JsUtils.LANG,
+                    loadResource("/js/polyfill/date.js"),
+                    "/js/polyfill/date.js")
+                    .internal(true)
+                    .buildLiteral(),
+            Source.newBuilder(JsUtils.LANG,
+                    loadResource("/js/polyfill/console.js"),
+                    "/js/polyfill/console.js")
+                    .internal(true)
+                    .buildLiteral(),
+            Source.newBuilder(JsUtils.LANG,
+                    loadResource("/js/polyfill/createPromise.js"),
+                    "/js/polyfill/createPromise.js")
+                    .internal(true)
+                    .buildLiteral(),
+            Source.newBuilder(JsUtils.LANG,
+                    loadResource("/js/polyfill/javaToJsConversionUtil.js"),
+                    "/js/polyfill/javaToJsConversionUtil.js")
+                    .internal(true)
+                    .buildLiteral(),
+            Source.newBuilder(JsUtils.LANG,
+                    loadResource("/js/polyfill/error/BadRequestError.js"),
+                    "/js/polyfill/error/BadRequestError.js")
+                    .internal(true)
+                    .buildLiteral(),
+            Source.newBuilder(JsUtils.LANG,
+                    loadResource("/js/polyfill/error/NotFoundError.js"),
+                    "/js/polyfill/error/NotFoundError.js")
+                    .internal(true)
+                    .buildLiteral()
     );
 
     /**
@@ -79,6 +124,15 @@ public class GraalEngine {
                 // Ensure Arrays are exposed as Set when the Java API is accepting Set
                 .targetTypeMapping(List.class, Set.class, null, HashSet::new)
 
+                // Create new ArrayList for JS lists, in case Java wishes to iterate over the list
+                // using multiple threads (i.e. Observable.fromIterable)
+                .targetTypeMapping(
+                        List.class,
+                        List.class, v -> {
+                            final Value it = Value.asValue(v);
+                            return it.hasMembers() && it.hasArrayElements();
+                        }, ArrayList::new)
+
                 // Ensure Arrays are exposed as List when the Java API is accepting Object
                 .targetTypeMapping(
                         List.class,
@@ -101,6 +155,21 @@ public class GraalEngine {
                                 // this is a raw ArrayBuffer
                                 throw new ClassCastException("Cannot cast ArrayBuffer(without j.n.ByteBuffer)");
                             }
+                        })
+
+                // map native js typed array to Vert.x Buffer
+                .targetTypeMapping(
+                        Value.class,
+                        Buffer.class,
+                        // ensure that the type really matches
+                        v -> isScriptObject(v) && v.hasArrayElements(),
+                        v -> {
+                            byte[] bytes = new byte[(int) v.getArraySize()];
+                            for (int i = 0; i < v.getArraySize(); ++i) {
+                                Value element = v.getArrayElement(i);
+                                bytes[i] = element.asByte();
+                            }
+                            return Buffer.buffer(Unpooled.wrappedBuffer(bytes));
                         })
 
                 // map native Error Object to Throwable
@@ -139,9 +208,11 @@ public class GraalEngine {
     /**
      * Create a new Context.
      *
+     * @param buildOptions - Additional options for the context builder
+     * @param deployedAt   - Location where the module is deployed, to determine the root folder directory
      * @return New Graal Context
      */
-    public Context newContext() {
+    public GraalContext newContext(Map<String, String> buildOptions, String deployedAt) {
         final List<String> allowedClasses = Arrays.asList(
                 "java.lang.System",
                 "java.time.Instant",
@@ -149,8 +220,7 @@ public class GraalEngine {
                 "io.vertx.core.json.JsonArray",
                 "io.vertx.core.json.JsonObject");
 
-        final Context.Builder builder = Context.newBuilder("js")
-                .engine(engine)
+        final Context.Builder builder = Context.newBuilder(JsUtils.LANG)
                 .allowCreateProcess(false)
                 .allowCreateThread(false)
                 .allowIO(true)
@@ -162,54 +232,109 @@ public class GraalEngine {
                 .allowHostClassLookup(allowedClasses::contains)
                 .option("js.intl-402", "true");
 
+        // When the "inspect" option is used Graal requires the Context to be on its own dedicated Engine
+        String keyword = "inspect";
+        String prefix = keyword + ".";
+        List<String> inspectOptionsKeys = Optional.ofNullable(buildOptions)
+                .map(options -> options.keySet().stream()
+                        .filter(key -> key.equals(keyword) || key.startsWith(prefix))
+                        .collect(Collectors.toList()))
+                .orElse(null);
+
+        if (CollectionUtils.isEmpty(inspectOptionsKeys)) {
+            builder.engine(engine);
+        } else {
+            Engine.Builder debuggingEngineBuilder = Engine.newBuilder().logHandler(new TlLogHandler(this.loggerJs));
+            //The inspect options apply only to the engine not the context itself.
+            inspectOptionsKeys.forEach(key -> debuggingEngineBuilder.option(key, buildOptions.remove(key)));
+            builder.engine(debuggingEngineBuilder.build());
+        }
+
         // allow specifying the custom ecma version
         builder.option("js.ecmascript-version", System.getProperty("js.ecmascript-version", "2019"));
 
+        // Set any custom options
+        Optional.ofNullable(buildOptions)
+                .ifPresent(bo -> bo.forEach(builder::option));
+
         Context context = builder.build();
+        var bindings = context.getBindings(JsUtils.LANG);
+
+        // Remove specific features that we don't want to expose
+        for (String identifier : Arrays.asList("exit", "quit", "Packages", "java", "javafx", "javax", "org", "edu")) {
+            bindings.removeMember(identifier);
+        }
+
+        // Configure Require function
+        // The resulting folder is rooted at the path you specified, and JavaScript code won't be able to "escape"
+        // that root by using ../../...
+        // In other words, it behaves as is the root folder was the root of the filesystem.
+        loggerJs.debug("Setting root directory to {}", deployedAt);
+        var fileSystemFolder = FilesystemFolder.create(deployedAt);
+        Require.enable(context, fileSystemFolder, loggerJs);
+
+        // Override the default load function to allow proper mapping of file for debugging
+        bindings.putMember("load", new Function<Object, Value>() {
+            @Override
+            public Value apply(Object value) {
+
+                try {
+                    final Source source;
+
+                    if (value instanceof String) {
+                        // a path or url in string format
+                        try {
+                            // try to parse as URL
+                            return apply(new URL((String) value));
+                        } catch (MalformedURLException murle) {
+                            // on failure fallback to file
+                            return apply(new File((String) value));
+                        }
+                    } else if (value instanceof URL) {
+                        // a url
+                        source = Source.newBuilder("js", (URL) value).build();
+                    } else if (value instanceof File) {
+                        // a local file
+                        source = Source.newBuilder("js", (File) value).build();
+                    } else if (value instanceof Map) {
+                        // a json document
+                        final CharSequence script = (CharSequence) ((Map) value).get("script");
+                        // might be optional
+                        final CharSequence name = (CharSequence) ((Map) value).get("name");
+
+                        if (name != null && name.length() > 0) {
+                            String path = fileSystemFolder.getFile(name.toString());
+                            if (StringUtils.isNotEmpty(path)) {
+                                final URI uri = new URI(path);
+                                source = Source.newBuilder("js", script, uri.getPath()).uri(uri).build();
+                            } else {
+                                source = null;
+                            }
+                        } else {
+                            source = Source.newBuilder("js", script, "<module-wrapper>").cached(false).build();
+                        }
+                    } else {
+                        source = null;
+                    }
+
+                    if (source == null) {
+                        throw new RuntimeException("TypeError: cannot load [" + value.getClass() + "]");
+                    }
+
+                    return context.eval(source);
+                } catch (IOException | URISyntaxException e) {
+                    throw new RuntimeException(e);
+                }
+            }
+        });
 
         // Load default scripts into the context
-        context.getBindings(JsUtils.LANG).putMember("vertx", vertx);
-        context.getBindings(JsUtils.LANG).putMember("log", loggerJs);
+        bindings.putMember("vertx", vertx);
+        bindings.putMember("log", loggerJs);
         polyfillScripts.forEach(context::eval);
-        context.getBindings(JsUtils.LANG).removeMember("vertx");
+        bindings.removeMember("vertx");
 
-        return context;
-    }
-
-    /**
-     * Construct a new Graal Context that wraps a JavaScript event handler.
-     *
-     * @param dnpContextJs   - DNP Context JS
-     * @param scriptLocation - Script location
-     * @return GraalEventContext
-     */
-    public Try<GraalEventContext> newEventContext(DnpContextJs dnpContextJs, String scriptLocation) {
-        return newEventContext(dnpContextJs, scriptLocation, GraalEventContext.EVENT_HANDLER_NAME);
-    }
-
-    /**
-     * Construct a new Graal Context that wraps a JavaScript event handler.
-     *
-     * @param dnpContextJs      - DNP Context JS
-     * @param scriptLocation    - Script location
-     * @param handlerEntryPoint - Name of the function that is the handler's entry point
-     * @return GraalEventContext
-     */
-    public Try<GraalEventContext> newEventContext(DnpContextJs dnpContextJs,
-                                                  String scriptLocation,
-                                                  String handlerEntryPoint) {
-        Context context = newContext();
-
-        // Load event script into the context and return
-        return Try.of(() -> Files.readString(Paths.get(scriptLocation)))
-                .map(source -> context.eval(Source.create(JsUtils.LANG, source)))
-                .filter(x -> context.getBindings(JsUtils.LANG).hasMember(handlerEntryPoint))
-                .map(x -> new GraalEventContext(dnpContextJs, context, handlerEntryPoint))
-                .recoverWith(ex -> ex instanceof NoSuchElementException
-                        ? Try.failure(new IllegalArgumentException(
-                        String.format("JS file '%s' missing event handler function '%s'",
-                                scriptLocation, GraalEventContext.EVENT_HANDLER_NAME)))
-                        : Try.failure(ex));
+        return new GraalContext(context);
     }
 
     /**

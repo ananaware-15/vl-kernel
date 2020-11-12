@@ -12,9 +12,13 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloResponseSchema;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloSchema;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
+import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.DefaultClients;
 import com.tracelink.dnp.sdk.context.DefaultContext;
+import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
@@ -62,6 +66,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
@@ -69,6 +74,7 @@ import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.junit.MatcherAssert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.powermock.api.mockito.PowerMockito.mock;
 
 //TODO FIX THIS
 @SuppressWarnings("deprecation")
@@ -77,6 +83,7 @@ public class TLEventBusClientTest {
 
     private static final List<String> SYSTEM_PROPERTIES = Arrays.asList("local", "disableRouting", "skipVaultInit", "debugVaultInst");
     private static Vertx vertx;
+    private static TLOpaClient opaClient;
     private PrefixLookupManager prefixLookupManager;
     private ContextLogger contextLogger;
     private static String deploymentId;
@@ -91,6 +98,7 @@ public class TLEventBusClientTest {
 
         SYSTEM_PROPERTIES.forEach(prop -> System.setProperty(prop, "true"));
         Try.run(() -> zkServer = new TestingServer(2181, true));
+        opaClient = mock(TLOpaClient.class);
     }
 
     @AfterClass
@@ -145,7 +153,6 @@ public class TLEventBusClientTest {
         ClusterManager mgr = new IgniteClusterManager();
         VertxOptions vertxOptions = new VertxOptions().setClusterManager(mgr).setMetricsOptions(micrometerMetricsOptions);
         vertx = Vertx.rxClusteredVertx(vertxOptions).blockingGet();
-//        vertx = Vertx.vertx();
         contextLogger =
                 Utils.createLogger("", "", "", TLEventBusClientTest.class, null, null);
 
@@ -163,6 +170,8 @@ public class TLEventBusClientTest {
         Mockito.when(vaultKeyLoader.getPublicKey()).thenReturn(Try.success(keyPair.getPublic()));
         Mockito.when(vaultKeyLoader.loadSecretFromVault()).thenReturn(Single.just(keyPair.getPublic()));
         TestInjector.setVaultKeyLoader(vaultKeyLoader);
+
+        MPFTestBaseHelper.mockTlMessagePipelineManagerStart();
 
         Path currentRelativePath = Paths.get("");
         String targetClasses = currentRelativePath.toAbsolutePath().toString() + "/target/classes/";
@@ -185,8 +194,9 @@ public class TLEventBusClientTest {
                 .map(map -> map.entrySet().stream()
                         .filter(entry -> entry.getKey().startsWith("events/demo:"))
                         .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)))
+                .map(m -> new ConcurrentHashMap(m))
                 .flatMapCompletable(map -> SchemasRepo.getInstance(vertx, contextLogger).appendSchemasForApp("demo", map))
-                .blockingGet();
+                .test().awaitDone(10, TimeUnit.SECONDS);
     }
 
     // prepare all db will be use ahead.
@@ -235,8 +245,14 @@ public class TLEventBusClientTest {
     }
 
     private Context setContext(String eventName) {
+        var builder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
+                .withVertx(vertx)
+                .withLogger(contextLogger)
+                .withVaultKeyLoader(mock(VaultKeyLoader.class))
+                .withOpaClient(opaClient)
+                .withPolicyLoader(mock(TLPolicyLoader.class));
         HeadersInternalRequestHeaderV2 headers = getHeaders(eventName);
-        var eventClient = new TLEventClient(vertx, prefixLookupManager, headers, contextLogger);
+        var eventClient = new TLEventClient(builder, prefixLookupManager, headers, contextLogger);
         var defaultClients = DefaultClients.builder()
                 .withEvents(eventClient)
                 .withAWSClient(null)

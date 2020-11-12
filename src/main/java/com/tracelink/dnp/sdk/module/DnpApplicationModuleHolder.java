@@ -3,14 +3,21 @@ package com.tracelink.dnp.sdk.module;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.module.DnpApplicationModule;
+import com.tracelink.dnp.sdk.module.common.JavaApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 
-public class DnpApplicationModuleHolder implements TLApplicationModuleHolder {
+public class DnpApplicationModuleHolder extends JavaApplicationModuleHolder implements TLApplicationModuleHolder {
     private final DnpApplicationModule applicationModule;
 
+    /**
+     * Construct DnpApplicationModuleHolder.
+     *
+     * @param applicationModule - DNP application module
+     */
     public DnpApplicationModuleHolder(DnpApplicationModule applicationModule) {
+        super(applicationModule.getClass());
         this.applicationModule = applicationModule;
     }
 

@@ -146,7 +146,7 @@ public class GraalEngine {
                         List.class,
                         List.class, v -> {
                             final Value it = Value.asValue(v);
-                            return it.hasMembers() && it.hasArrayElements();
+                            return it.hasArrayElements();
                         }, ArrayList::new)
 
                 // Ensure Arrays are exposed as List when the Java API is accepting Object

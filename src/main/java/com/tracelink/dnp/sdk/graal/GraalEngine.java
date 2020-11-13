@@ -129,7 +129,7 @@ public class GraalEngine {
                         List.class,
                         io.vertx.core.json.JsonArray.class, v -> {
                             final Value it = Value.asValue(v);
-                            return it.hasMembers() && it.hasArrayElements();
+                            return it.hasArrayElements();
                         }, io.vertx.core.json.JsonArray::new)
 
                 // Ensure Arrays are exposed as Set when the Java API is accepting Set

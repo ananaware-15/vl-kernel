@@ -15,6 +15,8 @@ import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchMappingLoadingException;
 import com.tracelink.dnp.sdk.utils.AWSRequestSigningInterceptor;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.wv.utils.schema.SchemaValidator;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -31,6 +33,8 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.stream.Collectors;
 
 /**
@@ -152,8 +156,8 @@ public abstract class ClientFactory {
             request.source(mapping, XContentType.JSON);
             return restHighLevelClient.indices().putMapping(request, RequestOptions.DEFAULT);
         }).getOrElseGet(ex -> {
-            contextLogger.error("Exception thrown when writing elasticsearch mapping " + mapping, ex);
-            throw new ElasticsearchMappingLoadingException("Cannot initialize elasticsearch mappings");
+            contextLogger.error("Exception thrown when writing Elasticsearch mapping " + mapping, ex);
+            throw new ElasticsearchMappingLoadingException("Cannot initialize Elasticsearch mappings");
         });
     }
 
@@ -167,6 +171,46 @@ public abstract class ClientFactory {
         // TODO: remove the call to getTestElasticsearchMapping once actual mapping has been created
         esMapping.addAll(getTestElasticsearchMapping());
         return esMapping;
+    }
+
+    protected void loadTestElasticsearchSchema() {
+        Try.run(() -> {
+                    String dnpHikeSchema = IOUtils.toString(
+                            this.getClass().getResourceAsStream("/elasticsearch/schemas/dnpHike.schema.json"),
+                            Charset.defaultCharset());
+
+                    String dnpUserSchema = IOUtils.toString(
+                            this.getClass().getResourceAsStream("/elasticsearch/schemas/dnpUser.schema.json"),
+                            Charset.defaultCharset());
+
+                    String dnpPlayerSchema = IOUtils.toString(
+                            this.getClass().getResourceAsStream("/elasticsearch/schemas/dnpPlayer.schema.json"),
+                            Charset.defaultCharset());
+
+                    ConcurrentMap<String, String> testMapping = new ConcurrentHashMap<>();
+                    testMapping.putAll(Map.of(
+                            "types/dnpHike.schema.json", dnpHikeSchema,
+                            "types/dnpUser.schema.json", dnpUserSchema,
+                            "types/dnpPlayer.schema.json", dnpPlayerSchema
+                    ));
+                    SchemasRepo schemasRepo = SchemasRepo.getInstance(vertx, contextLogger);
+                    SchemaValidator schemaValidator = awsHub.getSchemaValidator();
+
+                    schemasRepo.appendSchemasForApp(dnpHeaderData.getAppName(), testMapping)
+                            .andThen(schemasRepo.getListOfTypesAndRelationshipsSchemasForApp(
+                                    dnpHeaderData.getAppName()))
+                            .doOnSuccess(schemas -> schemaValidator.loadSchema(
+                                    schemaValidator.toRegistryInfoList(schemas).get()))
+                            .doOnError(throwable -> contextLogger.error("Failed to initialize SchemaValidator",
+                                    throwable))
+                            .subscribeOn(Schedulers.io())
+                            .blockingGet();
+                }
+
+        ).getOrElseGet(ex -> {
+            contextLogger.error("Exception thrown when loading Elasticsearch schemas", ex);
+            throw new ElasticsearchMappingLoadingException("Cannot load Elasticsearch schemas");
+        });
     }
 
     private List<String> getTestElasticsearchMapping() {
@@ -185,8 +229,8 @@ public abstract class ClientFactory {
                     return List.of(dnpCityMapping, dnpUserMapping, dnpPlayerMapping);
                 }
         ).getOrElseGet(ex -> {
-            contextLogger.error("Exception thrown when loading elasticsearch mapping", ex);
-            throw new ElasticsearchMappingLoadingException("Cannot initialize elasticsearch mappings");
+            contextLogger.error("Exception thrown when loading Elasticsearch mapping", ex);
+            throw new ElasticsearchMappingLoadingException("Cannot initialize Elasticsearch mappings");
         });
 
     }

@@ -93,7 +93,7 @@ public class ContextTestHelper {
     protected Counter handleEventFailed;
 
     @Mock
-    protected Timer handleEvent;
+    protected Timer handleEventTimer;
 
     @Mock
     protected Timer processEvent;
@@ -126,13 +126,13 @@ public class ContextTestHelper {
 
         handleEventSuccess = PowerMockito.mock(Counter.class);
         handleEventFailed = PowerMockito.mock(Counter.class);
-        handleEvent = PowerMockito.mock(Timer.class);
+        handleEventTimer = PowerMockito.mock(Timer.class);
         processEvent = PowerMockito.mock(Timer.class);
 
         metricTestUtils = new MetricTestUtils();
         metricTestUtils.addCounter(handleEventSuccess, "success");
         metricTestUtils.addCounter(handleEventFailed, "failed");
-        metricTestUtils.addTimer(handleEvent, "handleEvent");
+        metricTestUtils.addTimer(handleEventTimer, "handleEvent");
         metricTestUtils.addTimer(processEvent, "processEvent");
         MPFTestBaseHelper.initMocks();
     }

@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.configuration.BusinessContextConfiguration;
 import com.tracelink.dnp.api.configuration.LoggingConfiguration;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.ModuleType;
 import io.vertx.core.json.JsonObject;
 import org.junit.Assert;
 import org.junit.BeforeClass;
@@ -461,7 +462,7 @@ public class ConfigParseTest {
         assertEquals(moduleContext.getAppName(), "app1");
         assertEquals(moduleContext.getBuildName(), "build1");
         assertEquals(moduleContext.getModuleName(), "module1");
-        assertEquals(moduleContext.getModuleType(), "javascript");
+        assertEquals(moduleContext.getModuleType(), ModuleType.JAVASCRIPT);
         assertEquals(moduleContext.getProvider(), "tl");
         assertEquals(moduleContext.getJsFile(), "js1.zip");
     }

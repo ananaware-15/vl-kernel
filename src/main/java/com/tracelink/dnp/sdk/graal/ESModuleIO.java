@@ -13,6 +13,7 @@
  *
  *  You may elect to redistribute this code under either of these licenses.
  */
+
 package com.tracelink.dnp.sdk.graal;
 
 import com.tracelink.dnp.sdk.context.ApplicationContext;
@@ -46,11 +47,17 @@ public class ESModuleIO {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(ESModuleIO.class);
 
-    private static final Pattern importDef = Pattern.compile("import (\\* as [a-zA-Z_$][0-9a-zA-Z_$]*|\\{.+?}) from ['\"]([0-9a-zA-Z_$@./\\- ]+)['\"];?", Pattern.DOTALL);
-    private static final Pattern exportDef = Pattern.compile("\\{(.+?)}", Pattern.DOTALL);
-    private static final Pattern aliasDef = Pattern.compile("(\\*|[a-zA-Z_$][0-9a-zA-Z_$]*) as ([a-zA-Z_$][0-9a-zA-Z_$]*)", Pattern.DOTALL);
+    private static final Pattern IMPORT_DEF =
+            Pattern.compile("import (\\* as [a-zA-Z_$][0-9a-zA-Z_$]*|\\{.+?}) from ['\"]([0-9a-zA-Z_$@./\\- ]+)['\"];?",
+                    Pattern.DOTALL);
 
-    private Vertx vertx;
+    private static final Pattern EXPORT_DEF =
+            Pattern.compile("\\{(.+?)}", Pattern.DOTALL);
+
+    private static final Pattern ALIAS_DEF =
+            Pattern.compile("(\\*|[a-zA-Z_$][0-9a-zA-Z_$]*) as ([a-zA-Z_$][0-9a-zA-Z_$]*)", Pattern.DOTALL);
+
+    private final Vertx vertx;
 
     /**
      * Reads a file from disk, adapts it, and writes it back if the contents have changed.
@@ -72,32 +79,38 @@ public class ESModuleIO {
 
     @HostAccess.Export
     private static String replace(String source, Pattern pattern, Function<Matcher, String> fn) {
-        final Matcher m = pattern.matcher(source);
-        boolean result = m.find();
+        final Matcher matcher = pattern.matcher(source);
+        boolean result = matcher.find();
         if (result) {
             StringBuilder sb = new StringBuilder(source.length());
-            int p = 0;
+            int pos = 0;
             do {
-                sb.append(source, p, m.start());
-                sb.append(fn.apply(m));
-                p = m.end();
-            } while (m.find());
-            sb.append(source, p, source.length());
+                sb.append(source, pos, matcher.start());
+                sb.append(fn.apply(matcher));
+                pos = matcher.end();
+            } while (matcher.find());
+            sb.append(source, pos, source.length());
             return sb.toString();
         }
         return source;
     }
 
+    /**
+     * Parse the given JavaScript statement and convert.
+     *
+     * @param statement - JS statement
+     * @return Adapted JavaScript
+     */
     @HostAccess.Export
     public static String adapt(String statement) {
-        return replace(statement, importDef, importMatcher -> {
+        return replace(statement, IMPORT_DEF, importMatcher -> {
 
             LOGGER.debug(importMatcher.group(0));
 
             final String exports = importMatcher.group(1);
             final String module = importMatcher.group(2);
             // is it single or multiple
-            final Matcher exportMatcher = exportDef.matcher(exports);
+            final Matcher exportMatcher = EXPORT_DEF.matcher(exports);
             final StringBuilder sb = new StringBuilder();
 
             if (exportMatcher.find()) {
@@ -121,7 +134,7 @@ public class ESModuleIO {
 
     @HostAccess.Export
     private static String adaptImport(final String exports, final String module) {
-        final Matcher aliasMatcher = aliasDef.matcher(exports);
+        final Matcher aliasMatcher = ALIAS_DEF.matcher(exports);
         if (aliasMatcher.find()) {
             final String base = aliasMatcher.group(1).trim();
             final String alias = aliasMatcher.group(2).trim();
@@ -184,19 +197,31 @@ public class ESModuleIO {
         return System.getenv(env);
     }
 
-
+    /**
+     * Get the parent of the given URI.
+     *
+     * @param uri - URI
+     * @return Parent
+     * @throws URISyntaxException Invalid URI
+     */
     @HostAccess.Export
     public String getParent(String uri) throws URISyntaxException {
         switch (uri) {
             case "jar:":
             case "file:":
                 return null;
-//                throw new RuntimeException("Cannot get parent of root.");
+            //                throw new RuntimeException("Cannot get parent of root.");
             default:
                 return getParent(new URI(uri));
         }
     }
 
+    /**
+     * Get the parent of the given URI.
+     *
+     * @param uri - URI
+     * @return Parent
+     */
     @HostAccess.Export
     public String getParent(URI uri) {
         final String path = uri.getPath();
@@ -205,14 +230,27 @@ public class ESModuleIO {
             return uri.getScheme() + ':' + path.substring(0, last);
         }
         return null;
-//        throw new RuntimeException("Cannot get parent of root.");
+        //        throw new RuntimeException("Cannot get parent of root.");
     }
 
+    /**
+     * Test whether the given URI exists.
+     *
+     * @param uri - URI to test
+     * @return True if the URI exists; false otherwise
+     * @throws URISyntaxException Invalid URI
+     */
     @HostAccess.Export
     public boolean exists(String uri) throws URISyntaxException {
         return exists(new URI(uri));
     }
 
+    /**
+     * Test whether the given URI exists.
+     *
+     * @param uri - URI to test
+     * @return True if the URI exists; false otherwise
+     */
     @HostAccess.Export
     public boolean exists(URI uri) {
 
@@ -235,6 +273,12 @@ public class ESModuleIO {
         return isFile(new URI(uri));
     }
 
+    /**
+     * Returns true if the given URI points to a file.
+     *
+     * @param uri - URI to test
+     * @return True if the URI is a file; false otherwise
+     */
     @HostAccess.Export
     public boolean isFile(URI uri) {
         switch (uri.getScheme()) {
@@ -258,43 +302,18 @@ public class ESModuleIO {
     }
 
     @HostAccess.Export
-    public String uriGetScheme(String uri) throws IOException, URISyntaxException {
-        return new URI(uri).getScheme();
-    }
-
-    @HostAccess.Export
-    public String uriResolve(String uri, String resolvePath) throws IOException, URISyntaxException {
-        return new URI(uri).resolve(resolvePath).toString();
-    }
-
-
-    @HostAccess.Export
-    public String uriGetPath(String uri) throws IOException, URISyntaxException {
-        return new URI(uri).getPath();
-    }
-
-    @HostAccess.Export
-    public String uri(String uri) throws IOException, URISyntaxException {
-        return new URI(uri).normalize().toString();
-    }
-
-    @HostAccess.Export
     public String readFile(String uri, boolean main) throws IOException, URISyntaxException {
         return readFile(new URI(uri), main);
     }
 
-    private boolean checkFileToLoadInRoot(URI maybeChild) {
-        var root = ApplicationContext.getRootDir().orElseThrow(e -> new InternalException("No root directory set"));
-        var rootURI = Try.of(() -> new URI(root));
-        final URI child;
-        if (maybeChild.getScheme() != null) {
-           child = Try.of(() -> new URI(maybeChild.getPath().split("://")[0])).orElse(maybeChild);
-        } else {
-            child = maybeChild;
-        }
-        return rootURI.map(r -> !r.relativize(child).getPath().startsWith("/")).orElse(false);
-    }
-
+    /**
+     * Read file.
+     *
+     * @param uri - URI to read
+     * @param main - True if called by the main module; false otherwise
+     * @return File contents
+     * @throws IOException Error reading file
+     */
     @HostAccess.Export
     public String readFile(URI uri, boolean main) throws IOException {
         Buffer buffer;
@@ -304,10 +323,11 @@ public class ESModuleIO {
                 buffer = fs.readFileBlocking(uri.getPath().substring(1));
                 break;
             case "file":
-//                if (!checkFileToLoadInRoot(uri)) {
-//                    String errmsg = format("Cannot load file from outside root dir root[%s] attempted[%s]", ApplicationContext.getRootDir(), uri.toString());
-//                    throw new IOException(errmsg);
-//                }
+                //                if (!checkFileToLoadInRoot(uri)) {
+                //                    String errmsg = format("Cannot load file from outside root dir root[%s]
+                //                    attempted[%s]", ApplicationContext.getRootDir(), uri.toString());
+                //                    throw new IOException(errmsg);
+                //                }
                 buffer = fs.readFileBlocking(uri.getPath());
                 break;
             default:
@@ -323,8 +343,42 @@ public class ESModuleIO {
         }
     }
 
+    @HostAccess.Export
+    public String uriGetScheme(String uri) throws URISyntaxException {
+        return new URI(uri).getScheme();
+    }
+
+    @HostAccess.Export
+    public String uriResolve(String uri, String resolvePath) throws URISyntaxException {
+        return new URI(uri).resolve(resolvePath).toString();
+    }
+
+
+    @HostAccess.Export
+    public String uriGetPath(String uri) throws URISyntaxException {
+        return new URI(uri).getPath();
+    }
+
+    @HostAccess.Export
+    public String uri(String uri) throws URISyntaxException {
+        return new URI(uri).normalize().toString();
+    }
+
+    private boolean checkFileToLoadInRoot(URI maybeChild) {
+        var root = ApplicationContext.getRootDir().orElseThrow(e -> new InternalException("No root directory set"));
+        var rootURI = Try.of(() -> new URI(root));
+        final URI child;
+        if (maybeChild.getScheme() != null) {
+            child = Try.of(() -> new URI(maybeChild.getPath().split("://")[0])).orElse(maybeChild);
+        } else {
+            child = maybeChild;
+        }
+        return rootURI.map(r -> !r.relativize(child).getPath().startsWith("/")).orElse(false);
+    }
+
     /**
      * Find end of shebang line and slice it off
+     *
      * @param content the content to search
      * @return the striped content
      */
@@ -339,19 +393,19 @@ public class ESModuleIO {
                     content = "";
                 } else {
                     // Find end of shebang line and slice it off
-                    int i = 2;
-                    for (; i < contLen; ++i) {
-                        char code = content.charAt(i);
+                    int idx = 2;
+                    for (; idx < contLen; ++idx) {
+                        char code = content.charAt(idx);
                         if (code == '\n' || code == '\r') {
                             break;
                         }
                     }
-                    if (i == contLen) {
+                    if (idx == contLen) {
                         content = "";
                     } else {
                         // Note that this actually includes the newline character(s) in the
                         // new output.
-                        content = content.substring(i);
+                        content = content.substring(idx);
                     }
                 }
             }
@@ -363,6 +417,7 @@ public class ESModuleIO {
      * Remove byte order marker. This catches EF BB BF (the UTF-8 BOM)
      * because the buffer-to-string conversion in `fs.readFileSync()`
      * translates it to FEFF, the UTF-16 BOM.
+     *
      * @param content the content to search
      * @return the striped content
      */
@@ -380,7 +435,7 @@ public class ESModuleIO {
     @HostAccess.Export
     public void runOnContext(Handler<Void> handler) {
 
-       handler.handle(null);
+        handler.handle(null);
     }
 
     @HostAccess.Export

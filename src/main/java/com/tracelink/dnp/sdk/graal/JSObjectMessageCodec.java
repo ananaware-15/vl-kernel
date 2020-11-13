@@ -13,6 +13,7 @@
  *
  *  You may elect to redistribute this code under either of these licenses.
  */
+
 package com.tracelink.dnp.sdk.graal;
 
 import io.vertx.core.buffer.Buffer;
@@ -39,13 +40,13 @@ public final class JSObjectMessageCodec implements MessageCodec<Object, Object> 
             return null;
         }
 
-        byte b = buffer.getByte(pos);
+        byte bufferByte = buffer.getByte(pos);
 
         // encoded messages are expected not to be pretty printed
-        if (b == '{') {
+        if (bufferByte == '{') {
             return new JsonObject(buffer.getBuffer(pos, pos + length));
         }
-        if (b == '[') {
+        if (bufferByte == '[') {
             return new JsonArray(buffer.getBuffer(pos, pos + length));
         }
 

@@ -12,6 +12,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
 import io.vertx.core.buffer.Buffer;
+import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
@@ -835,13 +836,12 @@ public class S3ClientJs {
     @HostAccess.Export
     public Value completeMultipartUpload(String s3Type,
                                          String keyRelative,
-                                         List<JsonObject> parts,
+                                         JsonArray parts,
                                          String uploadId) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
 
         Single<List<CompletedPart>> singleWithParts = Try.of(() -> parts.stream()
-                .map(JsonObject::encode)
-                .map(val -> Json.decodeValue(val, JsCompletedPart.class).get())
+                .map(obj -> Json.convertValue(obj, JsCompletedPart.class).get())
                 .map(JsCompletedPart::toAws)
                 .collect(Collectors.toList()))
                 .toSingle();

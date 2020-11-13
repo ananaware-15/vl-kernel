@@ -57,6 +57,10 @@ public class ElasticsearchClientFactory extends ClientFactory {
                                             .setSSLHostnameVerifier((hostname, sslSession) -> true)
                             )
             );
+
+            // TODO: remove the call to loadTestElasticsearchSchema once actual schemas have been created
+            loadTestElasticsearchSchema();
+
             if (!esEndpoint.equals("disabled")) {
                 loadElasticsearchMapping(restHighLevelClient);
             }

@@ -428,7 +428,7 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
                 .buildRx()
                 .map(DnpContextRx.class::cast)
                 .blockingGet();
-        
+
         processor.register(context);
 
         String headerStr = Json.encode(header);
@@ -464,13 +464,15 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
                 .map(item -> (Message<Object>) item)
                 .findAny();
 
+        Thread.sleep(25);
+
         // Verify metrics count
         if (verifyMetrics) {
             int successTimes = isSuccess ? 1 : 0;
             int failureTimes = isSuccess ? 0 : 1;
             Mockito.verify(handleEventSuccess, Mockito.times(successTimes)).increment();
             Mockito.verify(handleEventFailed, Mockito.times(failureTimes)).increment();
-            Mockito.verify(handleEvent).record(anyLong(), any(TimeUnit.class));
+            Mockito.verify(handleEventTimer).record(anyLong(), any(TimeUnit.class));
         }
 
         assertThat(reply.isPresent(), is(true));

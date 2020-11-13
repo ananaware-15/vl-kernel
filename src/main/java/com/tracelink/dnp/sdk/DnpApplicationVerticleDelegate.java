@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.module.DnpApplicationModule;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
+import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
@@ -13,12 +14,15 @@ import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.module.DnpApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
+import com.tracelink.dnp.sdk.utils.TransitionKey;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDelegate {
 
@@ -30,8 +34,8 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
     }
 
     @Override
-    protected Type getType() {
-        return Type.Dnp;
+    protected ApplicationVerticleType getType() {
+        return ApplicationVerticleType.Dnp;
     }
 
     @Override
@@ -107,5 +111,17 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
                         defaultLogger.info("Application {} successfully removed tldb client from cache ... ",
                                 mdCtx.getAppName()))
                 .flatMapCompletable(mdCtx -> super.rxUnRegisterConsumers());
+    }
+
+    @Override
+    protected Single<Map<TransitionKey, Object>> buildConditionMap(ModuleContext moduleContext,
+                                                                   List<ScanRecord> conditionHandlers) {
+        return Single.just(new HashMap<>());
+    }
+
+    @Override
+    protected Single<Map<TransitionKey, Object>> buildTransitionMap(ModuleContext moduleContext,
+                                                                    List<ScanRecord> transitionHandlers) {
+        return Single.just(new HashMap<>());
     }
 }

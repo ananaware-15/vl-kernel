@@ -51,8 +51,8 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
     }
 
     @Override
-    protected Type getType() {
-        return Type.Legacy;
+    protected ApplicationVerticleType getType() {
+        return ApplicationVerticleType.Legacy;
     }
 
     @Override

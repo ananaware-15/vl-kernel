@@ -13,12 +13,10 @@ import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.Data;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
+import com.tracelink.dnp.sdk.ApplicationVerticleType;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
-
-import org.apache.commons.lang.StringUtils;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -34,17 +32,18 @@ import io.reactivex.Single;
 )
 public class CommonConditionEventHandler extends DnpEventHandlerRx<CommonConditionV1, CommonConditionResponseV1> {
 
-    ModuleContext moduleContext;
-    Map<TransitionKey, Object> conditionMap;
-    String type;
+    private final ModuleContext moduleContext;
+    private final Map<TransitionKey, Object> conditionMap;
+    private final CommonConditionEventHandlerHelper helper;
 
     /**
      * Default Constructor.
      */
     public CommonConditionEventHandler() {
         conditionMap = new HashMap<>();
+        moduleContext = null;
+        helper = new CommonConditionEventHandlerHelperRx();
     }
-
 
     /**
      * Instantiates a new Common condition event handler.
@@ -55,10 +54,11 @@ public class CommonConditionEventHandler extends DnpEventHandlerRx<CommonConditi
      */
     public CommonConditionEventHandler(ModuleContext moduleContext,
                                        Map<TransitionKey, Object> conditionMap,
-                                       String type) {
+                                       ApplicationVerticleType type) {
         this.moduleContext = moduleContext;
         this.conditionMap = conditionMap;
-        this.type = type;
+        this.helper = type == ApplicationVerticleType.DnpJs ? new CommonConditionEventHandlerHelperJs()
+                : new CommonConditionEventHandlerHelperRx();
     }
 
     @Override
@@ -72,7 +72,7 @@ public class CommonConditionEventHandler extends DnpEventHandlerRx<CommonConditi
                     Single<Boolean> result = Single.just(true);
                     context.log().debug("Workflow: CommonConditionEventHandler Before checking Map");
                     if (conditionMap.containsKey(conditionKey)) {
-                        result = handleCondition(context, conditionKey, event);
+                        result = helper.handleCondition(context, conditionKey, event);
                     }
                     return result;
                 })
@@ -92,27 +92,28 @@ public class CommonConditionEventHandler extends DnpEventHandlerRx<CommonConditi
                 event.getData().getToState().getBaseState(), event.getData().getObjectType());
     }
 
-    /**
-     * Processes the condition event to return a response.
-     *
-     * @param context DnpContext
-     * @param key     identifier for the handler
-     * @param event   condition info
-     * @return true if condition succeeds
-     */
-    private Single<Boolean> handleCondition(DnpContextRx context,
-                                            TransitionKey key,
-                                            CommonConditionV1 event) {
-        Single<Boolean> result = Single.just(true);
-        if (StringUtils.equals(type, GlobalConstants.DNP_JS_TYPE)) {
+    private abstract static class CommonConditionEventHandlerHelper {
+        public abstract Single<Boolean> handleCondition(DnpContextRx context, TransitionKey key,
+                                                         CommonConditionV1 event);
+    }
+
+    private class CommonConditionEventHandlerHelperRx extends CommonConditionEventHandlerHelper {
+
+        @Override
+        public Single<Boolean> handleCondition(DnpContextRx context, TransitionKey key, CommonConditionV1 event) {
+            context.log().debug("Workflow: CommonConditionEventHandlerRx Map contains key");
+            TLCondition condition = (TLCondition) conditionMap.get(key);
+            return condition.evaluateCondition(context, event);
+        }
+    }
+
+    private class CommonConditionEventHandlerHelperJs extends CommonConditionEventHandlerHelper {
+
+        @Override
+        public Single<Boolean> handleCondition(DnpContextRx context, TransitionKey key, CommonConditionV1 event) {
             context.log().debug("Workflow: CommonConditionEventHandlerJs Map contains key");
             JsConditionHandler handler = (JsConditionHandler) conditionMap.get(key);
             return handler.evaluateCondition(new DnpContextJs(context, moduleContext), event);
-        } else {
-            context.log().debug("Workflow: CommonConditionEventHandlerRx Map contains key");
-            TLCondition condition = (TLCondition) conditionMap.get(key);
-            result = condition.evaluateCondition(context, event);
         }
-        return result;
     }
 }

@@ -19,6 +19,7 @@ import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.utils.CommonEventHandlerHelper;
+import com.tracelink.dnp.sdk.utils.TransitionKey;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -28,6 +29,7 @@ import io.reactivex.Single;
 import org.apache.commons.collections4.CollectionUtils;
 
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.utils.AccessControlUtils.initModuleAccessControlContext;
@@ -145,8 +147,48 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
      * @return Completable
      */
     protected Completable postRegistration(ModuleContext moduleContext, TLAppScannerResults scannerResults) {
-        return Completable.complete();
+        JsonObject config = JsonObject.of(moduleContext.getConfigMap());
+        return createCommonEventHandlerHelper(moduleContext, scannerResults)
+                .flatMapCompletable(helper -> registerCommonEventHandlers(moduleContext, config, helper));
     }
+
+    /**
+     * Builds object with transition and condition handler maps.
+     *
+     * @param moduleContext Module information
+     * @param scannerResults Contains raw condition and transition information
+     * @return helper with condition/transition maps
+     */
+    protected Single<CommonEventHandlerHelper> createCommonEventHandlerHelper(
+            ModuleContext moduleContext, TLAppScannerResults scannerResults) {
+        var conditionMaps = buildConditionMap(moduleContext, scannerResults.getConditionHandlers());
+        var transitionMaps = buildTransitionMap(moduleContext, scannerResults.getTransitionHandlers());
+
+        return Single.zip(conditionMaps, transitionMaps,
+                (conditions, transitions) -> new CommonEventHandlerHelper()
+                        .withConditions(conditions)
+                        .withTransitions(transitions));
+    }
+
+    /**
+     * Builds a map of each unique transition type with its corresponding handler.
+     *
+     * @param moduleContext     Module information
+     * @param conditionHandlers Scanned files for handlers
+     * @return Map of key, handler
+     */
+    protected abstract Single<Map<TransitionKey, Object>> buildConditionMap(ModuleContext moduleContext,
+                                                                            List<ScanRecord> conditionHandlers);
+
+    /**
+     * Builds a map of each unique transition type with its corresponding handler.
+     *
+     * @param moduleContext      Module information
+     * @param transitionHandlers Scanned files for handlers
+     * @return Map of key, handler
+     */
+    protected abstract Single<Map<TransitionKey, Object>> buildTransitionMap(ModuleContext moduleContext,
+                                                                            List<ScanRecord> transitionHandlers);
 
     /**
      * Registers a copy of every common event handler not specific to the module.
@@ -160,10 +202,10 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                                                       JsonObject configMapAsJsonObject,
                                                       CommonEventHandlerHelper commonHelper) {
         return createConditionProcessor(configMapAsJsonObject, commonHelper,
-                new CommonConditionEventHandler(moduleContext, commonHelper.getConditions(), getType().name()))
+                new CommonConditionEventHandler(moduleContext, commonHelper.getConditions(), getType()))
                 .andThen(Completable.defer(() -> createTransitionProcessor(configMapAsJsonObject, commonHelper,
                         new CommonTransitionEventHandler(moduleContext, commonHelper.getTransitions(),
-                                getType().name()))));
+                                getType()))));
     }
 
     /**
@@ -183,7 +225,9 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .doOnError(ex -> defaultLogger.error(
                         "This not a valid condition event handler", ex))
                 .flatMap(handler -> buildEventProcessor(configMapAsJsonObject, handler))
-                .flatMapCompletable(this::registerEventProcessor);
+                .flatMapCompletable(this::registerEventProcessor)
+                .doOnComplete(() -> defaultLogger.info("Total {} Condition Handlers registered: {}",
+                        getType(), commonHelper.getConditions().size()));
     }
 
     /**
@@ -203,7 +247,9 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .doOnError(ex -> defaultLogger.error(
                         "This not a valid transition event handler", ex))
                 .flatMap(handler -> buildEventProcessor(configMapAsJsonObject, handler))
-                .flatMapCompletable(this::registerEventProcessor);
+                .flatMapCompletable(this::registerEventProcessor)
+                .doOnComplete(() -> defaultLogger.info("Total {} Transition Handlers registered: {}",
+                        getType(), commonHelper.getTransitions().size()));
     }
 
     @Override

@@ -58,7 +58,7 @@ public class JsConditionHandler extends JsEntity {
 
             @Override
             public String objectType() {
-                return conditionHandlerInfo.getObjectType().get(0);
+                return conditionHandlerInfo.getObjectType();
             }
 
             @Override

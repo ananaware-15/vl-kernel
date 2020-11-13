@@ -29,8 +29,10 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+import org.powermock.reflect.Whitebox;
 
 import java.util.HashMap;
+import java.util.Map;
 
 import io.reactivex.Single;
 
@@ -55,6 +57,7 @@ public class CommonConditionEventHandlerTest extends TestCase {
     private static DnpContextRx context;
     private static CommonConditionEventHandler handler;
     private static CommonConditionV1 event;
+    private static TLCondition defaultCondition;
 
     private static TransitionKey defaultKey = new TransitionKey(FROM_STATE, TO_STATE, OBJECT_TYPE);
 
@@ -80,15 +83,16 @@ public class CommonConditionEventHandlerTest extends TestCase {
 
     @Before
     public void beforeTest() {
-        TLCondition defaultCondition = spy(new TLCondition() {
+        defaultCondition = spy(new TLCondition() {
             @Override
             public Single<Boolean> evaluateCondition(DnpContextRx dnpContextRx, TLObject tlObject) {
                 return Single.just(Boolean.valueOf(((CommonConditionV1) tlObject).getData().getPayloadRef()));
             }
         });
 
-        handler.conditionMap = new HashMap<>();
-        handler.conditionMap.put(defaultKey, defaultCondition);
+        Map<TransitionKey, Object> conditionMap = new HashMap<>();
+        conditionMap.put(defaultKey, defaultCondition);
+        Whitebox.setInternalState(handler, "conditionMap", conditionMap);
     }
 
     @Test
@@ -100,8 +104,7 @@ public class CommonConditionEventHandlerTest extends TestCase {
 
         assertTrue(response.getData().getIsConditionSuccess());
 
-        TLCondition tlCondition = (TLCondition) handler.conditionMap.get(defaultKey);
-        verify(tlCondition, times(1)).evaluateCondition(any(), any());
+        verify(defaultCondition, times(1)).evaluateCondition(any(), any());
 
     }
 
@@ -114,8 +117,7 @@ public class CommonConditionEventHandlerTest extends TestCase {
 
         assertTrue(response.getData().getIsConditionSuccess());
 
-        TLCondition tlCondition = (TLCondition) handler.conditionMap.get(defaultKey);
-        verify(tlCondition, never()).evaluateCondition(any(), any());
+        verify(defaultCondition, never()).evaluateCondition(any(), any());
     }
 
     @Test
@@ -127,7 +129,6 @@ public class CommonConditionEventHandlerTest extends TestCase {
 
         assertFalse(response.getData().getIsConditionSuccess());
 
-        TLCondition tlCondition = (TLCondition) handler.conditionMap.get(defaultKey);
-        verify(tlCondition, times(1)).evaluateCondition(any(), any());
+        verify(defaultCondition, times(1)).evaluateCondition(any(), any());
     }
 }

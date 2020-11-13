@@ -7,7 +7,6 @@ import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.api.module.rx.DnpApplicationModuleRx;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
-import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
@@ -17,7 +16,6 @@ import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.rx.DnpApplicationModuleHolderRx;
-import com.tracelink.dnp.sdk.utils.CommonEventHandlerHelper;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
@@ -41,8 +39,8 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
     }
 
     @Override
-    protected Type getType() {
-        return Type.DnpRx;
+    protected ApplicationVerticleType getType() {
+        return ApplicationVerticleType.DnpRx;
     }
 
     @Override
@@ -111,13 +109,6 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
                 .flatMapCompletable(mdCtx -> super.rxUnRegisterConsumers());
     }
 
-    @Override
-    protected Completable postRegistration(ModuleContext moduleContext, TLAppScannerResults scannerResults) {
-        JsonObject config = JsonObject.of(moduleContext.getConfigMap());
-        return createCommonEventHandlerHelper(scannerResults)
-                .flatMapCompletable(helper -> registerCommonEventHandlers(moduleContext, config, helper));
-    }
-
     /**
      * Register a one-off event processor.  Used by the app verticle when creating a generic CRUDQB handler.
      *
@@ -138,37 +129,23 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
                         + " generic event handler [" + handler.getInput() + "]", ex));
     }
 
-    /**
-     * Builds object with transition and condition handler maps.
-     *
-     * @param scannerResults Contains raw condition and transition information
-     * @return helper with condition/transition maps
-     */
-    private Single<CommonEventHandlerHelper> createCommonEventHandlerHelper(TLAppScannerResults scannerResults) {
-        var conditionMaps =
-                buildTransitionMap(scannerResults.getConditionHandlers(), getConditionKeyFunction());
-        var transitionMaps =
-                buildTransitionMap(scannerResults.getTransitionHandlers(), getTransitionKeyFunction());
-
-        return Single.zip(conditionMaps, transitionMaps,
-                (conditions, transitions) -> new CommonEventHandlerHelper()
-                        .withConditions(conditions)
-                        .withTransitions(transitions));
-    }
-
-    /**
-     * Build map for workflow transitions.
-     *
-     * @param scanRecords - Scan records
-     * @param keyFunction - Function to create TransitionKey
-     * @return Map of TransitionKey and Object
-     */
-    private Single<Map<TransitionKey, Object>> buildTransitionMap(List<ScanRecord> scanRecords,
-                                                                  Function<Class<?>, TransitionKey> keyFunction) {
+    @Override
+    protected Single<Map<TransitionKey, Object>> buildConditionMap(ModuleContext moduleContext,
+                                                                  List<ScanRecord> scanRecords) {
         return Single.just(scanRecords)
                 .flatMap(records -> Observable.fromIterable(records)
                         .flatMapSingle(record -> JavaApplicationVerticleDelegateHelper
-                                .createTransitionKey(record, defaultLogger, keyFunction))
+                                .createTransitionKey(record, defaultLogger, getConditionKeyFunction()))
+                        .toMap(Pair::getLeft, Pair::getRight));
+    }
+
+    @Override
+    protected Single<Map<TransitionKey, Object>> buildTransitionMap(ModuleContext moduleContext,
+                                                                  List<ScanRecord> scanRecords) {
+        return Single.just(scanRecords)
+                .flatMap(records -> Observable.fromIterable(records)
+                        .flatMapSingle(record -> JavaApplicationVerticleDelegateHelper
+                                .createTransitionKey(record, defaultLogger, getTransitionKeyFunction()))
                         .toMap(Pair::getLeft, Pair::getRight));
     }
 

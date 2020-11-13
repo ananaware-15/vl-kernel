@@ -18,5 +18,4 @@ public class GlobalConstants {
             "common:condition:v1",
             "common:transition:v1"
     );
-    public static final String DNP_JS_TYPE = "DnpJs";
 }

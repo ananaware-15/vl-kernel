@@ -8,7 +8,6 @@ import com.tracelink.dnp.sdk.appregister.JsMessageScanRecord;
 import com.tracelink.dnp.sdk.appregister.JsModuleScanRecord;
 import com.tracelink.dnp.sdk.appregister.JsTransitionEventScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
-import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
@@ -26,7 +25,6 @@ import com.tracelink.dnp.sdk.models.js.ConditionEventHandlerInfo;
 import com.tracelink.dnp.sdk.models.js.TransitionEventHandlerInfo;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.js.DnpApplicationModuleHolderJs;
-import com.tracelink.dnp.sdk.utils.CommonEventHandlerHelper;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -37,8 +35,8 @@ import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -93,8 +91,8 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
     }
 
     @Override
-    protected Type getType() {
-        return Type.DnpJs;
+    protected ApplicationVerticleType getType() {
+        return ApplicationVerticleType.DnpJs;
     }
 
     @Override
@@ -163,23 +161,6 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                         .withModuleContext(parent.moduleContext)
                         .withLicensePlate(defaultLogger.getLicensePlate())
                         .buildJs());
-    }
-
-    @Override
-    protected Completable postRegistration(ModuleContext moduleContext, TLAppScannerResults scannerResults) {
-        CommonEventHandlerHelper commonHelper = new CommonEventHandlerHelper();
-        return buildJsConditionHandlers(moduleContext, scannerResults.getConditionHandlers(), commonHelper)
-                .doOnError(error -> defaultLogger.error(
-                        "Encountered issue while building condition JS handlers: ", error))
-                .andThen(Completable.defer(() ->
-                        buildJsTransitionActionHandlers(moduleContext, scannerResults.getTransitionHandlers(),
-                                commonHelper)))
-                .doOnError(error -> defaultLogger.error(
-                        "Encountered issue while building transition JS handlers: ", error))
-                .andThen(Completable.defer(() -> registerCommonEventHandlers(moduleContext,
-                        JsonObject.of(moduleContext.getConfigMap()), commonHelper)))
-                .doOnError(error -> defaultLogger.error(
-                        "Encountered issue while registering java common event handlers: ", error));
     }
 
     private GraalContextPool createGraalContextPool(String name) {
@@ -279,70 +260,43 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
         return configMapWithDebugOptions;
     }
 
-    /**
-     * Reads the JsYml data and builds condition handlers.
-     *
-     * @param moduleContext     Module information
-     * @param conditionHandlers list of from state, to state, object types
-     * @param commonHelper      Contains maps to populate to register common helpers
-     * @return Completable of operation
-     */
-    private Completable buildJsConditionHandlers(ModuleContext moduleContext, List<ScanRecord> conditionHandlers,
-                                                 CommonEventHandlerHelper commonHelper) {
-        return Single.just(conditionHandlers).flatMapCompletable(
+    @Override
+    protected Single<Map<TransitionKey, Object>> buildConditionMap(ModuleContext moduleContext,
+                                                                 List<ScanRecord> conditionHandlers) {
+        return Single.just(conditionHandlers).flatMap(
                 conditions -> Observable.fromIterable(conditions).map(JsConditionEventScanRecord.class::cast)
-                        .flatMapCompletable(conditionInfo -> registerJsConditionHandler(moduleContext,
-                                conditionInfo.getConditionEventHandlerInfo(), commonHelper)
-                                // ignore the error if handlers fail to register
-                                .onErrorComplete())).doOnComplete(() -> defaultLogger
-                .info("Total {} Condition Handlers registered: {}", getType(), commonHelper.getConditions().size()));
+                        .flatMapSingle(conditionInfo -> registerJsConditionHandler(moduleContext,
+                                conditionInfo.getConditionEventHandlerInfo()))
+                        .toMap(Pair::getLeft, Pair::getRight));
     }
 
     /**
      * Takes a single js condition info and adds it to the repo map.
      *
      * @param moduleContext Module information
-     * @param conditionInfo condition aspects
-     * @param commonHelper      Contains maps to populate to register common helpers
+     * @param conditionInfo condition
      * @return Completable of operation
      */
-    private Completable registerJsConditionHandler(ModuleContext moduleContext,
-                                                   ConditionEventHandlerInfo conditionInfo,
-                                                   CommonEventHandlerHelper commonHelper) {
-        List<TransitionKey> keyList = conditionInfo.getObjectType().stream().map(objectType ->
-                new TransitionKey(conditionInfo.getFromState(), conditionInfo.getToState(), objectType))
-                .collect(Collectors.toList());
+    private Single<Pair<TransitionKey, Object>> registerJsConditionHandler(ModuleContext moduleContext,
+                                                                           ConditionEventHandlerInfo conditionInfo) {
         String contextName = conditionInfo.getFromState() + ":" + conditionInfo.getToState() + ":"
-                + conditionInfo.getObjectType().toString();
-        String location = StringUtils.joinWith("/", moduleContext.getDeployedAt(), conditionInfo.getHandler());
-        keyList.forEach(key -> {
-            conditionInfo.setObjectType(Collections.singletonList(key.getObjectType()));
-            JsConditionHandler jsConditionHandler = new JsConditionHandler(location, conditionInfo,
-                    createGraalContextPool(contextName));
-            commonHelper.getConditions().put(key, jsConditionHandler);
-        });
-        return Completable.complete();
+                + conditionInfo.getObjectType();
+        String location = StringUtils
+                .joinWith("/", moduleContext.getDeployedAt(), conditionInfo.getHandler());
+        return Single.just(conditionInfo)
+                .map(condition -> new JsConditionHandler(location, conditionInfo, createGraalContextPool(contextName)))
+                .map(handler -> Pair.of(new TransitionKey(conditionInfo.getFromState(), conditionInfo.getToState(),
+                        conditionInfo.getObjectType()), handler));
     }
 
-    /**
-     * Reads the JsYml data and builds transition action handlers.
-     *
-     * @param moduleContext     Module information
-     * @param transitionRecords list of from state, to state, object types
-     * @param commonHelper      Contains maps to populate to register common helpers
-     * @return Completable of operation
-     */
-    private Completable buildJsTransitionActionHandlers(ModuleContext moduleContext,
-                                                        List<ScanRecord> transitionRecords,
-                                                        CommonEventHandlerHelper commonHelper) {
-        return Single.just(transitionRecords).flatMapCompletable(
+    @Override
+    protected Single<Map<TransitionKey, Object>> buildTransitionMap(ModuleContext moduleContext,
+                                                                  List<ScanRecord> transitionRecords) {
+        return Single.just(transitionRecords).flatMap(
                 transitions -> Observable.fromIterable(transitions).map(JsTransitionEventScanRecord.class::cast)
-                        .flatMapCompletable(transitionInfo -> registerJsTransitionHandler(moduleContext,
-                                transitionInfo.getTransitionEventHandlerInfo(), commonHelper)
-                                // ignore the error if handlers fail to register
-                                .onErrorComplete())).doOnComplete(() -> defaultLogger
-                .info("Total {} Transition Action Handlers registered: {}", getType(),
-                        commonHelper.getTransitions().size()));
+                        .flatMapSingle(transitionInfo -> registerJsTransitionHandler(moduleContext,
+                                transitionInfo.getTransitionEventHandlerInfo()))
+                        .toMap(Pair::getLeft, Pair::getRight));
     }
 
     /**
@@ -350,24 +304,18 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
      *
      * @param moduleContext  Module information
      * @param transitionInfo transition aspects
-     * @param commonHelper   Contains maps to populate to register common helpers
      * @return Completable of operation
      */
-    private Completable registerJsTransitionHandler(ModuleContext moduleContext,
-                                                    TransitionEventHandlerInfo transitionInfo,
-                                                    CommonEventHandlerHelper commonHelper) {
-        List<TransitionKey> keyList = transitionInfo.getObjectType().stream().map(objectType ->
-                new TransitionKey(transitionInfo.getFromState(), transitionInfo.getToState(), objectType))
-                .collect(Collectors.toList());
+    private Single<Pair<TransitionKey, Object>> registerJsTransitionHandler(ModuleContext moduleContext,
+                                                    TransitionEventHandlerInfo transitionInfo) {
         String contextName = transitionInfo.getFromState() + ":" + transitionInfo.getToState() + ":"
-                + transitionInfo.getObjectType().toString();
-        String location = StringUtils.joinWith("/", moduleContext.getDeployedAt(), transitionInfo.getHandler());
-        keyList.forEach(key -> {
-            transitionInfo.setObjectType(Collections.singletonList(key.getObjectType()));
-            JsTransitionActionHandler jsTransitionHandler = new JsTransitionActionHandler(location,
-                    transitionInfo, createGraalContextPool(contextName));
-            commonHelper.getTransitions().put(key, jsTransitionHandler);
-        });
-        return Completable.complete();
+                + transitionInfo.getObjectType();
+        String location = StringUtils
+                .joinWith("/", moduleContext.getDeployedAt(), transitionInfo.getHandler());
+        return Single.just(transitionInfo)
+                .map(condition -> new JsTransitionActionHandler(location, transitionInfo,
+                        createGraalContextPool(contextName)))
+                .map(handler -> Pair.of(new TransitionKey(transitionInfo.getFromState(), transitionInfo.getToState(),
+                        transitionInfo.getObjectType()), handler));
     }
 }

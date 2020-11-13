@@ -1,14 +1,11 @@
 package com.tracelink.dnp.sdk.models.js;
 
-import com.google.common.collect.Lists;
-
-import java.util.List;
 
 public class TransitionEventHandlerInfo {
     private String fromState;
     private String toState;
     private String handler;
-    private List<String> objectType = Lists.newArrayList();
+    private String objectType;
 
     TransitionEventHandlerInfo() {
     }
@@ -37,11 +34,11 @@ public class TransitionEventHandlerInfo {
         this.handler = handler;
     }
 
-    public List<String> getObjectType() {
+    public String getObjectType() {
         return objectType;
     }
 
-    public void setObjectType(List<String> objectType) {
+    public void setObjectType(String objectType) {
         this.objectType = objectType;
     }
 }

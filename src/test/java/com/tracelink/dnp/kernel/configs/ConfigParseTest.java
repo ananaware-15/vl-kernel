@@ -8,6 +8,7 @@ import com.tracelink.dnp.kernel.cofigs.DeployConfigUtil;
 import com.tracelink.dnp.kernel.cofigs.DeploymentConfig;
 import com.tracelink.dnp.kernel.cofigs.ModuleConfig;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.ModuleType;
 import io.vertx.core.json.JsonObject;
 import org.junit.Assert;
 import org.junit.Test;
@@ -18,6 +19,7 @@ import java.util.Map;
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.CoreMatchers.not;
 import static org.hamcrest.CoreMatchers.nullValue;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
@@ -305,7 +307,7 @@ public class ConfigParseTest {
 
         JsonObject config = new JsonObject(depolymentConfigStr);
         DeploymentConfig deploymentConfig = DeployConfigUtil.parseConfig(config);
-        assertTrue(!DeployConfigUtil.deploymentConfigCheckNull(deploymentConfig));
+        assertFalse(DeployConfigUtil.deploymentConfigCheckNull(deploymentConfig));
 
         depolymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
@@ -315,7 +317,7 @@ public class ConfigParseTest {
 
         config = new JsonObject(depolymentConfigStr);
         deploymentConfig = DeployConfigUtil.parseConfig(config);
-        assertTrue(!DeployConfigUtil.deploymentConfigCheckNull(deploymentConfig));
+        assertFalse(DeployConfigUtil.deploymentConfigCheckNull(deploymentConfig));
 
         depolymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
@@ -324,7 +326,7 @@ public class ConfigParseTest {
                 "}";
         config = new JsonObject(depolymentConfigStr);
         deploymentConfig = DeployConfigUtil.parseConfig(config);
-        assertTrue(!DeployConfigUtil.deploymentConfigCheckNull(deploymentConfig));
+        assertFalse(DeployConfigUtil.deploymentConfigCheckNull(deploymentConfig));
 
         depolymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
@@ -334,7 +336,7 @@ public class ConfigParseTest {
         config = new JsonObject(depolymentConfigStr);
         deploymentConfig = DeployConfigUtil.parseConfig(config);
         ApplicationConfig applicationConfig = deploymentConfig.getAppsConfig().getApps().get(0);
-        assertTrue(!DeployConfigUtil.isAppConfigValid(applicationConfig));
+        assertFalse(DeployConfigUtil.isAppConfigValid(applicationConfig));
 
         depolymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
@@ -344,7 +346,7 @@ public class ConfigParseTest {
         config = new JsonObject(depolymentConfigStr);
         deploymentConfig = DeployConfigUtil.parseConfig(config);
         applicationConfig = deploymentConfig.getAppsConfig().getApps().get(0);
-        assertTrue(!DeployConfigUtil.isAppConfigValid(applicationConfig));
+        assertFalse(DeployConfigUtil.isAppConfigValid(applicationConfig));
 
         depolymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
@@ -355,7 +357,7 @@ public class ConfigParseTest {
         deploymentConfig = DeployConfigUtil.parseConfig(config);
         applicationConfig = deploymentConfig.getAppsConfig().getApps().get(0);
         ModuleConfig moduleConfig = applicationConfig.getManifests().get(0).getModules().get(0);
-        assertTrue(!DeployConfigUtil.moduleConfigCheckNull(moduleConfig));
+        assertFalse(DeployConfigUtil.moduleConfigCheckNull(moduleConfig));
 
         depolymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
@@ -366,7 +368,7 @@ public class ConfigParseTest {
         deploymentConfig = DeployConfigUtil.parseConfig(config);
         applicationConfig = deploymentConfig.getAppsConfig().getApps().get(0);
         moduleConfig = applicationConfig.getManifests().get(0).getModules().get(0);
-        assertTrue(!DeployConfigUtil.moduleConfigCheckNull(moduleConfig));
+        assertFalse(DeployConfigUtil.moduleConfigCheckNull(moduleConfig));
 
         depolymentConfigStr = "{\n" +
                 "\t\"deploymentName\": \"dep1\",\n" +
@@ -377,7 +379,7 @@ public class ConfigParseTest {
         deploymentConfig = DeployConfigUtil.parseConfig(config);
         applicationConfig = deploymentConfig.getAppsConfig().getApps().get(0);
         moduleConfig = applicationConfig.getManifests().get(0).getModules().get(0);
-        assertTrue(!DeployConfigUtil.moduleConfigCheckNull(moduleConfig));
+        assertFalse(DeployConfigUtil.moduleConfigCheckNull(moduleConfig));
 
         // Jar file can be null
         depolymentConfigStr = "{\n" +
@@ -462,7 +464,7 @@ public class ConfigParseTest {
         assertEquals(moduleContext.getAppName(), "app1");
         assertEquals(moduleContext.getBuildName(), "build1");
         assertEquals(moduleContext.getModuleName(), "module1");
-        assertEquals(moduleContext.getModuleType(), "javascript");
+        assertEquals(moduleContext.getModuleType(), ModuleType.JAVASCRIPT);
         assertEquals(moduleContext.getProvider(), "tl");
         assertEquals(moduleContext.getJsFile(), "js1.zip");
 

@@ -1,16 +1,14 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
-import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.worldview.ElasticSearchClient;
+import com.tracelink.dnp.api.context.worldview.ElasticsearchClient;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
-import com.tracelink.dnp.api.context.worldview.elasticsearch.ESTypeEnum;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
-import com.tracelink.dnp.sdk.context.worldview.result.ElasticSearchValidationResult;
-import com.tracelink.dnp.sdk.exceptions.ElasticSearchValidationException;
+import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
+import com.tracelink.dnp.sdk.exceptions.ElasticsearchValidationException;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.utils.schema.SchemaValidator;
-import io.reactivex.Single;
 import org.elasticsearch.action.DocWriteRequest;
 import org.elasticsearch.action.bulk.BulkRequest;
 import org.elasticsearch.action.bulk.BulkResponse;
@@ -30,7 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-public class ElasticSearchClientImpl extends BaseElasticSearchClient implements ElasticSearchClient {
+public class ElasticsearchClientImpl extends BaseElasticsearchClient implements ElasticsearchClient {
 
     private final RestHighLevelClient restHighLevelClient;
 
@@ -41,7 +39,7 @@ public class ElasticSearchClientImpl extends BaseElasticSearchClient implements 
      * @param schemaValidator the schemaValidator
      * @param restHighLevelClient restHighLevelClient used to communicate with ES
      */
-    public ElasticSearchClientImpl(ContextLogger contextLogger,
+    public ElasticsearchClientImpl(ContextLogger contextLogger,
                                    DnpHeaderData dnpHeaderData,
                                    SchemaValidator schemaValidator,
                                    RestHighLevelClient restHighLevelClient) {
@@ -53,7 +51,7 @@ public class ElasticSearchClientImpl extends BaseElasticSearchClient implements 
      * {@inheritDoc}
      */
     @Override
-    public Try<BulkResponse> index(ESTypeEnum indexType, List<String> payload) {
+    public Try<BulkResponse> index(ESIndexTypeEnum indexType, List<String> payload) {
         return indexInternal(indexType, payload, DocWriteRequest.OpType.INDEX);
     }
 
@@ -61,7 +59,7 @@ public class ElasticSearchClientImpl extends BaseElasticSearchClient implements 
      * {@inheritDoc}
      */
     @Override
-    public Try<BulkResponse> update(ESTypeEnum indexType, List<String> payload) {
+    public Try<BulkResponse> update(ESIndexTypeEnum indexType, List<String> payload) {
         return indexInternal(indexType, payload, DocWriteRequest.OpType.UPDATE);
     }
 
@@ -69,7 +67,7 @@ public class ElasticSearchClientImpl extends BaseElasticSearchClient implements 
      * {@inheritDoc}
      */
     @Override
-    public Try<BulkResponse> create(ESTypeEnum indexType, List<String> payload) {
+    public Try<BulkResponse> create(ESIndexTypeEnum indexType, List<String> payload) {
         return indexInternal(indexType, payload, DocWriteRequest.OpType.CREATE);
     }
 
@@ -77,7 +75,7 @@ public class ElasticSearchClientImpl extends BaseElasticSearchClient implements 
      * {@inheritDoc}
      */
     @Override
-    public Try<MultiGetResponse> get(ESTypeEnum indexType, List<String> keys) {
+    public Try<MultiGetResponse> get(ESIndexTypeEnum indexType, List<String> keys) {
         return Try.of(() -> {
             MultiGetRequest request = new MultiGetRequest();
             String indexName = getIndexByType(indexType);
@@ -92,7 +90,7 @@ public class ElasticSearchClientImpl extends BaseElasticSearchClient implements 
      * {@inheritDoc}
      */
     @Override
-    public Try<BulkResponse> delete(ESTypeEnum indexType, List<String> keys) {
+    public Try<BulkResponse> delete(ESIndexTypeEnum indexType, List<String> keys) {
         return Try.of(() -> {
             BulkRequest request = new BulkRequest();
             String indexName = getIndexByType(indexType);
@@ -107,7 +105,7 @@ public class ElasticSearchClientImpl extends BaseElasticSearchClient implements 
      * {@inheritDoc}
      */
     @Override
-    public Try<SearchResponse> search(ESTypeEnum indexType, QueryObject queryObject) {
+    public Try<SearchResponse> search(ESIndexTypeEnum indexType, QueryObject queryObject) {
         return Try.of(() -> {
             SearchSourceBuilder searchSourceBuilder = new SearchSourceBuilder();
             QueryStringQueryBuilder queryStringBuilder =
@@ -125,18 +123,20 @@ public class ElasticSearchClientImpl extends BaseElasticSearchClient implements 
         });
     }
 
-    private Try<BulkResponse> indexInternal(ESTypeEnum indexType, List<String> payload, DocWriteRequest.OpType opType) {
+    private Try<BulkResponse> indexInternal(ESIndexTypeEnum indexType,
+                                            List<String> payload,
+                                            DocWriteRequest.OpType opType) {
         return Try.of(() -> {
             BulkRequest request = new BulkRequest();
 
-            Map<Boolean, List<ElasticSearchValidationResult>> toJson = payload.stream().map(this::validateDoc)
+            Map<Boolean, List<ElasticsearchValidationResult>> toJson = payload.stream().map(this::validateDoc)
                     .collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess()));
 
-            List<ElasticSearchValidationResult> successes = toJson.getOrDefault(Boolean.TRUE, Collections.emptyList());
-            List<ElasticSearchValidationResult> failures = toJson.getOrDefault(Boolean.FALSE, Collections.emptyList());
+            List<ElasticsearchValidationResult> successes = toJson.getOrDefault(Boolean.TRUE, Collections.emptyList());
+            List<ElasticsearchValidationResult> failures = toJson.getOrDefault(Boolean.FALSE, Collections.emptyList());
 
             if (failures.size() > 0) {
-                throw new ElasticSearchValidationException("unable to validate 1 or more supplied docs", failures);
+                throw new ElasticsearchValidationException("unable to validate 1 or more supplied docs", failures);
             }
 
             successes.stream().map(s -> s.getResult().get().getMap())

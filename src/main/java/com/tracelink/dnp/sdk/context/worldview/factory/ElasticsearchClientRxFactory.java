@@ -1,27 +1,27 @@
 package com.tracelink.dnp.sdk.context.worldview.factory;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.worldview.ElasticSearchClient;
+import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.worldview.ElasticSearchClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
+import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
 import com.tracelink.dnp.sdk.utils.AWSRequestSigningInterceptor;
+import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.http.HttpHost;
 import org.elasticsearch.client.RestClient;
-import org.elasticsearch.client.RestHighLevelClient;
 
 import java.util.Collections;
 
 /**
- * Factory class to create non-rx Elasticsearch client
+ * Factory class to create rx Elasticsearch client
  */
-public class ElasticSearchClientFactory extends ClientFactory {
+public class ElasticsearchClientRxFactory extends ClientFactory {
 
-    public ElasticSearchClientFactory(ContextLogger contextLogger,
-                                      DnpHeaderData dnpHeaderData,
-                                      ModuleContext moduleContext,
-                                      Vertx vertx) {
+    public ElasticsearchClientRxFactory(ContextLogger contextLogger,
+                                        DnpHeaderData dnpHeaderData,
+                                        ModuleContext moduleContext,
+                                        Vertx vertx) {
         super(contextLogger, dnpHeaderData, moduleContext, vertx);
         super.clientClasses = Collections.singletonList(RestHighLevelClient.class);
     }
@@ -30,11 +30,11 @@ public class ElasticSearchClientFactory extends ClientFactory {
      * {@inheritDoc}
      */
     @Override
-    public ElasticSearchClient createClient() {
+    public ElasticsearchClientRx createClient() {
 
         loadClients(contextLogger, dnpHeaderData.getDataSpace());
-        return new ElasticSearchClientImpl(contextLogger,
-                dnpHeaderData,
+        return new ElasticsearchClientRxImpl(contextLogger,
+                                             dnpHeaderData,
                 awsHub.getSchemaValidator(),
                 (RestHighLevelClient) coreClients.get(RestHighLevelClient.class));
     }
@@ -48,21 +48,17 @@ public class ElasticSearchClientFactory extends ClientFactory {
             AWSRequestSigningInterceptor interceptor = getAwsSigningInterceptor();
             String esEndpoint = getElasticsearchEndpoint();
 
-            contextLogger.info("es endpoint configured to {}", esEndpoint);
-            RestHighLevelClient restHighLevelClient = new RestHighLevelClient(
+            return clientClass.cast(RestHighLevelClient.create(vertx,
                     RestClient.builder(HttpHost.create(esEndpoint))
                             .setHttpClientConfigCallback(httpAsyncClientBuilder ->
                                     httpAsyncClientBuilder
                                             .addInterceptorLast(interceptor)
                                             .setSSLHostnameVerifier((hostname, sslSession) -> true)
                             )
-            );
-            if (!esEndpoint.equals("disabled")) {
-                loadElasticsearchMapping(restHighLevelClient);
-            }
-            return clientClass.cast(restHighLevelClient);
+            ));
         } else {
             throw createUnknownClassRuntimeException(clientClass);
         }
     }
+
 }

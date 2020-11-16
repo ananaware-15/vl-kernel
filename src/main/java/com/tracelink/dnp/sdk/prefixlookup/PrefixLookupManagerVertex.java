@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.prefixlookup;
 
+import com.tracelink.dnp.adminutils.PrefixLookup;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.redisclient.api.TLRedisClient;
@@ -9,12 +10,13 @@ import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
  * The PrefixLookupManager implementation class based on vertx
  */
-public class PrefixLookupManagerVertex implements PrefixLookupManager {
+public class PrefixLookupManagerVertex implements PrefixLookupManager, PrefixLookup {
 
     private static final String DELIMITER = ":";
     private static final String PROMETHEUS = "prometheus";
@@ -66,6 +68,12 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
 
     public int getRedisServerPort() {
         return redisServerPort;
+    }
+
+    @Override
+    public Single<List<String>> searchKeyByString(String match) {
+        return redisClient.rxScan(REDIS_ROUTERING_HASH, match)
+                .map(stringStringMap -> new ArrayList<>(stringStringMap.keySet()));
     }
 
     public static class PrefixLookupManagerVertexBuilder {

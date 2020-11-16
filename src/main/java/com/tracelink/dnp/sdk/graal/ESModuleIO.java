@@ -16,8 +16,6 @@
 
 package com.tracelink.dnp.sdk.graal;
 
-import com.tracelink.dnp.sdk.context.ApplicationContext;
-import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.Handler;
 import io.vertx.core.buffer.Buffer;
@@ -330,11 +328,11 @@ public class ESModuleIO {
                 buffer = fs.readFileBlocking(uri.getPath().substring(1));
                 break;
             case "file":
-//                if (!checkFileToLoadInRoot(uri)) {
-//                    String errmsg = format("Cannot load file from outside root dir root[%s]
-//                    attempted[%s]", ApplicationContext.getRootDir(), uri.toString());
-//                    throw new IOException(errmsg);
-//                }
+                if (!checkFileToLoadInRoot(uri)) {
+                    String errmsg = String.format("Cannot load file from outside root dir root[%s] attempted[%s]",
+                             getRootDirectory(), uri.toString());
+                    throw new IOException(errmsg);
+                }
                 buffer = fs.readFileBlocking(uri.getPath());
                 break;
             default:
@@ -372,15 +370,8 @@ public class ESModuleIO {
     }
 
     private boolean checkFileToLoadInRoot(URI maybeChild) {
-        var root = ApplicationContext.getRootDir().orElseThrow(e -> new InternalException("No root directory set"));
-        var rootURI = Try.of(() -> new URI(root));
-        final URI child;
-        if (maybeChild.getScheme() != null) {
-            child = Try.of(() -> new URI(maybeChild.getPath().split("://")[0])).orElse(maybeChild);
-        } else {
-            child = maybeChild;
-        }
-        return rootURI.map(r -> !r.relativize(child).getPath().startsWith("/")).orElse(false);
+        String relative = Path.of(getRootDirectory()).relativize(Path.of(maybeChild)).toString();
+        return !relative.startsWith("..");
     }
 
     /**

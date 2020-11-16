@@ -38,15 +38,4 @@ public class ApplicationContext {
                 .map(ModuleContext::getAppName)
                 .filter(StringUtils::isNotEmpty);
     }
-
-    /**
-     * Get deployed directory.
-     *
-     * @return App name
-     */
-    public static Try<String> getRootDir() {
-        return Try.ofNullable(moduleContext)
-                    .map(ModuleContext::getDeployedAt)
-                    .filter(StringUtils::isNotEmpty);
-    }
 }

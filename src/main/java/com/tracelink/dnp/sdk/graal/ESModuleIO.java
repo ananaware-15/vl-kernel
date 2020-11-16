@@ -147,9 +147,18 @@ public class ESModuleIO {
      * @param vertx         - Vertx instance
      * @param rootDirectory - Root directory
      */
-    @HostAccess.Export
     public ESModuleIO(GraalVertx vertx, String rootDirectory) {
-        this.fs = vertx.getDelegate().getDelegate().fileSystem();
+        this(vertx.getDelegate().getDelegate().fileSystem(), rootDirectory);
+    }
+
+    /**
+     * Construct ESModuleIO.
+     *
+     * @param fileSystem    - File system
+     * @param rootDirectory - Root directory
+     */
+    ESModuleIO(FileSystem fileSystem, String rootDirectory) {
+        this.fs = fileSystem;
         this.rootDirectory = rootDirectory;
         this.workingDirectory = rootDirectory;
     }
@@ -207,14 +216,7 @@ public class ESModuleIO {
      */
     @HostAccess.Export
     public String getParent(String uri) throws URISyntaxException {
-        switch (uri) {
-            case "jar:":
-            case "file:":
-                return null;
-            //                throw new RuntimeException("Cannot get parent of root.");
-            default:
-                return getParent(new URI(uri));
-        }
+        return getParent(new URI(uri));
     }
 
     /**
@@ -225,13 +227,14 @@ public class ESModuleIO {
      */
     @HostAccess.Export
     public String getParent(URI uri) {
-        final String path = uri.getPath();
-        int last = path.lastIndexOf('/');
-        if (path.length() > last) {
-            return uri.getScheme() + ':' + path.substring(0, last);
+        if (exists(uri)) {
+            Path parent = Path.of(uri).getParent();
+            if (checkFileToLoadInRoot(parent.toUri())) {
+                return parent.toString();
+            }
         }
-        return null;
-        //        throw new RuntimeException("Cannot get parent of root.");
+
+        throw new IllegalArgumentException("Parent not found for [" + uri + "]");
     }
 
     /**
@@ -318,8 +321,8 @@ public class ESModuleIO {
     public String readFile(URI uri, boolean main) throws IOException {
         Buffer buffer;
 
+        String relative = Path.of(getCwd()).relativize(Path.of(uri)).toString();
         if (!exists(uri)) {
-            String relative = Path.of(getCwd()).relativize(Path.of(uri)).toString();
             throw new IOException("File not found: [" + relative + "]");
         }
 
@@ -329,9 +332,7 @@ public class ESModuleIO {
                 break;
             case "file":
                 if (!checkFileToLoadInRoot(uri)) {
-                    String errmsg = String.format("Cannot load file from outside root dir root[%s] attempted[%s]",
-                             getRootDirectory(), uri.toString());
-                    throw new IOException(errmsg);
+                    throw new IOException("File not found: [" + relative + "]");
                 }
                 buffer = fs.readFileBlocking(uri.getPath());
                 break;

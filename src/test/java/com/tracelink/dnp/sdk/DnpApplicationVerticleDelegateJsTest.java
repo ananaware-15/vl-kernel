@@ -9,7 +9,6 @@ import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
-import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.api.messages.TLMessageErrorType;
@@ -438,9 +437,9 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                 .processMessage(message)
                 .doOnError(err -> fail(err.getMessage()))
                 .test()
+                .awaitDone(5, TimeUnit.SECONDS)
                 .assertValue(CollectionUtils::isNotEmpty)
-                .assertValue(list -> list.get(0).getPayload().contains("decider-payload"))
-                .awaitDone(5, TimeUnit.SECONDS);
+                .assertValue(list -> list.get(0).getPayload().contains("decider-payload"));
     }
 
     @Test
@@ -452,11 +451,11 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                 .orElseThrow()
                 .processMessage(message)
                 .test()
+                .awaitDone(5, TimeUnit.SECONDS)
                 .assertError(MessageProcessException.class)
                 .assertErrorMessage("Here is your bad result")
                 .assertError(error -> ((MessageProcessException) error).getErrorType().equals(TLMessageErrorType.TRANSIENT_ERROR))
-                .assertError(error -> ((MessageProcessException) error).getErrorCode() == 400)
-                .awaitDone(5, TimeUnit.SECONDS);
+                .assertError(error -> ((MessageProcessException) error).getErrorCode() == 400);
     }
 
     private MPFIntermidateMessage registerMessageHandlersAndCreateDeciderInputMessage(String messagePayloadName) {
@@ -486,9 +485,9 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                 .processMessage(message)
                 .doOnError(err -> fail(err.getMessage()))
                 .test()
+                .awaitDone(5, TimeUnit.SECONDS)
                 .assertValue(CollectionUtils::isNotEmpty)
-                .assertValue(list -> list.get(0).getPayload().contains("activity-payload"))
-                .awaitDone(5, TimeUnit.SECONDS);
+                .assertValue(list -> list.get(0).getPayload().contains("activity-payload"));
     }
 
     @Test
@@ -500,11 +499,11 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                 .orElseThrow()
                 .processMessage(message)
                 .test()
+                .awaitDone(5, TimeUnit.SECONDS)
                 .assertError(MessageProcessException.class)
                 .assertErrorMessage("Here is your bad result")
                 .assertError(error -> ((MessageProcessException) error).getErrorType().equals(TLMessageErrorType.TRANSIENT_ERROR))
-                .assertError(error -> ((MessageProcessException) error).getErrorCode() == 400)
-                .awaitDone(5, TimeUnit.SECONDS);
+                .assertError(error -> ((MessageProcessException) error).getErrorCode() == 400);
     }
 
     private MPFIntermidateMessage registerMessageHandlersAndCreateActivityInputMessage(String messagePayloadName) {
@@ -534,9 +533,9 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                 .processMessage(message)
                 .doOnError(err -> fail(err.getMessage()))
                 .test()
+                .awaitDone(5, TimeUnit.SECONDS)
                 .assertValue(CollectionUtils::isNotEmpty)
-                .assertValue(list -> list.get(0).getPayload().contains("notification-payload"))
-                .awaitDone(5, TimeUnit.SECONDS);
+                .assertValue(list -> list.get(0).getPayload().contains("notification-payload"));
     }
 
     @Test
@@ -549,11 +548,11 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                 .processMessage(message)
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitDone(5, TimeUnit.SECONDS)
                 .assertError(MessageProcessException.class)
                 .assertErrorMessage("Here is your bad result")
                 .assertError(error -> ((MessageProcessException) error).getErrorType().equals(TLMessageErrorType.TRANSIENT_ERROR))
-                .assertError(error -> ((MessageProcessException) error).getErrorCode() == 400)
-                .awaitDone(5, TimeUnit.SECONDS);
+                .assertError(error -> ((MessageProcessException) error).getErrorCode() == 400);
     }
 
     private MPFIntermidateMessage registerMessageHandlersAndCreateNotificationInputMessage(String messagePayloadName) {
@@ -586,8 +585,8 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                 .map(result -> result.withEventHandlers(Lists.newArrayList()))
                 .flatMapCompletable(results -> jsVerticleDelegate.registerHandlersAndAppModules(moduleContext, results))
                 .test()
-                .assertNoErrors()
-                .awaitDone(5, TimeUnit.SECONDS);
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertNoErrors();
     }
 
     @Test

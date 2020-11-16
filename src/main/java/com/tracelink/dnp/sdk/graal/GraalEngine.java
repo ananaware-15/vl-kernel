@@ -24,6 +24,7 @@ import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URL;
 import java.nio.ByteBuffer;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -349,7 +350,6 @@ public class GraalEngine {
                 "io.vertx.core.json.JsonArray",
                 "io.vertx.core.json.JsonObject"));
 
-
         final Context.Builder builder = Context.newBuilder(JsUtils.LANG)
                 .allowCreateProcess(false)
                 .allowCreateThread(false)
@@ -397,18 +397,28 @@ public class GraalEngine {
             bindings.removeMember(identifier);
         }
 
-        // Configure Require function
+        if (!bindings.hasMember("module")) {
+            Value module = context.eval(Source.newBuilder(JsUtils.LANG, "({})", "module")
+                    .internal(true)
+                    .buildLiteral());
+            bindings.putMember("module", module);
+        }
+
+        if (!bindings.hasMember("exports")) {
+            Value exports = context.eval(Source.newBuilder(JsUtils.LANG, "({})", "exports")
+                    .internal(true)
+                    .buildLiteral());
+            bindings.putMember("exports", exports);
+        }
+
         // The resulting folder is rooted at the path you specified, and JavaScript code won't be able to "escape"
         // that root by using ../../...
         // In other words, it behaves as is the root folder was the root of the filesystem.
-        loggerJs.debug("Setting root directory to {}", deployedAt);
-        //        var fileSystemFolder = FilesystemFolder.create(deployedAt);
-        //        Require.enable(context, fileSystemFolder, loggerJs);
-
+        Path rootDirectory = Path.of(deployedAt).toAbsolutePath().normalize();
+        loggerJs.debug("Setting root directory to {}", rootDirectory);
+        var io = new ESModuleIO(vertx, rootDirectory.toString());
 
         // Override the default load function to allow proper mapping of file for debugging
-
-        var io = new ESModuleIO(vertx);
         bindings.putMember("load", new GraalFunction<Object, Value>() {
             @Override
             public Value apply(Object value) {
@@ -464,14 +474,15 @@ public class GraalEngine {
         // Load default scripts into the context
         bindings.putMember("vertx", vertx);
         bindings.putMember("log", loggerJs);
+        bindings.putMember("io", io);
         polyfillScripts.forEach(context::eval);
 
-        var module = context.eval(Source.create(JsUtils.LANG, loadResource("/js/jvm-npm.js")));
-        module.invokeMember("runMain");
-
+        var jvmNPM = context.eval(Source.create(JsUtils.LANG, loadResource("/js/jvm-npm.js")));
+        jvmNPM.invokeMember("runMain");
 
         bindings.removeMember("vertx");
-        return new GraalContext(context);
+        bindings.removeMember("io");
+        return new GraalContext(context, io);
     }
 
     /**

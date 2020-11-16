@@ -7,11 +7,13 @@ import com.tracelink.dnp.sdk.graal.ESModuleIO;
 import com.tracelink.dnp.sdk.graal.GraalVertx;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
+import io.jsonwebtoken.io.IOException;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
 
+import java.nio.file.Path;
 import java.util.Map;
 
 public class LocalizationHelperJs {
@@ -19,8 +21,8 @@ public class LocalizationHelperJs {
     private final Map<String, String> config;
     private final ModuleContext moduleContext;
     private final JsJava jsJava;
-    private Map<String, String> languageInfo = null;
     private final ESModuleIO io;
+    private Map<String, String> languageInfo = null;
 
     /**
      * Construct LocalizationHelperJs.
@@ -33,8 +35,10 @@ public class LocalizationHelperJs {
         this.config = config;
         this.moduleContext = moduleContext;
         this.jsJava = jsJava;
-        var vertx = VertxUtils.getInstance().getVertx().get();
-        this.io = new ESModuleIO(new GraalVertx(vertx));
+
+        var vertx = VertxUtils.getInstance().getVertx()
+                .orElseThrow(() -> new RuntimeException("Vertx instance not available"));
+        this.io = new ESModuleIO(new GraalVertx(vertx), moduleContext.getDeployedAt());
     }
 
     /**
@@ -62,19 +66,17 @@ public class LocalizationHelperJs {
             return jsJava.toPromiseJson(Single.error(new IllegalArgumentException(msg)));
         } else {
             String relativePath = filename;
+            String absolutePath = Path.of(io.getCwd(), filename).normalize().toString();
 
             var result = Single.fromCallable(() -> {
-                String data = io.readFile(relativePath);
-                if (StringUtils.isEmpty(data)) {
-                    throw new IllegalArgumentException("Unable to load '" + relativePath + "': File not found");
-                }
-
+                String uri = "file:" + absolutePath;
+                String data = io.readFile(uri);
                 this.languageInfo = Json.decodeValue(data, TypeReferences.MAP_STRING_STRING)
-                        .orElseThrow(ex -> new IllegalArgumentException("Unable to load '" + relativePath + "': "
+                        .orElseThrow(ex -> new IOException("Unable to load '" + relativePath + "': "
                                 + ex.getMessage(), ex));
 
                 return languageInfo;
-            });
+            }).onErrorResumeNext(ex -> Single.error(new IllegalArgumentException(ex.getMessage(), ex)));
 
             return jsJava.toPromiseJson(result);
         }

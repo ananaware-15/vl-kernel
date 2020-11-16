@@ -16,8 +16,7 @@
 (function (global) {
     'use strict';
 
-    const ESModuleIO = Java.type('com.tracelink.dnp.sdk.graal.ESModuleIO');
-    const io = new ESModuleIO(global.vertx);
+    const io = global.io;
 
     function noop() {}
 

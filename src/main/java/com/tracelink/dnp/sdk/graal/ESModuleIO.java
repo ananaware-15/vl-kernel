@@ -20,11 +20,8 @@ import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.Handler;
-import io.vertx.core.Vertx;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.file.FileSystem;
-import io.vertx.core.logging.Logger;
-import io.vertx.core.logging.LoggerFactory;
 import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.HostAccess;
 
@@ -41,11 +38,8 @@ import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import static java.lang.String.format;
-
+@SuppressWarnings("unused")
 public class ESModuleIO {
-
-    private static final Logger LOGGER = LoggerFactory.getLogger(ESModuleIO.class);
 
     private static final Pattern IMPORT_DEF =
             Pattern.compile("import (\\* as [a-zA-Z_$][0-9a-zA-Z_$]*|\\{.+?}) from ['\"]([0-9a-zA-Z_$@./\\- ]+)['\"];?",
@@ -57,15 +51,13 @@ public class ESModuleIO {
     private static final Pattern ALIAS_DEF =
             Pattern.compile("(\\*|[a-zA-Z_$][0-9a-zA-Z_$]*) as ([a-zA-Z_$][0-9a-zA-Z_$]*)", Pattern.DOTALL);
 
-    private final Vertx vertx;
-
     /**
      * Reads a file from disk, adapts it, and writes it back if the contents have changed.
      *
      * @param filename - File to read/write
      * @return The File
      */
-    public Try<File> adaptFile(String filename) {
+    public static Try<File> adaptFile(String filename) {
         return Try.of(() -> {
             Path filePath = Path.of(filename).toAbsolutePath().normalize();
             var code = Files.readString(filePath);
@@ -77,6 +69,7 @@ public class ESModuleIO {
         });
     }
 
+    @SuppressWarnings("SameParameterValue")
     @HostAccess.Export
     private static String replace(String source, Pattern pattern, Function<Matcher, String> fn) {
         final Matcher matcher = pattern.matcher(source);
@@ -104,9 +97,6 @@ public class ESModuleIO {
     @HostAccess.Export
     public static String adapt(String statement) {
         return replace(statement, IMPORT_DEF, importMatcher -> {
-
-            LOGGER.debug(importMatcher.group(0));
-
             final String exports = importMatcher.group(1);
             final String module = importMatcher.group(2);
             // is it single or multiple
@@ -150,21 +140,34 @@ public class ESModuleIO {
     }
 
     private final FileSystem fs;
+    private final String rootDirectory;
+    private String workingDirectory;
 
+    /**
+     * Construct ESModuleIO.
+     *
+     * @param vertx         - Vertx instance
+     * @param rootDirectory - Root directory
+     */
     @HostAccess.Export
-    public ESModuleIO(GraalVertx vertx) {
-        this.vertx = vertx.getDelegate().getDelegate();
-        this.fs = this.vertx.fileSystem();
+    public ESModuleIO(GraalVertx vertx, String rootDirectory) {
+        this.fs = vertx.getDelegate().getDelegate().fileSystem();
+        this.rootDirectory = rootDirectory;
+        this.workingDirectory = rootDirectory;
+    }
+
+    public void setCwd(String workingDirectory) {
+        this.workingDirectory = workingDirectory;
     }
 
     @HostAccess.Export
     public String getCwd() {
-        return System.getProperty("user.dir");
+        return workingDirectory;
     }
 
     @HostAccess.Export
-    public String getHomeDir() {
-        return System.getProperty("user.home");
+    public String getRootDirectory() {
+        return rootDirectory;
     }
 
     @HostAccess.Export
@@ -253,7 +256,6 @@ public class ESModuleIO {
      */
     @HostAccess.Export
     public boolean exists(URI uri) {
-
         if (uri == null) {
             return false;
         }
@@ -318,29 +320,34 @@ public class ESModuleIO {
     public String readFile(URI uri, boolean main) throws IOException {
         Buffer buffer;
 
+        if (!exists(uri)) {
+            String relative = Path.of(getCwd()).relativize(Path.of(uri)).toString();
+            throw new IOException("File not found: [" + relative + "]");
+        }
+
         switch (uri.getScheme()) {
             case "jar":
                 buffer = fs.readFileBlocking(uri.getPath().substring(1));
                 break;
             case "file":
-                //                if (!checkFileToLoadInRoot(uri)) {
-                //                    String errmsg = format("Cannot load file from outside root dir root[%s]
-                //                    attempted[%s]", ApplicationContext.getRootDir(), uri.toString());
-                //                    throw new IOException(errmsg);
-                //                }
+//                if (!checkFileToLoadInRoot(uri)) {
+//                    String errmsg = format("Cannot load file from outside root dir root[%s]
+//                    attempted[%s]", ApplicationContext.getRootDir(), uri.toString());
+//                    throw new IOException(errmsg);
+//                }
                 buffer = fs.readFileBlocking(uri.getPath());
                 break;
             default:
                 throw new IOException("Cannot handle scheme [" + uri.getScheme() + "]");
         }
 
+        String content;
         if (main) {
-            String content = stripShebang(buffer.toString());
-            return adapt(content);
+            content = stripShebang(buffer.toString());
         } else {
-            String content = stripBOM(buffer.toString());
-            return adapt(content);
+            content = stripBOM(buffer.toString());
         }
+        return adapt(content);
     }
 
     @HostAccess.Export

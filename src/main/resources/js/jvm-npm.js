@@ -15,8 +15,9 @@
  */
 // Since we intend to use the Function constructor.
 (function (global) {
-    const ESModuleIO = Java.type('com.tracelink.dnp.sdk.graal.ESModuleIO');
-    const io = new ESModuleIO(global.vertx);
+    'use strict';
+
+    const io = global.io;
 
     function Module(id, parent) {
         this.id = id;
@@ -70,8 +71,6 @@
                 name: sourceURL
             });
 
-            console.log("************* " + JSON.stringify(module))
-
             func.apply(module, [module.exports, module.require, module, module.filename, dir]);
             module.loaded = true;
             module.main = main;
@@ -90,8 +89,6 @@
             module.main = main;
             return module.exports;
         }
-
-
     };
 
     Module.runMain = function runMain() {
@@ -104,14 +101,11 @@
     };
 
     function Require(id, parent) {
-        console.log("************* Require" + id + " " + JSON.stringify(this))
         const uri = Require.resolve(id, parent);
 
         if (!uri) {
-            console.log("************* ModuleError was not found" + id + " " + parent)
             throw new ModuleError('Module "' + id + '" was not found', 'MODULE_NOT_FOUND');
         }
-
 
         if (Require.cache[uri]) {
             return Require.cache[uri];
@@ -123,7 +117,6 @@
     }
 
     Require.resolve = function (id, parent) {
-        console.log("************* " + id + " " + parent)
         const roots = findRoots(parent);
         let start = id.substring(0, 2);
         for (let i = 0; i < roots.length; ++i) {
@@ -133,29 +126,20 @@
             try {
                 // node_modules do not start with a prefix
                 if (start !== './' && start !== '..') {
-                    
                     result = resolveAsNodeModule(id, root);
-                    
                 } else {
-                    
                     const jsResolve = resolveAsFile(id, root, '.js')
-                    
-                    
                     const jsonResolve = resolveAsFile(id, root, '.json')
-                    
-                    
                     const dirResolve = resolveAsDirectory(id, root);
                     
                     result = jsResolve || jsonResolve || dirResolve;
-                    
                 }
             } catch (ex) {
-                console.error("***********************************", ex.stack || ex)
+                console.error("**************** ", ex.stack || ex)
                 throw new ModuleError('Module "' + id + '" was not found', 'MODULE_NOT_FOUND');
             }
 
             if (result) {
-                
                 return result;
             }
         }
@@ -163,20 +147,17 @@
     };
 
     function findRoots(parent) {
-        
         if (!parent || !parent.id) {
-            
             return Require.paths();
         }
+
         // always prepend the current parent dir
-        
         return [io.uriResolve(parent.id, '.')].concat(Require.paths());
     }
 
     function parsePaths(prefix, paths, suffix) {
         
         const out = [];
-
         if (!paths) {
             return out;
         }
@@ -208,19 +189,17 @@
             // current working dir
             .concat(parsePaths('file://', io.getCwd()))
             // user node modules cache
-            .concat(parsePaths('file://', io.getHomeDir(), '/.node_modules'))
+            .concat(parsePaths('file://', io.getRootDirectory(), '/node_modules'))
             // user node libraries cache
-            .concat(parsePaths('file://', io.getHomeDir(), '/.node_libraries'))
+            .concat(parsePaths('file://', io.getRootDirectory(), '/node_libraries'))
             // classpath resources
             .concat('jar://')
 
         let NODE_PATH = process.env['NODE_PATH'];
         if (NODE_PATH) {
             // NODE_PATH takes precedence
-            
             r = parsePaths('file://', NODE_PATH).concat(r);
         }
-        
         return r;
     };
 
@@ -238,34 +217,23 @@
     }
 
     function resolveAsNodeModule(id, root) {
-        
         let base = root ? [root, 'node_modules'].join('/') : 'node_modules';
-
-        
         const fileResolve = resolveAsFile(id, base)
-        
-        
         const dirResolve = resolveAsDirectory(id, base)
-        
-        
+
         let nmResolve = null
         try {
             nmResolve = (root ? resolveAsNodeModule(id, io.getParent(root)) : false);
         } catch (ex) {
             //console.error("ailed to resolve as module")
         }
-        
-        
+
         return  fileResolve || dirResolve || nmResolve;
-
-
     }
 
     function resolveAsDirectory(id, root) {
         let base = root ? [root, id].join('/') : id;
-        
         const struri = ([base, 'package.json'].join('/'))
-        
         const uri = io.uri(struri);
         
         if (io.exists(uri)) {
@@ -309,7 +277,6 @@
     }
 
     function resolveAsFile(id, root, ext) {
-        
         let uri;
         if (id.length > 0 && id[0] === '/') {
             
@@ -319,22 +286,13 @@
                 return resolveAsDirectory('file://' + id);
             }
         } else {
-            
-            
-            
-            
-
             let struri = root ? [root, normalizeName(id, ext)].join('/') : normalizeName(id, ext)
-            
             uri = io.uri(struri);
-            
         }
+
         // perform alias
-        
         uri = Require.alias[uri] || uri;
-        
         if (io.exists(uri) && io.isFile(uri)) {
-            
             return uri;
         }
     }
@@ -344,6 +302,7 @@
         if (fileName.endsWith(extension)) {
             return fileName;
         }
+
         return fileName + extension;
     }
 

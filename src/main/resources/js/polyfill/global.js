@@ -16,8 +16,7 @@
 (function (global, vertx) {
   'use strict';
 
-  const ESModuleIO = Java.type('com.tracelink.dnp.sdk.graal.ESModuleIO');
-  const io = new ESModuleIO(global.vertx);
+  const io = global.io;
 
   global.setTimeout = function (callback, timeout) {
     const args = Array.prototype.slice.call(arguments, 2);

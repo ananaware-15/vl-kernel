@@ -8,6 +8,8 @@ import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.handlers.conditions.CommonConditionEventHandler;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
@@ -225,7 +227,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .doOnError(ex -> defaultLogger.error(
                         "This not a valid condition event handler", ex))
                 .flatMap(handler -> buildEventProcessor(configMapAsJsonObject, handler))
-                .flatMapCompletable(this::registerEventProcessor)
+                .flatMapCompletable(this::registerCommonEventProcessor)
                 .doOnComplete(() -> defaultLogger.info("Total {} Condition Handlers registered: {}",
                         getType(), commonHelper.getConditions().size()));
     }
@@ -247,7 +249,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .doOnError(ex -> defaultLogger.error(
                         "This not a valid transition event handler", ex))
                 .flatMap(handler -> buildEventProcessor(configMapAsJsonObject, handler))
-                .flatMapCompletable(this::registerEventProcessor)
+                .flatMapCompletable(this::registerCommonEventProcessor)
                 .doOnComplete(() -> defaultLogger.info("Total {} Transition Handlers registered: {}",
                         getType(), commonHelper.getTransitions().size()));
     }
@@ -378,7 +380,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
      * @param processor      Event processor being registered
      * @return Status of registration
      */
-    protected Completable registerEventProcessor(TLEventProcessor processor) {
+    protected Completable registerCommonEventProcessor(TLEventProcessor processor) {
         return processor.register(startupContext)
                 .doOnError(ex -> defaultLogger.error("Failed to register " + getType() + " event processor", ex))
                 // ignore error if handler fails to register, we want to keep proceeding

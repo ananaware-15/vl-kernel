@@ -11,6 +11,8 @@ import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
+import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.graal.FileMonitor;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
@@ -161,6 +163,14 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                         .withModuleContext(parent.moduleContext)
                         .withLicensePlate(defaultLogger.getLicensePlate())
                         .buildJs());
+    }
+
+    @Override
+    protected Completable registerCommonEventProcessor(TLEventProcessor processor) {
+        return processor.register(((DnpContextJs) startupContext).contextRx())
+                .doOnError(ex -> defaultLogger.error("Failed to register " + getType() + " event processor", ex))
+                // ignore error if handler fails to register, we want to keep proceeding
+                .onErrorComplete();
     }
 
     private GraalContextPool createGraalContextPool(String name) {

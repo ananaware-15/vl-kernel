@@ -33,6 +33,7 @@ public class DnpContextJs implements TLContext {
     private final TransportClientJs transportClient;
     private final WorldviewClientJs worldviewClient;
     private final ModuleContext moduleContext;
+    private final DnpContextRx dnpContextRx;
     private GraalContext context;
 
     /**
@@ -50,6 +51,7 @@ public class DnpContextJs implements TLContext {
         this.transportClient = new TransportClientJs(delegate.transport(), jsJava);
         this.worldviewClient = new WorldviewClientJs(delegate.worldview(), jsJava);
         this.moduleContext = moduleContext;
+        this.dnpContextRx = delegate;
     }
 
     /**
@@ -119,5 +121,10 @@ public class DnpContextJs implements TLContext {
     @HostAccess.Export
     public WorldviewClientJs worldview() {
         return worldviewClient;
+    }
+
+    @HostAccess.Export
+    public DnpContextRx contextRx() {
+        return dnpContextRx;
     }
 }

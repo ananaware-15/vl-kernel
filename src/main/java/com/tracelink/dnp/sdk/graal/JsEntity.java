@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.graal;
 
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.graal.module.ESModuleIO;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
@@ -10,7 +9,6 @@ import org.graalvm.polyglot.Source;
 public class JsEntity {
     private final String sourceCodeLocation;
     private Source sourceCode;
-    private final ESModuleIO io;
 
     /**
      * Construct new JsEntity.
@@ -18,7 +16,6 @@ public class JsEntity {
      * @param sourceCodeLocation the location of java script source code.
      */
     public JsEntity(String sourceCodeLocation) {
-        this.io = new ESModuleIO();
         this.sourceCodeLocation = sourceCodeLocation;
 
         reloadSourceFile();
@@ -30,7 +27,7 @@ public class JsEntity {
      */
     public final void reloadSourceFile() {
         Try.success(sourceCodeLocation)
-                .flatMap(io::adaptFile)
+                .flatMap(ESModuleIO::adaptFile)
                 .mapTry(file -> {
                     String contentType = sourceCodeLocation.endsWith(".mjs")
                             ? "application/javascript+module"

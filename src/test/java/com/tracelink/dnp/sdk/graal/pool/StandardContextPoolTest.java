@@ -3,13 +3,13 @@ package com.tracelink.dnp.sdk.graal.pool;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
+import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.functional.Try;
-import io.vertx.reactivex.core.Vertx;
 import org.graalvm.polyglot.Source;
 import org.junit.Before;
 import org.junit.Ignore;
@@ -39,7 +39,7 @@ import static org.junit.Assert.assertThat;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 @PrepareForTest({DefaultMetricRegistry.class})
-public class StandardContextPoolTest {
+public class StandardContextPoolTest extends JsTestBase {
 
     private static final String scriptLocationBase = "src/test/resources/js/pool/";
 
@@ -49,10 +49,10 @@ public class StandardContextPoolTest {
     private final ConcurrentHashMap<String, Source> sourceMap = new ConcurrentHashMap<>();
 
     @Before
-    public void beforeEach() {
-        Vertx vertx = PowerMockito.mock(Vertx.class);
-        contextLogger = PowerMockito.mock(ContextLogger.class);
+    public void beforeEach() throws Exception {
+        super.beforeEach();
 
+        contextLogger = PowerMockito.mock(ContextLogger.class);
         graalEngine = new GraalEngine(vertx, contextLogger);
 
         DefaultMetricRegistry metricRegistry = PowerMockito.mock(DefaultMetricRegistry.class);

@@ -1,16 +1,14 @@
 package com.tracelink.dnp.sdk.graal;
 
+import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
-import com.tracelink.dnp.sdk.graal.module.FilesystemFolder;
-import com.tracelink.dnp.sdk.graal.module.Require;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.TlLogHandler;
 import io.netty.buffer.Unpooled;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.MapUtils;
-import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Engine;
 import org.graalvm.polyglot.EnvironmentAccess;
@@ -24,19 +22,21 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.net.MalformedURLException;
 import java.net.URI;
-import java.net.URISyntaxException;
 import java.net.URL;
 import java.nio.ByteBuffer;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Function;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.utils.ResourceUtils.loadResource;
 
@@ -46,6 +46,8 @@ public class GraalEngine {
     private final ContextLoggerJs loggerJs;
     private final HostAccess hostAccess;
     private final Engine engine;
+    // lazy install the codec
+    private final AtomicBoolean codecInstalled = new AtomicBoolean(false);
     private final List<Source> polyfillScripts = Arrays.asList(
             //Setting all the polyfillScripts to internal so that they are not visible to external users when debugging
             Source.newBuilder(JsUtils.LANG,
@@ -79,6 +81,11 @@ public class GraalEngine {
                     .internal(true)
                     .buildLiteral(),
             Source.newBuilder(JsUtils.LANG,
+                    loadResource("/js/polyfill/uuid.js"),
+                    "/js/polyfill/uuid.js")
+                    .internal(true)
+                    .buildLiteral(),
+            Source.newBuilder(JsUtils.LANG,
                     loadResource("/js/polyfill/error/BadRequestError.js"),
                     "/js/polyfill/error/BadRequestError.js")
                     .internal(true)
@@ -89,6 +96,95 @@ public class GraalEngine {
                     .internal(true)
                     .buildLiteral()
     );
+
+    @FunctionalInterface
+    public interface GraalConsumer<T> {
+
+        /**
+         * Performs this operation on the given argument.
+         *
+         * @param value the input argument
+         */
+        @HostAccess.Export
+        void accept(T value);
+
+        /**
+         * Returns a composed {@code Consumer} that performs, in sequence, this
+         * operation followed by the {@code after} operation. If performing either
+         * operation throws an exception, it is relayed to the caller of the
+         * composed operation.  If performing this operation throws an exception,
+         * the {@code after} operation will not be performed.
+         *
+         * @param after the operation to perform after this operation
+         * @return a composed {@code Consumer} that performs in sequence this operation followed by the {@code after}
+         *     operation
+         * @throws NullPointerException if {@code after} is null
+         */
+        default java.util.function.Consumer<T> andThen(java.util.function.Consumer<? super T> after) {
+            Objects.requireNonNull(after);
+            return (T value) -> {
+                accept(value);
+                after.accept(value);
+            };
+        }
+    }
+
+    @FunctionalInterface
+    public interface GraalFunction<T, R> {
+
+        /**
+         * Applies this function to the given argument.
+         *
+         * @param value the function argument
+         * @return the function result
+         */
+        @HostAccess.Export
+        R apply(T value);
+
+        /**
+         * Returns a composed function that first applies the {@code before}
+         * function to its input, and then applies this function to the result.
+         * If evaluation of either function throws an exception, it is relayed to
+         * the caller of the composed function.
+         *
+         * @param <V>    the type of input to the {@code before} function, and to the
+         *               composed function
+         * @param before the function to apply before this function is applied
+         * @return a composed function that first applies the {@code before} function and then applies this function
+         * @throws NullPointerException if before is null
+         */
+        default <V> GraalFunction<V, R> compose(GraalFunction<? super V, ? extends T> before) {
+            Objects.requireNonNull(before);
+            return (V value) -> apply(before.apply(value));
+        }
+
+        /**
+         * Returns a composed function that first applies this function to
+         * its input, and then applies the {@code after} function to the result.
+         * If evaluation of either function throws an exception, it is relayed to
+         * the caller of the composed function.
+         *
+         * @param <V>   the type of output of the {@code after} function, and of the
+         *              composed function
+         * @param after the function to apply after this function is applied
+         * @return a composed function that first applies this function and then applies the {@code after} function
+         * @throws NullPointerException if after is null
+         */
+        default <V> GraalFunction<T, V> andThen(GraalFunction<? super R, ? extends V> after) {
+            Objects.requireNonNull(after);
+            return (T value) -> after.apply(apply(value));
+        }
+
+        /**
+         * Returns a function that always returns its input argument.
+         *
+         * @param <T> the type of the input and output objects to the function
+         * @return a function that always returns its input argument
+         */
+        static <T> GraalFunction<T, T> identity() {
+            return value -> value;
+        }
+    }
 
     /**
      * Construct a new GraalEngine.
@@ -225,6 +321,18 @@ public class GraalEngine {
     }
 
     /**
+     * Register codec.
+     *
+     * @param codecClass - Codec class to register
+     */
+    @HostAccess.Export
+    public void registerCodec(Class<?> codecClass) {
+        vertx.getDelegate().eventBus()
+                .unregisterCodec(codecClass.getName())
+                .registerCodec(new JSObjectMessageCodec(codecClass.getName()));
+    }
+
+    /**
      * Create a new Context.
      *
      * @param buildOptions - Additional options for the context builder
@@ -232,12 +340,15 @@ public class GraalEngine {
      * @return New Graal Context
      */
     public GraalContext newContext(Map<String, String> buildOptions, String deployedAt) {
-        final List<String> allowedClasses = Arrays.asList(
+        final List<Pattern> allowedClasses = createHostClassAllowedFilters(Lists.newArrayList(
                 "java.lang.System",
+                "java.net.URI",
                 "java.time.Instant",
+                "com.tracelink.dnp.sdk.graal.ESModuleIO",
                 "io.vertx.core.json.Json",
+                "com.tracelink.dnp.api.**",
                 "io.vertx.core.json.JsonArray",
-                "io.vertx.core.json.JsonObject");
+                "io.vertx.core.json.JsonObject"));
 
         final Context.Builder builder = Context.newBuilder(JsUtils.LANG)
                 .allowCreateProcess(false)
@@ -248,7 +359,7 @@ public class GraalEngine {
                 .allowHostAccess(hostAccess)
                 .allowPolyglotAccess(PolyglotAccess.ALL)
                 .allowHostClassLoading(false)
-                .allowHostClassLookup(allowedClasses::contains)
+                .allowHostClassLookup(test -> allowedFilter(allowedClasses, test))
                 .option("js.intl-402", "true");
 
         // Set the engine
@@ -262,6 +373,23 @@ public class GraalEngine {
                 .ifPresent(bo -> bo.forEach(builder::option));
 
         Context context = builder.build();
+
+        // install the codec if needed
+        if (codecInstalled.compareAndSet(false, true)) {
+            // register a default codec to allow JSON messages directly from GraalJS to the JVM world
+            final GraalConsumer<?> callback = value -> registerCodec(value.getClass());
+
+            context.eval(
+                    Source.newBuilder("js", "(function (fn) { fn({}); })", "<class-lookup>")
+                            .cached(false).internal(true).buildLiteral()
+            ).execute(callback);
+
+            context.eval(
+                    Source.newBuilder("js", "(function (fn) { fn([]); })", "<class-lookup>")
+                            .cached(false).internal(true).buildLiteral()
+            ).execute(callback);
+        }
+
         var bindings = context.getBindings(JsUtils.LANG);
 
         // Remove specific features that we don't want to expose
@@ -269,16 +397,29 @@ public class GraalEngine {
             bindings.removeMember(identifier);
         }
 
-        // Configure Require function
+        if (!bindings.hasMember("module")) {
+            Value module = context.eval(Source.newBuilder(JsUtils.LANG, "({})", "module")
+                    .internal(true)
+                    .buildLiteral());
+            bindings.putMember("module", module);
+        }
+
+        if (!bindings.hasMember("exports")) {
+            Value exports = context.eval(Source.newBuilder(JsUtils.LANG, "({})", "exports")
+                    .internal(true)
+                    .buildLiteral());
+            bindings.putMember("exports", exports);
+        }
+
         // The resulting folder is rooted at the path you specified, and JavaScript code won't be able to "escape"
         // that root by using ../../...
         // In other words, it behaves as is the root folder was the root of the filesystem.
-        loggerJs.debug("Setting root directory to {}", deployedAt);
-        var fileSystemFolder = FilesystemFolder.create(deployedAt);
-        Require.enable(context, fileSystemFolder, loggerJs);
+        Path rootDirectory = Path.of(deployedAt).toAbsolutePath().normalize();
+        loggerJs.debug("Setting root directory to {}", rootDirectory);
+        var io = new ESModuleIO(vertx, rootDirectory.toString());
 
         // Override the default load function to allow proper mapping of file for debugging
-        bindings.putMember("load", new Function<Object, Value>() {
+        bindings.putMember("load", new GraalFunction<Object, Value>() {
             @Override
             public Value apply(Object value) {
 
@@ -302,31 +443,29 @@ public class GraalEngine {
                         source = Source.newBuilder("js", (File) value).build();
                     } else if (value instanceof Map) {
                         // a json document
-                        final CharSequence script = (CharSequence) ((Map) value).get("script");
+                        final String script = (String) ((Map) value).get("script");
                         // might be optional
-                        final CharSequence name = (CharSequence) ((Map) value).get("name");
+                        final String name = (String) ((Map) value).get("name");
 
                         if (name != null && name.length() > 0) {
-                            String path = fileSystemFolder.getFile(name.toString());
-                            if (StringUtils.isNotEmpty(path)) {
-                                final URI uri = new URI(path);
-                                source = Source.newBuilder("js", script, uri.getPath()).uri(uri).build();
+                            final URI uri;
+                            if (name.charAt(0) != '/') {
+                                // relative uri
+                                uri = new File(io.getCwd(), name).toURI();
                             } else {
-                                source = null;
+                                // absolute uri
+                                uri = new File(name).toURI();
                             }
+                            source = Source.newBuilder("js", script, uri.getPath()).uri(uri).build();
                         } else {
                             source = Source.newBuilder("js", script, "<module-wrapper>").cached(false).build();
                         }
                     } else {
-                        source = null;
-                    }
-
-                    if (source == null) {
                         throw new RuntimeException("TypeError: cannot load [" + value.getClass() + "]");
                     }
 
                     return context.eval(source);
-                } catch (IOException | URISyntaxException e) {
+                } catch (IOException e) {
                     throw new RuntimeException(e);
                 }
             }
@@ -335,10 +474,15 @@ public class GraalEngine {
         // Load default scripts into the context
         bindings.putMember("vertx", vertx);
         bindings.putMember("log", loggerJs);
+        bindings.putMember("io", io);
         polyfillScripts.forEach(context::eval);
-        bindings.removeMember("vertx");
 
-        return new GraalContext(context);
+        var jvmNPM = context.eval(Source.create(JsUtils.LANG, loadResource("/js/jvm-npm.js")));
+        jvmNPM.invokeMember("runMain");
+
+        bindings.removeMember("vertx");
+        bindings.removeMember("io");
+        return new GraalContext(context, io);
     }
 
     /**
@@ -390,5 +534,40 @@ public class GraalEngine {
             }
         }
         return new StackTraceElement("<async>", methodName == null ? "<error>" : methodName, filename, lineNumber);
+    }
+
+    private boolean allowedFilter(List<Pattern> allowed, String test) {
+        return allowed.stream()
+                .anyMatch(pattern -> pattern.matcher(test).matches());
+    }
+
+    static List<Pattern> createHostClassAllowedFilters(List<String> globs) {
+        return globs.stream()
+                .map(GraalEngine::createPattern)
+                .collect(Collectors.toList());
+    }
+
+    private static Pattern createPattern(String glob) {
+        boolean negate = false;
+        String regex = glob;
+
+        if (glob.charAt(0) == '!') {
+            negate = true;
+            regex = glob.substring(1);
+        }
+
+        return Pattern.compile(
+                (negate ? "^(?!" : "")
+                        + regex
+                        // replace dots
+                        .replace(".", "(\\.|/)")
+                        // replace stars
+                        .replace("*", "[^\\.]+")
+                        // replace double stars
+                        .replace("[^\\.]+[^\\.]+", ".*")
+                        // replace ?
+                        .replace("?", "\\w")
+                        + (negate ? "$).*$" : "")
+        );
     }
 }

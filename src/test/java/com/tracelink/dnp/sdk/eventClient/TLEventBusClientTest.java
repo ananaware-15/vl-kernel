@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.eventClient;
 
+import com.google.common.cache.Cache;
 import com.google.common.cache.LoadingCache;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
@@ -204,7 +205,7 @@ public class TLEventBusClientTest {
     }
 
     private void addTLDBClientMock(String appName, String dataspace) {
-        LoadingCache<DbConfig, Database> wvClients = Whitebox.getInternalState(WorldviewClientsCache.class, "wvClients");
+        Cache<DbConfig, Database> wvClients = Whitebox.getInternalState(WorldviewClientsCache.class, "wvClients");
         Database db = WorldviewDatabaseImpl.builder().build();
         wvClients.put(getDbConfig(appName, dataspace), db);
     }

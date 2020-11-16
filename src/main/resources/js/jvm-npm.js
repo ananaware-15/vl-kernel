@@ -135,7 +135,6 @@
                     result = jsResolve || jsonResolve || dirResolve;
                 }
             } catch (ex) {
-                console.error("**************** ", ex.stack || ex)
                 throw new ModuleError('Module "' + id + '" was not found', 'MODULE_NOT_FOUND');
             }
 
@@ -188,18 +187,11 @@
         let r = []
             // current working dir
             .concat(parsePaths('file://', io.getCwd()))
-            // user node modules cache
-            .concat(parsePaths('file://', io.getRootDirectory(), '/node_modules'))
-            // user node libraries cache
-            .concat(parsePaths('file://', io.getRootDirectory(), '/node_libraries'))
+            // module root directory
+            .concat(parsePaths('file://', io.getRootDirectory()))
             // classpath resources
             .concat('jar://')
 
-        let NODE_PATH = process.env['NODE_PATH'];
-        if (NODE_PATH) {
-            // NODE_PATH takes precedence
-            r = parsePaths('file://', NODE_PATH).concat(r);
-        }
         return r;
     };
 

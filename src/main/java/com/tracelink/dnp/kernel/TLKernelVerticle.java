@@ -249,7 +249,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .map(this::getModuleContextList)
                 .orElse(Lists.newArrayList());
 
-        moduleContextList.forEach(ctx -> ModuleConfigMonitor.notify(ctx.getModuleName(), getModuleConfigMap(ctx)));
+        moduleContextList.forEach(ctx -> ModuleConfigMonitor.notify(ctx, getModuleConfigMap(ctx)));
 
         List<String> artifactList = moduleContextList
                 .stream()

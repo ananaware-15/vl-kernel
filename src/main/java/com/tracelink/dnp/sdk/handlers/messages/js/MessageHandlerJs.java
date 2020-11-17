@@ -58,7 +58,7 @@ class MessageHandlerJs<T> extends JsEntity {
         this.name = createName(handlerInfo);
         this.graalContextPool = poolSupplier.apply(createName(handlerInfo));
         this.annotationInformation = handlerInfo.toTlMessageHandler();
-        ModuleConfigMonitor.register(moduleContext.getModuleName(), this::onConfigChange);
+        ModuleConfigMonitor.register(moduleContext, this::onConfigChange);
     }
 
     private static String createName(MessageHandler handlerInfo) {

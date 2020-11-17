@@ -7,6 +7,7 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.vertx.core.json.JsonObject;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.builder.HashCodeBuilder;
 
 import java.util.HashSet;
 import java.util.List;
@@ -195,7 +196,6 @@ public class ModuleContext {
         return moduleClassLoader;
     }
 
-
     public boolean isLinking() {
         return linking;
     }
@@ -228,6 +228,27 @@ public class ModuleContext {
                 this.moduleName,
                 this.buildName,
                 this.appName);
+    }
+
+    /**
+     * Generate the hash code for parts of the module that don't dynamically change.
+     * @return Module hash
+     */
+    public int moduleHash() {
+        return new HashCodeBuilder(17, 37)
+                .append(deploymentName)
+                .append(provider)
+                .append(moduleName)
+                .append(moduleType)
+                .append(buildName)
+                .append(appName)
+                .append(applicationId)
+                .append(manifestId)
+                .append(appversionId)
+                .append(jar)
+                .append(jsFile)
+                .append(deployedAt)
+                .toHashCode();
     }
 
     public static class ModuleContextBuilder {

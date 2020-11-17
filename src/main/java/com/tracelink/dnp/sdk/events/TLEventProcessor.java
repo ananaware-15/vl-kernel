@@ -167,7 +167,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject>
                 .withLogger(defaultLogger);
         this.eventUtils = new EventUtils(ctxBuilder);
 
-        ModuleConfigMonitor.register(moduleContext.getModuleName(), this::onConfigChange);
+        ModuleConfigMonitor.register(moduleContext, this::onConfigChange);
     }
 
     private void onConfigChange(Map<String, Object> configMap) {

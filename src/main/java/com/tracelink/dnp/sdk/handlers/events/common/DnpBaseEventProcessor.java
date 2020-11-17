@@ -150,7 +150,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         this.eventUtils = new EventUtils(ctxBuilder);
 
 
-        ModuleConfigMonitor.register(moduleContext.getModuleName(), this::onConfigChange);
+        ModuleConfigMonitor.register(moduleContext, this::onConfigChange);
     }
 
     protected void onConfigChange(Map<String, Object> configMap) {

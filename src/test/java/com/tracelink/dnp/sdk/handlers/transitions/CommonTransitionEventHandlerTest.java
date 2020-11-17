@@ -14,6 +14,7 @@ import com.tracelink.dnp.pojos.common.transitionresponsev1.CommonTransitionRespo
 import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
 import com.tracelink.dnp.pojos.common.transitionv1.Data;
 import com.tracelink.dnp.pojos.common.transitionv1.WorkflowState;
+import com.tracelink.dnp.sdk.ApplicationVerticleType;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
 
@@ -69,7 +70,6 @@ public class CommonTransitionEventHandlerTest extends TestCase {
 
         context = spy(DnpContextRx.class);
         when(context.log()).thenReturn(mock(ContextLogger.class));
-        handler = spy(CommonTransitionEventHandler.class);
         event = new CommonTransitionV1();
     }
 
@@ -90,7 +90,7 @@ public class CommonTransitionEventHandlerTest extends TestCase {
         });
         Map<TransitionKey, Object> transitionMap = new HashMap<>();
         transitionMap.put(defaultKey, defaultTransition);
-        Whitebox.setInternalState(handler, "transitionMap", transitionMap);
+        handler = spy(new CommonTransitionEventHandler(null, transitionMap, ApplicationVerticleType.DnpRx));
     }
 
     @Test

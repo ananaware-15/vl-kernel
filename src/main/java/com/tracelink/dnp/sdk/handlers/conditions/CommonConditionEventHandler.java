@@ -42,7 +42,7 @@ public class CommonConditionEventHandler extends DnpEventHandlerRx<CommonConditi
     public CommonConditionEventHandler() {
         conditionMap = new HashMap<>();
         moduleContext = null;
-        helper = new CommonConditionEventHandlerHelperRx();
+        helper = new CommonConditionEventHandlerHelperRx(moduleContext, conditionMap);
     }
 
     /**
@@ -57,8 +57,9 @@ public class CommonConditionEventHandler extends DnpEventHandlerRx<CommonConditi
                                        ApplicationVerticleType type) {
         this.moduleContext = moduleContext;
         this.conditionMap = conditionMap;
-        this.helper = type == ApplicationVerticleType.DnpJs ? new CommonConditionEventHandlerHelperJs()
-                : new CommonConditionEventHandlerHelperRx();
+        this.helper = type == ApplicationVerticleType.DnpJs
+                ? new CommonConditionEventHandlerHelperJs(moduleContext, conditionMap)
+                : new CommonConditionEventHandlerHelperRx(moduleContext, conditionMap);
     }
 
     @Override
@@ -73,6 +74,9 @@ public class CommonConditionEventHandler extends DnpEventHandlerRx<CommonConditi
                     context.log().debug("Workflow: CommonConditionEventHandler Before checking Map");
                     if (conditionMap.containsKey(conditionKey)) {
                         result = helper.handleCondition(context, conditionKey, event);
+                    } else {
+                        context.log().debug("Workflow: Condition map does not contain key: {}",
+                                conditionKey.toString());
                     }
                     return result;
                 })
@@ -93,11 +97,25 @@ public class CommonConditionEventHandler extends DnpEventHandlerRx<CommonConditi
     }
 
     private abstract static class CommonConditionEventHandlerHelper {
+        protected final ModuleContext moduleContext;
+        protected final Map<TransitionKey, Object> conditionMap;
+
+        public CommonConditionEventHandlerHelper(ModuleContext moduleContext,
+                                                 Map<TransitionKey, Object> conditionMap) {
+            this.moduleContext = moduleContext;
+            this.conditionMap = conditionMap;
+        }
+
         public abstract Single<Boolean> handleCondition(DnpContextRx context, TransitionKey key,
-                                                         CommonConditionV1 event);
+                                                        CommonConditionV1 event);
     }
 
-    private class CommonConditionEventHandlerHelperRx extends CommonConditionEventHandlerHelper {
+    private static class CommonConditionEventHandlerHelperRx extends CommonConditionEventHandlerHelper {
+
+        public CommonConditionEventHandlerHelperRx(ModuleContext moduleContext,
+                                                   Map<TransitionKey, Object> conditionMap) {
+            super(moduleContext, conditionMap);
+        }
 
         @Override
         public Single<Boolean> handleCondition(DnpContextRx context, TransitionKey key, CommonConditionV1 event) {
@@ -107,7 +125,12 @@ public class CommonConditionEventHandler extends DnpEventHandlerRx<CommonConditi
         }
     }
 
-    private class CommonConditionEventHandlerHelperJs extends CommonConditionEventHandlerHelper {
+    private static class CommonConditionEventHandlerHelperJs extends CommonConditionEventHandlerHelper {
+
+        public CommonConditionEventHandlerHelperJs(ModuleContext moduleContext,
+                                                   Map<TransitionKey, Object> conditionMap) {
+            super(moduleContext, conditionMap);
+        }
 
         @Override
         public Single<Boolean> handleCondition(DnpContextRx context, TransitionKey key, CommonConditionV1 event) {

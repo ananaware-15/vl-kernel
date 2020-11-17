@@ -14,6 +14,7 @@ import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionRespons
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.pojos.common.conditionv1.Data;
 import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
+import com.tracelink.dnp.sdk.ApplicationVerticleType;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
 
@@ -70,7 +71,6 @@ public class CommonConditionEventHandlerTest extends TestCase {
 
         context = spy(DnpContextRx.class);
         when(context.log()).thenReturn(mock(ContextLogger.class));
-        handler = spy(CommonConditionEventHandler.class);
         event = new CommonConditionV1();
     }
 
@@ -92,7 +92,7 @@ public class CommonConditionEventHandlerTest extends TestCase {
 
         Map<TransitionKey, Object> conditionMap = new HashMap<>();
         conditionMap.put(defaultKey, defaultCondition);
-        Whitebox.setInternalState(handler, "conditionMap", conditionMap);
+        handler = spy(new CommonConditionEventHandler(null, conditionMap, ApplicationVerticleType.DnpRx));
     }
 
     @Test

@@ -289,8 +289,8 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
      */
     private Single<Pair<TransitionKey, Object>> registerJsConditionHandler(ModuleContext moduleContext,
                                                                            ConditionEventHandlerInfo conditionInfo) {
-        String contextName = conditionInfo.getFromState() + ":" + conditionInfo.getToState() + ":"
-                + conditionInfo.getObjectType();
+        String contextName = StringUtils.joinWith(":", conditionInfo.getFromState(), conditionInfo.toString(),
+                conditionInfo.getObjectType());
         String location = StringUtils
                 .joinWith("/", moduleContext.getDeployedAt(), conditionInfo.getHandler());
         return Single.just(conditionInfo)
@@ -318,8 +318,8 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
      */
     private Single<Pair<TransitionKey, Object>> registerJsTransitionHandler(ModuleContext moduleContext,
                                                     TransitionEventHandlerInfo transitionInfo) {
-        String contextName = transitionInfo.getFromState() + ":" + transitionInfo.getToState() + ":"
-                + transitionInfo.getObjectType();
+        String contextName = StringUtils.joinWith(":", transitionInfo.getFromState(), transitionInfo.toString(),
+                transitionInfo.getObjectType());
         String location = StringUtils
                 .joinWith("/", moduleContext.getDeployedAt(), transitionInfo.getHandler());
         return Single.just(transitionInfo)

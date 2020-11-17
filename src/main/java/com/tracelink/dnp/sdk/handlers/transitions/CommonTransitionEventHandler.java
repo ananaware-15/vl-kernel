@@ -43,7 +43,7 @@ public class CommonTransitionEventHandler
     public CommonTransitionEventHandler() {
         transitionMap = new HashMap<>();
         moduleContext = null;
-        helper = new CommonTransitionEventHandlerHelperRx();
+        helper = new CommonTransitionEventHandlerHelperRx(moduleContext, transitionMap);
     }
 
     /**
@@ -58,8 +58,9 @@ public class CommonTransitionEventHandler
                                         ApplicationVerticleType type) {
         this.moduleContext = moduleContext;
         this.transitionMap = transitionMap;
-        this.helper = type == ApplicationVerticleType.DnpJs ? new CommonTransitionEventHandlerHelperJs()
-                : new CommonTransitionEventHandlerHelperRx();
+        this.helper = type == ApplicationVerticleType.DnpJs
+                ? new CommonTransitionEventHandlerHelperJs(moduleContext, transitionMap)
+                : new CommonTransitionEventHandlerHelperRx(moduleContext, transitionMap);
     }
 
     @Override
@@ -74,6 +75,9 @@ public class CommonTransitionEventHandler
                     context.log().debug("Workflow: CommonTransitionEventHandler Before checking Map");
                     if (transitionMap.containsKey(transitionKey)) {
                         result = helper.handleTransition(context, transitionKey, event);
+                    } else {
+                        context.log().debug("Workflow: transition map does not contain key: {}",
+                                transitionKey.toString());
                     }
                     return result;
                 })
@@ -94,11 +98,25 @@ public class CommonTransitionEventHandler
     }
 
     private abstract static class CommonTransitionEventHandlerHelper {
+        protected final ModuleContext moduleContext;
+        protected final Map<TransitionKey, Object> transitionMap;
+
+        public CommonTransitionEventHandlerHelper(ModuleContext moduleContext,
+                                                  Map<TransitionKey, Object> transitionMap) {
+            this.moduleContext = moduleContext;
+            this.transitionMap = transitionMap;
+        }
+
         public abstract Single<Boolean> handleTransition(DnpContextRx context, TransitionKey key,
                                                          CommonTransitionV1 event);
     }
 
-    private class CommonTransitionEventHandlerHelperRx extends CommonTransitionEventHandlerHelper {
+    private static class CommonTransitionEventHandlerHelperRx extends CommonTransitionEventHandlerHelper {
+
+        public CommonTransitionEventHandlerHelperRx(ModuleContext moduleContext,
+                                                    Map<TransitionKey, Object> transitionMap) {
+            super(moduleContext, transitionMap);
+        }
 
         @Override
         public Single<Boolean> handleTransition(DnpContextRx context, TransitionKey key, CommonTransitionV1 event) {
@@ -108,7 +126,12 @@ public class CommonTransitionEventHandler
         }
     }
 
-    private class CommonTransitionEventHandlerHelperJs extends CommonTransitionEventHandlerHelper {
+    private static class CommonTransitionEventHandlerHelperJs extends CommonTransitionEventHandlerHelper {
+
+        public CommonTransitionEventHandlerHelperJs(ModuleContext moduleContext,
+                                                    Map<TransitionKey, Object> transitionMap) {
+            super(moduleContext, transitionMap);
+        }
 
         @Override
         public Single<Boolean> handleTransition(DnpContextRx context, TransitionKey key, CommonTransitionV1 event) {

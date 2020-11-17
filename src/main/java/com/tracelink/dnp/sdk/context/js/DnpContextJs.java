@@ -123,7 +123,6 @@ public class DnpContextJs implements TLContext {
         return worldviewClient;
     }
 
-    @HostAccess.Export
     public DnpContextRx contextRx() {
         return dnpContextRx;
     }

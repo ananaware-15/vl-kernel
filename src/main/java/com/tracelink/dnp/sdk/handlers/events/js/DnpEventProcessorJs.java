@@ -30,6 +30,7 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.lang.annotation.Annotation;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 
 import static com.tracelink.dnp.sdk.utils.PojoSchemaUtils.pascalCase;
@@ -56,6 +57,9 @@ public class DnpEventProcessorJs
         this.handler = new JsHandler<>(moduleContext, handlerInfo, poolSupplier) {};
         this.requestClass = handler.getRequestType();
         this.responseClass = handler.getResponseType();
+
+        Optional.ofNullable(builder.getFileMonitor())
+                .ifPresent(fm -> fm.notifyOnUpdate(handler.getSourceCodeLocation(), handler::reloadSourceFile));
 
         String moduleName = builder.getModuleContext().getModuleName()
                 .replace("module-", "").replace("-", "");

@@ -17,9 +17,11 @@ public class JsEntity {
      */
     public JsEntity(String sourceCodeLocation) {
         this.sourceCodeLocation = sourceCodeLocation;
-
         reloadSourceFile();
-        FileMonitor.getInstance().notifyOnUpdate(sourceCodeLocation, this::reloadSourceFile);
+    }
+
+    public String getSourceCodeLocation() {
+        return sourceCodeLocation;
     }
 
     /**

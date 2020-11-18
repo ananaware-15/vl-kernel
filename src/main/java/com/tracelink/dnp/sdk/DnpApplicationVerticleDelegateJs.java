@@ -12,17 +12,16 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.graal.FileMonitor;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.sdk.handlers.conditions.JsConditionHandler;
-import com.tracelink.dnp.sdk.handlers.transitions.JsTransitionActionHandler;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
+import com.tracelink.dnp.sdk.handlers.transitions.JsTransitionActionHandler;
 import com.tracelink.dnp.sdk.models.js.ConditionEventHandlerInfo;
 import com.tracelink.dnp.sdk.models.js.TransitionEventHandlerInfo;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
@@ -42,9 +41,9 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.sdk.utils.JsUtils.JS_DIRECTORY;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
 public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegate {
@@ -52,11 +51,20 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
     private GraalContextPoolBuilder.PoolType poolType;
     private boolean logPoolCreate = true;
     private Map<String, Object> configMapWithoutDebugOptions;
+    private FileMonitor fileMonitor = null;
 
     DnpApplicationVerticleDelegateJs(TLApplicationVerticle parent) {
         super(parent);
 
-        FileMonitor.getInstance().initialize(parent.getVertx(), JS_DIRECTORY, defaultLogger);
+        FileMonitor.builder()
+                .withVertx(parent.getVertx())
+                .withRootDirectory(parent.moduleContext.getDeployedAt())
+                .withLogger(defaultLogger)
+                .build()
+                .onSuccess(fm -> fileMonitor = fm)
+                .onFailure(ex -> defaultLogger.error("Failed to create FileMonitor for "
+                        + parent.moduleContext.getDeployedAt(), ex));
+
         processConfigChange(parent.moduleContext.getConfigMap());
     }
 
@@ -76,7 +84,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
             poolType = GraalContextPoolBuilder.PoolType.STANDARD;
         }
 
-        FileMonitor.getInstance().enable(hotReload);
+        Optional.ofNullable(fileMonitor).ifPresent(mon -> mon.enable(hotReload));
         defaultLogger.info("JS application verticle configured : hotReload=[{}]", hotReload);
 
         var poolOverrides = configMap.entrySet().stream()
@@ -137,6 +145,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                 .flatMap(handlerInfo -> new DnpEventProcessorBuilder()
                         .withJsHandlerInfo(handlerInfo)
                         .withJsContextPoolSupplier(this::createGraalContextPool)
+                        .withFileMonitor(fileMonitor)
                         .withVertx(getVertex())
                         .withOpaClient(parent.getOpaClient())
                         .withModuleConfig(config)

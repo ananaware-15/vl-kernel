@@ -19,8 +19,8 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.reactivex.Maybe;
+import io.vertx.core.Context;
 import io.vertx.micrometer.backends.BackendRegistries;
-import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.ListUtils;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -91,11 +91,14 @@ public class DefaultEventHandlerRegistrantTest {
 
     @Test
     public void testRegisterHandlers() throws Exception {
+        io.vertx.core.Vertx vertx = io.vertx.core.Vertx.vertx();
+        Context context = PowerMockito.mock(Context.class);
+
         TLApplicationVerticle vertical = new TLApplicationVerticle();
-        Vertx vertx = Vertx.vertx();
+        vertical.init(vertx, context);
+
         io.vertx.core.json.JsonObject verticleConfig = new io.vertx.core.json.JsonObject();
 
-        Whitebox.setInternalState(vertical, "vertx", vertx);
         Whitebox.setInternalState(vertical, "config", verticleConfig);
         Whitebox.setInternalState(vertical, "baseLogger", logger);
         Whitebox.setInternalState(vertical, "moduleContext", moduleContext);
@@ -148,12 +151,15 @@ public class DefaultEventHandlerRegistrantTest {
                 .test()
                 .assertNoErrors();
 
+        var delegateJs = new DnpApplicationVerticleDelegateJs(vertical);
+        Whitebox.setInternalState(delegateJs, "defaultLogger", logger);
+
         // Create registrant
         List<TLApplicationVerticle.InternalDelegate> delegates =
                 Arrays.asList(new LegacyApplicationVerticleDelegate(vertical),
                         delegateDnp,
                         delegateRx,
-                        new DnpApplicationVerticleDelegateJs(vertical));
+                        delegateJs);
 
         DefaultEventHandlerRegistrant registrant =
                 new DefaultEventHandlerRegistrant(new JsonObject(), delegates, logger);

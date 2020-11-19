@@ -160,13 +160,14 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject>
 
         DnpContextBuilder ctxBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withVertx(vertx)
+                .withModuleContext(moduleContext)
                 .withVaultKeyLoader(builder.getVaultKeyLoader())
                 .withPolicyLoader(builder.getPolicyLoader())
                 .withOpaClient(builder.getOpaClient())
                 .withLogger(defaultLogger);
         this.eventUtils = new EventUtils(ctxBuilder);
 
-        ModuleConfigMonitor.register(moduleContext.getModuleName(), this::onConfigChange);
+        ModuleConfigMonitor.register(moduleContext, this::onConfigChange);
     }
 
     private void onConfigChange(Map<String, Object> configMap) {

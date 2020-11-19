@@ -1,22 +1,18 @@
 package com.tracelink.dnp.sdk.utils;
 
 import com.fasterxml.jackson.databind.JsonNode;
-
 import com.google.common.collect.Maps;
 import com.networknt.schema.JsonSchema;
 import com.networknt.schema.JsonSchemaFactory;
-import com.networknt.schema.SpecVersion;
 import com.networknt.schema.ValidationMessage;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
-import com.tracelink.dnp.sdk.events.TLEventProcessor;
-import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
-import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.vertx.reactivex.core.Vertx;
@@ -26,28 +22,43 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
-import io.micrometer.core.instrument.Timer;
 
 import static java.lang.String.format;
-import static org.apache.commons.collections4.IteratorUtils.toList;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 import static org.apache.commons.lang3.StringUtils.join;
-import static org.apache.commons.lang3.StringUtils.splitByWholeSeparatorPreserveAllTokens;
 
 public class JsonSchemaManager {
     private static final String EVENTS_KEY = "events";
-    private static final JsonSchemaManager INSTANCE = new JsonSchemaManager();
-    private JsonSchemaFactory jsonSchemaFactory = JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V4);
-    private Map<String, JsonSchema> topicToHeadersMap;
+    private static final Map<String, JsonSchemaManager> INSTANCES = Maps.newConcurrentMap();
+    private JsonSchemaFactory jsonSchemaFactoryInternal = null;
+    private final Map<String, JsonSchema> topicToHeadersMap = Maps.newHashMap();
+    private final String deployedAt;
 
-    private JsonSchemaManager() {
-        this.topicToHeadersMap = Maps.newHashMap();
+    private JsonSchemaManager(String deployedAt) {
+        this.deployedAt = deployedAt;
     }
 
-    public static JsonSchemaManager getInstance() {
-        return INSTANCE;
+    /**
+     * Get the JsonSchemaManager instance for the given module.
+     *
+     * @param moduleContext - Module context
+     * @return JsonSchemaManager instance (creatd on first access)
+     */
+    public static JsonSchemaManager getInstance(ModuleContext moduleContext) {
+        String key = instanceKey(moduleContext);
+        return INSTANCES.computeIfAbsent(key, k -> new JsonSchemaManager(moduleContext.getDeployedAt()));
     }
 
+    private static String instanceKey(ModuleContext moduleContext) {
+        return moduleContext.getModuleType() + moduleContext.getDeployedAt();
+    }
+
+    private JsonSchemaFactory getJsonSchemaFactory() throws SchemaValidationException {
+        if (jsonSchemaFactoryInternal == null) {
+            jsonSchemaFactoryInternal = JsonSchemaFactoryBuilder.getDefault(deployedAt);
+        }
+        return jsonSchemaFactoryInternal;
+    }
 
     private Maybe<JsonSchema> retrieveSchema(Vertx vertx, String appName, String topic, ContextLogger contextLogger) {
         if (topic.contains(":")) {
@@ -62,13 +73,13 @@ public class JsonSchemaManager {
                     return Maybe.error(new BadRequestException("appName cannot be null or empty"));
                 }
                 return SchemasRepo.getInstance(vertx, contextLogger).getSchemaForEventAndApp(appName, eventName)
-                        .map(jsonSchemaFactory::getSchema);
+                        .map(schema -> getJsonSchemaFactory().getSchema(schema));
             }
 
             // If header load header
             return Try.of(() -> format("/schemas/headers/%s.json", topic))
                     .map(ResourceUtils::loadResource)
-                    .mapTry(jsonSchemaFactory::getSchema)
+                    .mapTry(schema -> getJsonSchemaFactory().getSchema(schema))
                     .peek(schema -> topicToHeadersMap.put(topic, schema))
                     .orElse(() -> Try.failure(new BadRequestException("Schema associated with " + topic
                             + " does not exists.")))
@@ -145,7 +156,5 @@ public class JsonSchemaManager {
                                 .map(Completable::complete)
                                 .getOrElseGet(Completable::error));
         }
-
-
     }
 }

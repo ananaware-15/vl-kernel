@@ -9,11 +9,11 @@ import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.js.JsJava;
-import com.tracelink.dnp.sdk.handlers.events.js.GenericTLObject;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
 import io.vertx.core.buffer.Buffer;
+import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
@@ -846,13 +846,13 @@ public class S3ClientJs {
     @HostAccess.Export
     public Value completeMultipartUpload(String s3Type,
                                          String keyRelative,
-                                         List<JsonObject> parts,
+                                         JsonArray parts,
                                          String uploadId) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
 
         Single<List<CompletedPart>> singleWithParts = Try.of(() -> parts.stream()
-                .map(JsonObject::encode)
-                .map(val -> Json.decodeValue(val, JsCompletedPart.class).get())
+                .map(io.vertx.core.json.JsonObject.class::cast)
+                .map(jo -> jo.mapTo(JsCompletedPart.class))
                 .map(JsCompletedPart::toAws)
                 .collect(Collectors.toList()))
                 .toSingle();

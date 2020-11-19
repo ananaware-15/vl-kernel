@@ -8,8 +8,8 @@ import java.util.List;
 public class HandlersInformation {
     private List<EventHandler> eventHandlers = Lists.newArrayList();
     private List<MessageHandler> messageHandlers = Lists.newArrayList();
-    private List<ConditionEventHandler> conditionEventHandlers = Lists.newArrayList();
-    private List<TransitionEventHandler> transitionEventHandlers = Lists.newArrayList();
+    private List<ConditionEventHandlerInfo> conditionEventHandlers = Lists.newArrayList();
+    private List<TransitionEventHandlerInfo> transitionEventHandlers = Lists.newArrayList();
 
     public HandlersInformation() {
     }
@@ -30,21 +30,21 @@ public class HandlersInformation {
         this.messageHandlers = messageHandlers;
     }
 
-    public List<ConditionEventHandler> getConditionEventHandlers() {
+    public List<ConditionEventHandlerInfo> getConditionEventHandlers() {
         return conditionEventHandlers;
     }
 
     public void setConditionEventHandlers(
-            List<ConditionEventHandler> conditionEventHandlers) {
+            List<ConditionEventHandlerInfo> conditionEventHandlers) {
         this.conditionEventHandlers = conditionEventHandlers;
     }
 
-    public List<TransitionEventHandler> getTransitionEventHandlers() {
+    public List<TransitionEventHandlerInfo> getTransitionEventHandlers() {
         return transitionEventHandlers;
     }
 
     public void setTransitionEventHandlers(
-            List<TransitionEventHandler> transitionEventHandlers) {
+            List<TransitionEventHandlerInfo> transitionEventHandlers) {
         this.transitionEventHandlers = transitionEventHandlers;
     }
 }

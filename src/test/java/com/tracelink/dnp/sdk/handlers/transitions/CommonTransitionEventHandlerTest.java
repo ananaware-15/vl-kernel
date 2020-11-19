@@ -14,6 +14,8 @@ import com.tracelink.dnp.pojos.common.transitionresponsev1.CommonTransitionRespo
 import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
 import com.tracelink.dnp.pojos.common.transitionv1.Data;
 import com.tracelink.dnp.pojos.common.transitionv1.WorkflowState;
+import com.tracelink.dnp.sdk.ApplicationVerticleType;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
 
 import junit.framework.TestCase;
@@ -24,12 +26,14 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.internal.util.reflection.Whitebox;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.HashMap;
+import java.util.Map;
 
 import io.reactivex.Single;
 
@@ -53,6 +57,7 @@ public class CommonTransitionEventHandlerTest extends TestCase {
     private static DnpContextRx context;
     private static CommonTransitionEventHandler handler;
     private static CommonTransitionV1 event;
+    private static TLTransition defaultTransition;
 
     private static TransitionKey defaultKey = new TransitionKey(FROM_STATE, TO_STATE, OBJECT_TYPE);
 
@@ -65,7 +70,6 @@ public class CommonTransitionEventHandlerTest extends TestCase {
 
         context = spy(DnpContextRx.class);
         when(context.log()).thenReturn(mock(ContextLogger.class));
-        handler = spy(CommonTransitionEventHandler.class);
         event = new CommonTransitionV1();
     }
 
@@ -78,15 +82,15 @@ public class CommonTransitionEventHandlerTest extends TestCase {
 
     @Before
     public void beforeTest() {
-        TLTransition defaultTransition = spy(new TLTransition() {
+        defaultTransition = spy(new TLTransition() {
             @Override
             public Single<Boolean> triggerTransition(DnpContextRx dnpContextRx, TLObject tlObject) {
                 return Single.just(Boolean.valueOf(((CommonTransitionV1) tlObject).getData().getPayloadRef()));
             }
         });
-
-        handler.transitionMap = new HashMap<>();
-        handler.transitionMap.put(defaultKey, defaultTransition);
+        Map<TransitionKey, Object> transitionMap = new HashMap<>();
+        transitionMap.put(defaultKey, defaultTransition);
+        handler = spy(new CommonTransitionEventHandler(null, transitionMap, ApplicationVerticleType.DnpRx));
     }
 
     @Test
@@ -98,9 +102,7 @@ public class CommonTransitionEventHandlerTest extends TestCase {
 
         assertTrue(response.getData().getIsTransitionSuccess());
 
-        TLTransition TLTransition = (TLTransition) handler.transitionMap.get(defaultKey);
-        verify(TLTransition, times(1)).triggerTransition(any(), any());
-
+        verify(defaultTransition, times(1)).triggerTransition(any(), any());
     }
 
     @Test
@@ -112,8 +114,7 @@ public class CommonTransitionEventHandlerTest extends TestCase {
 
         assertTrue(response.getData().getIsTransitionSuccess());
 
-        TLTransition TLTransition = (TLTransition) handler.transitionMap.get(defaultKey);
-        verify(TLTransition, never()).triggerTransition(any(), any());
+        verify(defaultTransition, never()).triggerTransition(any(), any());
     }
 
     @Test
@@ -125,7 +126,6 @@ public class CommonTransitionEventHandlerTest extends TestCase {
 
         assertFalse(response.getData().getIsTransitionSuccess());
 
-        TLTransition TLTransition = (TLTransition) handler.transitionMap.get(defaultKey);
-        verify(TLTransition, times(1)).triggerTransition(any(), any());
+        verify(defaultTransition, times(1)).triggerTransition(any(), any());
     }
 }

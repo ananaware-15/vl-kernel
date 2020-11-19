@@ -972,7 +972,6 @@ public class S3ClientJs {
 
         var result = delegate.copyObject(sourceS3TypeEnum, sourceKeyRelative,
                 destinationS3TypeEnum, destinationKeyRelative);
-
         return jsJava.toPromiseJson(result);
     }
 }

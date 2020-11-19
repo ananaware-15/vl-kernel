@@ -553,13 +553,7 @@ public abstract class BaseS3Client {
 
             return RxUtils.fromFuture(s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))
                     .map(response -> response.response().metadata())
-                    .onErrorResumeNext(ex -> {
-                        if (ex instanceof NoSuchKeyException) {
-                            return Single.error(ex);
-                        } else {
-                            return Single.error(ex);
-                        }
-                    })
+                    .onErrorResumeNext(ex -> Single.error(ex))
                     .doOnError(error ->
                             contextLogger.error("Failed to retrieve s3 object metadata " + fullKey, error));
         } else {
@@ -691,7 +685,6 @@ public abstract class BaseS3Client {
         return getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative))
                 .map(this::convertMetadataKeysToCamelCase)
                 .map(camelCaseMetadata -> {
-                    // if user does not have access
                     return hasAccess(keyRelative, camelCaseMetadata);
                 });
     }

@@ -1043,7 +1043,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             sample.stop(s3MetricRegistry.getTimer(
                                     S3MetricRegistry.S3MetricsEnum.GENERATE_PRESIGNED_URL).get());
                             s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.GENERATE_PRESIGNED_URL).get()
-                                    .increment(10);
+                                    .increment();
                         }));
     }
 

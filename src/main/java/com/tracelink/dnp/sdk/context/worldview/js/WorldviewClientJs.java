@@ -1,10 +1,12 @@
 package com.tracelink.dnp.sdk.context.worldview.js;
 
+import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.js.JsJava;
 import com.tracelink.dnp.sdk.context.worldview.js.cache.MemcachedClientJs;
+import com.tracelink.dnp.sdk.context.worldview.js.elasticsearch.ElasticsearchClientJs;
 import com.tracelink.dnp.sdk.context.worldview.js.s3.S3ClientJs;
 import com.tracelink.dnp.sdk.context.worldview.js.tldb.TLDBClientJs;
 import org.graalvm.polyglot.HostAccess;
@@ -16,6 +18,7 @@ public class WorldviewClientJs {
     private final TLDBClientJs tldbClient;
     private final S3ClientJs s3Client;
     private final MemcachedClientJs memcachedClient;
+    private final ElasticsearchClientJs elasticsearchClient;
 
     /**
      * Constructor for worldview js client.
@@ -27,6 +30,7 @@ public class WorldviewClientJs {
         this.tldbClient = new TLDBClientJs(worldview.tldb(), jsJava);
         this.s3Client = new S3ClientJs(worldview.s3(), jsJava);
         this.memcachedClient = new MemcachedClientJs(worldview.memcached(), jsJava);
+        this.elasticsearchClient = new ElasticsearchClientJs((worldview.elasticsearch()), jsJava);
     }
 
     /**
@@ -68,5 +72,20 @@ public class WorldviewClientJs {
     @HostAccess.Export
     public MemcachedClientJs memcached() {
         return memcachedClient;
+    }
+
+    /**
+     * The Elasticsearch client.
+     *
+     * @return Elasticsearch client instance
+     */
+    @JsFunction(description = "The Elasticsearch client.",
+            parameters = {},
+            returnType = @JsReturnType(
+                    type = ElasticsearchClientJs.class,
+                    description = "The Elasticsearch client instance."))
+    @HostAccess.Export
+    public ElasticsearchClientJs elasticsearch() {
+        return elasticsearchClient;
     }
 }

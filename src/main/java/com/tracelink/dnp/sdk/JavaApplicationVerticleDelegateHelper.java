@@ -33,7 +33,7 @@ class JavaApplicationVerticleDelegateHelper {
     static Completable loadSchemasToCacheRepo(ModuleContext moduleContext,
                                               List<ScanRecord> scanRecords,
                                               Vertx vertx,
-                                              TLApplicationVerticle.InternalDelegate.Type type,
+                                              ApplicationVerticleType type,
                                               ContextLogger logger) {
         return Observable.fromIterable(scanRecords)
                 .flatMapSingle(JavaApplicationVerticleDelegateHelper::getScanRecordClass)

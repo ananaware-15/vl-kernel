@@ -2,7 +2,7 @@ package com.tracelink.dnp.sdk.handlers.events.generic;
 
 import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
-import com.tracelink.dnp.sdk.handlers.events.js.GenericTLObject;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.utils.functional.Try;
 

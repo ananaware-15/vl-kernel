@@ -14,6 +14,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.graalvm.polyglot.PolyglotException;
@@ -162,6 +163,7 @@ public class JsExecutor {
                 .onFailure(ex -> graalContextPool.logInfo(dnpContextJs.log()))
                 .map(dnpContextJs::init)
                 .toSingle()
+                .observeOn(Schedulers.io())
                 .flatMap(jsctx -> asyncExecute(sourceCode, jsctx.getContext(), funcName, funcArgs))
                 .doFinally(() -> graalContextPool.returnContext(dnpContextJs.getContext()));
     }
@@ -186,6 +188,7 @@ public class JsExecutor {
         return graalContextPool.borrowContext()
                 .peek(graalContextHolder::set)
                 .toSingle()
+                .observeOn(Schedulers.io())
                 .flatMap(graalCtx -> asyncExecute(sourceCode, graalCtx, funcName, funcArgs))
                 .doFinally(() -> {
                     if (Objects.nonNull(graalContextHolder.get())) {

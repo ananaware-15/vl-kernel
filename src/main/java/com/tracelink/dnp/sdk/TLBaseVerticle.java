@@ -112,7 +112,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
             baseLogger.info("Initialized messaging thread pool with size {}", msgThreadPoolSize);
         }
 
-        ModuleConfigMonitor.register(moduleContext.getModuleName(), this::onConfigChange);
+        ModuleConfigMonitor.register(moduleContext, this::onConfigChange);
 
         if (isLocal && disableRouting) {
             return postBuildLookupMgrStage();

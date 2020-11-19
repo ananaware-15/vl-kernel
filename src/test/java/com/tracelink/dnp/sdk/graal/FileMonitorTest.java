@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.graal;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import io.vertx.core.Handler;
 import io.vertx.core.Vertx;
 import org.apache.commons.io.FileUtils;
@@ -41,6 +41,7 @@ public class FileMonitorTest {
     private final long timerId = 12345L;
     private Handler<Long> fileMonitorPoller;
     private Path filePath;
+    private FileMonitor fileMonitor;
 
     @BeforeClass
     public static void beforeAll() throws IOException {
@@ -53,7 +54,7 @@ public class FileMonitorTest {
     }
 
     @Before
-    public void beforeEach() throws IOException {
+    public void beforeEach() throws Throwable {
         // Setup mocks
         Vertx vertx = PowerMockito.mock(Vertx.class);
         PowerMockito.when(vertx.setPeriodic(anyLong(), any())).thenAnswer(inv -> {
@@ -75,16 +76,21 @@ public class FileMonitorTest {
         Files.writeString(filePath, "Hello from FileMonitorTest");
 
         // Init monitor
+        ModuleContext moduleContext = ModuleContext.builder().withDeployedAt(targetDirectory.toString()).build();
         ContextLogger logger = PowerMockito.mock(ContextLogger.class);
-        Try<Void> initialize = FileMonitor.getInstance().initialize(vertx, targetDirectory.toString(), logger);
-        assertThat(initialize.isSuccess(), is(true));
-        FileMonitor.getInstance().enable(true);
+        fileMonitor = FileMonitor.builder()
+                .withVertx(vertx)
+                .withRootDirectory(moduleContext.getDeployedAt())
+                .withLogger(logger)
+                .build()
+                .orElseThrow(ex -> ex);
+
+        fileMonitor.enable(true);
     }
 
     @After
     public void afterEach() {
-        Try<Void> shutdown = FileMonitor.getInstance().shutdown();
-        assertThat(shutdown.isSuccess(), is(true));
+        fileMonitor.shutdown();
     }
 
     @Test
@@ -92,8 +98,7 @@ public class FileMonitorTest {
 
         // Setup notification
         AtomicInteger triggerCount = new AtomicInteger();
-        FileMonitor.getInstance()
-                .notifyOnUpdate(filePath.toString(), triggerCount::incrementAndGet);
+        fileMonitor.notifyOnUpdate(filePath.toString(), triggerCount::incrementAndGet);
 
         // Update file
         Files.writeString(filePath, "Another hello");
@@ -110,8 +115,7 @@ public class FileMonitorTest {
 
         // Setup notification
         AtomicInteger triggerCount = new AtomicInteger();
-        FileMonitor.getInstance()
-                .notifyOnUpdate(filePath.toString(), triggerCount::incrementAndGet);
+        fileMonitor.notifyOnUpdate(filePath.toString(), triggerCount::incrementAndGet);
 
         // Update file
         Files.writeString(filePath, "Another hello");

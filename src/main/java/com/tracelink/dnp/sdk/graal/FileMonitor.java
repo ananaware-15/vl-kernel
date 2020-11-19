@@ -6,12 +6,12 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.Vertx;
 import org.apache.commons.io.monitor.FileAlterationListener;
 import org.apache.commons.io.monitor.FileAlterationObserver;
+import org.apache.commons.lang3.ObjectUtils;
+import org.apache.commons.lang3.StringUtils;
 
 import java.io.File;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.Map;
-import java.util.Optional;
 
 public class FileMonitor {
 
@@ -20,61 +20,49 @@ public class FileMonitor {
         void accept();
     }
 
-    private static final FileMonitor INSTANCE = new FileMonitor();
     private final Map<String, UpdateNotificationCallback> watchedFiles = Maps.newHashMap();
-    private FileAlterationObserver fileAlterationObserver;
-    private ContextLogger logger;
-    private Vertx vertx;
-    private long taskId;
-    private boolean enabled = false;
-
-    private FileMonitor() {
-    }
-
-    public static FileMonitor getInstance() {
-        return INSTANCE;
-    }
+    private final Vertx vertx;
+    private final ContextLogger logger;
+    private final FileMonitorListener fileMonitorListener;
+    private final FileAlterationObserver fileAlterationObserver;
+    private final long taskId;
 
     /**
-     * Initialize the FileMonitor.
+     * Construct a FileMonitor.
      *
      * @param vertx         - Vertx instance
      * @param rootDirectory - Root directory to monitor
      * @param logger        - Context logger
-     * @return Try.Success on completion; Try.Failure on error
      */
-    public Try<Void> initialize(Vertx vertx, String rootDirectory, ContextLogger logger) {
-        return Try.run(() -> {
-            Path directory = Paths.get(rootDirectory);
+    private FileMonitor(Vertx vertx, String rootDirectory, ContextLogger logger) throws Exception {
+        this.vertx = vertx;
+        this.logger = logger;
+        this.fileMonitorListener = new FileMonitorListener(watchedFiles, logger);
 
-            // Initialize watcher
-            fileAlterationObserver = new FileAlterationObserver(directory.toFile());
-            fileAlterationObserver.initialize();
-            fileAlterationObserver.addListener(new FileMonitorListener(watchedFiles, logger));
+        // Initialize watcher
+        fileAlterationObserver = new FileAlterationObserver(Path.of(rootDirectory).toFile());
+        fileAlterationObserver.initialize();
+        fileAlterationObserver.addListener(fileMonitorListener);
 
-            // Setup periodic polling
-            this.logger = logger;
-            this.vertx = vertx;
-            this.taskId = vertx.setPeriodic(2000L, (id) -> poll());
+        // Setup periodic polling
+        taskId = vertx.setPeriodic(2000L, (id) -> poll());
 
-            // Poll once to get a baseline
-            poll();
-        });
+        // Poll once to get a baseline
+        poll();
+    }
+
+    public static Builder builder() {
+        return new Builder();
     }
 
     /**
      * Shutdown the FileMonitor.
-     *
-     * @return Try.Success on completion; Try.Failure on error
      */
-    public Try<Void> shutdown() {
-        return Try.run(() -> {
+    public void shutdown() {
+        Try.run(() -> {
+            fileMonitorListener.enable(false);
             vertx.cancelTimer(taskId);
-
-            if (fileAlterationObserver != null) {
-                fileAlterationObserver.destroy();
-                fileAlterationObserver = null;
-            }
+            fileAlterationObserver.destroy();
         });
     }
 
@@ -84,7 +72,7 @@ public class FileMonitor {
      * @param enabled - True to enable, false to disable
      */
     public void enable(boolean enabled) {
-        this.enabled = enabled;
+        fileMonitorListener.enable(enabled);
     }
 
     /**
@@ -94,25 +82,65 @@ public class FileMonitor {
      * @param callback - Callback to invoke on change
      */
     public void notifyOnUpdate(String filename, UpdateNotificationCallback callback) {
-        if (enabled) {
-            filename = Path.of(filename).toAbsolutePath().normalize().toString();
-            logger.info("Adding file '{}' to watch list", filename);
-            watchedFiles.put(filename, callback);
-        }
+        filename = Path.of(filename).toAbsolutePath().normalize().toString();
+        logger.info("Adding file '{}' to watch list", filename);
+        watchedFiles.put(filename, callback);
     }
 
     private void poll() {
-        Optional.ofNullable(fileAlterationObserver).ifPresent(FileAlterationObserver::checkAndNotify);
+        fileAlterationObserver.checkAndNotify();
+    }
+
+    /**
+     * Builder used to create file monitors.
+     */
+    public static class Builder {
+        private Vertx vertx;
+        private String rootDirectory;
+        private ContextLogger logger;
+
+        public Builder withVertx(Vertx vertx) {
+            this.vertx = vertx;
+            return this;
+        }
+
+        public Builder withRootDirectory(String rootDirectory) {
+            this.rootDirectory = rootDirectory;
+            return this;
+        }
+
+        public Builder withLogger(ContextLogger logger) {
+            this.logger = logger;
+            return this;
+        }
+
+        /**
+         * Create a new FileMontior.
+         *
+         * @return New file monitor
+         */
+        public Try<FileMonitor> build() {
+            if (!(ObjectUtils.allNotNull(vertx, logger)) || StringUtils.isEmpty(rootDirectory)) {
+                throw new IllegalArgumentException("Vertx, rootDirectory, and ContextLogger are all required");
+            }
+
+            return Try.of(() -> new FileMonitor(vertx, rootDirectory, logger));
+        }
     }
 
     private static class FileMonitorListener implements FileAlterationListener {
 
         private final Map<String, UpdateNotificationCallback> watchedFiles;
         private final ContextLogger logger;
+        private boolean enabled;
 
         FileMonitorListener(Map<String, UpdateNotificationCallback> watchedFiles, ContextLogger logger) {
             this.watchedFiles = watchedFiles;
             this.logger = logger;
+        }
+
+        void enable(boolean enabled) {
+            this.enabled = enabled;
         }
 
         @Override
@@ -137,13 +165,12 @@ public class FileMonitor {
 
         @Override
         public void onFileChange(File file) {
-            Path path = file.toPath().toAbsolutePath().normalize();
-            String name = path.toString();
-            if (watchedFiles.containsKey(name)) {
+            String name = file.toPath().toAbsolutePath().normalize().toString();
+            if (enabled && watchedFiles.containsKey(name)) {
                 logger.info("Notified JavaScript file '{}' modified, reloading", name);
                 Try.run(() -> watchedFiles.get(name).accept());
             } else {
-                logger.info("Ignoring change to unwatched file '{}'", name);
+                logger.debug("Ignoring change to unwatched file '{}'", name);
             }
         }
 

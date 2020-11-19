@@ -2,17 +2,15 @@ package com.tracelink.dnp.sdk.graal.pool;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
-import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.micrometer.backends.BackendRegistries;
-import io.vertx.reactivex.core.Vertx;
 import org.junit.Before;
-import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -33,27 +31,17 @@ import static org.junit.Assert.assertThat;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 @PrepareForTest({DefaultMetricRegistry.class, BackendRegistries.class})
-public class BottomlessContextPoolTest {
-
-    @SuppressWarnings({"FieldCanBeLocal", "unused"})
-    private static MetricTestUtils metricTestUtils;
+public class BottomlessContextPoolTest extends JsTestBase {
 
     private GraalEngine graalEngine;
     private ContextLogger logger;
     private final Map<String, Object> configMap = Maps.newHashMap();
 
-    @BeforeClass
-    public static void beforeAll() {
-        metricTestUtils = new MetricTestUtils();
-    }
-
     @Before
-    public void beforeEach() {
-        metricTestUtils = new MetricTestUtils();
+    public void beforeEach() throws Exception {
+        super.beforeEach();
 
-        Vertx vertx = PowerMockito.mock(Vertx.class);
         logger = PowerMockito.mock(ContextLogger.class);
-
         graalEngine = new GraalEngine(vertx, logger);
     }
 

@@ -7,8 +7,8 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.vertx.core.json.JsonObject;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.builder.HashCodeBuilder;
 
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -20,7 +20,7 @@ public class ModuleContext {
     private final String deploymentName;
     private final String provider;
     private final String moduleName;
-    private final String moduleType;
+    private final ModuleType moduleType;
     private final String buildName;
     private final String appName;
     private final String applicationId;
@@ -54,7 +54,7 @@ public class ModuleContext {
         this.deploymentName = moduleContextBuilder.deploymentName;
         this.provider = moduleContextBuilder.provider;
         this.moduleName = moduleContextBuilder.moduleName;
-        this.moduleType = moduleContextBuilder.moduleType;
+        this.moduleType = ModuleType.fromName(moduleContextBuilder.moduleType);
         this.buildName = moduleContextBuilder.buildName;
         this.appName = appName;
         this.applicationId = applicationId;
@@ -117,7 +117,7 @@ public class ModuleContext {
                 .withDeploymentName(context.deploymentName)
                 .withProvider(context.provider)
                 .withModuleName(context.moduleName)
-                .withModuleType(context.moduleType)
+                .withModuleType(context.moduleType.name())
                 .withBuildName(context.buildName)
                 .withAppName(context.appName)
                 .withApplicationId(context.applicationId)
@@ -144,7 +144,7 @@ public class ModuleContext {
         return moduleName;
     }
 
-    public String getModuleType() {
+    public ModuleType getModuleType() {
         return moduleType;
     }
 
@@ -196,7 +196,6 @@ public class ModuleContext {
         return moduleClassLoader;
     }
 
-
     public boolean isLinking() {
         return linking;
     }
@@ -229,6 +228,27 @@ public class ModuleContext {
                 this.moduleName,
                 this.buildName,
                 this.appName);
+    }
+
+    /**
+     * Generate the hash code for parts of the module that don't dynamically change.
+     * @return Module hash
+     */
+    public int moduleHash() {
+        return new HashCodeBuilder(17, 37)
+                .append(deploymentName)
+                .append(provider)
+                .append(moduleName)
+                .append(moduleType)
+                .append(buildName)
+                .append(appName)
+                .append(applicationId)
+                .append(manifestId)
+                .append(appversionId)
+                .append(jar)
+                .append(jsFile)
+                .append(deployedAt)
+                .toHashCode();
     }
 
     public static class ModuleContextBuilder {

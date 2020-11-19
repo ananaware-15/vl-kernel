@@ -6,6 +6,7 @@ import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
@@ -114,7 +115,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
 
 
         Map<String, String> metadata = new HashMap<>();
-        metadata.put("schemaId", "dnpPlayer.schema.json");
+        metadata.put("schemaId", "user-schema.json");
         metadata.put("objectTypeSchemaVersion", "1");
         metadata.put("ownerId", "tracelink");
         metadata.put("partnerNodeId", client1_networkNodeId1);
@@ -140,8 +141,110 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
     }
 
     @Test
+    public void testPutAndCopyObject_hasAccess() {
+        System.out.println("-- testPutAndCopyObject_hasAccess --");
+        String testKey = "testPutAndCopyObject_hasAccess";
+        String testKeyCopy = "testPutAndCopyObject_hasAccess_copy";
+
+        JsonObject jsonObject = getJsonObject();
+
+        // put the object
+        final Object[] out1 = {null};
+        final Throwable[] err1 = {null};
+        clientUnderTest1.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
+                .doOnSuccess(response -> {
+                    out1[0] = response;
+                    Assert.assertNotNull(response);
+                    System.out.println(String.format("Added %s, eTag = %s", testKey, response.eTag()));
+                })
+                .doOnError(throwable -> {
+                    err1[0] = throwable;
+                    System.out.println(String.format("Error in testPutAndCopyObject_hasAccess, key:%s, error:%s", testKey, throwable));
+                    Assert.fail();
+                })
+                .test().awaitCount(1);
+        Assert.assertNotNull(out1[0]);
+        Assert.assertNull(err1[0]);
+
+        // try to copy the object
+        final Object[] out2 = {null};
+        final Throwable[] err2 = {null};
+        clientUnderTest1.copyObject(S3TypeEnum.DYNAMIC, testKey, S3TypeEnum.DYNAMIC, testKeyCopy)
+                .doOnSuccess(response -> {
+                    out2[0] = response;
+                    System.out.println("Result = " + response.copyObjectResult().eTag());
+                })
+                .doOnError(throwable -> {
+                    err2[0] = throwable;
+                    System.out.println(String.format("Error in testPutAndCopyObject_hasAccess, key:%s, error:%s", testKey, throwable));
+                })
+                .test().awaitCount(1);
+        Assert.assertNotNull(out2[0]);      // expecting the result
+        Assert.assertNull(err2[0]);
+
+        // try to get the copied object
+        final Object[] out3 = {null};
+        final Throwable[] err3 = {null};
+        clientUnderTest1.getModeledObject(S3TypeEnum.DYNAMIC, testKeyCopy)
+                .doOnSuccess(response -> {
+                    out3[0] = response;
+                    System.out.println("Result = " + response.getMap());
+                })
+                .doOnError(throwable -> {
+                    err3[0] = throwable;
+                    System.out.println(String.format("Error in testPutAndCopyObject_hasAccess, key:%s, error:%s", testKey, throwable));
+                })
+                .test().awaitCount(1);
+        Assert.assertNotNull(out3[0]);      // expecting the result
+        Assert.assertNull(err3[0]);
+    }
+
+    @Test
+    public void testPutAndCopyObject_hasNoAccess() {
+        System.out.println("-- testPutAndCopyObject_hasNoAccess --");
+        String testKey = "testPutAndCopyObject_hasNoAccess";
+        String testKeyCopy = "testPutAndCopyObject_hasNoAccess_copy";
+
+        JsonObject jsonObject = getJsonObject();
+
+        // put the object
+        final Object[] out1 = {null};
+        final Throwable[] err1 = {null};
+        clientUnderTest1.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
+                .doOnSuccess(response -> {
+                    out1[0] = response;
+                    Assert.assertNotNull(response);
+                    System.out.println(String.format("Added %s, eTag = %s", testKey, response.eTag()));
+                })
+                .doOnError(throwable -> {
+                    err1[0] = throwable;
+                    System.out.println(String.format("Error in testPutAndCopyObject_hasNoAccess, key:%s, error:%s", testKey, throwable));
+                    Assert.fail();
+                })
+                .test().awaitCount(1);
+        Assert.assertNotNull(out1[0]);
+        Assert.assertNull(err1[0]);
+
+        // try to copy the object
+        final Object[] out2 = {null};
+        final Throwable[] err2 = {null};
+        clientUnderTest2.copyObject(S3TypeEnum.DYNAMIC, testKey, S3TypeEnum.DYNAMIC, testKeyCopy)
+                .doOnSuccess(response -> {
+                    out2[0] = response;
+                    System.out.println("Result = " + response.copyObjectResult().eTag());
+                })
+                .doOnError(throwable -> {
+                    err2[0] = throwable;
+                    System.out.println(String.format("Expected - Error in testPutAndCopyObject_hasNoAccess, key:%s, error:%s", testKey, throwable));
+                })
+                .test().awaitCount(1);
+        Assert.assertNull(out2[0]);
+        Assert.assertNotNull(err2[0]);  // expecting to throw access denied exception
+        Assert.assertTrue(err2[0] instanceof AccessDeniedException);
+    }
+
+    @Test
     public void testPutAndGetModeledObject_hasAccess() {
-        // ownerId matches, partnerId does not exists
 
         System.out.println("-- testPutAndGetModeledObject_hasAccess --");
         String testKey = "testPutAndGetModeledObject_hasAccess";
@@ -758,7 +861,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
     // helper method
     public JsonObject getJsonObject() {
         return new JsonObject()
-                .put("schemaId", "dnpPlayer.schema.json")
+                .put("schemaId", "user-schema.json")
                 .put("objectTypeSchemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("partnerNodeId", client1_networkNodeId1)

@@ -4,7 +4,11 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
+import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedRequest;
+import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetRequest;
+import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToPutRequest;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
@@ -18,6 +22,7 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.util.json.JsonUtils;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -39,6 +44,7 @@ import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadRequest;
 import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CompletedMultipartUpload;
 import software.amazon.awssdk.services.s3.model.CompletedPart;
+import software.amazon.awssdk.services.s3.model.CopyObjectResponse;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadRequest;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
@@ -1015,6 +1021,50 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 ));
     }
 
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public Single<String> generatePresignedUrl(S3PresignedRequest request) {
+        return Single.fromCallable(io.micrometer.core.instrument.Timer::start)
+                .flatMap(sample -> verifyPolicy(PRESIGN_URL_POLICYNAME)
+                        .filter(isVerified -> isVerified)
+                        .switchIfEmpty(Single.error(
+                                accessDeniedException("caller is not authorized to perform this action")))
+                        .flatMap(isVerified -> {
+                            if (request instanceof S3PresignedToGetRequest) {
+                                return presignedUrlToGetInternal((S3PresignedToGetRequest) request);
+                            } else if (request instanceof S3PresignedToPutRequest) {
+                                return presignedUrlToPutInternal((S3PresignedToPutRequest) request);
+                            }
+                            return Single.error(new BadRequestException("Invalid S3PresignedRequest"));
+                        })
+                        .doFinally(() -> {
+                            sample.stop(s3MetricRegistry.getTimer(
+                                    S3MetricRegistry.S3MetricsEnum.GENERATE_PRESIGNED_URL).get());
+                            s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.GENERATE_PRESIGNED_URL).get()
+                                    .increment(10);
+                        }));
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public Single<CopyObjectResponse> copyObject(S3TypeEnum sourceS3Type, String sourceKeyRelative,
+                                                 S3TypeEnum destinationS3Type, String destinationKeyRelative) {
+        return Single.fromCallable(Timer::start)
+                .flatMap(sample -> hasAccess(sourceS3Type, sourceKeyRelative)
+                        .filter(access -> access)
+                        .switchIfEmpty(Single.error(
+                                accessDeniedException("User does not have access to copy the source object")))
+                        .flatMap(access -> copyObjectInternal(sourceS3Type, sourceKeyRelative,
+                                destinationS3Type, destinationKeyRelative)
+                                .doFinally(() -> {
+                                    sample.stop(s3MetricRegistry.getTimer(
+                                            S3MetricRegistry.S3MetricsEnum.COPY_OBJECT).get());
+                                })));
+    }
 
     private Single<String> getPresignedUrlWithAuthzCheck(S3TypeEnum s3TypeEnum, String keyRelative,
                                                          int signatureDurationInMinutes, S3Options s3Options) {

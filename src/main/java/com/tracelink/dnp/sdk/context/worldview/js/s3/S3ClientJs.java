@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview.js.s3;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
+import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedRequest;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
@@ -898,6 +899,80 @@ public class S3ClientJs {
 
         var result = delegate.abortMultipartUpload(s3TypeEnum, keyRelative, uploadId)
                 .map(JsAbortMultipartUploadResponse::fromAwsResponse);
+        return jsJava.toPromiseJson(result);
+    }
+
+    /**
+     * Generate a presigned-url.
+     *
+     * @param requestType S3 Presigned URL Request Type
+     * @param request     S3 Presigned URL Request
+     * @return {@code Single<String>} representing the response
+     */
+    @JsFunction(description = "Generate a presigned-url.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "requestType",
+                            description = "S3 presigned request type"),
+                    @JsParameter(type = JsS3PresignedRequest.class,
+                            name = "request",
+                            description = "S3 presigned request"),
+            },
+            returnType = @JsReturnType(type = JsAbortMultipartUploadResponse.class,
+                    description = "The presigned url"))
+    @HostAccess.Export
+    public Value generatePresignedUrl(String requestType, JsonObject request) {
+
+        S3PresignedRequest presignedRequest = null;
+        JsS3PresignedRequestType.S3PresignedRequestType s3PresignedRequestType =
+                JsS3PresignedRequestType.convert(requestType);
+        if (s3PresignedRequestType == JsS3PresignedRequestType.S3PresignedRequestType.GET_OBJECT) {
+            presignedRequest = JsS3PresignedToGetRequest.toS3PresignedToGetRequest(request);
+        } else if (s3PresignedRequestType == JsS3PresignedRequestType.S3PresignedRequestType.PUT_OBJECT) {
+            presignedRequest = JsS3PresignedToPutRequest.toS3PresignedToPutRequest(request);
+        }
+
+        var result = delegate.generatePresignedUrl(presignedRequest);
+        return jsJava.toPromiseJson(result);
+    }
+
+    /**
+     * Copy an object from a source s3Type and keyRelative to a destination s3Type and keyRelative.
+     *
+     * @param sourceS3Type           Source S3 type
+     * @param sourceKeyRelative      Source key relative
+     * @param destinationS3Type      Destination S3 type
+     * @param destinationKeyRelative Destination key relative
+     * @return {@code Single<String>} representing the response
+     */
+    @JsFunction(description = "Copy an object from a source s3Type and keyRelative to a "
+            + "destination s3Type and keyRelative.",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "sourceS3Type",
+                            description = "Source S3 type"),
+                    @JsParameter(type = JsS3PresignedRequest.class,
+                            name = "sourceKeyRelative",
+                            description = "Source key relative"),
+                    @JsParameter(type = JsS3Type.class,
+                            name = "destinationS3Type",
+                            description = "Destination S3 type"),
+                    @JsParameter(type = JsS3PresignedRequest.class,
+                            name = "destinationKeyRelative",
+                            description = "Destination key relative"),
+            },
+            returnType = @JsReturnType(type = JsAbortMultipartUploadResponse.class,
+                    description = "The S3 equivalent of CopyObjectResponse"))
+    @HostAccess.Export
+    public Value copyObject(String sourceS3Type, String sourceKeyRelative,
+                            String destinationS3Type, String destinationKeyRelative) {
+
+        S3TypeEnum sourceS3TypeEnum = JsS3Type.convert(sourceS3Type);
+        S3TypeEnum destinationS3TypeEnum = JsS3Type.convert(destinationS3Type);
+
+        var result = delegate.copyObject(sourceS3TypeEnum, sourceKeyRelative,
+                destinationS3TypeEnum, destinationKeyRelative);
+
         return jsJava.toPromiseJson(result);
     }
 }

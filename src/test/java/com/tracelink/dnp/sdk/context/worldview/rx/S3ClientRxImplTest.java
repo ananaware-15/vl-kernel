@@ -4,6 +4,8 @@ import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
+import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetRequest;
+import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToPutRequest;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
@@ -33,6 +35,7 @@ import org.powermock.api.mockito.PowerMockito;
 import software.amazon.awssdk.services.s3.model.AbortMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CompletedPart;
+import software.amazon.awssdk.services.s3.model.CopyObjectResponse;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
@@ -236,6 +239,212 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         testObserver.awaitTerminalEvent();
         testObserver.assertError(ForbiddenException.class)
                 .assertErrorMessage("caller is not authorized to run getPresignedUrl");
+    }
+
+    @Test
+    public void testGeneratePresignedUrlToGetObject_Authorized() {
+        System.out.println("-- testGeneratePresignedUrlToGetObject_Authorized --");
+
+        // make opa return true (approving the action)
+        Mockito.when(dnpPolicyClientRxImplMock.verify("worldview.presignedURLpolicy")).thenReturn(Single.just(true));
+
+        String testKey = "test-json-object";
+
+        final String[] out = {null};
+        final Throwable[] err = {null};
+
+        // generate presigned url to put object
+        S3PresignedToGetRequest request = Try.of(() -> S3PresignedToGetRequest.builder()
+                .withS3Type(S3TypeEnum.DYNAMIC)
+                .withKeyRelative(testKey)
+                .withSignatureValidityInMins(10)
+                .build()).get();
+        s3ClientRxUnderTest.generatePresignedUrl(request)
+                .doOnSuccess(response -> {
+                    out[0] = response;
+                    System.out.println("Result: " + response);
+                })
+                .doOnError(throwable -> {
+                    err[0] = throwable;
+                    System.out.println(String.format("Error in testGeneratePresignedUrlToGetObject_Authorized, srcKey:%s, error:%s", testKey, throwable));
+                })
+                .test().awaitCount(1);
+
+        Assert.assertNotNull(out[0]);       // expecting the result
+        Assert.assertNull(err[0]);
+        Assert.assertTrue(out[0].startsWith("https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com"));
+    }
+
+    @Test
+    public void testGeneratePresignedUrlToGetObject_Unauthorized() {
+        System.out.println("-- testGeneratePresignedUrlToGetObject_Unauthorized --");
+
+        // make opa return false (denying the action)
+        Mockito.when(dnpPolicyClientRxImplMock.verify("worldview.presignedURLpolicy")).thenReturn(Single.just(false));
+
+        String testKey = "test-json-object";
+
+        final String[] out = {null};
+        final Throwable[] err = {null};
+
+        // generate presigned url to put object
+        S3PresignedToGetRequest request = Try.of(() -> S3PresignedToGetRequest.builder()
+                .withS3Type(S3TypeEnum.DYNAMIC)
+                .withKeyRelative(testKey)
+                .withSignatureValidityInMins(10)
+                .build()).get();
+        s3ClientRxUnderTest.generatePresignedUrl(request)
+                .doOnSuccess(response -> {
+                    out[0] = response;
+                    System.out.println("Result: " + response);
+                })
+                .doOnError(throwable -> {
+                    err[0] = throwable;
+                    System.out.println(String.format("Expected Error in testGeneratePresignedUrlToGetObject_Unauthorized, srcKey:%s, error:%s", testKey, throwable));
+                })
+                .test().awaitCount(1);
+
+        Assert.assertNotNull(err[0]);       // expecting the error
+        Assert.assertEquals(err[0].getMessage(), "caller is not authorized to perform this action");
+    }
+
+    @Test
+    public void testGeneratePresignedUrlToPutObject_Authorized() {
+        System.out.println("-- testGeneratePresignedUrlToPutObject_Authorized --");
+
+        // make opa return true (approving the action)
+        Mockito.when(dnpPolicyClientRxImplMock.verify("worldview.presignedURLpolicy")).thenReturn(Single.just(true));
+
+        String testKey = "testGeneratePresignedUrlToPutObject_Authorized";
+
+        final String[] out = {null};
+        final Throwable[] err = {null};
+
+        // generate presigned url to put object
+        S3PresignedToPutRequest request = Try.of(() -> S3PresignedToPutRequest.builder()
+                .withS3Type(S3TypeEnum.DYNAMIC)
+                .withKeyRelative(testKey)
+                .withSignatureValidityInMins(10)
+                .build()).get();
+        s3ClientRxUnderTest.generatePresignedUrl(request)
+                .doOnSuccess(response -> {
+                    out[0] = response;
+                    System.out.println("Result: " + response);
+                })
+                .doOnError(throwable -> {
+                    err[0] = throwable;
+                    System.out.println(String.format("Error in testGeneratePresignedUrlToPutObject_Authorized, srcKey:%s, error:%s", testKey, throwable));
+                })
+                .test().awaitCount(1);
+
+        Assert.assertNotNull(out[0]);       // expecting the result
+        Assert.assertNull(err[0]);
+        Assert.assertTrue(out[0].startsWith("https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com"));
+    }
+
+    @Test
+    public void testCopyObject_betweenPath() {
+        System.out.println("-- testCopyObject_betweenPath --");
+        String testSrcKey = "test-json-object";
+        String testDestKey = "test-json-object-copy";
+
+        final CopyObjectResponse[] out = {null};
+        final Throwable[] err = {null};
+
+        // copy from source to destination
+        s3ClientRxUnderTest.copyObject(S3TypeEnum.DYNAMIC, testSrcKey, S3TypeEnum.DYNAMIC, testDestKey)
+                .doOnSuccess(response -> {
+                    out[0] = response;
+                    System.out.println("Result: " + response.copyObjectResult().eTag());
+                })
+                .doOnError(throwable -> {
+                    err[0] = throwable;
+                    System.out.println(String.format("Error in testCopyObject_betweenPath, srcKey:%s, destKey:%s, error:%s", testSrcKey, testDestKey, throwable));
+                })
+                .test().awaitCount(1);
+        Assert.assertNotNull(out[0]);       // expecting the result
+        Assert.assertNull(err[0]);
+
+        // check if object exists at destination
+        final Boolean[] out2 = {null};
+        final Throwable[] err2 = {null};
+        s3ClientRxUnderTest.doesObjectExist(S3TypeEnum.DYNAMIC, testDestKey)
+                .doOnSuccess(exists -> {
+                    out2[0] = exists;
+                    System.out.println("Result: " + exists);
+                })
+                .doOnError(throwable -> {
+                    err2[0] = throwable;
+                    System.out.println(String.format("Error in testCopyObject_betweenPath, srcKey:%s, destKey:%s, error:%s", testSrcKey, testDestKey, throwable));
+                })
+                .test().awaitCount(1);
+        Assert.assertNotNull(out2[0]);       // expecting the result to be true
+        Assert.assertTrue(out2[0]);
+        Assert.assertNull(err2[0]);
+    }
+
+    @Test
+    public void testCopyObject_betweenS3Types() {
+        System.out.println("-- testCopyObject_betweenS3Types --");
+        String testSrcKey = "test-json-object";
+        String testDestKey = "test-json-object-copy";
+
+        final CopyObjectResponse[] out = {null};
+        final Throwable[] err = {null};
+
+        // copy from source to destination
+        s3ClientRxUnderTest.copyObject(S3TypeEnum.DYNAMIC, testSrcKey, S3TypeEnum.EPHEMERAL, testDestKey)
+                .doOnSuccess(response -> {
+                    out[0] = response;
+                    System.out.println("Result: " + response.copyObjectResult().eTag());
+                })
+                .doOnError(throwable -> {
+                    err[0] = throwable;
+                    System.out.println(String.format("Error in testCopyObject_betweenS3Types, srcKey:%s, destKey:%s, error:%s", testSrcKey, testDestKey, throwable));
+                })
+                .test().awaitCount(1);
+        Assert.assertNotNull(out[0]);       // expecting the result
+        Assert.assertNull(err[0]);
+
+        // check if object exists at destination
+        final Boolean[] out2 = {null};
+        final Throwable[] err2 = {null};
+        s3ClientRxUnderTest.doesObjectExist(S3TypeEnum.EPHEMERAL, testDestKey)
+                .doOnSuccess(exists -> {
+                    out2[0] = exists;
+                    System.out.println("Result: " + exists);
+                })
+                .doOnError(throwable -> {
+                    err2[0] = throwable;
+                    System.out.println(String.format("Error in testCopyObject_betweenS3Types, srcKey:%s, destKey:%s, error:%s", testSrcKey, testDestKey, throwable));
+                })
+                .test().awaitCount(1);
+        Assert.assertNotNull(out2[0]);       // expecting the result to be true
+        Assert.assertTrue(out2[0]);
+        Assert.assertNull(err2[0]);
+    }
+
+    @Test
+    public void testCopyObject_srcObjectDoesnotExist() {
+        System.out.println("-- testCopyObject_srcObjectDoesnotExist --");
+        String testSrcKey = "test-json-object-that-doesnot-exist";
+        String testDestKey = "test-json-object-that-doesnot-exist-copy";
+
+        final CopyObjectResponse[] out = {null};
+        final Throwable[] err = {null};
+
+        // copy from source to destination
+        s3ClientRxUnderTest.copyObject(S3TypeEnum.DYNAMIC, testSrcKey, S3TypeEnum.EPHEMERAL, testDestKey)
+                .doOnSuccess(response -> {
+                    out[0] = response;
+                    System.out.println("Result: " + response.copyObjectResult().eTag());
+                })
+                .doOnError(throwable -> {
+                    err[0] = throwable;
+                    System.out.println(String.format("Expected - Error in testCopyObject_srcObjectDoesnotExist, srcKey:%s, destKey:%s, error:%s", testSrcKey, testDestKey, throwable));
+                })
+                .test().awaitCount(1);
+        Assert.assertNotNull(err[0]);       // expecting the error
     }
 
     @Test

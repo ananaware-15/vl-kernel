@@ -29,7 +29,9 @@ public class S3MetricRegistry {
         CREATE_MULTIPART_UPLOAD,
         UPLOAD_PART,
         COMPLETE_MULTIPART_UPLOAD,
-        ABORT_MULTIPART_UPLOAD
+        ABORT_MULTIPART_UPLOAD,
+        GENERATE_PRESIGNED_URL,
+        COPY_OBJECT
     }
 
     private Class cls;

@@ -309,10 +309,16 @@ public class SchemasRepo implements TLCache {
      */
     public void appendSchemasForAppNonRx(String appName, ConcurrentMap<String, String> mapOfEventAndSchema) {
         var eventSchemas = new ConcurrentHashMap<>(mapOfEventAndSchema);
-        var schemasForApp = schemasCache.getOrDefault(appName, Maps.newConcurrentMap());
-        schemasForApp.putAll(eventSchemas);
-        schemasCache.put(appName, schemasForApp);
-        notify(appName, schemasForApp);
+        schemasCache.compute(appName, (key, val) -> {
+            if (val == null) {
+                return eventSchemas;
+            } else {
+                val.putAll(eventSchemas);
+                return val;
+            }
+        });
+        notify(appName, schemasCache.get(appName));
+
     }
 
     private void notify(String appName, Map<String, String> newItems) {

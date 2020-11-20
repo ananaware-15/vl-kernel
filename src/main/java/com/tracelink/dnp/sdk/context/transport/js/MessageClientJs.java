@@ -5,7 +5,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.js.JsJava;
-import com.tracelink.dnp.sdk.handlers.events.js.GenericTLObject;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
 import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;

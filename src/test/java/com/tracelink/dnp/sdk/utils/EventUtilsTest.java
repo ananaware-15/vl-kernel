@@ -10,6 +10,7 @@ import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.MultiMap;
@@ -64,8 +65,10 @@ public class EventUtilsTest {
         vertx = PowerMockito.mock(Vertx.class);
         opaClient = PowerMockito.mock(TLOpaClient.class);
 
+        ModuleContext moduleContext = ModuleContext.builder().withModuleType("java").build();
         ctxBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withVertx(vertx)
+                .withModuleContext(moduleContext)
                 .withVaultKeyLoader(mock(VaultKeyLoader.class))
                 .withPolicyLoader(mock(TLPolicyLoader.class))
                 .withOpaClient(opaClient)

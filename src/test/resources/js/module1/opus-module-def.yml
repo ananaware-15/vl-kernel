@@ -23,14 +23,12 @@ handlersInformation:
   conditionEventHandlers:
     - fromState: "BEGIN"
       toState: "END"
-      objectType:
-        - 'demo:hello:v2'
+      objectType: 'demo:hello:v2'
       handler: /handler/condition.js
   transitionEventHandlers:
     - fromState: "BEGIN"
       toState: "END"
-      objectType:
-        - 'demo:hello:v2'
+      objectType: 'demo:hello:v2'
       handler: /handler/transition.js
 moduleInformation:
   moduleFileName: mod.js

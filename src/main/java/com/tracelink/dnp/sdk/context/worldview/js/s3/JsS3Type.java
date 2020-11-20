@@ -14,7 +14,8 @@ import java.util.Arrays;
                 @JsEnumValue(name = "DYNAMIC", value = "DYNAMIC"),
                 @JsEnumValue(name = "STATIC", value = "STATIC"),
                 @JsEnumValue(name = "COMMON", value = "COMMON"),
-                @JsEnumValue(name = "ARCHIVE", value = "ARCHIVE")
+                @JsEnumValue(name = "ARCHIVE", value = "ARCHIVE"),
+                @JsEnumValue(name = "TRANSFER", value = "TRANSFER")
         })
 public class JsS3Type {
 

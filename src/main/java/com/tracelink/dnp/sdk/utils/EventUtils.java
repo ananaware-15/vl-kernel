@@ -49,11 +49,11 @@ public class EventUtils {
 
     public static final String VERTX_EVENT_BUS_HEADER_KEY = "headerJson";
     private static final String FROM_METHOD_DELIMITER = ":";
-    private final JsonSchemaManager schemaManager = JsonSchemaManager.getInstance();
+    private static final String ENVIRONMENT = EnvironmentUtils.getNamespace();
     private final Vertx vertx;
     private final ContextLogger defaultLogger;
-    private static final String ENVIRONMENT = EnvironmentUtils.getNamespace();
     private final DnpContextBuilder builder;
+    private final JsonSchemaManager schemaManager;
 
     /**
      * Constructor
@@ -63,6 +63,7 @@ public class EventUtils {
         this.vertx = builder.getVertx();
         this.defaultLogger = builder.getLogger();
         this.builder = builder;
+        this.schemaManager = JsonSchemaManager.getInstance(builder.getModuleContext());
     }
 
     /**
@@ -74,6 +75,7 @@ public class EventUtils {
         this.vertx = builder.getVertx();
         this.defaultLogger = logger;
         this.builder = builder;
+        this.schemaManager = JsonSchemaManager.getInstance(builder.getModuleContext());
     }
 
     /**

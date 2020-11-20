@@ -7,6 +7,7 @@ import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.graal.FileMonitor;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
@@ -40,6 +41,7 @@ public class DnpEventProcessorBuilder {
     private DnpEventHandlerRx eventHandlerRx;
     private EventHandler jsHandlerInfo;
     private Function<String, GraalContextPool> jsContextPoolSupplier;
+    private FileMonitor fileMonitor;
     private ModuleContext moduleContext;
     private VaultKeyLoader vaultKeyLoader;
     private TLOpaClient opaClient;
@@ -123,6 +125,11 @@ public class DnpEventProcessorBuilder {
         return this;
     }
 
+    public DnpEventProcessorBuilder withFileMonitor(FileMonitor fileMonitor) {
+        this.fileMonitor = fileMonitor;
+        return this;
+    }
+
     public DnpEventProcessorBuilder withVaultKeyLoader(VaultKeyLoader vaultKeyLoader) {
         this.vaultKeyLoader = vaultKeyLoader;
         return this;
@@ -179,6 +186,10 @@ public class DnpEventProcessorBuilder {
 
     public Function<String, GraalContextPool> getJsContextPoolSupplier() {
         return jsContextPoolSupplier;
+    }
+
+    public FileMonitor getFileMonitor() {
+        return fileMonitor;
     }
 
     public ModuleContext getModuleContext() {

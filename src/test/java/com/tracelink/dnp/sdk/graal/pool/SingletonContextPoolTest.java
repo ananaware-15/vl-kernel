@@ -2,12 +2,12 @@ package com.tracelink.dnp.sdk.graal.pool;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.utils.functional.Try;
-import io.vertx.reactivex.core.Vertx;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -27,15 +27,16 @@ import static org.junit.Assert.assertThat;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-public class SingletonContextPoolTest {
+public class SingletonContextPoolTest extends JsTestBase {
 
     private GraalEngine graalEngine;
     private ContextLogger logger;
     private final Map<String, Object> configMap = Maps.newHashMap();
 
     @Before
-    public void beforeEach() {
-        Vertx vertx = PowerMockito.mock(Vertx.class);
+    public void beforeEach() throws Exception {
+        super.beforeEach();
+
         logger = PowerMockito.mock(ContextLogger.class);
         graalEngine = new GraalEngine(vertx, logger);
     }

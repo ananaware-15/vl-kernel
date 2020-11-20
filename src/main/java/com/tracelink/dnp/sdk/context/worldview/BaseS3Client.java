@@ -22,6 +22,7 @@ import com.tracelink.dnp.sdk.models.s3.IS3Category;
 import com.tracelink.dnp.sdk.models.s3.S3BucketConfiguration;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.sdk.models.s3.StaticS3;
+import com.tracelink.dnp.sdk.models.s3.TransferS3;
 import com.tracelink.dnp.sdk.utils.CaseUtils;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -101,7 +102,7 @@ public abstract class BaseS3Client {
 
     // type of buckets supported
     protected static final List<Class<? extends IS3Category>> S3_BUCKET_TYPE_CLASSES =
-            Lists.newArrayList(DynamicS3.class, StaticS3.class, EphemeralS3.class);
+            Lists.newArrayList(DynamicS3.class, StaticS3.class, EphemeralS3.class, TransferS3.class);
 
     protected BaseS3Client(Vertx vertx,
                            DnpHeaderData dnpHeaderData,
@@ -299,6 +300,8 @@ public abstract class BaseS3Client {
                 return getBucketByType(EphemeralS3.class);
             case STATIC:
                 return getBucketByType(StaticS3.class);
+            case TRANSFER:
+                return getBucketByType(TransferS3.class);
             case DYNAMIC:
             default:
                 // For now we'll return the Dynamic type for default.

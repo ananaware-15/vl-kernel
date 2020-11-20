@@ -193,6 +193,51 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .test().awaitCount(1);
         Assert.assertNotNull(out2[0]);
         Assert.assertNull(err2[0]);
+
+        //add an object to the "transfer" bucket
+        addToTransferBucket();
+    }
+
+    private static void addToTransferBucket() throws Exception {
+        Map<String, String> metadata = new HashMap<>();
+        metadata.put("ownerId", ownerId);
+        metadata.put("schemaId", "user-schema.json");
+        metadata.put("objectTypeSchemaVersion", "1");
+        PowerMockito.doReturn(Single.just(metadata))
+                    .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
+
+        // add a test modeled json object
+        String testKey1 = "test-json-object";
+        JsonObject jsonObject = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("objectTypeSchemaVersion", 1)
+                .put("data", new JsonObject()
+                        .put("firstName", "Mickey")
+                        .put("lastName", "Mouse")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+
+        final PutObjectResponse[] out1 = {null};
+        final Throwable[] err1 = {null};
+        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.TRANSFER, testKey1, jsonObject, S3Options.builder().build())
+                           .doOnSuccess(response -> {
+                               out1[0] = response;
+                           })
+                           .doOnError(throwable -> {
+                               err1[0] = throwable;
+                           })
+                           .test().awaitCount(1);
+        Assert.assertNotNull(out1[0]);
+        Assert.assertNull(err1[0]);
+
     }
 
     @Test
@@ -246,7 +291,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         // generate presigned url to put object
         S3PresignedToGetRequest request = Try.of(() -> S3PresignedToGetRequest.builder()
-                .withS3Type(S3TypeEnum.DYNAMIC)
+                .withS3Type(S3TypeEnum.TRANSFER)
                 .withKeyRelative(testKey)
                 .withSignatureValidityInMins(10)
                 .build()).get();
@@ -259,9 +304,15 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 })
                 .test().awaitCount(1);
 
-        Assert.assertNotNull(out[0]);       // expecting the result
+        if (err[0] != null) {
+            System.err.println(err[0]);
+        }
         Assert.assertNull(err[0]);
-        Assert.assertTrue(out[0].startsWith("https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com"));
+        Assert.assertNotNull(out[0]);       // expecting the result
+        String expected = "https://devkubvir-devtest03-dnp-transfer.s3.amazonaws.com";
+        if (! out[0].startsWith(expected)) {
+            Assert.fail("result " + out[0] + " does not start with " + expected);
+        }
     }
 
     @Test

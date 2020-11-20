@@ -42,7 +42,6 @@ import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
 import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -102,7 +101,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
             // init schema validator
             schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(schemas).get());
         }).onFailure(throwable -> {
-            System.out.println("Failed to initialize SchemaValidator");
         });
 
         dnpContextRxMock = Mockito.mock(DnpContextRx.class);
@@ -171,11 +169,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey1, jsonObject, S3Options.builder().build())
                 .doOnSuccess(response -> {
                     out1[0] = response;
-                    System.out.println(String.format("Added %s, eTag = %s", testKey1, response.eTag()));
                 })
                 .doOnError(throwable -> {
                     err1[0] = throwable;
-                    System.out.println(String.format("Error in adding %s, error = %s", testKey1, throwable));
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out1[0]);
@@ -190,11 +186,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, testKey2, testByteArray, S3Options.builder().build())
                 .doOnSuccess(response -> {
                     out2[0] = response;
-                    System.out.println(String.format("Added %s, eTag = %s", testKey2, response.eTag()));
                 })
                 .doOnError(throwable -> {
                     err2[0] = throwable;
-                    System.out.println(String.format("Error in adding %s, error = %s", testKey2, throwable));
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out2[0]);
@@ -210,7 +204,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         testObserver.awaitTerminalEvent();
         testObserver.assertNoErrors().assertComplete();
         final String result = testObserver.values().get(0);
-        System.out.println(result);
         Assert.assertTrue(result.startsWith("https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com"));
     }
 
@@ -225,7 +218,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         testObserver.awaitTerminalEvent();
         testObserver.assertNoErrors().assertComplete();
         final String result = testObserver.values().get(0);
-        System.out.println(result);
         Assert.assertTrue(result.startsWith("https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com"));
         Assert.assertTrue(result.contains("response-content-disposition"));
     }
@@ -243,7 +235,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
     @Test
     public void testGeneratePresignedUrlToGetObject_Authorized() {
-        System.out.println("-- testGeneratePresignedUrlToGetObject_Authorized --");
 
         // make opa return true (approving the action)
         Mockito.when(dnpPolicyClientRxImplMock.verify("worldview.presignedURLpolicy")).thenReturn(Single.just(true));
@@ -262,11 +253,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.generatePresignedUrl(request)
                 .doOnSuccess(response -> {
                     out[0] = response;
-                    System.out.println("Result: " + response);
                 })
                 .doOnError(throwable -> {
                     err[0] = throwable;
-                    System.out.println(String.format("Error in testGeneratePresignedUrlToGetObject_Authorized, srcKey:%s, error:%s", testKey, throwable));
                 })
                 .test().awaitCount(1);
 
@@ -277,7 +266,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
     @Test
     public void testGeneratePresignedUrlToGetObject_Unauthorized() {
-        System.out.println("-- testGeneratePresignedUrlToGetObject_Unauthorized --");
 
         // make opa return false (denying the action)
         Mockito.when(dnpPolicyClientRxImplMock.verify("worldview.presignedURLpolicy")).thenReturn(Single.just(false));
@@ -296,11 +284,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.generatePresignedUrl(request)
                 .doOnSuccess(response -> {
                     out[0] = response;
-                    System.out.println("Result: " + response);
                 })
                 .doOnError(throwable -> {
                     err[0] = throwable;
-                    System.out.println(String.format("Expected Error in testGeneratePresignedUrlToGetObject_Unauthorized, srcKey:%s, error:%s", testKey, throwable));
                 })
                 .test().awaitCount(1);
 
@@ -310,7 +296,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
     @Test
     public void testGeneratePresignedUrlToPutObject_Authorized() {
-        System.out.println("-- testGeneratePresignedUrlToPutObject_Authorized --");
 
         // make opa return true (approving the action)
         Mockito.when(dnpPolicyClientRxImplMock.verify("worldview.presignedURLpolicy")).thenReturn(Single.just(true));
@@ -329,11 +314,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.generatePresignedUrl(request)
                 .doOnSuccess(response -> {
                     out[0] = response;
-                    System.out.println("Result: " + response);
                 })
                 .doOnError(throwable -> {
                     err[0] = throwable;
-                    System.out.println(String.format("Error in testGeneratePresignedUrlToPutObject_Authorized, srcKey:%s, error:%s", testKey, throwable));
                 })
                 .test().awaitCount(1);
 
@@ -344,7 +327,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
     @Test
     public void testCopyObject_betweenPath() {
-        System.out.println("-- testCopyObject_betweenPath --");
         String testSrcKey = "test-json-object";
         String testDestKey = "test-json-object-copy";
 
@@ -355,11 +337,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.copyObject(S3TypeEnum.DYNAMIC, testSrcKey, S3TypeEnum.DYNAMIC, testDestKey)
                 .doOnSuccess(response -> {
                     out[0] = response;
-                    System.out.println("Result: " + response.copyObjectResult().eTag());
                 })
                 .doOnError(throwable -> {
                     err[0] = throwable;
-                    System.out.println(String.format("Error in testCopyObject_betweenPath, srcKey:%s, destKey:%s, error:%s", testSrcKey, testDestKey, throwable));
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out[0]);       // expecting the result
@@ -371,11 +351,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.doesObjectExist(S3TypeEnum.DYNAMIC, testDestKey)
                 .doOnSuccess(exists -> {
                     out2[0] = exists;
-                    System.out.println("Result: " + exists);
                 })
                 .doOnError(throwable -> {
                     err2[0] = throwable;
-                    System.out.println(String.format("Error in testCopyObject_betweenPath, srcKey:%s, destKey:%s, error:%s", testSrcKey, testDestKey, throwable));
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out2[0]);       // expecting the result to be true
@@ -385,7 +363,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
     @Test
     public void testCopyObject_betweenS3Types() {
-        System.out.println("-- testCopyObject_betweenS3Types --");
         String testSrcKey = "test-json-object";
         String testDestKey = "test-json-object-copy";
 
@@ -396,11 +373,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.copyObject(S3TypeEnum.DYNAMIC, testSrcKey, S3TypeEnum.EPHEMERAL, testDestKey)
                 .doOnSuccess(response -> {
                     out[0] = response;
-                    System.out.println("Result: " + response.copyObjectResult().eTag());
                 })
                 .doOnError(throwable -> {
                     err[0] = throwable;
-                    System.out.println(String.format("Error in testCopyObject_betweenS3Types, srcKey:%s, destKey:%s, error:%s", testSrcKey, testDestKey, throwable));
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out[0]);       // expecting the result
@@ -412,11 +387,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.doesObjectExist(S3TypeEnum.EPHEMERAL, testDestKey)
                 .doOnSuccess(exists -> {
                     out2[0] = exists;
-                    System.out.println("Result: " + exists);
                 })
                 .doOnError(throwable -> {
                     err2[0] = throwable;
-                    System.out.println(String.format("Error in testCopyObject_betweenS3Types, srcKey:%s, destKey:%s, error:%s", testSrcKey, testDestKey, throwable));
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out2[0]);       // expecting the result to be true
@@ -426,7 +399,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
     @Test
     public void testCopyObject_srcObjectDoesnotExist() {
-        System.out.println("-- testCopyObject_srcObjectDoesnotExist --");
         String testSrcKey = "test-json-object-that-doesnot-exist";
         String testDestKey = "test-json-object-that-doesnot-exist-copy";
 
@@ -437,11 +409,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.copyObject(S3TypeEnum.DYNAMIC, testSrcKey, S3TypeEnum.EPHEMERAL, testDestKey)
                 .doOnSuccess(response -> {
                     out[0] = response;
-                    System.out.println("Result: " + response.copyObjectResult().eTag());
                 })
                 .doOnError(throwable -> {
                     err[0] = throwable;
-                    System.out.println(String.format("Expected - Error in testCopyObject_srcObjectDoesnotExist, srcKey:%s, destKey:%s, error:%s", testSrcKey, testDestKey, throwable));
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(err[0]);       // expecting the error
@@ -449,7 +419,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
     @Test
     public void testDoesObjectExist() {
-        System.out.println("-- testDoesObjectExist --");
         String testKey = "test-json-object";
 
         final Boolean[] out = {null};
@@ -457,11 +426,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.doesObjectExist(S3TypeEnum.DYNAMIC, testKey)
                 .doOnSuccess(exists -> {
                     out[0] = exists;
-                    System.out.println("Result: " + exists);
                 })
                 .doOnError(throwable -> {
                     err[0] = throwable;
-                    System.out.println(String.format("Error in testDoesObjectExist, key:%s, error:%s", testKey, throwable));
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out[0]);       // expecting the result to be true
@@ -471,7 +438,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
     @Test
     public void testDoesObjectExist_InvalidKey() {
-        System.out.println("-- testDoesObjectExist_InvalidKey --");
         String testKey = "testDoesObjectExist_InvalidKey";
 
         final Boolean[] out = {null};
@@ -479,11 +445,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.doesObjectExist(S3TypeEnum.DYNAMIC, testKey)
                 .doOnSuccess(exists -> {
                     out[0] = exists;
-                    System.out.println("Result: " + exists);
                 })
                 .doOnError(throwable -> {
                     err[0] = throwable;
-                    System.out.println(String.format("Error in testDoesObjectExist_InvalidKey, key:%s, error:%s", testKey, throwable));
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out[0]);       // expecting the result to be false
@@ -493,7 +457,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
     @Test
     public void testDoesObjectExist_EmptyKey() {
-        System.out.println("-- testDoesObjectExist_EmptyKey --");
         String testKey = "";
 
         final Boolean[] out = {null};
@@ -501,11 +464,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.doesObjectExist(S3TypeEnum.DYNAMIC, testKey)
                 .doOnSuccess(exists -> {
                     out[0] = exists;
-                    System.out.println("Result: " + exists);
                 })
                 .doOnError(throwable -> {
                     err[0] = throwable;
-                    System.out.println(String.format("Error in testDoesObjectExist_EmptyKey, key:%s, error:%s", testKey, throwable));
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out[0]);       // expecting the result to be false
@@ -515,7 +476,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
     @Test
     public void testDoesObjectExist_NullKey() {
-        System.out.println("-- testDoesObjectExist_NullKey --");
         String testKey = null;
 
         final Boolean[] out = {null};
@@ -523,11 +483,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.doesObjectExist(S3TypeEnum.DYNAMIC, testKey)
                 .doOnSuccess(exists -> {
                     out[0] = exists;
-                    System.out.println("Result: " + exists);
                 })
                 .doOnError(throwable -> {
                     err[0] = throwable;
-                    System.out.println(String.format("Error in testDoesObjectExist_NullKey, key:%s, error:%s", testKey, throwable));
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out[0]);       // expecting the result to be false
@@ -537,7 +495,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
     @Test
     public void testGetModeledObject() {
-        System.out.println("-- testGetModeledObject --");
         String testKey = "test-json-object";
 
         // try to get the object
@@ -547,16 +504,13 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.getModeledObject(S3TypeEnum.DYNAMIC, testKey)
                 .doOnSuccess(response -> {
                     out[0] = response;
-                    System.out.println("Result = " + response.getMap());
                 })
                 .doOnError(throwable -> {
                     err[0] = throwable;
-                    System.out.println(String.format("Error in testGetModeledObject, key:%s, error:%s", testKey, throwable));
                 })
                 .isEmpty()
                 .map(isEmpty -> {
                     empty[0] = isEmpty;
-                    System.out.println("empty? = " + isEmpty);
                     return isEmpty;
                 })
                 .test().awaitCount(1);
@@ -566,7 +520,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
     @Test
     public void testGetModeledObject_InvalidKey() {
-        System.out.println("-- testGetModeledObject_InvalidKey --");
         String testKey = "testGetModeledObject_InvalidKey";
 
         // try to get object -> expected to fail (key not found)
@@ -576,16 +529,13 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.getModeledObject(S3TypeEnum.DYNAMIC, testKey)
                 .doOnSuccess(response -> {
                     out[0] = response;
-                    System.out.println("Result = " + response.getMap());
                 })
                 .doOnError(throwable -> {
                     err[0] = throwable;
-                    System.out.println(String.format("Expected - Error in testGetModeledObject, key:%s, error:%s", testKey, throwable));
                 })
                 .isEmpty()
                 .map(isEmpty -> {
                     empty[0] = isEmpty;
-                    System.out.println("empty? = " + isEmpty);
                     return isEmpty;
                 })
                 .test().awaitCount(1);
@@ -596,7 +546,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
     @Test
     public void testGetUnmodeledObjectAsBytes() {
-        System.out.println("-- testGetUnmodeledObjectAsBytes --");
         String testKey = "test-bytes";
 
         // try to get the object
@@ -606,17 +555,13 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.getUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, testKey)
                 .doOnSuccess(response -> {
                     out[0] = response;
-                    System.out.println("Result = " + new String(response, StandardCharsets.UTF_8));
                 })
                 .doOnError(throwable -> {
                     err[0] = throwable;
-                    System.out.println(String.format("Error in testGetUnmodeledObjectAsBytes, key:%s, error:%s",
-                            testKey, throwable));
                 })
                 .isEmpty()
                 .map(isEmpty -> {
                     empty[0] = isEmpty;
-                    System.out.println("empty? = " + isEmpty);
                     return isEmpty;
                 })
                 .test().awaitCount(1);
@@ -626,7 +571,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
     @Test
     public void testGetUnmodeledObjectAsBytes_InvalidKey() {
-        System.out.println("-- testGetUnmodeledObjectAsBytes_InvalidKey --");
         String testKey = "testGetUnmodeledObjectAsBytes_InvalidKey";
 
         // try to get the object -> expected to fail (key not found)
@@ -636,17 +580,13 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.getUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, testKey)
                 .doOnSuccess(response -> {
                     out[0] = response;
-                    System.out.println("Result = " + new String(response, StandardCharsets.UTF_8));
                 })
                 .doOnError(throwable -> {
                     err[0] = throwable;
-                    System.out.println(String.format("Expected - Error in testGetUnmodeledObjectAsBytes_InvalidKey, key:%s, error:%s",
-                            testKey, throwable));
                 })
                 .isEmpty()
                 .map(isEmpty -> {
                     empty[0] = isEmpty;
-                    System.out.println("empty? = " + isEmpty);
                     return isEmpty;
                 })
                 .test().awaitCount(1);
@@ -657,7 +597,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
     @Test
     public void testGetMetadata() {
-        System.out.println("-- testGetMetadata --");
         String testKey = "test-json-object";
 
         // try to get the metadata
@@ -667,16 +606,13 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.getMetadata(S3TypeEnum.DYNAMIC, testKey)
                 .doOnSuccess(metadata -> {
                     out[0] = metadata;
-                    System.out.println("Result = " + metadata);
                 })
                 .doOnError(throwable -> {
                     err[0] = throwable;
-                    System.out.println(String.format("Error in testGetMetadata, key:%s, error:%s", testKey, throwable));
                 })
                 .isEmpty()
                 .map(isEmpty -> {
                     empty[0] = isEmpty;
-                    System.out.println("empty? = " + isEmpty);
                     return isEmpty;
                 })
                 .test().awaitCount(1);
@@ -686,7 +622,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
     @Test
     public void testGetMetadata_InvalidKey() throws Exception {
-        System.out.println("-- testGetMetadata_InvalidKey --");
         String testKey = "testGetMetadata_InvalidKey";
 
         PowerMockito.doReturn(Single.error(NoSuchKeyException.builder().build()))
@@ -699,16 +634,13 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.getMetadata(S3TypeEnum.DYNAMIC, testKey)
                 .doOnSuccess(metadata -> {
                     out[0] = metadata;
-                    System.out.println("Result = " + metadata);
                 })
                 .doOnError(throwable -> {
                     err[0] = throwable;
-                    System.out.println(String.format("Error in testGetMetadata, key:%s, error:%s", testKey, throwable));
                 })
                 .isEmpty()
                 .map(isEmpty -> {
                     empty[0] = isEmpty;
-                    System.out.println("empty? = " + isEmpty);
                     return isEmpty;
                 })
                 .test().awaitCount(1);
@@ -719,7 +651,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
     @Test
     public void testPutAndGetModeledData() {
-        System.out.println("-- testPutAndGetModeledData --");
         String testKey = "testPutAndGetModeledData";
 
         JsonObject jsonObject = new JsonObject()
@@ -748,11 +679,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .doOnSuccess(response -> {
                     out1[0] = response;
                     Assert.assertNotNull(response);
-                    System.out.println(String.format("Added %s, eTag = %s", testKey, response.eTag()));
                 })
                 .doOnError(throwable -> {
                     err1[0] = throwable;
-                    System.out.println(String.format("Error in testPutAndGetModeledData, key:%s, error:%s", testKey, throwable));
                     Assert.fail();
                 })
                 .test().awaitCount(1);
@@ -766,16 +695,13 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.getModeledObject(S3TypeEnum.DYNAMIC, testKey)
                 .doOnSuccess(response -> {
                     out2[0] = response;
-                    System.out.println("Result = " + response.getMap());
                 })
                 .doOnError(throwable -> {
                     err2[0] = throwable;
-                    System.out.println(String.format("Error in testPutAndGetModeledData, key:%s, error:%s", testKey, throwable));
                 })
                 .isEmpty()
                 .map(isEmpty -> {
                     empty2[0] = isEmpty;
-                    System.out.println("empty? = " + isEmpty);
                     return isEmpty;
                 })
                 .test().awaitCount(1);
@@ -791,7 +717,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
     @Test
     public void testPutModeledData_InvalidJsonData() {
-        System.out.println("-- testPutModeledData_InvalidJsonData --");
         String testKey = "testPutModeledData_InvalidJsonData";
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema.json")
@@ -817,7 +742,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 })
                 .doOnError(throwable -> {
                     err[0] = throwable;
-                    System.out.println(String.format("Expected - Error in testPutModeledData_InvalidJsonData, key:%s, error:%s", testKey, throwable));
                 })
                 .test().awaitCount(1);
         Assert.assertNull(out[0]);
@@ -826,7 +750,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
     @Test
     public void testPutModeledData_InvalidSchemaId() {
-        System.out.println("-- testPutModeledData_InvalidSchemaId --");
         String testKey = "testPutModeledData_InvalidSchemaId";
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "invalid-user-schema.json")
@@ -855,7 +778,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 })
                 .doOnError(throwable -> {
                     err[0] = throwable;
-                    System.out.println(String.format("Expected - Error in testPutModeledData_InvalidSchemaId, key:%s, error:%s", testKey, throwable));
                 })
                 .test().awaitCount(1);
         Assert.assertNull(out[0]);
@@ -864,7 +786,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
     @Test
     public void testPutModeledData_InvalidSchemaVersion() {
-        System.out.println("-- testPutModeledData_InvalidSchemaVersion --");
         String testKey = "testPutModeledData_InvalidSchemaVersion";
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema.json")
@@ -893,7 +814,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 })
                 .doOnError(throwable -> {
                     err[0] = throwable;
-                    System.out.println(String.format("Expected - Error in testPutModeledData_InvalidSchemaVersion, key:%s, error:%s", testKey, throwable));
                 })
                 .test().awaitCount(1);
         Assert.assertNull(out[0]);
@@ -902,7 +822,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
     @Test
     public void testPutAndGetUnmodeledData() {
-        System.out.println("-- testPutUnmodeledData --");
         String testKey = "testPutAndGetUnmodeledData";
         byte[] bytes = "test data".getBytes();
 
@@ -916,11 +835,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, testKey, bytes, s3Options)
                 .doOnSuccess(response -> {
                     out1[0] = response;
-                    System.out.println(String.format("Added %s, eTag = %s", testKey, response.eTag()));
                 })
                 .doOnError(throwable -> {
                     err1[0] = throwable;
-                    System.out.println(String.format("Error in testPutAndGetUnmodeledData, key:%s, error:%s", testKey, throwable));
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out1[0]);
@@ -933,17 +850,13 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.getUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, testKey)
                 .doOnSuccess(response -> {
                     out2[0] = response;
-                    System.out.println("Result = " + new String(response, StandardCharsets.UTF_8));
                 })
                 .doOnError(throwable -> {
                     err2[0] = throwable;
-                    System.out.println(String.format("Error in getting testPutAndGetUnmodeledData, key:%s, error:%s",
-                            testKey, throwable));
                 })
                 .isEmpty()
                 .map(isEmpty -> {
                     empty2[0] = isEmpty;
-                    System.out.println("empty? = " + isEmpty);
                     return isEmpty;
                 })
                 .test().awaitCount(1);
@@ -953,7 +866,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
     @Test
     public void testUpdateAndGetModeledData() {
-        System.out.println("-- testUpdateAndGetModeledData --");
         String testKey = "test-json-object";
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema.json")
@@ -978,11 +890,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
                 .doOnSuccess(response -> {
                     out1[0] = response;
-                    System.out.println(String.format("Added %s, eTag = %s", testKey, response.eTag()));
                 })
                 .doOnError(throwable -> {
                     err1[0] = throwable;
-                    System.out.println(String.format("Error in testUpdateAndGetModeledData, key:%s, error:%s", testKey, throwable));
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out1[0]);
@@ -995,17 +905,13 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.getModeledObject(S3TypeEnum.DYNAMIC, testKey)
                 .doOnSuccess(response -> {
                     out2[0] = response;
-                    System.out.println("Result = " + response.getMap());
                 })
                 .doOnError(throwable -> {
                     err2[0] = throwable;
-                    System.out.println(String.format("Error in getting testUpdateAndGetModeledData, key:%s, error:%s",
-                            testKey, throwable));
                 })
                 .isEmpty()
                 .map(isEmpty -> {
                     empty2[0] = isEmpty;
-                    System.out.println("empty? = " + isEmpty);
                     return isEmpty;
                 })
                 .test().awaitCount(1);
@@ -1015,7 +921,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
     @Test
     public void testUpdateModeledData_MultiVersionSchema() throws Exception {
-        System.out.println("-- testUpdateModeledData_MultiVersionSchema --");
         String testKey = "test-json-object";
 
         Map<String, String> metadata = new HashMap<>();
@@ -1049,11 +954,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObjectV1, S3Options.builder().build())
                 .doOnSuccess(response -> {
                     out0[0] = response;
-                    System.out.println(String.format("Added %s, eTag = %s", testKey, response.eTag()));
                 })
                 .doOnError(throwable -> {
                     err0[0] = throwable;
-                    System.out.println(String.format("Error in testUpdateModeledData_MultiVersionSchema, key:%s, error:%s", testKey, throwable));
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out0[0]);          // expecting the result
@@ -1091,11 +994,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObjectV2, S3Options.builder().build())
                 .doOnSuccess(response -> {
                     out1[0] = response;
-                    System.out.println(String.format("Added %s, eTag = %s", testKey, response.eTag()));
                 })
                 .doOnError(throwable -> {
                     err1[0] = throwable;
-                    System.out.println(String.format("Error in testUpdateModeledData_MultiVersionSchema, key:%s, error:%s", testKey, throwable));
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out1[0]);          // expecting the result
@@ -1115,11 +1016,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObjectV1, S3Options.builder().build())
                 .doOnSuccess(response -> {
                     out2[0] = response;
-                    System.out.println(String.format("Added %s, eTag = %s", testKey, response.eTag()));
                 })
                 .doOnError(throwable -> {
                     err2[0] = throwable;
-                    System.out.println(String.format("Error in testUpdateModeledData_MultiVersionSchema, key:%s, error:%s", testKey, throwable));
                 })
                 .test().awaitCount(1);
         Assert.assertNull(out2[0]);
@@ -1156,11 +1055,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObjectV2WithInvalidSchemaId, S3Options.builder().build())
                 .doOnSuccess(response -> {
                     out3[0] = response;
-                    System.out.println(String.format("Added %s, eTag = %s", testKey, response.eTag()));
                 })
                 .doOnError(throwable -> {
                     err3[0] = throwable;
-                    System.out.println(String.format("Error in testUpdateModeledData_MultiVersionSchema, key:%s, error:%s", testKey, throwable));
                 })
                 .test().awaitCount(1);
         Assert.assertNull(out3[0]);
@@ -1169,7 +1066,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
     @Test
     public void testUpdateModeledData_InvalidJsonObject() {
-        System.out.println("-- testUpdateModeledData_InvalidJsonObject --");
         String testKey = "test-json-object";
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema.json")
@@ -1191,11 +1087,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
                 .doOnSuccess(response -> {
                     out1[0] = response;
-                    System.out.println(String.format("Added %s, eTag = %s", testKey, response.eTag()));
                 })
                 .doOnError(throwable -> {
                     err1[0] = throwable;
-                    System.out.println(String.format("Expected - Error in testUpdateModeledData_InvalidJsonObject, key:%s, error:%s", testKey, throwable));
                 })
                 .test().awaitCount(1);
         Assert.assertNull(out1[0]);
@@ -1204,7 +1098,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
     @Test
     public void testUpdateModeledData_InvalidKey() {
-        System.out.println("-- testUpdateModeledData_InvalidJsonObject --");
         String testKey = "invalid-json-object";
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema.json")
@@ -1229,11 +1122,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
                 .doOnSuccess(response -> {
                     out1[0] = response;
-                    System.out.println(String.format("Added %s, eTag = %s", testKey, response.eTag()));
                 })
                 .doOnError(throwable -> {
                     err1[0] = throwable;
-                    System.out.println(String.format("Expected - Error in testUpdateModeledData_InvalidJsonObject, key:%s, error:%s", testKey, throwable));
                 })
                 .test().awaitCount(1);
         Assert.assertNull(out1[0]);
@@ -1242,7 +1133,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
     @Test
     public void testUpdateAndGetUnmodeledData() {
-        System.out.println("-- testUpdateAndGetUnmodeledData --");
         String testKey = "test-bytes";
         byte[] bytes = new String("updated test data").getBytes();
 
@@ -1256,11 +1146,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.updateUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, testKey, bytes, s3Options)
                 .doOnSuccess(response -> {
                     out1[0] = response;
-                    System.out.println(String.format("Added %s, eTag = %s", testKey, response.eTag()));
                 })
                 .doOnError(throwable -> {
                     err1[0] = throwable;
-                    System.out.println(String.format("Error in testUpdateAndGetUnmodeledData, key:%s, error:%s", testKey, throwable));
                     Assert.fail();
                 })
                 .test().awaitCount(1);
@@ -1274,17 +1162,13 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.getUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, testKey)
                 .doOnSuccess(response -> {
                     out2[0] = response;
-                    System.out.println("Result = " + new String(response, StandardCharsets.UTF_8));
                 })
                 .doOnError(throwable -> {
                     err2[0] = throwable;
-                    System.out.println(String.format("Error in getting testUpdateAndGetUnmodeledData, key:%s, error:%s",
-                            testKey, throwable));
                 })
                 .isEmpty()
                 .map(isEmpty -> {
                     empty2[0] = isEmpty;
-                    System.out.println("empty? = " + isEmpty);
                     return isEmpty;
                 })
                 .test().awaitCount(1);
@@ -1294,7 +1178,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
     @Test
     public void testDeleteObject() {
-        System.out.println("-- testDeleteObject --");
         String testKey = "testDeleteObject";
 
         // put test object
@@ -1306,7 +1189,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 })
                 .doOnError(throwable -> {
                     err1[0] = throwable;
-                    System.out.println(String.format("Error in testDeleteObject, key:%s, error:%s", testKey, throwable));
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out1[0]);
@@ -1318,11 +1200,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.deleteObject(S3TypeEnum.DYNAMIC, testKey)
                 .doOnSuccess(response -> {
                     out2[0] = response;
-                    System.out.println("Result = " + response);
                 })
                 .doOnError(throwable -> {
                     err2[0] = throwable;
-                    System.out.println(String.format("Error in testDeleteObject, key:%s, error:%s", testKey, throwable));
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out1[0]);          // expecting the result
@@ -1335,17 +1215,13 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.getUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, testKey)
                 .doOnSuccess(result -> {
                     out3[0] = result;
-                    System.out.println(String.format("Result = %s", result));
                 })
                 .doOnError(throwable -> {
-                    System.out.println(String.format("EXPECTED - Error in testDeleteObject, key:%s, error:%s",
-                            testKey, throwable));
                     err3[0] = throwable;
                 })
                 .isEmpty()
                 .map(isEmpty -> {
                     empty[0] = isEmpty;
-                    System.out.println("empty? = " + isEmpty);
                     return isEmpty;
                 })
                 .test().awaitCount(1);
@@ -1357,7 +1233,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
     @Test
     public void testDeleteObjects() {
-        System.out.println("-- testDeleteObjects --");
         List<String> testKeys = new ArrayList<>();
 
         // put 10 test objects
@@ -1369,11 +1244,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
             s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, key, key.getBytes(), S3Options.builder().build())
                     .doOnSuccess(response -> {
                         out1[0] = response;
-                        System.out.println("Added key - " + key);
                     })
                     .doOnError(throwable -> {
                         err1[0] = throwable;
-                        System.out.println(String.format("Error in testDeleteObjects, key:%s, error:%s", key, throwable));
                     })
                     .test().awaitCount(1);
             Assert.assertNotNull(out1[0]);
@@ -1386,12 +1259,10 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.deleteObjects(S3TypeEnum.DYNAMIC, testKeys)
                 .doOnSuccess(response -> {
                     out2[0] = response;
-                    System.out.println("Deleted Keys = ");
                     response.forEach(System.out::println);
                 })
                 .doOnError(throwable -> {
                     err2[0] = throwable;
-                    System.out.println(String.format("Error in testDeleteObjects, key:%s, error:%s", testKeys, throwable));
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out2[0]);              // expecting the result
@@ -1405,17 +1276,13 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.getUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, testKeys.get(0))
                 .doOnSuccess(result -> {
                     out3[0] = result;
-                    System.out.println(String.format("Result = %s", result));
                 })
                 .doOnError(throwable -> {
-                    System.out.println(String.format("EXPECTED - Error in testDeleteObjects, key:%s, error:%s",
-                            testKeys.get(0), throwable));
                     err3[0] = throwable;
                 })
                 .isEmpty()
                 .map(isEmpty -> {
                     empty[0] = isEmpty;
-                    System.out.println("empty? = " + isEmpty);
                     return isEmpty;
                 })
                 .test().awaitCount(1);
@@ -1427,7 +1294,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
     @Test
     public void testListObjects() {
-        System.out.println("-- testListObjects --");
         List<String> testKeys = new ArrayList<>();
 
         // put 10 test objects
@@ -1439,11 +1305,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
             s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, key, key.getBytes(), S3Options.builder().build())
                     .doOnSuccess(response -> {
                         out1[0] = response;
-                        System.out.println("Added key - " + key);
                     })
                     .doOnError(throwable -> {
                         err1[0] = throwable;
-                        System.out.println(String.format("Error in testListObjects, key:%s, error:%s", key, throwable));
                     })
                     .test().awaitCount(1);
             Assert.assertNotNull(out1[0]);
@@ -1457,14 +1321,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.listObjects(S3TypeEnum.DYNAMIC, "my-test-key-to-list", s3Options)
                 .doOnSuccess(response -> {
                     out2[0] = response;
-                    System.out.println("Listed Keys = ");
-                    response.contents().forEach(s3Object -> {
-                        System.out.println(s3Object.key());
-                    });
                 })
                 .doOnError(throwable -> {
                     err2[0] = throwable;
-                    System.out.println(String.format("Error in testListObjects, key:%s, error:%s", testKeys, throwable));
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out2[0]);          // expecting list objects result
@@ -1474,7 +1333,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
     @Test
     public void testListObjectsInBatches() {
-        System.out.println("-- testListObjects --");
         List<String> testKeys = new ArrayList<>();
 
         // put 12 test objects
@@ -1486,11 +1344,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
             s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, key, key.getBytes(), S3Options.builder().build())
                     .doOnSuccess(response -> {
                         out[0] = response;
-                        System.out.println("Added key - " + key);
                     })
                     .doOnError(throwable -> {
                         err[0] = throwable;
-                        System.out.println(String.format("Error in testListObjects, key:%s, error:%s", key, throwable));
                     })
                     .test().awaitCount(1);
             Assert.assertNotNull(out[0]);
@@ -1506,15 +1362,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .doOnSuccess(response -> {
                     out1[0] = response;
                     nextContinuationToken1[0] = response.nextContinuationToken();
-                    System.out.println("Listed Keys (1st batch) = ");
-                    response.contents().forEach(s3Object -> {
-                        System.out.println(s3Object.key());
-                    });
-                    System.out.println("Continuation Token = " + response.nextContinuationToken());
                 })
                 .doOnError(throwable -> {
                     err1[0] = throwable;
-                    System.out.println(String.format("Error in testListObjects, key:%s, error:%s", testKeys, throwable));
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out1[0]);          // expecting 5 objects
@@ -1530,15 +1380,11 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .doOnSuccess(response -> {
                     out2[0] = response;
                     nextContinuationToken2[0] = response.nextContinuationToken();
-                    System.out.println("Listed Keys (2nd batch) = ");
                     response.contents().forEach(s3Object -> {
-                        System.out.println(s3Object.key());
                     });
-                    System.out.println("Continuation Token = " + response.nextContinuationToken());
                 })
                 .doOnError(throwable -> {
                     err2[0] = throwable;
-                    System.out.println(String.format("Error in testListObjects, key:%s, error:%s", testKeys, throwable));
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out2[0]);          // expecting 5 more objects
@@ -1554,15 +1400,11 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .doOnSuccess(response -> {
                     out3[0] = response;
                     nextContinuationToken3[0] = response.nextContinuationToken();
-                    System.out.println("Listed Keys (2nd batch) = ");
                     response.contents().forEach(s3Object -> {
-                        System.out.println(s3Object.key());
                     });
-                    System.out.println("Continuation Token = " + response.nextContinuationToken());
                 })
                 .doOnError(throwable -> {
                     err3[0] = throwable;
-                    System.out.println(String.format("Error in testListObjects, key:%s, error:%s", testKeys, throwable));
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out3[0]);          // expecting last 2 objects
@@ -1573,7 +1415,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
     @Test
     public void testListObjectsInEmptyBucket() {
-        System.out.println("-- testListObjectsInEmptyBucket --");
 
         // list the test objects
         S3Options s3Options = S3Options.builder().withMaxKeysToList(10).build();
@@ -1583,14 +1424,11 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.listObjects(S3TypeEnum.DYNAMIC, "my-test-key-to-list-in-empty-bucket", s3Options)
                 .doOnSuccess(response -> {
                     out[0] = response;
-                    System.out.println("Listed Keys = ");
                     response.contents().forEach(s3Object -> {
-                        System.out.println(s3Object.key());
                     });
                 })
                 .doOnError(throwable -> {
                     err[0] = throwable;
-                    System.out.println(String.format("Error in testListObjectsInEmptyBucket, error:%s", throwable));
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out[0]);           // expecting no objects

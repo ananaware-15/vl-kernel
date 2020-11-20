@@ -67,8 +67,6 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
         Try.run(() -> {
             // init schema validator
             schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(schemas).get());
-        }).onFailure(throwable -> {
-            System.out.println("Failed to initialize SchemaValidator");
         });
 
         // mock event headers
@@ -133,7 +131,6 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
 
     @Test
     public void testGetModeledObject_hasAccess() {
-        System.out.println("-- testGetModeledObject_hasAccess --");
         String testKey = "testGetModeledObject_hasAccess";
 
         JsonObject jsonObject = getJsonObject();
@@ -154,7 +151,6 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
             JsonObject result = clientUnderTest1.getModeledObject(S3TypeEnum.DYNAMIC, testKey).get();
             Assert.assertNotNull(result);
             Assert.assertNotNull(result.getMap());
-            System.out.println(result.getMap());
         } catch (Exception e) {
             e.printStackTrace();
             Assert.fail();
@@ -163,7 +159,6 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
 
     @Test
     public void testGetModeledObject_hasNoAccess() {
-        System.out.println("-- testGetModeledObject_hasNoAccess --");
         String testKey = "testGetModeledObject_hasNoAccess";
 
         JsonObject jsonObject = getJsonObject();

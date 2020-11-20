@@ -130,7 +130,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
      * @param logger logger
      * @return initiated db instance
      */
-    public TLDBDelegator initDbInstance(ContextLogger logger) {
+    public Single<TLDBDelegator> initDbInstance(ContextLogger logger) {
         if (internalDatabase == null) {
             TLDBAdminClientRx worldviewClientRx =
                     new TLDBAdminClientRxImpl(new CommunicationChannelFactory(vertx), logger);
@@ -141,7 +141,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
             logger.info("Start TLDB client initialization. DB name is {}.", dbName);
             com.tracelink.wv.common.model.context.WriteContext writeContext =
                     new com.tracelink.wv.common.model.context.WriteContext(logger.createChildLogger());
-            worldviewClientRx.createDbRx(dbConfig, writeContext)
+            return worldviewClientRx.createDbRx(dbConfig, writeContext)
                     .subscribeOn(Schedulers.single())
                     .doOnSuccess(db -> {
                         internalDatabase = db;
@@ -150,13 +150,13 @@ public class TLDBDelegator implements SchemaRepoObserver {
                     })
                     .flatMap(db -> loadSchema(db, logger))
                     .doOnSuccess(item -> logger.info("Finished registering TLDB client"))
-                    .onErrorResumeNext(e -> handleInitDbError(e, logger))
-                    .blockingGet();
+                    .map(db -> this)
+                    .onErrorResumeNext(e -> handleInitDbError(e, logger));
         }
-        return this;
+        return Single.just(this);
     }
 
-    private Single<TLDatabaseRx> handleInitDbError(Throwable th, ContextLogger logger) {
+    private Single<TLDBDelegator> handleInitDbError(Throwable th, ContextLogger logger) {
         logger.error("Failed to initialize TLDB client.", th);
         return toSingleDnpException(th);
     }

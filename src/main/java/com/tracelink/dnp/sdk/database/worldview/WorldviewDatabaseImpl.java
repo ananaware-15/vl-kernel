@@ -127,7 +127,7 @@ public class WorldviewDatabaseImpl implements Database, SchemaRepoObserver {
      * @param logger logger
      * @return initiated db instance
      */
-    public WorldviewDatabaseImpl initDbInstance(ContextLogger logger) {
+    public Single<WorldviewDatabaseImpl> initDbInstance(ContextLogger logger) {
         if (internalDatabase == null) {
             TLDBAdminClientRx worldviewClientRx =
                     new TLDBAdminClientRxImpl(new CommunicationChannelFactory(vertx), logger);
@@ -136,7 +136,7 @@ public class WorldviewDatabaseImpl implements Database, SchemaRepoObserver {
                     .setDataspace(dataspace)
                     .build();
             logger.info("Start TLDB client initialization. DB name is {}.", dbName);
-            worldviewClientRx.createDb(dbConfig, ContextUtils.getChildWriteContext())
+            return worldviewClientRx.createDb(dbConfig, ContextUtils.getChildWriteContext())
                     .subscribeOn(Schedulers.single())
                     .doOnSuccess(db -> {
                         internalDatabase = db;
@@ -145,13 +145,13 @@ public class WorldviewDatabaseImpl implements Database, SchemaRepoObserver {
                     })
                     .flatMap(db -> loadSchema(db, logger))
                     .doOnSuccess(item -> logger.info("Finished registering TLDB client"))
-                    .onErrorResumeNext(e -> handleInitDbError(e, logger))
-                    .blockingGet();
+                    .map(db -> this)
+                    .onErrorResumeNext(e -> handleInitDbError(e, logger));
         }
-        return this;
+        return Single.just(this);
     }
 
-    private Single<TLDatabase> handleInitDbError(Throwable th, ContextLogger logger) {
+    private Single<WorldviewDatabaseImpl> handleInitDbError(Throwable th, ContextLogger logger) {
         logger.error("Failed to initialize TLDB client.", th);
         return Single.error(toDnpException(th));
     }

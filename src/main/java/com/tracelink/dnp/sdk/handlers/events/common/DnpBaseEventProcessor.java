@@ -142,6 +142,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
         DnpContextBuilder ctxBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withVertx(vertx)
+                .withModuleContext(moduleContext)
                 .withVaultKeyLoader(builder.getVaultKeyLoader())
                 .withPolicyLoader(builder.getPolicyLoader())
                 .withOpaClient(builder.getOpaClient())
@@ -149,7 +150,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         this.eventUtils = new EventUtils(ctxBuilder);
 
 
-        ModuleConfigMonitor.register(moduleContext.getModuleName(), this::onConfigChange);
+        ModuleConfigMonitor.register(moduleContext, this::onConfigChange);
     }
 
     protected void onConfigChange(Map<String, Object> configMap) {
@@ -502,7 +503,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         return validateJson(input, topic)
                 .onErrorResumeNext(ex ->
                         Single.error(exceptionUtils.createDnpError(
-                                new BadRequestException(ex.getMessage()), input.event(), topic)));
+                                new SchemaValidationException(ex.getMessage()), input.event(), topic)));
     }
 
     private Single<Pair<DeliveryOptions, DnpIntermediateRequest<String>>> createAndValidateResponse(

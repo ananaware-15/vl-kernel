@@ -299,13 +299,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         List<TLEventProcessor> eventProcessors = Lists.newArrayList();
         List<TLMessageProcessor> messageProcessors = Lists.newArrayList();
 
-        enum Type {
-            Legacy,
-            Dnp,
-            DnpRx,
-            DnpJs
-        }
-
         InternalDelegate(TLApplicationVerticle parent) {
             LogLicensePlate logLicensePlate = new LogLicensePlate(parent.baseLogger.getLicensePlate());
 
@@ -315,7 +308,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     this.getClass(), logLicensePlate.generateChildLicensePlate(), parent.moduleContext);
         }
 
-        protected abstract Type getType();
+        protected abstract ApplicationVerticleType getType();
 
         Single<InternalDelegate> initialize(ModuleContext moduleContext) {
             return Single.just(moduleContext)

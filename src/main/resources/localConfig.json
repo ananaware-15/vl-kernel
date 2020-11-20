@@ -4,8 +4,8 @@
   "applicationId": "1222",
   "provider": "tracelink",
   "buildName":  "1.0.0-SNAPSHOT",
-  "moduleName": "module-test",
-  "appName": "test",
+  "moduleName": "module-qa-jskerneltest",
+  "appName": "qa-jskerneltest",
   "deployedAt": ".",
   "moduleConfigMap": {
     "s3bucket": "platinum-olymtest03-dnp-dynamic",

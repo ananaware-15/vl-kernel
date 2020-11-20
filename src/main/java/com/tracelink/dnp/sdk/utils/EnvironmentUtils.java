@@ -11,6 +11,7 @@ public class EnvironmentUtils {
     private static final int EVENT_RETRIES = getValue("EVENT_RETRIES", 5);
     private static final int MESSAGE_RETRIES = getValue("MESSAGE_RETRIES", 5);
     private static final int EVENT_PROCESSOR_BUFFER_SIZE = getValue("EVENT_PROCESSOR_BUFFER_SIZE", 256);
+    private static final int THREAD_POOL_SIZE = getValue("THREAD_POOL_SIZE", 20);
 
     /**
      * Get the current namespace (aka environment).
@@ -32,6 +33,7 @@ public class EnvironmentUtils {
 
     /**
      * Gets the number of retries the event bus should use before passing ServiceTempUnavailable up the stack
+     *
      * @return Number of retry
      */
     public static int getEventRetries() {
@@ -41,6 +43,7 @@ public class EnvironmentUtils {
     /**
      * Gets the number of retries the MPF should use before putting message with TRANSIENT_ERROR to
      * the dead letter queue topic
+     *
      * @return Number of retry
      */
     public static int getMessageRetries() {
@@ -49,10 +52,20 @@ public class EnvironmentUtils {
 
     /**
      * Gets the size of the event buffer for the processors
+     *
      * @return Size of buffers
      */
     public static int getEventProcessorBufferSize() {
         return EVENT_PROCESSOR_BUFFER_SIZE;
+    }
+
+    /**
+     * Gets the size of the thread pool shared among modules running in the container.
+     *
+     * @return Thread pool size
+     */
+    public static int getThreadPoolSize() {
+        return THREAD_POOL_SIZE;
     }
 
     /**

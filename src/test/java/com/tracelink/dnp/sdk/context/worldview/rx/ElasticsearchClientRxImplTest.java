@@ -1,0 +1,718 @@
+package com.tracelink.dnp.sdk.context.worldview.rx;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
+import com.tracelink.dnp.api.context.headers.EventHeaders;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
+import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
+import com.tracelink.dnp.sdk.context.worldview.factory.ClientFactory;
+import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientFactory;
+import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
+import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.exceptions.ElasticsearchValidationException;
+import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
+import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.utils.ResourceUtils;
+import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.schema.SchemaValidator;
+import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
+import org.apache.http.HttpHost;
+import org.apache.http.auth.AuthScope;
+import org.apache.http.auth.UsernamePasswordCredentials;
+import org.apache.http.client.CredentialsProvider;
+import org.apache.http.impl.client.BasicCredentialsProvider;
+import org.apache.http.util.EntityUtils;
+import org.elasticsearch.ElasticsearchStatusException;
+import org.elasticsearch.action.DocWriteRequest;
+import org.elasticsearch.action.bulk.BulkItemResponse;
+import org.elasticsearch.action.bulk.BulkResponse;
+import org.elasticsearch.action.search.SearchResponse;
+import org.elasticsearch.client.Request;
+import org.elasticsearch.client.RequestOptions;
+import org.elasticsearch.client.Response;
+import org.elasticsearch.client.RestClient;
+import org.elasticsearch.client.indices.CreateIndexRequest;
+import org.elasticsearch.rest.RestStatus;
+import org.elasticsearch.search.aggregations.metrics.Avg;
+import org.junit.Ignore;
+import org.junit.Rule;
+import org.junit.rules.TestName;
+import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.BDDMockito;
+import org.mockito.Mockito;
+import org.junit.Assert;
+import org.junit.BeforeClass;
+import org.junit.AfterClass;
+import org.junit.Test;
+import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+import org.powermock.reflect.internal.WhiteboxImpl;
+import org.testcontainers.elasticsearch.ElasticsearchContainer;
+
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.time.LocalDateTime;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+
+/**
+ * Tests for the {@link ElasticsearchClientRxImpl} class
+ */
+@Ignore
+@RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
+@PrepareForTest({ClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class})
+public class ElasticsearchClientRxImplTest {
+
+    @Rule
+    public final TestName name = new TestName();
+
+    public static final String ELASTICSEARCH_DOCKER_IMAGE = "docker.elastic.co/elasticsearch/elasticsearch:7.4.0";
+    public static final String ELASTICSEARCH_USERNAME = "elastic";
+    public static final String ELASTICSEARCH_PASSWORD = "changeme";
+
+    private static org.elasticsearch.client.RestHighLevelClient restHighLevelClient;
+    private static ElasticsearchClientRxImpl elasticsearchClientRx;
+    private static io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient restHighLevelClientRx;
+    private static ModuleContext moduleContext;
+    private static ContextLogger contextLogger;
+    private static ClientFactory clientFactoryMock;
+    private static EventHeaders eventHeaders;
+    private static final Vertx vertx = Vertx.vertx();
+
+    @BeforeClass
+    public static void before() throws Exception {
+        System.out.println("*************************************************************");
+        System.out.printf("**** Begin Test %s%n", ElasticsearchClientRxImplTest.class.getSimpleName());
+        System.out.println("**** Any warning and errors after this point are expected");
+        System.out.println("*************************************************************");
+
+        ElasticsearchContainer container = new ElasticsearchContainer(ELASTICSEARCH_DOCKER_IMAGE);
+        container.start();
+
+        final CredentialsProvider credentialsProvider = new BasicCredentialsProvider();
+        credentialsProvider.setCredentials(AuthScope.ANY,
+                new UsernamePasswordCredentials(ELASTICSEARCH_USERNAME, ELASTICSEARCH_PASSWORD));
+
+        restHighLevelClient = new org.elasticsearch.client.RestHighLevelClient(RestClient.builder(
+                HttpHost.create(container.getHttpHostAddress())));
+
+        // Create elasticsearch indices
+        CreateIndexRequest createMutableIndexRequest =
+                new CreateIndexRequest(BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE));
+        CreateIndexRequest createWriteOnceIndexRequest =
+                new CreateIndexRequest(BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.WRITE_ONCE));
+        restHighLevelClient.indices().create(createMutableIndexRequest, RequestOptions.DEFAULT);
+        restHighLevelClient.indices().create(createWriteOnceIndexRequest, RequestOptions.DEFAULT);
+
+        SchemaValidator schemaValidator = loadSchemaValidator();
+
+        //create the module context
+        moduleContext = Mockito.mock(ModuleContext.class); //ModuleContext.fromConfig(vertxJsonObject);
+        contextLogger = Utils.createStartUpLogger(ElasticsearchClientRxImpl.class, moduleContext);
+
+        restHighLevelClientRx = io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient
+                .create(vertx, RestClient.builder(
+                        HttpHost.create(container.getHttpHostAddress())));
+
+        eventHeaders = Mockito.mock(EventHeaders.class);
+        String appName = "ESClientAppRx-Tester";
+        Mockito.when(eventHeaders.appName()).thenReturn(appName);
+        String dataspace = "default";
+        Mockito.when(eventHeaders.dataSpace()).thenReturn(dataspace);
+
+        elasticsearchClientRx = new ElasticsearchClientRxImpl(contextLogger,
+                DnpHeaderDataAdapter.from(eventHeaders),
+                schemaValidator,
+                restHighLevelClientRx);
+
+        PowerMockito.mockStatic(AwsHub.class);
+        BDDMockito.given(AwsHub.getInstance(vertx, moduleContext,contextLogger))
+                .willReturn(Mockito.mock(AwsHub.class));
+        PowerMockito.mockStatic(AwsClientConfigRegistry.class);
+        BDDMockito.given(AwsClientConfigRegistry.getConfig(contextLogger, moduleContext))
+                .willReturn(Mockito.mock(AwsClientConfiguration.class));
+
+        clientFactoryMock = new ElasticsearchClientFactory(contextLogger, DnpHeaderDataAdapter.from(eventHeaders),
+                moduleContext, vertx);
+
+        WhiteboxImpl.invokeMethod(clientFactoryMock, "loadElasticsearchMapping", restHighLevelClient);
+
+        String payloadToBeDeleted = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer1.data.json");
+        String payloadToBeSearched1 = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer2.data.json");
+        String payloadToBeSearched2 = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer3.data.json");
+
+        List<String> payload = Arrays.asList(payloadToBeDeleted, payloadToBeSearched1, payloadToBeSearched2);
+        Single<BulkResponse> response = elasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, payload);
+        assertEquals(200, response.blockingGet().status().getStatus());
+
+        //Sleep for 1 sec to ensure that the indexing is done
+        Thread.sleep(1000);
+    }
+
+
+    @AfterClass
+    public static void after() {
+        vertx.close();
+    }
+
+    public static List<JsonNode> readCSVIntoElasticsearchData(int max,
+                                                              InputStream csvStream,
+                                                              String schemaId) throws Exception {
+        int limit = (max < 1 ? 999999 : max);
+        Pattern pattern = Pattern.compile("\",\"");
+        List<JsonNode> docs = new ArrayList<>();
+
+        try (BufferedReader in = new BufferedReader(new InputStreamReader(csvStream))) {
+            in.lines().skip(1).limit(limit).map(pattern::split).forEach(a -> {
+                Map<String, Object> doc = new HashMap<>();
+
+                doc.put("schemaId", schemaId);
+                doc.put("schemaVersion", "1");
+                Map<String, Object> data = new HashMap<>();
+                data.put("id", a[0].replace("\"", ""));
+                data.put("city", a[1].replace("\"", ""));
+                String[] fn = a[2].replace("\"", "").split(",");
+                String state = fn[Math.max(fn.length - 2, 0)];
+                data.put("state", state);
+                data.put("zip", a[3].replace("\"", ""));
+                doc.put(schemaId, data);
+                ObjectMapper mapper = new ObjectMapper();
+                JsonNode jsonNode = mapper.valueToTree(doc);
+                docs.add(jsonNode);
+                System.out.println(doc.get(schemaId));
+            });
+            return docs;
+        }
+    }
+
+    public static SchemaValidator loadSchemaValidator() throws Exception {
+        // initialize the schema validator
+        SchemaValidator schemaValidator = new SchemaValidator();
+        List<String> schemas = new ArrayList<>();
+
+        // load the schemas for these tests
+        String userSchemaStr = ResourceUtils.loadResource("/elasticsearch/schemas/dnpPlayer.schema.json");
+        String citySchemaStr = ResourceUtils.loadResource("/elasticsearch/schemas/dnpCity.schema.json");
+        String dnpUserSchemaStr = ResourceUtils.loadResource("/elasticsearch/schemas/dnpUser.schema.json");
+        String dnpHikeSchemaStr = ResourceUtils.loadResource("/elasticsearch/schemas/dnpHike.schema.json");
+        schemas.add(userSchemaStr);
+        schemas.add(citySchemaStr);
+        schemas.add(dnpUserSchemaStr);
+        schemas.add(dnpHikeSchemaStr);
+
+        schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(schemas).get());
+        return schemaValidator;
+    }
+
+    @Test
+    public void testValidateWithValidDocuments() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        // load a user object from a local json file
+        String userDataStr = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer.data.json");
+        JsonNode userData = Json.decodeValue(userDataStr, JsonNode.class).get();
+
+        //add it to our list of documents to be validated
+        List<String> docs = new ArrayList<>();
+        docs.add(userData.toString());
+
+        try {
+            Map<Boolean, List<ElasticsearchValidationResult>> results = elasticsearchClientRx.validateDocs(docs)
+                    .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
+            Assert.assertEquals(1, results.get(Boolean.TRUE).size());
+        } catch (Throwable t) {
+            Assert.fail("Unexpected Exception thrown: " + t.toString());
+        }
+    }
+
+    @Test
+    public void testValidateWithValidCity() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        // load a user object from a local json file
+        String userDataStr = ResourceUtils.loadResource("/elasticsearch/data/dnpCity.data.json");
+        JsonNode userData = Json.decodeValue(userDataStr, JsonNode.class).get();
+
+        //add it to our list of documents to be validated
+        List<String> docs = new ArrayList<>();
+        docs.add(userData.toString());
+
+        try {
+            Map<Boolean, List<ElasticsearchValidationResult>> results = elasticsearchClientRx.validateDocs(docs)
+                    .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
+            Assert.assertEquals(1, results.get(Boolean.TRUE).size());
+        } catch (Throwable t) {
+            Assert.fail("Unexpected Exception thrown: " + t.toString());
+        }
+    }
+
+    @Test
+    public void testIndexWithValidCity() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        // load a user object from a local json file
+        String userDataStr = ResourceUtils.loadResource("/elasticsearch/data/dnpCity.data.json");
+        JsonNode userData = Json.decodeValue(userDataStr, JsonNode.class).get();
+
+        //add it to our list of documents to be validated
+        List<String> docs = new ArrayList<>();
+        docs.add(userData.toString());
+
+        Map<Boolean, List<ElasticsearchValidationResult>> results = elasticsearchClientRx.validateDocs(docs)
+                .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
+
+        Assert.assertEquals(1, results.get(Boolean.TRUE).size());
+        Assert.assertEquals(0, results.get(Boolean.FALSE).size());
+    }
+
+    @Test
+    public void testValidateWithBothGoodAndBad() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        // load a user object from a local json file
+        String badDataStr = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer.bad.data.json");
+        // JsonNode badData = Json.decodeValue(userDataStr, JsonNode.class).get();
+
+        String goodDataStr = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer.data.json");
+        // JsonNode goodData = Json.decodeValue(userDataStr, JsonNode.class).get();
+
+        //add it to our list of documents to be validated
+        List<String> docs = new ArrayList<>();
+        docs.add(goodDataStr);
+        docs.add(badDataStr);
+
+        Map<Boolean, List<ElasticsearchValidationResult>> results = elasticsearchClientRx.validateDocs(docs)
+                .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
+
+        Assert.assertEquals(1, results.get(Boolean.TRUE).size());
+        Assert.assertEquals(1, results.get(Boolean.FALSE).size());
+    }
+
+    @Test
+    public void testValidateWithInvalidDocuments() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        // load a user object from a local json file
+        String userDataStr = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer.bad.data.json");
+        JsonNode userData = Json.decodeValue(userDataStr, JsonNode.class).get();
+
+        //add it to our list of documents to be validated
+        List<String> docs = new ArrayList<>();
+        docs.add(userData.toString());
+
+        Map<Boolean, List<ElasticsearchValidationResult>> results = elasticsearchClientRx.validateDocs(docs)
+                .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
+        Assert.assertEquals(0, results.get(Boolean.TRUE).size());
+        Assert.assertEquals(1, results.get(Boolean.FALSE).size());
+    }
+
+    @Test
+    public void testIndexCityData() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        int num_to_index = 10;
+        InputStream in = this.getClass().getClassLoader()
+                .getResourceAsStream("elasticsearch/data/ma_cities.csv");
+        List<JsonNode> docx = readCSVIntoElasticsearchData(num_to_index, in, "dnpCity");
+        List<String> docs = docx.stream().map(JsonNode::toString).collect(Collectors.toList());
+        System.out.println(docs.get(0));
+
+        Single<BulkResponse> response = elasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, docs);
+        BulkResponse bulkResponse = response.blockingGet();
+
+        Assert.assertNotNull(bulkResponse);
+        Assert.assertFalse(bulkResponse.hasFailures());
+        Assert.assertEquals(bulkResponse.getItems().length, num_to_index);
+
+        for (BulkItemResponse bulkItemResponse : bulkResponse) {
+            BulkItemResponse.Failure failure =
+                    bulkItemResponse.getFailure();
+            System.out.println(bulkItemResponse.getFailureMessage());
+            System.out.println(bulkItemResponse.getOpType());
+            System.out.println(bulkItemResponse.status());
+            System.out.println(bulkItemResponse.getResponse());
+        }
+        System.out.println(Thread.currentThread().getName() + " " + LocalDateTime.now());
+    }
+
+    @Test
+    public void testIndexCityDataWithBadData() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        int num_to_index = 10;
+        InputStream in = this.getClass().getClassLoader()
+                .getResourceAsStream("elasticsearch/data/ma_cities.csv");
+        List<JsonNode> docx = readCSVIntoElasticsearchData(num_to_index, in, "dnpCity");
+        List<String> docs = docx.stream().map(JsonNode::toString).collect(Collectors.toList());
+
+        //misformat item by replacing ," with ,'
+        String BAD_JSON = ",'";
+        docs.set(4, docs.get(4).replace(",\"", BAD_JSON));
+
+        Single<BulkResponse> response = elasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, docs);
+
+        final BulkResponse[] bulkResponse = {null};
+        final Throwable[] errs = {null};
+        response.subscribe(br -> {
+                    bulkResponse[0] = br;
+                    Arrays.stream(br.getItems()).forEach(System.out::println);
+                },
+                e -> {
+                    contextLogger.error("call to index failed", e);
+                    errs[0] = e;
+                });
+
+        Assert.assertNotNull("Exception expected, but not received", errs[0]);
+        assert errs[0] instanceof ElasticsearchValidationException;
+        ElasticsearchValidationException exc = (ElasticsearchValidationException) errs[0];
+        Assert.assertNotNull(exc.getFailedItems());
+        assertTrue(exc.getFailedItems().get(0).getInputToValidate().contains(BAD_JSON));
+        assertTrue(exc.getFailedItems().get(0).getResult().getCause().getMessage()
+                .startsWith("Failed to decode: {\"schemaVersion\":\"1\",'schemaId\":"));
+    }
+
+    @Test
+    public void testSearch() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        QueryObject queryObject = QueryObject.builder(
+                "dnpPlayer",
+                "Hewitt OR Somerville")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .build();
+        SearchResponse searchResponse = elasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
+        assertEquals(2, searchResponse.getHits().getTotalHits().value);
+    }
+
+    @Test
+    public void testSearchWithPagination() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        QueryObject queryObject = QueryObject.builder(
+                "dnpPlayer",
+                "Hewitt OR Somerville")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .withResultFrom(0)
+                .withResultSize(1)
+                .build();
+        SearchResponse searchResponse = elasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
+        assertEquals(1, searchResponse.getHits().getHits().length);
+
+        QueryObject queryObject2 = QueryObject.builder(
+                "dnpPlayer",
+                "Hewitt OR Somerville")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .withResultFrom(1)
+                .withResultSize(1)
+                .build();
+
+        SearchResponse searchResponse2 = elasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject2).blockingGet();
+        assertEquals(1, searchResponse2.getHits().getHits().length);
+
+        QueryObject queryObject3 = QueryObject.builder(
+                "dnpPlayer",
+                "Hewitt OR Somerville")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .withResultFrom(0)
+                .withResultSize(3)
+                .build();
+        SearchResponse searchResponse3 = elasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject3).blockingGet();
+        assertEquals(2, searchResponse3.getHits().getHits().length);
+    }
+
+    @Test
+    public void testSearchWithAggregation() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        QueryObject queryObject = QueryObject.builder(
+                "dnpPlayer",
+                "Hewitt OR Somerville")
+                .withAggregationQuery("{\"aggs\": {\"avg_age\":{\"avg\":{\"field\":\"dnpPlayer.age\"}}}}")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .build();
+        SearchResponse searchResponse = elasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
+        assertEquals(2, searchResponse.getHits().getTotalHits().value);
+        Avg agg = searchResponse.getAggregations().get("avg_age");
+        assertEquals(38.5, agg.getValue(), 0);
+    }
+
+    @Test(expected = ElasticsearchStatusException.class)
+    public void testSearchFailedWhenWildCardDisabled() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        QueryObject queryObject = QueryObject.builder(
+                "dnpPlayer",
+                "*Hewitt OR Somerville")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, false)
+                .build();
+        SearchResponse searchResponse = elasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
+    }
+
+    @Test
+    public void testSearchWithNonExistingSchema() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        QueryObject queryObject = QueryObject.builder(
+                "random-schema",
+                "Hewitt OR Somerville")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .build();
+        SearchResponse searchResponse = elasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
+        assertEquals(0, searchResponse.getHits().getTotalHits().value);
+    }
+
+    @Test
+    public void testSearchWithNoMatchingQueryString() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        QueryObject queryObject = QueryObject.builder(
+                "dnpPlayer",
+                "random query string")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .build();
+        SearchResponse searchResponse = elasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
+        assertEquals(0, searchResponse.getHits().getTotalHits().value);
+    }
+
+    @Test(expected = ClassCastException.class)
+    public void testSearchWithIncorrectQueryStringParam() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        QueryObject queryObject = QueryObject.builder(
+                "dnpPlayer",
+                "Hewitt OR Somerville")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, "incorrect_type")
+                .build();
+        SearchResponse searchResponse = elasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
+        assertEquals(0, searchResponse.getHits().getTotalHits().value);
+    }
+
+    @Test
+    public void testDelete() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        BulkResponse deleteReponse = elasticsearchClientRx
+                .delete(ESIndexTypeEnum.MUTABLE, List.of("dnpPlayer00001"))
+                .blockingGet();
+
+        Assert.assertEquals(RestStatus.OK, deleteReponse.getItems()[0].status());
+    }
+
+    @Test
+    public void testDeleteNonExistingDocument() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        BulkResponse deleteReponse = elasticsearchClientRx
+                .delete(ESIndexTypeEnum.MUTABLE, List.of("random_id"))
+                .blockingGet();
+
+        Assert.assertEquals(RestStatus.NOT_FOUND, deleteReponse.getItems()[0].status());
+    }
+
+    @Test
+    public void testIndexDocument() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        // Step #1: Index documents
+        String dnpUserData = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.data.json");
+        List<String> payload = List.of(dnpUserData);
+
+        Single<BulkResponse> indexResponse = elasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, payload);
+        System.out.println(indexResponse.blockingGet().getItems()[0].getResponse().toString());
+        assertEquals(200, indexResponse.blockingGet().status().getStatus());
+        assertEquals("dnpUser123", indexResponse.blockingGet().getItems()[0].getResponse().getId());
+        Thread.sleep(3000);
+
+        // Step #2: Get documents count
+        Request countRequest = new Request("GET",
+                BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE) + "/_count");
+        Response countResponse = restHighLevelClient.getLowLevelClient().performRequest(countRequest);
+        System.out.println("***** Number of indexed documents: " + EntityUtils.toString(countResponse.getEntity()));
+
+        // Step #3: Get dnpUser document
+        Request getRequest = new Request("GET",
+                BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE) + "/_doc/dnpUser123");
+        Response getResponse = restHighLevelClient.getLowLevelClient().performRequest(getRequest);
+        System.out.println("***** dnpUser indexed document *********");
+        printPrettyJson(EntityUtils.toString(getResponse.getEntity()));
+
+        // Step #4: Search dnpUser documents
+        QueryObject dnpUserQueryObject = QueryObject.builder(
+                "dnpUser",
+                "john")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .build();
+        SearchResponse dnpUserSearchResponse = elasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, dnpUserQueryObject).blockingGet();
+        assertEquals(1, dnpUserSearchResponse.getHits().getTotalHits().value);
+        System.out.println("***** dnpUser search result *********");
+        printPrettyJson(dnpUserSearchResponse.getHits().getAt(0).getSourceAsString());
+
+        // Step #5: Search documents with invalid schema param
+        QueryObject dnpQueryObject = QueryObject.builder(
+                "dnp",
+                "pulpit")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .build();
+        SearchResponse dnpSearchResponse = elasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, dnpQueryObject).blockingGet();
+        assertEquals(0, dnpSearchResponse.getHits().getTotalHits().value);
+    }
+
+    @Test
+    public void testIndexDocumentWithNoMapping() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        // Step #1: Index documents
+        String dnpUserData = ResourceUtils.loadResource("/elasticsearch/data/dnpHike.data.json");
+        List<String> payload = List.of(dnpUserData);
+
+        Single<BulkResponse> indexResponse = elasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, payload);
+        assertEquals(200, indexResponse.blockingGet().status().getStatus());
+        assertTrue(indexResponse.blockingGet().getItems()[0].getFailureMessage()
+                .contains("dynamic introduction of [dnpHike] within [_doc] is not allowed"));
+
+    }
+
+    @Test
+    public void testIndexDocumentWithMissingId() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        // Step #1: Index documents
+        String dnpUserData = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.missing_id.data.json");
+        List<String> payload = List.of(dnpUserData);
+
+        Single<BulkResponse> indexResponse = elasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, payload);
+        assertEquals(200, indexResponse.blockingGet().status().getStatus());
+        String docId = indexResponse.blockingGet().getItems()[0].getResponse().getId();
+        Thread.sleep(3000);
+
+        Request getRequest = new Request("GET",
+                BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE) + "/_doc/" + docId);
+        Response getResponse = restHighLevelClient.getLowLevelClient().performRequest(getRequest);
+        JsonObject dnpUser = JsonObject.fromJson(EntityUtils.toString(getResponse.getEntity())).get();
+        assertEquals(docId, dnpUser.getString("_id"));
+    }
+
+    @Test
+    public void testUpdateExistingDocumentWithIndex() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        testUpdateDocument(DocWriteRequest.OpType.INDEX);
+    }
+
+    @Test
+    public void testCreateAnExistingDocumentShouldReturnConflict() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        // Step #1: Index documents
+        String dnpUserData = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.data.json");
+        List<String> payload = List.of(dnpUserData);
+
+        Single<BulkResponse> indexResponse = elasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, payload);
+        assertEquals(200, indexResponse.blockingGet().status().getStatus());
+        Thread.sleep(3000);
+
+        Single<BulkResponse> createResponse = elasticsearchClientRx.create(ESIndexTypeEnum.MUTABLE, payload);
+        assertEquals(200, createResponse.blockingGet().status().getStatus());
+        assertEquals(RestStatus.CONFLICT, createResponse.blockingGet().getItems()[0].getFailure().getStatus());
+    }
+
+    @Test
+    public void testUpdateExistingDocument() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        testUpdateDocument(DocWriteRequest.OpType.UPDATE);
+    }
+
+    @Test
+    public void testUpdateNonExistingDocumentShouldReturnNotFound() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        // Step #1: Delete documents to ensure document is not indexed
+        String dnpUserKey = "dnpUser123";
+        List<String> key = List.of(dnpUserKey);
+
+        Single<BulkResponse> deleteResponse = elasticsearchClientRx.delete(ESIndexTypeEnum.MUTABLE, key);
+        assertEquals(200, deleteResponse.blockingGet().status().getStatus());
+        Thread.sleep(3000);
+
+        String dnpUserData = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.data.json");
+        List<String> payload = List.of(dnpUserData);
+
+        Single<BulkResponse> updateResponse = elasticsearchClientRx.update(ESIndexTypeEnum.MUTABLE, payload);
+        assertEquals(200, updateResponse.blockingGet().status().getStatus());
+        assertEquals(RestStatus.NOT_FOUND, updateResponse.blockingGet().getItems()[0].getFailure().getStatus());
+
+    }
+
+    private void testUpdateDocument(DocWriteRequest.OpType opType) throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        // Step #1: Index document
+        String dnpUserData = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.data.json");
+        List<String> indexPayload = List.of(dnpUserData);
+        Single<BulkResponse> indexResponse = elasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, indexPayload);
+        assertEquals(200, indexResponse.blockingGet().status().getStatus());
+        Thread.sleep(3000);
+
+        // Step #2: Check document before update
+        Request beforeUpdateGetRequest = new Request("GET",
+                BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE) + "/_doc/dnpUser123");
+        Response beforeUpdateGetResponse = restHighLevelClient
+                .getLowLevelClient()
+                .performRequest(beforeUpdateGetRequest);
+        JsonObject beforeUpdateDnpUser = JsonObject.fromJson(
+                EntityUtils.toString(beforeUpdateGetResponse.getEntity())).get();
+        assertEquals("Boston",
+                beforeUpdateDnpUser
+                        .getJsonObject("_source")
+                        .getJsonObject("dnpUser")
+                        .getJsonObject("address")
+                        .getString("city"));
+
+        // Step #3: Update document
+        String dnpUserUpdateData = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.update.data.json");
+        List<String> updatePayload = List.of(dnpUserUpdateData);
+
+        Single<BulkResponse> updateResponse;
+        if (opType==DocWriteRequest.OpType.INDEX) {
+            updateResponse = elasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, updatePayload);
+        } else {
+            updateResponse = elasticsearchClientRx.update(ESIndexTypeEnum.MUTABLE, updatePayload);
+        }
+        assertEquals(200, updateResponse.blockingGet().status().getStatus());
+        assertEquals(RestStatus.OK, updateResponse.blockingGet().getItems()[0].status());
+
+        // Step #2: Check document after update
+        Request afterUpdateGetRequest = new Request("GET",
+                BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE) + "/_doc/dnpUser123");
+        Response afterUpdateGetResponse = restHighLevelClient
+                .getLowLevelClient()
+                .performRequest(afterUpdateGetRequest);
+        JsonObject afterUpdateDnpUser = JsonObject.fromJson(
+                EntityUtils.toString(afterUpdateGetResponse.getEntity())).get();
+        assertEquals("Cambridge",
+                afterUpdateDnpUser
+                        .getJsonObject("_source")
+                        .getJsonObject("dnpUser")
+                        .getJsonObject("address")
+                        .getString("city"));
+
+    }
+
+    private void printPrettyJson(String inputJson) {
+        Gson gson = new GsonBuilder().setPrettyPrinting().create();
+        JsonParser jp = new JsonParser();
+        JsonElement je = jp.parse(inputJson);
+        String prettyJsonString = gson.toJson(je);
+
+        System.out.println(prettyJsonString);
+    }
+}

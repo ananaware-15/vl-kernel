@@ -7,9 +7,9 @@ import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
-import com.tracelink.dnp.api.context.worldview.ElasticSearchClient;
+import com.tracelink.dnp.api.context.worldview.ElasticsearchClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
-import com.tracelink.dnp.api.context.worldview.rx.ElasticSearchClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -93,7 +93,7 @@ public class ContextTestHelper {
     protected Counter handleEventFailed;
 
     @Mock
-    protected Timer handleEvent;
+    protected Timer handleEventTimer;
 
     @Mock
     protected Timer processEvent;
@@ -126,24 +126,24 @@ public class ContextTestHelper {
 
         handleEventSuccess = PowerMockito.mock(Counter.class);
         handleEventFailed = PowerMockito.mock(Counter.class);
-        handleEvent = PowerMockito.mock(Timer.class);
+        handleEventTimer = PowerMockito.mock(Timer.class);
         processEvent = PowerMockito.mock(Timer.class);
 
         metricTestUtils = new MetricTestUtils();
         metricTestUtils.addCounter(handleEventSuccess, "success");
         metricTestUtils.addCounter(handleEventFailed, "failed");
-        metricTestUtils.addTimer(handleEvent, "handleEvent");
+        metricTestUtils.addTimer(handleEventTimer, "handleEvent");
         metricTestUtils.addTimer(processEvent, "processEvent");
         MPFTestBaseHelper.initMocks();
     }
 
     public static void mockAWSClient() {
         mockAWSClient(PowerMockito.mock(S3Client.class),
-                PowerMockito.mock(ElasticSearchClient.class));
+                PowerMockito.mock(ElasticsearchClient.class));
     }
 
     public static void mockAWSClient(S3Client s3Client,
-                                     ElasticSearchClient elasticSearchClient) {
+                                     ElasticsearchClient elasticsearchClient) {
         PowerMockito.spy(DnpContextImpl.class);
         Try.run(() -> {
             PowerMockito.doReturn(s3Client).when(DnpContextImpl.class,
@@ -152,8 +152,8 @@ public class ContextTestHelper {
                                  any(ModuleContext.class),
                                  any(TLAuthzTokenClient.class),
                                  any(DnpContext.class));
-            PowerMockito.doReturn(elasticSearchClient).when(DnpContextImpl.class,
-                    "getElasticSearch",
+            PowerMockito.doReturn(elasticsearchClient).when(DnpContextImpl.class,
+                    "getElasticsearch",
                     any(Vertx.class),
                     any(EventHeaders.class),
                     any(ContextLogger.class),
@@ -163,11 +163,11 @@ public class ContextTestHelper {
 
     public static void mockAWSClientRx() {
         mockAWSClientRx(PowerMockito.mock(S3ClientRx.class),
-                PowerMockito.mock(ElasticSearchClientRx.class));
+                PowerMockito.mock(ElasticsearchClientRx.class));
     }
 
     public static void mockAWSClientRx(S3ClientRx s3ClientRx,
-                                       ElasticSearchClientRx elasticSearchClientRx) {
+                                       ElasticsearchClientRx elasticsearchClientRx) {
         PowerMockito.spy(DnpContextRxImpl.class);
         Try.run(() -> {
             PowerMockito.doReturn(s3ClientRx).when(DnpContextRxImpl.class,
@@ -176,8 +176,8 @@ public class ContextTestHelper {
                        any(ModuleContext.class),
                        any(TLAuthzTokenClient.class),
                        any(DnpContextRx.class));
-            PowerMockito.doReturn(elasticSearchClientRx).when(DnpContextRxImpl.class,
-                    "getElasticSearch",
+            PowerMockito.doReturn(elasticsearchClientRx).when(DnpContextRxImpl.class,
+                    "getElasticsearch",
                     any(Vertx.class),
                     any(EventHeaders.class),
                     any(ContextLogger.class),
@@ -190,6 +190,7 @@ public class ContextTestHelper {
         PowerMockito.when(EnvironmentUtils.isWvEnabled()).thenReturn(true);
         PowerMockito.when(EnvironmentUtils.getEventProcessorBufferSize()).thenReturn(256);
         PowerMockito.when(EnvironmentUtils.getEventRetries()).thenReturn(2);
+        PowerMockito.when(EnvironmentUtils.getThreadPoolSize()).thenReturn(20);
         PowerMockito.when(EnvironmentUtils.getValue(anyString(), anyString())).thenCallRealMethod();
 
         TLDBDelegator tldbDelegator = PowerMockito.mock(TLDBDelegator.class);

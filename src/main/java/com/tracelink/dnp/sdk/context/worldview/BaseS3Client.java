@@ -493,10 +493,7 @@ public abstract class BaseS3Client {
                             return presignedRequest.url().toURI().toString();
                         });
                     } else {
-                        return Single.error(new NotFoundException(
-                                String.format("Cannot get presigned URL since the bucket %s, key %s does not exist",
-                                        bucket,
-                                        fullKey)));
+                        return Single.error(keyRelativeNotFoundException(keyRelative));
                     }
                 });
     }
@@ -535,7 +532,7 @@ public abstract class BaseS3Client {
                         }
                     });
         } else {
-            return Single.error(new IllegalArgumentException("keyRelative cannot be empty"));
+            return Single.error(emptyKeyRelativeException());
         }
     }
 
@@ -886,16 +883,16 @@ public abstract class BaseS3Client {
         return new BadRequestException("keyRelative cannot be empty");
     }
 
-    protected BadRequestException keyRelativeNotFoundException(String keyRelative) {
-        return new BadRequestException(String.format("keyRelative %s not found", keyRelative));
+    protected NotFoundException keyRelativeNotFoundException(String keyRelative) {
+        return new NotFoundException(String.format("keyRelative %s not found", keyRelative));
     }
 
     protected BadRequestException keyAlreadyExistsException(String keyRelative) {
         return new BadRequestException(String.format("keyRelative %s already exists", keyRelative));
     }
 
-    protected BadRequestException schemaNotFoundException(String schemaId, int schemaVersion) {
-        return new BadRequestException(String.format("Schema not found, schemaId:%s, schemaVersion:%d",
+    protected NotFoundException schemaNotFoundException(String schemaId, int schemaVersion) {
+        return new NotFoundException(String.format("Schema not found, schemaId:%s, schemaVersion:%d",
                 schemaId, schemaVersion));
     }
 
@@ -917,12 +914,8 @@ public abstract class BaseS3Client {
         return getObjectMetadata(getBucketByType(s3TypeEnum), s3Object.key())
                 .map(this::convertMetadataKeysToCamelCase)
                 .map(camelCaseMetadata -> {
-                    // if user does not have access
+                    // if user does not have access, return false
                     if (!hasAccess(s3Object.key(), camelCaseMetadata)) {
-                        // do not add to list
-                        contextLogger.info("User does not have access to key:{}, "
-                                        + "not adding to ListS3ObjectsResponse",
-                                s3Object.key());
                         return false;
                     } else {
                         return true;

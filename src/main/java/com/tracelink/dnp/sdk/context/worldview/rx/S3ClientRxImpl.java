@@ -108,7 +108,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             WvAccessControls wvAccessControls,
             ContextLogger contextLogger) {
         super(vertx, headers, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
-              s3MetricRegistry, wvAccessControls);
+                s3MetricRegistry, wvAccessControls);
         this.policyClientRx = policyClientRx;
     }
 
@@ -134,15 +134,15 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     "Cannot build S3ClientRxImpl, Builder incompletely populated:" + builder.toString());
         }
         return new S3ClientRxImpl(builder.getVertx(),
-                                  builder.getDnpHeaderData(),
-                                  builder.getAwsClientConfiguration(),
-                                  builder.getS3Client(),
-                                  builder.getS3AsyncClient(),
-                                  builder.getS3MetricRegistry(),
-                                  builder.getSchemaValidator(),
-                                  builder.getPolicyClientRx(),
-                                  builder.getWvAccessControls(),
-                                  builder.getContextLogger());
+                builder.getDnpHeaderData(),
+                builder.getAwsClientConfiguration(),
+                builder.getS3Client(),
+                builder.getS3AsyncClient(),
+                builder.getS3MetricRegistry(),
+                builder.getSchemaValidator(),
+                builder.getPolicyClientRx(),
+                builder.getWvAccessControls(),
+                builder.getContextLogger());
     }
 
     /**
@@ -156,212 +156,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 .increment();
         return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.DOES_OBJECT_EXISTS).get()
                 .record(() -> doesObjectExist(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative)));
-    }
-
-    /**
-     * internal implementation CREATE  (Should be used for internal calls)
-     *
-     * @param bucket      S3 bucket
-     * @param fullKey     prefix + keyRelative
-     * @param inputStream payload
-     * @return {@code Maybe<PutObjectResponse>} Maybe.empty() means object doesn't exist
-     */
-    private Single<PutObjectResponse> putObject(
-            String bucket, String fullKey, InputStream inputStream, String contentEncoding, Boolean update) {
-
-        return doesObjectExist(bucket, fullKey)
-                .flatMap(existed -> {
-                    if (!existed || (existed && update)) {
-                        return Try.of(inputStream::available)
-                                .map(Integer::toUnsignedLong)
-                                .map(contentLength -> {
-                                    PutObjectRequest.Builder builderRequest = PutObjectRequest.builder()
-                                            .bucket(bucket)
-                                            .key(fullKey)
-                                            .contentLength(contentLength)
-                                            .contentEncoding(contentEncoding);
-
-                                    /*
-                                        Handle special case for SSE
-                                     */
-                                    String bucketType = StringUtils.substringAfterLast(bucket, "-");
-                                    if (bucketMap.get(bucketType).getServerSideEncryption()) {
-                                        builderRequest
-                                                .serverSideEncryption(ServerSideEncryption.AES256);
-
-                                    }
-                                    PutObjectRequest request = builderRequest.build();
-                                    RequestBody body = RequestBody.fromInputStream(inputStream, contentLength);
-
-                                    return s3Client.putObject(request, body);
-
-                                }).toSingle();
-                    } else {
-                        return Single.error(new IllegalArgumentException(
-                                "Object already existed. Please set the update flag to overwrite"));
-                    }
-                });
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    @Deprecated
-    public Single<PutObjectResponse> putObject(S3TypeEnum s3TypeEnum, String keyRelative, InputStream inputStream) {
-        return putObject(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative), inputStream,
-                "application/octet-stream", false);
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    @Deprecated
-    public Single<PutObjectResponse> putString(S3TypeEnum s3TypeEnum, String keyRelative, String input) {
-        if (!isEmpty(input) && !isEmpty(keyRelative)) {
-            InputStream inputStream = new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8));
-            Long length = Integer.toUnsignedLong(input.getBytes(StandardCharsets.UTF_8).length);
-
-            return putObject(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative), inputStream,
-                    "text/plain", false);
-        }
-        return Single.error(new IllegalArgumentException("input and keyRelative cannot be empty"));
-    }
-
-    /**
-     * internal implementation GET/READ (Should be used for internal calls)
-     *
-     * @param bucket  S3 bucket
-     * @param fullKey prefix + keyRelative
-     * @return {@code Maybe<ResponseBytes<GetObjectResponse>} Maybe.empty() means object doesn't exist
-     */
-    private Maybe<ResponseBytes<GetObjectResponse>> getObject(String bucket, String fullKey) {
-        Maybe<ResponseBytes<GetObjectResponse>> retVal = Maybe.empty();
-        if (!isEmpty(fullKey)) {
-            GetObjectRequest request = GetObjectRequest.builder()
-                    .bucket(bucket)
-                    .key(fullKey)
-                    .build();
-
-            retVal = Try.of(() -> s3Client.getObject(request, ResponseTransformer.toBytes())).toMaybe();
-        }
-        return retVal;
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    @Deprecated
-    public Maybe<ResponseBytes<GetObjectResponse>> getObject(S3TypeEnum s3TypeEnum, String keyRelative) {
-        return getObject(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative));
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    @Deprecated
-    public Maybe<String> getString(S3TypeEnum s3TypeEnum, String keyRelative) {
-        String bucket = getBucketByType(s3TypeEnum);
-        String fullKey = generateKey(s3TypeEnum, keyRelative);
-
-        return doesObjectExist(bucket, fullKey)
-                .flatMapMaybe(existed -> {
-                    if (existed) {
-                        return Try.of(() -> getObject(bucket, fullKey)
-                                .map(BytesWrapper::asInputStream)
-                                .map(is -> IOUtils.toString(is, Charset.defaultCharset()))).get();
-                    } else {
-                        return Maybe.empty();
-                    }
-                });
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    @Deprecated
-    public Maybe<InputStream> getInputStream(S3TypeEnum s3TypeEnum, String keyRelative) {
-        String bucket = getBucketByType(s3TypeEnum);
-        String fullKey = generateKey(s3TypeEnum, keyRelative);
-
-        return doesObjectExist(bucket, fullKey)
-                .flatMapMaybe(existed -> {
-                    if (existed) {
-                        return Try.of(() -> getObject(bucket, fullKey)
-                                .map(BytesWrapper::asInputStream)).get();
-                    } else {
-                        return Maybe.empty();
-                    }
-                });
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    private Single<PutObjectResponse> updateObject(
-            String bucket, String fullKey, InputStream inputStream, String contentEncoding) {
-
-        return doesObjectExist(bucket, fullKey)
-                .flatMap(existed -> {
-                    if (existed) {
-                        return putObject(bucket, fullKey, inputStream, contentEncoding, true);
-                    } else {
-                        return Single.error(createNotFoundException(bucket, fullKey));
-                    }
-                });
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    @Deprecated
-    public Single<PutObjectResponse> updateObject(
-            S3TypeEnum s3TypeEnum, String keyRelative, InputStream inputStream) {
-        return updateObject(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative), inputStream,
-                "application/octet-stream");
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    @Deprecated
-    public Single<PutObjectResponse> updateString(S3TypeEnum s3TypeEnum, String keyRelative, String input) {
-        if (input != null) {
-            InputStream inputStream = new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8));
-            return updateObject(
-                    getBucketByType(s3TypeEnum),
-                    generateKey(s3TypeEnum, keyRelative), inputStream, "text/plain");
-        }
-        return Single.error(new IllegalArgumentException("input and keyRelative cannot be empty"));
-    }
-
-    /**
-     * {@inheritDoc}
-     *
-     * @return Maybe {@link software.amazon.awssdk.services.s3.model.ListObjectsV2Response}
-     */
-    @Override
-    @Deprecated
-    public Maybe<ListObjectsV2Response> listObjects(S3TypeEnum s3TypeEnum, String keyRelative) {
-
-        Maybe<ListObjectsV2Response> retVal = Maybe.empty();
-        if (!isEmpty(keyRelative)) {
-            ListObjectsV2Request request = ListObjectsV2Request.builder()
-                    .bucket(getBucketByType(s3TypeEnum))
-                    .prefix(generateKey(s3TypeEnum, keyRelative))
-                    .delimiter(null)
-                    .maxKeys(1000)
-                    .build();
-
-            retVal = Try.of(() -> s3Client.listObjectsV2(request)).toMaybe();
-        }
-        return retVal;
     }
 
     /**
@@ -395,31 +189,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             finalMaxKeysToList,
                             null).toMaybe();
                 });
-    }
-
-
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    @Deprecated
-    public Maybe<ListObjectsV2Response> listNextBatchOfObjects(S3TypeEnum s3TypeEnum, String keyRelative,
-                                                               String continuationToken) {
-
-        Maybe<ListObjectsV2Response> retVal = Maybe.empty();
-        if (continuationToken != null) {
-            ListObjectsV2Request request = ListObjectsV2Request.builder()
-                    .bucket(getBucketByType(s3TypeEnum))
-                    .prefix(generateKey(s3TypeEnum, keyRelative))
-                    .continuationToken(continuationToken)
-                    .delimiter(null)
-                    .maxKeys(1000)
-                    .build();
-
-            retVal = Try.of(() -> s3Client.listObjectsV2(request)).toMaybe();
-        }
-
-        return retVal;
     }
 
     /**
@@ -457,62 +226,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             finalMaxKeysToList,
                             continuationToken).toMaybe();
                 });
-    }
-
-    /**
-     * public wrapper for DELETE
-     *
-     * @param s3TypeEnum  s3 compartment type
-     * @param keyRelative user-specified key suffix
-     * @return {@code Maybe<Boolean>} Maybe.empty() means object doesn't exist
-     */
-    @Override
-    @Deprecated
-    public Single<Boolean> delObject(S3TypeEnum s3TypeEnum, String keyRelative) {
-
-        String bucket = getBucketByType(s3TypeEnum);
-        String fullKey = generateKey(s3TypeEnum, keyRelative);
-        return doesObjectExist(bucket, fullKey)
-                .flatMap(existed -> {
-                    if (existed) {
-                        DeleteObjectRequest request = DeleteObjectRequest.builder()
-                                .bucket(bucket)
-                                .key(fullKey)
-                                .build();
-                        return Single.fromCallable(() -> s3Client.deleteObject(request))
-                                .map(resp -> true);
-                    } else {
-                        return Single.error(createNotFoundException(bucket, fullKey));
-                    }
-                });
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    @Deprecated
-    public Single<PutObjectResponse> putObjectBytes(S3TypeEnum s3TypeEnum, String keyRelative, byte[] bytes) {
-        return Try.of(() -> s3AsyncClient.putObject(
-                builder -> porBuilder(
-                        getBucketByType(s3TypeEnum),
-                        generateKey(s3TypeEnum, keyRelative),
-                        builder),
-                AsyncRequestBody.fromBytes(bytes)).get()).toSingle();
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    @Deprecated
-    public Maybe<byte[]> getObjectBytes(S3TypeEnum s3TypeEnum, String keyRelative) {
-        return Try.of(() -> s3AsyncClient.getObject(
-                builder -> gorBuilder(
-                        getBucketByType(s3TypeEnum),
-                        generateKey(s3TypeEnum, keyRelative),
-                        builder),
-                AsyncResponseTransformer.toBytes()).get().asByteArray()).toMaybe();
     }
 
     /**

@@ -75,16 +75,16 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
     /**
      * Package-private Constructor. Use S3ClientBuilder with build() method
      *
-     * @param vertx           Vertx instance
-     * @param headers         event headers
-     * @param clientConfig    {@link AwsClientConfiguration}
-     * @param s3Client        Aws S3 client
-     * @param s3AsyncClient   Aws S3 async client
-     * @param metricRegistry  S3 Metric Registry
-     * @param schemaValidator SchemaValidator instance to validate modeled objects against the provided schema
-     * @param policyClient    The PolicyClient to use for checking authz
+     * @param vertx            Vertx instance
+     * @param headers          event headers
+     * @param clientConfig     {@link AwsClientConfiguration}
+     * @param s3Client         Aws S3 client
+     * @param s3AsyncClient    Aws S3 async client
+     * @param metricRegistry   S3 Metric Registry
+     * @param schemaValidator  SchemaValidator instance to validate modeled objects against the provided schema
+     * @param policyClient     The PolicyClient to use for checking authz
      * @param wvAccessControls The access control parameters
-     * @param contextLogger   context logger {@link ContextLogger}
+     * @param contextLogger    context logger {@link ContextLogger}
      */
     S3ClientImpl(
             Vertx vertx,
@@ -98,7 +98,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
             WvAccessControls wvAccessControls,
             ContextLogger contextLogger) {
         super(vertx, headers, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator, metricRegistry,
-              wvAccessControls);
+                wvAccessControls);
         this.policyClient = policyClient;
     }
 
@@ -124,15 +124,15 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     "Cannot build S3ClientImpl, Builder incompletely populated:" + builder.toString());
         }
         return new S3ClientImpl(builder.getVertx(),
-                                  builder.getDnpHeaderData(),
-                                  builder.getAwsClientConfiguration(),
-                                  builder.getS3Client(),
-                                  builder.getS3AsyncClient(),
-                                  builder.getS3MetricRegistry(),
-                                  builder.getSchemaValidator(),
-                                  builder.getPolicyClient(),
-                                  builder.getWvAccessControls(),
-                                  builder.getContextLogger());
+                builder.getDnpHeaderData(),
+                builder.getAwsClientConfiguration(),
+                builder.getS3Client(),
+                builder.getS3AsyncClient(),
+                builder.getS3MetricRegistry(),
+                builder.getSchemaValidator(),
+                builder.getPolicyClient(),
+                builder.getWvAccessControls(),
+                builder.getContextLogger());
     }
 
     /**
@@ -147,210 +147,6 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
         return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.DOES_OBJECT_EXISTS).get()
                 .record(() -> super.doesObjectExistBlocking(getBucketByType(s3TypeEnum),
                         generateKey(s3TypeEnum, keyRelative)));
-    }
-
-    /**
-     * internal implementation CREATE  (Should be used for internal calls)
-     *
-     * @param bucket      S3 bucket
-     * @param fullKey     prefix + keyRelative
-     * @param inputStream payload
-     * @return {@code Optional<PutObjectResponse> } Optional.empty() means object does not exist
-     */
-    private Try<PutObjectResponse> putObject(
-            String bucket, String fullKey, InputStream inputStream, String contentEncoding, Boolean update) {
-
-        Try<Long> available = Try.of(inputStream::available)
-                .map(Integer::toUnsignedLong);
-
-        if (available.isFailure() || isEmpty(fullKey)) {
-            return Try.failure(new IllegalArgumentException("key and invalid inputStream cannot be empty"));
-        }
-        Long contentLength = available.get();
-
-        if (!this.doesObjectExistBlocking(bucket, fullKey) || update) {
-            return Try.of(() -> {
-                PutObjectRequest.Builder builderRequest = PutObjectRequest.builder()
-                        .bucket(bucket)
-                        .key(fullKey)
-                        .contentLength(contentLength)
-                        .contentEncoding(contentEncoding);
-
-                /*
-                    Handle special case for SSE
-                 */
-                String bucketType = StringUtils.substringAfterLast(bucket, "-");
-                if (bucketMap.get(bucketType).getServerSideEncryption()) {
-                    builderRequest
-                            .serverSideEncryption(ServerSideEncryption.AES256);
-
-                }
-                PutObjectRequest request = builderRequest.build();
-                RequestBody body = RequestBody.fromInputStream(inputStream, contentLength);
-
-                return s3Client.putObject(request, body);
-            });
-        }
-        return Try.failure(new IllegalArgumentException(
-                "Object already existed. Please set the update flag to overwrite"));
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    @Deprecated
-    public Try<PutObjectResponse> putObject(S3TypeEnum s3TypeEnum, String keyRelative, InputStream inputStream) {
-        return putObject(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative), inputStream,
-                "application/octet-stream", false);
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    @Deprecated
-    public Try<PutObjectResponse> putString(S3TypeEnum s3TypeEnum, String keyRelative, String input) {
-        if (!isEmpty(input) && !isEmpty(keyRelative)) {
-            InputStream inputStream = new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8));
-            Long length = Integer.toUnsignedLong(input.getBytes(StandardCharsets.UTF_8).length);
-
-            return putObject(
-                    getBucketByType(s3TypeEnum),
-                    generateKey(s3TypeEnum, keyRelative), inputStream, "text/plain", false);
-
-        }
-        return Try.failure(new IllegalArgumentException("input and keyRelative cannot be empty"));
-    }
-
-    /**
-     * internal implementation GET/READ (Should be used for internal calls)
-     *
-     * @param bucket  S3 bucket
-     * @param fullKey prefix + keyRelative
-     * @return {@code Optional<ResponseBytes> } Optional.empty() means object does not exist
-     */
-    @SuppressWarnings("rawtypes")
-    private Try<ResponseBytes> getObject(String bucket, String fullKey) {
-        if (!isEmpty(fullKey)) {
-            GetObjectRequest request = GetObjectRequest.builder()
-                    .bucket(bucket)
-                    .key(fullKey)
-                    .build();
-
-            return Try.of(() -> s3Client.getObject(request, ResponseTransformer.toBytes()));
-        }
-        return Try.failure(new IllegalArgumentException("S3 fullKey cannot be empty"));
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    @SuppressWarnings("rawtypes")
-    @Override
-    @Deprecated
-    public Try<ResponseBytes> getObject(S3TypeEnum s3TypeEnum, String keyRelative) {
-        return getObject(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative));
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    @Deprecated
-    public Try<String> getString(S3TypeEnum s3TypeEnum, String keyRelative) {
-        String bucket = getBucketByType(s3TypeEnum);
-        String fullKey = generateKey(s3TypeEnum, keyRelative);
-
-        if (doesObjectExistBlocking(bucket, fullKey)) {
-            return getObject(bucket, fullKey)
-                    .map(BytesWrapper::asInputStream)
-                    .mapTry(is -> IOUtils.toString(is, Charset.defaultCharset()));
-        }
-
-        return Try.failure(createNotFoundException(bucket, fullKey));
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    @Deprecated
-    public Try<InputStream> getInputStream(S3TypeEnum s3TypeEnum, String keyRelative) {
-        String bucket = getBucketByType(s3TypeEnum);
-        String fullKey = generateKey(s3TypeEnum, keyRelative);
-
-        if (doesObjectExistBlocking(bucket, fullKey)) {
-            return getObject(bucket, fullKey).map(BytesWrapper::asInputStream);
-        }
-        return Try.failure(createNotFoundException(bucket, fullKey));
-    }
-
-    /**
-     * internal implementation UPDATE (Should be used for internal calls)
-     * NOTE this just prefaces putObject with a a check.
-     *
-     * @param bucket      S3 bucket
-     * @param fullKey     prefix + keyRelative
-     * @param inputStream payload
-     * @return {@code Optional<PutObjectResponse> } Optional.empty() means object does not exist
-     */
-    private Try<PutObjectResponse> updateObject(
-            String bucket, String fullKey, InputStream inputStream, String contentEncoding) {
-        if (!isEmpty(fullKey)) {
-            if (doesObjectExistBlocking(bucket, fullKey)) {
-                return putObject(bucket, fullKey, inputStream, contentEncoding, true);
-            }
-            return Try.failure(createNotFoundException(bucket, fullKey));
-        }
-        return Try.failure(new IllegalArgumentException("fullKey cannot be empty"));
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    @Deprecated
-    public Try<PutObjectResponse> updateObject(
-            S3TypeEnum s3TypeEnum, String keyRelative, InputStream inputStream) {
-        return updateObject(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative), inputStream,
-                "application/octet-stream");
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    @Deprecated
-    public Try<PutObjectResponse> updateString(S3TypeEnum s3TypeEnum, String keyRelative, String input) {
-        if (!isEmpty(input) && !isEmpty(keyRelative)) {
-            InputStream inputStream = new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8));
-            return updateObject(
-                    getBucketByType(s3TypeEnum),
-                    generateKey(s3TypeEnum, keyRelative), inputStream, "text/plain");
-        }
-        return Try.failure(new IllegalArgumentException("input and keyRelative cannot be empty"));
-    }
-
-    /**
-     * {@inheritDoc}
-     *
-     * @return Try {@link software.amazon.awssdk.services.s3.model.ListObjectsV2Response}
-     */
-    @Override
-    @Deprecated
-    public Try<ListObjectsV2Response> listObjects(S3TypeEnum s3TypeEnum, String keyRelative) {
-        if (!isEmpty(keyRelative)) {
-            ListObjectsV2Request request = ListObjectsV2Request.builder()
-                    .bucket(getBucketByType(s3TypeEnum))
-                    .prefix(generateKey(s3TypeEnum, keyRelative))
-                    .delimiter(null)
-                    .maxKeys(1000)
-                    .build();
-
-            return Try.of(() -> s3Client.listObjectsV2(request));
-        }
-        return Try.failure(new IllegalArgumentException("keyRelative cannot be empty"));
     }
 
     /**
@@ -384,28 +180,6 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                             finalMaxKeysToList,
                             null).blockingGet();
                 }));
-    }
-
-
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    @Deprecated
-    public Try<ListObjectsV2Response> listNextBatchOfObjects(
-            S3TypeEnum s3TypeEnum, String keyRelative, String continuationToken) {
-        if (continuationToken != null) {
-            ListObjectsV2Request request = ListObjectsV2Request.builder()
-                    .bucket(getBucketByType(s3TypeEnum))
-                    .prefix(generateKey(s3TypeEnum, keyRelative))
-                    .continuationToken(continuationToken)
-                    .delimiter(null)
-                    .maxKeys(1000)
-                    .build();
-
-            return Try.of(() -> s3Client.listObjectsV2(request));
-        }
-        return Try.failure(new IllegalArgumentException("continuationToken cannot be empty"));
     }
 
     /**
@@ -443,58 +217,6 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                             finalMaxKeysToList,
                             continuationToken).blockingGet();
                 }));
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    @Deprecated
-    public Try<Boolean> delObject(S3TypeEnum s3TypeEnum, String keyRelative) {
-        if (!isEmpty(keyRelative)) {
-            String bucket = getBucketByType(s3TypeEnum);
-            String fullKey = generateKey(s3TypeEnum, keyRelative);
-            if (doesObjectExistBlocking(bucket, fullKey)) {
-                DeleteObjectRequest request = DeleteObjectRequest.builder()
-                        .bucket(bucket)
-                        .key(fullKey)
-                        .build();
-                return Try.of(() -> s3Client.deleteObject(request)).map(resp -> true);
-            } else {
-                return Try.failure(createNotFoundException(bucket, fullKey));
-            }
-        } else {
-            return Try.failure(new IllegalArgumentException("keyRelative cannot be empty"));
-        }
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    @Deprecated
-    public Try<PutObjectResponse> putObjectBytes(S3TypeEnum s3TypeEnum, String keyRelative, byte[] bytes) {
-        return Try.of(() -> s3Client.putObject(
-                builder -> porBuilder(
-                        getBucketByType(s3TypeEnum),
-                        generateKey(s3TypeEnum, keyRelative),
-                        builder),
-                RequestBody.fromBytes(bytes)));
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    @Deprecated
-    public Try<byte[]> getObjectBytes(S3TypeEnum s3TypeEnum, String keyRelative) {
-        return Try.of(() -> s3Client.getObject(
-                builder -> gorBuilder(
-                        getBucketByType(s3TypeEnum),
-                        generateKey(s3TypeEnum, keyRelative),
-                        builder),
-                ResponseTransformer.toBytes())
-                .asByteArray());
     }
 
     /**

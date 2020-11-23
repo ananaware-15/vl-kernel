@@ -30,10 +30,12 @@ import org.elasticsearch.index.query.QueryStringQueryBuilder;
 import org.elasticsearch.search.SearchModule;
 import org.elasticsearch.search.builder.SearchSourceBuilder;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * An Elasticsearch client reactive based api.
@@ -41,20 +43,25 @@ import java.util.stream.Collectors;
 public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implements ElasticsearchClientRx {
 
 
-    private final RestHighLevelClient restHighLevelClient;
+    private final RestHighLevelClient restHighLevelClientRx;
+    private final org.elasticsearch.client.RestHighLevelClient restHighLevelClient;
 
     /**
      * Constructor
      * @param contextLogger the contextLogger
      * @param dnpHeaderData the dnpHeaderData
      * @param schemaValidator the schemaValidator to use
-     * @param restHighLevelClient restHighLevelClient used to communicate with ES
+     * @param restHighLevelClientRx restHighLevelClientRx used to communicate with ES
+     * @param restHighLevelClient non-rx restHighLevelClient used to communicate with ES
      */
     public ElasticsearchClientRxImpl(ContextLogger contextLogger,
                                      DnpHeaderData dnpHeaderData,
                                      SchemaValidator schemaValidator,
-                                     RestHighLevelClient restHighLevelClient) {
+                                     RestHighLevelClient restHighLevelClientRx,
+                                     org.elasticsearch.client.RestHighLevelClient restHighLevelClient
+    ) {
         super(contextLogger, dnpHeaderData, schemaValidator);
+        this.restHighLevelClientRx = restHighLevelClientRx;
         this.restHighLevelClient = restHighLevelClient;
     }
 
@@ -112,7 +119,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     .map(key -> new MultiGetRequest.Item(indexName, key))
                     .forEach(request::add);
             return request;
-        }).flatMap(request -> restHighLevelClient.rxMgetAsync(request, RequestOptions.DEFAULT));
+        }).flatMap(request -> restHighLevelClientRx.rxMgetAsync(request, RequestOptions.DEFAULT));
     }
 
     /**
@@ -126,7 +133,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     .map(key -> new DeleteRequest(indexName, key))
                     .forEach(request::add);
             return request;
-        }).flatMap(request -> restHighLevelClient.rxBulkAsync(request, RequestOptions.DEFAULT));
+        }).flatMap(request -> restHighLevelClientRx.rxBulkAsync(request, RequestOptions.DEFAULT));
     }
 
     /**
@@ -162,7 +169,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     .source(searchSourceBuilder);
 
             return searchRequest;
-        }).flatMap(searchRequest -> restHighLevelClient.rxSearchAsync(searchRequest, RequestOptions.DEFAULT));
+        }).flatMap(searchRequest -> restHighLevelClientRx.rxSearchAsync(searchRequest, RequestOptions.DEFAULT));
 
     }
 
@@ -173,14 +180,55 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         contextLogger.debug("received index request for {} with payload size {}", indexType, payload.size());
         return Single.fromCallable(() -> {
             BulkRequest request = new BulkRequest();
-            Map<Boolean, List<ElasticsearchValidationResult>> toJson = payload.stream().map(this::validateDoc)
+            Map<Boolean, List<ElasticsearchValidationResult>> toJson = payload.stream()
+                    .map(input -> validateDoc(input, opType))
                     .collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess()));
 
-            List<ElasticsearchValidationResult> successes = toJson.getOrDefault(Boolean.TRUE, Collections.emptyList());
-            List<ElasticsearchValidationResult> failures = toJson.getOrDefault(Boolean.FALSE, Collections.emptyList());
+            List<ElasticsearchValidationResult> successes =
+                    toJson.getOrDefault(Boolean.TRUE, Collections.emptyList());
+            List<ElasticsearchValidationResult> validationFailures =
+                    toJson.getOrDefault(Boolean.FALSE, Collections.emptyList());
+
+            List<String> docIds = successes.stream()
+                    .map(s -> s.getResult().get().getMap())
+                    .filter(mapItem -> mapItem.get("id") != null)
+                    .map(mapItem -> String.format("%s%s", mapItem.get("schemaId"), mapItem.get("id")))
+                    .collect(Collectors.toList());
+
+            List<ElasticsearchValidationResult> schemaVersionFailures = Collections.emptyList();;
+
+            if (docIds.size() > 0) {
+                MultiGetRequest multiGetRequest = new MultiGetRequest();
+                String indexName = getIndexByType(indexType);
+                docIds.stream()
+                        .map(key -> new MultiGetRequest.Item(indexName, key))
+                        .forEach(multiGetRequest::add);
+
+                Map<String, Integer> schemaVersionMap =
+                        Arrays.stream(restHighLevelClient.mget(multiGetRequest, RequestOptions.DEFAULT).getResponses())
+                                .filter(resp -> resp.getResponse().isExists())
+                                .collect(Collectors.toMap(
+                                        resp -> resp.getResponse().getId(),
+                                        resp -> (Integer) resp.getResponse().getSourceAsMap().get("schemaVersion")
+                                ));
+
+                Map<Boolean, List<ElasticsearchValidationResult>> schemaVersionCheck = successes.stream()
+                        .map(validationResult -> validationResult.getResult().get().toString())
+                        .map(doc -> validateVersion(doc, schemaVersionMap))
+                        .collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess()));
+
+
+                schemaVersionFailures = schemaVersionCheck.getOrDefault(Boolean.FALSE, Collections.emptyList());
+            }
+
+            List<ElasticsearchValidationResult> failures = Stream
+                    .concat(validationFailures.stream(), schemaVersionFailures.stream())
+                    .collect(Collectors.toList());
+
             if (failures.size() > 0) {
                 throw new ElasticsearchValidationException("unable to validate 1 or more supplied docs", failures);
             }
+
             successes.stream().map(s -> s.getResult().get().getMap())
                     .map(mitem -> {
                         DocWriteRequest<?> req =
@@ -191,6 +239,6 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     })
                     .forEachOrdered(request::add);
             return request;
-        }).flatMap(request -> restHighLevelClient.rxBulkAsync(request, RequestOptions.DEFAULT));
+        }).flatMap(request -> restHighLevelClientRx.rxBulkAsync(request, RequestOptions.DEFAULT));
     }
 }

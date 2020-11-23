@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
 import com.tracelink.dnp.utils.functional.Try;
@@ -59,11 +60,11 @@ public abstract class BaseElasticsearchClient {
     }
 
     protected UpdateRequest toUpdateRequest(String indexName, Map<String, Object> doc) {
-        String id = String.format("%s%s", doc.get("schemaId"), doc.get("id"));
-        return new UpdateRequest(indexName, id).doc(doc);
+        String docId = String.format("%s%s", doc.get("schemaId"), doc.get("id"));
+        return new UpdateRequest(indexName, docId).doc(doc);
     }
 
-    protected ElasticsearchValidationResult validateDoc(String doc) {
+    protected ElasticsearchValidationResult validateDoc(String doc, DocWriteRequest.OpType opType) {
         try {
             Try<JsonObject> jsonObject = JsonObject.fromJson(doc);
             if (jsonObject.isFailure()) {
@@ -72,6 +73,9 @@ public abstract class BaseElasticsearchClient {
             if (!jsonObject.get().containsKey("schemaId")) {
                 throw new NoSuchFieldException("field schemaId not found");
             }
+            if (opType == DocWriteRequest.OpType.UPDATE && !jsonObject.get().containsKey("id")) {
+                throw new NoSuchFieldException("field id not found, required for elasticsearch update operation");
+            }
             schemaValidator.validateData(jsonObject.get().getString("schemaId"), doc).get();
             return new ElasticsearchValidationResult(doc, jsonObject);
         } catch (Throwable t) {
@@ -79,17 +83,48 @@ public abstract class BaseElasticsearchClient {
         }
     }
 
+    protected ElasticsearchValidationResult validateVersion(String doc, Map<String, Integer> schemaVersionMap) {
+        try {
+            Try<JsonObject> jsonObject = JsonObject.fromJson(doc);
+            Map<String, Object> mapItem = jsonObject.get().getMap();
+
+            int payloadSchemaVersion = Integer.parseInt(mapItem.get("schemaVersion").toString());
+            String payloadDocId = String.format("%s%s", mapItem.get("schemaId"), mapItem.get("id"));
+            Integer indexedDocSchemaVersion = schemaVersionMap.get(payloadDocId);
+
+            if (indexedDocSchemaVersion == null) {
+                throw new RuntimeException(String.format(
+                        "Invalid schemaVersion value for doc in Elasticsearch %s: schemaVersion cannot be null",
+                        payloadDocId));
+            }
+
+            if (payloadSchemaVersion < indexedDocSchemaVersion) {
+                throw new BadRequestException("Invalid schemaVersion=" + payloadSchemaVersion
+                        + " : cannot update to a lower version of the schema "
+                        + "for doc id: " + payloadDocId + " schema version: " + payloadSchemaVersion);
+            }
+            return new ElasticsearchValidationResult(doc, jsonObject);
+
+        } catch (Throwable t) {
+            return new ElasticsearchValidationResult(doc, Try.failure(t));
+        }
+    }
+
+
     /**
      * Performs schema validation against the supplied list of json Strings
      * Each string is expected to contain a "schemaId" field.
      * This field will be used to lookup the schema against which to validate.
      *
      * @param documentList The list of documents to validate
+     * @param opType elasticsearch operation type
      * @return a list of validationResults.
      */
-    public final List<ElasticsearchValidationResult> validateDocs(List<String> documentList) {
+    public final List<ElasticsearchValidationResult> validateDocs(
+            List<String> documentList,
+            DocWriteRequest.OpType opType) {
         return documentList.stream()
-                .map(this::validateDoc)
+                .map(input -> validateDoc(input, opType))
                 .collect(Collectors.toList());
     }
 

@@ -11,6 +11,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
@@ -38,6 +39,7 @@ import org.elasticsearch.ElasticsearchStatusException;
 import org.elasticsearch.action.DocWriteRequest;
 import org.elasticsearch.action.bulk.BulkItemResponse;
 import org.elasticsearch.action.bulk.BulkResponse;
+import org.elasticsearch.action.get.MultiGetResponse;
 import org.elasticsearch.action.search.SearchResponse;
 import org.elasticsearch.client.Request;
 import org.elasticsearch.client.RequestOptions;
@@ -69,6 +71,7 @@ import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.time.LocalDateTime;
+import java.util.Collections;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.ArrayList;
@@ -99,11 +102,7 @@ public class ElasticsearchClientRxImplTest {
 
     private static org.elasticsearch.client.RestHighLevelClient restHighLevelClient;
     private static ElasticsearchClientRxImpl elasticsearchClientRx;
-    private static io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient restHighLevelClientRx;
-    private static ModuleContext moduleContext;
     private static ContextLogger contextLogger;
-    private static ClientFactory clientFactoryMock;
-    private static EventHeaders eventHeaders;
     private static final Vertx vertx = Vertx.vertx();
 
     @BeforeClass
@@ -134,14 +133,14 @@ public class ElasticsearchClientRxImplTest {
         SchemaValidator schemaValidator = loadSchemaValidator();
 
         //create the module context
-        moduleContext = Mockito.mock(ModuleContext.class); //ModuleContext.fromConfig(vertxJsonObject);
+        ModuleContext moduleContext = Mockito.mock(ModuleContext.class); //ModuleContext.fromConfig(vertxJsonObject);
         contextLogger = Utils.createStartUpLogger(ElasticsearchClientRxImpl.class, moduleContext);
 
-        restHighLevelClientRx = io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient
+        io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient restHighLevelClientRx = io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient
                 .create(vertx, RestClient.builder(
                         HttpHost.create(container.getHttpHostAddress())));
 
-        eventHeaders = Mockito.mock(EventHeaders.class);
+        EventHeaders eventHeaders = Mockito.mock(EventHeaders.class);
         String appName = "ESClientAppRx-Tester";
         Mockito.when(eventHeaders.appName()).thenReturn(appName);
         String dataspace = "default";
@@ -150,7 +149,8 @@ public class ElasticsearchClientRxImplTest {
         elasticsearchClientRx = new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 schemaValidator,
-                restHighLevelClientRx);
+                restHighLevelClientRx,
+                restHighLevelClient);
 
         PowerMockito.mockStatic(AwsHub.class);
         BDDMockito.given(AwsHub.getInstance(vertx, moduleContext,contextLogger))
@@ -159,7 +159,7 @@ public class ElasticsearchClientRxImplTest {
         BDDMockito.given(AwsClientConfigRegistry.getConfig(contextLogger, moduleContext))
                 .willReturn(Mockito.mock(AwsClientConfiguration.class));
 
-        clientFactoryMock = new ElasticsearchClientFactory(contextLogger, DnpHeaderDataAdapter.from(eventHeaders),
+        ClientFactory clientFactoryMock = new ElasticsearchClientFactory(contextLogger, DnpHeaderDataAdapter.from(eventHeaders),
                 moduleContext, vertx);
 
         WhiteboxImpl.invokeMethod(clientFactoryMock, "loadElasticsearchMapping", restHighLevelClient);
@@ -243,7 +243,8 @@ public class ElasticsearchClientRxImplTest {
         docs.add(userData.toString());
 
         try {
-            Map<Boolean, List<ElasticsearchValidationResult>> results = elasticsearchClientRx.validateDocs(docs)
+            Map<Boolean, List<ElasticsearchValidationResult>> results = elasticsearchClientRx
+                    .validateDocs(docs, DocWriteRequest.OpType.INDEX)
                     .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
             Assert.assertEquals(1, results.get(Boolean.TRUE).size());
         } catch (Throwable t) {
@@ -263,7 +264,8 @@ public class ElasticsearchClientRxImplTest {
         docs.add(userData.toString());
 
         try {
-            Map<Boolean, List<ElasticsearchValidationResult>> results = elasticsearchClientRx.validateDocs(docs)
+            Map<Boolean, List<ElasticsearchValidationResult>> results = elasticsearchClientRx
+                    .validateDocs(docs, DocWriteRequest.OpType.INDEX)
                     .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
             Assert.assertEquals(1, results.get(Boolean.TRUE).size());
         } catch (Throwable t) {
@@ -282,7 +284,8 @@ public class ElasticsearchClientRxImplTest {
         List<String> docs = new ArrayList<>();
         docs.add(userData.toString());
 
-        Map<Boolean, List<ElasticsearchValidationResult>> results = elasticsearchClientRx.validateDocs(docs)
+        Map<Boolean, List<ElasticsearchValidationResult>> results = elasticsearchClientRx
+                .validateDocs(docs, DocWriteRequest.OpType.INDEX)
                 .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
 
         Assert.assertEquals(1, results.get(Boolean.TRUE).size());
@@ -304,7 +307,8 @@ public class ElasticsearchClientRxImplTest {
         docs.add(goodDataStr);
         docs.add(badDataStr);
 
-        Map<Boolean, List<ElasticsearchValidationResult>> results = elasticsearchClientRx.validateDocs(docs)
+        Map<Boolean, List<ElasticsearchValidationResult>> results = elasticsearchClientRx
+                .validateDocs(docs, DocWriteRequest.OpType.INDEX)
                 .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
 
         Assert.assertEquals(1, results.get(Boolean.TRUE).size());
@@ -322,7 +326,26 @@ public class ElasticsearchClientRxImplTest {
         List<String> docs = new ArrayList<>();
         docs.add(userData.toString());
 
-        Map<Boolean, List<ElasticsearchValidationResult>> results = elasticsearchClientRx.validateDocs(docs)
+        Map<Boolean, List<ElasticsearchValidationResult>> results = elasticsearchClientRx
+                .validateDocs(docs, DocWriteRequest.OpType.INDEX)
+                .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
+        Assert.assertEquals(0, results.get(Boolean.TRUE).size());
+        Assert.assertEquals(1, results.get(Boolean.FALSE).size());
+    }
+
+    @Test
+    public void testValidateDocumentWithInvalidSchemaId() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        // load a user object from a local json file
+        String userDataStr = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.invalid_schemaId.data.json");
+        JsonNode userData = Json.decodeValue(userDataStr, JsonNode.class).get();
+
+        //add it to our list of documents to be validated
+        List<String> docs = new ArrayList<>();
+        docs.add(userData.toString());
+
+        Map<Boolean, List<ElasticsearchValidationResult>> results = elasticsearchClientRx
+                .validateDocs(docs, DocWriteRequest.OpType.INDEX)
                 .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
         Assert.assertEquals(0, results.get(Boolean.TRUE).size());
         Assert.assertEquals(1, results.get(Boolean.FALSE).size());
@@ -501,22 +524,38 @@ public class ElasticsearchClientRxImplTest {
     }
 
     @Test
+    public void testGet() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        MultiGetResponse getResponse = elasticsearchClientRx
+                .get(ESIndexTypeEnum.MUTABLE, List.of("dnpPlayer00002", "dnpPlayer00003"))
+                .blockingGet();
+        Assert.assertEquals(1, getResponse.getResponses()[0].getResponse().getSourceAsMap().get("schemaVersion"));
+        Assert.assertTrue(List.of("dnpPlayer00002", "dnpPlayer00003").contains(getResponse.getResponses()[0].getResponse().getId()));
+        Assert.assertEquals(2, getResponse.getResponses().length);
+    }
+
+    @Test
+    public void testGetNonExistingDocument() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        MultiGetResponse getResponse = elasticsearchClientRx
+                .get(ESIndexTypeEnum.MUTABLE, List.of("dnpPlayerDummy1", "dnpPlayerDummy2"))
+                .blockingGet();
+        Assert.assertFalse(getResponse.getResponses()[0].getResponse().isExists());
+        Assert.assertFalse(getResponse.getResponses()[1].getResponse().isExists());
+        Assert.assertEquals(2, getResponse.getResponses().length);
+    }
+
+    @Test
     public void testDelete() {
         System.out.println("***** " + name.getMethodName() + " *****");
-        BulkResponse deleteReponse = elasticsearchClientRx
-                .delete(ESIndexTypeEnum.MUTABLE, List.of("dnpPlayer00001"))
-                .blockingGet();
-
-        Assert.assertEquals(RestStatus.OK, deleteReponse.getItems()[0].status());
+        BulkResponse deleteResponse = deleteDocument(List.of("dnpPlayer00001"));
+        Assert.assertEquals(RestStatus.OK, deleteResponse.getItems()[0].status());
     }
 
     @Test
     public void testDeleteNonExistingDocument() {
         System.out.println("***** " + name.getMethodName() + " *****");
-        BulkResponse deleteReponse = elasticsearchClientRx
-                .delete(ESIndexTypeEnum.MUTABLE, List.of("random_id"))
-                .blockingGet();
-
+        BulkResponse deleteReponse = deleteDocument(List.of("random_id"));
         Assert.assertEquals(RestStatus.NOT_FOUND, deleteReponse.getItems()[0].status());
     }
 
@@ -569,7 +608,7 @@ public class ElasticsearchClientRxImplTest {
     }
 
     @Test
-    public void testIndexDocumentWithNoMapping() throws Exception {
+    public void testIndexDocumentWithNoMapping() {
         System.out.println("***** " + name.getMethodName() + " *****");
         // Step #1: Index documents
         String dnpUserData = ResourceUtils.loadResource("/elasticsearch/data/dnpHike.data.json");
@@ -626,6 +665,114 @@ public class ElasticsearchClientRxImplTest {
     }
 
     @Test
+    public void testIndexWithOlderSchemaVersion() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        indexOrUpdateWithAndOlderSchemaVersion(DocWriteRequest.OpType.INDEX);
+    }
+
+    @Test
+    public void testUpdateWithOlderSchemaVersion() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        indexOrUpdateWithAndOlderSchemaVersion(DocWriteRequest.OpType.UPDATE);
+    }
+
+    private void indexOrUpdateWithAndOlderSchemaVersion(DocWriteRequest.OpType opType) {
+        deleteDocument(List.of("dnpPlayer00004"));
+
+        String payloadDnpPlayer4 = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer4.schemaVersion2.data.json");
+        List<String> payload = Collections.singletonList(payloadDnpPlayer4);
+
+        Single<BulkResponse> response;
+        if (opType == DocWriteRequest.OpType.INDEX) {
+            response = elasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, payload);
+        } else {
+            response = elasticsearchClientRx.update(ESIndexTypeEnum.MUTABLE, payload);
+        }
+        assertEquals(200, response.blockingGet().status().getStatus());
+
+        try {
+            // Upload doc with an older schemaVersion
+            String payloadDnpPlayer4Old = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer4.schemaVersion1.data.json");
+            List<String> payloadOld = Collections.singletonList(payloadDnpPlayer4Old);
+            if (opType == DocWriteRequest.OpType.INDEX) {
+                elasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, payloadOld).blockingGet();
+            } else {
+                elasticsearchClientRx.update(ESIndexTypeEnum.MUTABLE, payloadOld).blockingGet();
+            }
+        } catch (Exception e) {
+            if (e.getCause() instanceof ElasticsearchValidationException) {
+                ((ElasticsearchValidationException)e.getCause())
+                        .getFailedItems().get(0).getResult()
+                        .onFailure(rootException -> {
+                                assertTrue(rootException instanceof BadRequestException);
+                                assertTrue(rootException.getMessage().contains("Invalid schemaVersion=1"));
+                        });
+            }
+        }
+    }
+
+    @Test
+    public void testIndexWithNewerSchemaVersion() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        indexOrUpdateWithAndNewerSchemaVersion(DocWriteRequest.OpType.INDEX);
+    }
+
+    @Test
+    public void testUpdateWithNewerSchemaVersion() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        indexOrUpdateWithAndNewerSchemaVersion(DocWriteRequest.OpType.UPDATE);
+    }
+
+    private void indexOrUpdateWithAndNewerSchemaVersion(DocWriteRequest.OpType opType) {
+        deleteDocument(List.of("dnpPlayer00004"));
+
+        String payloadDnpPlayer4 = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer4.schemaVersion1.data.json");
+        List<String> payload = Collections.singletonList(payloadDnpPlayer4);
+
+        Single<BulkResponse> response;
+        if (opType == DocWriteRequest.OpType.INDEX) {
+            response = elasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, payload);
+        } else {
+            response = elasticsearchClientRx.update(ESIndexTypeEnum.MUTABLE, payload);
+        }
+        assertEquals(200, response.blockingGet().status().getStatus());
+
+        // Upload doc with a newer schemaVersion
+        String payloadDnpPlayer4New = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer4.schemaVersion2.data.json");
+        List<String> payloadNew = Collections.singletonList(payloadDnpPlayer4New);
+        Single<BulkResponse> newResponse;
+        if (opType == DocWriteRequest.OpType.INDEX) {
+            newResponse = elasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, payloadNew);
+        } else {
+            newResponse = elasticsearchClientRx.update(ESIndexTypeEnum.MUTABLE, payloadNew);
+        }
+        assertEquals(200, newResponse.blockingGet().status().getStatus());
+
+    }
+
+    @Test
+    public void testUpdateWithMissingId() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        String dnpUserData = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.missing_id.data.json");
+        List<String> payload = List.of(dnpUserData);
+        try {
+            BulkResponse updateResponse = elasticsearchClientRx.update(ESIndexTypeEnum.MUTABLE, payload).blockingGet();
+        } catch (Exception e) {
+            if (e.getCause() instanceof ElasticsearchValidationException) {
+                ((ElasticsearchValidationException)e.getCause())
+                        .getFailedItems().get(0).getResult()
+                        .onFailure(rootException -> {
+                            assertTrue(rootException instanceof NoSuchFieldException);
+                            assertTrue(rootException.getMessage()
+                                    .contains("field id not found, required for elasticsearch update operation"));
+                        });
+            }
+        }
+
+    }
+
+    @Test
     public void testUpdateExistingDocument() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
         testUpdateDocument(DocWriteRequest.OpType.UPDATE);
@@ -650,6 +797,10 @@ public class ElasticsearchClientRxImplTest {
         assertEquals(200, updateResponse.blockingGet().status().getStatus());
         assertEquals(RestStatus.NOT_FOUND, updateResponse.blockingGet().getItems()[0].getFailure().getStatus());
 
+    }
+
+    private BulkResponse deleteDocument(List<String> docIds) {
+        return elasticsearchClientRx.delete(ESIndexTypeEnum.MUTABLE, docIds).blockingGet();
     }
 
     private void testUpdateDocument(DocWriteRequest.OpType opType) throws Exception {
@@ -682,7 +833,7 @@ public class ElasticsearchClientRxImplTest {
         List<String> updatePayload = List.of(dnpUserUpdateData);
 
         Single<BulkResponse> updateResponse;
-        if (opType==DocWriteRequest.OpType.INDEX) {
+        if (opType == DocWriteRequest.OpType.INDEX) {
             updateResponse = elasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, updatePayload);
         } else {
             updateResponse = elasticsearchClientRx.update(ESIndexTypeEnum.MUTABLE, updatePayload);

@@ -52,7 +52,7 @@ public class JsTransitionActionHandler extends JsEntity {
         this.transitionHandlerInfo = transitionHandlerInfo;
         this.poolSupplier = poolSupplier;
         this.graalContextPool = poolSupplier.apply(name);
-        ModuleConfigMonitor.register(moduleContext.getModuleName(), this::onConfigChange);
+        ModuleConfigMonitor.register(moduleContext, this::onConfigChange);
         this.annotationData = new TLTransitionEventHandler() {
 
             @Override

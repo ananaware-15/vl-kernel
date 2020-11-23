@@ -14,7 +14,6 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
-import com.tracelink.dnp.sdk.graal.FileMonitor;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
@@ -132,7 +131,6 @@ public class JsTestBase extends ContextTestHelper {
         RxJavaPlugins.setIoSchedulerHandler(scheduler -> Schedulers.trampoline());
 
         contextLogger = PowerMockito.mock(ContextLogger.class);
-        FileMonitor.getInstance().initialize(PowerMockito.mock(io.vertx.core.Vertx.class), ".", contextLogger);
 
         PrefixLookupManager prefixLookupManager = PowerMockito.mock(PrefixLookupManager.class);
         PowerMockito.when(prefixLookupManager.getPrefix(anyString(), anyString(), anyString()))

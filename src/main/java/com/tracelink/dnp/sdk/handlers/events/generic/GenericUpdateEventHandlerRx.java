@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.handlers.events.generic;
 
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.sdk.handlers.events.js.GenericTLObject;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.utils.EventUtils.DataObjectEventType;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;

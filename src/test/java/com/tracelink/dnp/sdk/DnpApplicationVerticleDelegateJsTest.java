@@ -28,7 +28,7 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
-import com.tracelink.dnp.sdk.handlers.events.js.GenericTLObject;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.handlers.messages.js.DnpActivityProcessorJs;
 import com.tracelink.dnp.sdk.handlers.messages.js.DnpDeciderProcessorJs;
 import com.tracelink.dnp.sdk.handlers.messages.js.DnpNotificationProcessorJs;

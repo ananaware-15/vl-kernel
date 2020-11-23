@@ -196,15 +196,11 @@ public abstract class ClientFactory {
                     SchemasRepo schemasRepo = SchemasRepo.getInstance(vertx, contextLogger);
                     SchemaValidator schemaValidator = awsHub.getSchemaValidator();
 
-                    schemasRepo.appendSchemasForApp(dnpHeaderData.getAppName(), testMapping)
-                            .andThen(schemasRepo.getListOfTypesAndRelationshipsSchemasForApp(
-                                    dnpHeaderData.getAppName()))
-                            .doOnSuccess(schemas -> schemaValidator.loadSchema(
-                                    schemaValidator.toRegistryInfoList(schemas).get()))
-                            .doOnError(throwable -> contextLogger.error("Failed to initialize SchemaValidator",
-                                    throwable))
-                            .subscribeOn(Schedulers.io())
-                            .blockingGet();
+                    schemasRepo.appendSchemasForAppNonRx(dnpHeaderData.getAppName(), testMapping);
+                    List<String> schemas = schemasRepo
+                            .getListOfTypesAndRelationshipsSchemasForAppNonRx(dnpHeaderData.getAppName());
+                    schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(schemas)
+                            .orElseThrow(e -> e));
                 }
 
         ).getOrElseGet(ex -> {

@@ -52,7 +52,7 @@ public class JsConditionHandler extends JsEntity {
         this.conditionHandlerInfo = conditionHandlerInfo;
         this.poolSupplier = poolSupplier;
         this.graalContextPool = poolSupplier.apply(name);
-        ModuleConfigMonitor.register(moduleContext.getModuleName(), this::onConfigChange);
+        ModuleConfigMonitor.register(moduleContext, this::onConfigChange);
         this.annotationData = new TLConditionHandler() {
 
             @Override

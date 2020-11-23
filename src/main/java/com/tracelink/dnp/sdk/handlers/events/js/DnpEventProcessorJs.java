@@ -16,6 +16,7 @@ import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.js.EventHandler;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
@@ -30,6 +31,7 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.lang.annotation.Annotation;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 
 import static com.tracelink.dnp.sdk.utils.PojoSchemaUtils.pascalCase;
@@ -56,6 +58,9 @@ public class DnpEventProcessorJs
         this.handler = new JsHandler<>(moduleContext, handlerInfo, poolSupplier) {};
         this.requestClass = handler.getRequestType();
         this.responseClass = handler.getResponseType();
+
+        Optional.ofNullable(builder.getFileMonitor())
+                .ifPresent(fm -> fm.notifyOnUpdate(handler.getSourceCodeLocation(), handler::reloadSourceFile));
 
         String moduleName = builder.getModuleContext().getModuleName()
                 .replace("module-", "").replace("-", "");

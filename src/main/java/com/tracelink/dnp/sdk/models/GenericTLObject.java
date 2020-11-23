@@ -1,4 +1,4 @@
-package com.tracelink.dnp.sdk.handlers.events.js;
+package com.tracelink.dnp.sdk.models;
 
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;

@@ -12,7 +12,6 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.graal.FileMonitor;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
@@ -42,6 +41,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.utils.JsUtils.JS_DIRECTORY;
@@ -289,12 +289,11 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
      */
     private Single<Pair<TransitionKey, Object>> registerJsConditionHandler(ModuleContext moduleContext,
                                                                            ConditionEventHandlerInfo conditionInfo) {
-        String contextName = StringUtils.joinWith(":", conditionInfo.getFromState(), conditionInfo.toString(),
-                conditionInfo.getObjectType());
         String location = StringUtils
                 .joinWith("/", moduleContext.getDeployedAt(), conditionInfo.getHandler());
         return Single.just(conditionInfo)
-                .map(condition -> new JsConditionHandler(location, conditionInfo, createGraalContextPool(contextName)))
+                .map(condition -> new JsConditionHandler(moduleContext, location, conditionInfo,
+                        this::createGraalContextPool))
                 .map(handler -> Pair.of(new TransitionKey(conditionInfo.getFromState(), conditionInfo.getToState(),
                         conditionInfo.getObjectType()), handler));
     }
@@ -318,13 +317,11 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
      */
     private Single<Pair<TransitionKey, Object>> registerJsTransitionHandler(ModuleContext moduleContext,
                                                     TransitionEventHandlerInfo transitionInfo) {
-        String contextName = StringUtils.joinWith(":", transitionInfo.getFromState(), transitionInfo.toString(),
-                transitionInfo.getObjectType());
         String location = StringUtils
                 .joinWith("/", moduleContext.getDeployedAt(), transitionInfo.getHandler());
         return Single.just(transitionInfo)
-                .map(condition -> new JsTransitionActionHandler(location, transitionInfo,
-                        createGraalContextPool(contextName)))
+                .map(condition -> new JsTransitionActionHandler(moduleContext, location, transitionInfo,
+                        this::createGraalContextPool))
                 .map(handler -> Pair.of(new TransitionKey(transitionInfo.getFromState(), transitionInfo.getToState(),
                         transitionInfo.getObjectType()), handler));
     }

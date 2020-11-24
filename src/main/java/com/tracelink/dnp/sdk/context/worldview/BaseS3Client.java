@@ -22,6 +22,7 @@ import com.tracelink.dnp.sdk.models.s3.IS3Category;
 import com.tracelink.dnp.sdk.models.s3.S3BucketConfiguration;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.sdk.models.s3.StaticS3;
+import com.tracelink.dnp.sdk.models.s3.TransferS3;
 import com.tracelink.dnp.sdk.utils.CaseUtils;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -101,7 +102,7 @@ public abstract class BaseS3Client {
 
     // type of buckets supported
     protected static final List<Class<? extends IS3Category>> S3_BUCKET_TYPE_CLASSES =
-            Lists.newArrayList(DynamicS3.class, StaticS3.class, EphemeralS3.class);
+            Lists.newArrayList(DynamicS3.class, StaticS3.class, EphemeralS3.class, TransferS3.class);
 
     protected BaseS3Client(Vertx vertx,
                            DnpHeaderData dnpHeaderData,
@@ -299,6 +300,8 @@ public abstract class BaseS3Client {
                 return getBucketByType(EphemeralS3.class);
             case STATIC:
                 return getBucketByType(StaticS3.class);
+            case TRANSFER:
+                return getBucketByType(TransferS3.class);
             case DYNAMIC:
             default:
                 // For now we'll return the Dynamic type for default.
@@ -415,29 +418,14 @@ public abstract class BaseS3Client {
         String sourceFullKey = generateKey(sourceS3Type, sourceKeyRelative);
         String destinationFullKey = generateKey(destinationS3Type, destinationKeyRelative);
 
-        // check if source object exists
-        return getObjectMetadata(getBucketByType(sourceS3Type), sourceFullKey)
-                .flatMap(metadataFromS3 -> {
-                    if (metadataFromS3 == null) {
-                        throw keyRelativeNotFoundException(sourceFullKey);
-                    }
+        CopyObjectRequest request = CopyObjectRequest.builder()
+                .copySource(URLEncoder.encode(getBucketByType(sourceS3Type) + "/"
+                        + sourceFullKey, StandardCharsets.UTF_8))
+                .destinationBucket(getBucketByType(destinationS3Type))
+                .destinationKey(destinationFullKey)
+                .build();
 
-                    // access control
-                    metadataFromS3 = convertMetadataKeysToCamelCase(metadataFromS3);
-                    // throw exception if user does not have access
-                    if (!hasAccess(sourceKeyRelative, metadataFromS3)) {
-                        throw accessDeniedException();
-                    }
-
-                    CopyObjectRequest request = CopyObjectRequest.builder()
-                            .copySource(URLEncoder.encode(getBucketByType(sourceS3Type) + "/"
-                                    + sourceFullKey, StandardCharsets.UTF_8))
-                            .destinationBucket(getBucketByType(destinationS3Type))
-                            .destinationKey(destinationFullKey)
-                            .build();
-
-                    return RxUtils.fromFuture(s3AsyncClient.copyObject(request));
-                });
+        return RxUtils.fromFuture(s3AsyncClient.copyObject(request));
     }
 
     /**
@@ -522,8 +510,14 @@ public abstract class BaseS3Client {
                             Try.run(() -> promise.complete(response))
                                     .andFinallyTry(response::close);
                         })
-                        .onFailure(e -> promise.fail(e));
-            }).flatMapSingle(response -> Single.fromCallable(() -> true))
+                        .onFailure(e -> {
+                            e.printStackTrace();
+                            promise.fail(e);
+                        });
+            }).flatMapSingle(response -> {
+                System.out.println(response);
+                return Single.fromCallable(() -> true);
+            })
                     .onErrorResumeNext(ex -> {
                         if (ex instanceof NoSuchKeyException) {
                             return Single.fromCallable(() -> false);

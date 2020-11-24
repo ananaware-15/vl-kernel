@@ -152,10 +152,14 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     public Single<Boolean> doesObjectExist(S3TypeEnum s3TypeEnum, String keyRelative) {
         contextLogger.debug("Invoked doesObjectExist on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
-        s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.DOES_OBJECT_EXISTS).get()
-                .increment();
-        return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.DOES_OBJECT_EXISTS).get()
-                .record(() -> doesObjectExist(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative)));
+        return Single.fromCallable(io.micrometer.core.instrument.Timer::start)
+                .flatMap(sample -> doesObjectExist(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative))
+                        .doFinally(() -> {
+                            sample.stop(s3MetricRegistry
+                                    .getTimer(S3MetricRegistry.S3MetricsEnum.DOES_OBJECT_EXISTS).get());
+                            s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.DOES_OBJECT_EXISTS).get()
+                                    .increment();
+                        }));
     }
 
     /**
@@ -165,10 +169,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     public Maybe<ListObjectsV2Response> listObjects(S3TypeEnum s3TypeEnum, String keyRelative, S3Options s3Options) {
         contextLogger.debug("Invoked listObjects on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
-        s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.LIST_OBJECTS).get()
-                .increment();
-        return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.LIST_OBJECTS).get()
-                .record(() -> {
+        return Maybe.fromCallable(io.micrometer.core.instrument.Timer::start)
+                .flatMap(sample -> {
                     int maxKeysToList = 1000; // default value
                     if (s3Options != null) {
                         int maxKeysToListFromS3Options = s3Options.getMaxKeysToList();
@@ -187,7 +189,13 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             s3TypeEnum,
                             keyRelative,
                             finalMaxKeysToList,
-                            null).toMaybe();
+                            null).toMaybe()
+                            .doFinally(() -> {
+                                sample.stop(s3MetricRegistry
+                                        .getTimer(S3MetricRegistry.S3MetricsEnum.LIST_OBJECTS).get());
+                                s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.LIST_OBJECTS).get()
+                                        .increment();
+                            });
                 });
     }
 
@@ -202,10 +210,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             S3Options s3Options) {
         contextLogger.debug("Invoked listNextBatchOfObjects on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
-        s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.LIST_NEXT_BATCH_OF_OBJECTS).get()
-                .increment();
-        return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.LIST_NEXT_BATCH_OF_OBJECTS).get()
-                .record(() -> {
+        return Maybe.fromCallable(io.micrometer.core.instrument.Timer::start)
+                .flatMap(sample -> {
                     int maxKeysToList = 1000; // default value
                     if (s3Options != null) {
                         int maxKeysToListFromS3Options = s3Options.getMaxKeysToList();
@@ -224,7 +230,13 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             s3TypeEnum,
                             keyRelative,
                             finalMaxKeysToList,
-                            continuationToken).toMaybe();
+                            continuationToken).toMaybe()
+                            .doFinally(() -> {
+                                sample.stop(s3MetricRegistry
+                                        .getTimer(S3MetricRegistry.S3MetricsEnum.LIST_NEXT_BATCH_OF_OBJECTS).get());
+                                s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.LIST_NEXT_BATCH_OF_OBJECTS)
+                                        .get().increment();
+                            });
                 });
     }
 
@@ -235,10 +247,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     public Maybe<JsonObject> getModeledObject(S3TypeEnum s3TypeEnum, String keyRelative) {
         contextLogger.debug("Invoked getObject on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
-        s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.GET_OBJECT).get()
-                .increment();
-        return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.GET_OBJECT).get()
-                .record(() -> {
+        return Maybe.fromCallable(io.micrometer.core.instrument.Timer::start)
+                .flatMap(sample -> {
                     // handle empty relativeKey
                     if (isEmpty(keyRelative)) {
                         return Maybe.error(emptyKeyRelativeException());
@@ -277,6 +287,11 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     return Maybe.empty();
                                 }
                                 return Maybe.error(ex);
+                            }).doFinally(() -> {
+                                sample.stop(s3MetricRegistry
+                                        .getTimer(S3MetricRegistry.S3MetricsEnum.GET_MODELED_OBJECT).get());
+                                s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.GET_MODELED_OBJECT).get()
+                                        .increment();
                             });
                 });
     }
@@ -288,10 +303,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     public Maybe<byte[]> getUnmodeledObjectAsBytes(S3TypeEnum s3TypeEnum, String keyRelative) {
         contextLogger.debug("Invoked getUnmodeledObjectAsBytes on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
-        s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.GET_OBJECT_AS_BYTES).get()
-                .increment();
-        return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.GET_OBJECT_AS_BYTES).get()
-                .record(() -> {
+        return Maybe.fromCallable(io.micrometer.core.instrument.Timer::start)
+                .flatMap(sample -> {
                     // handle empty relativeKey
                     if (isEmpty(keyRelative)) {
                         return Maybe.error(emptyKeyRelativeException());
@@ -325,6 +338,12 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     return Maybe.empty();
                                 }
                                 return Maybe.error(ex);
+                            }).doFinally(() -> {
+                                sample.stop(s3MetricRegistry
+                                        .getTimer(S3MetricRegistry.S3MetricsEnum.GET_UNMODELED_OBJECT_AS_BYTES).get());
+                                s3MetricRegistry.getCounter(
+                                        S3MetricRegistry.S3MetricsEnum.GET_UNMODELED_OBJECT_AS_BYTES).get()
+                                        .increment();
                             });
                 });
     }
@@ -336,10 +355,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     public Maybe<Map<String, String>> getMetadata(S3TypeEnum s3TypeEnum, String keyRelative) {
         contextLogger.debug("Invoked getMetadata on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
-        s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.GET_METADATA).get()
-                .increment();
-        return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.GET_METADATA).get()
-                .record(() -> getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative))
+        return Maybe.fromCallable(io.micrometer.core.instrument.Timer::start)
+                .flatMap(sample -> getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative))
                         .toMaybe()
                         .flatMap(metadataFromS3 -> {
                             // access control
@@ -370,6 +387,11 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             } else {
                                 return Maybe.error(ex);
                             }
+                        }).doFinally(() -> {
+                            sample.stop(s3MetricRegistry
+                                    .getTimer(S3MetricRegistry.S3MetricsEnum.GET_METADATA).get());
+                            s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.GET_METADATA).get()
+                                    .increment();
                         }));
     }
 
@@ -384,10 +406,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             S3Options s3Options) {
         contextLogger.debug("Invoked putObject on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
-        s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.PUT_OBJECT).get()
-                .increment();
-        return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.PUT_OBJECT).get()
-                .record(() -> {
+        return Single.fromCallable(io.micrometer.core.instrument.Timer::start)
+                .flatMap(sample -> {
                     // handle empty relativeKey
                     if (isEmpty(keyRelative)) {
                         return Single.error(emptyKeyRelativeException());
@@ -456,7 +476,14 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                         : new JsonObject().toBytes().get();
 
                                 return putObjectInternal(s3TypeEnum, keyRelative, bytes,
-                                        "application/octet-stream", metadataToS3, false);
+                                        "application/octet-stream", metadataToS3, false)
+                                        .doFinally(() -> {
+                                            sample.stop(s3MetricRegistry
+                                                    .getTimer(S3MetricRegistry.S3MetricsEnum.PUT_MODELED_OBJECT).get());
+                                            s3MetricRegistry.getCounter(
+                                                    S3MetricRegistry.S3MetricsEnum.PUT_UNMODELED_OBJECT_AS_BYTES).get()
+                                                    .increment();
+                                        });
                             });
                 });
     }
@@ -472,10 +499,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             S3Options s3Options) {
         contextLogger.debug("Invoked putObjectAsBytes on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
-        s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.PUT_OBJECT_AS_BYTES).get()
-                .increment();
-        return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.PUT_OBJECT_AS_BYTES).get()
-                .record(() -> {
+        return Single.fromCallable(io.micrometer.core.instrument.Timer::start)
+                .flatMap(sample -> {
                     // handle empty relativeKey
                     if (isEmpty(keyRelative)) {
                         return Single.error(emptyKeyRelativeException());
@@ -498,7 +523,15 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
                                 return putObjectInternal(s3TypeEnum, keyRelative, bytes,
                                         "application/octet-stream",
-                                        convertMetadataKeysToSnakeCase(metadata), false);
+                                        convertMetadataKeysToSnakeCase(metadata), false)
+                                        .doFinally(() -> {
+                                            sample.stop(s3MetricRegistry.getTimer(
+                                                    S3MetricRegistry.S3MetricsEnum.PUT_UNMODELED_OBJECT_AS_BYTES)
+                                                    .get());
+                                            s3MetricRegistry.getCounter(
+                                                    S3MetricRegistry.S3MetricsEnum.PUT_UNMODELED_OBJECT_AS_BYTES).get()
+                                                    .increment();
+                                        });
                             });
 
                 });
@@ -515,10 +548,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             S3Options s3Options) {
         contextLogger.debug("Invoked updateObject on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
-        s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.UPDATE_OBJECT).get()
-                .increment();
-        return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.UPDATE_OBJECT).get()
-                .record(() -> {
+        return Single.fromCallable(io.micrometer.core.instrument.Timer::start)
+                .flatMap(sample -> {
                     // handle empty relativeKey
                     if (isEmpty(keyRelative)) {
                         return Single.error(emptyKeyRelativeException());
@@ -603,7 +634,15 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                         : new JsonObject().toBytes().get();
 
                                 return putObjectInternal(s3TypeEnum, keyRelative, bytes,
-                                        "application/octet-stream", metadataToS3, true);
+                                        "application/octet-stream", metadataToS3, true)
+                                        .doFinally(() -> {
+                                            sample.stop(s3MetricRegistry
+                                                    .getTimer(S3MetricRegistry
+                                                            .S3MetricsEnum.UPDATE_MODELED_OBJECT).get());
+                                            s3MetricRegistry.getCounter(S3MetricRegistry
+                                                    .S3MetricsEnum.UPDATE_MODELED_OBJECT).get()
+                                                    .increment();
+                                        });
                             });
                 });
     }
@@ -619,10 +658,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             S3Options s3Options) {
         contextLogger.debug("Invoked updateObjectAsBytes on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
-        s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.UPDATE_OBJECT_AS_BYTES).get()
-                .increment();
-        return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.UPDATE_OBJECT_AS_BYTES).get()
-                .record(() -> Try.of(() -> {
+        return Single.fromCallable(io.micrometer.core.instrument.Timer::start)
+                .flatMap(sample -> {
                     // handle empty relativeKey
                     if (isEmpty(keyRelative)) {
                         throw emptyKeyRelativeException();
@@ -654,8 +691,13 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
                                 return putObjectInternal(s3TypeEnum, keyRelative, bytes,
                                         "application/octet-stream", metadataToS3, true);
+                            }).doFinally(() -> {
+                                sample.stop(s3MetricRegistry.getTimer(
+                                        S3MetricRegistry.S3MetricsEnum.UPDATE_UNMODELED_OBJECT_AS_BYTES).get());
+                                s3MetricRegistry.getCounter(S3MetricRegistry
+                                        .S3MetricsEnum.UPDATE_UNMODELED_OBJECT_AS_BYTES).get().increment();
                             });
-                }).get());
+                });
     }
 
     /**
@@ -665,10 +707,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     public Single<Boolean> deleteObject(S3TypeEnum s3TypeEnum, String keyRelative) {
         contextLogger.debug("Invoked deleteObject on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
-        s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.DELETE_OBJECT).get()
-                .increment();
-        return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.DELETE_OBJECT).get()
-                .record(() -> Try.of(() -> {
+        return Single.fromCallable(io.micrometer.core.instrument.Timer::start)
+                .flatMap(sample -> {
                     // handle empty relativeKey
                     if (isEmpty(keyRelative)) {
                         throw emptyKeyRelativeException();
@@ -688,9 +728,15 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     throw accessDeniedException();
                                 }
 
-                                return deleteObjectInternal(s3TypeEnum, keyRelative);
+                                return deleteObjectInternal(s3TypeEnum, keyRelative)
+                                        .doFinally(() -> {
+                                            sample.stop(s3MetricRegistry
+                                                    .getTimer(S3MetricRegistry.S3MetricsEnum.DELETE_OBJECT).get());
+                                            s3MetricRegistry.getCounter(S3MetricRegistry
+                                                    .S3MetricsEnum.DELETE_OBJECT).get().increment();
+                                        });
                             });
-                }).get());
+                });
     }
 
     /**
@@ -700,22 +746,27 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     public Single<List<String>> deleteObjects(S3TypeEnum s3TypeEnum, List<String> keyRelatives) {
         contextLogger.debug("Invoked deleteObjects on S3ClientRx, s3TypeEnum:{}, keyRelatives:{}",
                 s3TypeEnum, keyRelatives);
-        s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.DELETE_OBJECTS).get()
-                .increment();
-        return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.DELETE_OBJECTS).get()
-                .record(() -> hasAccessToDeleteObjects(s3TypeEnum, keyRelatives)
+        return Single.fromCallable(io.micrometer.core.instrument.Timer::start)
+                .flatMap(sample -> hasAccessToDeleteObjects(s3TypeEnum, keyRelatives)
                         .flatMap(keysToDelete -> Observable.fromIterable(keysToDelete)
                                 .flatMapSingle(keyToDelete -> deleteObjectInternal(s3TypeEnum, keyToDelete)
                                         .map(isDeleted -> Pair.of(keyToDelete, isDeleted)))
                                 .filter(Pair::getRight)
                                 .map(Pair::getLeft)
-                                .toList()));
+                                .toList())
+                        .doFinally(() -> {
+                            sample.stop(s3MetricRegistry
+                                    .getTimer(S3MetricRegistry.S3MetricsEnum.DELETE_OBJECTS).get());
+                            s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.DELETE_OBJECTS).get()
+                                    .increment();
+                        }));
     }
 
     /**
      * {@inheritDoc}
      */
     @Override
+    @Deprecated
     public Single<String> getPresignedUrl(
             S3TypeEnum s3TypeEnum,
             String keyRelative,
@@ -723,15 +774,18 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             S3Options s3Options) {
         contextLogger.debug("Invoked getPresignedUrl on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
-        s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.GET_PRE_SIGNED_URL).get()
-                .increment();
-        return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.GET_PRE_SIGNED_URL).get()
-                .record(() -> getPresignedUrlWithAuthzCheck(
+        return Single.fromCallable(io.micrometer.core.instrument.Timer::start)
+                .flatMap(sample -> getPresignedUrlWithAuthzCheck(
                         s3TypeEnum,
                         keyRelative,
                         signatureDurationInMinutes,
                         s3Options
-                ));
+                ).doFinally(() -> {
+                    sample.stop(s3MetricRegistry
+                            .getTimer(S3MetricRegistry.S3MetricsEnum.GET_PRE_SIGNED_URL).get());
+                    s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.GET_PRE_SIGNED_URL).get()
+                            .increment();
+                }));
     }
 
     /**
@@ -766,6 +820,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     @Override
     public Single<CopyObjectResponse> copyObject(S3TypeEnum sourceS3Type, String sourceKeyRelative,
                                                  S3TypeEnum destinationS3Type, String destinationKeyRelative) {
+        contextLogger.debug("Invoked copyObject on S3ClientRx, sourceS3Type:{}, sourceKeyRelative:{}, sourceS3Type:{},"
+                + " sourceKeyRelative:{} ", sourceS3Type, sourceKeyRelative, destinationS3Type, destinationKeyRelative);
         return Single.fromCallable(Timer::start)
                 .flatMap(sample -> hasAccess(sourceS3Type, sourceKeyRelative)
                         .filter(access -> access)
@@ -808,22 +864,24 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     public Single<byte[]> getPresignedObjectBytes(String presignedUrl) {
         contextLogger.debug(
                 String.format("Invoked getPresignedObjectBytes on S3ClientRx, presignedUrl:%s", presignedUrl));
-        s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.GET_PRE_SIGNED_OBJECT_AS_BYTES).get()
-                .increment();
-        return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.GET_PRE_SIGNED_OBJECT_AS_BYTES).get()
-                .record(() ->
-                        Single.fromCallable(() -> {
-                            HttpRequest request = HttpRequest.newBuilder()
-                                    .uri(new URI(presignedUrl))
-                                    .GET()
-                                    .build();
+        return Single.fromCallable(io.micrometer.core.instrument.Timer::start)
+                .flatMap(sample -> Single.fromCallable(() -> {
+                    HttpRequest request = HttpRequest.newBuilder()
+                            .uri(new URI(presignedUrl))
+                            .GET()
+                            .build();
 
-                            CompletableFuture<HttpResponse<InputStream>> response = HttpClient.newBuilder()
-                                    .build()
-                                    .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
+                    CompletableFuture<HttpResponse<InputStream>> response = HttpClient.newBuilder()
+                            .build()
+                            .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
 
-                            return IOUtils.toByteArray(response.get().body());
-                        }));
+                    return IOUtils.toByteArray(response.get().body());
+                }).doFinally(() -> {
+                    sample.stop(s3MetricRegistry.getTimer(
+                            S3MetricRegistry.S3MetricsEnum.GET_PRE_SIGNED_OBJECT_AS_BYTES).get());
+                    s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.GET_PRE_SIGNED_OBJECT_AS_BYTES)
+                            .get().increment();
+                }));
     }
 
     /**
@@ -833,17 +891,21 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     public Single<CreateMultipartUploadResponse> createMultipartUpload(S3TypeEnum s3TypeEnum, String keyRelative) {
         contextLogger.debug("Invoked createMultipartUpload on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
-        s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.CREATE_MULTIPART_UPLOAD).get()
-                .increment();
-        return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.CREATE_MULTIPART_UPLOAD).get()
-                .record(() -> {
+        return Single.fromCallable(io.micrometer.core.instrument.Timer::start)
+                .flatMap(sample -> {
                     CompletableFuture<CreateMultipartUploadResponse> response =
                             s3AsyncClient.createMultipartUpload(CreateMultipartUploadRequest.builder()
                                     .bucket(getBucketByType(s3TypeEnum))
                                     .key(generateKey(s3TypeEnum, keyRelative))
                                     .build());
 
-                    return RxUtils.fromFuture(response);
+                    return RxUtils.fromFuture(response)
+                            .doFinally(() -> {
+                                sample.stop(s3MetricRegistry.getTimer(
+                                        S3MetricRegistry.S3MetricsEnum.CREATE_MULTIPART_UPLOAD).get());
+                                s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.CREATE_MULTIPART_UPLOAD)
+                                        .get().increment();
+                            });
                 });
     }
 
@@ -859,10 +921,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         contextLogger.debug(
                 "Invoked uploadPart on S3ClientRx, s3TypeEnum:{}, keyRelative:{}, partNumber:{}, uploadId:{}",
                 s3TypeEnum, keyRelative, partNumber, uploadId);
-        s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.UPLOAD_PART).get()
-                .increment();
-        return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.UPLOAD_PART).get()
-                .record(() -> {
+        return Single.fromCallable(io.micrometer.core.instrument.Timer::start)
+                .flatMap(sample -> {
                     CompletableFuture<CompletedPart> part =
                             s3AsyncClient.uploadPart(UploadPartRequest.builder()
                                     .bucket(getBucketByType(s3TypeEnum))
@@ -875,7 +935,13 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                             .eTag(response.eTag())
                                             .build());
 
-                    return RxUtils.fromFuture(part);
+                    return RxUtils.fromFuture(part)
+                            .doFinally(() -> {
+                                sample.stop(s3MetricRegistry.getTimer(
+                                        S3MetricRegistry.S3MetricsEnum.UPLOAD_PART).get());
+                                s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.UPLOAD_PART)
+                                        .get().increment();
+                            });
                 });
     }
 
@@ -890,10 +956,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         contextLogger.debug(
                 "Invoked completeMultipartUpload on S3ClientRx, s3TypeEnum:{}, keyRelative:{}, uploadId:{}",
                 s3TypeEnum, keyRelative, uploadId);
-        s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.COMPLETE_MULTIPART_UPLOAD).get()
-                .increment();
-        return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.COMPLETE_MULTIPART_UPLOAD).get()
-                .record(() -> {
+        return Single.fromCallable(io.micrometer.core.instrument.Timer::start)
+                .flatMap(sample -> {
                     CompleteMultipartUploadRequest completeMultipartUploadRequest =
                             CompleteMultipartUploadRequest.builder()
                                     .bucket(getBucketByType(s3TypeEnum))
@@ -905,7 +969,13 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     CompletableFuture<CompleteMultipartUploadResponse> response =
                             s3AsyncClient.completeMultipartUpload(completeMultipartUploadRequest);
 
-                    return RxUtils.fromFuture(response);
+                    return RxUtils.fromFuture(response)
+                            .doFinally(() -> {
+                                sample.stop(s3MetricRegistry.getTimer(
+                                        S3MetricRegistry.S3MetricsEnum.UPLOAD_PART).get());
+                                s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.UPLOAD_PART)
+                                        .get().increment();
+                            });
                 });
     }
 
@@ -919,10 +989,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         contextLogger.debug(
                 "Invoked abortMultipartUpload on S3ClientRx, s3TypeEnum:{}, keyRelative:{}, uploadId:{}",
                 s3TypeEnum, keyRelative, uploadId);
-        s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.ABORT_MULTIPART_UPLOAD).get()
-                .increment();
-        return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.ABORT_MULTIPART_UPLOAD).get()
-                .record(() -> {
+        return Single.fromCallable(io.micrometer.core.instrument.Timer::start)
+                .flatMap(sample -> {
                     AbortMultipartUploadRequest abortMultipartUploadRequest =
                             AbortMultipartUploadRequest.builder()
                                     .bucket(getBucketByType(s3TypeEnum))
@@ -933,7 +1001,13 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     CompletableFuture<AbortMultipartUploadResponse> response =
                             s3AsyncClient.abortMultipartUpload(abortMultipartUploadRequest);
 
-                    return RxUtils.fromFuture(response);
+                    return RxUtils.fromFuture(response)
+                            .doFinally(() -> {
+                                sample.stop(s3MetricRegistry.getTimer(
+                                        S3MetricRegistry.S3MetricsEnum.UPLOAD_PART).get());
+                                s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.UPLOAD_PART)
+                                        .get().increment();
+                            });
                 });
     }
 

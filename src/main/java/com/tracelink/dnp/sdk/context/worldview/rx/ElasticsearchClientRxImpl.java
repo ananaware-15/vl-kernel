@@ -213,7 +213,9 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                 .filter(resp -> resp.getResponse().isExists())
                                 .collect(Collectors.toMap(
                                         resp -> resp.getResponse().getId(),
-                                        resp -> (Integer) resp.getResponse().getSourceAsMap().get("schemaVersion")
+                                        resp -> (Integer) resp.getResponse()
+                                                .getSourceAsMap()
+                                                .get("objectTypeSchemaVersion")
                                 ));
 
                 Map<Boolean, List<ElasticsearchValidationResult>> schemaVersionCheck = successes.stream()

@@ -194,7 +194,6 @@ public class ElasticsearchClientRxImplTest {
                 Map<String, Object> doc = new HashMap<>();
 
                 doc.put("schemaId", schemaId);
-                doc.put("schemaVersion", 1);
                 doc.put("objectTypeSchemaVersion", 1);
                 Map<String, Object> data = new HashMap<>();
                 data.put("id", a[0].replace("\"", ""));
@@ -558,7 +557,7 @@ public class ElasticsearchClientRxImplTest {
         MultiGetResponse getResponse = elasticsearchClientRx
                 .get(ESIndexTypeEnum.MUTABLE, List.of("dnpPlayer00002", "dnpPlayer00003"))
                 .blockingGet();
-        Assert.assertEquals(1, getResponse.getResponses()[0].getResponse().getSourceAsMap().get("schemaVersion"));
+        Assert.assertEquals(1, getResponse.getResponses()[0].getResponse().getSourceAsMap().get("objectTypeSchemaVersion"));
         Assert.assertTrue(List.of("dnpPlayer00002", "dnpPlayer00003").contains(getResponse.getResponses()[0].getResponse().getId()));
         Assert.assertEquals(2, getResponse.getResponses().length);
     }
@@ -734,7 +733,7 @@ public class ElasticsearchClientRxImplTest {
                         .getFailedItems().get(0).getResult()
                         .onFailure(rootException -> {
                                 assertTrue(rootException instanceof BadRequestException);
-                                assertTrue(rootException.getMessage().contains("Invalid schemaVersion=1"));
+                                assertTrue(rootException.getMessage().contains("Invalid objectTypeSchemaVersion=1"));
                         });
             }
         }

@@ -101,7 +101,7 @@ public abstract class BaseElasticsearchClient {
             if (payloadSchemaVersion < currentSchemaVersion) {
                 throw new BadRequestException("Invalid objectTypeSchemaVersion=" + payloadSchemaVersion
                         + " : cannot update to a lower version of the schema "
-                        + "for doc id: " + payloadDocId + " schema version: " + payloadSchemaVersion);
+                        + "for doc id: " + payloadDocId + " schema version: " + currentSchemaVersion);
             }
             return new ElasticsearchValidationResult(doc, jsonObject);
 

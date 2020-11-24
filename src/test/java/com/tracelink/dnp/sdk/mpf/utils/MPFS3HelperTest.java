@@ -133,9 +133,9 @@ public class MPFS3HelperTest {
 
         s3ClientRx = mock(S3ClientRxImpl.class);
 
-        when(s3ClientRx.putString(any(S3TypeEnum.class), anyString(), anyString())).thenReturn(getMockSinglePutObjectResponse());
+        when(s3ClientRx.putUnmodeledObjectAsBytes(any(S3TypeEnum.class), anyString(), any())).thenReturn(getMockSinglePutObjectResponse());
 
-        when(s3ClientRx.getString(any(S3TypeEnum.class), anyString())).thenReturn(getMockMaybeString());
+        when(s3ClientRx.getUnmodeledObjectAsBytes(any(S3TypeEnum.class), anyString())).thenReturn(getMockMaybeBytes());
 
         s3ClientRxFactory = mock(S3ClientRxFactory.class);
         whenNew(S3ClientRxFactory.class)
@@ -180,7 +180,7 @@ public class MPFS3HelperTest {
 
     @Test
     public void testRetrieveFromS3Failure() {
-        when(s3ClientRx.getString(any(S3TypeEnum.class), anyString())).thenReturn(getMockEmptyMaybeString());
+        when(s3ClientRx.getUnmodeledObjectAsBytes(any(S3TypeEnum.class), anyString())).thenReturn(getMockEmptyMaybeBytes());
 
         MessageInternal messageInternal = createMockMessageInternal();
 
@@ -199,7 +199,7 @@ public class MPFS3HelperTest {
 
     @Test
     public void testSaveToS3Failure() {
-        when(s3ClientRx.putString(any(S3TypeEnum.class), anyString(), anyString()))
+        when(s3ClientRx.putUnmodeledObjectAsBytes(any(S3TypeEnum.class), anyString(), any()))
                 .thenReturn(Single.error(new NotFoundException("No such key")));
 
         spiedMpfs3Helper.saveMPFMessageToS3(createMockMessageInternal())
@@ -285,15 +285,15 @@ public class MPFS3HelperTest {
         return Single.just(putObjectResponse);
     }
 
-    private static Maybe<String>getMockMaybeString() {
-        return Maybe.just(messageInternalAsString);
+    private static Maybe<byte[]>getMockMaybeBytes() {
+        return Maybe.just(messageInternalAsString.getBytes());
     }
 
     private static Single<PutObjectResponse> getMockEmptyMaybePutObjectResponse(){
         return Single.just(null);
     }
 
-    private static Maybe<String>getMockEmptyMaybeString() {
+    private static Maybe<byte[]>getMockEmptyMaybeBytes() {
         return Maybe.empty();
     }
 

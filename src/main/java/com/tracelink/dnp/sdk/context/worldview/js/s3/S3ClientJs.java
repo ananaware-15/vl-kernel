@@ -951,13 +951,13 @@ public class S3ClientJs {
                     @JsParameter(type = JsS3Type.class,
                             name = "sourceS3Type",
                             description = "Source S3 type"),
-                    @JsParameter(type = JsS3PresignedRequest.class,
+                    @JsParameter(type = String.class,
                             name = "sourceKeyRelative",
                             description = "Source key relative"),
                     @JsParameter(type = JsS3Type.class,
                             name = "destinationS3Type",
                             description = "Destination S3 type"),
-                    @JsParameter(type = JsS3PresignedRequest.class,
+                    @JsParameter(type = String.class,
                             name = "destinationKeyRelative",
                             description = "Destination key relative"),
             },
@@ -971,7 +971,9 @@ public class S3ClientJs {
         S3TypeEnum destinationS3TypeEnum = JsS3Type.convert(destinationS3Type);
 
         var result = delegate.copyObject(sourceS3TypeEnum, sourceKeyRelative,
-                destinationS3TypeEnum, destinationKeyRelative);
+                destinationS3TypeEnum, destinationKeyRelative)
+                .map(JsS3CopyObjectResponse::fromAwsResponse);
+
         return jsJava.toPromiseJson(result);
     }
 }

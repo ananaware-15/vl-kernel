@@ -3,7 +3,6 @@
   "dataspace": "default",
   "ownerId": "123456",
   "schemaId": "dnpUser",
-  "schemaVersion": 1,
   "objectTypeSchemaVersion": 1,
   "dataVersion": 0,
   "dnpUser": {

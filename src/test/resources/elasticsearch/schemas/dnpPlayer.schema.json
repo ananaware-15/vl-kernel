@@ -20,7 +20,11 @@
     "schemaId": {
       "es_type": "text"
     },
+<<<<<<< Updated upstream
     "schemaVersion": {
+=======
+    "objectTypeSchemaVersion": {
+>>>>>>> Stashed changes
       "es_type": "integer"
     },
     "objectTypeSchemaVersion": {

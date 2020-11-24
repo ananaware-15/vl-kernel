@@ -4,7 +4,6 @@
   "ownerId": "123456",
   "id": "123",
   "schemaId": "dnpDummyUser",
-  "schemaVersion": 1,
   "objectTypeSchemaVersion": 1,
   "dataVersion": 0,
   "dnpUser": {

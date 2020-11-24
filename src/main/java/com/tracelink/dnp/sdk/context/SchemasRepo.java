@@ -300,6 +300,27 @@ public class SchemasRepo implements TLCache {
                 .onErrorComplete();
     }
 
+    /**
+     * non-Rx version of appendSchemasForApp
+     * append a set of given eventname and schema to the existing event schemas for an app
+     *
+     * @param appName             - name for event
+     * @param mapOfEventAndSchema - schema for event
+     */
+    public void appendSchemasForAppNonRx(String appName, ConcurrentMap<String, String> mapOfEventAndSchema) {
+        var eventSchemas = new ConcurrentHashMap<>(mapOfEventAndSchema);
+        schemasCache.compute(appName, (key, val) -> {
+            if (val == null) {
+                return eventSchemas;
+            } else {
+                val.putAll(eventSchemas);
+                return val;
+            }
+        });
+        notify(appName, schemasCache.get(appName));
+
+    }
+
     private void notify(String appName, Map<String, String> newItems) {
         contextLogger.info("Schemas added notifing observers {}", observers.size());
         this.observers.forEach(observer -> observer.update(this, appName, newItems));

@@ -78,10 +78,11 @@ public class MPFS3HelperImpl implements MPFS3Helper {
 
         String s3ObjectId = mpfKafkaMessageInternal.getS3ObjectId();
 
-        return s3Client.getString(S3TypeEnum.DYNAMIC, s3ObjectId)
+        return s3Client.getUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, s3ObjectId)
                 .switchIfEmpty(Single.error(new NotFoundException(S3_RETURNED_EMPTY_RESPONSE
                         + String.format(" for s3 object id: %s", s3ObjectId))))
-                .flatMap(responseString -> {
+                .flatMap(responseBytes -> {
+                    String responseString = new String(responseBytes);
                     // TODO change to debug after testing.
                     contextLogger.info("Response string from s3: " + responseString);
                     MessageInternal messageInternal = Json.decodeValue(responseString, MessageInternal.class);
@@ -114,7 +115,8 @@ public class MPFS3HelperImpl implements MPFS3Helper {
         MPFKafkaMessageInternal kafkaMessageInternal =
                 MessageUtils.createMpfKafkaMessageFromMessageInternal(messageInternal);
         return s3Client
-                .putString(S3TypeEnum.DYNAMIC, kafkaMessageInternal.getS3ObjectId(), Json.encode(messageInternal))
+                .putUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, kafkaMessageInternal.getS3ObjectId(),
+                        Json.encode(messageInternal).getBytes())
                 .flatMap(putObjectResponse -> Single.fromCallable(() -> kafkaMessageInternal));
     }
 

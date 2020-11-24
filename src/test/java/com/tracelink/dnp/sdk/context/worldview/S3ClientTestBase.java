@@ -81,6 +81,7 @@ public class S3ClientTestBase {
         awsAsyncS3Client.createBucket((b) -> b.bucket("devkubvir-devtest03-dnp-ephemeral"));
         awsAsyncS3Client.createBucket((b) -> b.bucket("devkubvir-devtest03-dnp-archive"));
         awsAsyncS3Client.createBucket((b) -> b.bucket("devkubvir-devtest03-dnp-static"));
+        awsAsyncS3Client.createBucket((b) -> b.bucket("devkubvir-devtest03-dnp-transfer"));
 
         //load the s3 config
         String s3config = ResourceUtils.loadResource("/unittest-s3-config.json");

@@ -418,29 +418,14 @@ public abstract class BaseS3Client {
         String sourceFullKey = generateKey(sourceS3Type, sourceKeyRelative);
         String destinationFullKey = generateKey(destinationS3Type, destinationKeyRelative);
 
-        // check if source object exists
-        return getObjectMetadata(getBucketByType(sourceS3Type), sourceFullKey)
-                .flatMap(metadataFromS3 -> {
-                    if (metadataFromS3 == null) {
-                        throw keyRelativeNotFoundException(sourceFullKey);
-                    }
+        CopyObjectRequest request = CopyObjectRequest.builder()
+                .copySource(URLEncoder.encode(getBucketByType(sourceS3Type) + "/"
+                        + sourceFullKey, StandardCharsets.UTF_8))
+                .destinationBucket(getBucketByType(destinationS3Type))
+                .destinationKey(destinationFullKey)
+                .build();
 
-                    // access control
-                    metadataFromS3 = convertMetadataKeysToCamelCase(metadataFromS3);
-                    // throw exception if user does not have access
-                    if (!hasAccess(sourceKeyRelative, metadataFromS3)) {
-                        throw accessDeniedException();
-                    }
-
-                    CopyObjectRequest request = CopyObjectRequest.builder()
-                            .copySource(URLEncoder.encode(getBucketByType(sourceS3Type) + "/"
-                                    + sourceFullKey, StandardCharsets.UTF_8))
-                            .destinationBucket(getBucketByType(destinationS3Type))
-                            .destinationKey(destinationFullKey)
-                            .build();
-
-                    return RxUtils.fromFuture(s3AsyncClient.copyObject(request));
-                });
+        return RxUtils.fromFuture(s3AsyncClient.copyObject(request));
     }
 
     /**
@@ -528,8 +513,14 @@ public abstract class BaseS3Client {
                             Try.run(() -> promise.complete(response))
                                     .andFinallyTry(response::close);
                         })
-                        .onFailure(e -> promise.fail(e));
-            }).flatMapSingle(response -> Single.fromCallable(() -> true))
+                        .onFailure(e -> {
+                            e.printStackTrace();
+                            promise.fail(e);
+                        });
+            }).flatMapSingle(response -> {
+                System.out.println(response);
+                return Single.fromCallable(() -> true);
+            })
                     .onErrorResumeNext(ex -> {
                         if (ex instanceof NoSuchKeyException) {
                             return Single.fromCallable(() -> false);

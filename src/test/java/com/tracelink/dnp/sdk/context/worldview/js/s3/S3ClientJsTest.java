@@ -34,6 +34,7 @@ import software.amazon.awssdk.services.s3.model.AbortMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CommonPrefix;
 import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CompletedPart;
+import software.amazon.awssdk.services.s3.model.CopyObjectResponse;
 import software.amazon.awssdk.services.s3.model.CopyObjectResult;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
@@ -657,20 +658,21 @@ public class S3ClientJsTest extends JsTestBase {
                 .lastModified(Instant.EPOCH)
                 .build();
 
-        JsS3CopyObjectResponse jsS3CopyObjectResponse = new JsS3CopyObjectResponse()
-                .withCopyObjectResult(copyObjectResult)
-                .withCopySourceVersionId("CopySourceVersionId")
-                .withExpiration("Expiration")
-                .withRequestCharged("RequestCharged")
-                .withServerSideEncryption("ServerSideEncryption")
-                .withSseCustomerAlgorithm("SseCustomerAlgorithm")
-                .withSsekmsEncryptionContext("SsekmsEncryptionContext")
-                .withSseCustomerKeyMD5("SseCustomerKeyMD5")
-                .withSsekmsKeyId("SsekmsKeyId")
-                .withVersionId("VersionId");
+        CopyObjectResponse copyObjectResponse = CopyObjectResponse.builder()
+                .copyObjectResult(copyObjectResult)
+                .copySourceVersionId("CopySourceVersionId")
+                .expiration("Expiration")
+                .requestCharged("RequestCharged")
+                .serverSideEncryption("ServerSideEncryption")
+                .sseCustomerAlgorithm("SseCustomerAlgorithm")
+                .ssekmsEncryptionContext("SsekmsEncryptionContext")
+                .sseCustomerKeyMD5("SseCustomerKeyMD5")
+                .ssekmsKeyId("SsekmsKeyId")
+                .versionId("VersionId")
+                .build();
 
         PowerMockito.when(s3Client.copyObject(any(), anyString(), any(), anyString())).thenAnswer(inv -> {
-            return Single.just(jsS3CopyObjectResponse);
+            return Single.just(copyObjectResponse);
         });
 
         String event = createEvent("copyObject",

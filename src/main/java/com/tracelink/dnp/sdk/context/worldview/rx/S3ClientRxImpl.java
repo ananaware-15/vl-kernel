@@ -790,7 +790,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 .flatMap(sample -> verifyPolicy(PRESIGN_URL_POLICYNAME)
                         .filter(isVerified -> isVerified)
                         .switchIfEmpty(Single.error(
-                                accessDeniedException("caller is not authorized to perform this action")))
+                                accessDeniedException("Failed to verify the '" + PRESIGN_URL_POLICYNAME
+                                        + "' policy for the user")))
                         .flatMap(isVerified -> {
                             if (request instanceof S3PresignedToGetRequest) {
                                 return presignedUrlToGetInternal((S3PresignedToGetRequest) request);

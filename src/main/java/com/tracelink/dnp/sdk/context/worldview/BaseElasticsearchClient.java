@@ -10,7 +10,9 @@ import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationRes
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.util.Guid;
+import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
+import com.tracelink.wv.utils.util.json.JsonUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.elasticsearch.action.DocWriteRequest;
 import org.elasticsearch.action.index.IndexRequest;
@@ -73,33 +75,31 @@ public abstract class BaseElasticsearchClient {
             if (!jsonObject.get().containsKey("schemaId")) {
                 throw new NoSuchFieldException("field schemaId not found");
             }
+            if (!jsonObject.get().containsKey("objectTypeSchemaVersion")) {
+                throw new NoSuchFieldException("field objectTypeSchemaVersion not found");
+            }
             if (opType == DocWriteRequest.OpType.UPDATE && !jsonObject.get().containsKey("id")) {
                 throw new NoSuchFieldException("field id not found, required for elasticsearch update operation");
             }
-            schemaValidator.validateData(jsonObject.get().getString("schemaId"), doc).get();
+            Schema schema = schemaValidator.getSchema(jsonObject.get().getString("schemaId"),
+                    jsonObject.get().getInteger("objectTypeSchemaVersion"));
+            schemaValidator.validateData(schema, JsonUtils.fromString(doc)).get();
             return new ElasticsearchValidationResult(doc, jsonObject);
         } catch (Throwable t) {
             return new ElasticsearchValidationResult(doc, Try.failure(t));
         }
     }
 
-    protected ElasticsearchValidationResult validateVersion(String doc, Map<String, Integer> schemaVersionMap) {
+    protected ElasticsearchValidationResult validateVersion(String doc, Integer currentSchemaVersion) {
         try {
             Try<JsonObject> jsonObject = JsonObject.fromJson(doc);
             Map<String, Object> mapItem = jsonObject.get().getMap();
 
-            int payloadSchemaVersion = Integer.parseInt(mapItem.get("schemaVersion").toString());
+            int payloadSchemaVersion = Integer.parseInt(mapItem.get("objectTypeSchemaVersion").toString());
             String payloadDocId = String.format("%s%s", mapItem.get("schemaId"), mapItem.get("id"));
-            Integer indexedDocSchemaVersion = schemaVersionMap.get(payloadDocId);
 
-            if (indexedDocSchemaVersion == null) {
-                throw new RuntimeException(String.format(
-                        "Invalid schemaVersion value for doc in Elasticsearch %s: schemaVersion cannot be null",
-                        payloadDocId));
-            }
-
-            if (payloadSchemaVersion < indexedDocSchemaVersion) {
-                throw new BadRequestException("Invalid schemaVersion=" + payloadSchemaVersion
+            if (payloadSchemaVersion < currentSchemaVersion) {
+                throw new BadRequestException("Invalid objectTypeSchemaVersion=" + payloadSchemaVersion
                         + " : cannot update to a lower version of the schema "
                         + "for doc id: " + payloadDocId + " schema version: " + payloadSchemaVersion);
             }

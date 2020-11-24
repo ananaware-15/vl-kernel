@@ -8,9 +8,11 @@ import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchValidationException;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
 import io.reactivex.Single;
+import org.apache.commons.lang3.tuple.Pair;
 import org.elasticsearch.action.DocWriteRequest;
 import org.elasticsearch.action.bulk.BulkRequest;
 import org.elasticsearch.action.bulk.BulkResponse;
@@ -189,6 +191,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             List<ElasticsearchValidationResult> validationFailures =
                     toJson.getOrDefault(Boolean.FALSE, Collections.emptyList());
 
+            // filter for all the documents that have id field
             List<String> docIds = successes.stream()
                     .map(s -> s.getResult().get().getMap())
                     .filter(mapItem -> mapItem.get("id") != null)
@@ -204,6 +207,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                         .map(key -> new MultiGetRequest.Item(indexName, key))
                         .forEach(multiGetRequest::add);
 
+                // perform a multiget and for those comes back with matching documents, we do version check
                 Map<String, Integer> schemaVersionMap =
                         Arrays.stream(restHighLevelClient.mget(multiGetRequest, RequestOptions.DEFAULT).getResponses())
                                 .filter(resp -> resp.getResponse().isExists())
@@ -213,8 +217,14 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                 ));
 
                 Map<Boolean, List<ElasticsearchValidationResult>> schemaVersionCheck = successes.stream()
-                        .map(validationResult -> validationResult.getResult().get().toString())
-                        .map(doc -> validateVersion(doc, schemaVersionMap))
+                        .map(validationResult -> {
+                            JsonObject docJsonObject = validationResult.getResult().get();
+                            Map<String, Object> docMap = docJsonObject.getMap();
+                            String docId = String.format("%s%s", docMap.get("schemaId"), docMap.get("id"));
+                            return Pair.of(docId, docJsonObject.toString());
+                        })
+                        .filter(pair -> schemaVersionMap.get(pair.getLeft()) != null)
+                        .map(pair -> validateVersion(pair.getRight(), schemaVersionMap.get(pair.getLeft())))
                         .collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess()));
 
 

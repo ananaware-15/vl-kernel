@@ -258,7 +258,7 @@ public class ElasticsearchClientImplTest {
         Assert.assertNotNull(exc.getFailedItems());
         Assert.assertTrue(exc.getFailedItems().get(0).getInputToValidate().contains(BAD_JSON));
         Assert.assertTrue(exc.getFailedItems().get(0).getResult().getCause().getMessage()
-                .startsWith("Failed to decode: {\"schemaVersion\":\"1\",'schemaId\":"));
+                .startsWith("Failed to decode"));
     }
 
     @Test

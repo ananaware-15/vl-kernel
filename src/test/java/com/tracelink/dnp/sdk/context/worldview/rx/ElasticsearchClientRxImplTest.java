@@ -194,7 +194,8 @@ public class ElasticsearchClientRxImplTest {
                 Map<String, Object> doc = new HashMap<>();
 
                 doc.put("schemaId", schemaId);
-                doc.put("schemaVersion", "1");
+                doc.put("schemaVersion", 1);
+                doc.put("objectTypeSchemaVersion", 1);
                 Map<String, Object> data = new HashMap<>();
                 data.put("id", a[0].replace("\"", ""));
                 data.put("city", a[1].replace("\"", ""));
@@ -218,16 +219,19 @@ public class ElasticsearchClientRxImplTest {
         List<String> schemas = new ArrayList<>();
 
         // load the schemas for these tests
-        String userSchemaStr = ResourceUtils.loadResource("/elasticsearch/schemas/dnpPlayer.schema.json");
+        String playerSchemaStr = ResourceUtils.loadResource("/elasticsearch/schemas/dnpPlayer.schema.json");
+        String playerVersion2SchemaStr = ResourceUtils.loadResource(
+                "/elasticsearch/schemas/dnpPlayer.schemaVersion2.schema.json");
         String citySchemaStr = ResourceUtils.loadResource("/elasticsearch/schemas/dnpCity.schema.json");
         String dnpUserSchemaStr = ResourceUtils.loadResource("/elasticsearch/schemas/dnpUser.schema.json");
         String dnpHikeSchemaStr = ResourceUtils.loadResource("/elasticsearch/schemas/dnpHike.schema.json");
-        schemas.add(userSchemaStr);
+        schemas.add(playerSchemaStr);
         schemas.add(citySchemaStr);
         schemas.add(dnpUserSchemaStr);
         schemas.add(dnpHikeSchemaStr);
 
         schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(schemas).get());
+        schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(List.of(playerVersion2SchemaStr)).get());
         return schemaValidator;
     }
 
@@ -334,6 +338,31 @@ public class ElasticsearchClientRxImplTest {
     }
 
     @Test
+    public void testValidateDocumentWithMissingSchemaVersion() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        // load a user object from a local json file
+        String userDataStr = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.missing_schemaVersion.data.json");
+        JsonNode userData = Json.decodeValue(userDataStr, JsonNode.class).get();
+
+        //add it to our list of documents to be validated
+        List<String> docs = new ArrayList<>();
+        docs.add(userData.toString());
+
+        Map<Boolean, List<ElasticsearchValidationResult>> results = elasticsearchClientRx
+                .validateDocs(docs, DocWriteRequest.OpType.INDEX)
+                .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
+
+        Assert.assertEquals(0, results.get(Boolean.TRUE).size());
+        Assert.assertEquals(1, results.get(Boolean.FALSE).size());
+        try {
+            results.get(Boolean.FALSE).get(0).getResult().get();
+        } catch (Exception e) {
+            assertTrue(e.getCause() instanceof NoSuchFieldException);
+            assertTrue(e.getCause().getMessage().contains("objectTypeSchemaVersion"));
+        }
+    }
+
+    @Test
     public void testValidateDocumentWithInvalidSchemaId() {
         System.out.println("***** " + name.getMethodName() + " *****");
         // load a user object from a local json file
@@ -411,7 +440,7 @@ public class ElasticsearchClientRxImplTest {
         Assert.assertNotNull(exc.getFailedItems());
         assertTrue(exc.getFailedItems().get(0).getInputToValidate().contains(BAD_JSON));
         assertTrue(exc.getFailedItems().get(0).getResult().getCause().getMessage()
-                .startsWith("Failed to decode: {\"schemaVersion\":\"1\",'schemaId\":"));
+                .startsWith("Failed to decode"));
     }
 
     @Test

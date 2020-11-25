@@ -23,7 +23,6 @@ import io.reactivex.Maybe;
 import io.vertx.core.Context;
 import io.vertx.micrometer.backends.BackendRegistries;
 import org.apache.commons.collections4.ListUtils;
-import org.apache.commons.lang3.StringUtils;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -38,7 +37,6 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
-import java.lang.reflect.Field;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -182,7 +180,6 @@ public class DefaultEventHandlerRegistrantTest {
         // Verify all of the input event names were created correctly
         assertThat(genericProcessors.size(), is(6));
 
-        AtomicReference<String> dataObjectRef = new AtomicReference<>();
         genericProcessors.forEach(proc -> {
             String input = proc.getInput();
             var typeTry = EventUtils.getEventType(input);
@@ -209,14 +206,13 @@ public class DefaultEventHandlerRegistrantTest {
                 default:
                     fail("Unsupported event type " + eventType);
             }
-            assertThat(input, is(EventUtils.constructRequestEvent(dataObject, eventType)));
 
-            dataObjectRef.set(dataObject);
+            assertThat(input, is(EventUtils.constructRequestEvent(dataObject, eventType)));
 
             // Ensure generated schemaId is in the correct format
             GenericEventHandlerRx handler = Whitebox.getInternalState(proc, "eventHandler");
             String generatedSchemaId = Whitebox.getInternalState(handler, "schemaId");
-            assertThat(generatedSchemaId, is(EventUtils.convertDataObjectToSchemaId(dataObjectRef.get())));
+            assertThat(generatedSchemaId, is(EventUtils.convertDataObjectToSchemaId(dataObject)));
         });
     }
 

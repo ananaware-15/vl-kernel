@@ -19,7 +19,7 @@ public abstract class GenericEventHandlerRx extends DnpEventHandlerRx<GenericTLO
 
     GenericEventHandlerRx(String dataObject, DataObjectEventType eventType) {
         this.dataObject = dataObject;
-        this.schemaId = dataObject + ".json";
+        this.schemaId = Try.of(() -> StringUtils.substringBeforeLast(dataObject, ":v")).orElse("");
         this.schemaVersion = Try.of(() -> StringUtils.substringAfterLast(dataObject, ":v"))
                 .map(Integer::parseInt)
                 .orElse(1);

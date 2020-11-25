@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.context.worldview.MemcachedClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.context.worldview.WorldviewClient;
+import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
@@ -39,6 +40,7 @@ import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Map;
 
@@ -100,23 +102,29 @@ public class DnpContextImpl implements DnpContext {
             Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap) {
 
         return getMemcached(vertx, headers, memcachedClientDelegateMap)
-                .map(memcachedClient -> WorldviewClientImpl.builder()
-                        .withMemcached(memcachedClient)
-                        .withS3(getS3(vertx, moduleContext, tokenClient, this))
-                        .withElasticsearch(getElasticsearch(vertx, headers.event(), logger, moduleContext)))
-                .flatMapMaybe(builder -> {
-                    if (EnvironmentUtils.isWvEnabled()) {
-                        return getTldb(vertx, headers, moduleContext, tokenClient)
-                                .doOnSuccess(builder::withTLDB)
-                                .map(tldb -> builder);
-                    } else {
-                        return Maybe.fromCallable(() -> builder);
-                    }
-                })
+                .map(memcachedClient ->
+                             Pair.of(WorldviewClientImpl.builder()
+                                              .withMemcached(memcachedClient)
+                                              .withS3(getS3(vertx, moduleContext, tokenClient, this))
+                                              .withElasticsearch(getElasticsearch(vertx,
+                                                                                  headers.event(),
+                                                                                  logger, moduleContext)),
+                                              memcachedClient))
+                    .flatMapMaybe(pair -> {
+                        WorldviewClientImpl.WALClientBuilder builder = pair.getLeft();
+                        MemcachedClientImpl memcachedClient = pair.getRight();
+                        if (EnvironmentUtils.isWvEnabled()) {
+                            return getTldb(vertx, headers, moduleContext, tokenClient, memcachedClient.getRx())
+                                    .doOnSuccess(builder::withTLDB)
+                                    .map(tldb -> builder);
+                        } else {
+                            return Maybe.fromCallable(() -> builder);
+                        }
+                    })
                 .map(WorldviewClientImpl.WALClientBuilder::build);
     }
 
-    private Single<MemcachedClient> getMemcached(
+    private Single<MemcachedClientImpl> getMemcached(
             Vertx vertx,
             Headers headers,
             Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap) {
@@ -129,21 +137,24 @@ public class DnpContextImpl implements DnpContext {
                 .setDataspace(dataspace)
                 .setEnvName(envName)
                 .build(), memcachedClientDelegateMap)
-                .map(memcachedClientDelegate -> new MemcachedClientImpl(memcachedClientDelegate, logger));
+                .map(memcachedClientDelegate -> MemcachedClientImpl.getMemcacheClient(memcachedClientDelegate, logger));
     }
 
     private Maybe<TLDBClient> getTldb(Vertx vertx, Headers headers,
                                       ModuleContext moduleContext,
-                                      TLAuthzTokenClient tokenClient) {
+                                      TLAuthzTokenClient tokenClient,
+                                      MemcachedClientRx memcachedClientRx) {
         String appName = headers.event().appName();
         String dataspace = headers.event().dataSpace();
         String dbName = String.format("%s-%s-db", appName, dataspace);
+
         return TLDBDelegatorsCache.getInstance()
                 .getClient(vertx, DbConfig.builder()
                         .setDbName(dbName)
                         .setAppName(appName)
                         .setDataspace(dataspace)
                         .build())
+                .map(dlgt -> dlgt.setMemcachedClient(memcachedClientRx)) //TLDBDelegator uses the Rx impl
                 .map(TLDBClientImpl::new)
                 .map(tldb -> tldb.setContext(this))
                 .map(tldb -> tldb.setAccessControlContext(tokenClient,

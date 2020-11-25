@@ -154,6 +154,10 @@ public class WorldviewClientImpl implements WorldviewClient {
             return this;
         }
 
+        public MemcachedClient getMemcachedClient() {
+            return this.memcachedClient;
+        }
+
         public WorldviewClient build() {
             return new WorldviewClientImpl(this);
         }

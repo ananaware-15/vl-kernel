@@ -567,7 +567,7 @@ public class EventUtils {
     }
 
     /**
-     * Convert a dataObject in the [app]:[object]:[version] format to a schemaId in the [app]:[object] format.
+     * Convert a dataObject string in the [app]:[object]:[version] format to a schemaId in the [app]:[object] format.
      *
      * @param dataObject - Data object, ex. foo:bar:v1
      * @return schemaId, ex. foo:bar
@@ -577,7 +577,7 @@ public class EventUtils {
     }
 
     /**
-     * Extract the schema version from a dataObject in the [app]:[object]:[version] format.
+     * Extract the schema version from a dataObject string in the [app]:[object]:[version] format.
      *
      * @param dataObject - Data object, ex. foo:bar:v1
      * @return version, ex. 1

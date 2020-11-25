@@ -368,7 +368,7 @@ public abstract class BaseS3Client {
             GetObjectRequest request = GetObjectRequest.builder()
                     .bucket(bucket)
                     .key(fullKey)
-                    .range("bytes=0-0,-1")
+                    .range("bytes=0-0")
                     .build();
 
             return vertx.rxExecuteBlocking(promise -> {

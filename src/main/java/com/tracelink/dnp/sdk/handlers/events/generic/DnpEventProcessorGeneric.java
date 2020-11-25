@@ -27,6 +27,10 @@ public class DnpEventProcessorGeneric extends DnpEventProcessorRx<GenericTLObjec
                         + " to GenericEventHandlerRx", ex));
     }
 
+    public GenericEventHandlerRx getEventHandler() {
+        return eventHandler;
+    }
+
     @Override
     protected Try<TLHandler> getAnnotationInformation() {
         var handler = new TLHandler() {

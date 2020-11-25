@@ -44,6 +44,8 @@ public abstract class GenericEventHandlerRx extends DnpEventHandlerRx<GenericTLO
         return output;
     }
 
+    public String getSchemaId() { return schemaId; }
+
     protected void logError(DnpContextRx context, Throwable ex) {
         context.log().error("Failed to perform generic " + eventType + " operation on " + dataObject, ex);
     }

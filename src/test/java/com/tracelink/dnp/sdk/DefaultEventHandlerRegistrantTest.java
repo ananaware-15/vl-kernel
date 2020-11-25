@@ -12,6 +12,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.generic.DnpEventProcessorGeneric;
+import com.tracelink.dnp.sdk.handlers.events.generic.GenericEventHandlerRx;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.EventUtils;
@@ -22,6 +23,7 @@ import io.reactivex.Maybe;
 import io.vertx.core.Context;
 import io.vertx.micrometer.backends.BackendRegistries;
 import org.apache.commons.collections4.ListUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -36,9 +38,11 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
+import java.lang.reflect.Field;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import static org.hamcrest.Matchers.is;
@@ -90,7 +94,7 @@ public class DefaultEventHandlerRegistrantTest {
     }
 
     @Test
-    public void testRegisterHandlers() throws Exception {
+    public void testRegisterHandlers() throws Throwable {
         io.vertx.core.Vertx vertx = io.vertx.core.Vertx.vertx();
         Context context = PowerMockito.mock(Context.class);
 
@@ -177,6 +181,7 @@ public class DefaultEventHandlerRegistrantTest {
 
         // Verify all of the input event names were created correctly
         assertThat(genericProcessors.size(), is(6));
+        AtomicReference<String> dataObjectRef = new AtomicReference<>();
         genericProcessors.forEach(proc -> {
             String input = proc.getInput();
             var typeTry = EventUtils.getEventType(input);
@@ -203,8 +208,11 @@ public class DefaultEventHandlerRegistrantTest {
                 default:
                     fail("Unsupported event type " + eventType);
             }
-
             assertThat(input, is(EventUtils.constructRequestEvent(dataObject, eventType)));
+
+            dataObjectRef.set(dataObject);
+            assertThat(proc.getEventHandler().getSchemaId(), is(Try.of(() ->
+                    StringUtils.substringBeforeLast(dataObjectRef.get(), ":v")).orElse("")));
         });
     }
 

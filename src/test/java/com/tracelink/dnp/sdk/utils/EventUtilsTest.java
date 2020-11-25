@@ -26,6 +26,7 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.Date;
 import java.util.Objects;
@@ -224,5 +225,37 @@ public class EventUtilsTest {
             assertThat(e.getMessage(), containsString("headerJson missing from Header data"));
         }
 
+    }
+
+    @Test
+    public void testConvertDataObjectToSchemaId_Positive() {
+        String dataObjectPrefix = "app:object";
+        String validDataObject = dataObjectPrefix + ":v1";
+        String generatedSchemaId = EventUtils.convertDataObjectToSchemaId(validDataObject);
+        assertThat(generatedSchemaId, is(dataObjectPrefix));
+    }
+
+    @Test
+    public void testConvertDataObjectToSchemaId_Negative() {
+        String dataObjectPrefix = "app:object";
+        String invalidDataObject = dataObjectPrefix + "xyz";
+        String generatedSchemaId = EventUtils.convertDataObjectToSchemaId(invalidDataObject);
+        assertThat(generatedSchemaId, is(invalidDataObject));
+    }
+
+    @Test
+    public void testExtractSchemaVersionFromDataObject_Positive() {
+        int version = 2;
+        String validDataObject = "app:object:v" + version;
+        int generatedVersion = EventUtils.extractSchemaVersionFromDataObject(validDataObject);
+        assertThat(generatedVersion, is(version));
+    }
+
+    @Test
+    public void testExtractSchemaVersionFromDataObject_Negative() {
+        int version = 3;
+        String invalidDataObject = "app:object:x" + version;
+        int generatedVersion = EventUtils.extractSchemaVersionFromDataObject(invalidDataObject);
+        assertThat(generatedVersion, is(1));
     }
 }

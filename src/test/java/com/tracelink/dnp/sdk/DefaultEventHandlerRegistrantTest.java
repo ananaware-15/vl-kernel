@@ -40,7 +40,6 @@ import org.powermock.reflect.Whitebox;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import static org.hamcrest.Matchers.is;
@@ -92,7 +91,7 @@ public class DefaultEventHandlerRegistrantTest {
     }
 
     @Test
-    public void testRegisterHandlers() throws Throwable {
+    public void testRegisterHandlers() throws Exception {
         io.vertx.core.Vertx vertx = io.vertx.core.Vertx.vertx();
         Context context = PowerMockito.mock(Context.class);
 

@@ -565,4 +565,26 @@ public class EventUtils {
                 .map(parts -> parts[1].split("-")[0])
                 .map(verb -> DataObjectEventType.valueOf(verb.toUpperCase()));
     }
+
+    /**
+     * Convert a dataObject in the [app]:[object]:[version] format to a schemaId in the [app]:[object] format.
+     *
+     * @param dataObject - Data object, ex. foo:bar:v1
+     * @return schemaId, ex. foo:bar
+     */
+    public static String convertDataObjectToSchemaId(String dataObject) {
+        return Try.of(() -> StringUtils.substringBeforeLast(dataObject, ":v")).orElse("");
+    }
+
+    /**
+     * Extract the schema version from a dataObject in the [app]:[object]:[version] format.
+     *
+     * @param dataObject - Data object, ex. foo:bar:v1
+     * @return version, ex. 1
+     */
+    public static int extractSchemaVersionFromDataObject(String dataObject) {
+        return Try.of(() -> StringUtils.substringAfterLast(dataObject, ":v"))
+                  .map(Integer::parseInt)
+                  .orElse(1);
+    }
 }

@@ -19,10 +19,8 @@ public abstract class GenericEventHandlerRx extends DnpEventHandlerRx<GenericTLO
 
     GenericEventHandlerRx(String dataObject, DataObjectEventType eventType) {
         this.dataObject = dataObject;
-        this.schemaId = Try.of(() -> StringUtils.substringBeforeLast(dataObject, ":v")).orElse("");
-        this.schemaVersion = Try.of(() -> StringUtils.substringAfterLast(dataObject, ":v"))
-                .map(Integer::parseInt)
-                .orElse(1);
+        this.schemaId = EventUtils.convertDataObjectToSchemaId(dataObject);
+        this.schemaVersion = EventUtils.extractSchemaVersionFromDataObject(dataObject);
         this.eventType = eventType;
         this.input = EventUtils.constructRequestEvent(dataObject, eventType);
         this.output = EventUtils.constructResponseEvent(dataObject, eventType);
@@ -43,8 +41,6 @@ public abstract class GenericEventHandlerRx extends DnpEventHandlerRx<GenericTLO
     public String getOutput() {
         return output;
     }
-
-    public String getSchemaId() { return schemaId; }
 
     protected void logError(DnpContextRx context, Throwable ex) {
         context.log().error("Failed to perform generic " + eventType + " operation on " + dataObject, ex);

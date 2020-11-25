@@ -181,6 +181,7 @@ public class DefaultEventHandlerRegistrantTest {
 
         // Verify all of the input event names were created correctly
         assertThat(genericProcessors.size(), is(6));
+
         AtomicReference<String> dataObjectRef = new AtomicReference<>();
         genericProcessors.forEach(proc -> {
             String input = proc.getInput();
@@ -211,8 +212,11 @@ public class DefaultEventHandlerRegistrantTest {
             assertThat(input, is(EventUtils.constructRequestEvent(dataObject, eventType)));
 
             dataObjectRef.set(dataObject);
-            assertThat(proc.getEventHandler().getSchemaId(), is(Try.of(() ->
-                    StringUtils.substringBeforeLast(dataObjectRef.get(), ":v")).orElse("")));
+
+            // Ensure generated schemaId is in the correct format
+            GenericEventHandlerRx handler = Whitebox.getInternalState(proc, "eventHandler");
+            String generatedSchemaId = Whitebox.getInternalState(handler, "schemaId");
+            assertThat(generatedSchemaId, is(EventUtils.convertDataObjectToSchemaId(dataObjectRef.get())));
         });
     }
 

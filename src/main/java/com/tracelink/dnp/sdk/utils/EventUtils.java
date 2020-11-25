@@ -570,7 +570,7 @@ public class EventUtils {
      * Convert a dataObject string in the [app]:[object]:[version] format to a schemaId in the [app]:[object] format.
      *
      * @param dataObject - Data object, ex. foo:bar:v1
-     * @return schemaId, ex. foo:bar
+     * @return Schema ID, ex. foo:bar
      */
     public static String convertDataObjectToSchemaId(String dataObject) {
         return Try.of(() -> StringUtils.substringBeforeLast(dataObject, ":v")).orElse("");
@@ -580,7 +580,7 @@ public class EventUtils {
      * Extract the schema version from a dataObject string in the [app]:[object]:[version] format.
      *
      * @param dataObject - Data object, ex. foo:bar:v1
-     * @return version, ex. 1
+     * @return Version, ex. 1
      */
     public static int extractSchemaVersionFromDataObject(String dataObject) {
         return Try.of(() -> StringUtils.substringAfterLast(dataObject, ":v"))

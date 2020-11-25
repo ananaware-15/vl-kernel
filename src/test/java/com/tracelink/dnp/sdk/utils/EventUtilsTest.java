@@ -237,7 +237,7 @@ public class EventUtilsTest {
     @Test
     public void testConvertDataObjectToSchemaId_Negative() {
         String dataObjectPrefix = "app:object";
-        String invalidDataObject = dataObjectPrefix + "xyz";
+        String invalidDataObject = dataObjectPrefix + ":xyz";
         String generatedSchemaId = EventUtils.convertDataObjectToSchemaId(invalidDataObject);
         assertThat(generatedSchemaId, is(invalidDataObject));
     }

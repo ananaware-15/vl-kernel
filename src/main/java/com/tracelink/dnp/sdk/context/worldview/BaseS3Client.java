@@ -511,11 +511,9 @@ public abstract class BaseS3Client {
                                     .andFinallyTry(response::close);
                         })
                         .onFailure(e -> {
-                            e.printStackTrace();
                             promise.fail(e);
                         });
             }).flatMapSingle(response -> {
-                System.out.println(response);
                 return Single.fromCallable(() -> true);
             })
                     .onErrorResumeNext(ex -> {

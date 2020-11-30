@@ -342,7 +342,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .test().awaitCount(1);
 
         Assert.assertNotNull(err[0]);       // expecting the error
-        Assert.assertEquals(err[0].getMessage(), "caller is not authorized to perform this action");
+        Assert.assertEquals(err[0].getMessage(), "Failed to verify the 'worldview.presignedURLpolicy' policy for the user");
     }
 
     @Test

@@ -324,7 +324,7 @@ public abstract class BaseS3Client {
         final String bucket = this.getBucketByType(s3TypeEnum);
         final String fullKey = this.generateKey(s3TypeEnum, keyRelative);
 
-        return doesObjectExist(bucket, fullKey)
+        return doesObjectExistInternal(bucket, fullKey)
                 .flatMap(existed -> {
                     if (existed) {
                         return Single.fromCallable(() -> {
@@ -373,7 +373,7 @@ public abstract class BaseS3Client {
         final String bucket = this.getBucketByType(s3TypeEnum);
         final String fullKey = this.generateKey(s3TypeEnum, keyRelative);
 
-        return doesObjectExist(bucket, fullKey)
+        return doesObjectExistInternal(bucket, fullKey)
                 .flatMap(exists -> {
                     if (!exists) {
                         return Single.fromCallable(() -> {
@@ -453,7 +453,7 @@ public abstract class BaseS3Client {
         final String bucket = this.getBucketByType(s3TypeEnum);
         final String fullKey = this.generateKey(s3TypeEnum, keyRelative);
 
-        return doesObjectExist(bucket, fullKey)
+        return doesObjectExistInternal(bucket, fullKey)
                 .flatMap(existed -> {
                     if (existed) {
                         return Single.fromCallable(() -> {
@@ -496,7 +496,7 @@ public abstract class BaseS3Client {
      * @param fullKey prefix + keyRelative
      * @return Boolean
      */
-    protected Single<Boolean> doesObjectExist(String bucket, String fullKey) {
+    protected Single<Boolean> doesObjectExistInternal(String bucket, String fullKey) {
         if (!isEmpty(fullKey)) {
             GetObjectRequest request = GetObjectRequest.builder()
                     .bucket(bucket)
@@ -504,21 +504,11 @@ public abstract class BaseS3Client {
                     .range("bytes=0-0,-1")
                     .build();
 
-            return vertx.rxExecuteBlocking(promise -> {
-                Try.of(() -> s3Client.getObject(request))
-                        .onSuccess(response -> {
-                            Try.run(() -> promise.complete(response))
-                                    .andFinallyTry(response::close);
-                        })
-                        .onFailure(e -> {
-                            promise.fail(e);
-                        });
-            }).flatMapSingle(response -> {
-                return Single.fromCallable(() -> true);
-            })
+            return Single.fromFuture(s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))
+                    .flatMap(response -> Single.just(true))
                     .onErrorResumeNext(ex -> {
-                        if (ex instanceof NoSuchKeyException) {
-                            return Single.fromCallable(() -> false);
+                        if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
+                            return Single.just(false);
                         } else {
                             return Single.error(ex);
                         }
@@ -529,7 +519,7 @@ public abstract class BaseS3Client {
     }
 
     protected Boolean doesObjectExistBlocking(String bucket, String fullKey) {
-        return doesObjectExist(bucket, fullKey).blockingGet();
+        return doesObjectExistInternal(bucket, fullKey).blockingGet();
     }
 
     protected Single<Map<String, String>> getObjectMetadata(String bucket, String fullKey) {

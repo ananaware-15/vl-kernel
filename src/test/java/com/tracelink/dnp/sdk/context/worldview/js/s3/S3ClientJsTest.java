@@ -235,6 +235,8 @@ public class S3ClientJsTest extends JsTestBase {
                     assertThat(result.get("expiration"), is(putObjectResponse.expiration()));
                     assertThat(result.get("versionId"), is(putObjectResponse.versionId()));
                     assertThat(result.get("dataToStore"), is("test"));
+                    assertThat(JsonObject.of((Map<String, Object>) result.get("s3Options")),
+                            is(JsonObject.mapFrom(s3Options).get()));
                     var good = respToMap((String) result.get("good"));
                     assertThat(good.get("eTag"), is(putObjectResponse.eTag()));
                     assertThat(good.get("expiration"), is(putObjectResponse.expiration()));
@@ -321,6 +323,8 @@ public class S3ClientJsTest extends JsTestBase {
                     assertThat(result.get("expiration"), is(putObjectResponse.expiration()));
                     assertThat(result.get("versionId"), is(putObjectResponse.versionId()));
                     assertThat(result.get("dataToStore"), is(myTestData.toString()));
+                    assertThat(JsonObject.of((Map<String, Object>) result.get("s3Options")),
+                            is(JsonObject.mapFrom(s3Options).get()));
                     var good = respToMap((String) result.get("good"));
                     assertThat(good.get("eTag"), is(putObjectResponse.eTag()));
                     assertThat(good.get("expiration"), is(putObjectResponse.expiration()));
@@ -788,7 +792,8 @@ public class S3ClientJsTest extends JsTestBase {
     private JsS3Options createS3Options() {
         return new JsS3Options()
                 .withMaxKeysToList(10)
-                .withMetadataForUnmodeledObject(Map.of("f1", "v1"));
+                .withMetadataForUnmodeledObject(Map.of("f1", "v1"))
+                .withCustomFilenameForDownload("test-file-name");
     }
 
     private void compare(Map<String, Object> map, ListObjectsV2Response response) {

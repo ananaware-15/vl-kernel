@@ -7,7 +7,6 @@ import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
 import java.io.File;
-import java.io.IOException;
 import java.lang.annotation.Annotation;
 import java.net.URL;
 import java.util.ArrayList;
@@ -30,12 +29,7 @@ public class  AnnotationProcessor {
 
     private String deployedAt;
     private String basePackageName = "";
-    private ClassLoader classLoader;
-
-    /**
-     * Set to a value if we unzipped a jar
-     */
-    File tempDir = null;
+    private final ClassLoader classLoader;
 
     /**
      * The classloader must be correct for processing in Vert.x
@@ -54,13 +48,14 @@ public class  AnnotationProcessor {
      * @param packageName - Name of package to scan
      * @param annotationClass - Annotation to scan for
      * @return Single of List of classes with matching annotation
-     * @throws IOException error reading file
      */
-    public Single<List<Class>> findAnnotatedClasses(Vertx vertx, String jarName, String packageName,
-                                                 Class<? extends Annotation> annotationClass) {
-        return vertx.<List<Class>>rxExecuteBlocking(promise -> {
+    public Single<List<Class<?>>> findAnnotatedClasses(Vertx vertx,
+                                                       String jarName,
+                                                       String packageName,
+                                                       Class<? extends Annotation> annotationClass) {
+        return vertx.<List<Class<?>>>rxExecuteBlocking(promise -> {
             Try.of(() -> getClassesRecursive(packageName, c -> c.getAnnotation(annotationClass) != null, jarName))
-                        .onSuccess((Consumer<List<Class>>) promise::complete)
+                        .onSuccess((Consumer<List<Class<?>>>) promise::complete)
                         .onFailure(promise::fail);
         }).toSingle(Lists.newArrayList());
     }
@@ -72,9 +67,8 @@ public class  AnnotationProcessor {
      * @param annotationClass - Annotation to search on class
      * @return Annotation found on class
      */
-    @SuppressWarnings("unchecked")
-    public static <T extends Annotation> Try<T> getAnnotation(Class clazz, Class<T> annotationClass) {
-        return Try.of(() -> (T) clazz.getAnnotation(annotationClass))
+    public static <T extends Annotation> Try<T> getAnnotation(Class<?> clazz, Class<T> annotationClass) {
+        return Try.of(() -> clazz.getAnnotation(annotationClass))
                 .filter(Objects::nonNull)
                 .orElse(() -> Try.failure(
                         new IllegalArgumentException(
@@ -91,7 +85,7 @@ public class  AnnotationProcessor {
      * @param jarName jar name to load classes from
      * @return A Try that on success has the classes matching the predicate. File read failure is capture by Try
      */
-    private List<Class> getClassesRecursive(String startingPackage, Predicate<? super Class> predicate,
+    private List<Class<?>> getClassesRecursive(String startingPackage, Predicate<? super Class<?>> predicate,
                 String jarName) {
 
         String packageName = startingPackage.replace('.', '/');
@@ -104,7 +98,7 @@ public class  AnnotationProcessor {
         return walkDirectory(files, packageName, predicate);
     }
 
-    private List<Class> walkDirectory(List<File> files, String packageName, Predicate<? super Class> predicate) {
+    private List<Class<?>> walkDirectory(List<File> files, String packageName, Predicate<? super Class<?>> predicate) {
         return files.stream()
                 .map(directory -> findClasses(directory, packageName, predicate))
                 .flatMap(Collection::stream)
@@ -117,7 +111,6 @@ public class  AnnotationProcessor {
      * @param packageName The starting package name
      * @param jarName the jar to load classes from
      * @return The starting path for the classes
-     * @throws IOException If there was an error in io processing
      */
     private Try<String> determineStartPath(String packageName, String jarName) {
         return Try.of(() -> classLoader.getResource(packageName))
@@ -154,9 +147,9 @@ public class  AnnotationProcessor {
      * @param packageName The package name for classes found inside the base directory
      * @return The classes matching the predicate
      */
-    private List<Class> findClasses(File fileDir, String packageName, Predicate<? super Class> predicate) {
+    private List<Class<?>> findClasses(File fileDir, String packageName, Predicate<? super Class<?>> predicate) {
 
-        final Optional<ArrayList<Class>> aClass = Optional.ofNullable(fileDir)
+        final Optional<ArrayList<Class<?>>> aClass = Optional.ofNullable(fileDir)
                 .filter(File::exists)
                 .filter(File::isFile)
                 .map(File::getName)
@@ -175,7 +168,7 @@ public class  AnnotationProcessor {
                 .map(dir -> findClasses(dir, packageName + "." + dir.getName(), predicate))
                 .filter(Objects::nonNull)
                 .flatMap(Collection::stream)
-                .filter(predicate::test)
+                .filter(predicate)
                 .parallel()
                 .collect(Collectors.toList());
     }
@@ -210,16 +203,15 @@ public class  AnnotationProcessor {
     }
 
     private File[] getFilesIn(File fileDir) {
-        if (fileDir.listFiles() == null) {
-            return new File[0];
-        }
-        return fileDir.listFiles();
+        return Optional.ofNullable(fileDir)
+                .map(File::listFiles)
+                .orElse(new File[0]);
     }
 
-    private Class toClass(String packageName) {
+    private Class<?> toClass(String packageName) {
         return Try.of(() -> classLoader.loadClass(cleanupPackageName(packageName)))
                 .onFailure(Throwable::printStackTrace)
-                .orElse((Class) null);
+                .getOrElseGet(ex -> null);
     }
 
     private String cleanupPackageName(String packageName) {

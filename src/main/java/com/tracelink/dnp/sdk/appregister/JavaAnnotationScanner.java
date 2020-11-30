@@ -69,13 +69,13 @@ class JavaAnnotationScanner implements DnpScanner {
         return findAnnotatedClasses(TLTransitionEventHandler.class).map(this::toScanRecords);
     }
 
-    private Single<List<Class>> findAnnotatedClasses(Class<? extends Annotation> annotationClass) {
+    private Single<List<Class<?>>> findAnnotatedClasses(Class<? extends Annotation> annotationClass) {
         return annotationProcessor.findAnnotatedClasses(vertx, moduleContext.getJar(),
                 basePackageName, annotationClass)
                 .doOnError(ex -> logger.error("Failed to load " + annotationClass.getSimpleName() + " classes", ex));
     }
 
-    private List<ScanRecord> toScanRecords(List<Class> classes) {
+    private List<ScanRecord> toScanRecords(List<Class<?>> classes) {
         return classes.stream().map(JavaClassScanRecord::new).collect(Collectors.toList());
     }
 }

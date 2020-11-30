@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.factory;
 
+import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.AwsClient;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
@@ -20,6 +21,7 @@ import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 import org.elasticsearch.action.support.master.AcknowledgedResponse;
 import org.elasticsearch.client.RequestOptions;
 import org.elasticsearch.client.RestHighLevelClient;
@@ -28,7 +30,9 @@ import org.elasticsearch.common.xcontent.XContentType;
 import software.amazon.awssdk.auth.signer.Aws4Signer;
 import software.amazon.awssdk.auth.signer.params.Aws4PresignerParams;
 
+import java.io.InputStream;
 import java.nio.charset.Charset;
+import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -175,24 +179,28 @@ public abstract class ClientFactory {
 
     protected void loadTestElasticsearchSchema() {
         Try.run(() -> {
-                    String dnpHikeSchema = IOUtils.toString(
-                            this.getClass().getResourceAsStream("/elasticsearch/schemas/dnpHike.schema.json"),
-                            Charset.defaultCharset());
-
-                    String dnpUserSchema = IOUtils.toString(
-                            this.getClass().getResourceAsStream("/elasticsearch/schemas/dnpUser.schema.json"),
-                            Charset.defaultCharset());
-
-                    String dnpPlayerSchema = IOUtils.toString(
-                            this.getClass().getResourceAsStream("/elasticsearch/schemas/dnpPlayer.schema.json"),
-                            Charset.defaultCharset());
-
                     ConcurrentMap<String, String> testMapping = new ConcurrentHashMap<>();
-                    testMapping.putAll(Map.of(
-                            "types/dnpHike.schema.json", dnpHikeSchema,
-                            "types/dnpUser.schema.json", dnpUserSchema,
-                            "types/dnpPlayer.schema.json", dnpPlayerSchema
-                    ));
+                    String filePath = "/elasticsearch/schemas";
+                    InputStream resourceStream = this.getClass().getResourceAsStream(filePath);
+                    IOUtils.readLines(resourceStream, Charset.defaultCharset())
+                            .stream()
+                            .map(schemaFile ->
+                                    Try.of(() -> {
+                                        String schemaContent = IOUtils.toString(
+                                                this.getClass().getResourceAsStream(filePath + "/" + schemaFile),
+                                                Charset.defaultCharset());
+                                        contextLogger.info(schemaFile);
+                                        return Pair.of(schemaFile, schemaContent);
+                                    }).getOrElseGet(ex -> {
+                                        contextLogger.error("Exception thrown when loading Elasticsearch schemas "
+                                                + schemaFile, ex);
+                                        throw new ElasticsearchMappingLoadingException(
+                                                "Cannot load Elasticsearch schemas");
+                                    })
+                            )
+                            .map(pair -> testMapping.put("types/" + pair.getLeft(), pair.getRight()))
+                            .collect(Collectors.toList());
+
                     SchemasRepo schemasRepo = SchemasRepo.getInstance(vertx, contextLogger);
                     SchemaValidator schemaValidator = awsHub.getSchemaValidator();
 
@@ -202,7 +210,6 @@ public abstract class ClientFactory {
                     schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(schemas)
                             .orElseThrow(e -> e));
                 }
-
         ).getOrElseGet(ex -> {
             contextLogger.error("Exception thrown when loading Elasticsearch schemas", ex);
             throw new ElasticsearchMappingLoadingException("Cannot load Elasticsearch schemas");
@@ -211,18 +218,25 @@ public abstract class ClientFactory {
 
     private List<String> getTestElasticsearchMapping() {
         return Try.of(() -> {
-                    String dnpCityMapping = IOUtils.toString(
-                            this.getClass().getResourceAsStream("/elasticsearch/mappings/dnpCity.mapping.json"),
-                            Charset.defaultCharset());
-                    String dnpUserMapping = IOUtils.toString(
-                            this.getClass().getResourceAsStream("/elasticsearch/mappings/dnpUser.mapping.json"),
-                            Charset.defaultCharset());
-                    String dnpPlayerMapping = IOUtils.toString(
-                            this.getClass().getResourceAsStream("/elasticsearch/mappings/dnpPlayer.mapping.json"),
-                            Charset.defaultCharset());
-
-
-                    return List.of(dnpCityMapping, dnpUserMapping, dnpPlayerMapping);
+            String filePath = "/elasticsearch/mappings";
+            InputStream resourceStream = this.getClass().getResourceAsStream(filePath);
+            return IOUtils.readLines(resourceStream, Charset.defaultCharset())
+                    .stream()
+                    .map(mappingFile ->
+                            Try.of(() -> {
+                                String schemaContent = IOUtils.toString(
+                                        this.getClass().getResourceAsStream(filePath + "/" + mappingFile),
+                                        Charset.defaultCharset());
+                                contextLogger.info(mappingFile);
+                                return schemaContent;
+                            }).getOrElseGet(ex -> {
+                                contextLogger.error("Exception thrown when loading Elasticsearch mappings "
+                                        + mappingFile, ex);
+                                throw new ElasticsearchMappingLoadingException(
+                                        "Cannot load Elasticsearch mappings");
+                            })
+                    )
+                    .collect(Collectors.toList());
                 }
         ).getOrElseGet(ex -> {
             contextLogger.error("Exception thrown when loading Elasticsearch mapping", ex);

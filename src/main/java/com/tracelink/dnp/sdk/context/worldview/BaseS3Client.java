@@ -352,9 +352,8 @@ public abstract class BaseS3Client {
                             return presignedRequest.url().toURI().toString();
                         });
                     } else {
-                        return Single.error(new NotFoundException(
-                                String.format("Cannot generate a presigned URL to get the object since the bucket %s, "
-                                        + "key %s does not exist", bucket, fullKey)));
+                        return Single.error(new NotFoundException("Cannot generate a presigned URL to get the object "
+                                + "as the specified key does not exist"));
                     }
                 });
     }
@@ -395,9 +394,8 @@ public abstract class BaseS3Client {
                             return presignedRequest.url().toURI().toString();
                         });
                     } else {
-                        return Single.error(new NotFoundException(
-                                String.format("Cannot generate a presigned URL to put the object since the bucket %s, "
-                                        + "key %s already exists", bucket, fullKey)));
+                        return Single.error(new NotFoundException("Cannot generate a presigned URL to put the object "
+                                + "as the specified key already exists"));
                     }
                 });
     }
@@ -481,7 +479,8 @@ public abstract class BaseS3Client {
                             return presignedRequest.url().toURI().toString();
                         });
                     } else {
-                        return Single.error(keyRelativeNotFoundException(keyRelative));
+                        return Single.error(new NotFoundException("Cannot generate a presigned URL to get the object "
+                                + "as the specified key does not exist"));
                     }
                 });
     }
@@ -501,7 +500,7 @@ public abstract class BaseS3Client {
             GetObjectRequest request = GetObjectRequest.builder()
                     .bucket(bucket)
                     .key(fullKey)
-                    .range("bytes=0-0,-1")
+                    .range("bytes=0-0")
                     .build();
 
             return vertx.rxExecuteBlocking(promise -> {
@@ -517,14 +516,13 @@ public abstract class BaseS3Client {
             }).flatMapSingle(response -> {
                 System.out.println(response);
                 return Single.fromCallable(() -> true);
-            })
-                    .onErrorResumeNext(ex -> {
-                        if (ex instanceof NoSuchKeyException) {
-                            return Single.fromCallable(() -> false);
-                        } else {
-                            return Single.error(ex);
-                        }
-                    });
+            }).onErrorResumeNext(ex -> {
+                if (ex instanceof NoSuchKeyException) {
+                    return Single.fromCallable(() -> false);
+                } else {
+                    return Single.error(ex);
+                }
+            });
         } else {
             return Single.error(emptyKeyRelativeException());
         }
@@ -896,12 +894,6 @@ public abstract class BaseS3Client {
 
     protected AccessDeniedException accessDeniedException(String message) {
         return new AccessDeniedException(message);
-    }
-
-    protected NotFoundException createNotFoundException(String bucket, String fullKey) {
-        return new NotFoundException(String.format("S3 object in bucket %s with fullKey %s does not exist",
-                bucket,
-                fullKey));
     }
 
     private Single<Boolean> hasAccessToS3Object(S3TypeEnum s3TypeEnum, S3Object s3Object) {

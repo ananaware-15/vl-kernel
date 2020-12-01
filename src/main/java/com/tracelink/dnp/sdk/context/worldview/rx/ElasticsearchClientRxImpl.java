@@ -32,6 +32,7 @@ import org.elasticsearch.index.query.QueryStringQueryBuilder;
 import org.elasticsearch.search.SearchModule;
 import org.elasticsearch.search.builder.SearchSourceBuilder;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -198,7 +199,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     .map(mapItem -> String.format("%s%s", mapItem.get("schemaId"), mapItem.get("id")))
                     .collect(Collectors.toList());
 
-            List<ElasticsearchValidationResult> schemaVersionFailures = Collections.emptyList();;
+            List<ElasticsearchValidationResult> schemaVersionFailures = Collections.emptyList();
 
             if (docIds.size() > 0) {
                 MultiGetRequest multiGetRequest = new MultiGetRequest();
@@ -238,7 +239,20 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     .collect(Collectors.toList());
 
             if (failures.size() > 0) {
-                throw new ElasticsearchValidationException("unable to validate 1 or more supplied docs", failures);
+                List<String> failureMessages = new ArrayList<>();
+                failures.stream().map(failure -> failure.getResult()
+                        .getOrElseGet(ex -> {
+                            failureMessages.add(String.format("Input: %s, %s: %s",
+                                    failure.getInputToValidateSummary(100),
+                                    ex.getClass().getSimpleName(),
+                                    ex.getMessage()));
+                            return new JsonObject();
+                        })).collect(Collectors.toList());
+
+                throw new ElasticsearchValidationException(
+                        String.format("unable to validate 1 or more supplied docs: %s",
+                                Arrays.toString(failureMessages.toArray())),
+                        failures);
             }
 
             successes.stream().map(s -> s.getResult().get().getMap())

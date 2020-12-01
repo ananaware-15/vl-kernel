@@ -51,7 +51,7 @@ import static com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxIm
 import static org.junit.Assert.assertEquals;
 import static org.powermock.api.mockito.PowerMockito.spy;
 
-@Ignore
+//@Ignore
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
@@ -150,7 +150,7 @@ public class ClientFactoryTest {
         String dnpUserMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUser.mapping.json");
         String dnpHikeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHike.mapping.json");
         String schemaIdTypeConflictMapping = ResourceUtils
-                .loadResource("/elasticsearch/mappings/schemaIdTypeConflict.mapping.json");
+                .loadResource("/elasticsearch/test_mappings/schemaIdTypeConflict.mapping.json");
         List<String> mappings = List.of(dnpUserMapping, dnpHikeMapping, schemaIdTypeConflictMapping);
         PowerMockito.doReturn(mappings).when(clientFactoryMock, "getElasticsearchMapping");
 

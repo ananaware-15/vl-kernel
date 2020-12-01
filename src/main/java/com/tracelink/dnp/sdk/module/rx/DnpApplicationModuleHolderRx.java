@@ -22,12 +22,16 @@ public class DnpApplicationModuleHolderRx implements TLApplicationModuleHolder {
 
     @Override
     public Completable onStart(TLContext context) {
-        return getContext(context).andThen(applicationModule::onStart).toMaybe().ignoreElement();
+        return getContext(context)
+                .toSingle()
+                .flatMapCompletable(applicationModule::onStart);
     }
 
     @Override
     public Completable onFinish(TLContext context) {
-        return getContext(context).andThen(applicationModule::onFinish).toMaybe().ignoreElement();
+        return getContext(context)
+                .toSingle()
+                .flatMapCompletable(applicationModule::onFinish);
     }
 
     @Override

@@ -1,7 +1,10 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
@@ -29,6 +32,7 @@ import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewWriteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.ContextUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.admin.TLDBAdminClientRxImpl;
 import com.tracelink.wv.client.api.TLDBAdminClientRx;
 import com.tracelink.wv.client.api.TLDBWriteBatch;
@@ -43,14 +47,21 @@ import com.tracelink.wv.common.internal.communication.CommunicationChannelFactor
 import com.tracelink.wv.common.model.misc.ConsistencyMode;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.WorldviewDatabaseUtils;
+import io.reactivex.Maybe;
+import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.SingleConverter;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
+import org.jetbrains.annotations.NotNull;
 
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -75,6 +86,10 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
     private ContextLogger defaultLogger;
 
+    private MemcachedClientRx memcachedClient;
+    private boolean wvCacheEnabled = false;
+
+
     /**
      * Constructor for TLDBClientRxImpl.
      *
@@ -88,6 +103,13 @@ public class TLDBDelegator implements SchemaRepoObserver {
         dataspace = builder.dataspace;
         vertx = builder.vertx;
         defaultLogger = builder.defaultLogger;
+        memcachedClient = builder.memcachedClient;
+        wvCacheEnabled = builder.wvCacheEnabled;
+    }
+
+    public TLDBDelegator setMemcachedClient(MemcachedClientRx val) {
+        memcachedClient = val;
+        return this;
     }
 
     public static Builder builder() {
@@ -191,12 +213,55 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }
 
+    /*
+     * gets one object. If object is found in the cache, it is returned.
+     * if not, the object is read from the underlying DB.
+     */
     private Single<ReadResult> getOneWithDb(
             TLDatabaseRx db, Pair<String, com.tracelink.wv.common.model.context.ReadContext> params) {
-        return db.getOne(toEffectiveKey(params.getLeft()), ContextUtils.getChildReadContext(params.getRight()))
-                .map(WorldviewReadResultImpl::new)
-                .map(res -> (ReadResult) res)
-                .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+        return getResultFromCache(params).doOnError(e -> {
+            defaultLogger.error("error reading from memcached",e);
+        }).map(res -> (ReadResult) res)
+                  .onErrorResumeNext(
+                          db.getOne(toEffectiveKey(params.getLeft()),
+                                               ContextUtils.getChildReadContext(params.getRight()))
+                           .map(WorldviewReadResultImpl::new)
+                           .map(res -> (ReadResult) res)
+                           .onErrorResumeNext(TLDBDelegator::toSingleDnpException)
+                  ).flatMap(rr -> putResultToCache((WorldviewReadResultImpl) rr));
+    }
+
+    /*
+     * put a ReadResult into the cache. log any errors, but always
+     * return the result to the caller.
+     */
+    private Single<WorldviewReadResultImpl> putResultToCache(WorldviewReadResultImpl readResult) {
+        try {
+            System.out.println("attempting to put item into cache");
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        return Single.just(readResult);
+    }
+
+    /*
+     * attempt to get the result from the cache.
+     * returns either a Single<ReadResult> or an error
+     */
+    private Single<WorldviewReadResultImpl> getResultFromCache(Pair<String,
+            com.tracelink.wv.common.model.context.ReadContext> params) {
+        Single<WorldviewReadResultImpl> result =
+                memcachedClient.get(params.getLeft())
+                    .flatMap(s -> toReadResult(s));
+        return result;
+    }
+
+    /*
+     * convert a json string to its corresponding ReadResult
+     */
+    private Single<WorldviewReadResultImpl> toReadResult(String json) throws JsonProcessingException {
+        ObjectMapper mapper = new ObjectMapper();
+        return Single.just(mapper.readValue(json,  WorldviewReadResultImpl.class));
     }
 
     private Single<ReadResult> getByIdWithDb(
@@ -860,6 +925,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
         private String dbName;
         private String dataspace;
         private Vertx vertx;
+        private MemcachedClientRx memcachedClient;
+        private boolean wvCacheEnabled;
         private ContextLogger defaultLogger;
 
         public Builder() {}
@@ -888,6 +955,17 @@ public class TLDBDelegator implements SchemaRepoObserver {
             defaultLogger = logger;
             return this;
         }
+
+        public Builder withMemcachedClient(MemcachedClientRx val) {
+            memcachedClient = val;
+            return this;
+        }
+
+        public Builder withWvCacheEnabled(boolean val) {
+            wvCacheEnabled = val;
+            return this;
+        }
+
 
         /**
          * Build the tldb client

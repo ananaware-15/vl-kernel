@@ -14,10 +14,27 @@ public class MemcachedClientRxImpl implements MemcachedClientRx {
     MemcachedClientDelegate memcachedClientDelegate;
     ContextLogger logger;
 
-    public MemcachedClientRxImpl(MemcachedClientDelegate memcachedClientDelegate,
+    /**
+     * private constructor. See getMemcacheClientRx method
+     *
+     * @param memcachedClientDelegate the memcachedClientDelegate
+     * @param logger the logger
+     */
+    private MemcachedClientRxImpl(MemcachedClientDelegate memcachedClientDelegate,
                                  ContextLogger logger) {
         this.memcachedClientDelegate = memcachedClientDelegate;
         this.logger = logger;
+    }
+
+    /**
+     * creates a new MemcachedClientRxImpl
+     *
+     * @param delegate The memcachedClientDelegate
+     * @param logger the contextLogger
+     * @return an instance of MemcachedClientRx
+     */
+    public static MemcachedClientRxImpl getMemcacheClientRx(MemcachedClientDelegate delegate, ContextLogger logger) {
+        return new MemcachedClientRxImpl(delegate, logger);
     }
 
     @Override

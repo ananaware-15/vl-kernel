@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.models.js;
 
 import com.google.common.collect.Lists;
-import com.tracelink.dnp.sdk.models.ProxyEvent;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;

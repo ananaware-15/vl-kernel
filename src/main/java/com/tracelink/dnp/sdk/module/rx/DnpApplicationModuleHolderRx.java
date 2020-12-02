@@ -28,7 +28,7 @@ public class DnpApplicationModuleHolderRx implements TLApplicationModuleHolder {
                         .doOnError(err -> context.log()
                                 .error("Error while executing onStart method of DnpApplicationModuleRx", err))
                         .onErrorComplete()
-                        .andThen(applicationModule.start(context1))
+                        .andThen(Completable.defer(() -> applicationModule.start(context1)))
                         .doOnError(err -> context.log()
                                 .error("Error while executing start method of DnpApplicationModuleRx", err))
                         .onErrorComplete());
@@ -42,7 +42,7 @@ public class DnpApplicationModuleHolderRx implements TLApplicationModuleHolder {
                         .doOnError(err -> context.log()
                                 .error("Error while executing onStart method of DnpApplicationModuleRx", err))
                         .onErrorComplete()
-                        .andThen(applicationModule.finish(context1))
+                        .andThen(Completable.defer(() -> applicationModule.finish(context1)))
                         .doOnError(err -> context.log()
                                 .error("Error while executing start method of DnpApplicationModuleRx", err))
                         .onErrorComplete());

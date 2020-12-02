@@ -24,6 +24,7 @@ import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.events.client.TLEventClient;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
 import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.utils.functional.Try;
@@ -586,5 +587,16 @@ public class EventUtils {
         return Try.of(() -> StringUtils.substringAfterLast(dataObject, ":v"))
                   .map(Integer::parseInt)
                   .orElse(1);
+    }
+
+    /**
+     * Append a default schema version to a generic event only if it is not already present.
+     *
+     * @param event - Generic event
+     * @param def   - Default schema version value
+     * @return Possibly updated generic event
+     */
+    public static GenericTLObject appendSchemaVersionToEvent(GenericTLObject event, int def) {
+        return event.get("schemaVersion") == null ? event.with("schemaVersion", def) : event;
     }
 }

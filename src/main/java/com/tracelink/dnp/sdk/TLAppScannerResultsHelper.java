@@ -27,10 +27,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import static java.util.Collections.emptyList;
+
 public class TLAppScannerResultsHelper {
 
     private static final String FILTER_APP_MODULES = "appModules";
     private static final String FILTER_EVENT_HANDLERS = "eventHandlers";
+    private static final String FILTER_PROXY_HANDLERS = "proxyHandlers";
     private static final String FILTER_MESSAGE_HANDLERS = "messageHandlers";
     private static final String FILTER_CONDITION_HANDLERS = "conditionHandlers";
     private static final String FILTER_TRANSITION_HANDLERS = "transitionHandlers";
@@ -52,6 +55,7 @@ public class TLAppScannerResultsHelper {
         Map<String, List<Class<?>>> dnpRxMap = Map.of(
                 FILTER_APP_MODULES, Collections.singletonList(DnpApplicationModuleRx.class),
                 FILTER_EVENT_HANDLERS, Collections.singletonList(DnpEventHandlerRx.class),
+                FILTER_PROXY_HANDLERS, Collections.singletonList(Class.class),
                 FILTER_MESSAGE_HANDLERS, Arrays.asList(TLDeciderMessageHandlerRx.class,
                         TLActivityMessageHandlerRx.class, TLNotificationMessageHandlerRx.class),
                 FILTER_CONDITION_HANDLERS, Collections.singletonList(TLConditionHandler.class),
@@ -81,11 +85,12 @@ public class TLAppScannerResultsHelper {
         } else if (SCAN_FILTER_MAP.containsKey(delegateClass)) {
             Map<String, List<Class<?>>> filterMap = SCAN_FILTER_MAP.get(delegateClass);
             subset = getJavaSubset(masterResults,
-                    filterMap.getOrDefault(FILTER_APP_MODULES, Collections.emptyList()),
-                    filterMap.getOrDefault(FILTER_EVENT_HANDLERS, Collections.emptyList()),
-                    filterMap.getOrDefault(FILTER_MESSAGE_HANDLERS, Collections.emptyList()),
-                    filterMap.getOrDefault(FILTER_CONDITION_HANDLERS, Collections.emptyList()),
-                    filterMap.getOrDefault(FILTER_TRANSITION_HANDLERS, Collections.emptyList()));
+                    filterMap.getOrDefault(FILTER_APP_MODULES, emptyList()),
+                    filterMap.getOrDefault(FILTER_EVENT_HANDLERS, emptyList()),
+                    filterMap.getOrDefault(FILTER_PROXY_HANDLERS, emptyList()),
+                    filterMap.getOrDefault(FILTER_MESSAGE_HANDLERS, emptyList()),
+                    filterMap.getOrDefault(FILTER_CONDITION_HANDLERS, emptyList()),
+                    filterMap.getOrDefault(FILTER_TRANSITION_HANDLERS, emptyList()));
         } else {
             throw new IllegalArgumentException("Unknown App Verticle Delegate " + delegateClass.getSimpleName());
         }
@@ -107,6 +112,7 @@ public class TLAppScannerResultsHelper {
     private static TLAppScannerResults getJavaSubset(TLAppScannerResults masterResults,
                                                      List<Class<?>> appModuleClasses,
                                                      List<Class<?>> eventHandlerClasses,
+                                                     List<Class<?>> proxyHandlerClasses,
                                                      List<Class<?>> messageHandlerClasses,
                                                      List<Class<?>> conditionClasses,
                                                      List<Class<?>> transitionClasses) {
@@ -114,6 +120,7 @@ public class TLAppScannerResultsHelper {
         return new TLAppScannerResults()
                 .withAppModules(filterRecordsAssignable(masterResults.getAppModules(), appModuleClasses))
                 .withEventHandlers(filterRecordsAssignable(masterResults.getEventHandlers(), eventHandlerClasses))
+                .withProxyHandlers(proxyHandlerClasses.size() > 0 ? masterResults.getProxyHandlers() : emptyList())
                 .withMessageHandlers(filterRecordsAssignable(masterResults.getMessageHandlers(), messageHandlerClasses))
                 .withConditionHandlers(filterRecordsAnnotated(masterResults.getConditionHandlers(), conditionClasses))
                 .withTransitionHandlers(filterRecordsAnnotated(masterResults.getTransitionHandlers(),
@@ -130,6 +137,7 @@ public class TLAppScannerResultsHelper {
         return new TLAppScannerResults()
                 .withAppModules(filterJsRecords(masterResults.getAppModules()))
                 .withEventHandlers(filterJsRecords(masterResults.getEventHandlers()))
+                .withProxyHandlers(emptyList())
                 .withMessageHandlers(filterJsRecords(masterResults.getMessageHandlers()))
                 .withConditionHandlers(filterJsRecords(masterResults.getConditionHandlers()))
                 .withTransitionHandlers(filterJsRecords(masterResults.getTransitionHandlers()));

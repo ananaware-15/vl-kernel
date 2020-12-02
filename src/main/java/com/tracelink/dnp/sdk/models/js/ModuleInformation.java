@@ -18,7 +18,6 @@ public class ModuleInformation {
     private List<String> permissions = Lists.newArrayList();
     private boolean linking = false;
     private List<String> linkingOff = Lists.newArrayList();
-    private List<ProxyEvent> proxyEvents = Lists.newArrayList();
 
     public ModuleInformation() {
     }
@@ -85,14 +84,6 @@ public class ModuleInformation {
 
     public void setLinkingOff(List<String> linkingOff) {
         this.linkingOff = linkingOff;
-    }
-
-    public List<ProxyEvent> getProxyEvents() {
-        return proxyEvents;
-    }
-
-    public void setProxyEvents(List<ProxyEvent> proxyEvents) {
-        this.proxyEvents = proxyEvents;
     }
 
     public List<String> getPermissions() {

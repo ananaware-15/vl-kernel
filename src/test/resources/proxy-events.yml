@@ -1,0 +1,4 @@
+- input: demo-motd:get-stuff:v1
+  output: demo-motd:get-stuff-response:v1
+  targetEvent: demo-motd-js:get-stuff:v1
+  targetAppName: demo-motd-js

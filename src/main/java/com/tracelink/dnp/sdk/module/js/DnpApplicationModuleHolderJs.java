@@ -8,7 +8,6 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.JsEntity;
-import com.tracelink.dnp.sdk.models.ProxyEvent;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
@@ -22,7 +21,6 @@ public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
     private final GraalContextPool graalContextPool;
     private final Set<String> dataObjects;
     private final Set<String> nonPersistentObject;
-    private final Set<ProxyEvent> proxyEvents;
     private final boolean linking;
     private final Set<String> linkingOff;
 
@@ -46,7 +44,6 @@ public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
                 .map(ImmutableSet::copyOf)
                 .orElse(ImmutableSet.<String>builder().build());
         this.nonPersistentObject = ImmutableSet.copyOf(mod.getNonPersistentObject());
-        this.proxyEvents = ImmutableSet.copyOf(mod.getProxyEvents());
         this.linking = mod.isLinking();
         this.linkingOff = ImmutableSet.copyOf(mod.getLinkingOff());
     }
@@ -65,11 +62,6 @@ public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
     @Override
     public Set<String> nonPersistentObject() {
         return nonPersistentObject;
-    }
-
-    @Override
-    public Set<ProxyEvent> proxyEvents() {
-        return proxyEvents;
     }
 
     @Override

@@ -1,9 +1,13 @@
 package com.tracelink.dnp.sdk.models;
 
+import io.vertx.core.json.Json;
+
 public class ProxyEvent {
     private String input;
     private String output;
+    private String targetEvent;
     private String targetAppName;
+    private String[] policies = new String[0];
 
     public String getInput() {
         return input;
@@ -11,11 +15,6 @@ public class ProxyEvent {
 
     public void setInput(String input) {
         this.input = input;
-    }
-
-    public ProxyEvent withInput(String input) {
-        this.input = input;
-        return this;
     }
 
     public String getOutput() {
@@ -26,9 +25,12 @@ public class ProxyEvent {
         this.output = output;
     }
 
-    public ProxyEvent withOutput(String output) {
-        this.output = output;
-        return this;
+    public String getTargetEvent() {
+        return targetEvent;
+    }
+
+    public void setTargetEvent(String targetEvent) {
+        this.targetEvent = targetEvent;
     }
 
     public String getTargetAppName() {
@@ -39,8 +41,16 @@ public class ProxyEvent {
         this.targetAppName = targetAppName;
     }
 
-    public ProxyEvent withTargetAppName(String targetAppName) {
-        this.targetAppName = targetAppName;
-        return this;
+    public String[] getPolicies() {
+        return policies;
+    }
+
+    public void setPolicies(String[] policies) {
+        this.policies = policies;
+    }
+
+    @Override
+    public String toString() {
+        return Json.encode(this);
     }
 }

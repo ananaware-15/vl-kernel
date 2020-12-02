@@ -40,6 +40,10 @@ public class  AnnotationProcessor {
         this.classLoader = classLoader;
     }
 
+    public ClassLoader getClassLoader() {
+        return classLoader;
+    }
+
     /***
      * Scan the classpath from a source package name recursively looking for classes that contain the annotation
      * @param vertx The vertx module Object

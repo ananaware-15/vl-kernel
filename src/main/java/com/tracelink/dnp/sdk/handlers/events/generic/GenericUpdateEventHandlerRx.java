@@ -22,7 +22,7 @@ public class GenericUpdateEventHandlerRx extends GenericEventHandlerRx {
 
         var wvClient = new WvClientRx(context);
         return Single.just(event)
-                .map(evt -> evt.with("objectType", dataObject)
+                .map(evt -> evt.with("objectType", schemaId)
                         .with("schemaId", schemaId)
                         .with("schemaVersion", schemaVersion))
                 .map(Json::encode)

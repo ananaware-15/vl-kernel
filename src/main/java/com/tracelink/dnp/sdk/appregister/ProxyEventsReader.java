@@ -58,12 +58,12 @@ public class ProxyEventsReader {
     }
 
     private Try<String> loadYamlFromResource() {
-        return Try.ofNullable(classLoader.getResourceAsStream(ProxyEventsReader.FILENAME))
+        return Try.ofNullable(classLoader.getResourceAsStream(FILENAME))
                 .mapTry(stream -> IOUtils.toString(stream, Charset.defaultCharset()));
     }
 
     private Try<String> loadYamlFromFile() {
-        return Try.success(Path.of(deploymentLocation, ProxyEventsReader.FILENAME))
+        return Try.success(Path.of(deploymentLocation, FILENAME))
                 .map(Path::toFile)
                 .filter(File::exists)
                 .map(File::toURI)

@@ -142,16 +142,16 @@ class WvClientRx {
      * Database query all operation.
      *
      * @param schemaId   - Schema ID
-     * @param dataObject - Data object type
+     * @param constant   - Constant type
      * @return Query results
      */
-    public Single<ReadResult> queryAll(String schemaId, String dataObject) {
+    public Single<ReadResult> queryAll(String schemaId, String constant) {
         return Single.just(schemaId)
                 .map(sid -> Term.builder()
                         .setAttributeName("indexObjectType")
                         .setComparisonOperator(ComparisonOperator.EQ)
                         .setSchemaId(sid)
-                        .setConstants(Lists.newArrayList(dataObject).toArray())
+                        .setConstants(Lists.newArrayList(constant).toArray())
                         .build())
                 .map(term -> Predicate.builder()
                         .setClauses(Lists.newArrayList(term))

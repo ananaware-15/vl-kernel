@@ -12,6 +12,7 @@ import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.MultiMap;
 import io.vertx.reactivex.core.Vertx;
@@ -37,8 +38,7 @@ import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
-import static org.junit.Assert.assertThat;
-import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.*;
 import static org.powermock.api.mockito.PowerMockito.mock;
 
 @SuppressWarnings("unchecked")
@@ -256,5 +256,22 @@ public class EventUtilsTest {
         String invalidDataObject = "app:object:x" + version;
         int generatedVersion = EventUtils.extractSchemaVersionFromDataObject(invalidDataObject);
         assertThat(generatedVersion, is(1));
+    }
+
+    @Test
+    public void testAppendSchemaVersionToEvent_SchemaVersionIsPresent() {
+        int versionInRequest = 2;
+        int defaultVersion = 1;
+        GenericTLObject originalEvent = new GenericTLObject().with("schemaVersion", versionInRequest);
+        GenericTLObject updatedEvent = EventUtils.appendSchemaVersionToEvent(originalEvent, defaultVersion);
+        assertThat(updatedEvent.get("schemaVersion"), is(versionInRequest));
+    }
+    @Test
+    public void testAppendSchemaVersionToEvent_SchemaVersionIsNotPresent() {
+        int defaultVersion = 1;
+        GenericTLObject originalEvent = new GenericTLObject();
+        GenericTLObject updatedEvent = EventUtils.appendSchemaVersionToEvent(originalEvent, 1);
+        assertNotNull(updatedEvent.get("schemaVersion"));
+        assertThat(updatedEvent.get("schemaVersion"), is(defaultVersion));
     }
 }

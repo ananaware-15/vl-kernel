@@ -44,10 +44,12 @@ public class AccessControlUtilsTest {
     )
     public static class ModuleNoLinkNoLinkOff implements DnpApplicationModuleRx {
         @Override
-        public Completable onStart(DnpContextRx context) { return null;}
+        public void onStart(DnpContextRx context) {
+        }
 
         @Override
-        public Completable onFinish(DnpContextRx context) {return null;}
+        public void onFinish(DnpContextRx context) {
+        }
     }
 
     @TLApplicationModule(
@@ -56,10 +58,12 @@ public class AccessControlUtilsTest {
     )
     public static class ModuleLinkDisableNoLinkOff implements DnpApplicationModuleRx {
         @Override
-        public Completable onStart(DnpContextRx context) { return null;}
+        public void onStart(DnpContextRx context) {
+        }
 
         @Override
-        public Completable onFinish(DnpContextRx context) {return null;}
+        public void onFinish(DnpContextRx context) {
+        }
     }
 
     @TLApplicationModule(
@@ -69,10 +73,12 @@ public class AccessControlUtilsTest {
     )
     public static class ModuleLinkEnableWithEmptyLinkOff implements DnpApplicationModuleRx {
         @Override
-        public Completable onStart(DnpContextRx context) { return null;}
+        public void onStart(DnpContextRx context) {
+        }
 
         @Override
-        public Completable onFinish(DnpContextRx context) {return null;}
+        public void onFinish(DnpContextRx context) {
+        }
     }
 
     @TLApplicationModule(
@@ -82,9 +88,11 @@ public class AccessControlUtilsTest {
     )
     public static class ModuleLinkEnableWithLinkOff implements DnpApplicationModuleRx {
         @Override
-        public Completable onStart(DnpContextRx context) { return null;}
+        public void onStart(DnpContextRx context) {
+        }
 
         @Override
-        public Completable onFinish(DnpContextRx context) {return null;}
+        public void onFinish(DnpContextRx context) {
+        }
     }
 }

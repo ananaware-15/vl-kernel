@@ -9,12 +9,10 @@ import io.reactivex.Completable;
 public class AppModule implements DnpApplicationModuleRx {
 
     @Override
-    public Completable onStart(DnpContextRx dnpContextRx) {
-        return null;
+    public void onStart(DnpContextRx dnpContextRx) {
     }
 
     @Override
-    public Completable onFinish(DnpContextRx dnpContextRx) {
-        return null;
+    public void onFinish(DnpContextRx dnpContextRx) {
     }
 }

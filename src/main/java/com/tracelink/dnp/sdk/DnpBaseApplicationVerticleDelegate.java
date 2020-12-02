@@ -1,21 +1,23 @@
 package com.tracelink.dnp.sdk;
 
+import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
+import com.tracelink.dnp.sdk.appregister.ProxyEventScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.handlers.conditions.CommonConditionEventHandler;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
+import com.tracelink.dnp.sdk.handlers.events.proxy.ProxyEventHandlerRx;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.transitions.CommonTransitionEventHandler;
+import com.tracelink.dnp.sdk.models.ProxyEvent;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
@@ -29,6 +31,7 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
 import java.util.Map;
@@ -83,6 +86,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .ignoreElement()
                 .andThen(Completable.defer(() -> registerEventHandlers(config, scannerResults.getEventHandlers())))
                 .doOnError(err -> defaultLogger.error(errMsg, getType(), "event handlers", err))
+                .andThen(Completable.defer(() -> registerProxyEventHandlers(config, scannerResults.getProxyHandlers())))
+                .doOnError(err -> defaultLogger.error(errMsg, getType(), "proxy event handlers", err))
                 .andThen(Completable.defer(() -> registerMessageHandlers(config, scannerResults.getMessageHandlers())))
                 .doOnError(err -> defaultLogger.error(errMsg, getType(), "message handlers", err))
                 .andThen(Completable.defer(() -> postRegistration(moduleContext, scannerResults)))
@@ -122,6 +127,53 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     }
 
     protected abstract Single<TLEventProcessor> createEventProcessor(ScanRecord scanRecord, JsonObject config);
+
+    private Completable registerProxyEventHandlers(JsonObject config, List<ScanRecord> scanRecords) {
+        int eventHandlerCount = eventProcessors.size();
+
+        return Single.just(scanRecords)
+                .flatMapCompletable(records -> Observable.fromIterable(records)
+                               .flatMapCompletable(record -> createProxyEventProcessor(record, config)
+                                        .doOnSuccess(eventProcessors::add)
+                                        .doOnError(ex -> defaultLogger.error("Failed to create " + getType()
+                                                + " proxy event handler", ex))
+                                        .flatMapCompletable(processor -> processor.register(startupContext)
+                                                .doOnError(ex -> defaultLogger.error("Failed to register "
+                                                        + getType() + " proxy event handler", ex))
+                                                .onErrorComplete())))
+                .doOnComplete(() -> defaultLogger.info("Total {} Proxy Event Handlers registered: {}",
+                        getType(), eventProcessors.size() - eventHandlerCount));
+    }
+
+    private Single<TLEventProcessor> createProxyEventProcessor(ScanRecord scanRecord, JsonObject config) {
+        return Single.just(scanRecord)
+                .map(ProxyEventScanRecord.class::cast)
+                .map(ProxyEventScanRecord::getProxyEvent)
+                .flatMap(this::validateProxyEvent)
+                .map(ProxyEventHandlerRx::new)
+                .flatMap(handler -> setupEventProcessorBuilder(config, handler)
+                        .buildProxy(parent.moduleContext.getPrefix()));
+    }
+
+    private Single<ProxyEvent> validateProxyEvent(ProxyEvent proxyEvent) {
+        return Single.fromCallable(() -> {
+            List<String> missing = Lists.newArrayList();
+            if (StringUtils.isAnyEmpty(proxyEvent.getInput(), proxyEvent.getOutput(), proxyEvent.getTargetAppName())) {
+                if (StringUtils.isEmpty(proxyEvent.getInput())) {
+                    missing.add("input");
+                }
+                if (StringUtils.isEmpty(proxyEvent.getOutput())) {
+                    missing.add("output");
+                }
+                if (StringUtils.isEmpty(proxyEvent.getTargetAppName())) {
+                    missing.add("targetAppName");
+                }
+                throw new IllegalArgumentException("Invalid proxy event [" + proxyEvent + "], missing: " + missing);
+            }
+
+            return proxyEvent;
+        });
+    }
 
     private Completable registerMessageHandlers(JsonObject config, List<ScanRecord> scanRecords) {
         return Single.just(scanRecords)

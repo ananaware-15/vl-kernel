@@ -272,7 +272,7 @@ public class EventUtilsTest {
     public void testAppendSchemaVersionToEvent_SchemaVersionIsNotPresent() {
         int defaultVersion = 1;
         GenericTLObject originalEvent = new GenericTLObject();
-        GenericTLObject updatedEvent = EventUtils.appendSchemaVersionToEvent(originalEvent, 1);
+        GenericTLObject updatedEvent = EventUtils.appendSchemaVersionToEvent(originalEvent, defaultVersion);
         assertNotNull(updatedEvent.get("schemaVersion"));
         assertThat(updatedEvent.get("schemaVersion"), is(defaultVersion));
     }

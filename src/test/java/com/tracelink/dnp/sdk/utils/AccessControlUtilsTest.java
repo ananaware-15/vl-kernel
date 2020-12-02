@@ -4,7 +4,6 @@ import com.tracelink.dnp.api.annotation.TLApplicationModule;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.module.rx.DnpApplicationModuleRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import io.reactivex.Completable;
 import org.junit.Test;
 
 import java.util.List;
@@ -44,12 +43,10 @@ public class AccessControlUtilsTest {
     )
     public static class ModuleNoLinkNoLinkOff implements DnpApplicationModuleRx {
         @Override
-        public void onStart(DnpContextRx context) {
-        }
+        public void onStart(DnpContextRx context) {}
 
         @Override
-        public void onFinish(DnpContextRx context) {
-        }
+        public void onFinish(DnpContextRx context) {}
     }
 
     @TLApplicationModule(
@@ -58,12 +55,10 @@ public class AccessControlUtilsTest {
     )
     public static class ModuleLinkDisableNoLinkOff implements DnpApplicationModuleRx {
         @Override
-        public void onStart(DnpContextRx context) {
-        }
+        public void onStart(DnpContextRx context) {}
 
         @Override
-        public void onFinish(DnpContextRx context) {
-        }
+        public void onFinish(DnpContextRx context) {}
     }
 
     @TLApplicationModule(
@@ -73,12 +68,10 @@ public class AccessControlUtilsTest {
     )
     public static class ModuleLinkEnableWithEmptyLinkOff implements DnpApplicationModuleRx {
         @Override
-        public void onStart(DnpContextRx context) {
-        }
+        public void onStart(DnpContextRx context) {}
 
         @Override
-        public void onFinish(DnpContextRx context) {
-        }
+        public void onFinish(DnpContextRx context) {}
     }
 
     @TLApplicationModule(
@@ -88,11 +81,9 @@ public class AccessControlUtilsTest {
     )
     public static class ModuleLinkEnableWithLinkOff implements DnpApplicationModuleRx {
         @Override
-        public void onStart(DnpContextRx context) {
-        }
+        public void onStart(DnpContextRx context) {}
 
         @Override
-        public void onFinish(DnpContextRx context) {
-        }
+        public void onFinish(DnpContextRx context) {}
     }
 }

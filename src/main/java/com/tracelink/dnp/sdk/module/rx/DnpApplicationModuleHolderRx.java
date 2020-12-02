@@ -25,15 +25,27 @@ public class DnpApplicationModuleHolderRx implements TLApplicationModuleHolder {
         return getContext(context)
                 .toSingle()
                 .flatMapCompletable(context1 -> Completable.fromAction(() -> applicationModule.onStart(context1))
-                        .andThen(applicationModule.afterStart(context1)));
+                        .doOnError(err -> context.log()
+                                .error("Error while executing onStart method of DnpApplicationModuleRx", err))
+                        .onErrorComplete()
+                        .andThen(applicationModule.start(context1))
+                        .doOnError(err -> context.log()
+                                .error("Error while executing start method of DnpApplicationModuleRx", err))
+                        .onErrorComplete());
     }
 
     @Override
     public Completable onFinish(TLContext context) {
         return getContext(context)
                 .toSingle()
-                .flatMapCompletable(context1 -> Completable.fromAction(() -> applicationModule.onStart(context1))
-                        .andThen(applicationModule.afterStart(context1)));
+                .flatMapCompletable(context1 -> Completable.fromAction(() -> applicationModule.onFinish(context1))
+                        .doOnError(err -> context.log()
+                                .error("Error while executing onStart method of DnpApplicationModuleRx", err))
+                        .onErrorComplete()
+                        .andThen(applicationModule.finish(context1))
+                        .doOnError(err -> context.log()
+                                .error("Error while executing start method of DnpApplicationModuleRx", err))
+                        .onErrorComplete());
     }
 
     @Override

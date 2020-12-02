@@ -158,9 +158,12 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     private Single<ProxyEvent> validateProxyEvent(ProxyEvent proxyEvent) {
         return Single.fromCallable(() -> {
             List<String> missing = Lists.newArrayList();
-            if (StringUtils.isAnyEmpty(proxyEvent.getInput(), proxyEvent.getTargetAppName())) {
+            if (StringUtils.isAnyEmpty(proxyEvent.getInput(), proxyEvent.getOutput(), proxyEvent.getTargetAppName())) {
                 if (StringUtils.isEmpty(proxyEvent.getInput())) {
                     missing.add("input");
+                }
+                if (StringUtils.isEmpty(proxyEvent.getOutput())) {
+                    missing.add("output");
                 }
                 if (StringUtils.isEmpty(proxyEvent.getTargetAppName())) {
                     missing.add("targetAppName");

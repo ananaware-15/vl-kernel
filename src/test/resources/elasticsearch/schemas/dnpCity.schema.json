@@ -5,6 +5,7 @@
   "id": "dnpCity",
   "schemaId": "masterSchema",
   "schemaVersion": 1,
+  "objectTypeSchemaVersion": 1,
   "dataVersion": 1,
   "objectType": "dnpCity",
   "javaInterfaces": [
@@ -19,7 +20,7 @@
     "schemaId": {
       "es_type": "text"
     },
-    "schemaVersion": {
+    "objectTypeSchemaVersion": {
       "es_type": "integer"
     },
     "dataVersion": {

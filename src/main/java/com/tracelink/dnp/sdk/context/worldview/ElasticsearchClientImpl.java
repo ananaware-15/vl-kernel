@@ -129,7 +129,8 @@ public class ElasticsearchClientImpl extends BaseElasticsearchClient implements 
         return Try.of(() -> {
             BulkRequest request = new BulkRequest();
 
-            Map<Boolean, List<ElasticsearchValidationResult>> toJson = payload.stream().map(this::validateDoc)
+            Map<Boolean, List<ElasticsearchValidationResult>> toJson = payload.stream()
+                    .map(input -> validateDoc(input, opType))
                     .collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess()));
 
             List<ElasticsearchValidationResult> successes = toJson.getOrDefault(Boolean.TRUE, Collections.emptyList());

@@ -21,6 +21,7 @@ import org.apache.http.auth.UsernamePasswordCredentials;
 import org.apache.http.client.CredentialsProvider;
 import org.apache.http.impl.client.BasicCredentialsProvider;
 import org.elasticsearch.ElasticsearchStatusException;
+import org.elasticsearch.action.DocWriteRequest;
 import org.elasticsearch.action.bulk.BulkItemResponse;
 import org.elasticsearch.action.bulk.BulkResponse;
 import org.elasticsearch.action.search.SearchResponse;
@@ -117,7 +118,8 @@ public class ElasticsearchClientImplTest {
         docs.add(userData.toString());
 
         try {
-            Map<Boolean, List<ElasticsearchValidationResult>> results = elasticsearchClient.validateDocs(docs)
+            Map<Boolean, List<ElasticsearchValidationResult>> results = elasticsearchClient
+                    .validateDocs(docs, DocWriteRequest.OpType.INDEX)
                     .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
             Assert.assertEquals(1, results.get(Boolean.TRUE).size());
         } catch (Throwable t) {
@@ -136,7 +138,8 @@ public class ElasticsearchClientImplTest {
         docs.add(userData.toString());
 
         try {
-            Map<Boolean, List<ElasticsearchValidationResult>> results = elasticsearchClient.validateDocs(docs)
+            Map<Boolean, List<ElasticsearchValidationResult>> results = elasticsearchClient
+                    .validateDocs(docs, DocWriteRequest.OpType.INDEX)
                     .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
             Assert.assertEquals(1, results.get(Boolean.TRUE).size());
         } catch (Throwable t) {
@@ -154,7 +157,8 @@ public class ElasticsearchClientImplTest {
         List<String> docs = new ArrayList<>();
         docs.add(userData.toString());
 
-        Map<Boolean, List<ElasticsearchValidationResult>> results = elasticsearchClient.validateDocs(docs)
+        Map<Boolean, List<ElasticsearchValidationResult>> results = elasticsearchClient
+                .validateDocs(docs, DocWriteRequest.OpType.INDEX)
                 .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
 
         Assert.assertEquals(1, results.get(Boolean.TRUE).size());
@@ -175,7 +179,8 @@ public class ElasticsearchClientImplTest {
         docs.add(goodDataStr);
         docs.add(badDataStr);
 
-        Map<Boolean, List<ElasticsearchValidationResult>> results = elasticsearchClient.validateDocs(docs)
+        Map<Boolean, List<ElasticsearchValidationResult>> results = elasticsearchClient
+                .validateDocs(docs, DocWriteRequest.OpType.INDEX)
                 .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
 
         Assert.assertEquals(1, results.get(Boolean.TRUE).size());
@@ -192,7 +197,8 @@ public class ElasticsearchClientImplTest {
         List<String> docs = new ArrayList<>();
         docs.add(userData.toString());
 
-        Map<Boolean, List<ElasticsearchValidationResult>> results = elasticsearchClient.validateDocs(docs)
+        Map<Boolean, List<ElasticsearchValidationResult>> results = elasticsearchClient
+                .validateDocs(docs, DocWriteRequest.OpType.INDEX)
                 .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
         Assert.assertEquals(0, results.get(Boolean.TRUE).size());
         Assert.assertEquals(1, results.get(Boolean.FALSE).size());
@@ -252,7 +258,7 @@ public class ElasticsearchClientImplTest {
         Assert.assertNotNull(exc.getFailedItems());
         Assert.assertTrue(exc.getFailedItems().get(0).getInputToValidate().contains(BAD_JSON));
         Assert.assertTrue(exc.getFailedItems().get(0).getResult().getCause().getMessage()
-                .startsWith("Failed to decode: {\"schemaVersion\":\"1\",'schemaId\":"));
+                .startsWith("Failed to decode"));
     }
 
     @Test

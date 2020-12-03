@@ -4,12 +4,15 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.util.Guid;
+import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
+import com.tracelink.wv.utils.util.json.JsonUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.elasticsearch.action.DocWriteRequest;
 import org.elasticsearch.action.index.IndexRequest;
@@ -59,11 +62,11 @@ public abstract class BaseElasticsearchClient {
     }
 
     protected UpdateRequest toUpdateRequest(String indexName, Map<String, Object> doc) {
-        String id = String.format("%s%s", doc.get("schemaId"), doc.get("id"));
-        return new UpdateRequest(indexName, id).doc(doc);
+        String docId = String.format("%s%s", doc.get("schemaId"), doc.get("id"));
+        return new UpdateRequest(indexName, docId).doc(doc);
     }
 
-    protected ElasticsearchValidationResult validateDoc(String doc) {
+    protected ElasticsearchValidationResult validateDoc(String doc, DocWriteRequest.OpType opType) {
         try {
             Try<JsonObject> jsonObject = JsonObject.fromJson(doc);
             if (jsonObject.isFailure()) {
@@ -72,12 +75,41 @@ public abstract class BaseElasticsearchClient {
             if (!jsonObject.get().containsKey("schemaId")) {
                 throw new NoSuchFieldException("field schemaId not found");
             }
-            schemaValidator.validateData(jsonObject.get().getString("schemaId"), doc).get();
+            if (!jsonObject.get().containsKey("objectTypeSchemaVersion")) {
+                throw new NoSuchFieldException("field objectTypeSchemaVersion not found");
+            }
+            if (opType == DocWriteRequest.OpType.UPDATE && !jsonObject.get().containsKey("id")) {
+                throw new NoSuchFieldException("field id not found, required for elasticsearch update operation");
+            }
+            Schema schema = schemaValidator.getSchema(jsonObject.get().getString("schemaId"),
+                    jsonObject.get().getInteger("objectTypeSchemaVersion"));
+            schemaValidator.validateData(schema, JsonUtils.fromString(doc)).get();
             return new ElasticsearchValidationResult(doc, jsonObject);
         } catch (Throwable t) {
             return new ElasticsearchValidationResult(doc, Try.failure(t));
         }
     }
+
+    protected ElasticsearchValidationResult validateVersion(String doc, Integer currentSchemaVersion) {
+        try {
+            Try<JsonObject> jsonObject = JsonObject.fromJson(doc);
+            Map<String, Object> mapItem = jsonObject.get().getMap();
+
+            int payloadSchemaVersion = Integer.parseInt(mapItem.get("objectTypeSchemaVersion").toString());
+            String payloadDocId = String.format("%s%s", mapItem.get("schemaId"), mapItem.get("id"));
+
+            if (payloadSchemaVersion < currentSchemaVersion) {
+                throw new BadRequestException("Invalid objectTypeSchemaVersion=" + payloadSchemaVersion
+                        + " : cannot update to a lower version of the schema "
+                        + "for doc id: " + payloadDocId + " schema version: " + currentSchemaVersion);
+            }
+            return new ElasticsearchValidationResult(doc, jsonObject);
+
+        } catch (Throwable t) {
+            return new ElasticsearchValidationResult(doc, Try.failure(t));
+        }
+    }
+
 
     /**
      * Performs schema validation against the supplied list of json Strings
@@ -85,11 +117,14 @@ public abstract class BaseElasticsearchClient {
      * This field will be used to lookup the schema against which to validate.
      *
      * @param documentList The list of documents to validate
+     * @param opType elasticsearch operation type
      * @return a list of validationResults.
      */
-    public final List<ElasticsearchValidationResult> validateDocs(List<String> documentList) {
+    public final List<ElasticsearchValidationResult> validateDocs(
+            List<String> documentList,
+            DocWriteRequest.OpType opType) {
         return documentList.stream()
-                .map(this::validateDoc)
+                .map(input -> validateDoc(input, opType))
                 .collect(Collectors.toList());
     }
 

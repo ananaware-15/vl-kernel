@@ -66,6 +66,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
@@ -193,6 +194,7 @@ public class TLEventBusClientTest {
                 .map(map -> map.entrySet().stream()
                         .filter(entry -> entry.getKey().startsWith("events/demo:"))
                         .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)))
+                .map(m -> new ConcurrentHashMap(m))
                 .flatMapCompletable(map -> SchemasRepo.getInstance(vertx, contextLogger).appendSchemasForApp("demo", map))
                 .test().awaitDone(10, TimeUnit.SECONDS);
     }

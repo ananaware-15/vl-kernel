@@ -49,9 +49,9 @@ public class TLAppScannerResultsHelperTest {
                     // Make sure all classes have been found
                     assertThat(results.getAppModules().size(), is(4));
                     assertThat(results.getEventHandlers().size(), is(6));
-                    assertThat(results.getMessageHandlers().size(), is(6));
-                    assertThat(results.getConditionHandlers().size(), is(1));
-                    assertThat(results.getTransitionHandlers().size(), is(1));
+                    assertThat(results.getMessageHandlers().size(), is(7));
+                    assertThat(results.getConditionHandlers().size(), is(2));
+                    assertThat(results.getTransitionHandlers().size(), is(2));
 
                     // Now get each subset
                     TLAppScannerResults legacy = TLAppScannerResultsHelper.getSubset(results, LegacyApplicationVerticleDelegate.class);
@@ -78,9 +78,9 @@ public class TLAppScannerResultsHelperTest {
                     TLAppScannerResults js = TLAppScannerResultsHelper.getSubset(results, DnpApplicationVerticleDelegateJs.class);
                     assertThat(js.getAppModules().size(), is(1));
                     assertThat(js.getEventHandlers().size(), is(2));
-                    assertThat(js.getMessageHandlers().size(), is(0));
-                    assertThat(js.getConditionHandlers().size(), is(0));
-                    assertThat(js.getTransitionHandlers().size(), is(0));
+                    assertThat(js.getMessageHandlers().size(), is(1));
+                    assertThat(js.getConditionHandlers().size(), is(1));
+                    assertThat(js.getTransitionHandlers().size(), is(1));
                 })
                 .test()
                 .awaitDone(10, TimeUnit.SECONDS)

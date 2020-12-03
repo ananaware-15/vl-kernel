@@ -8,49 +8,31 @@
 
 package com.tracelink.dnp.sdk.handlers.messages.common;
 
-import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.exceptions.DnpException;
-import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
-import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
-import com.tracelink.dnp.api.exceptions.MessageProcessException;
-import com.tracelink.dnp.api.messages.TLActivityMessageReturn;
-import com.tracelink.dnp.api.messages.TLActivityMessageReturnError;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
-import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
-import com.tracelink.dnp.api.messages.TLMessageErrorType;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.repo.TLActivityHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.utils.ActivityMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
-import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
-import io.reactivex.Flowable;
 import io.reactivex.Single;
-import io.reactivex.functions.Function;
 import io.vertx.reactivex.core.Vertx;
-import org.jetbrains.annotations.NotNull;
-import org.reactivestreams.Publisher;
 
 import java.util.List;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * The class for BaseActivityProcessor that has common methods for both rx and non-rx ActivityProcessor
  */
-public abstract class DnpBaseActivityProcessor implements TLMessageProcessor {
+public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
 
     protected TLActivityHandlersRepo activityHandlersRepo;
     protected ContextLogger defaultLogger;
@@ -76,17 +58,21 @@ public abstract class DnpBaseActivityProcessor implements TLMessageProcessor {
 
     /**
      * Register activity processor
-     * @param context   - TLContext
+     *
+     * @param context - TLContext
      * @return Completable
      */
     @Override
     public Completable register(TLContext context) {
-        return Completable.fromRunnable(() -> activityHandlersRepo.addActivityHandler(this));
+        return Completable.fromRunnable(() -> activityHandlersRepo.addActivityHandler(this))
+                .andThen(Completable.fromRunnable(() ->
+                        activityHandlersRepo.addActivityMessageService(messageService, messageType)));
     }
 
     /**
      * Un-Register activity processor
-     * @param context   - TLContext
+     *
+     * @param context - TLContext
      * @return Completable
      */
     @Override
@@ -96,7 +82,8 @@ public abstract class DnpBaseActivityProcessor implements TLMessageProcessor {
 
     /**
      * Get prefix for activity handler
-     * @return  prefix
+     *
+     * @return prefix
      */
     @Override
     public String getPrefix() {
@@ -108,6 +95,7 @@ public abstract class DnpBaseActivityProcessor implements TLMessageProcessor {
 
     /**
      * Abstract method to get annotations for reactive or nonreactive activity handlers
+     *
      * @return Try of TLMessageHandler
      */
     protected abstract Try<TLMessageHandler> getAnnotationInformation();

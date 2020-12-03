@@ -16,7 +16,7 @@
 (function (global, vertx) {
   'use strict';
 
-  const System = Java.type('java.lang.System');
+  const io = global.io;
 
   global.setTimeout = function (callback, timeout) {
     const args = Array.prototype.slice.call(arguments, 2);
@@ -72,10 +72,12 @@
     // NO-OP
   };
 
+  global.global = global
+
   global.process = {
     env: new Proxy({}, {
       get: function (obj, prop) {
-        return System.getenv(prop);
+        return io.getenv(prop);
       }
     }),
     engine: 'graaljs',
@@ -87,19 +89,19 @@
       });
     },
 
-    stdout: System.out,
-    stderr: System.err,
-    stdin: System.in,
+    stdout: io.out(),
+    stderr: io.err(),
+    stdin: io.in(),
     // non standard
     properties: new Proxy({}, {
       set: function (obj, prop, value) {
         if (typeof prop !== 'string') {
           throw new TypeError('Property name must be a String');
         }
-        return System.setProperty(prop, value);
+        return io.setProperty(prop, value);
       },
       get: function (obj, prop) {
-        return System.getProperty(prop);
+        return io.getProperty(prop);
       }
     })
   };

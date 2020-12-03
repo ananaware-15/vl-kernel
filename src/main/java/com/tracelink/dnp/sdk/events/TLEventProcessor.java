@@ -14,6 +14,7 @@ import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.configuration.BusinessContextConfiguration;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.EventHeaders;
+import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
@@ -67,6 +68,7 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import io.vertx.reactivex.core.eventbus.Message;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
+import org.apache.commons.lang3.NotImplementedException;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -85,7 +87,8 @@ import static java.lang.String.format;
 import static java.util.Objects.nonNull;
 
 @SuppressWarnings("unused")
-public class TLEventProcessor<T extends TLObject, V extends TLObject> {
+public class TLEventProcessor<T extends TLObject, V extends TLObject>
+        implements com.tracelink.dnp.sdk.handlers.events.TLEventProcessor {
 
     private TLEventHandler<T, V> handler;
     private TLEventHandlerReactive<T, V> handlerReactive;
@@ -98,22 +101,6 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
     private MessageConsumer<String> consumer;
     private Disposable consumerDisposable;
     private ContextLogger defaultLogger;
-
-    /**
-     * Unregister and dispose of eventBus
-     * @return the result of unregister action
-     */
-    public Completable unregister() {
-        return Completable.fromAction(() -> this.consumerDisposable.dispose())
-                .andThen(Completable.defer(consumer::rxUnregister))
-                .doOnError(err -> defaultLogger.error("Error While Unregistering Consumer:", err))
-                .doOnComplete(() -> defaultLogger.info("Handler unregistered successfully :{}",
-                        this.consumer.address()));
-    }
-
-    public String getPrefix() {
-        return prefix;
-    }
 
     String prefix;
     private PropertiesUtils propertiesUtils = new PropertiesUtils();
@@ -180,7 +167,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
                 .withLogger(defaultLogger);
         this.eventUtils = new EventUtils(ctxBuilder);
 
-        ModuleConfigMonitor.register(moduleContext.getModuleName(), this::onConfigChange);
+        ModuleConfigMonitor.register(moduleContext, this::onConfigChange);
     }
 
     private void onConfigChange(Map<String, Object> configMap) {
@@ -262,6 +249,38 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject> {
         return registerTry()
                 .map(Single::just)
                 .getOrElseGet(Single::error);
+    }
+
+    @Override
+    public Completable register(TLContext context) {
+        return Completable.error(new NotImplementedException("Use non-context 'register' method"));
+    }
+
+    /**
+     * Unregister and dispose of eventBus
+     * @return the result of unregister action
+     */
+    public Completable unregister() {
+        return Completable.fromAction(() -> this.consumerDisposable.dispose())
+                .andThen(Completable.defer(consumer::rxUnregister))
+                .doOnError(err -> defaultLogger.error("Error While Unregistering Consumer:", err))
+                .doOnComplete(() -> defaultLogger.info("Handler unregistered successfully :{}",
+                        this.consumer.address()));
+    }
+
+    @Override
+    public Completable unregister(TLContext context) {
+        return this.unregister();
+    }
+
+    @Override
+    public String getPrefix() {
+        return prefix;
+    }
+
+    @Override
+    public String getInput() {
+        return getAnnotationInformation().map(TLHandler::input).orElse("");
     }
 
     /**

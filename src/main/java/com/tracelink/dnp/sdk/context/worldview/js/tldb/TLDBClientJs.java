@@ -17,6 +17,7 @@ import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
 
 import java.util.List;
+import java.util.Set;
 
 /**
  * The TLDB javascript client.
@@ -120,6 +121,40 @@ public class TLDBClientJs {
     }
 
     /**
+     * Insert one record into LogicalDB. Allows the bypass of workflow-based operations if they are not required.
+     * @param json a json represents data to be inserted
+     * @param context write request context
+     * @param bypassWorkflow allows the bypass of workflow operations
+     * @return The write result.
+     */
+    @JsFunction(description = "Insert one record into LogicalDB. Allows the bypass of workflow-based operations.",
+            parameters = {
+                    @JsParameter(
+                            type = String.class,
+                            name = "json",
+                            description = "The record to be saved."
+                    ),
+                    @JsParameter(
+                            type = TLDBWriteContext.class,
+                            name = "writeContext",
+                            description = "The TraceLink database write context."
+                    ),
+                    @JsParameter(
+                            type = Boolean.class,
+                            name = "bypassWorkflow",
+                            description = "Bypass workflow operations"
+                    )
+            },
+            returnType = @JsReturnType(
+                    type = WorldviewReadResultImpl.class,
+                    description = "The TraceLink database read result."))
+    @HostAccess.Export
+    public Value insertOne(String json, TLDBWriteContext context, boolean bypassWorkflow) {
+        var result = this.tldbClient.insertOne(json, context.toInternal(), bypassWorkflow);
+        return jsJava.toPromiseJson(result);
+    }
+
+    /**
      * Saves one document.
      * @param value - The value.
      * @param writeContext - The write context.
@@ -144,6 +179,40 @@ public class TLDBClientJs {
     @HostAccess.Export
     public Value saveOne(String value, TLDBWriteContext writeContext) {
         var result = this.tldbClient.saveOne(value, writeContext.toInternal());
+        return jsJava.toPromiseJson(result);
+    }
+
+    /**
+     * Save one record into LogicalDB. Allows the bypass of workflow-based operations if they are not required.
+     * @param json the record to be saved
+     * @param context write request context
+     * @param bypassWorkflow set to true to ignore workflow-related calls if workflow isn't necessary
+     * @return The write result.
+     */
+    @JsFunction(description = "Save one record into LogicalDB. Allows the bypass of workflow-based operations",
+            parameters = {
+                    @JsParameter(
+                            type = String.class,
+                            name = "json",
+                            description = "The record to be saved."
+                    ),
+                    @JsParameter(
+                            type = TLDBWriteContext.class,
+                            name = "writeContext",
+                            description = "The TraceLink database write context."
+                    ),
+                    @JsParameter(
+                            type = Boolean.class,
+                            name = "bypassWorkflow",
+                            description = "Bypass workflow operations"
+                    )
+            },
+            returnType = @JsReturnType(
+                    type = WorldviewWriteResultImpl.class,
+                    description = "The TraceLink database write result."))
+    @HostAccess.Export
+    public Value saveOne(String json, TLDBWriteContext context, boolean bypassWorkflow) {
+        var result = this.tldbClient.saveOne(json, context.toInternal(), bypassWorkflow);
         return jsJava.toPromiseJson(result);
     }
 
@@ -336,16 +405,17 @@ public class TLDBClientJs {
 
     /**
      * Gets many documents.
-     * @param values - The values.
+     * @param keys - The keys of the documents to get.
      * @param readContext - The read context.
      * @return - The read result.
      */
     @JsFunction(description = "Get many documents from TraceLink Database.",
             parameters = {
                     @JsParameter(
-                            type = List.class,
-                            name = "values",
-                            description = "The values."
+                            type = String.class,
+                            isArray = true,
+                            name = "keys",
+                            description = "The keys of the documents to get."
                     ),
                     @JsParameter(
                             type = TLDBReadContext.class,
@@ -357,23 +427,24 @@ public class TLDBClientJs {
                     type = WorldviewReadResultImpl.class,
                     description = "The TraceLink database read result."))
     @HostAccess.Export
-    public Value getMany(List<String> values, TLDBReadContext readContext) {
-        var result = this.tldbClient.getMany(values, readContext.toInternal());
+    public Value getMany(List<String> keys, TLDBReadContext readContext) {
+        var result = this.tldbClient.getMany(keys, readContext.toInternal());
         return jsJava.toPromiseJson(result);
     }
 
     /**
      * Gets many latest documents.
-     * @param values - The values.
+     * @param keys - The keys of the documents to get.
      * @param readContext - The read context.
      * @return - The read result.
      */
     @JsFunction(description = "Get many latest documents from TraceLink Database.",
             parameters = {
                     @JsParameter(
-                            type = List.class,
-                            name = "values",
-                            description = "The values."
+                            type = String.class,
+                            isArray = true,
+                            name = "keys",
+                            description = "The keys of the documents to get."
                     ),
                     @JsParameter(
                             type = TLDBReadContext.class,
@@ -385,8 +456,8 @@ public class TLDBClientJs {
                     type = WorldviewReadResultImpl.class,
                     description = "The TraceLink database read result."))
     @HostAccess.Export
-    public Value getManyLatest(List<String> values, TLDBReadContext readContext) {
-        var result = this.tldbClient.getManyLatest(values, readContext.toInternal());
+    public Value getManyLatest(List<String> keys, TLDBReadContext readContext) {
+        var result = this.tldbClient.getManyLatest(keys, readContext.toInternal());
         return jsJava.toPromiseJson(result);
     }
 
@@ -399,9 +470,10 @@ public class TLDBClientJs {
     @JsFunction(description = "Inserts many documents into TraceLink Database.",
             parameters = {
                     @JsParameter(
-                            type = List.class,
+                            type = String.class,
+                            isArray = true,
                             name = "values",
-                            description = "The values."
+                            description = "The documents to insert, in JSON string format."
                     ),
                     @JsParameter(
                             type = TLDBWriteContext.class,
@@ -427,9 +499,10 @@ public class TLDBClientJs {
     @JsFunction(description = "Saves many documents into TraceLink Database.",
             parameters = {
                     @JsParameter(
-                            type = List.class,
+                            type = String.class,
+                            isArray = true,
                             name = "values",
-                            description = "The values."
+                            description = "The documents to save, in JSON string format."
                     ),
                     @JsParameter(
                             type = TLDBWriteContext.class,
@@ -448,16 +521,17 @@ public class TLDBClientJs {
 
     /**
      * Deletes many documents.
-     * @param values - The values.
+     * @param keys - The keys to delete.
      * @param writeContext - The write context.
      * @return - The delete result.
      */
     @JsFunction(description = "Deletes many documents from TraceLink Database.",
             parameters = {
                     @JsParameter(
-                            type = List.class,
-                            name = "values",
-                            description = "The values."
+                            type = String.class,
+                            isArray = true,
+                            name = "keys",
+                            description = "The keys to delete."
                     ),
                     @JsParameter(
                             type = TLDBWriteContext.class,
@@ -469,8 +543,8 @@ public class TLDBClientJs {
                     type = WorldviewDeleteResultImpl.class,
                     description = "The TraceLink database delete result."))
     @HostAccess.Export
-    public Value deleteMany(List<String> values, TLDBWriteContext writeContext) {
-        var result = this.tldbClient.deleteMany(values, writeContext.toInternal());
+    public Value deleteMany(List<String> keys, TLDBWriteContext writeContext) {
+        var result = this.tldbClient.deleteMany(keys, writeContext.toInternal());
         return jsJava.toPromiseJson(result);
     }
 
@@ -516,5 +590,113 @@ public class TLDBClientJs {
     public Value createWriteBatch() throws DnpException {
         var batch = new TLDBWriteBatch(this.tldbClient.createWriteBatch());
         return Value.asValue(batch);
+    }
+
+    /**
+     * Get records with the id and schema ids from LogicalDB.
+     * @param id id of the records that will be got.
+     * @param schemaIds schema ids of the documents.
+     * @param context read request context
+     * @return The read result.
+     */
+    @JsFunction(description = "Gets the record with the id and schema ids from LogicalDB.",
+            parameters = {
+                    @JsParameter(
+                            type = String.class,
+                            name = "id",
+                            description = "The record Id."
+                    ),
+                    @JsParameter(
+                            type = Set.class,
+                            name = "schemaIds",
+                            description = "Schema ids of the documents."
+                    ),
+                    @JsParameter(
+                            type = TLDBReadContext.class,
+                            name = "context",
+                            description = "The TraceLink database write context."
+                    )
+            },
+            returnType = @JsReturnType(
+                    type = WorldviewReadResultImpl.class,
+                    description = "The TraceLink database read result."))
+    @HostAccess.Export
+    public Value getById(String id, Set<String> schemaIds, TLDBReadContext context) {
+        var result = this.tldbClient.getById(id, schemaIds, context.toInternal());
+        return jsJava.toPromiseJson(result);
+    }
+
+    /**
+     * Get records with id and schema ids after the provided database transaction id from LogicalDB.
+     * @param id id of the records that will be got.
+     * @param schemaIds schema ids of the documents.
+     * @param dbTxId database transaction id
+     * @param context read request context
+     * @return The read result.
+     */
+    @JsFunction(description = "Get records after the provided database transaction id from LogicalDB.",
+            parameters = {
+                    @JsParameter(
+                            type = String.class,
+                            name = "id",
+                            description = "The record Id."
+                    ),
+                    @JsParameter(
+                            type = Set.class,
+                            name = "schemaIds",
+                            description = "Schema ids of the documents."
+                    ),
+                    @JsParameter(
+                            type = Long.class,
+                            name = "dbTxId",
+                            description = "Schema ids of the documents."
+                    ),
+                    @JsParameter(
+                            type = TLDBReadContext.class,
+                            name = "context",
+                            description = "The TraceLink database read context."
+                    )
+            },
+            returnType = @JsReturnType(
+                    type = WorldviewReadResultImpl.class,
+                    description = "The TraceLink database read result."))
+    @HostAccess.Export
+    public Value getByIdAfterTransaction(String id, Set<String> schemaIds, long dbTxId, TLDBReadContext context) {
+        var result = this.tldbClient.getByIdAfterTransaction(id, schemaIds, dbTxId, context.toInternal());
+        return  jsJava.toPromiseJson(result);
+    }
+
+    /**
+     * Get the records with id and schema ids from the latest LogicalDB view
+     * @param id id of the records that will be got.
+     * @param schemaIds schema ids of the documents.
+     * @param context read request context
+     * @return The read result.
+     */
+    @JsFunction(description = "Get the records with id and schema ids from the latest LogicalDB view.",
+            parameters = {
+                    @JsParameter(
+                            type = String.class,
+                            name = "id",
+                            description = "The record Id."
+                    ),
+                    @JsParameter(
+                            type = Set.class,
+                            name = "schemaIds",
+                            description = "Schema ids of the documents."
+                    ),
+                    @JsParameter(
+                            type = TLDBReadContext.class,
+                            name = "context",
+                            description = "The TraceLink database write context."
+                    )
+            },
+            returnType = @JsReturnType(
+                    type = WorldviewReadResultImpl.class,
+                    description = "The TraceLink database read result."))
+    @HostAccess.Export
+    public Value getByIdLatest(String id, Set<String> schemaIds, TLDBReadContext context) {
+        var result = this.tldbClient.getByIdLatest(id, schemaIds, context.toInternal());
+        return jsJava.toPromiseJson(result);
     }
 }

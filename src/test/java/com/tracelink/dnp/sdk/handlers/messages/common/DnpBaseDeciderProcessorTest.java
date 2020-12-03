@@ -125,7 +125,7 @@ public class DnpBaseDeciderProcessorTest {
         String prefix = dnpBaseDeciderProcessor1.getPrefix();
         String fqn = dnpBaseDeciderProcessor1.getFQN();
         String name = dnpBaseDeciderProcessor1.getName();
-
+        System.setProperty("disableRouting", "false");
         Assert.assertEquals(prefix, moduleContext.getPrefix());
         Assert.assertEquals(fqn, moduleContext.getPrefix() +  name);
 

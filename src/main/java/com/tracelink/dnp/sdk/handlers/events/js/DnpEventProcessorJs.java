@@ -16,7 +16,8 @@ import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
-import com.tracelink.dnp.sdk.models.js.DnpJsYml;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
+import com.tracelink.dnp.sdk.models.js.EventHandler;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.utils.functional.Try;
@@ -30,6 +31,7 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.lang.annotation.Annotation;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 
 import static com.tracelink.dnp.sdk.utils.PojoSchemaUtils.pascalCase;
@@ -37,10 +39,10 @@ import static java.util.Objects.nonNull;
 
 @SuppressWarnings("UnstableApiUsage")
 public class DnpEventProcessorJs
-        extends DnpBaseEventProcessor<JsTLObject, JsTLObject>
+        extends DnpBaseEventProcessor<GenericTLObject, GenericTLObject>
         implements TLEventProcessor {
 
-    private final JsHandler<JsTLObject, JsTLObject> handler;
+    private final JsHandler<GenericTLObject, GenericTLObject> handler;
 
     /**
      * Construct DnpEventProcessorRx.
@@ -56,6 +58,9 @@ public class DnpEventProcessorJs
         this.handler = new JsHandler<>(moduleContext, handlerInfo, poolSupplier) {};
         this.requestClass = handler.getRequestType();
         this.responseClass = handler.getResponseType();
+
+        Optional.ofNullable(builder.getFileMonitor())
+                .ifPresent(fm -> fm.notifyOnUpdate(handler.getSourceCodeLocation(), handler::reloadSourceFile));
 
         String moduleName = builder.getModuleContext().getModuleName()
                 .replace("module-", "").replace("-", "");
@@ -124,9 +129,9 @@ public class DnpEventProcessorJs
     }
 
     @Override
-    protected Single<DnpIntermediateRequest<JsTLObject>> handleEvent(DnpIntermediateRequest<String> input,
-                                                                     JsTLObject request,
-                                                                     String topic) {
+    protected Single<DnpIntermediateRequest<GenericTLObject>> handleEvent(DnpIntermediateRequest<String> input,
+                                                                          GenericTLObject request,
+                                                                          String topic) {
         return verifyPolicy(input, request)
                 .filter(val -> val)
                 .switchIfEmpty(Single.error(new ForbiddenException("Unauthorized to execute the action")))
@@ -142,7 +147,7 @@ public class DnpEventProcessorJs
                 .doOnError(ex -> context.log().error("Failed to convert TLContext to DnpContextJs", ex));
     }
 
-    private Single<Boolean> verifyPolicy(DnpIntermediateRequest<String> input, JsTLObject request) {
+    private Single<Boolean> verifyPolicy(DnpIntermediateRequest<String> input, GenericTLObject request) {
         JsonObject payload = JsonObject.mapFrom(request).orElse(new JsonObject());
         if (handlerEnforcement) {
             String policyName = getPolicyName(input);
@@ -170,7 +175,7 @@ public class DnpEventProcessorJs
          * @param handlerInfo the info of the java script handler.
          */
         public JsHandler(ModuleContext moduleContext,
-                         DnpJsYml.JsHandlerInfo handlerInfo,
+                         EventHandler handlerInfo,
                          Function<String, GraalContextPool> poolSupplier) {
             super(StringUtils.joinWith("/", moduleContext.getDeployedAt(), handlerInfo.getHandler()));
             this.name = createName(handlerInfo);
@@ -260,7 +265,7 @@ public class DnpEventProcessorJs
             return new TypeReferenceWrapper<>(clazzToken.resolveType(JsHandler.class.getTypeParameters()[1]));
         }
 
-        private static String createName(DnpJsYml.JsHandlerInfo handlerInfo) {
+        private static String createName(EventHandler handlerInfo) {
             String[] parts = handlerInfo.getHandler().split("/");
             return parts[parts.length - 1].replace(".js", "");
         }

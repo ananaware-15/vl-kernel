@@ -8,10 +8,8 @@
 
 package com.tracelink.dnp.sdk.mpf.message;
 
-import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.messages.MPFContext;
-import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -19,12 +17,13 @@ import com.tracelink.dnp.sdk.handlers.messages.DnpActivityProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.DnpDeciderProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.DnpNotificationProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.js.DnpActivityProcessorJs;
+import com.tracelink.dnp.sdk.handlers.messages.js.DnpDeciderProcessorJs;
+import com.tracelink.dnp.sdk.handlers.messages.js.DnpNotificationProcessorJs;
 import com.tracelink.dnp.sdk.handlers.messages.rx.DnpActivityProcessorRx;
 import com.tracelink.dnp.sdk.handlers.messages.rx.DnpDeciderProcessorRx;
 import com.tracelink.dnp.sdk.handlers.messages.rx.DnpNotificationProcessorRx;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
-import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
-import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -40,7 +39,7 @@ import static java.util.Objects.isNull;
 /**
  * The class to to build MPFMessageController
  */
-public  class MPFMessageControllerBuilder {
+public class MPFMessageControllerBuilder {
 
     private MessageInternal messageInternal;
     private Maybe<TLContext> context;
@@ -51,7 +50,7 @@ public  class MPFMessageControllerBuilder {
     private Vertx vertx;
     private JsonObject moduleConfig;
 
-    public MPFMessageControllerBuilder(){
+    public MPFMessageControllerBuilder() {
 
     }
 
@@ -78,7 +77,8 @@ public  class MPFMessageControllerBuilder {
 
     /**
      * The method to build MPFMessageController
-     * @return      - a MPFMessageController instance for the incoming message
+     *
+     * @return - a MPFMessageController instance for the incoming message
      */
     public Single<MPFMessageController> build() {
         return preflightCheck()
@@ -124,6 +124,20 @@ public  class MPFMessageControllerBuilder {
                     // TODO(TLNK-22453) use MemcachedClientDelegateMap from TLApplicationVerticle
                     //  to support memcache client
                     .withMemcachedClientDelegateMap(new ConcurrentHashMap<>())
+                    .build();
+        } else if (messageProcessor instanceof DnpDeciderProcessorJs
+                || messageProcessor instanceof DnpActivityProcessorJs
+                || messageProcessor instanceof DnpNotificationProcessorJs) {
+            var headers = MessageUtils
+                    .getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal(), moduleContext);
+            return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.JS)
+                    .withConfig(moduleConfig)
+                    .withHeader(headers)
+                    .withLogger(createLoggerForHandler(headers,
+                            messageProcessor.getClass().getSimpleName(),
+                            moduleContext))
+                    .withModuleContext(moduleContext)
+                    .withVertx(vertx)
                     .build();
         } else {
             throw new IllegalArgumentException("invalid message processor");

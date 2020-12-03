@@ -3,7 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview.js.s3;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.sdk.annotations.js.JsProperty;
-import com.tracelink.dnp.sdk.handlers.events.js.JsTLObject;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
 import io.vertx.core.json.JsonObject;
 
 import java.util.Map;
@@ -21,7 +21,7 @@ public class JsS3Options {
         return Optional.ofNullable(json).map(obj -> obj.mapTo(S3Options.class)).orElse(null);
     }
 
-    @JsProperty(type = JsTLObject.class,
+    @JsProperty(type = GenericTLObject.class,
             name = "metadataForUnmodeledObject",
             description = "The metadataForUnmodeledObject.")
     @JsonProperty("metadataForUnmodeledObject")

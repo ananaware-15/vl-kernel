@@ -191,6 +191,11 @@ public class DnpContextBuilder {
         return this;
     }
 
+    /**
+     * Builds the context based on the type of builder.
+     *
+     * @return Built TLContext object
+     */
     public Maybe<TLContext> build() {
         Maybe<TLContext> builtContext = null;
         switch (builderType) {
@@ -203,6 +208,8 @@ public class DnpContextBuilder {
             case JS:
                 builtContext = buildJs();
                 break;
+            default:
+                throw new IllegalArgumentException("Invalid context type for building TLContext.");
         }
         return builtContext;
     }

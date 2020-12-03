@@ -29,12 +29,30 @@ public class DnpApplicationModuleHolderRx extends JavaApplicationModuleHolder im
 
     @Override
     public Completable onStart(TLContext context) {
-        return getContext(context).andThen(applicationModule::onStart).toMaybe().ignoreElement();
+        return getContext(context)
+                .toSingle()
+                .flatMapCompletable(context1 -> Completable.fromAction(() -> applicationModule.onStart(context1))
+                        .doOnError(err -> context.log()
+                                .error("Error while executing onStart method of DnpApplicationModuleRx", err))
+                        .onErrorComplete()
+                        .andThen(Completable.defer(() -> applicationModule.start(context1)))
+                        .doOnError(err -> context.log()
+                                .error("Error while executing start method of DnpApplicationModuleRx", err))
+                        .onErrorComplete());
     }
 
     @Override
     public Completable onFinish(TLContext context) {
-        return getContext(context).andThen(applicationModule::onFinish).toMaybe().ignoreElement();
+        return getContext(context)
+                .toSingle()
+                .flatMapCompletable(context1 -> Completable.fromAction(() -> applicationModule.onFinish(context1))
+                        .doOnError(err -> context.log()
+                                .error("Error while executing onStart method of DnpApplicationModuleRx", err))
+                        .onErrorComplete()
+                        .andThen(Completable.defer(() -> applicationModule.finish(context1)))
+                        .doOnError(err -> context.log()
+                                .error("Error while executing start method of DnpApplicationModuleRx", err))
+                        .onErrorComplete());
     }
 
     @Override

@@ -14,6 +14,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.graalvm.polyglot.PolyglotException;
@@ -26,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
@@ -95,11 +97,15 @@ public class JsExecutor {
         return Try.of(() -> {
             context.eval(sourceCode);//this is evaluated the first time then it is used from cache.
             Value jsBinding = context.getBindings(JsUtils.LANG);
-            if (jsBinding.hasMember(funcName)) {
-                Value jsFunction = jsBinding.getMember(funcName);
-                return jsFunction.execute(funcArgs);
+            Optional<Value> jsFunction = Optional.ofNullable(jsBinding.getMember(funcName));
+            if (jsFunction.isEmpty()) {
+                jsFunction = Optional.ofNullable(jsBinding.getMember("exports")).map(val -> val.getMember(funcName));
+            }
+
+            if (jsFunction.isPresent()) {
+                return jsFunction.get().execute(funcArgs);
             } else {
-                throw new UnsupportedOperationException(funcName);
+                throw new UnsupportedOperationException("Unable to find JavaScript function: " + funcName);
             }
         }).recoverWith(ex -> {
             Throwable throwable = ex;
@@ -157,6 +163,7 @@ public class JsExecutor {
                 .onFailure(ex -> graalContextPool.logInfo(dnpContextJs.log()))
                 .map(dnpContextJs::init)
                 .toSingle()
+                .observeOn(Schedulers.io())
                 .flatMap(jsctx -> asyncExecute(sourceCode, jsctx.getContext(), funcName, funcArgs))
                 .doFinally(() -> graalContextPool.returnContext(dnpContextJs.getContext()));
     }
@@ -181,6 +188,7 @@ public class JsExecutor {
         return graalContextPool.borrowContext()
                 .peek(graalContextHolder::set)
                 .toSingle()
+                .observeOn(Schedulers.io())
                 .flatMap(graalCtx -> asyncExecute(sourceCode, graalCtx, funcName, funcArgs))
                 .doFinally(() -> {
                     if (Objects.nonNull(graalContextHolder.get())) {

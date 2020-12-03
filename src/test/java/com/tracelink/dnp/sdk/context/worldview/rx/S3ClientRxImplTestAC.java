@@ -114,7 +114,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
 
 
         Map<String, String> metadata = new HashMap<>();
-        metadata.put("schemaId", "user-schema.json");
+        metadata.put("schemaId", "dnpPlayer.schema.json");
         metadata.put("objectTypeSchemaVersion", "1");
         metadata.put("ownerId", "tracelink");
         metadata.put("partnerNodeId", client1_networkNodeId1);
@@ -758,7 +758,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
     // helper method
     public JsonObject getJsonObject() {
         return new JsonObject()
-                .put("schemaId", "user-schema.json")
+                .put("schemaId", "dnpPlayer.schema.json")
                 .put("objectTypeSchemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("partnerNodeId", client1_networkNodeId1)

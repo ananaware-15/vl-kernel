@@ -6,58 +6,108 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_JS_APP_MODULE;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.Assert.assertThat;
+import static org.junit.Assert.fail;
 
 public class JsUtilsTest {
 
     @Test
     public void loadModuleDefinitionFull() {
         JsUtils.loadModuleDefinition(JsUtils.getJarResourceFullPath("js/module1"))
-                .doOnSuccess(moduleDefinition -> {
-                    assertThat(moduleDefinition.getModuleAnnotationData(), is(notNullValue()));
-                    assertThat(moduleDefinition.getModuleAnnotationData().getEntry(), is("mod.js"));
-                    assertThat(moduleDefinition.getModuleAnnotationData().getUses().size(), is(2));
-                    assertThat(moduleDefinition.getModuleAnnotationData().getUses().get(0), is("application-manager:create-application:v1"));
-                    assertThat(moduleDefinition.getModuleAnnotationData().getUses().get(1), is("environment-manager:read-deployment-information:v1"));
-                    assertThat(moduleDefinition.getModuleAnnotationData().getCustomActions().size(), is(1));
-                    assertThat(moduleDefinition.getModuleAnnotationData().getCustomActions().get(0), is("demo:bye-world:v1"));
-                    assertThat(moduleDefinition.getModuleAnnotationData().getDataObjects().size(), is(1));
-                    assertThat(moduleDefinition.getModuleAnnotationData().getDataObjects().get(0), is("demo:world:v1"));
-                    assertThat(moduleDefinition.getModuleAnnotationData().getPolicies().size(), is(2));
-                    assertThat(moduleDefinition.getModuleAnnotationData().getPolicies().get(0), is("deny:user1"));
-                    assertThat(moduleDefinition.getModuleAnnotationData().getPolicies().get(1), is("allow:user2"));
+                .onSuccess(moduleDefinition -> {
+                    assertThat(moduleDefinition.getModuleInformation(), is(notNullValue()));
+                    assertThat(moduleDefinition.getModuleInformation().getModuleFileName(), is("mod.js"));
+                    assertThat(moduleDefinition.getModuleInformation().getUses().size(), is(4));
+                    assertThat(moduleDefinition.getModuleInformation().getUses().get(0),
+                            is("application-manager:create-application:v1"));
+                    assertThat(moduleDefinition.getModuleInformation().getUses().get(1),
+                            is("environment-manager:read-deployment-information:v1"));
+                    assertThat(moduleDefinition.getModuleInformation().getUses().get(2),
+                            is("application-manager:read-application:v1"));
+                    assertThat(moduleDefinition.getModuleInformation().getUses().get(3),
+                            is("environment-manager:get-deployment-info:v1"));
+                    assertThat(moduleDefinition.getModuleInformation().getCustomActions().size(), is(3));
+                    assertThat(moduleDefinition.getModuleInformation().getCustomActions().get(0),
+                            is("tde:start-build:v1"));
+                    assertThat(moduleDefinition.getModuleInformation().getCustomActions().get(1),
+                            is("tde:read-build:v1"));
+                    assertThat(moduleDefinition.getModuleInformation().getCustomActions().get(2),
+                            is("metadata-manager:get-schema:v1"));
+                    assertThat(moduleDefinition.getModuleInformation().getDataObjects().getTypes().size(), is(2));
+                    assertThat(moduleDefinition.getModuleInformation().getDataObjects().getTypes()
+                            .get(0), is("demo:hello:v1"));
+                    assertThat(moduleDefinition.getModuleInformation().getDataObjects().getTypes()
+                            .get(1), is("test-workflow:testDocument:v1"));
+                    assertThat(moduleDefinition.getModuleInformation().getDataObjects().getRelationships().size(),
+                            is(1));
+                    assertThat(moduleDefinition.getModuleInformation().getDataObjects().getRelationships()
+                            .get(0), is("demo:wnvContainsWorld:v1"));
+                    assertThat(moduleDefinition.getModuleInformation().getEnforcementPoints().size(), is(3));
+                    assertThat(moduleDefinition.getModuleInformation().getEnforcementPoints().get(0), is("createApplicationPolicy"));
+                    assertThat(moduleDefinition.getModuleInformation().getEnforcementPoints().get(1), is("applicationManagerPolicy"));
+                    assertThat(moduleDefinition.getModuleInformation().getEnforcementPoints().get(2), is("readProjectPolicy"));
+                    assertThat(moduleDefinition.getModuleInformation().getProxyEvents().size(), is(1));
+                    assertThat(moduleDefinition.getModuleInformation().getProxyEvents().get(0).getInput(), is("application-manager:create-application:v1"));
+                    assertThat(moduleDefinition.getModuleInformation().getProxyEvents().get(0).getOutput(), is("application-manager:create-application-response:v1"));
+                    assertThat(moduleDefinition.getModuleInformation().getPermissions().size(), is(2));
 
-                    assertThat(moduleDefinition.getHandlers().size(), is(2));
-                    assertThat(moduleDefinition.getHandlers().get(0).getHandler(), is("/handlers/handler1.js"));
-                    assertThat(moduleDefinition.getHandlers().get(0).getInput(), is("demo:hello-world:v1"));
-                    assertThat(moduleDefinition.getHandlers().get(0).getOutput(), is("demo:hello-world-response:v1"));
-                    assertThat(moduleDefinition.getHandlers().get(1).getHandler(), is("/handlers/handler2.js"));
-                    assertThat(moduleDefinition.getHandlers().get(1).getInput(), is("demo:bye-world:v1"));
-                    assertThat(moduleDefinition.getHandlers().get(1).getOutput(), is("demo:bye-world-response:v1"));
+                    assertThat(moduleDefinition.getHandlersInformation().getEventHandlers().size(), is(2));
+                    assertThat(moduleDefinition.getHandlersInformation().getEventHandlers().get(0).getHandler(), is("/handlers/handler1.js"));
+                    assertThat(moduleDefinition.getHandlersInformation().getEventHandlers().get(0).getInput(), is("demo:hello-world:v1"));
+                    assertThat(moduleDefinition.getHandlersInformation().getEventHandlers().get(0).getOutput(), is("demo:hello-world-response:v1"));
+
+                    assertThat(moduleDefinition.getHandlersInformation().getEventHandlers().get(1).getHandler(), is("/handlers/handler2.js"));
+                    assertThat(moduleDefinition.getHandlersInformation().getEventHandlers().get(1).getInput(), is("demo:bye-world:v1"));
+                    assertThat(moduleDefinition.getHandlersInformation().getEventHandlers().get(1).getOutput(), is("demo:bye-world-response:v1"));
+
+                    assertThat(moduleDefinition.getHandlersInformation().getMessageHandlers().size(), is(1));
+                    assertThat(moduleDefinition.getHandlersInformation().getMessageHandlers().get(0).getMessageType(), is("applicationId:objectTypeId:logicalMessageTopicId:name"));
+                    assertThat(moduleDefinition.getHandlersInformation().getMessageHandlers().get(0).getMessageService(), is("applicationId:name:messagePipelineId:messageServiceType"));
+                    assertThat(moduleDefinition.getHandlersInformation().getMessageHandlers().get(0).getHandler(), is("/handler/messageHandler.js"));
+                    assertThat(moduleDefinition.getHandlersInformation().getMessageHandlers().get(0).getTransitions().size(), is(2));
+                    assertThat(moduleDefinition.getHandlersInformation().getMessageHandlers().get(0).getTransitions().get(0).getFromState(), is("Begin"));
+                    assertThat(moduleDefinition.getHandlersInformation().getMessageHandlers().get(0).getTransitions().get(0).getToState(), is("Original"));
+                    assertThat(moduleDefinition.getHandlersInformation().getMessageHandlers().get(0).getTransitions().get(0).getDefaultSubscription(), is(true));
+                    assertThat(moduleDefinition.getHandlersInformation().getMessageHandlers().get(0).getTransitions().get(1).getFromState(), is("Original"));
+                    assertThat(moduleDefinition.getHandlersInformation().getMessageHandlers().get(0).getTransitions().get(1).getToState(), is("draft"));
+                    assertThat(moduleDefinition.getHandlersInformation().getMessageHandlers().get(0).getTransitions().get(1).getDefaultSubscription(), is(true));
+
+                    assertThat(moduleDefinition.getHandlersInformation().getConditionEventHandlers().size(), is(1));
+                    assertThat(moduleDefinition.getHandlersInformation().getConditionEventHandlers().get(0).getFromState(), is("BEGIN"));
+                    assertThat(moduleDefinition.getHandlersInformation().getConditionEventHandlers().get(0).getToState(), is("END"));
+                    assertThat(moduleDefinition.getHandlersInformation().getConditionEventHandlers().get(0).getHandler(), is("/handler/condition.js"));
+
+                    assertThat(moduleDefinition.getHandlersInformation().getTransitionEventHandlers().size(), is(1));
+                    assertThat(moduleDefinition.getHandlersInformation().getTransitionEventHandlers().get(0).getFromState(), is("BEGIN"));
+                    assertThat(moduleDefinition.getHandlersInformation().getTransitionEventHandlers().get(0).getToState(), is("END"));
+                    assertThat(moduleDefinition.getHandlersInformation().getTransitionEventHandlers().get(0).getHandler(), is("/handler/transition.js"));
                 })
-                .test()
-                .assertNoErrors();
+                .onFailure(ex -> {
+                    ex.printStackTrace();
+                    fail(ex.toString());
+                });
     }
 
     @Test
     public void loadModuleDefinitionPartial() {
         JsUtils.loadModuleDefinition(JsUtils.getJarResourceFullPath("js/module2"))
-                .doOnSuccess(moduleDefinition -> {
-                    assertThat(moduleDefinition.getModuleAnnotationData(), is(notNullValue()));
-                    assertThat(moduleDefinition.getModuleAnnotationData().getEntry(), is(DEFAULT_JS_APP_MODULE));
-                    assertThat(moduleDefinition.getModuleAnnotationData().getUses().size(), is(0));
-                    assertThat(moduleDefinition.getModuleAnnotationData().getCustomActions().size(), is(0));
-                    assertThat(moduleDefinition.getModuleAnnotationData().getDataObjects().size(), is(0));
-                    assertThat(moduleDefinition.getModuleAnnotationData().getPolicies().size(), is(0));
+                .onSuccess(moduleDefinition -> {
+                    assertThat(moduleDefinition.getModuleInformation(), is(notNullValue()));
+                    assertThat(moduleDefinition.getModuleInformation().getModuleFileName(), is(DEFAULT_JS_APP_MODULE));
+                    assertThat(moduleDefinition.getModuleInformation().getUses().size(), is(0));
+                    assertThat(moduleDefinition.getModuleInformation().getCustomActions().size(), is(0));
+                    assertThat(moduleDefinition.getModuleInformation().getDataObjects().getTypes().size(), is(0));
 
-                    assertThat(moduleDefinition.getHandlers().size(), is(2));
-                    assertThat(moduleDefinition.getHandlers().get(0).getHandler(), is("/handlers/handler3.js"));
-                    assertThat(moduleDefinition.getHandlers().get(0).getInput(), is("demo:hello-world3:v1"));
-                    assertThat(moduleDefinition.getHandlers().get(0).getOutput(), is("demo:hello-world3-response:v1"));
-                    assertThat(moduleDefinition.getHandlers().get(1).getHandler(), is("/handlers/handler4.js"));
-                    assertThat(moduleDefinition.getHandlers().get(1).getInput(), is("demo:bye-world4:v1"));
-                    assertThat(moduleDefinition.getHandlers().get(1).getOutput(), is("demo:bye-world4-response:v1"));
+                    assertThat(moduleDefinition.getHandlersInformation().getEventHandlers().size(), is(2));
+                    assertThat(moduleDefinition.getHandlersInformation().getEventHandlers().get(0).getHandler(), is("/handlers/handler3.js"));
+                    assertThat(moduleDefinition.getHandlersInformation().getEventHandlers().get(0).getInput(), is("demo:hello-world3:v1"));
+                    assertThat(moduleDefinition.getHandlersInformation().getEventHandlers().get(0).getOutput(), is("demo:hello-world3-response:v1"));
+                    assertThat(moduleDefinition.getHandlersInformation().getEventHandlers().get(1).getHandler(), is("/handlers/handler4.js"));
+                    assertThat(moduleDefinition.getHandlersInformation().getEventHandlers().get(1).getInput(), is("demo:bye-world4:v1"));
+                    assertThat(moduleDefinition.getHandlersInformation().getEventHandlers().get(1).getOutput(), is("demo:bye-world4-response:v1"));
                 })
-                .test()
-                .assertNoErrors();
+                .onFailure(ex -> {
+                    ex.printStackTrace();
+                    fail(ex.toString());
+                });
     }
 }

@@ -6,7 +6,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsEnum;
 import com.tracelink.dnp.sdk.annotations.js.JsEnumValue;
 import com.tracelink.dnp.sdk.annotations.js.JsProperty;
-import com.tracelink.dnp.sdk.handlers.events.js.JsTLObject;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
 
 import java.util.LinkedHashMap;
 
@@ -59,7 +59,7 @@ public class TLDBTerm {
     }
 
     @JsonProperty("constants")
-    @JsProperty(type = JsTLObject.class,
+    @JsProperty(type = GenericTLObject.class,
             isArray = true,
             name = "constants",
             description = "Search values for schemaId/attribute name")
@@ -137,7 +137,7 @@ public class TLDBTerm {
         private LinkedHashMap<String, SortFieldOrder> sortFieldMap = new LinkedHashMap<>();
 
         @JsonProperty("sortFieldMap")
-        @JsProperty(type = JsTLObject.class,
+        @JsProperty(type = GenericTLObject.class,
                 name = "sortFieldMap",
                 description = "Collection of field name / sort order pairs")
         public LinkedHashMap<String, SortFieldOrder> getSortFieldMap() {

@@ -19,8 +19,6 @@ import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLEndProcessingMessage;
 import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
 import com.tracelink.dnp.api.messages.TLStartProcessingMessage;
-import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
-import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
@@ -28,19 +26,13 @@ import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryInternal;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryInternal;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
-import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.common.util.Guid;
-import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.functions.Function;
-import org.apache.commons.lang3.StringUtils;
-import org.jetbrains.annotations.NotNull;
 
 import java.util.Comparator;
 import java.util.List;
-
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.DECIDER_MESSAGE_SERVICE_TYPE;
 
 /**
  * Util class for decider message
@@ -48,9 +40,10 @@ import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.DECIDER_MESSAGE_SERVI
 public class DeciderMessageUtils {
     /**
      * The method to create a instance of MessageInternal according to the decider return
-     * @param preMessageInternal        - the previous MessageInternal
-     * @param deciderMessage            - the return of decider
-     * @return  an MessageInternal instance
+     *
+     * @param preMessageInternal - the previous MessageInternal
+     * @param deciderMessage     - the return of decider
+     * @return an MessageInternal instance
      */
     public static Single<MessageInternal> createDecisionMessageInternal(MessageInternal preMessageInternal,
                                                                         TLDeciderMessage deciderMessage) {
@@ -84,11 +77,11 @@ public class DeciderMessageUtils {
     /**
      * Generate MPFHeaderInternal for start message processing.
      *
-     * @param messageType MessageType
+     * @param messageType    MessageType
      * @param messageService MessageService
-     * @param messageClass MessageClass
-     * @param messageKeyId MessageKeyId
-     * @param payload Payload
+     * @param messageClass   MessageClass
+     * @param messageKeyId   MessageKeyId
+     * @param payload        Payload
      * @return MPFHeaderInternal
      */
     private static Single<MPFHeaderInternal> generateMPFHeaderForDecision(String messageType,
@@ -114,10 +107,10 @@ public class DeciderMessageUtils {
     /**
      * Generate a MPF message for a decision point.
      *
-     * @param messageType MessageType
-     * @param messageService MessageService
+     * @param messageType     MessageType
+     * @param messageService  MessageService
      * @param messageInternal MessageInternal to build new MessageInternal from
-     * @param payload Payload
+     * @param payload         Payload
      * @return Single of MessageInternal
      */
     private static Single<MessageInternal> generateMPFMessageForDecision(String messageType,
@@ -188,11 +181,12 @@ public class DeciderMessageUtils {
 
     /**
      * The method to create a MessageInternal instance for start processing message
-     * @param dnpMessageHeaderInternal      - dnp message header
-     * @param messageType                   - message type
-     * @param messageService                - message service
-     * @param payload                       - payload
-     * @return  a instance of MessageInternal for start processing message
+     *
+     * @param dnpMessageHeaderInternal - dnp message header
+     * @param messageType              - message type
+     * @param messageService           - message service
+     * @param payload                  - payload
+     * @return a instance of MessageInternal for start processing message
      */
     public static Single<MessageInternal> createStartMessageInternal(DNPMessageHeaderInternal dnpMessageHeaderInternal,
                                                                      String messageType, String messageService,
@@ -226,8 +220,9 @@ public class DeciderMessageUtils {
 
     /**
      * Check wether a messageClass is for decider
-     * @param messageClass  - message class
-     * @return  whether is decider message class or not
+     *
+     * @param messageClass - message class
+     * @return whether is decider message class or not
      */
     public static boolean isDeciderMessageClass(MPFMessageClass messageClass) {
         if (MPFMessageClass.RESPONSE.equals(messageClass)
@@ -242,19 +237,21 @@ public class DeciderMessageUtils {
 
     /**
      * Function to handle Decider Message return
-     * @return  - TLDeciderMessageReturnSuccess or the corresponding single error if its an error return
+     *
+     * @return - TLDeciderMessageReturnSuccess or the corresponding single error if its an error return
      */
-    public static Function handleDeciderMessageReturn() {
+    public static Function<TLDeciderMessageReturn,
+            Single<TLDeciderMessageReturnSuccess>> handleDeciderMessageReturn() {
         return deciderMessageReturn -> {
             if (deciderMessageReturn == null) {
                 return Single.error(new MPFBadRequestException("Empty TLDeciderMessageReturn"));
-            } else if (((TLDeciderMessageReturn) deciderMessageReturn).isError()) {
+            } else if ((deciderMessageReturn).isError()) {
                 TLMessageErrorResponse errorResponse
-                        = ((TLDeciderMessageReturnError)deciderMessageReturn).getErrorResponse();
+                        = ((TLDeciderMessageReturnError) deciderMessageReturn).getErrorResponse();
                 return Single.error(MPFErrorHandlingUtil
                         .createDnpExceptionFromTLMessageErrorResponse((errorResponse)));
             } else {
-                return Single.fromCallable(() -> (TLDeciderMessageReturnSuccess)deciderMessageReturn);
+                return Single.fromCallable(() -> (TLDeciderMessageReturnSuccess) deciderMessageReturn);
             }
         };
     }

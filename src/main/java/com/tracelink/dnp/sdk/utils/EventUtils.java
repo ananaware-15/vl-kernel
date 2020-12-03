@@ -24,6 +24,7 @@ import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.events.client.TLEventClient;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
 import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.utils.functional.Try;
@@ -504,5 +505,98 @@ public class EventUtils {
         public String getEventName() {
             return eventName;
         }
+    }
+
+    public enum DataObjectEventType {
+        CREATE("create"),
+        READ("read"),
+        UPDATE("update"),
+        DELETE("delete"),
+        QUERY("query"),
+        BROWSE("browse");
+
+        private final String prefix;
+        DataObjectEventType(String prefix) {
+            this.prefix = prefix + "-";
+        }
+
+        public String prefix() {
+            return prefix;
+        }
+    }
+
+    /**
+     * Construct the request event name for a CRUDQB event on a data object.
+     *
+     * @param dataObject - Data object (full name)
+     * @param eventType  - CRUDQB event type
+     * @return Event name
+     */
+    public static String constructRequestEvent(String dataObject, DataObjectEventType eventType) {
+        String[] parts = dataObject.split(":");
+        return parts.length == 3
+                ? String.join(":", parts[0], eventType.prefix() + parts[1], parts[2])
+                : "";
+    }
+
+    /**
+     * Construct the response event name for a CRUDQB event on a data object.
+     *
+     * @param dataObject - Data object (full name)
+     * @param eventType  - CRUDQB event type
+     * @return Event name
+     */
+    public static String constructResponseEvent(String dataObject, DataObjectEventType eventType) {
+        String[] parts = dataObject.split(":");
+        return parts.length == 3
+                ? String.join(":", parts[0], eventType.prefix() + parts[1] + "-response", parts[2])
+                : "";
+    }
+
+    /**
+     * Get the CRUDQB event type for the given event name.
+     *
+     * @param eventName - Event name
+     * @return DataObjectEventType
+     */
+    public static Try<DataObjectEventType> getEventType(String eventName) {
+        return Try.of(() -> eventName.split(":"))
+                .filter(parts -> parts.length > 1)
+                .mapException(ex -> new IllegalArgumentException("Invalid event name: " + eventName))
+                .map(parts -> parts[1].split("-")[0])
+                .map(verb -> DataObjectEventType.valueOf(verb.toUpperCase()));
+    }
+
+    /**
+     * Convert a dataObject string in the [app]:[object]:[version] format to a schemaId in the [app]:[object] format.
+     *
+     * @param dataObject - Data object, ex. foo:bar:v1
+     * @return Schema ID, ex. foo:bar
+     */
+    public static String convertDataObjectToSchemaId(String dataObject) {
+        return Try.of(() -> StringUtils.substringBeforeLast(dataObject, ":v")).orElse("");
+    }
+
+    /**
+     * Extract the schema version from a dataObject string in the [app]:[object]:[version] format.
+     *
+     * @param dataObject - Data object, ex. foo:bar:v1
+     * @return Version, ex. 1
+     */
+    public static int extractSchemaVersionFromDataObject(String dataObject) {
+        return Try.of(() -> StringUtils.substringAfterLast(dataObject, ":v"))
+                  .map(Integer::parseInt)
+                  .orElse(1);
+    }
+
+    /**
+     * Append a default schema version to a generic event only if it is not already present.
+     *
+     * @param event - Generic event
+     * @param def   - Default schema version value
+     * @return Possibly updated generic event
+     */
+    public static GenericTLObject appendSchemaVersionToEvent(GenericTLObject event, int def) {
+        return event.get("schemaVersion") == null ? event.with("schemaVersion", def) : event;
     }
 }

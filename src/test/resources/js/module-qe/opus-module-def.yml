@@ -1,11 +1,32 @@
-handlers:
-  - input: "qe:hello-request:v1"
-    output: "qe:hello-response:v1"
-    handler: /handlers/hello-world-handler.js
+handlersInformation:
+  eventHandlers:
+    - input: "qe:hello-request:v1"
+      output: "qe:hello-response:v1"
+      handler: /handlers/hello-world-handler.js
 
-  - input: "qe:hello-request2:v1"
-    output: "qe:hello-response2:v1"
-    handler: /handlers/hello-world-handler-2.js
-moduleAnnotationData:
+    - input: "qe:hello-request2:v1"
+      output: "qe:hello-response2:v1"
+      handler: /handlers/hello-world-handler-2.js
+  messageHandlers:
+    - messageType: 'applicationId:objectTypeId:logicalMessageTopicId:name'
+      messageService: 'applicationId:name:messagePipelineId:messageServiceType'
+      handler: /handlers/deciderMessageHandler.js
+      handlerType: 'decider'
+    - messageType: 'applicationId:objectTypeId:logicalMessageTopicId:name'
+      messageService: 'applicationId:name:messagePipelineId:messageServiceType'
+      handler: /handlers/activityMessageHandler.js
+      handlerType: 'activity'
+    - messageType: 'applicationId:objectTypeId:logicalMessageTopicId:name'
+      messageService: 'applicationId:name:messagePipelineId:messageServiceType'
+      handler: /handlers/notificationMessageHandler.js
+      handlerType: 'notification'
+moduleInformation:
+  dataObjects:
+    types:
+      - 'demo:world:v1'
   customActions:
     - 'demo:bye-world:v1'
+  linking: true
+  linkingOff:
+    - 'demo:universe:v1'
+    - 'demo:multiverse:v1'

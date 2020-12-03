@@ -18,18 +18,12 @@ import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Source;
-import org.graalvm.polyglot.Value;
 
 import java.util.Map;
 
 import static com.tracelink.dnp.utils.ResourceUtils.loadResource;
 
 public class DnpContextJs implements TLContext {
-
-    @FunctionalInterface
-    public interface CreatePromiseFunction {
-        Value create(JsPromise jsPromise);
-    }
 
     private final JsJava jsJava;
     private final ConfigurationClientJs configuration;
@@ -39,6 +33,7 @@ public class DnpContextJs implements TLContext {
     private final TransportClientJs transportClient;
     private final WorldviewClientJs worldviewClient;
     private final ModuleContext moduleContext;
+    private final DnpContextRx dnpContextRx;
     private GraalContext context;
 
     /**
@@ -56,6 +51,7 @@ public class DnpContextJs implements TLContext {
         this.transportClient = new TransportClientJs(delegate.transport(), jsJava);
         this.worldviewClient = new WorldviewClientJs(delegate.worldview(), jsJava);
         this.moduleContext = moduleContext;
+        this.dnpContextRx = delegate;
     }
 
     /**
@@ -66,7 +62,12 @@ public class DnpContextJs implements TLContext {
      */
     public DnpContextJs init(GraalContext context) {
         context.getBindings(JsUtils.LANG).putMember("log", logger);
-        context.uncachedEval(Source.create(JsUtils.LANG, loadResource("/js/polyfill/console.js")));
+        Source consoleSource = Source.newBuilder(JsUtils.LANG,
+                loadResource("/js/polyfill/console.js"),
+                "/js/polyfill/console.js")
+                .internal(true)
+                .buildLiteral();
+        context.uncachedEval(consoleSource);
         this.jsJava.init(context);
         this.context = context;
         return this;
@@ -120,5 +121,9 @@ public class DnpContextJs implements TLContext {
     @HostAccess.Export
     public WorldviewClientJs worldview() {
         return worldviewClient;
+    }
+
+    public DnpContextRx contextRx() {
+        return dnpContextRx;
     }
 }

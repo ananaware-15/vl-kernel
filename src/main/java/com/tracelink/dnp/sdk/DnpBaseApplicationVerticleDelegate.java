@@ -118,10 +118,10 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                                 .doOnSuccess(eventProcessors::add)
                                 .flatMapCompletable(processor -> processor.register(startupContext)
                                         .doOnComplete(() -> defaultLogger.info("Registered {} event handler [{}]",
-                                                getType(), processor.getInput())))
-                                .doOnError(ex -> defaultLogger.error("Failed to register " + getType()
-                                        + " event handler", ex))
-                                .onErrorComplete()))
+                                                getType(), processor.getInput()))
+                                        .doOnError(ex -> defaultLogger.error("Failed to register " + getType()
+                                                + " event handler [" + processor.getInput() + "]", ex))
+                                .onErrorComplete())))
                 .doOnComplete(() -> defaultLogger.info("Total {} Event Handlers registered: {}",
                         getType(), eventProcessors.size()));
     }
@@ -138,8 +138,12 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                                         .doOnError(ex -> defaultLogger.error("Failed to create " + getType()
                                                 + " proxy event handler", ex))
                                         .flatMapCompletable(processor -> processor.register(startupContext)
+                                                .doOnComplete(() -> defaultLogger.info(
+                                                        "Registered {} proxy event handler [{}]",
+                                                        getType(), processor.getInput()))
                                                 .doOnError(ex -> defaultLogger.error("Failed to register "
-                                                        + getType() + " proxy event handler", ex))
+                                                        + getType() + " proxy event handler ["
+                                                        + processor.getInput() + "]", ex))
                                                 .onErrorComplete())))
                 .doOnComplete(() -> defaultLogger.info("Total {} Proxy Event Handlers registered: {}",
                         getType(), eventProcessors.size() - eventHandlerCount));

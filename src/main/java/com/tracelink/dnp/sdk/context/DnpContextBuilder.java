@@ -192,7 +192,19 @@ public class DnpContextBuilder {
     }
 
     public Maybe<TLContext> build() {
-        return builderType == BuilderType.RX ? buildRx() : buildNonRx();
+        Maybe<TLContext> builtContext = null;
+        switch (builderType) {
+            case RX:
+                builtContext = buildRx();
+                break;
+            case NON_RX:
+                builtContext = buildNonRx();
+                break;
+            case JS:
+                builtContext = buildJs();
+                break;
+        }
+        return builtContext;
     }
 
     /**

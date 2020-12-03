@@ -138,6 +138,9 @@ public class MPFMessageControllerBuilder {
                             moduleContext))
                     .withModuleContext(moduleContext)
                     .withVertx(vertx)
+                    // TODO(TLNK-22453) use MemcachedClientDelegateMap from TLApplicationVerticle
+                    //  to support memcache client
+                    .withMemcachedClientDelegateMap(new ConcurrentHashMap<>())
                     .build();
         } else {
             throw new IllegalArgumentException("invalid message processor");

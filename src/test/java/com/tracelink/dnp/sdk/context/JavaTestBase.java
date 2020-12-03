@@ -86,8 +86,6 @@ public class JavaTestBase extends ContextTestHelper {
         RxJavaPlugins.setIoSchedulerHandler(scheduler -> Schedulers.trampoline());
 
         contextLogger = PowerMockito.mock(ContextLogger.class);
-        FileMonitor.getInstance().initialize(PowerMockito.mock(io.vertx.core.Vertx.class), ".", contextLogger);
-
         PrefixLookupManager prefixLookupManager = PowerMockito.mock(PrefixLookupManager.class);
         PowerMockito.when(prefixLookupManager.getPrefix(anyString(), anyString(), anyString()))
                 .thenAnswer(inv -> {

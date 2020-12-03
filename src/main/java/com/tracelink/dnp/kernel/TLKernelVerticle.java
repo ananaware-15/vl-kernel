@@ -3,9 +3,9 @@ package com.tracelink.dnp.kernel;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.kernel.cofigs.ApplicationConfig;
-import com.tracelink.dnp.kernel.cofigs.DeployConfigUtil;
-import com.tracelink.dnp.kernel.cofigs.DeploymentConfig;
+import com.tracelink.dnp.kernel.configs.ApplicationConfig;
+import com.tracelink.dnp.kernel.configs.DeployConfigUtil;
+import com.tracelink.dnp.kernel.configs.DeploymentConfig;
 import com.tracelink.dnp.sdk.TLBaseVerticle;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.config.TLConfigRetriever;
@@ -130,6 +130,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
         if (kernelLogger == null) {
             kernelLogger = Utils.createLogger("default", "kernelLogger", "prometheus",
                     TLKernelVerticle.class, baseLogger.getLicensePlate(), moduleContext);
+
+            DeployConfigUtil.setLogger(kernelLogger);
         }
 
         setupConfigChange();
@@ -247,7 +249,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .map(this::getModuleContextList)
                 .orElse(Lists.newArrayList());
 
-        moduleContextList.forEach(ctx -> ModuleConfigMonitor.notify(ctx.getModuleName(), getModuleConfigMap(ctx)));
+        moduleContextList.forEach(ctx -> ModuleConfigMonitor.notify(ctx, getModuleConfigMap(ctx)));
 
         List<String> artifactList = moduleContextList
                 .stream()

@@ -38,6 +38,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.PAYLOAD_KEY;
+
 class MessageHandlerJs<T> extends JsEntity {
     private final String name;
     private final Function<String, GraalContextPool> poolSupplier;
@@ -84,7 +86,7 @@ class MessageHandlerJs<T> extends JsEntity {
                 "handleMessage",
                 dnpContextJs,
                 JsUtils.wrapObjectForJavaScript(mpfContext),
-                JsUtils.wrapObjectForJavaScript(tlObject))
+                JsUtils.wrapObjectForJavaScript(((String) ((GenericTLObject) tlObject).get(PAYLOAD_KEY))))
                 .flatMap(json -> this.toMessageReturn(json, successReturnClass, errorReturnClass))
                 .onErrorResumeNext(err -> Single.error(new MessageProcessException(err.getMessage(), err)));
     }

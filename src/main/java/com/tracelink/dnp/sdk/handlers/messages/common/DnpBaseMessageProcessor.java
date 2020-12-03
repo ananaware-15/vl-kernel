@@ -5,11 +5,14 @@ import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import org.apache.commons.lang3.tuple.Triple;
+
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.PAYLOAD_KEY;
 
 abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     protected String messageService;
@@ -36,6 +39,13 @@ abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
                 .toSingle()
                 .map(dnpContextClass::cast)
                 .map(dnpContextJs -> Triple.of(dnpContextJs, mpfContext, mpfIntermidateMessage.getPayload()));
+    }
+
+    protected Single<MPFIntermidateMessage> makePayloadForJsHandler(MPFIntermidateMessage mpfIntermidateMessage) {
+        GenericTLObject payloadObject = new GenericTLObject()
+                .with(PAYLOAD_KEY, mpfIntermidateMessage.getMessageInternal().getPayload());
+        mpfIntermidateMessage.setPayload(payloadObject);
+        return Single.just(mpfIntermidateMessage);
     }
 
     @Override

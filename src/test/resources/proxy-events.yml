@@ -1,0 +1,4 @@
+- input: foo:bar:v1
+  output: foo:bar-response:v1
+  targetEvent: demo:hello-request:v1
+  targetAppName: demo

@@ -47,9 +47,6 @@ moduleInformation:
     - 'tde:start-build:v1'
     - 'tde:read-build:v1'
     - 'metadata-manager:get-schema:v1'
-  proxyEvents:
-    - input: "application-manager:create-application:v1"
-      output: "application-manager:create-application-response:v1"
   enforcementPoints:
     - "createApplicationPolicy"
     - "applicationManagerPolicy"

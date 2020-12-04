@@ -56,6 +56,7 @@ import org.testcontainers.elasticsearch.ElasticsearchContainer;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 import static org.hamcrest.Matchers.*;
 import static org.junit.Assert.assertEquals;
@@ -181,7 +182,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
     }
 
     @Test
-    public void indexAndUpdateAndGetAndDeleteTest() throws InterruptedException {
+    public void indexAndUpdateAndGetAndDeleteTest() {
         String indexEvent = createEvent(List.of(
                 Pair.of("type", "index"),
                 Pair.of("indexType", "MUTABLE"),
@@ -204,8 +205,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                     var result = respToMap(resp);
                     assertEquals(payloadDocId, result.get("docId"));
                 })
-                .blockingGet();
-        Thread.sleep(3000);
+                .test().awaitDone(3, TimeUnit.SECONDS);;
 
         String getEvent = createEvent(List.of(
                 Pair.of("type", "get"),
@@ -329,7 +329,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
     }
 
     @Test
-    public void indexAndSearchTest() throws InterruptedException {
+    public void indexAndSearchTest() {
         String indexEvent = createEvent(List.of(
                 Pair.of("type", "index"),
                 Pair.of("indexType", "MUTABLE"),
@@ -341,8 +341,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                     assertEquals(payloadDocId, result.get("docId"));
 
                 })
-                .blockingGet();
-        Thread.sleep(3000);
+                .test().awaitDone(3, TimeUnit.SECONDS);
 
         String event = createEvent(List.of(
                 Pair.of("type", "search"),
@@ -360,7 +359,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
     }
 
     @Test
-    public void indexAndSearchWithOptionalParamsTest() throws InterruptedException {
+    public void indexAndSearchWithOptionalParamsTest() {
         String indexEvent = createEvent(List.of(
                 Pair.of("type", "index"),
                 Pair.of("indexType", "MUTABLE"),
@@ -372,8 +371,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                     assertEquals(payloadDocId, result.get("docId"));
 
                 })
-                .blockingGet();
-        Thread.sleep(3000);
+                .test().awaitDone(3, TimeUnit.SECONDS);
 
         String event = createEvent(List.of(
                 Pair.of("type", "search"),

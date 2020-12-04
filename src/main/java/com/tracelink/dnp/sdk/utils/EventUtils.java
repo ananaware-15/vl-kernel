@@ -24,6 +24,7 @@ import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.events.client.TLEventClient;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
 import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.utils.functional.Try;
@@ -564,5 +565,38 @@ public class EventUtils {
                 .mapException(ex -> new IllegalArgumentException("Invalid event name: " + eventName))
                 .map(parts -> parts[1].split("-")[0])
                 .map(verb -> DataObjectEventType.valueOf(verb.toUpperCase()));
+    }
+
+    /**
+     * Convert a dataObject string in the [app]:[object]:[version] format to a schemaId in the [app]:[object] format.
+     *
+     * @param dataObject - Data object, ex. foo:bar:v1
+     * @return Schema ID, ex. foo:bar
+     */
+    public static String convertDataObjectToSchemaId(String dataObject) {
+        return Try.of(() -> StringUtils.substringBeforeLast(dataObject, ":v")).orElse("");
+    }
+
+    /**
+     * Extract the schema version from a dataObject string in the [app]:[object]:[version] format.
+     *
+     * @param dataObject - Data object, ex. foo:bar:v1
+     * @return Version, ex. 1
+     */
+    public static int extractSchemaVersionFromDataObject(String dataObject) {
+        return Try.of(() -> StringUtils.substringAfterLast(dataObject, ":v"))
+                  .map(Integer::parseInt)
+                  .orElse(1);
+    }
+
+    /**
+     * Append a default schema version to a generic event only if it is not already present.
+     *
+     * @param event - Generic event
+     * @param def   - Default schema version value
+     * @return Possibly updated generic event
+     */
+    public static GenericTLObject appendSchemaVersionToEvent(GenericTLObject event, int def) {
+        return event.get("schemaVersion") == null ? event.with("schemaVersion", def) : event;
     }
 }

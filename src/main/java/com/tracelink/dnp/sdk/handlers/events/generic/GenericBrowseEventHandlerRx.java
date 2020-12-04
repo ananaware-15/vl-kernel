@@ -41,7 +41,7 @@ public class GenericBrowseEventHandlerRx extends GenericEventHandlerRx {
     @Override
     public Single<GenericTLObject> processEvent(DnpContextRx context, GenericTLObject event) {
         var wvClient = new WvClientRx(context);
-        return wvClient.queryAll(schemaId, dataObject)
+        return wvClient.queryAll(schemaId, schemaId)
                 .flatMap(this::handleResponse)
                 .doOnError(ex -> logError(context, ex));
     }

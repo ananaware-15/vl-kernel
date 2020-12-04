@@ -81,7 +81,8 @@ async function handleEvent(context, event) {
             'queryDocId': result.jsMultiGetItemResponses[0].id,
             'sourceAsMapDocId': "sourceAsMap" in result.jsMultiGetItemResponses[0] ?
                 result.jsMultiGetItemResponses[0].sourceAsMap.schemaId +
-                result.jsMultiGetItemResponses[0].sourceAsMap.id : 'N/A'
+                result.jsMultiGetItemResponses[0].sourceAsMap.id : 'N/A',
+            'found': result.jsMultiGetItemResponses[0].found
         };
     }
 

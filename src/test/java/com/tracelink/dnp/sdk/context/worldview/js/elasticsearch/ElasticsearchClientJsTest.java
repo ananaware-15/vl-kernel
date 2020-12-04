@@ -61,7 +61,7 @@ import static org.hamcrest.Matchers.*;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
 
-@Ignore
+//@Ignore
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
@@ -181,7 +181,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
     }
 
     @Test
-    public void indexAndUpdateAndGetAndDeleteTest() {
+    public void indexAndUpdateAndGetAndDeleteTest() throws InterruptedException {
         String indexEvent = createEvent(List.of(
                 Pair.of("type", "index"),
                 Pair.of("indexType", "MUTABLE"),
@@ -205,6 +205,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                     assertEquals(payloadDocId, result.get("docId"));
                 })
                 .blockingGet();
+        Thread.sleep(3000);
 
         String getEvent = createEvent(List.of(
                 Pair.of("type", "get"),
@@ -217,6 +218,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                     var result = respToMap(resp);
                     assertEquals(payloadDocId, result.get("queryDocId"));
                     assertEquals(payloadDocId, result.get("sourceAsMapDocId"));
+                    assertEquals(true, result.get("found"));
                 })
                 .blockingGet();
 
@@ -306,6 +308,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                     var result = respToMap(resp);
                     assertEquals(nonExistingDocId, result.get("queryDocId"));
                     assertEquals("N/A", result.get("sourceAsMapDocId"));
+                    assertEquals(false, result.get("found"));
                 })
                 .blockingGet();
     }
@@ -326,7 +329,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
     }
 
     @Test
-    public void indexAndSearchTest() {
+    public void indexAndSearchTest() throws InterruptedException {
         String indexEvent = createEvent(List.of(
                 Pair.of("type", "index"),
                 Pair.of("indexType", "MUTABLE"),
@@ -339,6 +342,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
 
                 })
                 .blockingGet();
+        Thread.sleep(3000);
 
         String event = createEvent(List.of(
                 Pair.of("type", "search"),
@@ -356,7 +360,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
     }
 
     @Test
-    public void indexAndSearchWithOptionalParamsTest() {
+    public void indexAndSearchWithOptionalParamsTest() throws InterruptedException {
         String indexEvent = createEvent(List.of(
                 Pair.of("type", "index"),
                 Pair.of("indexType", "MUTABLE"),
@@ -369,6 +373,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
 
                 })
                 .blockingGet();
+        Thread.sleep(3000);
 
         String event = createEvent(List.of(
                 Pair.of("type", "search"),

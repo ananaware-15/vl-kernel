@@ -99,7 +99,8 @@ public class ClientFactoryTest {
         elasticsearchClientRx = new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 schemaValidator,
-                restHighLevelClientRx);
+                restHighLevelClientRx,
+                restHighLevelClient);
 
     }
 

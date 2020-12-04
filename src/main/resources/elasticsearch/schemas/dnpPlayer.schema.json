@@ -5,6 +5,7 @@
   "id": "dnpPlayer",
   "schemaId": "masterSchema",
   "schemaVersion": 1,
+  "objectTypeSchemaVersion": 1,
   "dataVersion": 1,
   "objectType": "dnpPlayer",
   "javaInterfaces": [
@@ -20,6 +21,9 @@
       "es_type": "text"
     },
     "schemaVersion": {
+      "es_type": "integer"
+    },
+    "objectTypeSchemaVersion": {
       "es_type": "integer"
     },
     "dataVersion": {

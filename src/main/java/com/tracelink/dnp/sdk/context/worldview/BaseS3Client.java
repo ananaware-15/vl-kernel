@@ -3,6 +3,9 @@ package com.tracelink.dnp.sdk.context.worldview;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.s3.S3Options;
+import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetRequest;
+import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToPutRequest;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
@@ -19,12 +22,12 @@ import com.tracelink.dnp.sdk.models.s3.IS3Category;
 import com.tracelink.dnp.sdk.models.s3.S3BucketConfiguration;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.sdk.models.s3.StaticS3;
+import com.tracelink.dnp.sdk.models.s3.TransferS3;
 import com.tracelink.dnp.sdk.utils.CaseUtils;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaValidator;
-import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.MapUtils;
@@ -33,6 +36,8 @@ import org.apache.commons.lang3.tuple.Pair;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
+import software.amazon.awssdk.services.s3.model.CopyObjectResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
@@ -42,7 +47,11 @@ import software.amazon.awssdk.services.s3.model.S3Object;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
+import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequest;
+import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
@@ -93,7 +102,7 @@ public abstract class BaseS3Client {
 
     // type of buckets supported
     protected static final List<Class<? extends IS3Category>> S3_BUCKET_TYPE_CLASSES =
-            Lists.newArrayList(DynamicS3.class, StaticS3.class, EphemeralS3.class);
+            Lists.newArrayList(DynamicS3.class, StaticS3.class, EphemeralS3.class, TransferS3.class);
 
     protected BaseS3Client(Vertx vertx,
                            DnpHeaderData dnpHeaderData,
@@ -291,12 +300,132 @@ public abstract class BaseS3Client {
                 return getBucketByType(EphemeralS3.class);
             case STATIC:
                 return getBucketByType(StaticS3.class);
-
+            case TRANSFER:
+                return getBucketByType(TransferS3.class);
             case DYNAMIC:
             default:
                 // For now we'll return the Dynamic type for default.
                 return getBucketByType(DynamicS3.class);
         }
+    }
+
+    /**
+     * Internal method to genarate a presigned url to get an object
+     *
+     * @param request S3PresignedToGetRequest
+     * @return presigned url
+     */
+    protected Single<String> presignedUrlToGetInternal(S3PresignedToGetRequest request) {
+        S3TypeEnum s3TypeEnum = request.getS3Type();
+        String keyRelative = request.getKeyRelative();
+        int signatureValidityInMins = request.getSignatureValidityInMins();
+        String customFilenameForDownload = request.getCustomFilenameForDownload();
+
+        final String bucket = this.getBucketByType(s3TypeEnum);
+        final String fullKey = this.generateKey(s3TypeEnum, keyRelative);
+
+        return doesObjectExistInternal(bucket, fullKey)
+                .flatMap(existed -> {
+                    if (existed) {
+                        return Single.fromCallable(() -> {
+                            GetObjectRequest.Builder getObjectRequestBuilder =
+                                    GetObjectRequest.builder()
+                                            .bucket(bucket)
+                                            .key(fullKey);
+
+                            // if a custom filename is set in the S3Options, add it to the request builder
+                            if (!isNull(customFilenameForDownload) && !isEmpty(customFilenameForDownload)) {
+                                getObjectRequestBuilder.responseContentDisposition("attachment; filename="
+                                        + customFilenameForDownload);
+                            }
+
+                            // Create a GetObjectPresignRequest to specify the signature duration
+                            GetObjectPresignRequest getObjectPresignRequest =
+                                    GetObjectPresignRequest.builder()
+                                            .signatureDuration(Duration.ofMinutes(signatureValidityInMins))
+                                            .getObjectRequest(getObjectRequestBuilder.build())
+                                            .build();
+
+                            PresignedGetObjectRequest presignedRequest =
+                                    presigner.presignGetObject(getObjectPresignRequest);
+
+                            return presignedRequest.url().toURI().toString();
+                        });
+                    } else {
+                        return Single.error(new NotFoundException(
+                                String.format("Cannot generate a presigned URL to get the object since the bucket %s, "
+                                        + "key %s does not exist", bucket, fullKey)));
+                    }
+                });
+    }
+
+    /**
+     * Internal method to genarate a presigned url to put an object
+     *
+     * @param request S3PresignedToPutRequest
+     * @return presigned url
+     */
+    protected Single<String> presignedUrlToPutInternal(S3PresignedToPutRequest request) {
+        S3TypeEnum s3TypeEnum = request.getS3Type();
+        String keyRelative = request.getKeyRelative();
+        int signatureDurationInMinutes = request.getSignatureValidityInMins();
+
+        final String bucket = this.getBucketByType(s3TypeEnum);
+        final String fullKey = this.generateKey(s3TypeEnum, keyRelative);
+
+        return doesObjectExistInternal(bucket, fullKey)
+                .flatMap(exists -> {
+                    if (!exists) {
+                        return Single.fromCallable(() -> {
+                            PutObjectRequest.Builder putObjectRequestBuilder =
+                                    PutObjectRequest.builder()
+                                            .bucket(bucket)
+                                            .key(fullKey);
+
+                            // Create a PutObjectPresignRequest to specify the signature duration
+                            PutObjectPresignRequest putObjectPresignRequest =
+                                    PutObjectPresignRequest.builder()
+                                            .signatureDuration(Duration.ofMinutes(signatureDurationInMinutes))
+                                            .putObjectRequest(putObjectRequestBuilder.build())
+                                            .build();
+
+                            PresignedPutObjectRequest presignedRequest =
+                                    presigner.presignPutObject(putObjectPresignRequest);
+
+                            return presignedRequest.url().toURI().toString();
+                        });
+                    } else {
+                        return Single.error(new NotFoundException(
+                                String.format("Cannot generate a presigned URL to put the object since the bucket %s, "
+                                        + "key %s already exists", bucket, fullKey)));
+                    }
+                });
+    }
+
+    /**
+     * An internal implementation to copy an object from source to destination
+     *
+     * @param sourceS3Type           sourceS3Type
+     * @param sourceKeyRelative      sourceKeyRelative
+     * @param destinationS3Type      destinationS3Type
+     * @param destinationKeyRelative destinationKeyRelative
+     * @return CopyObjectResponse
+     */
+    protected Single<CopyObjectResponse> copyObjectInternal(
+            S3TypeEnum sourceS3Type, String sourceKeyRelative,
+            S3TypeEnum destinationS3Type, String destinationKeyRelative) {
+
+        String sourceFullKey = generateKey(sourceS3Type, sourceKeyRelative);
+        String destinationFullKey = generateKey(destinationS3Type, destinationKeyRelative);
+
+        CopyObjectRequest request = CopyObjectRequest.builder()
+                .copySource(URLEncoder.encode(getBucketByType(sourceS3Type) + "/"
+                        + sourceFullKey, StandardCharsets.UTF_8))
+                .destinationBucket(getBucketByType(destinationS3Type))
+                .destinationKey(destinationFullKey)
+                .build();
+
+        return RxUtils.fromFuture(s3AsyncClient.copyObject(request));
     }
 
     /**
@@ -316,27 +445,34 @@ public abstract class BaseS3Client {
         );
     }
 
-    protected Single<String> getPresignedUrlInternal(S3TypeEnum s3TypeEnum,
-                                                     String keyRelative,
-                                                     int signatureDurationInMinutes) {
+    protected Single<String> getPresignedUrlInternal(
+            S3TypeEnum s3TypeEnum,
+            String keyRelative,
+            int signatureDurationInMinutes,
+            S3Options s3Options) {
         final String bucket = this.getBucketByType(s3TypeEnum);
         final String fullKey = this.generateKey(s3TypeEnum, keyRelative);
 
-        return doesObjectExist(bucket, fullKey)
+        return doesObjectExistInternal(bucket, fullKey)
                 .flatMap(existed -> {
                     if (existed) {
                         return Single.fromCallable(() -> {
-                            GetObjectRequest getObjectRequest =
+                            GetObjectRequest.Builder getObjectRequestBuilder =
                                     GetObjectRequest.builder()
                                             .bucket(bucket)
-                                            .key(fullKey)
-                                            .build();
+                                            .key(fullKey);
+
+                            // if a custom filename is set in the S3Options, add it to the request builder
+                            if (!isNull(s3Options) && !isEmpty(s3Options.getCustomFilenameForDownload())) {
+                                getObjectRequestBuilder.responseContentDisposition("attachment; filename="
+                                        + s3Options.getCustomFilenameForDownload());
+                            }
 
                             // Create a GetObjectPresignRequest to specify the signature duration
                             GetObjectPresignRequest getObjectPresignRequest =
                                     GetObjectPresignRequest.builder()
                                             .signatureDuration(Duration.ofMinutes(signatureDurationInMinutes))
-                                            .getObjectRequest(getObjectRequest)
+                                            .getObjectRequest(getObjectRequestBuilder.build())
                                             .build();
 
                             PresignedGetObjectRequest presignedRequest =
@@ -345,10 +481,7 @@ public abstract class BaseS3Client {
                             return presignedRequest.url().toURI().toString();
                         });
                     } else {
-                        return Single.error(new NotFoundException(
-                                String.format("Cannot get presigned URL since the bucket %s, key %s does not exist",
-                                        bucket,
-                                        fullKey)));
+                        return Single.error(keyRelativeNotFoundException(keyRelative));
                     }
                 });
     }
@@ -363,7 +496,7 @@ public abstract class BaseS3Client {
      * @param fullKey prefix + keyRelative
      * @return Boolean
      */
-    protected Single<Boolean> doesObjectExist(String bucket, String fullKey) {
+    protected Single<Boolean> doesObjectExistInternal(String bucket, String fullKey) {
         if (!isEmpty(fullKey)) {
             GetObjectRequest request = GetObjectRequest.builder()
                     .bucket(bucket)
@@ -371,25 +504,22 @@ public abstract class BaseS3Client {
                     .range("bytes=0-0,-1")
                     .build();
 
-            return vertx.rxExecuteBlocking(promise -> {
-                Try.of(() -> s3Client.getObject(request))
-                        .onSuccess(response -> promise.complete(response))
-                        .onFailure(e -> promise.fail(e));
-            }).flatMapSingle(response -> Single.fromCallable(() -> true))
+            return Single.fromFuture(s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))
+                    .flatMap(response -> Single.just(true))
                     .onErrorResumeNext(ex -> {
-                        if (ex instanceof NoSuchKeyException) {
-                            return Single.fromCallable(() -> false);
+                        if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
+                            return Single.just(false);
                         } else {
                             return Single.error(ex);
                         }
                     });
         } else {
-            return Single.error(new IllegalArgumentException("keyRelative cannot be empty"));
+            return Single.error(emptyKeyRelativeException());
         }
     }
 
     protected Boolean doesObjectExistBlocking(String bucket, String fullKey) {
-        return doesObjectExist(bucket, fullKey).blockingGet();
+        return doesObjectExistInternal(bucket, fullKey).blockingGet();
     }
 
     protected Single<Map<String, String>> getObjectMetadata(String bucket, String fullKey) {
@@ -402,6 +532,7 @@ public abstract class BaseS3Client {
 
             return RxUtils.fromFuture(s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))
                     .map(response -> response.response().metadata())
+                    .onErrorResumeNext(ex -> Single.error(ex))
                     .doOnError(error ->
                             contextLogger.error("Failed to retrieve s3 object metadata " + fullKey, error));
         } else {
@@ -519,6 +650,22 @@ public abstract class BaseS3Client {
             throw new BadRequestException("objectTypeSchemaVersion is blank");
         }
         return schemaVersion;
+    }
+
+    /**
+     * Check if user has access to read, update and delete
+     *
+     * @param s3TypeEnum  s3TypeEnum
+     * @param keyRelative keyRelative
+     * @return true if has access, else false
+     */
+    protected Single<Boolean> hasAccess(S3TypeEnum s3TypeEnum, String keyRelative) {
+        // get the metadata
+        return getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative))
+                .map(this::convertMetadataKeysToCamelCase)
+                .map(camelCaseMetadata -> {
+                    return hasAccess(keyRelative, camelCaseMetadata);
+                });
     }
 
     /**
@@ -718,21 +865,25 @@ public abstract class BaseS3Client {
         return new BadRequestException("keyRelative cannot be empty");
     }
 
-    protected BadRequestException keyRelativeNotFoundException(String keyRelative) {
-        return new BadRequestException(String.format("keyRelative %s not found", keyRelative));
+    protected NotFoundException keyRelativeNotFoundException(String keyRelative) {
+        return new NotFoundException(String.format("keyRelative %s not found", keyRelative));
     }
 
     protected BadRequestException keyAlreadyExistsException(String keyRelative) {
         return new BadRequestException(String.format("keyRelative %s already exists", keyRelative));
     }
 
-    protected BadRequestException schemaNotFoundException(String schemaId, int schemaVersion) {
-        return new BadRequestException(String.format("Schema not found, schemaId:%s, schemaVersion:%d",
+    protected NotFoundException schemaNotFoundException(String schemaId, int schemaVersion) {
+        return new NotFoundException(String.format("Schema not found, schemaId:%s, schemaVersion:%d",
                 schemaId, schemaVersion));
     }
 
     protected AccessDeniedException accessDeniedException() {
         return new AccessDeniedException("Access Denied");
+    }
+
+    protected AccessDeniedException accessDeniedException(String message) {
+        return new AccessDeniedException(message);
     }
 
     protected NotFoundException createNotFoundException(String bucket, String fullKey) {
@@ -745,12 +896,8 @@ public abstract class BaseS3Client {
         return getObjectMetadata(getBucketByType(s3TypeEnum), s3Object.key())
                 .map(this::convertMetadataKeysToCamelCase)
                 .map(camelCaseMetadata -> {
-                    // if user does not have access
+                    // if user does not have access, return false
                     if (!hasAccess(s3Object.key(), camelCaseMetadata)) {
-                        // do not add to list
-                        contextLogger.info("User does not have access to key:{}, "
-                                        + "not adding to ListS3ObjectsResponse",
-                                s3Object.key());
                         return false;
                     } else {
                         return true;

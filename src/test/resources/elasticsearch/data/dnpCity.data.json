@@ -1,7 +1,7 @@
 {
   "id": "12345",
   "schemaId": "dnpCity",
-  "schemaVersion": "1",
+  "objectTypeSchemaVersion": 1,
   "dataVersion": 0,
   "dnpCity": {
     "id": "1",

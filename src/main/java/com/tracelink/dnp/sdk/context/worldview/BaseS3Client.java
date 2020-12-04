@@ -324,7 +324,7 @@ public abstract class BaseS3Client {
         final String bucket = this.getBucketByType(s3TypeEnum);
         final String fullKey = this.generateKey(s3TypeEnum, keyRelative);
 
-        return doesObjectExist(bucket, fullKey)
+        return doesObjectExistInternal(bucket, fullKey)
                 .flatMap(existed -> {
                     if (existed) {
                         return Single.fromCallable(() -> {
@@ -352,8 +352,9 @@ public abstract class BaseS3Client {
                             return presignedRequest.url().toURI().toString();
                         });
                     } else {
-                        return Single.error(new NotFoundException("Cannot generate a presigned URL to get the object "
-                                + "as the specified key does not exist"));
+                        return Single.error(new NotFoundException(
+                                String.format("Cannot generate a presigned URL to get the object since the bucket %s, "
+                                        + "key %s does not exist", bucket, fullKey)));
                     }
                 });
     }
@@ -372,7 +373,7 @@ public abstract class BaseS3Client {
         final String bucket = this.getBucketByType(s3TypeEnum);
         final String fullKey = this.generateKey(s3TypeEnum, keyRelative);
 
-        return doesObjectExist(bucket, fullKey)
+        return doesObjectExistInternal(bucket, fullKey)
                 .flatMap(exists -> {
                     if (!exists) {
                         return Single.fromCallable(() -> {
@@ -394,8 +395,9 @@ public abstract class BaseS3Client {
                             return presignedRequest.url().toURI().toString();
                         });
                     } else {
-                        return Single.error(new NotFoundException("Cannot generate a presigned URL to put the object "
-                                + "as the specified key already exists"));
+                        return Single.error(new NotFoundException(
+                                String.format("Cannot generate a presigned URL to put the object since the bucket %s, "
+                                        + "key %s already exists", bucket, fullKey)));
                     }
                 });
     }
@@ -451,7 +453,7 @@ public abstract class BaseS3Client {
         final String bucket = this.getBucketByType(s3TypeEnum);
         final String fullKey = this.generateKey(s3TypeEnum, keyRelative);
 
-        return doesObjectExist(bucket, fullKey)
+        return doesObjectExistInternal(bucket, fullKey)
                 .flatMap(existed -> {
                     if (existed) {
                         return Single.fromCallable(() -> {
@@ -479,8 +481,7 @@ public abstract class BaseS3Client {
                             return presignedRequest.url().toURI().toString();
                         });
                     } else {
-                        return Single.error(new NotFoundException("Cannot generate a presigned URL to get the object "
-                                + "as the specified key does not exist"));
+                        return Single.error(keyRelativeNotFoundException(keyRelative));
                     }
                 });
     }
@@ -495,41 +496,30 @@ public abstract class BaseS3Client {
      * @param fullKey prefix + keyRelative
      * @return Boolean
      */
-    protected Single<Boolean> doesObjectExist(String bucket, String fullKey) {
+    protected Single<Boolean> doesObjectExistInternal(String bucket, String fullKey) {
         if (!isEmpty(fullKey)) {
             GetObjectRequest request = GetObjectRequest.builder()
                     .bucket(bucket)
                     .key(fullKey)
-                    .range("bytes=0-0")
+                    .range("bytes=0-0,-1")
                     .build();
 
-            return vertx.rxExecuteBlocking(promise -> {
-                Try.of(() -> s3Client.getObject(request))
-                        .onSuccess(response -> {
-                            Try.run(() -> promise.complete(response))
-                                    .andFinallyTry(response::close);
-                        })
-                        .onFailure(e -> {
-                            e.printStackTrace();
-                            promise.fail(e);
-                        });
-            }).flatMapSingle(response -> {
-                System.out.println(response);
-                return Single.fromCallable(() -> true);
-            }).onErrorResumeNext(ex -> {
-                if (ex instanceof NoSuchKeyException) {
-                    return Single.fromCallable(() -> false);
-                } else {
-                    return Single.error(ex);
-                }
-            });
+            return Single.fromFuture(s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))
+                    .flatMap(response -> Single.just(true))
+                    .onErrorResumeNext(ex -> {
+                        if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
+                            return Single.just(false);
+                        } else {
+                            return Single.error(ex);
+                        }
+                    });
         } else {
             return Single.error(emptyKeyRelativeException());
         }
     }
 
     protected Boolean doesObjectExistBlocking(String bucket, String fullKey) {
-        return doesObjectExist(bucket, fullKey).blockingGet();
+        return doesObjectExistInternal(bucket, fullKey).blockingGet();
     }
 
     protected Single<Map<String, String>> getObjectMetadata(String bucket, String fullKey) {

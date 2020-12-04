@@ -92,7 +92,6 @@ public class S3ClientImplTest extends S3ClientTestBase {
             // init schema validator
             schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(schemas).get());
         }).onFailure(throwable -> {
-            System.out.println("Failed to initialize SchemaValidator");
         });
 
         dnpContextMock = Mockito.mock(DnpContext.class);
@@ -131,7 +130,7 @@ public class S3ClientImplTest extends S3ClientTestBase {
 
         Map<String, String> metadata = new HashMap<>();
         metadata.put("ownerId", ownerId);
-        metadata.put("schemaId", "dnpPlayer.schema.json");
+        metadata.put("schemaId", "user-schema.json");
         metadata.put("objectTypeSchemaVersion", "1");
 
         PowerMockito.doReturn(Single.just(metadata))
@@ -141,7 +140,7 @@ public class S3ClientImplTest extends S3ClientTestBase {
         // add a test modeled json object
         String testKey1 = "test-json-object";
         JsonObject jsonObject = new JsonObject()
-                .put("schemaId", "dnpPlayer.schema.json")
+                .put("schemaId", "user-schema.json")
                 .put("objectTypeSchemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("firstName", "Mickey")
@@ -180,7 +179,6 @@ public class S3ClientImplTest extends S3ClientTestBase {
 
     @Test
     public void testDoesObjectExist() {
-        System.out.println("-- testDoesObjectExist --");
         String testKey = "test-json-object";
         try {
             boolean doesExist = s3ClientUnderTest.doesObjectExist(S3TypeEnum.DYNAMIC, testKey);
@@ -192,7 +190,6 @@ public class S3ClientImplTest extends S3ClientTestBase {
 
     @Test
     public void testDoesObjectExist_False() {
-        System.out.println("-- testDoesObjectExist_False --");
         String testKey = "testDoesObjectExist_False";
         try {
             boolean doesExist = s3ClientUnderTest.doesObjectExist(S3TypeEnum.DYNAMIC, testKey);
@@ -204,7 +201,6 @@ public class S3ClientImplTest extends S3ClientTestBase {
 
     @Test
     public void testDoesObjectExist_EmptyKey() {
-        System.out.println("-- testDoesObjectExist_EmptyKey --");
         String testKey = "";
         try {
             boolean doesExist = s3ClientUnderTest.doesObjectExist(S3TypeEnum.DYNAMIC, testKey);
@@ -216,7 +212,6 @@ public class S3ClientImplTest extends S3ClientTestBase {
 
     @Test
     public void testDoesObjectExist_NullKey() {
-        System.out.println("-- testDoesObjectExist_NullKey --");
         String testKey = null;
         try {
             boolean doesExist = s3ClientUnderTest.doesObjectExist(S3TypeEnum.DYNAMIC, testKey);
@@ -228,7 +223,6 @@ public class S3ClientImplTest extends S3ClientTestBase {
 
     @Test
     public void testGetModeledObject() {
-        System.out.println("-- testGetModeledObject --");
         String testKey = "test-json-object";
 
         try {
@@ -242,20 +236,17 @@ public class S3ClientImplTest extends S3ClientTestBase {
 
     @Test
     public void testGetModeledObject_InvalidKey() {
-        System.out.println("-- testGetModeledObject_InvalidKey --");
         String testKey = "testGetModeledObject_InvalidKey";
 
         try {
             JsonObject result = s3ClientUnderTest.getModeledObject(S3TypeEnum.DYNAMIC, testKey).get();
             Assert.fail();
         } catch (Exception e) {
-            System.out.println("Expected to fail!, error " + e.getMessage());
         }
     }
 
     @Test
     public void testGetUnmodeledObjectAsBytes() {
-        System.out.println("-- testGetUnmodeledObjectAsBytes --");
         String testKey = "test-bytes";
 
         try {
@@ -268,20 +259,17 @@ public class S3ClientImplTest extends S3ClientTestBase {
 
     @Test
     public void testGetUnmodeledObjectAsBytes_InvalidKey() {
-        System.out.println("-- testGetUnmodeledObjectAsBytes_InvalidKey --");
         String testKey = "testGetUnmodeledObjectAsBytes_InvalidKey";
 
         try {
             byte[] result = s3ClientUnderTest.getUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, testKey).get();
             Assert.fail();
         } catch (Exception e) {
-            System.out.println("Expected to fail!, error " + e.getMessage());
         }
     }
 
     @Test
     public void testGetMetadata() throws Exception {
-        System.out.println("-- testGetUnmodeledObjectAsBytes_InvalidKey --");
         String testKey = "test-json-object";
 
         try {
@@ -294,7 +282,6 @@ public class S3ClientImplTest extends S3ClientTestBase {
 
     @Test
     public void testGetMetadata_InvalidKey() throws Exception {
-        System.out.println("-- testGetMetadata_InvalidKey --");
         String testKey = "testGetMetadata_InvalidKey";
 
         PowerMockito.doReturn(Single.error(NoSuchKeyException.builder().build()))
@@ -310,10 +297,9 @@ public class S3ClientImplTest extends S3ClientTestBase {
 
     @Test
     public void testPutAndGetModeledData() {
-        System.out.println("-- testPutAndGetModeledData --");
         String testKey = "testPutAndGetModeledData";
         JsonObject jsonObject = new JsonObject()
-                .put("schemaId", "dnpPlayer.schema.json")
+                .put("schemaId", "user-schema.json")
                 .put("objectTypeSchemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("firstName", "Donald")
@@ -348,10 +334,9 @@ public class S3ClientImplTest extends S3ClientTestBase {
 
     @Test
     public void testPutModeledData_InvalidJsonData() {
-        System.out.println("-- testPutModeledData_InvalidJsonData --");
         String testKey = "testPutModeledData_InvalidJsonData";
         JsonObject jsonObject = new JsonObject()
-                .put("schemaId", "dnpPlayer.schema.json")
+                .put("schemaId", "user-schema.json")
                 .put("objectTypeSchemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("firstName", "Donald")
@@ -369,16 +354,14 @@ public class S3ClientImplTest extends S3ClientTestBase {
                     s3ClientUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build()).get();
             Assert.fail();
         } catch (Exception e) {
-            System.out.println("Expected to fail!, error = " + e.getMessage());
         }
     }
 
     @Test
     public void testPutModeledData_InvalidSchemaId() {
-        System.out.println("-- testPutModeledData_InvalidSchemaId --");
         String testKey = "testPutModeledData_InvalidSchemaId";
         JsonObject jsonObject = new JsonObject()
-                .put("schemaId", "invalid-dnpPlayer.schema.json")
+                .put("schemaId", "invalid-user-schema.json")
                 .put("objectTypeSchemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("firstName", "Donald")
@@ -399,16 +382,14 @@ public class S3ClientImplTest extends S3ClientTestBase {
                     s3ClientUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build()).get();
             Assert.fail();
         } catch (Exception e) {
-            System.out.println("Expected to fail!, error = " + e.getMessage());
         }
     }
 
     @Test
     public void testPutModeledData_InvalidSchemaVersion() {
-        System.out.println("-- testPutModeledData_InvalidSchemaVersion --");
         String testKey = "testPutModeledData_InvalidSchemaVersion";
         JsonObject jsonObject = new JsonObject()
-                .put("schemaId", "dnpPlayer.schema.json")
+                .put("schemaId", "user-schema.json")
                 .put("objectTypeSchemaVersion", 10)
                 .put("data", new JsonObject()
                         .put("firstName", "Donald")
@@ -429,13 +410,11 @@ public class S3ClientImplTest extends S3ClientTestBase {
                     s3ClientUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build()).get();
             Assert.fail();
         } catch (Exception e) {
-            System.out.println("Expected to fail!, error = " + e.getMessage());
         }
     }
 
     @Test
     public void testPutAndGetUnmodeledData() {
-        System.out.println("-- testPutUnmodeledData --");
         String testKey = "testPutAndGetUnmodeledData";
         byte[] bytes = "test data".getBytes();
 
@@ -461,10 +440,9 @@ public class S3ClientImplTest extends S3ClientTestBase {
 
     @Test
     public void testUpdateAndGetModeledData() {
-        System.out.println("-- testUpdateAndGetModeledData --");
         String testKey = "test-json-object";
         JsonObject jsonObject = new JsonObject()
-                .put("schemaId", "dnpPlayer.schema.json")
+                .put("schemaId", "user-schema.json")
                 .put("objectTypeSchemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("firstName", "New Mickey")
@@ -498,7 +476,6 @@ public class S3ClientImplTest extends S3ClientTestBase {
 
     @Test
     public void testUpdateAndGetUnmodeledData() {
-        System.out.println("-- testUpdateAndGetUnmodeledData --");
         String testKey = "test-bytes";
         byte[] bytes = new String("updated test data").getBytes();
 
@@ -524,18 +501,17 @@ public class S3ClientImplTest extends S3ClientTestBase {
 
     @Test
     public void testUpdateModeledData_MultiVersionSchema() throws Exception {
-        System.out.println("-- testUpdateModeledData_MultiVersionSchema --");
         String testKey = "test-json-object";
 
         Map<String, String> metadata = new HashMap<>();
         metadata.put("ownerId", ownerId);
-        metadata.put("schemaId", "dnpPlayer.schema.json");
+        metadata.put("schemaId", "user-schema.json");
         metadata.put("objectTypeSchemaVersion", "2");
         PowerMockito.doReturn(Single.just(metadata))
                 .when(s3ClientUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
         JsonObject jsonObjectV2 = new JsonObject()
-                .put("schemaId", "dnpPlayer.schema.json")
+                .put("schemaId", "user-schema.json")
                 .put("objectTypeSchemaVersion", 2)
                 .put("data", new JsonObject()
                         .put("firstName", "New Mickey")
@@ -563,13 +539,13 @@ public class S3ClientImplTest extends S3ClientTestBase {
 
         metadata = new HashMap<>();
         metadata.put("ownerId", ownerId);
-        metadata.put("schemaId", "dnpPlayer.schema.json");
+        metadata.put("schemaId", "user-schema.json");
         metadata.put("objectTypeSchemaVersion", "2");
         PowerMockito.doReturn(Single.just(metadata))
                 .when(s3ClientUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
         JsonObject jsonObjectV1 = new JsonObject()
-                .put("schemaId", "dnpPlayer.schema.json")
+                .put("schemaId", "user-schema.json")
                 .put("objectTypeSchemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("firstName", "New Mickey")
@@ -597,7 +573,6 @@ public class S3ClientImplTest extends S3ClientTestBase {
 
     @Test
     public void testDeleteObject() {
-        System.out.println("-- testDeleteObject --");
         String testKey = "testDeleteObject";
 
         // put object
@@ -620,13 +595,11 @@ public class S3ClientImplTest extends S3ClientTestBase {
             byte[] result = s3ClientUnderTest.getUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, testKey).get();
             Assert.fail();
         } catch (Exception e) {
-            System.out.println("Expected to fail!, e = " + e.getMessage());
         }
     }
 
     @Test
     public void testDeleteObjects() {
-        System.out.println("-- testDeleteObjects --");
         List<String> testKeys = new ArrayList<>();
 
         // put objects
@@ -653,13 +626,11 @@ public class S3ClientImplTest extends S3ClientTestBase {
             byte[] result = s3ClientUnderTest.getUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, testKeys.get(0)).get();
             Assert.fail();
         } catch (Exception e) {
-            System.out.println("Expected to fail!, e = " + e.getMessage());
         }
     }
 
     @Test
     public void testListObjects() {
-        System.out.println("-- testListObjects --");
         List<String> testKeys = new ArrayList<>();
 
         S3Options s3Options = S3Options.builder().withMaxKeysToList(10).build();
@@ -688,7 +659,6 @@ public class S3ClientImplTest extends S3ClientTestBase {
 
     @Test
     public void testListObjectsInBatches() {
-        System.out.println("-- testListObjects --");
         List<String> testKeys = new ArrayList<>();
 
         S3Options s3Options = S3Options.builder().withMaxKeysToList(5).build();
@@ -819,7 +789,6 @@ public class S3ClientImplTest extends S3ClientTestBase {
             Assert.assertTrue(presignedUrl.contains("X-Amz-Credential="));
             Assert.assertTrue(presignedUrl.contains("X-Amz-Signature="));
         } catch (Exception e) {
-            System.out.println("Error, e = " + e.getMessage());
             Assert.fail();
         }
     }

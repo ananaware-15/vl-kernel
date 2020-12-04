@@ -68,7 +68,6 @@ public class S3ClientRxImplTestAC_LinkingOffObjects extends S3ClientTestBaseAC {
             // init schema validator
             schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(schemas).get());
         }).onFailure(throwable -> {
-            System.out.println("Failed to initialize SchemaValidator");
         });
 
         // mock event headers
@@ -117,7 +116,6 @@ public class S3ClientRxImplTestAC_LinkingOffObjects extends S3ClientTestBaseAC {
 
     @Test
     public void testPutAndGetModeledObject_hasNoAccess_LinkingOffObject() throws Exception {
-        System.out.println("-- testPutAndGetModeledObject_hasNoAccess_LinkingOffObject --");
         String testKey = "testPutAndGetModeledObject_hasNoAccess_LinkingOffObject";
 
         JsonObject jsonObject = new JsonObject()
@@ -136,11 +134,9 @@ public class S3ClientRxImplTestAC_LinkingOffObjects extends S3ClientTestBaseAC {
                 .doOnSuccess(response -> {
                     out1[0] = response;
                     Assert.assertNotNull(response);
-                    System.out.println(String.format("Added %s, eTag = %s", testKey, response.eTag()));
                 })
                 .doOnError(throwable -> {
                     err1[0] = throwable;
-                    System.out.println(String.format("Error in testPutAndGetModeledObject_hasNoAccess_LinkingOffObject, key:%s, error:%s", testKey, throwable));
                     Assert.fail();
                 })
                 .test().awaitCount(1);
@@ -154,16 +150,13 @@ public class S3ClientRxImplTestAC_LinkingOffObjects extends S3ClientTestBaseAC {
         clientUnderTest2.getModeledObject(S3TypeEnum.DYNAMIC, testKey)
                 .doOnSuccess(response -> {
                     out2[0] = response;
-                    System.out.println("Result = " + response.getMap());
                 })
                 .doOnError(throwable -> {
                     err2[0] = throwable;
-                    System.out.println(String.format("Error in testPutAndGetModeledObject_hasNoAccess_LinkingOffObject, key:%s, error:%s", testKey, throwable));
                 })
                 .isEmpty()
                 .map(isEmpty -> {
                     empty2[0] = isEmpty;
-                    System.out.println("empty? = " + isEmpty);
                     return isEmpty;
                 })
                 .test().awaitCount(1);

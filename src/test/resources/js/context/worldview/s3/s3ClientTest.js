@@ -62,6 +62,12 @@ async function handleEvent(context, event) {
         case 'abortMultipartUpload':
             return await abortMultipartUpload(s3, event);
 
+        case 'generatePresignedUrl':
+            return await generatePresignedUrl(s3, event);
+
+        case 'copyObject':
+            return await copyObject(s3, event);
+
         default:
             throw new Error('Invalid event type: ' + event.type);
     }
@@ -249,7 +255,7 @@ async function deleteObjects(s3, event) {
 }
 
 async function presigned(s3, event) {
-    let url = await s3.getPresignedUrl(event.s3Type, event.key, 10);
+    let url = await s3.getPresignedUrl(event.s3Type, event.key, 10, event.s3Options);
     var obj;
     try {
         obj = await s3.getPresignedObjectBytes(url);
@@ -308,5 +314,20 @@ async function abortMultipartUpload(s3, event) {
     return {
         'good': JSON.stringify(good),
         'requestCharged': good.requestCharged
+    };
+}
+
+async function generatePresignedUrl(s3, event) {
+    let good = await s3.generatePresignedUrl(event.requestType, event.request);
+    return {
+        'good': good
+    };
+}
+
+async function copyObject(s3, event) {
+    let good = await s3.copyObject(event.sourceS3Type, event.sourceKeyRelative,
+                                   event.destinationS3Type, event.destinationKeyRelative);
+    return {
+        'good': good
     };
 }

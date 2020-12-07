@@ -48,7 +48,7 @@ class MessageHandlerJs<T> extends JsEntity {
 
     static {
         registerTLObjectDeserializer();
-        registerTlDeciderMessageDeserializer();
+//        registerTlDeciderMessageDeserializer();
         registerTlMPFContextSerializer();
     }
 

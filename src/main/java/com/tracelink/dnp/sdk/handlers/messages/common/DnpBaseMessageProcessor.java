@@ -4,12 +4,15 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
+import com.tracelink.dnp.sdk.graal.FileMonitor;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import org.apache.commons.lang3.tuple.Triple;
+
+import java.util.Optional;
 
 abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     protected String messageService;
@@ -36,6 +39,19 @@ abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
                 .toSingle()
                 .map(dnpContextClass::cast)
                 .map(dnpContextJs -> Triple.of(dnpContextJs, mpfContext, mpfIntermidateMessage.getPayload()));
+    }
+
+    /**
+     * Allows message handlers to have their source updated at runtime.
+     *
+     * @param fileMonitor        File monitor
+     * @param sourceCodeLocation Path to source
+     * @param reloadFileMethod   Function to reload file in source
+     */
+    protected void setFileMonitorSource(FileMonitor fileMonitor, String sourceCodeLocation,
+                                        FileMonitor.UpdateNotificationCallback reloadFileMethod) {
+        Optional.ofNullable(fileMonitor)
+                .ifPresent(fm -> fm.notifyOnUpdate(sourceCodeLocation, reloadFileMethod));
     }
 
     @Override

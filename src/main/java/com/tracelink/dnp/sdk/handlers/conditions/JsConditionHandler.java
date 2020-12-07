@@ -38,7 +38,8 @@ public class JsConditionHandler extends JsEntity {
 
     /**
      * Instantiates a new Js condition handler.
-     *  @param moduleContext       Module information
+     *
+     * @param moduleContext        Module information
      * @param sourceCodeLocation   the source code location
      * @param conditionHandlerInfo the condition handler info
      * @param poolSupplier         the graal context pool

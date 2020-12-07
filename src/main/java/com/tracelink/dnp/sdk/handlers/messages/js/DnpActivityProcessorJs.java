@@ -36,7 +36,8 @@ public class DnpActivityProcessorJs extends DnpBaseActivityProcessor {
 
     /**
      * The constructor method for DnpActivityProcessorJs
-     *  @param vertx         - vertx
+     * 
+     * @param vertx         - vertx
      * @param threadPool    - thread pool to execute non-reactive message handlers
      * @param moduleConfig  - module configs
      * @param moduleContext - module context

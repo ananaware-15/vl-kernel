@@ -188,7 +188,7 @@ public abstract class ClientFactory {
                             ConcurrentMap<String, String> testMapping = pairList
                                     .stream()
                                     .collect(Collectors.toConcurrentMap(
-                                            pair -> "type/" + pair.getLeft(),
+                                            pair -> "types/" + pair.getLeft(),
                                             pair -> pair.getRight())
                                     );
 
@@ -197,6 +197,7 @@ public abstract class ClientFactory {
 
                             List<String> schemas = schemasRepo
                                     .getListOfTypesAndRelationshipsSchemasForAppNonRx(dnpHeaderData.getAppName());
+
                             return schemaValidator.toRegistryInfoList(schemas);
                         }
                 )
@@ -238,8 +239,9 @@ public abstract class ClientFactory {
                 Enumeration<JarEntry> entries = jar.entries(); //gives ALL entries in jar
                 while (entries.hasMoreElements()) {
                     String name = entries.nextElement().getName();
-                    if (name.startsWith(directoryPath + "/")) { //filter according to the path
-                        fileNames.add(name.substring(name.lastIndexOf(name.lastIndexOf("/") + 1)));
+                    if (name.startsWith(directoryPath.replaceAll("^/+", "") + "/")
+                            && name.endsWith(".json")) { //filter according to the path
+                        fileNames.add(name.substring(name.lastIndexOf("/") + 1));
                     }
                 }
                 jar.close();
@@ -256,7 +258,6 @@ public abstract class ClientFactory {
                                 String fileContent = IOUtils.toString(
                                         this.getClass().getResourceAsStream(directoryPath + "/" + fileName),
                                         Charset.defaultCharset());
-
                                 return Pair.of(fileName, fileContent);
                             }).getOrElseGet(ex -> {
                                 contextLogger.error("Exception thrown when loading file "

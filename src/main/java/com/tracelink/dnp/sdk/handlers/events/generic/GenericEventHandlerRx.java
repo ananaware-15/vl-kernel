@@ -19,10 +19,8 @@ public abstract class GenericEventHandlerRx extends DnpEventHandlerRx<GenericTLO
 
     GenericEventHandlerRx(String dataObject, DataObjectEventType eventType) {
         this.dataObject = dataObject;
-        this.schemaId = dataObject + ".json";
-        this.schemaVersion = Try.of(() -> StringUtils.substringAfterLast(dataObject, ":v"))
-                .map(Integer::parseInt)
-                .orElse(1);
+        this.schemaId = EventUtils.convertDataObjectToSchemaId(dataObject);
+        this.schemaVersion = EventUtils.extractSchemaVersionFromDataObject(dataObject);
         this.eventType = eventType;
         this.input = EventUtils.constructRequestEvent(dataObject, eventType);
         this.output = EventUtils.constructResponseEvent(dataObject, eventType);

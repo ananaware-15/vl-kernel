@@ -1,0 +1,10 @@
+- input: demo-motd:get-stuff:v1
+  output: demo-motd:get-stuff-response:v1
+  targetEvent: demo-motd-js:get-stuff:v1
+  targetAppName: demo-motd-js
+  policies: [ policy-g1, policy-g2 ]
+- input: demo-motd:do-stuff:v1
+  output: demo-motd:do-stuff-response:v1
+  targetEvent: demo-motd-js:do-stuff:v1
+  targetAppName: demo-motd-js
+  policies: [ "policy-d1", "policy-d2" ]

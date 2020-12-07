@@ -11,7 +11,6 @@ import org.junit.Assert;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
-import java.io.IOException;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
@@ -20,7 +19,7 @@ public class AnnotationProcessorTest {
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** Begin Test %s", AnnotationProcessorTest.class.getSimpleName()));
+        System.out.println("**** Begin Test " + AnnotationProcessorTest.class.getSimpleName());
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
@@ -28,14 +27,14 @@ public class AnnotationProcessorTest {
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** End Test %s", AnnotationProcessorTest.class.getSimpleName()));
+        System.out.println("**** End Test " + AnnotationProcessorTest.class.getSimpleName());
         System.out.println("*************************************************************");
     }
 
     @Test
-    public void testHello() throws InterruptedException {
+    public void testHello() {
         AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
-        Single<List<Class>> annotatedClasses = annotationProcessor
+        Single<List<Class<?>>> annotatedClasses = annotationProcessor
                 .findAnnotatedClasses(Vertx.vertx(), null, "com.tracelink.dnp.sdk.annotations.testCases.test1",
                         TLHandler.class);
 
@@ -48,9 +47,9 @@ public class AnnotationProcessorTest {
     }
 
     @Test
-    public void testHelloRecursive() throws InterruptedException {
+    public void testHelloRecursive() {
         AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
-        Single<List<Class>> annotatedClasses = annotationProcessor
+        Single<List<Class<?>>> annotatedClasses = annotationProcessor
                 .findAnnotatedClasses(Vertx.vertx(),null, "com.tracelink.dnp.sdk.annotations.testCases.testRec",
                         TLHandler.class);
 
@@ -63,7 +62,7 @@ public class AnnotationProcessorTest {
                 .assertNoErrors();
 
 
-        Try<TLHandler> tlEventHandler = annotationProcessor.getAnnotation(TestEventHandler2.class, TLHandler.class);
+        Try<TLHandler> tlEventHandler = AnnotationProcessor.getAnnotation(TestEventHandler2.class, TLHandler.class);
         Assert.assertTrue("Must have TLHandler annotation present", tlEventHandler.isSuccess());
         Assert.assertEquals("app1:testSchemaTestEventHandler2:v1", tlEventHandler.get().input());
         Assert.assertEquals("app1:testSchema-responseTestEventHandler2:v1", tlEventHandler.get().output());

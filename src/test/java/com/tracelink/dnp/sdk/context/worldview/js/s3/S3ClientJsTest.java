@@ -34,6 +34,8 @@ import software.amazon.awssdk.services.s3.model.AbortMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CommonPrefix;
 import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CompletedPart;
+import software.amazon.awssdk.services.s3.model.CopyObjectResponse;
+import software.amazon.awssdk.services.s3.model.CopyObjectResult;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
@@ -57,7 +59,9 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -444,21 +448,26 @@ public class S3ClientJsTest extends JsTestBase {
 
     @Test
     public void getPresignedTest() {
-        String presignedUrl = "http://foo.bar/moo.txt";
+        String presignedUrl = "https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com/dynamic/default/s3ClientAppRx-Tester/test-json-object?response-content-disposition=attachment%3B%20filename%3Dhello_world.txt&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20201106T170647Z&X-Amz-SignedHeaders=host&X-Amz-Expires=600&X-Amz-Credential=AKIA3NHCGESS7PZXS6WR%2F20201106%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Signature=3705c0ed13ea44de40a05ae4e81ebd8d2e5c2288e06749ec899749b2dc1bc9d2";
         byte[] bytes = myTestData.toString().getBytes(StandardCharsets.UTF_8);
 
-        PowerMockito.when(s3Client.getPresignedUrl(any(), anyString(), anyInt())).thenReturn(Single.just(presignedUrl));
+        PowerMockito.when(s3Client.getPresignedUrl(any(), anyString(), anyInt(), any())).thenReturn(Single.just(presignedUrl));
         PowerMockito.when(s3Client.getPresignedObjectBytes(anyString())).thenAnswer(inv -> {
             String url = inv.getArgument(0);
             return url.equals(presignedUrl) ? Single.just(bytes) : Single.error(new NotFoundException("Not Found"));
         });
 
-        String event = createEventWithData("presigned", bytes);
+        JsS3Options s3Options = createS3Options().withCustomFilenameForDownload("hello.txt");
+        String event = createEvent("presigned",
+                Pair.of("data", bytes),
+                Pair.of("s3Options", s3Options));
+        System.out.println(event);
         jsEntity.asyncExecute(event)
                 .doOnSuccess(resp -> {
                     assertThat(resp, is(not(emptyOrNullString())));
                     var result = respToMap(resp);
                     assertThat(result.get("url"), is(presignedUrl));
+                    assertTrue(result.get("url").toString().contains("response-content-disposition"));
                     byte[] objBytes = toByteArray((List) result.get("obj"));
                     var retrievedData = Json.decodeValue(new String(objBytes), MyTestData.class).get();
                     assertThat(retrievedData.name, is(myTestData.name));
@@ -621,6 +630,73 @@ public class S3ClientJsTest extends JsTestBase {
                 .assertNoErrors();
     }
 
+    @Test
+    public void generatePresignedUrlTest_Get() {
+        JsS3PresignedToGetRequest request = (JsS3PresignedToGetRequest) new JsS3PresignedToGetRequest()
+                .withS3Type("DYNAMIC")
+                .withKeyRelative("testObject")
+                .withSignatureValidityInMins(10);
+
+        PowerMockito.when(s3Client.generatePresignedUrl(any())).thenAnswer(inv -> {
+            return Single.just("mock-presigned-url-to-get-object");
+        });
+
+        String event = createEvent("generatePresignedUrl",
+                Pair.of("requestType", "GET_OBJECT"),
+                Pair.of("request", request));
+        jsEntity.asyncExecute(event)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    assertThat(result.get("good").toString(), is("\"mock-presigned-url-to-get-object\""));
+                })
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void copyObject() {
+        CopyObjectResult copyObjectResult = CopyObjectResult.builder()
+                .eTag("eTag")
+                .lastModified(Instant.EPOCH)
+                .build();
+
+        CopyObjectResponse copyObjectResponse = CopyObjectResponse.builder()
+                .copyObjectResult(copyObjectResult)
+                .copySourceVersionId("CopySourceVersionId")
+                .expiration("Expiration")
+                .requestCharged("RequestCharged")
+                .serverSideEncryption("ServerSideEncryption")
+                .sseCustomerAlgorithm("SseCustomerAlgorithm")
+                .ssekmsEncryptionContext("SsekmsEncryptionContext")
+                .sseCustomerKeyMD5("SseCustomerKeyMD5")
+                .ssekmsKeyId("SsekmsKeyId")
+                .versionId("VersionId")
+                .build();
+
+        PowerMockito.when(s3Client.copyObject(any(), anyString(), any(), anyString())).thenAnswer(inv -> {
+            return Single.just(copyObjectResponse);
+        });
+
+        String event = createEvent("copyObject",
+                Pair.of("sourceS3Type", "DYNAMIC"),
+                Pair.of("sourceKeyRelative", "sourceKey"),
+                Pair.of("destinationS3Type", "DYNAMIC"),
+                Pair.of("destinationKeyRelative", "destinationKey"));
+        jsEntity.asyncExecute(event)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap((resp));
+                    Map<String, String> good = (Map<String, String>) result.get("good");
+                    assertEquals(good.get("versionId"), "VersionId");
+                    assertEquals(good.get("expiration"), "Expiration");
+                })
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .assertNoErrors();
+    }
+
     private String createEventWithData(String type, Object data) {
         return createEvent(type, Pair.of("data", data));
     }
@@ -716,7 +792,8 @@ public class S3ClientJsTest extends JsTestBase {
     private JsS3Options createS3Options() {
         return new JsS3Options()
                 .withMaxKeysToList(10)
-                .withMetadataForUnmodeledObject(Map.of("f1", "v1"));
+                .withMetadataForUnmodeledObject(Map.of("f1", "v1"))
+                .withCustomFilenameForDownload("test-file-name");
     }
 
     private void compare(Map<String, Object> map, ListObjectsV2Response response) {

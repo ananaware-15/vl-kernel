@@ -56,6 +56,7 @@ import org.testcontainers.elasticsearch.ElasticsearchContainer;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 import static org.hamcrest.Matchers.*;
 import static org.junit.Assert.assertEquals;
@@ -204,7 +205,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                     var result = respToMap(resp);
                     assertEquals(payloadDocId, result.get("docId"));
                 })
-                .blockingGet();
+                .test().awaitDone(3, TimeUnit.SECONDS);;
 
         String getEvent = createEvent(List.of(
                 Pair.of("type", "get"),
@@ -217,6 +218,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                     var result = respToMap(resp);
                     assertEquals(payloadDocId, result.get("queryDocId"));
                     assertEquals(payloadDocId, result.get("sourceAsMapDocId"));
+                    assertEquals(true, result.get("found"));
                 })
                 .blockingGet();
 
@@ -306,6 +308,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                     var result = respToMap(resp);
                     assertEquals(nonExistingDocId, result.get("queryDocId"));
                     assertEquals("N/A", result.get("sourceAsMapDocId"));
+                    assertEquals(false, result.get("found"));
                 })
                 .blockingGet();
     }
@@ -338,7 +341,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                     assertEquals(payloadDocId, result.get("docId"));
 
                 })
-                .blockingGet();
+                .test().awaitDone(3, TimeUnit.SECONDS);
 
         String event = createEvent(List.of(
                 Pair.of("type", "search"),
@@ -368,7 +371,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                     assertEquals(payloadDocId, result.get("docId"));
 
                 })
-                .blockingGet();
+                .test().awaitDone(3, TimeUnit.SECONDS);
 
         String event = createEvent(List.of(
                 Pair.of("type", "search"),

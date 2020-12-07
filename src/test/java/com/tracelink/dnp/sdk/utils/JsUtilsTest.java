@@ -45,9 +45,6 @@ public class JsUtilsTest {
                     assertThat(moduleDefinition.getModuleInformation().getEnforcementPoints().get(0), is("createApplicationPolicy"));
                     assertThat(moduleDefinition.getModuleInformation().getEnforcementPoints().get(1), is("applicationManagerPolicy"));
                     assertThat(moduleDefinition.getModuleInformation().getEnforcementPoints().get(2), is("readProjectPolicy"));
-                    assertThat(moduleDefinition.getModuleInformation().getProxyEvents().size(), is(1));
-                    assertThat(moduleDefinition.getModuleInformation().getProxyEvents().get(0).getInput(), is("application-manager:create-application:v1"));
-                    assertThat(moduleDefinition.getModuleInformation().getProxyEvents().get(0).getOutput(), is("application-manager:create-application-response:v1"));
                     assertThat(moduleDefinition.getModuleInformation().getPermissions().size(), is(2));
 
                     assertThat(moduleDefinition.getHandlersInformation().getEventHandlers().size(), is(2));

@@ -240,7 +240,7 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
         assertThat(holder.linkingOff().size(), is(2));
         assertThat(holder.linkingOff(), containsInAnyOrder("demo:universe:v1", "demo:multiverse:v1"));
 
-        assertThat(jsVerticleDelegate.eventProcessors.size(), is(2));
+        assertThat(jsVerticleDelegate.eventProcessors.size(), is(3));
         assertThat(jsVerticleDelegate.messageProcessors.size(), is(3));
 
         jsVerticleDelegate.onStartup()
@@ -275,7 +275,7 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                 .awaitDone(5, TimeUnit.SECONDS);
 
         // the /src/test/resources/js/module-qe directory is a module with 2 handlers
-        assertEquals(2, jsVerticleDelegate.eventProcessors.size());
+        assertEquals(3, jsVerticleDelegate.eventProcessors.size());
 
         jsVerticleDelegate.rxUnRegisterConsumers()
                 .doOnError(err -> fail(err.getMessage()))

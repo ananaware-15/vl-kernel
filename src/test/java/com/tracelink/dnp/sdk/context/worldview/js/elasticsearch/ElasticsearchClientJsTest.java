@@ -56,6 +56,7 @@ import org.testcontainers.elasticsearch.ElasticsearchContainer;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 import static org.hamcrest.Matchers.*;
 import static org.junit.Assert.assertEquals;
@@ -72,6 +73,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
     private static String payload = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer1.data.json");
 
     private static io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient restHighLevelClientRx;
+    private static org.elasticsearch.client.RestHighLevelClient restHighLevelClient;
     public static final String ELASTICSEARCH_DOCKER_IMAGE = "docker.elastic.co/elasticsearch/elasticsearch:7.4.0";
     public static final String ELASTICSEARCH_USERNAME = "elastic";
     public static final String ELASTICSEARCH_PASSWORD = "changeme";
@@ -103,7 +105,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
         credentialsProvider.setCredentials(AuthScope.ANY,
                 new UsernamePasswordCredentials(ELASTICSEARCH_USERNAME, ELASTICSEARCH_PASSWORD));
 
-        org.elasticsearch.client.RestHighLevelClient restHighLevelClient = new org.elasticsearch.client.RestHighLevelClient(RestClient.builder(
+        restHighLevelClient = new org.elasticsearch.client.RestHighLevelClient(RestClient.builder(
                 HttpHost.create(container.getHttpHostAddress())));
 
         // Create elasticsearch indices
@@ -164,7 +166,8 @@ public class ElasticsearchClientJsTest extends JsTestBase {
         ElasticsearchClientRxImpl elasticsearchClientRx = new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 schemaValidator,
-                restHighLevelClientRx);
+                restHighLevelClientRx,
+                restHighLevelClient);
 
         WorldviewClientRx worldviewClientRx = PowerMockito.mock(WorldviewClientRx.class);
         PowerMockito.when(worldviewClientRx.elasticsearch()).thenReturn(elasticsearchClientRx);
@@ -202,7 +205,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                     var result = respToMap(resp);
                     assertEquals(payloadDocId, result.get("docId"));
                 })
-                .blockingGet();
+                .test().awaitDone(3, TimeUnit.SECONDS);;
 
         String getEvent = createEvent(List.of(
                 Pair.of("type", "get"),
@@ -215,6 +218,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                     var result = respToMap(resp);
                     assertEquals(payloadDocId, result.get("queryDocId"));
                     assertEquals(payloadDocId, result.get("sourceAsMapDocId"));
+                    assertEquals(true, result.get("found"));
                 })
                 .blockingGet();
 
@@ -304,6 +308,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                     var result = respToMap(resp);
                     assertEquals(nonExistingDocId, result.get("queryDocId"));
                     assertEquals("N/A", result.get("sourceAsMapDocId"));
+                    assertEquals(false, result.get("found"));
                 })
                 .blockingGet();
     }
@@ -336,7 +341,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                     assertEquals(payloadDocId, result.get("docId"));
 
                 })
-                .blockingGet();
+                .test().awaitDone(3, TimeUnit.SECONDS);
 
         String event = createEvent(List.of(
                 Pair.of("type", "search"),
@@ -366,7 +371,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                     assertEquals(payloadDocId, result.get("docId"));
 
                 })
-                .blockingGet();
+                .test().awaitDone(3, TimeUnit.SECONDS);
 
         String event = createEvent(List.of(
                 Pair.of("type", "search"),

@@ -12,6 +12,7 @@ import java.util.Optional;
 public class JsS3Options {
     private Map<String, String> metadataForUnmodeledObject;
     private int maxKeysToList;
+    private String customFilenameForDownload;
 
     /**
      * @param json the jason  to be converted.
@@ -44,6 +45,19 @@ public class JsS3Options {
 
     public JsS3Options withMaxKeysToList(int maxKeysToList) {
         this.maxKeysToList = maxKeysToList;
+        return this;
+    }
+
+    @JsProperty(type = String.class,
+            name = "customFilenameForDownload",
+            description = "Custom filename to be set for the file when downloaded using presigned url.")
+    @JsonProperty("customFilenameForDownload")
+    public String getCustomFilenameForDownload() {
+        return customFilenameForDownload;
+    }
+
+    public JsS3Options withCustomFilenameForDownload(String customFilenameForDownload) {
+        this.customFilenameForDownload = customFilenameForDownload;
         return this;
     }
 }

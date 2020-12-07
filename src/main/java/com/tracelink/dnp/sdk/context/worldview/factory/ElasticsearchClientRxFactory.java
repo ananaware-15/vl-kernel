@@ -11,6 +11,7 @@ import io.vertx.reactivex.core.Vertx;
 import org.apache.http.HttpHost;
 import org.elasticsearch.client.RestClient;
 
+import java.util.Arrays;
 import java.util.Collections;
 
 /**
@@ -18,12 +19,22 @@ import java.util.Collections;
  */
 public class ElasticsearchClientRxFactory extends ClientFactory {
 
+    /**
+     * Constructor
+     *
+     * @param contextLogger logger
+     * @param dnpHeaderData header data
+     * @param moduleContext The module context
+     * @param vertx         Vertx instance
+     */
     public ElasticsearchClientRxFactory(ContextLogger contextLogger,
                                         DnpHeaderData dnpHeaderData,
                                         ModuleContext moduleContext,
                                         Vertx vertx) {
         super(contextLogger, dnpHeaderData, moduleContext, vertx);
-        super.clientClasses = Collections.singletonList(RestHighLevelClient.class);
+        super.clientClasses = Arrays.asList(
+                org.elasticsearch.client.RestHighLevelClient.class,
+                RestHighLevelClient.class);
     }
 
     /**
@@ -36,7 +47,9 @@ public class ElasticsearchClientRxFactory extends ClientFactory {
         return new ElasticsearchClientRxImpl(contextLogger,
                                              dnpHeaderData,
                 awsHub.getSchemaValidator(),
-                (RestHighLevelClient) coreClients.get(RestHighLevelClient.class));
+                (RestHighLevelClient) coreClients.get(RestHighLevelClient.class),
+                (org.elasticsearch.client.RestHighLevelClient)
+                        coreClients.get(org.elasticsearch.client.RestHighLevelClient.class));
     }
 
     /**
@@ -56,6 +69,21 @@ public class ElasticsearchClientRxFactory extends ClientFactory {
                                             .setSSLHostnameVerifier((hostname, sslSession) -> true)
                             )
             ));
+        } else if (clientClass == org.elasticsearch.client.RestHighLevelClient.class) {
+            AWSRequestSigningInterceptor interceptor = getAwsSigningInterceptor();
+            String esEndpoint = getElasticsearchEndpoint();
+
+            contextLogger.info("es endpoint configured to {}", esEndpoint);
+            org.elasticsearch.client.RestHighLevelClient restHighLevelClient =
+                    new org.elasticsearch.client.RestHighLevelClient(
+                            RestClient.builder(HttpHost.create(esEndpoint))
+                                    .setHttpClientConfigCallback(httpAsyncClientBuilder ->
+                                            httpAsyncClientBuilder
+                                                    .addInterceptorLast(interceptor)
+                                                    .setSSLHostnameVerifier((hostname, sslSession) -> true)
+                                    )
+                    );
+            return clientClass.cast(restHighLevelClient);
         } else {
             throw createUnknownClassRuntimeException(clientClass);
         }

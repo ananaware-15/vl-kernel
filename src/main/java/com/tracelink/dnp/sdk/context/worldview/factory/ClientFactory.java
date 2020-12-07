@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.context.worldview.factory;
 
-import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.AwsClient;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
@@ -17,7 +16,6 @@ import com.tracelink.dnp.sdk.exceptions.ElasticsearchMappingLoadingException;
 import com.tracelink.dnp.sdk.utils.AWSRequestSigningInterceptor;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.utils.schema.SchemaValidator;
-import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -30,15 +28,18 @@ import org.elasticsearch.common.xcontent.XContentType;
 import software.amazon.awssdk.auth.signer.Aws4Signer;
 import software.amazon.awssdk.auth.signer.params.Aws4PresignerParams;
 
+import java.io.File;
 import java.io.InputStream;
 import java.nio.charset.Charset;
-import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
 import java.util.stream.Collectors;
 
 /**
@@ -178,69 +179,93 @@ public abstract class ClientFactory {
     }
 
     protected void loadTestElasticsearchSchema() {
-        Try.run(() -> {
-                    ConcurrentMap<String, String> testMapping = new ConcurrentHashMap<>();
-                    String filePath = "/elasticsearch/schemas";
-                    InputStream resourceStream = this.getClass().getResourceAsStream(filePath);
-                    IOUtils.readLines(resourceStream, Charset.defaultCharset())
-                            .stream()
-                            .map(schemaFile ->
-                                    Try.of(() -> {
-                                        String schemaContent = IOUtils.toString(
-                                                this.getClass().getResourceAsStream(filePath + "/" + schemaFile),
-                                                Charset.defaultCharset());
-                                        contextLogger.info(schemaFile);
-                                        return Pair.of(schemaFile, schemaContent);
-                                    }).getOrElseGet(ex -> {
-                                        contextLogger.error("Exception thrown when loading Elasticsearch schemas "
-                                                + schemaFile, ex);
-                                        throw new ElasticsearchMappingLoadingException(
-                                                "Cannot load Elasticsearch schemas");
-                                    })
-                            )
-                            .map(pair -> testMapping.put("types/" + pair.getLeft(), pair.getRight()))
-                            .collect(Collectors.toList());
 
-                    SchemasRepo schemasRepo = SchemasRepo.getInstance(vertx, contextLogger);
-                    SchemaValidator schemaValidator = awsHub.getSchemaValidator();
+        SchemaValidator schemaValidator = awsHub.getSchemaValidator();
+        String filePath = "/elasticsearch/schemas";
 
-                    schemasRepo.appendSchemasForAppNonRx(dnpHeaderData.getAppName(), testMapping);
-                    List<String> schemas = schemasRepo
-                            .getListOfTypesAndRelationshipsSchemasForAppNonRx(dnpHeaderData.getAppName());
-                    schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(schemas)
-                            .orElseThrow(e -> e));
-                }
-        ).getOrElseGet(ex -> {
-            contextLogger.error("Exception thrown when loading Elasticsearch schemas", ex);
-            throw new ElasticsearchMappingLoadingException("Cannot load Elasticsearch schemas");
-        });
+        loadFilesInDirectory(filePath)
+                .flatMap(pairList -> {
+                            ConcurrentMap<String, String> testMapping = pairList
+                                    .stream()
+                                    .collect(Collectors.toConcurrentMap(
+                                            pair -> "type/" + pair.getLeft(),
+                                            pair -> pair.getRight())
+                                    );
+
+                            SchemasRepo schemasRepo = SchemasRepo.getInstance(vertx, contextLogger);
+                            schemasRepo.appendSchemasForAppNonRx(dnpHeaderData.getAppName(), testMapping);
+
+                            List<String> schemas = schemasRepo
+                                    .getListOfTypesAndRelationshipsSchemasForAppNonRx(dnpHeaderData.getAppName());
+                            return schemaValidator.toRegistryInfoList(schemas);
+                        }
+                )
+                .flatMap(schemaRegistryInfo -> Try.run(() -> schemaValidator.loadSchema(schemaRegistryInfo)))
+                .getOrElseGet(ex -> {
+                    contextLogger.error("Exception thrown when loading Elasticsearch schemas", ex);
+                    throw new ElasticsearchMappingLoadingException("Cannot load Elasticsearch schemas");
+                });
     }
 
     private List<String> getTestElasticsearchMapping() {
+
+        String filePath = "/elasticsearch/mappings";
+
+        return loadFilesInDirectory(filePath)
+                .map(pairList -> pairList
+                        .stream()
+                        .map(Pair::getRight)
+                        .collect(Collectors.toList())
+                ).getOrElseGet(ex -> {
+                    contextLogger.error("Exception thrown when loading Elasticsearch mapping", ex);
+                    throw new ElasticsearchMappingLoadingException("Cannot initialize Elasticsearch mappings");
+                });
+
+    }
+
+    private Try<List<Pair<String, String>>> loadFilesInDirectory(String directoryPath) {
+
         return Try.of(() -> {
-            String filePath = "/elasticsearch/mappings";
-            InputStream resourceStream = this.getClass().getResourceAsStream(filePath);
-            return IOUtils.readLines(resourceStream, Charset.defaultCharset())
+            File jarFile = new File(getClass()
+                    .getProtectionDomain()
+                    .getCodeSource()
+                    .getLocation()
+                    .getPath());
+
+            List<String> fileNames = new ArrayList<>();
+            if (jarFile.isFile()) {  // Run with JAR file
+                JarFile jar = new JarFile(jarFile);
+                Enumeration<JarEntry> entries = jar.entries(); //gives ALL entries in jar
+                while (entries.hasMoreElements()) {
+                    String name = entries.nextElement().getName();
+                    if (name.startsWith(directoryPath + "/")) { //filter according to the path
+                        fileNames.add(name.substring(name.lastIndexOf(name.lastIndexOf("/") + 1)));
+                    }
+                }
+                jar.close();
+            } else {
+                InputStream resourceStream = this.getClass().getResourceAsStream(directoryPath);
+                fileNames = IOUtils.readLines(resourceStream, Charset.defaultCharset());
+                resourceStream.close();
+            }
+
+            return fileNames
                     .stream()
-                    .map(mappingFile ->
+                    .map(fileName ->
                             Try.of(() -> {
-                                String schemaContent = IOUtils.toString(
-                                        this.getClass().getResourceAsStream(filePath + "/" + mappingFile),
+                                String fileContent = IOUtils.toString(
+                                        this.getClass().getResourceAsStream(directoryPath + "/" + fileName),
                                         Charset.defaultCharset());
-                                contextLogger.info(mappingFile);
-                                return schemaContent;
+
+                                return Pair.of(fileName, fileContent);
                             }).getOrElseGet(ex -> {
-                                contextLogger.error("Exception thrown when loading Elasticsearch mappings "
-                                        + mappingFile, ex);
+                                contextLogger.error("Exception thrown when loading file "
+                                        + fileName, ex);
                                 throw new ElasticsearchMappingLoadingException(
-                                        "Cannot load Elasticsearch mappings");
+                                        "Cannot load Elasticsearch schemas or mappings");
                             })
                     )
                     .collect(Collectors.toList());
-                }
-        ).getOrElseGet(ex -> {
-            contextLogger.error("Exception thrown when loading Elasticsearch mapping", ex);
-            throw new ElasticsearchMappingLoadingException("Cannot initialize Elasticsearch mappings");
         });
 
     }

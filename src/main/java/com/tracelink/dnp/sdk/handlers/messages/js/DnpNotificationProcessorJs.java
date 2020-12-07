@@ -14,6 +14,7 @@ import com.tracelink.dnp.api.messages.TLNotificationMessageReturnError;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.graal.FileMonitor;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseNotificationProcessor;
 import com.tracelink.dnp.sdk.models.js.MessageHandler;
@@ -43,6 +44,7 @@ public class DnpNotificationProcessorJs extends DnpBaseNotificationProcessor {
      * @param licensePlate  - license plate
      * @param handlerInfo   -  handler info
      * @param poolSupplier  - pool Supplier
+     * @param fileMonitor   - file monitor
      */
     public DnpNotificationProcessorJs(Vertx vertx,
                                       ExecutorService threadPool,
@@ -50,10 +52,12 @@ public class DnpNotificationProcessorJs extends DnpBaseNotificationProcessor {
                                       ModuleContext moduleContext,
                                       String licensePlate,
                                       MessageHandler handlerInfo,
-                                      Function<String, GraalContextPool> poolSupplier) {
+                                      Function<String, GraalContextPool> poolSupplier,
+                                      FileMonitor fileMonitor) {
 
         super(vertx, threadPool, moduleConfig, moduleContext, licensePlate);
         this.messageHandler = new MessageHandlerJs<>(moduleContext, handlerInfo, poolSupplier);
+        setFileMonitorSource(fileMonitor, messageHandler.getSourceCodeLocation(), messageHandler::reloadSourceFile);
         initMessageServiceAndType();
     }
 

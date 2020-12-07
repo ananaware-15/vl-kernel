@@ -14,6 +14,7 @@ import com.tracelink.dnp.api.messages.TLActivityMessageReturnError;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.graal.FileMonitor;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseActivityProcessor;
 import com.tracelink.dnp.sdk.models.js.MessageHandler;
@@ -35,14 +36,14 @@ public class DnpActivityProcessorJs extends DnpBaseActivityProcessor {
 
     /**
      * The constructor method for DnpActivityProcessorJs
-     *
-     * @param vertx         - vertx
+     *  @param vertx         - vertx
      * @param threadPool    - thread pool to execute non-reactive message handlers
      * @param moduleConfig  - module configs
      * @param moduleContext - module context
      * @param licensePlate  - license plate
      * @param handlerInfo   -  handler info
      * @param poolSupplier  - pool Supplier
+     * @param fileMonitor   - file monitor
      */
     public DnpActivityProcessorJs(Vertx vertx,
                                   ExecutorService threadPool,
@@ -50,10 +51,12 @@ public class DnpActivityProcessorJs extends DnpBaseActivityProcessor {
                                   ModuleContext moduleContext,
                                   String licensePlate,
                                   MessageHandler handlerInfo,
-                                  Function<String, GraalContextPool> poolSupplier) {
+                                  Function<String, GraalContextPool> poolSupplier,
+                                  FileMonitor fileMonitor) {
 
         super(vertx, threadPool, moduleConfig, moduleContext, licensePlate);
         this.messageHandler = new MessageHandlerJs<>(moduleContext, handlerInfo, poolSupplier);
+        setFileMonitorSource(fileMonitor, messageHandler.getSourceCodeLocation(), messageHandler::reloadSourceFile);
         initMessageServiceAndType();
     }
 

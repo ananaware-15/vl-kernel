@@ -2,13 +2,16 @@ package com.tracelink.dnp.sdk.graal;
 
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.TlLogHandler;
+import com.tracelink.dnp.utils.functional.Try;
 import io.netty.buffer.Unpooled;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.MapUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Engine;
 import org.graalvm.polyglot.EnvironmentAccess;
@@ -33,6 +36,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -283,6 +287,20 @@ public class GraalEngine {
                             }
                             return Buffer.buffer(Unpooled.wrappedBuffer(bytes));
                         })
+
+                // map native JS String to S3TypeEnum enum
+                .targetTypeMapping(
+                        Value.class,
+                        S3TypeEnum.class,
+                        Value::isString,
+                        v -> convertEnum(v.asString(), S3TypeEnum.class))
+
+                // map native JS String to TimeUnit enum
+                .targetTypeMapping(
+                        Value.class,
+                        TimeUnit.class,
+                        Value::isString,
+                        v -> convertEnum(v.asString(), TimeUnit.class))
 
                 // map native Error Object to Throwable
                 .targetTypeMapping(
@@ -569,5 +587,14 @@ public class GraalEngine {
                         .replace("?", "\\w")
                         + (negate ? "$).*$" : "")
         );
+    }
+
+    private static <T extends Enum<T>> T convertEnum(String name, Class<T> enumClass) {
+        return Try.ofNullable(name)
+                .filter(StringUtils::isNotEmpty)
+                .map(String::toUpperCase)
+                .mapTry(val -> Enum.valueOf(enumClass, val))
+                .orElseThrow(ex -> new IllegalArgumentException(
+                        String.format("Invalid value '%s' for type '%s'", name, enumClass.getSimpleName())));
     }
 }

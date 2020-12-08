@@ -8,6 +8,8 @@ import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
 import org.elasticsearch.mock.orig.Mockito;
+import org.hamcrest.Matchers;
+import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -15,6 +17,9 @@ import org.junit.runners.BlockJUnit4ClassRunner;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+
+import java.util.HashMap;
+import java.util.Map;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -40,8 +45,10 @@ public class InstanceCacheClientImplTest extends JsTestBase {
         HelloRequest request = new HelloRequest(message);
 
         asyncExecute(request)
-                .doOnSuccess(x -> {
-                    System.out.println("JS RESPONSE: " + x);
+                .flatMap(res -> Json.decodeValue(res, Map.class).toSingle())
+                .doOnSuccess(res -> {
+                    Assert.assertThat(res.get("hello-world:v1"), Matchers.is("v1"));
+                    Assert.assertThat(res.get("good-morning:v1"), Matchers.is("xyz"));
                 })
                 .test()
                 .assertNoErrors();

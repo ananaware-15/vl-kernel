@@ -12,9 +12,7 @@ function handleEvent(context, event) {
     console.log("size of the cache: " + context.instanceCacheClient().getCache().size())
     context.instanceCacheClient().getCache().put("hello-world:v1", "v1");
     context.instanceCacheClient().getCache().put("good-morning:v1", "xyz");
-    var res = context.instanceCacheClient().getCache().get(["hello-world:v1", "good-morning:v1"]);
-    console.log("value returned by the cache client: " + res);
-    return {
-        "response": res
-    };
+    var cachedValues = context.instanceCacheClient().getCache().get(["hello-world:v1", "good-morning:v1"]);
+    console.log("value returned by the cache client: " + cachedValues);
+    return cachedValues;
 }

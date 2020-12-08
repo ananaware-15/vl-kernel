@@ -23,11 +23,11 @@ import io.reactivex.Flowable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.reactivex.subjects.PublishSubject;
 import io.vertx.config.ConfigChange;
 import io.vertx.core.DeploymentOptions;
 import io.vertx.core.json.JsonObject;
-import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.http.HttpServer;
 import io.vertx.reactivex.ext.healthchecks.HealthCheckHandler;
 import io.vertx.reactivex.ext.healthchecks.HealthChecks;
@@ -53,7 +53,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import static java.lang.String.format;
@@ -73,15 +72,12 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private PublishSubject<ConfigChange> configChangePublisher;
 
 
-    private static Maybe<DeploymentData> expandJarToTmpDir(Vertx vertx, DeploymentData dd, ModuleType moduleType) {
-        return vertx.rxExecuteBlocking(promise -> {
-            ResourceUtils.expandJarToTempDirectory(dd.jarPath())
-                    .map(Path::toAbsolutePath)
-                    .map(Path::normalize)
-                    .map(dd::setExpandedPath)
-                    .onSuccess((Consumer<DeploymentData>) promise::complete)
-                    .onFailure(promise::fail);
-        });
+    private static Maybe<DeploymentData> expandJarToTmpDir(DeploymentData dd) {
+        return ResourceUtils.expandJarToTempDirectory(dd.jarPath())
+                .toMaybe()
+                .map(Path::toAbsolutePath)
+                .map(Path::normalize)
+                .map(dd::setExpandedPath);
     }
 
     private static Maybe<DeploymentData> createTemplateVerticle(DeploymentData dd) {
@@ -111,16 +107,19 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         setupConfigChange();
 
+        // Initialize WV clients cache
+        WorldviewClientsCache.getInstance().init(vertx);
+
+        // Retrieve and process configuration
         TLConfigRetriever tlConfigRetriever = new TLConfigRetriever(vertx, kernelLogger);
         tlConfigRetriever.initialize(this::onConfigChange);
         tlConfigRetriever.rxGetConfig()
                 .doOnSuccess(x -> kernelLogger.info(format("Config retrieved: %s", x.encodePrettily())))
-                .doOnSuccess(this::processConfig)
                 .doOnError(e -> kernelLogger.error("Failed to retrieve config", e))
+                .flatMap(this::processConfig)
+                .doOnSuccess(x -> kernelLogger.info("Done processing config, {} modules deployed", x.size()))
+                .doOnError(ex -> kernelLogger.error("Failed to process config", ex))
                 .subscribe();
-
-        // Initialize WV clients cache
-        WorldviewClientsCache.getInstance().init(vertx);
 
         router = Router.router(vertx);
 
@@ -265,19 +264,15 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .doOnSuccess(id -> kernelLogger.info("onConfigChange : Finished applying config changes"));
     }
 
-    private void processConfig(JsonObject obj) {
-        configChangeItem.setNewConfiguration(obj);
-
-        getKernelConfig(obj);
-
-        var deploys = getModuleContextList(obj)
-                .stream()
-                .map(this::deployVerticle)
-                .collect(Collectors.toList());
-
-        Single.merge(deploys)
-                .subscribe();
-
+    private Single<List<Pair<String, String>>> processConfig(JsonObject config) {
+        return Single.just(config)
+                .doOnSuccess(configChangeItem::setNewConfiguration)
+                .doOnSuccess(this::getKernelConfig)
+                .map(this::getModuleContextList)
+                .flatMap(modules -> Observable.fromIterable(modules)
+                        .observeOn(Schedulers.io())
+                        .flatMapSingle(this::deployVerticle)
+                        .toList());
     }
 
     private void getKernelConfig(JsonObject obj) {
@@ -333,7 +328,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .map((dd) -> dd.setArtifactLocation(currentDir + "/" + artifact))
                 .map((dd) -> dd.setArtifact(new File(dd.artifactLocation())))
                 .toMaybe()
-                .flatMap(dd -> expandJarToTmpDir(vertx, dd, moduleContext.getModuleType()))
+                .flatMap(TLKernelVerticle::expandJarToTmpDir)
                 .flatMap(TLKernelVerticle::createTemplateVerticle)
                 .map((dd) -> createDeploymentOptions(isoGroup, dd))
                 .flatMapSingle(this::vertxDeployVerticle)

@@ -20,7 +20,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class InstanceCacheClientImplTest extends JsTestBase {
-    private static final String scriptLocation = "src/test/resources/js/context/cache/cacheInEventHandlerTest.js";
+    private static final String scriptLocation = "src/test/resources/js/context/cache/cacheTestRename.js";
     private JsTestEntity jsEntity;
 
     public InstanceCacheClientImplTest() {
@@ -41,7 +41,7 @@ public class InstanceCacheClientImplTest extends JsTestBase {
 
         asyncExecute(request)
                 .doOnSuccess(x -> {
-
+                    System.out.println("JS RESPONSE: " + x);
                 })
                 .test()
                 .assertNoErrors();

@@ -249,6 +249,13 @@ public class GraalEngine {
                             return it.hasArrayElements();
                         }, ArrayList::new)
 
+                .targetTypeMapping(
+                        List.class,
+                        Iterable.class, v -> {
+                            final Value it = Value.asValue(v);
+                            return it.hasArrayElements();
+                        }, ArrayList::new)
+
                 // Ensure Arrays are exposed as List when the Java API is accepting Object
                 .targetTypeMapping(
                         List.class,

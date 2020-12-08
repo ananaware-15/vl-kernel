@@ -246,9 +246,9 @@ public abstract class ClientFactory {
                 }
                 jar.close();
             } else {
-                InputStream resourceStream = this.getClass().getResourceAsStream(directoryPath);
-                fileNames = IOUtils.readLines(resourceStream, Charset.defaultCharset());
-                resourceStream.close();
+                try (InputStream resourceStream = this.getClass().getResourceAsStream(directoryPath)) {
+                    fileNames = IOUtils.readLines(resourceStream, Charset.defaultCharset());
+                }
             }
 
             return fileNames

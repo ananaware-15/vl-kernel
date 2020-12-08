@@ -45,6 +45,19 @@ public class InstanceCacheClientImplTest extends JsTestBase {
         HelloRequest request = new HelloRequest(message);
 
         asyncExecute(request)
+                .doOnSuccess(x -> {
+
+                })
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void testCreateCacheAndBatchGetValues() {
+        final String message = "getValue";
+        HelloRequest request = new HelloRequest(message);
+
+        asyncExecute(request)
                 .flatMap(res -> Json.decodeValue(res, Map.class).toSingle())
                 .doOnSuccess(res -> {
                     Assert.assertThat(res.get("hello-world:v1"), Matchers.is("v1"));

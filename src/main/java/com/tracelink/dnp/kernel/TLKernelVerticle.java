@@ -360,6 +360,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .put("deploymentName", deploymentConfig.getDeploymentName())
                 .put("deploymentTag", deploymentConfig.getDeploymentTag())
                 .put("moduleName", moduleContext.getModuleName())
+                .put("moduleType", moduleContext.getModuleType().name())
                 .put("provider", moduleContext.getProvider())
                 .put("buildName", moduleContext.getBuildName())
                 .put("appName", moduleContext.getAppName())

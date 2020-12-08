@@ -12,6 +12,7 @@ import com.tracelink.dnp.sdk.authzclient.opa.OpaConfigurationConstants;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
@@ -20,7 +21,6 @@ import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
-import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -37,8 +37,6 @@ import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -162,17 +160,17 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             baseLogger.info("Routing is enabled, prefix is: " + moduleContext.getPrefix());
         }
 
+        // Legacy and DnpRx delegates needed for all module types
         legacyDelegate = new LegacyApplicationVerticleDelegate(this);
         this.internalDelegates.add(legacyDelegate);
-        this.internalDelegates.add(new DnpApplicationVerticleDelegate(this));
         this.internalDelegates.add(new DnpApplicationVerticleDelegateRx(this));
 
-        if (Files.exists(Paths.get(JsUtils.JS_DIRECTORY))) {
+        if (moduleContext.getModuleType() == ModuleType.JAVASCRIPT) {
+            // DnpJs delegate only needed for JavaScript modules
             this.internalDelegates.add(new DnpApplicationVerticleDelegateJs(this));
         } else {
-            baseLogger.debug(
-                    "The directory {} does not exist. Therefore no JavaScript modules or handlers will be loaded.",
-                    JsUtils.JS_DIRECTORY);
+            // Dnp delegate only needed for Java modules
+            this.internalDelegates.add(new DnpApplicationVerticleDelegate(this));
         }
 
         AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());

@@ -47,6 +47,7 @@ public class EventHeadersImpl implements EventHeaders {
 
     /**
      * The Network Node Id.
+     *
      * @return The network node identifier.
      */
     @Override
@@ -57,6 +58,7 @@ public class EventHeadersImpl implements EventHeaders {
 
     /**
      * The User Id.
+     *
      * @return The user identifier.
      */
     @Override
@@ -67,6 +69,7 @@ public class EventHeadersImpl implements EventHeaders {
 
     /**
      * The User Email.
+     *
      * @return The user's email address.
      */
     @Override
@@ -85,5 +88,17 @@ public class EventHeadersImpl implements EventHeaders {
     @HostAccess.Export
     public String dataSpace() {
         return eventHeaders.getDataspace();
+    }
+
+    @Override
+    @HostAccess.Export
+    public String processNetworkId() {
+        return eventHeaders.getProcessNetworkId();
+    }
+
+    @Override
+    @HostAccess.Export
+    public String contextualOwner() {
+        return eventHeaders.getContextualOwner();
     }
 }

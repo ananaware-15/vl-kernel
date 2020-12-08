@@ -433,8 +433,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
             kernelLogger.info("File {} exists, skipping download", artifact);
             return Single.just(targetName);
         } else {
-            outputFile.getParentFile().mkdirs();
-            return getFile(moduleContext, s3, artifact, outputFile)
+            return Single.fromCallable(() -> outputFile.getParentFile().mkdirs())
+                    .flatMap(x -> getFile(moduleContext, s3, artifact, outputFile))
                     .doOnSuccess(file -> kernelLogger.info("Downloaded [{}] to [{}]",
                             artifact, file.getAbsolutePath()))
                     .doOnError(ex -> kernelLogger.error("Failed to download [" + artifact + "]", ex))
@@ -447,7 +447,9 @@ public class TLKernelVerticle extends TLBaseVerticle {
         var getFuture =
                 s3.getObject(builder -> buildDownloadRequest(jarName, builder, moduleContext),
                         AsyncResponseTransformer.toFile(outputFile));
-        return RxUtils.fromFuture(getFuture).map(resp -> outputFile);
+        return RxUtils.fromFuture(getFuture)
+                .observeOn(Schedulers.io())
+                .map(resp -> outputFile);
     }
 
     private Single<String> vertxDeployVerticle(DeploymentData dd) {

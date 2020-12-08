@@ -39,6 +39,7 @@ import io.vertx.reactivex.core.MultiMap;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
+import org.apache.commons.lang3.tuple.Pair;
 import org.hamcrest.junit.MatcherAssert;
 import org.junit.After;
 import org.junit.AfterClass;
@@ -81,7 +82,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 @PrepareForTest({TLDBDelegator.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class DnpEventProcessorTest extends ProcessorTestBase {
-    
+
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
@@ -89,6 +90,7 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
+
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
@@ -104,7 +106,8 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
     }
 
     @After
-    public void clean() {}
+    public void clean() {
+    }
 
     @Test
     public void testRegister() {
@@ -253,6 +256,70 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
         Mockito.verify(contextLogger, Mockito.times(1)).addContextParam(msgCaptor.capture(), strCaptor.capture());
         MatcherAssert.assertThat(msgCaptor.getValue(), is(ContextKeys.BUSINESS_CONTEXT));
         MatcherAssert.assertThat(strCaptor.getValue(), is("[\"msg:DEMO PAYLOAD\"]"));
+    }
+
+    @Test(timeout = TIMEOUT)
+    public void testCreateSuccessMessage() {
+        String configJson = "{"
+                + "\"s3bucket\":\"my-bucket\","
+                + "\"logging\":{"
+                + "  \"businessContext\":{"
+                + "    \"HelloRequest\":["
+                + "      {\"name\":\"msg\",\"expression\":\"$.message\"}"
+                + "    ]"
+                + "  }"
+                + "}," +
+                "\"initialOwner\":\"me\"}";
+        JsonObject configObj = JsonObject.fromJson(configJson).orElseThrow(RuntimeException::new);
+
+        DnpEventProcessor processor = buildProcessor(new TLEventHandlerGood(), configObj);
+        assertThat(processor, is(not(nullValue())));
+
+        String eventName = "foo:bar:v1";
+        HeadersInternalRequestHeaderV2 header = buildHeader(eventName, true);
+        header.withProcessNetworkId("processNetworkId1")
+                .withContextualOwner("lastAppOwner");
+
+        DnpContext context = DnpContextBuilder.forProcessor(processor)
+                .withHeader(header)
+                .withConfig(configObj)
+                .withLogger(contextLogger)
+                .withModuleContext(moduleContext)
+                .withVertx(vertx)
+                .withOpaClient(opaClient)
+                .withPolicyLoader(policyLoader)
+                .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
+                .buildNonRx()
+                .map(DnpContext.class::cast)
+                .blockingGet();
+
+        MatcherAssert.assertThat(context.headers().event().processNetworkId(), is(header.getProcessNetworkId()));
+        MatcherAssert.assertThat(context.headers().event().contextualOwner(), is(header.getContextualOwner()));
+
+        String eventBody = "DEMO PAYLOAD";
+        Message<String> event = buildMockEvent(eventName, eventBody);
+
+        DnpIntermediateRequest<String> request = Try.of(() -> Json.encode(new HelloRequest(eventBody)))
+                .map(payload -> DnpIntermediateRequest.<String>builder()
+                        .withEvent(event)
+                        .withHandlerContext(context)
+                        .withPayload(payload)
+                        .build()
+                ).orElseThrow(RuntimeException::new);
+
+        // Test private method
+        Try<Pair<DeliveryOptions, String>> whiteBoxResult =
+                Try.of(() -> Whitebox.invokeMethod(processor, "createSuccessMessage",
+                        request, header.getEventName()));
+
+        assertThat(whiteBoxResult.isSuccess(), is(true));
+        var result = whiteBoxResult.get();
+        assertThat(result, is(not(nullValue())));
+
+        HeadersInternalResponseHeaderV2 responseHeaderV1 = Json.decodeValue(
+                result.getLeft().getHeaders().get("headerJson"), HeadersInternalResponseHeaderV2.class);
+        MatcherAssert.assertThat(responseHeaderV1.getProcessNetworkId(), is(header.getProcessNetworkId()));
+        MatcherAssert.assertThat(responseHeaderV1.getContextualOwner(), is(header.getContextualOwner()));
     }
 
     @Test(timeout = TIMEOUT, expected = RuntimeException.class)

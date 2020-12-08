@@ -35,6 +35,7 @@ import io.vertx.reactivex.ext.healthchecks.HealthChecks;
 import io.vertx.reactivex.ext.web.Router;
 import io.vertx.reactivex.ext.web.RoutingContext;
 import io.vertx.reactivex.micrometer.PrometheusScrapingHandler;
+import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
@@ -57,6 +58,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.utils.JsUtils.JS_DIRECTORY;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static java.lang.String.format;
 
@@ -78,6 +80,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private static Maybe<DeploymentData> expandJarToTmpDir(Vertx vertx, DeploymentData dd, ModuleType moduleType) {
         return vertx.rxExecuteBlocking(promise -> {
             ResourceUtils.expandJarToTempDirectory(dd.jarPath())
+//                    .map(tempDirPath -> moveTempDirIfJs(tempDirPath, moduleType))
                     .map(Path::toAbsolutePath)
                     .map(Path::normalize)
                     .map(dd::setExpandedPath)
@@ -423,7 +426,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
      * @return Returns completable object
      * @since 1.0
      */
-    @SuppressWarnings("UnstableApiUsage")
     private Single<String> downloadArtifactFromBucket(String artifact, ModuleContext moduleContext) {
         kernelLogger.info("Downloading {} artifact [{}]", moduleContext.getModuleType(), artifact);
 
@@ -433,25 +435,20 @@ public class TLKernelVerticle extends TLBaseVerticle {
         final S3AsyncClient s3 = S3AsyncClient.builder()
                 .credentialsProvider(cred).region(Region.US_EAST_1).build();
 
-        File outputFile = new File(currentDir + "/" + artifact);
+        String id = "_" + StringUtils.defaultIfEmpty(moduleContext.getManifestId(), moduleContext.getAppversionId());
+        String targetName = artifact.replace(".jar", id + ".jar")
+                .replace(".zip", id + ".zip");
+        File outputFile = new File(currentDir + "/" + targetName);
         if (outputFile.exists()) {
             kernelLogger.info("File {} exists, skipping download", artifact);
-            return Single.just(artifact);
+            return Single.just(targetName);
         } else {
             outputFile.getParentFile().mkdirs();
-            return Single.fromCallable(Files::createTempDir)
-                    .map(File::getAbsolutePath)
-                    .map(path -> Path.of(path, uuid() + ".download").toFile())
-                    .flatMap(file -> getFile(moduleContext, s3, artifact, file))
+            return getFile(moduleContext, s3, artifact, outputFile)
                     .doOnSuccess(file -> kernelLogger.info("Downloaded [{}] to [{}]",
                             artifact, file.getAbsolutePath()))
                     .doOnError(ex -> kernelLogger.error("Failed to download [" + artifact + "]", ex))
-                    .flatMapCompletable(file -> Completable.fromAction(() -> Files.copy(file, outputFile))
-                            .doOnComplete(() -> kernelLogger.info("Copied [{}] to [{}]",
-                                    file.getAbsolutePath(), outputFile.getAbsolutePath()))
-                            .doOnError(ex -> kernelLogger.error("Failed to copy to ["
-                                    + outputFile.getAbsolutePath() + "]", ex)))
-                    .toSingleDefault(artifact);
+                    .map(file -> targetName);
         }
     }
 
@@ -461,6 +458,28 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 s3.getObject(builder -> buildDownloadRequest(jarName, builder, moduleContext),
                         AsyncResponseTransformer.toFile(outputFile));
         return RxUtils.fromFuture(getFuture).map(resp -> outputFile);
+    }
+
+    /**
+     * Using moveDirectoryToDirectory- it moves the temp directory within build/output/js. Reason since we don't have
+     * unique module Names we can't rely of keeping the folder name same as module name, thus keeping the modules
+     * under tmp directory but within build/output/js. Use case -> 3 manifest for one app
+     * Ex1 manifest1 -> build/output/js/temp_dnp1032424001880085475/mod1
+     *     manifest2 -> build/output/js/temp_dnp10655936865892420217/mod1
+     *     manifest3 -> build/output/js/temp_dnp10655936865896134689/mod1
+     * @param tempDirPath expanded path location
+     * @param moduleType moduleTYpe
+     * @return path based on moduleType
+     */
+    private static Path moveTempDirIfJs(Path tempDirPath, ModuleType moduleType) {
+        if (moduleType != ModuleType.JAVASCRIPT) {
+            return tempDirPath;
+        }
+
+        Try.run(() -> FileUtils.moveDirectoryToDirectory(tempDirPath.toFile(), new File(JS_DIRECTORY), true))
+                .onFailure(err -> kernelLogger.error("Error While moving tmp directory to js location", err));
+        var finalModuleLocation = JS_DIRECTORY + "/" + tempDirPath.getFileName();
+        return Path.of(finalModuleLocation);
     }
 
     private Single<String> vertxDeployVerticle(DeploymentData dd) {

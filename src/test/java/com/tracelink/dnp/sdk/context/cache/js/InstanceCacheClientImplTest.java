@@ -21,12 +21,14 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import java.util.HashMap;
 import java.util.Map;
 
+import static org.junit.Assert.assertThat;
+import static org.junit.Assert.fail;
+
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class InstanceCacheClientImplTest extends JsTestBase {
-    private static final String scriptLocation = "src/test/resources/js/context/cache/cacheTestRename.js";
-    private JsTestEntity jsEntity;
+    private static final String scriptLocation = "src/test/resources/js/context/cache/cacheInEventHandlerTest.js";
 
     public InstanceCacheClientImplTest() {
         super(scriptLocation);
@@ -35,8 +37,6 @@ public class InstanceCacheClientImplTest extends JsTestBase {
     @Before
     public void beforeEach() throws Exception {
         super.beforeEach();
-        DnpContextRx contextSpy = Mockito.spy(dnpContext);
-        jsEntity = createEntity(new DnpContextJs(contextSpy, moduleContext));
     }
 
     @Test
@@ -44,7 +44,10 @@ public class InstanceCacheClientImplTest extends JsTestBase {
         final String message = "getValue";
         HelloRequest request = new HelloRequest(message);
 
-        asyncExecute(request)
+        final String funcName = "handleEventGetCachedValue";
+        JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
+
+        asyncExecute(request, jsEntity)
                 .doOnSuccess(x -> {
 
                 })
@@ -57,19 +60,23 @@ public class InstanceCacheClientImplTest extends JsTestBase {
         final String message = "getValue";
         HelloRequest request = new HelloRequest(message);
 
-        asyncExecute(request)
-                .flatMap(res -> Json.decodeValue(res, Map.class).toSingle())
-                .doOnSuccess(res -> {
-                    Assert.assertThat(res.get("hello-world:v1"), Matchers.is("v1"));
-                    Assert.assertThat(res.get("good-morning:v1"), Matchers.is("xyz"));
-                })
+        final String funcName = "handleEventBatchGetCachedValues";
+        JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
+
+        asyncExecute(request, jsEntity)
+                .doOnSuccess(res -> Json.decodeValue(res, Map.class)
+                        .onSuccess(map -> {
+                            assertThat(map.get("hello-world:v1"), Matchers.is("v1"));
+                            assertThat(map.get("good-morning:v1"), Matchers.is("xyz"));
+                        })
+                        .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .test()
                 .assertNoErrors();
     }
 
-    private Single<String> asyncExecute(HelloRequest request) {
+    private Single<String> asyncExecute(HelloRequest request, JsTestEntity jsTestEntity) {
         String event = Json.encode(request).orElse("");
-        return jsEntity.asyncExecute(event);
+        return jsTestEntity.asyncExecute(event);
     }
 
 }

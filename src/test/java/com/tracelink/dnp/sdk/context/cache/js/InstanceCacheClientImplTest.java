@@ -26,6 +26,7 @@ import java.util.function.Function;
 
 import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.is;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.fail;
 
@@ -104,6 +105,35 @@ public class InstanceCacheClientImplTest extends JsTestBase {
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .test()
                 .assertNoErrors();
+    }
+
+    @Test
+    public void testCreateCacheWithParameters() {
+        final String message = "getValue";
+        HelloRequest request = new HelloRequest(message);
+
+        final String funcName = "testCreateCacheWithParameters";
+        JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
+        asyncExecute(request, jsEntity)
+                .doOnSuccess(res -> JsonObject.fromJson(res)
+                        .onSuccess(json -> {
+                            JsonObject firstCacheSnapshot = json.getJsonObject("first");
+                            assertThat(firstCacheSnapshot.getInteger("size"), is(1));
+                            assertThat(firstCacheSnapshot.getString("values"), is("v1"));
+                            JsonObject secondCacheSnapshot = json.getJsonObject("second");
+                            assertThat(secondCacheSnapshot.getInteger("size"), is(0));
+                            assertNull(secondCacheSnapshot.getString("values"));
+                            JsonObject thirdCacheSnapshot = json.getJsonObject("third");
+                            assertThat(thirdCacheSnapshot.getInteger("size"), is(1));
+                            assertThat(thirdCacheSnapshot.getString("values"), is("v3"));
+                            JsonObject fourthCacheSnapshot = json.getJsonObject("fourth");
+                            assertThat(fourthCacheSnapshot.getInteger("size"), is(1));
+                            assertNull(fourthCacheSnapshot.getString("values"));
+                        })
+                        .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
+                .test()
+                .assertNoErrors();
+
     }
 
     @Test

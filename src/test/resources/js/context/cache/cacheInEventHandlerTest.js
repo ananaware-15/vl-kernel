@@ -111,7 +111,7 @@ function testCreateCacheWithLoadFunction(context, event) {
     var cache = context.instanceCacheClient().getCache();
     console.log("size of the cache: " + cache.size());
 
-    var firstValues = cache.get("hello-world:v1", "good-morning:v1"]);
+    var firstValues = cache.get("hello-world:v1", "good-morning:v1");
     console.log("values returned by the cache client: " + firstValues);
     var firstSize = cache.size();
 
@@ -133,3 +133,65 @@ function testCreateCacheWithLoadFunction(context, event) {
 }
 
 
+/**
+ * Handle incoming event.
+ *
+ * @param {*} context - DNP context
+ * @param {*} event - Event data
+ */
+function testCreateCacheWithParameters(context, event) {
+    console.log('***** Handling event on topic: ' + context.headers().event().eventTopic());
+    console.log('***** Hello from handleEvent: ' + event.message);
+
+    var size = 1.00;
+    var duration  = 6.00;
+    var durationUnit = "SECONDS";
+
+    var cache = context.instanceCacheClient().createCache(size, duration, durationUnit);
+    console.log("size of the cache: " + cache.size());
+
+    cache.put("hello", "v1");
+
+    var firstValue = cache.get("hello");
+    var firstSize = cache.size();
+    sleep(duration);
+
+    var secondValue = cache.get("hello");
+    var secondSize = cache.size();
+
+    cache.put("hellov2", "v2");
+
+
+    cache.put("hellov3", "v3");
+
+    var thirdValue = cache.get("hellov3");
+    var thirdSize = cache.size();
+
+    var fourthValue = cache.get("hellov2");
+    var fourthSize = cache.size();
+
+    return {
+        "first": {
+            "values": firstValue,
+            "size": firstSize
+        },
+        "second": {
+            "values": secondValue,
+            "size": secondSize
+        },
+        "third": {
+            "values": thirdValue,
+            "size": thirdSize
+        },
+        "fourth": {
+            "values": fourthValue,
+            "size": fourthSize
+        }
+    };
+}
+
+function sleep(seconds)
+{
+    var e = new Date().getTime() + (seconds * 1000);
+    while (new Date().getTime() <= e) {}
+}

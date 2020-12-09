@@ -43,32 +43,17 @@ public class InstanceCacheClientImplTest extends JsTestBase {
     }
 
     @Test
-    public void testCreateCacheAndReturnValue() {
+    public void testBasicCacheOperations() {
         final String message = "getValue";
         HelloRequest request = new HelloRequest(message);
 
-        final String funcName = "handleEventGetCachedValue";
-        JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
-
-        asyncExecute(request, jsEntity)
-                .doOnSuccess(x -> {
-
-                })
-                .test()
-                .assertNoErrors();
-    }
-
-    @Test
-    public void testCacheBatchOperations() {
-        final String message = "getValue";
-        HelloRequest request = new HelloRequest(message);
-
-        final String funcName = "testCacheBatchOperations";
+        final String funcName = "testBasicCacheOperations";
         JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
 
         asyncExecute(request, jsEntity)
                 .doOnSuccess(res -> JsonObject.fromJson(res)
                         .onSuccess(json -> {
+                            System.out.println("JS RESPONSE: " + json);
                             // Check first snapshot of cache with multiple values populated
                             JsonObject firstCacheSnapshot = json.getJsonObject("first");
                             assertThat(firstCacheSnapshot.getInteger("size"), is(2));
@@ -76,12 +61,44 @@ public class InstanceCacheClientImplTest extends JsTestBase {
                             assertThat(firstValues.getString("hello-world:v1"), is("abc"));
                             assertThat(firstValues.getString("good-morning:v1"), is("xyz"));
 
+                            // Check second snapshot of cache with one value removed
+                            JsonObject secondCacheSnapshot = json.getJsonObject("second");
+                            assertThat(secondCacheSnapshot.getInteger("size"), is(1));
+                            JsonObject secondValues = secondCacheSnapshot.getJsonObject("values");
+                            assertThat(secondValues.getString("hello-world:v1"), is("abc"));
+                            assertThat(secondValues.getString("good-morning:v1"), is(emptyOrNullString()));
+                        })
+                        .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void testBatchCacheOperations() {
+        final String message = "getValue";
+        HelloRequest request = new HelloRequest(message);
+
+        final String funcName = "testBatchCacheOperations";
+        JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
+
+        asyncExecute(request, jsEntity)
+                .doOnSuccess(res -> JsonObject.fromJson(res)
+                        .onSuccess(json -> {
+                            // Check first snapshot of cache with multiple values populated
+                            JsonObject firstCacheSnapshot = json.getJsonObject("first");
+                            assertThat(firstCacheSnapshot.getInteger("size"), is(3));
+                            JsonObject firstValues = firstCacheSnapshot.getJsonObject("values");
+                            assertThat(firstValues.getString("hello-world:v1"), is("abc"));
+                            assertThat(firstValues.getString("good-morning:v1"), is("xyz"));
+                            assertThat(firstValues.getString("goodbye:v1"), is("zyx"));
+
                             // Check second snapshot of cache with values removed
                             JsonObject secondCacheSnapshot = json.getJsonObject("second");
-                            assertThat(secondCacheSnapshot.getInteger("size"), is(0));
+                            assertThat(secondCacheSnapshot.getInteger("size"), is(1));
                             JsonObject secondValues = secondCacheSnapshot.getJsonObject("values");
-                            assertThat(secondValues.getString("hello-world:v1"), is(emptyOrNullString()));
+                            assertThat(secondValues.getString("hello-world:v1"), is("abc"));
                             assertThat(secondValues.getString("good-morning:v1"), is(emptyOrNullString()));
+                            assertThat(secondValues.getString("goodbye:v1"), is(emptyOrNullString()));
                         })
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .test()

@@ -90,6 +90,34 @@ public class InstanceCacheClientImplTest extends JsTestBase {
                 .assertNoErrors();
     }
 
+    @Test
+    public void testCreateCacheWithLoadFunction() {
+        final String message = "getValue";
+        HelloRequest request = new HelloRequest(message);
+
+        final String funcName = "testCreateCacheWithLoadFunction";
+        JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
+
+        asyncExecute(request, jsEntity)
+                .doOnSuccess(res -> JsonObject.fromJson(res)
+                        .onSuccess(json -> {
+                            // Check first snapshot of cache with multiple values populated
+                            JsonObject firstCacheSnapshot = json.getJsonObject("first");
+                            System.out.println(firstCacheSnapshot);
+                            JsonObject firstValues = firstCacheSnapshot.getJsonObject("values");
+                            System.out.println(firstValues);
+
+                            // Check second snapshot of cache with values removed
+                            JsonObject secondCacheSnapshot = json.getJsonObject("second");
+                            System.out.println(secondCacheSnapshot);
+                            JsonObject secondValues = secondCacheSnapshot.getJsonObject("values");
+                            System.out.println(secondValues);
+                        })
+                        .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
+                .test()
+                .assertNoErrors();
+    }
+
     private Single<String> asyncExecute(HelloRequest request, JsTestEntity jsTestEntity) {
         String event = Json.encode(request).orElse("");
         return jsTestEntity.asyncExecute(event);
@@ -101,6 +129,7 @@ public class InstanceCacheClientImplTest extends JsTestBase {
         Function<String, String> fn = param -> param + "From the other side";
         cacheClient.createCache(fn);
         System.out.println(cacheClient.getCache().get("12"));
+        System.out.println(cacheClient.getCache().size());
     }
 
 }

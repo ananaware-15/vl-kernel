@@ -33,19 +33,27 @@ function testCacheBatchOperations(context, event) {
     var cache = context.instanceCacheClient().getCache();
     console.log("size of the cache: " + cache.size());
 
-    // Put multiple strings in the cache TODO use batch put instead
-    cache.put("hello-world:v1", "abc");
-    cache.put("good-morning:v1", "xyz");
+    // Perform batch put
+    cache.put({ "hello-world:v1": "abc", "good-morning:v1": "xyz" })
 
     // Perform batch get
-    var cachedValues = cache.get(["hello-world:v1", "good-morning:v1"]);
-    console.log("values returned by the cache client: " + cachedValues);
-    var sizeWithValues = cache.size();
+    var firstValues = cache.get(["hello-world:v1", "good-morning:v1"]);
+    console.log("values returned by the cache client: " + firstValues);
+    var firstSize = cache.size();
+
+    // Perform batch remove
+    cache.remove(["hello-world:v1", "good-morning:v1"]);
+    var secondValues = cache.get(["hello-world:v1", "good-morning:v1"]);
+    var secondSize = cache.size();
 
     return {
         "first": {
-            "values": cachedValues,
-            "size": sizeWithValues
+            "values": firstValues,
+            "size": firstSize
+        },
+        "second": {
+            "values": secondValues,
+            "size": secondSize
         }
     };
 }

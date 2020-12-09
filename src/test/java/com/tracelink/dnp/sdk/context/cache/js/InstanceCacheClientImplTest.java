@@ -22,6 +22,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import java.util.HashMap;
 import java.util.Map;
 
+import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.fail;
@@ -68,11 +69,19 @@ public class InstanceCacheClientImplTest extends JsTestBase {
         asyncExecute(request, jsEntity)
                 .doOnSuccess(res -> JsonObject.fromJson(res)
                         .onSuccess(json -> {
+                            // Check first snapshot of cache with multiple values populated
                             JsonObject firstCacheSnapshot = json.getJsonObject("first");
                             assertThat(firstCacheSnapshot.getInteger("size"), is(2));
                             JsonObject firstValues = firstCacheSnapshot.getJsonObject("values");
                             assertThat(firstValues.getString("hello-world:v1"), is("abc"));
                             assertThat(firstValues.getString("good-morning:v1"), is("xyz"));
+
+                            // Check second snapshot of cache with values removed
+                            JsonObject secondCacheSnapshot = json.getJsonObject("second");
+                            assertThat(secondCacheSnapshot.getInteger("size"), is(0));
+                            JsonObject secondValues = secondCacheSnapshot.getJsonObject("values");
+                            assertThat(secondValues.getString("hello-world:v1"), is(emptyOrNullString()));
+                            assertThat(secondValues.getString("good-morning:v1"), is(emptyOrNullString()));
                         })
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .test()

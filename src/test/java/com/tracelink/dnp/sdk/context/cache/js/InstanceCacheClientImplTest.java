@@ -6,6 +6,7 @@ import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
 import org.elasticsearch.mock.orig.Mockito;
 import org.hamcrest.Matchers;
@@ -21,6 +22,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import java.util.HashMap;
 import java.util.Map;
 
+import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.fail;
 
@@ -56,18 +58,21 @@ public class InstanceCacheClientImplTest extends JsTestBase {
     }
 
     @Test
-    public void testCreateCacheAndBatchGetValues() {
+    public void testCacheBatchOperations() {
         final String message = "getValue";
         HelloRequest request = new HelloRequest(message);
 
-        final String funcName = "handleEventBatchGetCachedValues";
+        final String funcName = "testCacheBatchOperations";
         JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
 
         asyncExecute(request, jsEntity)
-                .doOnSuccess(res -> Json.decodeValue(res, Map.class)
-                        .onSuccess(map -> {
-                            assertThat(map.get("hello-world:v1"), Matchers.is("v1"));
-                            assertThat(map.get("good-morning:v1"), Matchers.is("xyz"));
+                .doOnSuccess(res -> JsonObject.fromJson(res)
+                        .onSuccess(json -> {
+                            JsonObject firstCacheSnapshot = json.getJsonObject("first");
+                            assertThat(firstCacheSnapshot.getInteger("size"), is(2));
+                            JsonObject firstValues = firstCacheSnapshot.getJsonObject("values");
+                            assertThat(firstValues.getString("hello-world:v1"), is("abc"));
+                            assertThat(firstValues.getString("good-morning:v1"), is("xyz"));
                         })
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .test()

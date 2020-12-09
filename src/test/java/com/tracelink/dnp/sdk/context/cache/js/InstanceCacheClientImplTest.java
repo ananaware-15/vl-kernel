@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.cache.js;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
+import com.tracelink.dnp.sdk.context.cache.InstanceCacheClientImpl;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.utils.parser.Json;
@@ -20,6 +21,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Function;
 
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.fail;
@@ -77,6 +79,14 @@ public class InstanceCacheClientImplTest extends JsTestBase {
     private Single<String> asyncExecute(HelloRequest request, JsTestEntity jsTestEntity) {
         String event = Json.encode(request).orElse("");
         return jsTestEntity.asyncExecute(event);
+    }
+
+    @Test
+    public void testMe() {
+        InstanceCacheClientImpl cacheClient = new InstanceCacheClientImpl(moduleContext);
+        Function<String, String> fn = param -> param + "From the other side";
+        cacheClient.createCache(fn);
+        System.out.println(cacheClient.getCache().get("12"));
     }
 
 }

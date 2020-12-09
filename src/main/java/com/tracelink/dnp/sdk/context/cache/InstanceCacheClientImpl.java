@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.cache;
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 import com.google.common.cache.CacheLoader;
+import com.google.common.cache.LoadingCache;
 import com.tracelink.dnp.api.context.cache.ContextCache;
 import com.tracelink.dnp.api.context.cache.InstanceCacheClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -50,8 +51,8 @@ public class InstanceCacheClientImpl implements InstanceCacheClient {
             return getCache();
         }
 
-        Cache<K, V> cache = CacheBuilder.newBuilder().build(CacheLoader.from(loadFunction::apply));
-        ContextCacheImpl<K, V> contextCache = new ContextCacheImpl<>(cache);
+        LoadingCache<K, V> cache = CacheBuilder.newBuilder().build(CacheLoader.from(loadFunction::apply));
+        ContextLoadingCacheImpl<K, V> contextCache = new ContextLoadingCacheImpl<>(cache);
         CacheRepo.addCache(cacheName, contextCache);
 
         return contextCache;
@@ -85,11 +86,11 @@ public class InstanceCacheClientImpl implements InstanceCacheClient {
             return getCache();
         }
 
-        Cache<K, V> cache = CacheBuilder.newBuilder()
+        LoadingCache<K, V> cache = CacheBuilder.newBuilder()
                 .maximumSize(size)
                 .expireAfterAccess(duration, durationUnit)
                 .build(CacheLoader.from(loadFunction::apply));
-        ContextCacheImpl<K, V> contextCache = new ContextCacheImpl<>(cache);
+        ContextLoadingCacheImpl<K, V> contextCache = new ContextLoadingCacheImpl<>(cache);
         CacheRepo.addCache(cacheName, contextCache);
 
         return contextCache;

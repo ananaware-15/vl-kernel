@@ -10,9 +10,11 @@ import org.graalvm.polyglot.HostAccess;
 public class HeadersImpl implements Headers {
 
     private final EventHeaders eventHeaders;
+    private final MessageHeaders messageHeaders;
 
     public HeadersImpl(HeadersInternalRequestHeaderV2 headerV2, TLAuthzTokenClient tokenClient) {
         this.eventHeaders = new EventHeadersImpl(headerV2, tokenClient);
+        this.messageHeaders = new MessageHeadersImpl(headerV2, tokenClient);
     }
 
     @Override
@@ -24,6 +26,6 @@ public class HeadersImpl implements Headers {
     @Override
     @HostAccess.Export
     public MessageHeaders message() {
-        return null;
+        return messageHeaders;
     }
 }

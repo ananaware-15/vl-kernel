@@ -132,6 +132,8 @@ public class MessageUtils {
         headerV2.setLicensePlate(dnpMessageHeaderInternal.getLicensePlate());
         headerV2.setDataspace(dnpMessageHeaderInternal.getDataSpace());
         headerV2.setLocalizationCode(dnpMessageHeaderInternal.getLocalizationCode());
+        headerV2.setContextualOwner(dnpMessageHeaderInternal.getContextualOwner());
+        headerV2.setProcessNetworkId(dnpMessageHeaderInternal.getProcessNetworkId());
 
         return headerV2;
     }

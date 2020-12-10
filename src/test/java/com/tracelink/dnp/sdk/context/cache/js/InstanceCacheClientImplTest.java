@@ -17,9 +17,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.is;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertThat;
-import static org.junit.Assert.fail;
+import static org.junit.Assert.*;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -144,15 +142,22 @@ public class InstanceCacheClientImplTest extends JsTestBase {
         asyncExecute(request, jsEntity)
                 .doOnSuccess(res -> JsonObject.fromJson(res)
                         .onSuccess(json -> {
+                            System.out.println("js response: " + json);
                             // Check first snapshot of cache with multiple values populated
                             JsonObject firstCacheSnapshot = json.getJsonObject("first");
                             assertThat(firstCacheSnapshot.getInteger("size"), is(1));
-                            assertThat(firstCacheSnapshot.getString("values"), is("1 hello-world:v1 Do Some Expensive operation"));
+                            assertThat(firstCacheSnapshot.getString("values"),
+                                    is("1 hello-world:v1 Do Some Expensive operation"));
 
-                            // Check second snapshot of cache with values removed
+                            // Check second snapshot of cache
                             JsonObject secondCacheSnapshot = json.getJsonObject("second");
-                            assertThat(secondCacheSnapshot.getInteger("size"), is(1));
-                            assertThat(secondCacheSnapshot.getString("values"), is("1 hello-world:v2 Do Some Expensive operation"));
+                            assertThat(secondCacheSnapshot.getInteger("size"), is(3));
+                            JsonObject secondValues = secondCacheSnapshot.getJsonObject("values");
+                            assertThat(secondValues.getString("hello-world:v2"),
+                                    is("1 hello-world:v2 Do Some Expensive operation"));
+                            assertThat(secondValues.getInteger("1"), is(2));
+                            JsonObject expectedObject = new JsonObject().put("id", 4);
+                            assertEquals(secondValues.getJsonObject("abc"), expectedObject);
                             assertThat(json.getInteger("endingSize"), is(0));
                         })
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
@@ -190,6 +195,39 @@ public class InstanceCacheClientImplTest extends JsTestBase {
                             assertThat(sixthCacheSnapshot.getInteger("size"), is(2));
                             assertThat(sixthCacheSnapshot.getString("values"), is("1 hellov2 Do Some Expensive operation"));
                             assertThat(json.getInteger("endingSize"), is(0));
+                        })
+                        .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
+                .test()
+                .assertNoErrors();
+        RemoveFromCacheRepo.removeCache(cacheName);
+    }
+
+    @Test
+    public void testCacheOperationsWithComplexType() {
+        final String message = "getValue";
+        HelloRequest request = new HelloRequest(message);
+
+        final String funcName = "testCacheOperationsWithComplexType";
+        JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
+
+        asyncExecute(request, jsEntity)
+                .doOnSuccess(res -> JsonObject.fromJson(res)
+                        .onSuccess(json -> {
+                            System.out.println("JS RESPONSE: " + json);
+                            // Check first snapshot of cache with multiple values populated
+                            /*JsonObject firstCacheSnapshot = json.getJsonObject("first");
+                            assertThat(firstCacheSnapshot.getInteger("size"), is(2));
+                            JsonObject firstValues = firstCacheSnapshot.getJsonObject("values");
+                            assertThat(firstValues.getString("hello-world:v1"), is("abc"));
+                            assertThat(firstValues.getString("good-morning:v1"), is("xyz"));
+
+                            // Check second snapshot of cache with one value removed
+                            JsonObject secondCacheSnapshot = json.getJsonObject("second");
+                            assertThat(secondCacheSnapshot.getInteger("size"), is(1));
+                            JsonObject secondValues = secondCacheSnapshot.getJsonObject("values");
+                            assertThat(secondValues.getString("hello-world:v1"), is("abc"));
+                            assertThat(secondValues.getString("good-morning:v1"), is(emptyOrNullString()));
+                            assertThat(json.getInteger("endingSize"), is(0));*/
                         })
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .test()

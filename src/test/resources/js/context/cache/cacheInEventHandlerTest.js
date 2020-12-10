@@ -111,7 +111,7 @@ function testCreateCacheWithLoadFunction(context, event) {
     let duration = 6.00;
     context.instanceCacheClient().createCache((param) => {
         let a = 1;
-        sleep(duration);
+        //sleep(duration);
         return a + " " + param + " Do Some Expensive operation";
     });
 
@@ -124,10 +124,14 @@ function testCreateCacheWithLoadFunction(context, event) {
     console.log("values returned by the cache client: " + firstValues);
     let firstSize = cache.size();
 
-    // Perform batch remove
+    // Add random stuff to cache
+    cache.put(1, 2);
+    cache.put("abc", {"id": 4})
+
     cache.remove("hello-world:v1");
 
-    let secondValues = cache.get("hello-world:v2");
+    // Ensure different types put into cache were stored
+    let secondValues = {"hello-world:v2": cache.get("hello-world:v2"), "1": cache.get(1), "abc": cache.get("abc")}
     let secondSize = cache.size();
 
     cache.clear();
@@ -291,6 +295,56 @@ function testCreateCacheWithLoadFunctionAndParameters(context, event) {
         "endingSize": endingSize
     };
 }
+
+/**
+ * Handle incoming event.
+ *
+ * @param {*} context - DNP context
+ * @param {*} event - Event data
+ */
+ function testCacheOperationsWithComplexType(context, event) {
+     console.log('***** Handling event on topic: ' + context.headers().event().eventTopic());
+     console.log('***** Hello from handleEvent: ' + event.message);
+     context.instanceCacheClient().createCache();
+     console.log("%%%%%%% created cacheClient");
+
+     var cache = context.instanceCacheClient().getCache();
+     console.log("size of the cache: " + cache.size())
+
+     // Put some complex objects in the cache TODO replace with mocked TLDB calls
+     let complexObject1 = {"id": "123", "data": {"text": "helloWorld", "version": 1}}
+     let complexObject2 = {"id": "456", "data": {"text": "byeWorld", "version": 1}}
+     let differentComplexObject = {"attributes": {"messageId": "xyz", "message": "sup"}}
+     cache.put({"123": complexObject1, "456": complexObject2, "789": differentComplexObject})
+
+     // Get items
+     let firstValues = cache.get(["123", "456", "789"]);
+     console.log("values returned by the cache client: " + firstValues);
+     let firstSize = cache.size();
+
+/*
+     // Remove one item
+     cache.remove("good-morning:v1");
+
+     // Attempt to get items again
+     let secondValue1 = cache.get("hello-world:v1");
+     let secondValue2 = cache.get("good-morning:v1");
+     let secondValues = {"hello-world:v1": secondValue1, "good-morning:v1": secondValue2};
+     console.log("values returned by the cache client: " + secondValues);
+     let secondSize = cache.size();*/
+
+     cache.clear();
+
+     let endingSize = cache.size();
+
+     return {
+         "first": {
+             "values": firstValues,
+             "size": firstSize
+         },
+         "endingSize": endingSize
+     };
+ }
 
 /**
  * Thread.sleep() equivalent function

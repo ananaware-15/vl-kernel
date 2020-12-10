@@ -1,17 +1,11 @@
 package com.tracelink.dnp.sdk.context.cache.js;
 
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
-import com.tracelink.dnp.sdk.context.cache.InstanceCacheClientImpl;
-import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
-import org.elasticsearch.mock.orig.Mockito;
-import org.hamcrest.Matchers;
-import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -19,10 +13,6 @@ import org.junit.runners.BlockJUnit4ClassRunner;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
-
-import java.util.HashMap;
-import java.util.Map;
-import java.util.function.Function;
 
 import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.is;
@@ -117,6 +107,7 @@ public class InstanceCacheClientImplTest extends JsTestBase {
         asyncExecute(request, jsEntity)
                 .doOnSuccess(res -> JsonObject.fromJson(res)
                         .onSuccess(json -> {
+                            System.out.println(json);
                             JsonObject firstCacheSnapshot = json.getJsonObject("first");
                             assertThat(firstCacheSnapshot.getInteger("size"), is(1));
                             assertThat(firstCacheSnapshot.getString("values"), is("v1"));
@@ -147,35 +138,60 @@ public class InstanceCacheClientImplTest extends JsTestBase {
         asyncExecute(request, jsEntity)
                 .doOnSuccess(res -> JsonObject.fromJson(res)
                         .onSuccess(json -> {
+                            System.out.println(json);
                             // Check first snapshot of cache with multiple values populated
                             JsonObject firstCacheSnapshot = json.getJsonObject("first");
-                            System.out.println(firstCacheSnapshot);
-                            JsonObject firstValues = firstCacheSnapshot.getJsonObject("values");
-                            System.out.println(firstValues);
+                            assertThat(firstCacheSnapshot.getInteger("size"), is(1));
+                            assertThat(firstCacheSnapshot.getString("values"), is("1 hello-world:v1 Do Some Expensive operation"));
 
                             // Check second snapshot of cache with values removed
                             JsonObject secondCacheSnapshot = json.getJsonObject("second");
-                            System.out.println(secondCacheSnapshot);
-                            JsonObject secondValues = secondCacheSnapshot.getJsonObject("values");
-                            System.out.println(secondValues);
+                            assertThat(secondCacheSnapshot.getInteger("size"), is(1));
+                            assertThat(secondCacheSnapshot.getString("values"), is("1 hello-world:v2 Do Some Expensive operation"));
                         })
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .test()
                 .assertNoErrors();
     }
 
+    @Test
+    public void testCreateCacheWithLoadFunctionAndParameters() {
+        final String message = "getValue";
+        HelloRequest request = new HelloRequest(message);
+
+        final String funcName = "testCreateCacheWithLoadFunctionAndParameters";
+        JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
+        asyncExecute(request, jsEntity)
+                .doOnSuccess(res -> JsonObject.fromJson(res)
+                        .onSuccess(json -> {
+                            System.out.println(json);
+                            JsonObject firstCacheSnapshot = json.getJsonObject("first");
+                            assertThat(firstCacheSnapshot.getInteger("size"), is(1));
+                            assertThat(firstCacheSnapshot.getString("values"), is("1 hello-world:v1 Do Some Expensive operation"));
+                            JsonObject secondCacheSnapshot = json.getJsonObject("second");
+                            assertThat(secondCacheSnapshot.getInteger("size"), is(1));
+                            assertThat(secondCacheSnapshot.getString("values"), is ("1 hello-world:v2 Do Some Expensive operation"));
+                            JsonObject thirdCacheSnapshot = json.getJsonObject("third");
+                            assertThat(thirdCacheSnapshot.getInteger("size"), is(1));
+                            assertThat(thirdCacheSnapshot.getString("values"), is("1 hello Do Some Expensive operation"));
+                            JsonObject fourthCacheSnapshot = json.getJsonObject("fourth");
+                            assertThat(fourthCacheSnapshot.getInteger("size"), is(1));
+                            assertThat(fourthCacheSnapshot.getString("values"), is("1 hellov2 Do Some Expensive operation"));
+                            JsonObject fifthCacheSnapshot = json.getJsonObject("fifth");
+                            assertThat(fifthCacheSnapshot.getInteger("size"), is(2));
+                            assertThat(fifthCacheSnapshot.getString("values"), is("v3"));
+                            JsonObject sixthCacheSnapshot = json.getJsonObject("sixth");
+                            assertThat(sixthCacheSnapshot.getInteger("size"), is(1));
+                            assertThat(sixthCacheSnapshot.getString("values"), is("1 hellov2 Do Some Expensive operation"));
+                        })
+                        .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
+                .test()
+                .assertNoErrors();
+
+    }
+
     private Single<String> asyncExecute(HelloRequest request, JsTestEntity jsTestEntity) {
         String event = Json.encode(request).orElse("");
         return jsTestEntity.asyncExecute(event);
     }
-
-    @Test
-    public void testMe() {
-        InstanceCacheClientImpl cacheClient = new InstanceCacheClientImpl(moduleContext);
-        Function<String, String> fn = param -> param + "From the other side";
-        cacheClient.createCache(fn);
-        System.out.println(cacheClient.getCache().get("12"));
-        System.out.println(cacheClient.getCache().size());
-    }
-
 }

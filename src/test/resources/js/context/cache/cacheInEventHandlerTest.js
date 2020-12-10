@@ -34,6 +34,8 @@ function testBasicCacheOperations(context, event) {
     console.log("values returned by the cache client: " + secondValues);
     var secondSize = cache.size();
 
+    cache.clear();
+
     return {
         "first": {
             "values": firstValues,
@@ -77,6 +79,8 @@ function testBatchCacheOperations(context, event) {
     console.log("values returned by the cache client: " + secondValues);
     var secondSize = cache.size();
 
+    cache.clear();
+
     return {
         "first": {
             "values": firstValues,
@@ -90,35 +94,37 @@ function testBatchCacheOperations(context, event) {
 }
 
 /**
-* Handle incoming event.
-*
-* @param {*} context - DNP context
-* @param {*} event - Event data
-*/
+ * Handle incoming event.
+ *
+ * @param {*} context - DNP context
+ * @param {*} event - Event data
+ */
 function testCreateCacheWithLoadFunction(context, event) {
     console.log('***** Handling event on topic: ' + context.headers().event().eventTopic());
     console.log('***** Hello from handleEvent: ' + event.message);
-
-    const loadFunction = (param1) => {
+    var duration = 6.00;
+    context.instanceCacheClient().createCache((param) => {
         let a = 1;
-        return a + param1;
-    }
-
-    context.instanceCacheClient().createCache(loadFunction);
+        sleep(duration);
+        return a + " " + param + " Do Some Expensive operation";
+    });
 
     console.log("%%%%%%% created cacheClient");
 
     var cache = context.instanceCacheClient().getCache();
     console.log("size of the cache: " + cache.size());
 
-    var firstValues = cache.get("hello-world:v1", "good-morning:v1");
+    var firstValues = cache.get("hello-world:v1");
     console.log("values returned by the cache client: " + firstValues);
     var firstSize = cache.size();
 
     // Perform batch remove
-    cache.remove(["hello-world:v1", "good-morning:v1"]);
-    var secondValues = cache.get(["hello-world:v1", "good-morning:v1"]);
+    cache.remove("hello-world:v1");
+
+    var secondValues = cache.get("hello-world:v2");
     var secondSize = cache.size();
+
+    cache.clear();
 
     return {
         "first": {
@@ -131,7 +137,6 @@ function testCreateCacheWithLoadFunction(context, event) {
         }
     };
 }
-
 
 /**
  * Handle incoming event.
@@ -144,7 +149,7 @@ function testCreateCacheWithParameters(context, event) {
     console.log('***** Hello from handleEvent: ' + event.message);
 
     var size = 1.00;
-    var duration  = 6.00;
+    var duration = 6.00;
     var durationUnit = "SECONDS";
 
     var cache = context.instanceCacheClient().createCache(size, duration, durationUnit);
@@ -170,6 +175,8 @@ function testCreateCacheWithParameters(context, event) {
     var fourthValue = cache.get("hellov2");
     var fourthSize = cache.size();
 
+    cache.clear();
+
     return {
         "first": {
             "values": firstValue,
@@ -190,8 +197,92 @@ function testCreateCacheWithParameters(context, event) {
     };
 }
 
-function sleep(seconds)
-{
+/**
+ * Handle incoming event.
+ *
+ * @param {*} context - DNP context
+ * @param {*} event - Event data
+ */
+function testCreateCacheWithLoadFunctionAndParameters(context, event) {
+    console.log('***** Handling event on topic: ' + context.headers().event().eventTopic());
+    console.log('***** Hello from handleEvent: ' + event.message);
+
+    var size = 2.00;
+    var duration = 6.00;
+    var durationUnit = "SECONDS";
+    context.instanceCacheClient().createCache(size, duration, durationUnit, (param) => {
+        let a = 1;
+        sleep(duration);
+        return a + " " + param + " Do Some Expensive operation";
+    });
+
+    console.log("%%%%%%% created cacheClient");
+
+    var cache = context.instanceCacheClient().getCache();
+    console.log("size of the cache: " + cache.size());
+
+    cache.put("hello", "v1");
+    sleep(duration);
+    cache.put("hellov2", "v2");
+    sleep(duration);
+
+    var firstValue = cache.get("hello-world:v1");
+    console.log("values returned by the cache client: " + firstValue);
+    var firstSize = cache.size();
+
+    var secondValue = cache.get("hello-world:v2");
+    var secondSize = cache.size();
+
+    var thirdValue = cache.get("hello");
+    var thirdSize = cache.size();
+
+    var fourthValue = cache.get("hellov2");
+    var fourthSize = cache.size();
+
+
+    cache.put("hellov3", "v3");
+    var fifthValue = cache.get("hellov3");
+    var fifthSize = cache.size();
+
+    var sixthValue = cache.get("hellov2");
+    var sixthSize = cache.size();
+
+    cache.clear();
+
+    return {
+        "first": {
+            "values": firstValue,
+            "size": firstSize
+        },
+        "second": {
+            "values": secondValue,
+            "size": secondSize
+        },
+        "third": {
+            "values": thirdValue,
+            "size": thirdSize
+        },
+        "fourth": {
+            "values": fourthValue,
+            "size": fourthSize
+        },
+        "fifth": {
+            "values": fifthValue,
+            "size": fifthSize
+        },
+        "sixth": {
+            "values": sixthValue,
+            "size": sixthSize
+        }
+    };
+}
+
+/**
+ * Thread.sleep() equivalent function
+ * @param seconds Duration of seconds to sleep
+ */
+function sleep(seconds) {
     var e = new Date().getTime() + (seconds * 1000);
-    while (new Date().getTime() <= e) {}
+    while (new Date().getTime() <= e) {
+    }
 }

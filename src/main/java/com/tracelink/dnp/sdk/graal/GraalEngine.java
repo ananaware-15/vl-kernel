@@ -249,6 +249,7 @@ public class GraalEngine {
                             return it.hasArrayElements();
                         }, ArrayList::new)
 
+                // map native JS List to ArrayList if Java is expecting an Iterable
                 .targetTypeMapping(
                         List.class,
                         Iterable.class, v -> {

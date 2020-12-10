@@ -309,32 +309,31 @@ function testCreateCacheWithLoadFunctionAndParameters(context, event) {
      console.log("%%%%%%% created cacheClient");
 
      var cache = context.instanceCacheClient().getCache();
-     console.log("size of the cache: " + cache.size())
+     console.log("size of the cache: " + cache.size());
 
-     // Put some complex objects in the cache TODO replace with mocked TLDB calls
-     let complexObject1 = {"id": "123", "data": {"text": "helloWorld", "version": 1}}
-     let complexObject2 = {"id": "456", "data": {"text": "byeWorld", "version": 1}}
-     let differentComplexObject = {"attributes": {"messageId": "xyz", "message": "sup"}}
-     cache.put({"123": complexObject1, "456": complexObject2, "789": differentComplexObject})
+     let stringKey1 = "abc";
+     let stringKey2 = "def";
+     let stringKey3 = "ghi";
+     let intKey = 10;
+     let complexKey = {"id": 1};
+     let complexValue1 = {"id": stringKey1, "data": {"text": "helloWorld", "version": 1}};
+     let complexValue2 = {"id": stringKey2, "data": {"text": "byeWorld", "version": 1}};
+     let differentComplexValue = {"attributes": {"messageId": "xyz", "message": "sup"}};
+     let intValue = 100;
+     let stringValue = "apt";
+
+     // Put some complex objects in the cache TODO replace some with mocked TLDB calls
+     cache.put({[stringKey1]: complexValue1, [stringKey2]: complexValue2, [stringKey3]: intValue});
+     cache.put(intKey, differentComplexValue);
+     cache.put(complexKey, stringValue);
 
      // Get items
-     let firstValues = cache.get(["123", "456", "789"]);
+     let firstValues = cache.get([stringKey1, stringKey2, stringKey3, intKey, complexKey]);
      console.log("values returned by the cache client: " + firstValues);
      let firstSize = cache.size();
 
-/*
-     // Remove one item
-     cache.remove("good-morning:v1");
-
-     // Attempt to get items again
-     let secondValue1 = cache.get("hello-world:v1");
-     let secondValue2 = cache.get("good-morning:v1");
-     let secondValues = {"hello-world:v1": secondValue1, "good-morning:v1": secondValue2};
-     console.log("values returned by the cache client: " + secondValues);
-     let secondSize = cache.size();*/
-
-     cache.clear();
-
+     // Remove items
+     cache.remove([stringKey1, stringKey2, stringKey3, intKey, complexKey])
      let endingSize = cache.size();
 
      return {

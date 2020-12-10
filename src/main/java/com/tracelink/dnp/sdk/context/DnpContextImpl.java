@@ -11,7 +11,6 @@ import com.tracelink.dnp.api.context.secret.SecretClient;
 import com.tracelink.dnp.api.context.timer.TimerClient;
 import com.tracelink.dnp.api.context.transport.TransportClient;
 import com.tracelink.dnp.api.context.worldview.ElasticsearchClient;
-import com.tracelink.dnp.api.context.worldview.MemcachedClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.context.worldview.WorldviewClient;
@@ -29,11 +28,16 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
+import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientFactory;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapterImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLDBDataCacheConfig;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
@@ -114,7 +118,10 @@ public class DnpContextImpl implements DnpContext {
                         WorldviewClientImpl.WALClientBuilder builder = pair.getLeft();
                         MemcachedClientImpl memcachedClient = pair.getRight();
                         if (EnvironmentUtils.isWvEnabled()) {
-                            return getTldb(vertx, headers, moduleContext, tokenClient, memcachedClient.getRx())
+                            TLDBClientRxCacheAdapter cacheAdapter = getTldbCacheAdapter(headers.event().appName(),
+                                                                                        memcachedClient.getRx(),
+                                                                                        moduleContext);
+                            return getTldb(vertx, headers, moduleContext, tokenClient, cacheAdapter)
                                     .doOnSuccess(builder::withTLDB)
                                     .map(tldb -> builder);
                         } else {
@@ -140,25 +147,42 @@ public class DnpContextImpl implements DnpContext {
                 .map(memcachedClientDelegate -> MemcachedClientImpl.getMemcacheClient(memcachedClientDelegate, logger));
     }
 
+
     private Maybe<TLDBClient> getTldb(Vertx vertx, Headers headers,
                                       ModuleContext moduleContext,
                                       TLAuthzTokenClient tokenClient,
-                                      MemcachedClientRx memcachedClientRx) {
+                                      TLDBClientRxCacheAdapter cacheAdapter) {
         String appName = headers.event().appName();
         String dataspace = headers.event().dataSpace();
         String dbName = String.format("%s-%s-db", appName, dataspace);
 
         return TLDBDelegatorsCache.getInstance()
-                .getClient(vertx, DbConfig.builder()
+                                  .getClient(vertx, DbConfig.builder()
                         .setDbName(dbName)
                         .setAppName(appName)
                         .setDataspace(dataspace)
                         .build())
-                .map(dlgt -> dlgt.setMemcachedClient(memcachedClientRx)) //TLDBDelegator uses the Rx impl
-                .map(TLDBClientImpl::new)
-                .map(tldb -> tldb.setContext(this))
-                .map(tldb -> tldb.setAccessControlContext(tokenClient,
+                                  .map(dlgt -> dlgt.setCacheAdapter(cacheAdapter)) //TLDBDelegator uses the Rx impl
+                                  .map(TLDBClientImpl::new)
+                                  .map(tldb -> tldb.setContext(this))
+                                  .map(tldb -> tldb.setAccessControlContext(tokenClient,
                         moduleContext.isLinking(), moduleContext.getLinkingOff()));
+    }
+
+    private TLDBClientRxCacheAdapter getTldbCacheAdapter(String appName, MemcachedClientRx memcachedClientRx,
+                                                         ModuleContext moduleContext) {
+        JsonObject config = JsonObject.of(moduleContext.getConfigMap());
+        TLDBDataCacheConfig cacheConfig = TLDBDataCacheConfig.builder().from(config).build();
+
+        return TLDBClientRxCacheAdapterImpl.Builder.newInstance()
+           .withMemcachedClient(memcachedClientRx)
+           .withLogger(logger)
+           .withWvCachingEnabled(EnvironmentUtils.getValue("WV_CACHE_ENABLED", false))
+           .withTldbDataCacheConfig(cacheConfig)
+           .withMetricRegistry(new TLDBCacheMetricRegistry(
+                   TLDBClientRxCacheAdapterImpl.class,
+                   appName))
+           .build();
     }
 
     private static S3Client getS3(

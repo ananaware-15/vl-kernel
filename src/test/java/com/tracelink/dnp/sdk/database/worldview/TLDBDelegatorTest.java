@@ -15,6 +15,9 @@ import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
+import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultEntryImpl;
+import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
@@ -25,6 +28,7 @@ import com.tracelink.wv.client.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.Guid;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.After;
@@ -33,6 +37,7 @@ import org.junit.Test;
 import org.mockito.Mockito;
 import org.powermock.reflect.Whitebox;
 
+import java.util.List;
 import java.util.Set;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.randomKey;
 import static org.junit.Assert.assertEquals;
@@ -57,6 +62,7 @@ public class TLDBDelegatorTest {
     private MemcachedClientRx memcachedClient = Mockito.mock(MemcachedClientRx.class);
     private TLDatabaseRx internalTLDB = spy(new TLDatabaseRxPositiveTestImp());
     private TLDBDelegator delegator;
+    private TLDBClientRxCacheAdapter cacheAdapter = Mockito.mock(TLDBClientRxCacheAdapter.class);
     private com.tracelink.wv.client.result.ReadResult MOCKING_READ_RESULT = com.tracelink.wv.client.result.ReadResult
             .builder().addPrimaryKey(Guid.type1()).build();
 
@@ -65,6 +71,7 @@ public class TLDBDelegatorTest {
         ObjectMapper mapper = new ObjectMapper();
         String readResultAsJson = mapper.writeValueAsString(MOCKING_READ_RESULT);
         when(memcachedClient.get(any(String.class))).thenReturn(Single.just(readResultAsJson));
+        when(cacheAdapter.getFromCache(any(Set.class))).thenReturn(Maybe.<List<WorldviewReadResultEntryImpl>>empty());
 
         dbConfig = DbConfig.builder()
                            .setAppName(APP_NAME)
@@ -78,7 +85,7 @@ public class TLDBDelegatorTest {
                                  .withAppName(dbConfig.getAppName())
                                  .withDataspace(dbConfig.getDataspace())
                                  .withContextLogger(logger)
-                                 .withMemcachedClient(memcachedClient)
+                                 .withCacheAdapter(cacheAdapter)
                                  .build();
         Whitebox.setInternalState(delegator, "internalDatabase", internalTLDB);
 
@@ -122,11 +129,14 @@ public class TLDBDelegatorTest {
                 .setLinking(false)
                 .setLinkingOff(Set.of());
         String key = randomKey();
+
+        WorldviewReadResultImpl impl = new WorldviewReadResultImpl(MOCKING_READ_RESULT);
+        Mockito.when(cacheAdapter.putToCache(any(WorldviewReadResultImpl.class))).thenReturn(Single.just(impl));
         Single<ReadResult> result = delegator.getOne(key, readContextPack);
         ReadContext readContext = readContextPack.getReadContext();
         result.test().assertNoErrors();
 
-        Mockito.verify(memcachedClient, Mockito.times(1)).get(key);
+        Mockito.verify(cacheAdapter, Mockito.times(1)).getFromCache(Set.of(key));
         Mockito.verify(internalTLDB, Mockito.times(1)).getOne(any(String.class),
                                                               any(com.tracelink.wv.common.model.context.ReadContext.class));
         System.out.println(result);

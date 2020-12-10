@@ -101,7 +101,6 @@ public class TLDBClientPositiveTest {
                 .withAppName(dbConfig.getAppName())
                 .withDataspace(dbConfig.getDataspace())
                 .withContextLogger(logger)
-                .withMemcachedClient(memcachedClient)
                 .build();
         Whitebox.setInternalState(delegator, "internalDatabase", internalTLDB);
 

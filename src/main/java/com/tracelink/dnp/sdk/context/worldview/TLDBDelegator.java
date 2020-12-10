@@ -1,10 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
@@ -28,11 +25,12 @@ import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewBatchWriteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewDeleteResultImpl;
+import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultEntryImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewWriteResultImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.utils.ContextUtils;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.admin.TLDBAdminClientRxImpl;
 import com.tracelink.wv.client.api.TLDBAdminClientRx;
 import com.tracelink.wv.client.api.TLDBWriteBatch;
@@ -48,20 +46,19 @@ import com.tracelink.wv.common.model.misc.ConsistencyMode;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.WorldviewDatabaseUtils;
 import io.reactivex.Maybe;
-import io.reactivex.Observable;
 import io.reactivex.Single;
-import io.reactivex.SingleConverter;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
-import org.jetbrains.annotations.NotNull;
 
-import java.io.PrintWriter;
-import java.io.StringWriter;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -73,29 +70,32 @@ import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey
 public class TLDBDelegator implements SchemaRepoObserver {
 
     private TLDatabaseRx internalDatabase;
-
     private String appName;
-
     private String dbName;
-
     private String dataspace;
-
     private Vertx vertx;
-
     private Map<String, String> topicToSchemaMap = Maps.newHashMap();
-
     private ContextLogger defaultLogger;
+    private TLDBClientRxCacheAdapter cacheAdapter = defaultCacheAdapter;
 
-    private MemcachedClientRx memcachedClient;
-    private boolean wvCacheEnabled = false;
+    private static TLDBClientRxCacheAdapter defaultCacheAdapter = new TLDBClientRxCacheAdapter() {
+        @Override
+        public Maybe<List<WorldviewReadResultEntryImpl>> getFromCache(Set<String> ids) {
+            return Maybe.empty();
+        }
 
+        @Override
+        public Single<WorldviewReadResultImpl> putToCache(WorldviewReadResultImpl readResult) {
+            return Single.just(readResult);
+        }
+    };
 
     /**
-     * Constructor for TLDBClientRxImpl.
+     * Constructor for TLDBDelegator.
      *
      * keep it public for testing purpose
      *
-     * @param builder builder of TLDBClientRxImpl
+     * @param builder builder of TLDBDelegator
      */
     public TLDBDelegator(Builder builder) {
         appName = builder.appName;
@@ -103,17 +103,16 @@ public class TLDBDelegator implements SchemaRepoObserver {
         dataspace = builder.dataspace;
         vertx = builder.vertx;
         defaultLogger = builder.defaultLogger;
-        memcachedClient = builder.memcachedClient;
-        wvCacheEnabled = builder.wvCacheEnabled;
-    }
-
-    public TLDBDelegator setMemcachedClient(MemcachedClientRx val) {
-        memcachedClient = val;
-        return this;
+        cacheAdapter = builder.cacheAdapter == null ? defaultCacheAdapter : builder.cacheAdapter;
     }
 
     public static Builder builder() {
         return new Builder();
+    }
+
+    public TLDBDelegator setCacheAdapter(TLDBClientRxCacheAdapter val) {
+        this.cacheAdapter = val;
+        return this;
     }
 
     private Single<TLDatabaseRx> loadSchema(TLDatabaseRx db, ContextLogger logger) {
@@ -214,54 +213,39 @@ public class TLDBDelegator implements SchemaRepoObserver {
     }
 
     /*
-     * gets one object. If object is found in the cache, it is returned.
-     * if not, the object is read from the underlying DB.
+     * gets one record. If record is found in the cache, it is returned.
+     * if not, the requested record is read from the underlying DB, added to the cache
+     * and returned.
      */
+    private Maybe<ReadResult> getOneWithDbOnly(
+            TLDatabaseRx db, String key, com.tracelink.wv.common.model.context.ReadContext readContext) {
+        if (StringUtils.isEmpty(key)) {
+            return Maybe.empty();
+        }
+        return db.getOne(toEffectiveKey(key), ContextUtils.getChildReadContext(readContext))
+          .map(WorldviewReadResultImpl::new)
+          .flatMap(cacheAdapter::putToCache)
+          .map(res -> (ReadResult) res)
+          .toMaybe();
+    }
+
     private Single<ReadResult> getOneWithDb(
             TLDatabaseRx db, Pair<String, com.tracelink.wv.common.model.context.ReadContext> params) {
-        return getResultFromCache(params).doOnError(e -> {
-            defaultLogger.error("error reading from memcached",e);
-        }).map(res -> (ReadResult) res)
-                  .onErrorResumeNext(
-                          db.getOne(toEffectiveKey(params.getLeft()),
-                                               ContextUtils.getChildReadContext(params.getRight()))
-                           .map(WorldviewReadResultImpl::new)
-                           .map(res -> (ReadResult) res)
-                           .onErrorResumeNext(TLDBDelegator::toSingleDnpException)
-                  ).flatMap(rr -> putResultToCache((WorldviewReadResultImpl) rr));
-    }
-
-    /*
-     * put a ReadResult into the cache. log any errors, but always
-     * return the result to the caller.
-     */
-    private Single<WorldviewReadResultImpl> putResultToCache(WorldviewReadResultImpl readResult) {
-        try {
-            System.out.println("attempting to put item into cache");
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-        return Single.just(readResult);
-    }
-
-    /*
-     * attempt to get the result from the cache.
-     * returns either a Single<ReadResult> or an error
-     */
-    private Single<WorldviewReadResultImpl> getResultFromCache(Pair<String,
-            com.tracelink.wv.common.model.context.ReadContext> params) {
-        Single<WorldviewReadResultImpl> result =
-                memcachedClient.get(params.getLeft())
-                    .flatMap(s -> toReadResult(s));
-        return result;
-    }
-
-    /*
-     * convert a json string to its corresponding ReadResult
-     */
-    private Single<WorldviewReadResultImpl> toReadResult(String json) throws JsonProcessingException {
-        ObjectMapper mapper = new ObjectMapper();
-        return Single.just(mapper.readValue(json,  WorldviewReadResultImpl.class));
+        return Single.just(params)
+             .map(p -> {
+                 return new ReadResultBlender(p.getRight(), toEffectiveKeys(List.of(p.getLeft())));
+             })
+             .flatMap(blender -> cacheAdapter.getFromCache(new HashSet<String>(blender.requestedPks))
+                 .map(cacheEntries -> {
+                     blender.setCachedEntries(cacheEntries);
+                     return blender;
+                 }).switchIfEmpty(Single.just(blender)))
+             .flatMap(blender -> getOneWithDbOnly(db, blender.getFirstUncachedPk(), blender.readContext)
+                 .map(readResult -> {
+                     blender.setDbReadResult((WorldviewReadResultImpl)readResult);
+                     return blender;
+                 }).switchIfEmpty(Single.just(blender)))
+             .map(ReadResultBlender::buildBlendedReadResult);
     }
 
     private Single<ReadResult> getByIdWithDb(
@@ -277,12 +261,137 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }
 
-    private Single<ReadResult> getManyWithDb(
+    /**
+     * Blends ReadResultEntrys that are found in the cache with ReadResultEntrys found in the TLDB to satisfy a
+     * ReadRequest.
+     */
+    static class ReadResultBlender {
+        //the full list of requested primary keys
+        Collection<String> requestedPks;
+        com.tracelink.wv.common.model.context.ReadContext readContext;
+        //items found in the cache
+        List<WorldviewReadResultEntryImpl> cachedEntries = new ArrayList<>();
+        //the pks of the items found in the cache
+        Collection<String> cachedPks = new ArrayList<>();
+        //the readResult returned from the DB, populated w/ReadResultEntry's that were not found in the cache
+        WorldviewReadResultImpl dbReadResult;
+
+        /*
+         * Constructs a ReadResultBlender initialized with the ReadContext and the list of primaryKeys requested.
+         */
+        ReadResultBlender(com.tracelink.wv.common.model.context.ReadContext readContext,
+                          List<String> requestedPks) {
+            this.readContext = readContext;
+            this.requestedPks = requestedPks;
+        }
+
+        /**
+         * Sets the list of ReadResultEntrys found in the cache.
+         *
+         * @param cachedEntries the entries fetched from the cache
+         * @return returns this.
+         */
+        ReadResultBlender setCachedEntries(List<WorldviewReadResultEntryImpl> cachedEntries) {
+            this.cachedEntries = cachedEntries;
+            this.cachedPks.clear();
+            this.cachedEntries.forEach(entry -> cachedPks.add(entry.primaryKey().get()));
+            return this;
+        }
+
+        /**
+         * Returns a List&lt;String&gt; of the requested primary keys that were not found in the cache.
+         * This list determines what to query from TLDB.
+         * @return a List of the primary keys that were requested (requestedPks) but were not in the cache (cachedPks)
+         */
+        List<String> getUncachedPks() {
+            return (List<String>) CollectionUtils.subtract(requestedPks, cachedPks);
+        }
+
+        boolean hasUncachedPks() {
+            return CollectionUtils.isNotEmpty(getUncachedPks());
+        }
+
+        String getFirstUncachedPk() {
+            return getUncachedPks().stream().findFirst().orElse("");
+        }
+
+        /**
+         * Set the ReadResult retrieved from TLDB. This is to contain the ReadResultEntrys that had to be
+         * queried from the DB, because they were not found in the cache.
+         * @param readResult the ReadResult
+         * @return this ReadResultBlender instance
+         */
+        ReadResultBlender setDbReadResult(WorldviewReadResultImpl readResult) {
+            this.dbReadResult = readResult;
+            return this;
+        }
+
+        /*
+         * When all records are found in the cache, we need to create a ReadResult impl
+         * to hold the ReadResultEntrys.
+         */
+        private WorldviewReadResultImpl instantiateNewReadResult() {
+            return new WorldviewReadResultImpl();
+        }
+
+        /**
+         * A ReadResult created by combining the ReadResultEntrys found in the cache with those that were queried
+         * from the TLDB server.
+         *
+         * @return the ReadResult as an instance of WorldviewReadResultImpl
+         */
+        WorldviewReadResultImpl buildBlendedReadResult() {
+            WorldviewReadResultImpl readResult = (null != dbReadResult ? dbReadResult : instantiateNewReadResult());
+            if (CollectionUtils.isNotEmpty(cachedEntries)) {
+                readResult.documents().addAll(cachedEntries);
+            }
+
+            return readResult;
+        }
+
+    }
+
+
+    private Single<ReadResult> getManyWithDbOnly(
             TLDatabaseRx db, Pair<List<String>, com.tracelink.wv.common.model.context.ReadContext> params) {
         return db.getMany(toEffectiveKeys(params.getLeft()), ContextUtils.getChildReadContext(params.getRight()))
-                .map(WorldviewReadResultImpl::new)
-                .map(res -> (ReadResult) res)
-                .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+            .map(WorldviewReadResultImpl::new)
+            .flatMap(cacheAdapter::putToCache);
+    }
+
+    /*
+     * Attempts to read a list of pks from the db and returns the results as a Maybe.
+     */
+    private Maybe<ReadResult> getManyWithDbAsMaybe(
+            TLDatabaseRx db, List<String> pkList, com.tracelink.wv.common.model.context.ReadContext readContext) {
+        return Maybe.fromCallable(() -> pkList)
+        .flatMap(list -> {
+            if (CollectionUtils.isNotEmpty(list)) {
+                return getManyWithDbOnly(db, Pair.of(pkList,readContext)).toMaybe();
+            } else {
+                return Maybe.empty();
+            }
+        });
+    }
+
+    /*
+     * Attempts to read a list of pks from both the cache (if enabled) and the db, returns the results as a Single.
+     */
+    private Single<ReadResult> getManyWithDb(
+            TLDatabaseRx db, Pair<List<String>, com.tracelink.wv.common.model.context.ReadContext> params) {
+        return Single.just(params)
+                .map(p -> new ReadResultBlender(p.getRight(), toEffectiveKeys(p.getLeft())))
+                .flatMap(blender -> cacheAdapter.getFromCache(new HashSet<>(blender.requestedPks))
+                                        .map(cacheEntries -> {
+                                            blender.setCachedEntries(cacheEntries);
+                                            return blender;
+                                        }).switchIfEmpty(Single.just(blender)))
+                .flatMap(blender -> getManyWithDbAsMaybe(db, blender.getUncachedPks(), blender.readContext)
+                                        .map(readResult -> {
+                                            blender.setDbReadResult((WorldviewReadResultImpl)readResult);
+                                            return blender;
+                                        }).switchIfEmpty(Single.just(blender)))
+                .map(ReadResultBlender::buildBlendedReadResult);
     }
 
     private Single<WriteResult> insertManyWithDb(
@@ -353,6 +462,24 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 .map(WorldviewWriteResultImpl::new)
                 .map(res -> (WriteResult) res)
                 .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+    }
+
+    private static Maybe toMaybeDnpException(Throwable th) {
+        DnpException dnpException;
+        if (th instanceof DnpException) {
+            dnpException = (DnpException) th;
+        } else if (th instanceof WvDbException) {
+            dnpException = dbExceptionToDnpException((WvDbException) th);
+        } else if (th instanceof WvWriteException) {
+            dnpException = writeExceptionToDnpException((WvWriteException) th);
+        } else if (th instanceof WvReadException) {
+            dnpException = readExceptionToDnpException((WvReadException) th);
+        } else if (th instanceof WvClientException) {
+            dnpException = new InternalServerErrorException("unexpected client error.", th);
+        } else {
+            dnpException = new InternalServerErrorException("unexpected error.", th);
+        }
+        return Maybe.error(dnpException);
     }
 
     private static Single toSingleDnpException(Throwable th) {
@@ -925,8 +1052,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         private String dbName;
         private String dataspace;
         private Vertx vertx;
-        private MemcachedClientRx memcachedClient;
-        private boolean wvCacheEnabled;
+        private TLDBClientRxCacheAdapter cacheAdapter;
         private ContextLogger defaultLogger;
 
         public Builder() {}
@@ -956,16 +1082,10 @@ public class TLDBDelegator implements SchemaRepoObserver {
             return this;
         }
 
-        public Builder withMemcachedClient(MemcachedClientRx val) {
-            memcachedClient = val;
+        public Builder withCacheAdapter(TLDBClientRxCacheAdapter val) {
+            cacheAdapter = val;
             return this;
         }
-
-        public Builder withWvCacheEnabled(boolean val) {
-            wvCacheEnabled = val;
-            return this;
-        }
-
 
         /**
          * Build the tldb client

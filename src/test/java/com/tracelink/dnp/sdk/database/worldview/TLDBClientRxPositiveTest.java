@@ -118,7 +118,6 @@ public class TLDBClientRxPositiveTest {
                 .withDbName(dbConfig.getDbName())
                 .withAppName(dbConfig.getAppName())
                 .withDataspace(dbConfig.getDataspace())
-                .withContextLogger(logger).withMemcachedClient(memcachedClient)
                 .build();
         Whitebox.setInternalState(delegator, "internalDatabase", internalTLDB);
 
@@ -217,11 +216,6 @@ public class TLDBClientRxPositiveTest {
         assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
         verify(dnpContext.transport().events(),
                 never()).sendCondition(any());
-    }
-
-    @Test
-    public void getOneFromCacheTest() throws JsonProcessingException {
-        clientRx.getOne(randomKey(), mockReadContext()).test().assertNoErrors();
     }
 
     @Test

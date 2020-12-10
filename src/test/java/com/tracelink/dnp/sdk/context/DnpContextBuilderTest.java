@@ -3,7 +3,6 @@ package com.tracelink.dnp.sdk.context;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
@@ -11,11 +10,9 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientImpl;
-import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
-import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
-import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
-import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
-import com.tracelink.dnp.sdk.database.worldview.TLDBDelegatorTest;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapterImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapterTest;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.models.HelloRequest;
@@ -27,7 +24,6 @@ import com.tracelink.wv.common.model.tcp.DbConfig;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
-import org.elasticsearch.monitor.os.OsStats;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -82,10 +78,13 @@ public class DnpContextBuilderTest extends ContextTestHelper {
         TLDBDelegatorsCache tldbDelegatorsCache = Mockito.mock(TLDBDelegatorsCache.class);
         PowerMockito.mockStatic(TLDBDelegatorsCache.class);
         BDDMockito.given(TLDBDelegatorsCache.getInstance()).willReturn(tldbDelegatorsCache);
+
         //TLDBDelegator mocks
         TLDBDelegator delegator = PowerMockito.mock(TLDBDelegator.class);
-        PowerMockito.when(delegator.initDbInstance(ArgumentMatchers.any(ContextLogger.class))).thenReturn(delegator);
-        PowerMockito.when(delegator.setMemcachedClient(any(MemcachedClientRx.class))).thenReturn(delegator);
+        TLDBClientRxCacheAdapterImpl cacheAdapter = PowerMockito.mock(TLDBClientRxCacheAdapterImpl.class);
+        PowerMockito.when(delegator.initDbInstance(ArgumentMatchers.any(ContextLogger.class))).thenReturn(Single.just(delegator));
+        PowerMockito.when(delegator.setCacheAdapter(any(TLDBClientRxCacheAdapterImpl.class))).thenReturn(delegator);
+
         TLDBDelegator.Builder builder1 = PowerMockito.spy(TLDBDelegator.builder());
         PowerMockito.when(builder1.build()).thenReturn(delegator);
         PowerMockito.mockStatic(TLDBDelegator.class);
@@ -108,8 +107,8 @@ public class DnpContextBuilderTest extends ContextTestHelper {
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertComplete();
 
-        //verify that the delegator was provided with a memcachedClient
-        Mockito.verify(delegator, times(1)).setMemcachedClient(any(MemcachedClientRx.class));
+        //verify that the delegator was provided with a cacheAdapter
+        Mockito.verify(delegator, times(1)).setCacheAdapter(any(TLDBClientRxCacheAdapterImpl.class));
         
     }
 
@@ -124,8 +123,9 @@ public class DnpContextBuilderTest extends ContextTestHelper {
         BDDMockito.given(TLDBDelegatorsCache.getInstance()).willReturn(tldbDelegatorsCache);
         //TLDBDelegator mocks
         TLDBDelegator delegator = PowerMockito.mock(TLDBDelegator.class);
-        PowerMockito.when(delegator.initDbInstance(ArgumentMatchers.any(ContextLogger.class))).thenReturn(delegator);
-        PowerMockito.when(delegator.setMemcachedClient(any(MemcachedClientRx.class))).thenReturn(delegator);
+        TLDBClientRxCacheAdapter cacheAdapter = PowerMockito.mock(TLDBClientRxCacheAdapter.class);
+        PowerMockito.when(delegator.initDbInstance(ArgumentMatchers.any(ContextLogger.class))).thenReturn(Single.just(delegator));
+        PowerMockito.when(delegator.setCacheAdapter(any(TLDBClientRxCacheAdapterImpl.class))).thenReturn(delegator);
         TLDBDelegator.Builder builder1 = PowerMockito.spy(TLDBDelegator.builder());
         PowerMockito.when(builder1.build()).thenReturn(delegator);
         PowerMockito.mockStatic(TLDBDelegator.class);
@@ -148,8 +148,8 @@ public class DnpContextBuilderTest extends ContextTestHelper {
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertComplete();
 
-        //verify that the delegator was provided with a memcachedClient
-        Mockito.verify(delegator, times(1)).setMemcachedClient(any(MemcachedClientRx.class));
+        //verify that the delegator was provided with a cacheAdapter
+        Mockito.verify(delegator, times(1)).setCacheAdapter(any(TLDBClientRxCacheAdapterImpl.class));
     }
 
     @Test

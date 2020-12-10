@@ -24,4 +24,8 @@ class CacheRepo {
     static boolean hasCache(String name) {
         return INSTANCE.cacheMap.containsKey(name);
     }
+
+    static void removeCache(String name) {
+        INSTANCE.cacheMap.remove(name);
+    }
 }

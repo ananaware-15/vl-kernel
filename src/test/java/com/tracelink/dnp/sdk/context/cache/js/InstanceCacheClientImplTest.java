@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.cache.js;
 
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
+import com.tracelink.dnp.sdk.context.cache.RemoveFromCacheRepo;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -25,6 +26,7 @@ import static org.junit.Assert.fail;
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class InstanceCacheClientImplTest extends JsTestBase {
     private static final String scriptLocation = "src/test/resources/js/context/cache/cacheInEventHandlerTest.js";
+    private static final String cacheName = "mod_manid";
 
     public InstanceCacheClientImplTest() {
         super(scriptLocation);
@@ -63,6 +65,7 @@ public class InstanceCacheClientImplTest extends JsTestBase {
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .test()
                 .assertNoErrors();
+        RemoveFromCacheRepo.removeCache(cacheName);
     }
 
     @Test
@@ -95,6 +98,7 @@ public class InstanceCacheClientImplTest extends JsTestBase {
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .test()
                 .assertNoErrors();
+        RemoveFromCacheRepo.removeCache(cacheName);
     }
 
     @Test
@@ -124,7 +128,7 @@ public class InstanceCacheClientImplTest extends JsTestBase {
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .test()
                 .assertNoErrors();
-
+        RemoveFromCacheRepo.removeCache(cacheName);
     }
 
     @Test
@@ -152,6 +156,7 @@ public class InstanceCacheClientImplTest extends JsTestBase {
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .test()
                 .assertNoErrors();
+        RemoveFromCacheRepo.removeCache(cacheName);
     }
 
     @Test
@@ -187,7 +192,7 @@ public class InstanceCacheClientImplTest extends JsTestBase {
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .test()
                 .assertNoErrors();
-
+        RemoveFromCacheRepo.removeCache(cacheName);
     }
 
     private Single<String> asyncExecute(HelloRequest request, JsTestEntity jsTestEntity) {

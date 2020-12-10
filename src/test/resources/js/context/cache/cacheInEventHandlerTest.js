@@ -294,7 +294,7 @@ function testCreateCacheWithLoadFunctionAndParameters(context, event) {
  * @param {*} context - DNP context
  * @param {*} event - Event data
  */
- async function testCacheOperationsWithComplexType(context, event) {
+function testCacheOperationsWithComplexType(context, event) {
      console.log('***** Handling event on topic: ' + context.headers().event().eventTopic());
      console.log('***** Hello from handleEvent: ' + event.message);
      context.instanceCacheClient().createCache();
@@ -311,33 +311,36 @@ function testCreateCacheWithLoadFunctionAndParameters(context, event) {
      let stringKey3 = "ghi";
      let intKey = 10;
      let complexKey = {"id": 1};
-     const complexValueFromTldb = await context.worldview().tldb().getOne("xyz", readContext);
-     let differentComplexValue1 = {"attributes": {"messageId": "xyz", "message": "hi"}};
-     let differentComplexValue2 = {"attributes": {"messageId": "zyx", "message": "sup"}};
-     let intValue = 100;
-     let stringValue = "apt";
+     return context.worldview().tldb().getOne("xyz", readContext)
+        .then(function (readResult) {
+            cache.put(stringKey1, readResult);
+            let differentComplexValue1 = {"attributes": {"messageId": "xyz", "message": "hi"}};
+            let differentComplexValue2 = {"attributes": {"messageId": "zyx", "message": "sup"}};
+            let intValue = 100;
+            let stringValue = "apt";
 
-     // Put some complex objects in the cache
-     cache.put({[stringKey1]: complexValueFromTldb, [stringKey2]: differentComplexValue1, [stringKey3]: intValue});
-     cache.put(intKey, differentComplexValue2);
-     cache.put(complexKey, stringValue);
+            // Put some complex objects in the cache
+            cache.put({[stringKey2]: differentComplexValue1, [stringKey3]: intValue});
+            cache.put(intKey, differentComplexValue2);
+            cache.put(complexKey, stringValue);
 
-     // Get items
-     let firstValues = cache.get([stringKey1, stringKey2, stringKey3, intKey, complexKey]);
-     console.log("values returned by the cache client: " + firstValues);
-     let firstSize = cache.size();
+            // Get items
+            let firstValues = cache.get([stringKey1, stringKey2, stringKey3, intKey, complexKey]);
+            console.log("values returned by the cache client: " + firstValues);
+            let firstSize = cache.size();
 
-     // Remove items
-     cache.remove([stringKey1, stringKey2, stringKey3, intKey, complexKey])
-     let endingSize = cache.size();
+            // Remove items
+            cache.remove([stringKey1, stringKey2, stringKey3, intKey, complexKey])
+            let endingSize = cache.size();
 
-     return {
-         "first": {
-             "values": firstValues,
-             "size": firstSize
-         },
-         "endingSize": endingSize
-     };
+            return {
+                "first": {
+                    "values": firstValues,
+                    "size": firstSize
+                },
+                "endingSize": endingSize
+            };
+        });
  }
 
 /**

@@ -252,6 +252,7 @@ public class InstanceCacheClientImplTest extends JsTestBase {
         asyncExecute(request, jsEntity)
                 .doOnSuccess(res -> JsonObject.fromJson(res)
                         .onSuccess(json -> {
+                            System.out.println("js response: " + json);
                             // Check snapshot of cache
                             JsonObject cacheSnapshot = json.getJsonObject("first");
                             assertThat(cacheSnapshot.getInteger("size"), is(5));

@@ -39,11 +39,10 @@ import static org.mockito.ArgumentMatchers.anyString;
 public class InstanceCacheClientImplTest extends JsTestBase {
     private static final String scriptLocation = "src/test/resources/js/context/cache/cacheInEventHandlerTest.js";
     private static final String cacheName = "mod_manid";
+    private TLDBClientRx tldbClient;
 
     @Spy
     private DnpContextRx contextSpy;
-
-    private TLDBClientRx tldbClient;
 
     public InstanceCacheClientImplTest() {
         super(scriptLocation);
@@ -140,12 +139,15 @@ public class InstanceCacheClientImplTest extends JsTestBase {
                             JsonObject firstCacheSnapshot = json.getJsonObject("first");
                             assertThat(firstCacheSnapshot.getInteger("size"), is(1));
                             assertThat(firstCacheSnapshot.getString("values"), is("v1"));
+
                             JsonObject secondCacheSnapshot = json.getJsonObject("second");
                             assertThat(secondCacheSnapshot.getInteger("size"), is(0));
                             assertNull(secondCacheSnapshot.getString("values"));
+
                             JsonObject thirdCacheSnapshot = json.getJsonObject("third");
                             assertThat(thirdCacheSnapshot.getInteger("size"), is(1));
                             assertThat(thirdCacheSnapshot.getString("values"), is("v3"));
+
                             JsonObject fourthCacheSnapshot = json.getJsonObject("fourth");
                             assertThat(fourthCacheSnapshot.getInteger("size"), is(1));
                             assertNull(fourthCacheSnapshot.getString("values"));
@@ -203,22 +205,32 @@ public class InstanceCacheClientImplTest extends JsTestBase {
                         .onSuccess(json -> {
                             JsonObject firstCacheSnapshot = json.getJsonObject("first");
                             assertThat(firstCacheSnapshot.getInteger("size"), is(1));
-                            assertThat(firstCacheSnapshot.getString("values"), is("1 hello-world:v1 Do Some Expensive operation"));
+                            assertThat(firstCacheSnapshot.getString("values"),
+                                    is("1 hello-world:v1 Do Some Expensive operation"));
+
                             JsonObject secondCacheSnapshot = json.getJsonObject("second");
                             assertThat(secondCacheSnapshot.getInteger("size"), is(1));
-                            assertThat(secondCacheSnapshot.getString("values"), is ("1 hello-world:v2 Do Some Expensive operation"));
+                            assertThat(secondCacheSnapshot.getString("values"),
+                                    is ("1 hello-world:v2 Do Some Expensive operation"));
+
                             JsonObject thirdCacheSnapshot = json.getJsonObject("third");
                             assertThat(thirdCacheSnapshot.getInteger("size"), is(1));
-                            assertThat(thirdCacheSnapshot.getString("values"), is("1 hello Do Some Expensive operation"));
+                            assertThat(thirdCacheSnapshot.getString("values"),
+                                    is("1 hello Do Some Expensive operation"));
+
                             JsonObject fourthCacheSnapshot = json.getJsonObject("fourth");
                             assertThat(fourthCacheSnapshot.getInteger("size"), is(1));
-                            assertThat(fourthCacheSnapshot.getString("values"), is("1 hellov2 Do Some Expensive operation"));
+                            assertThat(fourthCacheSnapshot.getString("values"),
+                                    is("1 hellov2 Do Some Expensive operation"));
+
                             JsonObject fifthCacheSnapshot = json.getJsonObject("fifth");
                             assertThat(fifthCacheSnapshot.getInteger("size"), is(2));
                             assertThat(fifthCacheSnapshot.getString("values"), is("v3"));
+
                             JsonObject sixthCacheSnapshot = json.getJsonObject("sixth");
                             assertThat(sixthCacheSnapshot.getInteger("size"), is(2));
-                            assertThat(sixthCacheSnapshot.getString("values"), is("1 hellov2 Do Some Expensive operation"));
+                            assertThat(sixthCacheSnapshot.getString("values"),
+                                    is("1 hellov2 Do Some Expensive operation"));
                             assertThat(json.getInteger("endingSize"), is(0));
                         })
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))

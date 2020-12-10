@@ -19,6 +19,8 @@ public class DNPMessageHeaderInternal {
     private String networkNodeId;
     private String appName;
     private String dataSpace;
+    private String processNetworkId;
+    private String contextualOwner;
 
     public String getLicensePlate() {
         return licensePlate;
@@ -66,5 +68,21 @@ public class DNPMessageHeaderInternal {
 
     public void setDataSpace(String dataSpace) {
         this.dataSpace = dataSpace;
+    }
+
+    public String getProcessNetworkId() {
+        return processNetworkId;
+    }
+
+    public void setProcessNetworkId(String processNetworkId) {
+        this.processNetworkId = processNetworkId;
+    }
+
+    public String getContextualOwner() {
+        return contextualOwner;
+    }
+
+    public void setContextualOwner(String contextualOwner) {
+        this.contextualOwner = contextualOwner;
     }
 }

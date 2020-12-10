@@ -10,6 +10,7 @@ public class JsMultiGetItemResponse {
     private String index;
     private String type;
     private String id;
+    private boolean found;
     private Map<String, Object> sourceAsMap;
 
     /**
@@ -23,6 +24,7 @@ public class JsMultiGetItemResponse {
                 .withIndex(multiGetItemResponse.getIndex())
                 .withType(multiGetItemResponse.getType())
                 .withId(multiGetItemResponse.getId())
+                .withFound(multiGetItemResponse.getResponse().isExists())
                 .withSourceAsMap(multiGetItemResponse.getResponse().getSourceAsMap());
     }
 
@@ -68,12 +70,26 @@ public class JsMultiGetItemResponse {
         return this;
     }
 
+    @JsonProperty("found")
+    public boolean getFound() {
+        return found;
+    }
+
+    public void setFound(Map<String, Object> sourceAsMap) {
+        this.found = found;
+    }
+
+    public JsMultiGetItemResponse withFound(boolean found) {
+        this.found = found;
+        return this;
+    }
+
     @JsonProperty("sourceAsMap")
     public Map<String, Object> getSourceAsMap() {
         return sourceAsMap;
     }
 
-    public void setSourceAsMap(Map<String, Object> id) {
+    public void setSourceAsMap(Map<String, Object> sourceAsMap) {
         this.sourceAsMap = sourceAsMap;
     }
 
@@ -81,4 +97,5 @@ public class JsMultiGetItemResponse {
         this.sourceAsMap = sourceAsMap;
         return this;
     }
+
 }

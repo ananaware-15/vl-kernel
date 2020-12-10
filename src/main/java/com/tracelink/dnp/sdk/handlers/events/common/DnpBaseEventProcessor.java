@@ -40,7 +40,6 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
-import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -48,7 +47,6 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
-
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
@@ -572,7 +570,9 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .withContext(contextV1)
                 .withLicensePlate(eventHeaders.licensePlate())
                 .withLocalizationCode(eventHeaders.localizationCode())
-                .withOwnerId(eventHeaders.ownerId());
+                .withOwnerId(eventHeaders.ownerId())
+                .withProcessNetworkId(eventHeaders.processNetworkId())
+                .withContextualOwner(eventHeaders.contextualOwner());
 
         DeliveryOptions options = new DeliveryOptions();
         options.addHeader("headerJson", Json.encode(responseHeaderV1));

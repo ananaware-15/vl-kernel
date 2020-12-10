@@ -220,7 +220,7 @@ public class ElasticsearchClientRxImplTest {
         // load the schemas for these tests
         String playerSchemaStr = ResourceUtils.loadResource("/elasticsearch/schemas/dnpPlayer.schema.json");
         String playerVersion2SchemaStr = ResourceUtils.loadResource(
-                "/elasticsearch/schemas/dnpPlayer.schemaVersion2.schema.json");
+                "/elasticsearch/additional_schemas/dnpPlayer.schemaVersion2.schema.json");
         String citySchemaStr = ResourceUtils.loadResource("/elasticsearch/schemas/dnpCity.schema.json");
         String dnpUserSchemaStr = ResourceUtils.loadResource("/elasticsearch/schemas/dnpUser.schema.json");
         String dnpHikeSchemaStr = ResourceUtils.loadResource("/elasticsearch/schemas/dnpHike.schema.json");

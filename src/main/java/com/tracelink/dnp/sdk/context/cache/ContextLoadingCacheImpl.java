@@ -15,6 +15,13 @@ public class ContextLoadingCacheImpl<K, V> implements ContextCache<K, V> {
         this.cache = cache;
     }
 
+
+    /**
+     * Returns the value associated with key in this cache, or try to load the value if there is no
+     * cached value for key. If the an error is encountered while loading the cache then null is returned
+     * @param key Key
+     * @return Value associated with key or null
+     */
     @Override
     @HostAccess.Export
     public V get(K key) {

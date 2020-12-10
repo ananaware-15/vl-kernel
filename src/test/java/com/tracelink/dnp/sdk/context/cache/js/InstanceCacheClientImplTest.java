@@ -67,6 +67,7 @@ public class InstanceCacheClientImplTest extends JsTestBase {
 
     @Test
     public void testBatchCacheOperations() {
+        moduleContext
         final String message = "getValue";
         HelloRequest request = new HelloRequest(message);
 

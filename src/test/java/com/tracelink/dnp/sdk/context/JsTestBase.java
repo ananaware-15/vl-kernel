@@ -88,7 +88,7 @@ public class JsTestBase extends ContextTestHelper {
 
     @SuppressWarnings({"FieldCanBeLocal", "unused"})
     private static MetricTestUtils metricTestUtils;
-    private final String sourceCodeLocation;
+    protected final String sourceCodeLocation;
 
     public JsTestBase() {
         this("");

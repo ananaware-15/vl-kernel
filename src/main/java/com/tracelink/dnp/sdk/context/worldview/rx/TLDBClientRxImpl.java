@@ -23,6 +23,7 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.reactivex.Single;
 
 import org.apache.commons.lang3.tuple.Pair;

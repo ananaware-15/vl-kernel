@@ -164,6 +164,7 @@ public class S3ClientRxBuilderTest  {
             Assert.assertNotNull(impl);
             Assert.assertTrue("builder didn't return S3ClientRxImpl instance", impl instanceof S3ClientRxImpl);
         } catch (Exception e) {
+            e.printStackTrace();
             Assert.fail("Unexpected exception thrown " + e.getMessage());
         }
     }

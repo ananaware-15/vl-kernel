@@ -8,13 +8,21 @@ package com.tracelink.dnp.sdk.handlers.transitions;
 
 import com.tracelink.dnp.api.annotation.TLTransitionEventHandler;
 import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
+import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.graal.FileMonitor;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.models.js.TransitionEventHandlerInfo;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 
+import org.apache.commons.lang3.StringUtils;
+
 import java.lang.annotation.Annotation;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Function;
 
 import io.reactivex.Single;
 
@@ -23,22 +31,36 @@ import io.reactivex.Single;
  */
 public class JsTransitionActionHandler extends JsEntity {
     private final TransitionEventHandlerInfo transitionHandlerInfo;
-    private final GraalContextPool graalContextPool;
+    private final String name;
+    private final Function<String, GraalContextPool> poolSupplier;
+    private GraalContextPool graalContextPool;
     private final TLTransitionEventHandler annotationData;
 
     /**
      * Instantiates a new Js condition handler.
      *
-     * @param sourceCodeLocation   the source code location
+     * @param moduleContext         Module information
+     * @param sourceCodeLocation    the source code location
      * @param transitionHandlerInfo the condition handler info
-     * @param graalContextPool     the graal context pool
+     * @param poolSupplier          the graal context pool
+     * @param fileMonitor           Detects changes to file and applies them in runtime
      */
-    public JsTransitionActionHandler(String sourceCodeLocation,
+    public JsTransitionActionHandler(ModuleContext moduleContext,
+                                     String sourceCodeLocation,
                                      TransitionEventHandlerInfo transitionHandlerInfo,
-                                     GraalContextPool graalContextPool) {
+                                     Function<String, GraalContextPool> poolSupplier,
+                                     FileMonitor fileMonitor) {
         super(sourceCodeLocation);
+        this.name = StringUtils.joinWith(":", transitionHandlerInfo.getFromState(), transitionHandlerInfo.toString(),
+                transitionHandlerInfo.getObjectType());
         this.transitionHandlerInfo = transitionHandlerInfo;
-        this.graalContextPool = graalContextPool;
+        this.poolSupplier = poolSupplier;
+        this.graalContextPool = poolSupplier.apply(name);
+        ModuleConfigMonitor.register(moduleContext, this::onConfigChange);
+
+        Optional.ofNullable(fileMonitor)
+                .ifPresent(fm -> fm.notifyOnUpdate(sourceCodeLocation, this::reloadSourceFile));
+
         this.annotationData = new TLTransitionEventHandler() {
 
             @Override
@@ -93,6 +115,15 @@ public class JsTransitionActionHandler extends JsEntity {
      */
     public TLTransitionEventHandler getAnnotationData() {
         return annotationData;
+    }
+
+    /**
+     * Updates the context pool from the supplier.
+     *
+     * @param configMap Configuration
+     */
+    private void onConfigChange(Map<String, Object> configMap) {
+        graalContextPool = poolSupplier.apply(name);
     }
 
     /**

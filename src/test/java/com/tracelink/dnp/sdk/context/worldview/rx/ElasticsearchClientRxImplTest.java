@@ -48,6 +48,7 @@ import org.elasticsearch.client.RestClient;
 import org.elasticsearch.client.indices.CreateIndexRequest;
 import org.elasticsearch.rest.RestStatus;
 import org.elasticsearch.search.aggregations.metrics.Avg;
+import org.junit.Ignore;
 import org.junit.Rule;
 import org.junit.rules.TestName;
 import org.junit.runner.RunWith;
@@ -85,7 +86,7 @@ import static org.junit.Assert.assertTrue;
 /**
  * Tests for the {@link ElasticsearchClientRxImpl} class
  */
-//@Ignore
+@Ignore
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
@@ -219,7 +220,7 @@ public class ElasticsearchClientRxImplTest {
         // load the schemas for these tests
         String playerSchemaStr = ResourceUtils.loadResource("/elasticsearch/schemas/dnpPlayer.schema.json");
         String playerVersion2SchemaStr = ResourceUtils.loadResource(
-                "/elasticsearch/test_schemas/dnpPlayer.schemaVersion2.schema.json");
+                "/elasticsearch/additional_schemas/dnpPlayer.schemaVersion2.schema.json");
         String citySchemaStr = ResourceUtils.loadResource("/elasticsearch/schemas/dnpCity.schema.json");
         String dnpUserSchemaStr = ResourceUtils.loadResource("/elasticsearch/schemas/dnpUser.schema.json");
         String dnpHikeSchemaStr = ResourceUtils.loadResource("/elasticsearch/schemas/dnpHike.schema.json");

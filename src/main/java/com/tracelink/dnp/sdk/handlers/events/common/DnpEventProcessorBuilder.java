@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.generic.DnpEventProcessorGeneric;
 import com.tracelink.dnp.sdk.handlers.events.js.DnpEventProcessorJs;
+import com.tracelink.dnp.sdk.handlers.events.proxy.DnpProxyEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.models.js.EventHandler;
 import com.tracelink.dnp.utils.functional.Try;
@@ -269,6 +270,19 @@ public class DnpEventProcessorBuilder {
     }
 
     /**
+     * Build the DNP Proxy event processor.
+     *
+     * @param prefix - Module prefix
+     * @return DNP event processor
+     */
+    public Single<DnpProxyEventProcessor> buildProxy(String prefix) {
+        return preflightCheck(prefix)
+                .flatMap(x -> preflightCheckHandlerRx())
+                .flatMap(x -> buildProxyProcessor())
+                .toSingle();
+    }
+
+    /**
      * Build either RX or non-RX event processor, depending on how configured.
      *
      * @param prefix - Module prefex
@@ -360,5 +374,9 @@ public class DnpEventProcessorBuilder {
 
     private Try<DnpEventProcessorGeneric> buildProcessorGeneric() {
         return Try.of(() -> new DnpEventProcessorGeneric(this));
+    }
+
+    private Try<DnpProxyEventProcessor> buildProxyProcessor() {
+        return Try.of(() -> new DnpProxyEventProcessor(this));
     }
 }

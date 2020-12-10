@@ -13,13 +13,13 @@ public class S3MetricRegistry {
 
     public enum S3MetricsEnum {
         DOES_OBJECT_EXISTS,
-        GET_OBJECT,
-        GET_OBJECT_AS_BYTES,
+        GET_MODELED_OBJECT,
+        GET_UNMODELED_OBJECT_AS_BYTES,
         GET_METADATA,
-        PUT_OBJECT,
-        PUT_OBJECT_AS_BYTES,
-        UPDATE_OBJECT,
-        UPDATE_OBJECT_AS_BYTES,
+        PUT_MODELED_OBJECT,
+        PUT_UNMODELED_OBJECT_AS_BYTES,
+        UPDATE_MODELED_OBJECT,
+        UPDATE_UNMODELED_OBJECT_AS_BYTES,
         DELETE_OBJECT,
         DELETE_OBJECTS,
         LIST_OBJECTS,
@@ -29,7 +29,9 @@ public class S3MetricRegistry {
         CREATE_MULTIPART_UPLOAD,
         UPLOAD_PART,
         COMPLETE_MULTIPART_UPLOAD,
-        ABORT_MULTIPART_UPLOAD
+        ABORT_MULTIPART_UPLOAD,
+        GENERATE_PRESIGNED_URL,
+        COPY_OBJECT
     }
 
     private Class cls;

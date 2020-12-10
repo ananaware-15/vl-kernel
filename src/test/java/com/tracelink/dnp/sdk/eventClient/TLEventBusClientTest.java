@@ -9,6 +9,8 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.annotations.testCases.schema.FooBarResponseSchema;
+import com.tracelink.dnp.sdk.annotations.testCases.schema.FooBarSchema;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloResponseSchema;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloSchema;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
@@ -34,6 +36,7 @@ import com.tracelink.wv.common.model.tcp.DbConfig;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
 import io.reactivex.Single;
+import io.reactivex.functions.Function;
 import io.vertx.core.DeploymentOptions;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.json.JsonObject;
@@ -184,7 +187,6 @@ public class TLEventBusClientTest {
         DeploymentOptions options = new DeploymentOptions();
         options.setConfig(deployConfig);
 
-        //noinspection ThrowableNotThrown
         vertx.rxDeployVerticle(BootVerticle.class.getName(), options)
                 .doOnSuccess(id -> deploymentId = id)
                 .flatMap(id -> {
@@ -192,9 +194,9 @@ public class TLEventBusClientTest {
                     return SchemasRepo.getInstance(vertx, contextLogger).getSchemasFromDirPath(resourcesPath);
                 })
                 .map(map -> map.entrySet().stream()
-                        .filter(entry -> entry.getKey().startsWith("events/demo:"))
+                        .filter(entry -> entry.getKey().startsWith("events/demo:") || entry.getKey().startsWith("events/foo:"))
                         .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)))
-                .map(m -> new ConcurrentHashMap(m))
+                .map((Function<Map<String, String>, ConcurrentHashMap<String, String>>) ConcurrentHashMap::new)
                 .flatMapCompletable(map -> SchemasRepo.getInstance(vertx, contextLogger).appendSchemasForApp("demo", map))
                 .test().awaitDone(10, TimeUnit.SECONDS);
     }
@@ -277,6 +279,17 @@ public class TLEventBusClientTest {
         Context cont = setContext("demo:hello-request:v1");
         String respMsg = cont.client().events()
                 .send("demo:hello-request:v1", cont, req, HelloResponseSchema.class).getMessage();
+        assertThat(respMsg, is("Hello: " + req.getMessage()));
+    }
+
+    @Test
+    public void testSendViaProxy() throws HttpCodedException {
+        FooBarSchema req = new FooBarSchema();
+        req.setMessage("I am sent using proxy");
+
+        Context cont = setContext("foo:bar:v1");
+        String respMsg = cont.client().events()
+                .send("foo:bar:v1", cont, req, FooBarResponseSchema.class).getMessage();
         assertThat(respMsg, is("Hello: " + req.getMessage()));
     }
 

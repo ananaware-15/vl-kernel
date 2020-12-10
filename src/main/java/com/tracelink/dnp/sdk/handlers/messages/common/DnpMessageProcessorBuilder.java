@@ -16,6 +16,7 @@ import com.tracelink.dnp.api.handlers.messages.rx.TLActivityMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.graal.FileMonitor;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.handlers.messages.DnpActivityProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.DnpDeciderProcessor;
@@ -59,6 +60,7 @@ public class DnpMessageProcessorBuilder {
     private ModuleContext moduleContext;
     private MessageHandler jsMessageHandlerInfo;
     private Function<String, GraalContextPool> jsContextPoolSupplier;
+    private FileMonitor fileMonitor;
 
     /**
      * Pass Vertx to message processor
@@ -242,6 +244,17 @@ public class DnpMessageProcessorBuilder {
     }
 
     /**
+     * Pass fileMonitor to js message processor
+     *
+     * @param fileMonitor - fileMonitor that will be used by the message handler.
+     * @return DnpMessageProcessorBuilder
+     */
+    public DnpMessageProcessorBuilder withFileMonitor(FileMonitor fileMonitor) {
+        this.fileMonitor = fileMonitor;
+        return this;
+    }
+
+    /**
      * Build non-reactive message processor
      *
      * @return Try of TLMessageProcessor
@@ -321,15 +334,15 @@ public class DnpMessageProcessorBuilder {
         switch (messageHandlerType) {
             case DECIDER_JS:
                 messageProcessor = new DnpDeciderProcessorJs(vertx, threadPool, config,
-                        moduleContext, licensePlate, jsMessageHandlerInfo, jsContextPoolSupplier);
+                        moduleContext, licensePlate, jsMessageHandlerInfo, jsContextPoolSupplier, fileMonitor);
                 break;
             case ACTIVITY_JS:
                 messageProcessor = new DnpActivityProcessorJs(vertx, threadPool, config,
-                        moduleContext, licensePlate, jsMessageHandlerInfo, jsContextPoolSupplier);
+                        moduleContext, licensePlate, jsMessageHandlerInfo, jsContextPoolSupplier, fileMonitor);
                 break;
             case NOTIFICATION_JS:
                 messageProcessor = new DnpNotificationProcessorJs(vertx, threadPool, config,
-                        moduleContext, licensePlate, jsMessageHandlerInfo, jsContextPoolSupplier);
+                        moduleContext, licensePlate, jsMessageHandlerInfo, jsContextPoolSupplier, fileMonitor);
                 break;
             default:
                 throw new IllegalArgumentException("Invalid messageHandlerType: " + messageHandlerType);

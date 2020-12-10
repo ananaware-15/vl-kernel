@@ -27,6 +27,12 @@
           "static"
         ],
         "s3Category": "StaticS3"
+      },
+      {
+        "bucketList": [
+          "transfer"
+        ],
+        "s3Category": "TransferS3"
       }
     ],
     "configuredBuckets": [
@@ -55,6 +61,13 @@
       {
         "bucket": "devkubvir-devtest03-dnp-static",
         "bucketName": "static",
+        "clientSideEncryption": false,
+        "defaultBucket": false,
+        "serverSideEncryption": true
+      },
+      {
+        "bucket": "devkubvir-devtest03-dnp-transfer",
+        "bucketName": "transfer",
         "clientSideEncryption": false,
         "defaultBucket": false,
         "serverSideEncryption": true

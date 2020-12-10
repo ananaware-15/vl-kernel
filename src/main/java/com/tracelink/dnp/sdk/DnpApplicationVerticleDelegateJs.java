@@ -166,6 +166,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                 .flatMap(messageHandlerInfo -> new DnpMessageProcessorBuilder()
                         .withJsHandlerInfo(messageHandlerInfo)
                         .withJsContextPoolSupplier(this::createGraalContextPool)
+                        .withFileMonitor(fileMonitor)
                         .withVertx(getVertex())
                         .withModuleConfig(config)
                         .withThreadPool(TLBaseVerticle.messageHandlersThreadPool)
@@ -298,12 +299,11 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
      */
     private Single<Pair<TransitionKey, Object>> registerJsConditionHandler(ModuleContext moduleContext,
                                                                            ConditionEventHandlerInfo conditionInfo) {
-        String contextName = StringUtils.joinWith(":", conditionInfo.getFromState(), conditionInfo.toString(),
-                conditionInfo.getObjectType());
         String location = StringUtils
                 .joinWith("/", moduleContext.getDeployedAt(), conditionInfo.getHandler());
         return Single.just(conditionInfo)
-                .map(condition -> new JsConditionHandler(location, conditionInfo, createGraalContextPool(contextName)))
+                .map(condition -> new JsConditionHandler(moduleContext, location, conditionInfo,
+                        this::createGraalContextPool, fileMonitor))
                 .map(handler -> Pair.of(new TransitionKey(conditionInfo.getFromState(), conditionInfo.getToState(),
                         conditionInfo.getObjectType()), handler));
     }
@@ -327,13 +327,11 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
      */
     private Single<Pair<TransitionKey, Object>> registerJsTransitionHandler(ModuleContext moduleContext,
                                                     TransitionEventHandlerInfo transitionInfo) {
-        String contextName = StringUtils.joinWith(":", transitionInfo.getFromState(), transitionInfo.toString(),
-                transitionInfo.getObjectType());
         String location = StringUtils
                 .joinWith("/", moduleContext.getDeployedAt(), transitionInfo.getHandler());
         return Single.just(transitionInfo)
-                .map(condition -> new JsTransitionActionHandler(location, transitionInfo,
-                        createGraalContextPool(contextName)))
+                .map(condition -> new JsTransitionActionHandler(moduleContext, location, transitionInfo,
+                        this::createGraalContextPool, fileMonitor))
                 .map(handler -> Pair.of(new TransitionKey(transitionInfo.getFromState(), transitionInfo.getToState(),
                         transitionInfo.getObjectType()), handler));
     }

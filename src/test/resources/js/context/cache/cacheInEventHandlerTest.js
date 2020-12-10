@@ -302,7 +302,7 @@ function testCreateCacheWithLoadFunctionAndParameters(context, event) {
  * @param {*} context - DNP context
  * @param {*} event - Event data
  */
- function testCacheOperationsWithComplexType(context, event) {
+ async function testCacheOperationsWithComplexType(context, event) {
      console.log('***** Handling event on topic: ' + context.headers().event().eventTopic());
      console.log('***** Hello from handleEvent: ' + event.message);
      context.instanceCacheClient().createCache();
@@ -311,20 +311,25 @@ function testCreateCacheWithLoadFunctionAndParameters(context, event) {
      var cache = context.instanceCacheClient().getCache();
      console.log("size of the cache: " + cache.size());
 
+     const readContext = context.worldview().tldb().createReadContext();
+     readContext.setKeyOnly(false);
+
      let stringKey1 = "abc";
      let stringKey2 = "def";
      let stringKey3 = "ghi";
      let intKey = 10;
      let complexKey = {"id": 1};
-     let complexValue1 = {"id": stringKey1, "data": {"text": "helloWorld", "version": 1}};
-     let complexValue2 = {"id": stringKey2, "data": {"text": "byeWorld", "version": 1}};
-     let differentComplexValue = {"attributes": {"messageId": "xyz", "message": "sup"}};
+     const complexValueFromTldb = await context.worldview().tldb().getOne("xyz", readContext);
+     //let complexValue1 = {"id": stringKey1, "data": {"text": "helloWorld", "version": 1}};
+     //let complexValue2 = {"id": stringKey2, "data": {"text": "byeWorld", "version": 1}};
+     let differentComplexValue1 = {"attributes": {"messageId": "xyz", "message": "hi"}};
+     let differentComplexValue2 = {"attributes": {"messageId": "zyx", "message": "sup"}};
      let intValue = 100;
      let stringValue = "apt";
 
-     // Put some complex objects in the cache TODO replace some with mocked TLDB calls
-     cache.put({[stringKey1]: complexValue1, [stringKey2]: complexValue2, [stringKey3]: intValue});
-     cache.put(intKey, differentComplexValue);
+     // Put some complex objects in the cache
+     cache.put({[stringKey1]: complexValueFromTldb, [stringKey2]: differentComplexValue1, [stringKey3]: intValue});
+     cache.put(intKey, differentComplexValue2);
      cache.put(complexKey, stringValue);
 
      // Get items

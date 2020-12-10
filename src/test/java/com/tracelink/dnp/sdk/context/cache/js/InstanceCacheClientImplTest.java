@@ -1,9 +1,15 @@
 package com.tracelink.dnp.sdk.context.cache.js;
 
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.cache.RemoveFromCacheRepo;
+import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.dnp.sdk.models.HelloRequest;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
@@ -11,13 +17,21 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.Mockito;
+import org.mockito.Spy;
+import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.util.List;
+import java.util.Optional;
+
 import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -26,6 +40,11 @@ public class InstanceCacheClientImplTest extends JsTestBase {
     private static final String scriptLocation = "src/test/resources/js/context/cache/cacheInEventHandlerTest.js";
     private static final String cacheName = "mod_manid";
 
+    @Spy
+    private DnpContextRx contextSpy;
+
+    private TLDBClientRx tldbClient;
+
     public InstanceCacheClientImplTest() {
         super(scriptLocation);
     }
@@ -33,6 +52,13 @@ public class InstanceCacheClientImplTest extends JsTestBase {
     @Before
     public void beforeEach() throws Exception {
         super.beforeEach();
+
+        tldbClient = PowerMockito.mock(TLDBClientRx.class);
+        var worldview = PowerMockito.mock(WorldviewClientRx.class);
+        PowerMockito.when(worldview.tldb()).thenReturn(tldbClient);
+
+        contextSpy = Mockito.spy(dnpContext);
+        PowerMockito.when(contextSpy.worldview()).thenReturn(worldview);
     }
 
     @Test
@@ -202,12 +228,14 @@ public class InstanceCacheClientImplTest extends JsTestBase {
     }
 
     @Test
-    public void testCacheOperationsWithComplexType() {
+    public void testCacheOperationsWithComplexType() throws Throwable {
         final String message = "getValue";
         HelloRequest request = new HelloRequest(message);
 
         final String funcName = "testCacheOperationsWithComplexType";
-        JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
+        JsTestEntity jsEntity = createEntity(new DnpContextJs(contextSpy, moduleContext), funcName);
+
+        mockTldbGetOneCall().orElseThrow(ex -> ex);
 
         asyncExecute(request, jsEntity)
                 .doOnSuccess(res -> JsonObject.fromJson(res)
@@ -218,17 +246,20 @@ public class InstanceCacheClientImplTest extends JsTestBase {
                             assertThat(cacheSnapshot.getInteger("size"), is(5));
 
                             JsonObject values = cacheSnapshot.getJsonObject("values");
-                            JsonObject innerObject = new JsonObject().put("version", 1);
-                            JsonObject complexValue1 = new JsonObject().put("id", "abc")
-                                    .put("data", innerObject.put("text", "helloWorld"));
-                            JsonObject complexValue2 = new JsonObject().put("id", "def")
-                                    .put("data", innerObject.copy().put("text", "byeWorld"));
-                            JsonObject differentComplexValue = new JsonObject().put("attributes",
-                                    new JsonObject().put("messageId", "xyz").put("message", "sup"));
+                            JsonObject differentComplexValue1 = new JsonObject().put("attributes",
+                                    new JsonObject().put("messageId", "xyz").put("message", "hi"));
+                            JsonObject differentComplexValue2 = new JsonObject().put("attributes",
+                                    new JsonObject().put("messageId", "zyx").put("message", "sup"));
 
-                            assertEquals(complexValue1, values.getJsonObject("abc"));
-                            assertEquals(complexValue2, values.getJsonObject("def"));
-                            assertEquals(differentComplexValue, values.getJsonObject("10"));
+                            JsonObject wvReadResult = values.getJsonObject("abc");
+                            assertNotNull(wvReadResult);
+                            assertThat(wvReadResult.getJsonArray("documents").size(), is(1));
+                            assertThat(wvReadResult.getJsonArray("facets").size(), is(1));
+                            assertThat(wvReadResult.getString("pagingInfo"), is("pagingInfo"));
+                            assertThat(wvReadResult.getInteger("dbTxId"), is(100));
+
+                            assertEquals(differentComplexValue1, values.getJsonObject("def"));
+                            assertEquals(differentComplexValue2, values.getJsonObject("10"));
                             assertThat(values.getInteger("ghi"), is(100));
                             assertThat(values.getString("{id: 1}"), is("apt"));
                             assertThat(json.getInteger("endingSize"), is(0));
@@ -237,6 +268,75 @@ public class InstanceCacheClientImplTest extends JsTestBase {
                 .test()
                 .assertNoErrors();
         RemoveFromCacheRepo.removeCache(cacheName);
+    }
+
+    private Try<Void> mockTldbGetOneCall() {
+        return Try.run(() -> {
+            // Mock child facet
+            String childFacetedName = "childFacetedName";
+            long childMatchedDocsCount = 1;
+
+            var wvChildFacet = PowerMockito.mock(com.tracelink.wv.client.result.FacetedResult.FacetedCounter.class);
+            PowerMockito.when(wvChildFacet.getFacetedName()).thenReturn(childFacetedName);
+            PowerMockito.when(wvChildFacet.getMatchedDocsCount()).thenReturn(childMatchedDocsCount);
+
+            // Mock Facet
+            String facetIndexName = "facetIndexName";
+            String facetPath = "path";
+            long facetMatchedDocsCount = 1;
+            long facetChildFacetsCount = 1;
+
+            var wvFacet = PowerMockito.mock(com.tracelink.wv.client.result.FacetedResult.class);
+            PowerMockito.when(wvFacet.getIndexName()).thenReturn(facetIndexName);
+            PowerMockito.when(wvFacet.getPath()).thenReturn(List.of(facetPath));
+            PowerMockito.when(wvFacet.getMatchedDocsCount()).thenReturn(facetMatchedDocsCount);
+            PowerMockito.when(wvFacet.getChildFacets()).thenReturn(List.of(wvChildFacet));
+            PowerMockito.when(wvFacet.getChildFacetsCount()).thenReturn(facetChildFacetsCount);
+
+            // Mock Metadata
+            int metadataDataVersion = 1;
+            long metadataDbTxId = 1;
+            String metadataIndexTarget = "indexTarget";
+            String metadataKey = "key";
+            String metadataSchemaId = "schema";
+            int metadataSchemaVersion = 1;
+
+            var readResultEntryMetadata = PowerMockito.mock(com.tracelink.wv.common.model.misc.Metadata.class);
+            PowerMockito.when(readResultEntryMetadata.getDataVersion()).thenReturn(metadataDataVersion);
+            PowerMockito.when(readResultEntryMetadata.getDbTxId()).thenReturn(metadataDbTxId);
+            PowerMockito.when(readResultEntryMetadata.getIndexTarget()).thenReturn(metadataIndexTarget);
+            PowerMockito.when(readResultEntryMetadata.getKey()).thenReturn(metadataKey);
+            PowerMockito.when(readResultEntryMetadata.getSchemaId()).thenReturn(metadataSchemaId);
+            PowerMockito.when(readResultEntryMetadata.getSchemaVersion()).thenReturn(metadataSchemaVersion);
+
+            // Mock Read Result Entry
+            String readResultEntryPrimaryKey = "primaryKey";
+            String readResultEntryPayload = "payload";
+
+            var wvReadResultEntry = PowerMockito.mock(com.tracelink.wv.client.result.ReadResultEntry.class);
+            PowerMockito.when(wvReadResultEntry.primaryKey()).thenReturn(Optional.of(readResultEntryPrimaryKey));
+            PowerMockito.when(wvReadResultEntry.getPayload()).thenReturn(Optional.of(readResultEntryPayload));
+            PowerMockito.when(wvReadResultEntry.getMetadata()).thenReturn(Optional.of(readResultEntryMetadata));
+
+            // Mock Read Result
+            final String message = "xyz";
+            long dbTxId = 100;
+            String pagingInfo = "pagingInfo";
+
+            var wvReadResult = PowerMockito.mock(com.tracelink.wv.client.result.ReadResult.class);
+            PowerMockito.when(wvReadResult.getDbTxId()).thenReturn(dbTxId);
+            PowerMockito.when(wvReadResult.getPagingInfo()).thenReturn(pagingInfo);
+            PowerMockito.when(wvReadResult.getFacets()).thenReturn(List.of(wvFacet));
+            PowerMockito.when(wvReadResult.getDocuments()).thenReturn(List.of(wvReadResultEntry));
+
+            WorldviewReadResultImpl result = new WorldviewReadResultImpl(wvReadResult);
+
+            PowerMockito.when(tldbClient.getOne(anyString(), any())).thenAnswer(inv -> {
+                String value = inv.getArgument(0);
+                assertThat(value, is(message));
+                return Single.just(result);
+            });
+        });
     }
 
     private Single<String> asyncExecute(HelloRequest request, JsTestEntity jsTestEntity) {

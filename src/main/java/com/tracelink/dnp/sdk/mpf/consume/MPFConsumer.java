@@ -489,7 +489,7 @@ public class MPFConsumer {
 
     }
 
-    private Single<MPFMessageController> buildMPFMessageController(MessageInternal messageInternal,
+    Single<MPFMessageController> buildMPFMessageController(MessageInternal messageInternal,
                                                            TLMessageProcessor messageProcessor) {
 
         return MPFMessageController

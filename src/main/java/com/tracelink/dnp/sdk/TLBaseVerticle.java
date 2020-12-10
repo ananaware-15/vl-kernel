@@ -24,6 +24,7 @@ import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.RxHelper;
 import io.vertx.reactivex.core.AbstractVerticle;
 import io.vertx.reactivex.core.Context;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 
@@ -194,14 +195,16 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     private void loadLocalConfig() {
         if (isLocal) {
-            AtomicReference<String> confFileArg = new AtomicReference<>(
-                    Lists.partition(this.processArgs(), 2).stream()
-                            .filter(part -> part.size() == 2
-                                    && part.get(0).equals("-conf")
-                                    && StringUtils.isNotEmpty(part.get(1)))
-                            .map(part -> part.get(1))
-                            .findFirst()
-                            .orElse(null));
+            AtomicReference<String> confFileArg = new AtomicReference<>();
+            if (CollectionUtils.isNotEmpty(this.processArgs())) {
+                confFileArg.set(Lists.partition(this.processArgs(), 2).stream()
+                        .filter(part -> part.size() == 2
+                                && part.get(0).equals("-conf")
+                                && StringUtils.isNotEmpty(part.get(1)))
+                        .map(part -> part.get(1))
+                        .findFirst()
+                        .orElse(null));
+            }
 
             Try.of(() -> {
                 if (StringUtils.isNotEmpty(confFileArg.get())) {

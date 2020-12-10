@@ -35,7 +35,6 @@ function testBasicCacheOperations(context, event) {
     let secondSize = cache.size();
 
     cache.clear();
-
     let endingSize = cache.size();
 
     return {
@@ -83,7 +82,6 @@ function testBatchCacheOperations(context, event) {
     let secondSize = cache.size();
 
     cache.clear();
-
     let endingSize = cache.size();
 
     return {
@@ -124,7 +122,7 @@ function testCreateCacheWithLoadFunction(context, event) {
     console.log("values returned by the cache client: " + firstValues);
     let firstSize = cache.size();
 
-    // Add random stuff to cache
+    // Add some different types to cache
     cache.put(1, 2);
     cache.put("abc", {"id": 4})
 
@@ -135,7 +133,6 @@ function testCreateCacheWithLoadFunction(context, event) {
     let secondSize = cache.size();
 
     cache.clear();
-
     let endingSize = cache.size();
 
     return {
@@ -178,8 +175,6 @@ function testCreateCacheWithParameters(context, event) {
     let secondSize = cache.size();
 
     cache.put("hellov2", "v2");
-
-
     cache.put("hellov3", "v3");
 
     let thirdValue = cache.get("hellov3");
@@ -189,7 +184,6 @@ function testCreateCacheWithParameters(context, event) {
     let fourthSize = cache.size();
 
     cache.clear();
-
     let endingSize = cache.size();
 
     return {
@@ -255,7 +249,6 @@ function testCreateCacheWithLoadFunctionAndParameters(context, event) {
     let fourthValue = cache.get("hellov2");
     let fourthSize = cache.size();
 
-
     cache.put("hellov3", "v3");
     var fifthValue = cache.get("hellov3");
     var fifthSize = cache.size();
@@ -264,7 +257,6 @@ function testCreateCacheWithLoadFunctionAndParameters(context, event) {
     var sixthSize = cache.size();
 
     cache.clear();
-
     let endingSize = cache.size();
 
     return {
@@ -320,8 +312,6 @@ function testCreateCacheWithLoadFunctionAndParameters(context, event) {
      let intKey = 10;
      let complexKey = {"id": 1};
      const complexValueFromTldb = await context.worldview().tldb().getOne("xyz", readContext);
-     //let complexValue1 = {"id": stringKey1, "data": {"text": "helloWorld", "version": 1}};
-     //let complexValue2 = {"id": stringKey2, "data": {"text": "byeWorld", "version": 1}};
      let differentComplexValue1 = {"attributes": {"messageId": "xyz", "message": "hi"}};
      let differentComplexValue2 = {"attributes": {"messageId": "zyx", "message": "sup"}};
      let intValue = 100;

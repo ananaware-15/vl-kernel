@@ -61,6 +61,7 @@ public class InstanceCacheClientImplTest extends JsTestBase {
                             JsonObject secondValues = secondCacheSnapshot.getJsonObject("values");
                             assertThat(secondValues.getString("hello-world:v1"), is("abc"));
                             assertThat(secondValues.getString("good-morning:v1"), is(emptyOrNullString()));
+                            assertThat(json.getInteger("endingSize"), is(0));
                         })
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .test()
@@ -94,6 +95,7 @@ public class InstanceCacheClientImplTest extends JsTestBase {
                             assertThat(secondValues.getString("hello-world:v1"), is("abc"));
                             assertThat(secondValues.getString("good-morning:v1"), is(emptyOrNullString()));
                             assertThat(secondValues.getString("goodbye:v1"), is(emptyOrNullString()));
+                            assertThat(json.getInteger("endingSize"), is(0));
                         })
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .test()
@@ -111,7 +113,6 @@ public class InstanceCacheClientImplTest extends JsTestBase {
         asyncExecute(request, jsEntity)
                 .doOnSuccess(res -> JsonObject.fromJson(res)
                         .onSuccess(json -> {
-                            System.out.println(json);
                             JsonObject firstCacheSnapshot = json.getJsonObject("first");
                             assertThat(firstCacheSnapshot.getInteger("size"), is(1));
                             assertThat(firstCacheSnapshot.getString("values"), is("v1"));
@@ -124,6 +125,7 @@ public class InstanceCacheClientImplTest extends JsTestBase {
                             JsonObject fourthCacheSnapshot = json.getJsonObject("fourth");
                             assertThat(fourthCacheSnapshot.getInteger("size"), is(1));
                             assertNull(fourthCacheSnapshot.getString("values"));
+                            assertThat(json.getInteger("endingSize"), is(0));
                         })
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .test()
@@ -142,7 +144,6 @@ public class InstanceCacheClientImplTest extends JsTestBase {
         asyncExecute(request, jsEntity)
                 .doOnSuccess(res -> JsonObject.fromJson(res)
                         .onSuccess(json -> {
-                            System.out.println(json);
                             // Check first snapshot of cache with multiple values populated
                             JsonObject firstCacheSnapshot = json.getJsonObject("first");
                             assertThat(firstCacheSnapshot.getInteger("size"), is(1));
@@ -152,6 +153,7 @@ public class InstanceCacheClientImplTest extends JsTestBase {
                             JsonObject secondCacheSnapshot = json.getJsonObject("second");
                             assertThat(secondCacheSnapshot.getInteger("size"), is(1));
                             assertThat(secondCacheSnapshot.getString("values"), is("1 hello-world:v2 Do Some Expensive operation"));
+                            assertThat(json.getInteger("endingSize"), is(0));
                         })
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .test()
@@ -169,7 +171,6 @@ public class InstanceCacheClientImplTest extends JsTestBase {
         asyncExecute(request, jsEntity)
                 .doOnSuccess(res -> JsonObject.fromJson(res)
                         .onSuccess(json -> {
-                            System.out.println(json);
                             JsonObject firstCacheSnapshot = json.getJsonObject("first");
                             assertThat(firstCacheSnapshot.getInteger("size"), is(1));
                             assertThat(firstCacheSnapshot.getString("values"), is("1 hello-world:v1 Do Some Expensive operation"));
@@ -186,8 +187,9 @@ public class InstanceCacheClientImplTest extends JsTestBase {
                             assertThat(fifthCacheSnapshot.getInteger("size"), is(2));
                             assertThat(fifthCacheSnapshot.getString("values"), is("v3"));
                             JsonObject sixthCacheSnapshot = json.getJsonObject("sixth");
-                            assertThat(sixthCacheSnapshot.getInteger("size"), is(1));
+                            assertThat(sixthCacheSnapshot.getInteger("size"), is(2));
                             assertThat(sixthCacheSnapshot.getString("values"), is("1 hellov2 Do Some Expensive operation"));
+                            assertThat(json.getInteger("endingSize"), is(0));
                         })
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .test()

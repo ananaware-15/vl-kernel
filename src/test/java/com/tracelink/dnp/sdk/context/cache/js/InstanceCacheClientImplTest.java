@@ -13,6 +13,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -60,6 +61,11 @@ public class InstanceCacheClientImplTest extends JsTestBase {
         PowerMockito.when(contextSpy.worldview()).thenReturn(worldview);
     }
 
+    @After
+    public void afterEach() {
+        RemoveFromCacheRepo.removeCache(cacheName);
+    }
+
     @Test
     public void testBasicCacheOperations() {
         final String message = "getValue";
@@ -89,7 +95,6 @@ public class InstanceCacheClientImplTest extends JsTestBase {
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .test()
                 .assertNoErrors();
-        RemoveFromCacheRepo.removeCache(cacheName);
     }
 
     @Test
@@ -123,7 +128,6 @@ public class InstanceCacheClientImplTest extends JsTestBase {
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .test()
                 .assertNoErrors();
-        RemoveFromCacheRepo.removeCache(cacheName);
     }
 
     @Test
@@ -156,7 +160,6 @@ public class InstanceCacheClientImplTest extends JsTestBase {
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .test()
                 .assertNoErrors();
-        RemoveFromCacheRepo.removeCache(cacheName);
     }
 
     @Test
@@ -190,7 +193,6 @@ public class InstanceCacheClientImplTest extends JsTestBase {
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .test()
                 .assertNoErrors();
-        RemoveFromCacheRepo.removeCache(cacheName);
     }
 
     @Test
@@ -236,7 +238,6 @@ public class InstanceCacheClientImplTest extends JsTestBase {
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .test()
                 .assertNoErrors();
-        RemoveFromCacheRepo.removeCache(cacheName);
     }
 
     @Test
@@ -279,7 +280,6 @@ public class InstanceCacheClientImplTest extends JsTestBase {
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .test()
                 .assertNoErrors();
-        RemoveFromCacheRepo.removeCache(cacheName);
     }
 
     private Try<Void> mockTldbGetOneCall() {

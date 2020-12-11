@@ -92,7 +92,7 @@ public class DnpContextJs implements TLContext {
     }
 
     @HostAccess.Export
-    public InstanceCacheClient instanceCacheClient() {
+    public InstanceCacheClient instanceCache() {
         return instanceCacheClient;
     }
 

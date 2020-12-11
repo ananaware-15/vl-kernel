@@ -886,12 +886,6 @@ public abstract class BaseS3Client {
         return new AccessDeniedException(message);
     }
 
-    protected NotFoundException createNotFoundException(String bucket, String fullKey) {
-        return new NotFoundException(String.format("S3 object in bucket %s with fullKey %s does not exist",
-                bucket,
-                fullKey));
-    }
-
     private Single<Boolean> hasAccessToS3Object(S3TypeEnum s3TypeEnum, S3Object s3Object) {
         return getObjectMetadata(getBucketByType(s3TypeEnum), s3Object.key())
                 .map(this::convertMetadataKeysToCamelCase)

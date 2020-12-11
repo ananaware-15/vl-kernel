@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk;
 
+import com.google.common.collect.Lists;
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -23,13 +24,18 @@ import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.RxHelper;
 import io.vertx.reactivex.core.AbstractVerticle;
 import io.vertx.reactivex.core.Context;
+import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 
+import java.nio.charset.Charset;
+import java.nio.file.Paths;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 
 
@@ -189,14 +195,33 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     private void loadLocalConfig() {
         if (isLocal) {
-            Try.of(() -> ResourceUtils.loadResource(LOCAL_CONFIG_NAME))
-                    .filter(StringUtils::isNotEmpty)
+            AtomicReference<String> confFileArg = new AtomicReference<>();
+            if (CollectionUtils.isNotEmpty(this.processArgs())) {
+                confFileArg.set(Lists.partition(this.processArgs(), 2).stream()
+                        .filter(part -> part.size() == 2
+                                && part.get(0).equals("-conf")
+                                && StringUtils.isNotEmpty(part.get(1)))
+                        .map(part -> part.get(1))
+                        .findFirst()
+                        .orElse(null));
+            }
+
+            Try.of(() -> {
+                if (StringUtils.isNotEmpty(confFileArg.get())) {
+                    System.out.println("Loading config file " + confFileArg.get());
+                    return IOUtils.toString(Paths.get(confFileArg.get()).toUri(), Charset.defaultCharset());
+                } else {
+                    confFileArg.set(LOCAL_CONFIG_NAME);
+                    System.out.println("Loading default config file " + confFileArg.get());
+                    return ResourceUtils.loadResource(LOCAL_CONFIG_NAME);
+                }
+            }).filter(StringUtils::isNotEmpty)
                     .flatMap(this::parseLocalConfig)
                     .mapException(ex -> ex instanceof NoSuchElementException
-                            ? new IllegalArgumentException("File missing or empty")
-                            : ex)
+                                        ? new IllegalArgumentException("File missing or empty")
+                                        : ex)
                     .onFailure(ex -> {
-                        String msg = "Failed to load config file '" + LOCAL_CONFIG_NAME + "'";
+                        String msg = "Failed to load config file '" + confFileArg.get() + "'";
                         if (baseLogger != null) {
                             baseLogger.error(msg, ex);
                         } else {

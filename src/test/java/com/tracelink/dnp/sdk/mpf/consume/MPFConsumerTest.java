@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.consume;
 
+import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.Clients;
@@ -14,6 +15,8 @@ import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
@@ -27,6 +30,7 @@ import com.tracelink.dnp.sdk.authzclient.TLAuthzClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
+import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -34,20 +38,21 @@ import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
-import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
+import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
+import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseDeciderProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.rx.DnpDeciderProcessorRx;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.MPFMessageController;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
-import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.tcp.DbConfig;
@@ -307,7 +312,9 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
 
         walRxClientBuilder = mock(WorldviewClientRxImpl.WALRxClientBuilder.class);
         when(walRxClientBuilder.withTLDB(any(TLDBClientRx.class))).thenReturn(walRxClientBuilder);
+        when(walRxClientBuilder.withMemcached(any(MemcachedClientRx.class))).thenReturn(walRxClientBuilder);
         when(walRxClientBuilder.withS3(any(S3ClientRx.class))).thenReturn(walRxClientBuilder);
+        when(walRxClientBuilder.withElasticsearch(any(ElasticsearchClientRx.class))).thenReturn(walRxClientBuilder);
         when(walRxClientBuilder.build()).thenReturn(worldviewClientRxImpl);
 
         mockStatic(WorldviewClientRxImpl.class);
@@ -522,6 +529,41 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
 
     private KafkaConsumerRecord getMockKafkaConsumerRecord() {
         return getMockKafkaConsumerRecords().recordAt(0);
+    }
+
+    @Test
+    public void testBuildMPFMessageController() {
+        ContextTestHelper.mockAWSClientRx();
+        MessageInternal messageInternal = createMockDeciderMessageInternal();
+        messageInternal.getDnpMessageHeaderInternal().setProcessNetworkId("TL_Network");
+        messageInternal.getDnpMessageHeaderInternal().setContextualOwner("TL_Owner");
+
+        TLMessageProcessor messageProcessor = new DeciderTestProcessor(Vertx.vertx(),
+                Executors.newFixedThreadPool(1),
+                new JsonObject(moduleContext.getConfigMap()),
+                moduleContext,
+                LICENSE_PLATE,
+                PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DELIMITER + DECIDER_MESSAGE_TYPE) {
+
+            @Override
+            public Single<List<MessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {
+                return mpfIntermidateMessage.getContext()
+                        .flatMapSingle(context -> {
+                            if (context.headers().message().processNetworkId().equals("TL_Network")
+                                    && context.headers().message().contextualOwner().equals("TL_Owner")) {
+                                return Single.just(Lists.newArrayList(mpfIntermidateMessage.getMessageInternal()));
+                            } else {
+                                return Single.error(new AssertionError(
+                                        "The message headers do not contain processNetworkId and contextualOwner"));
+                            }
+                        });
+            }
+        };
+
+        mpfConsumer.buildMPFMessageController(messageInternal, messageProcessor)
+                .flatMap(MPFMessageController::processMessage)
+                .test()
+                .assertNoErrors();
     }
 }
 

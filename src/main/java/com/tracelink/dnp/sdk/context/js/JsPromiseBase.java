@@ -20,7 +20,7 @@ public abstract class JsPromiseBase<T> implements JsPromise {
     @Override
     @HostAccess.Export
     public void then(Value onResolve, Value onReject) {
-        source.subscribeOn(Schedulers.io())
+        source.observeOn(Schedulers.io())
                 .toObservable()
                 .blockingSubscribe(resp -> tryResolve(resp, onResolve, onReject),
                         ex -> onReject.execute(exToValue(ex)));

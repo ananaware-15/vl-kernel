@@ -1,37 +1,49 @@
 package com.tracelink.dnp.sdk.database.worldview;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.MemcachedClient;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
+import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
 import com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
+import com.tracelink.wv.common.model.misc.Metadata;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
+import com.tracelink.wv.client.result.ReadResultEntry;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
+import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultEntryImpl;
 import com.tracelink.dnp.sdk.database.worldview.util.MockDnpContext;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.Guid;
+import io.reactivex.Single;
+import io.reactivex.functions.BiFunction;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.RandomStringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+import org.mockito.Mockito;
 import org.powermock.reflect.Whitebox;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.buildSimpleDnpUserNameEQQuery;
@@ -71,15 +83,17 @@ public class TLDBClientPositiveTest {
     private TLDBDelegator delegator;
     private TLDBClient client;
     private TLDatabaseRx internalTLDB = new TLDatabaseRxPositiveTestImp();
+    private MemcachedClientRx memcachedClient = Mockito.mock(MemcachedClientRx.class);
 
     @Before
-    public void before() {
+    public void before() throws JsonProcessingException {
 
         dbConfig = DbConfig.builder()
                 .setAppName(APP_NAME)
                 .setDataspace(DATASPACE)
                 .setDbName(DB_NAME)
                 .build();
+
 
         delegator = TLDBDelegator.builder()
                 .withVertx(vertx)
@@ -91,6 +105,8 @@ public class TLDBClientPositiveTest {
         Whitebox.setInternalState(delegator, "internalDatabase", internalTLDB);
 
         client = new TLDBClientImpl(delegator);
+
+
     }
 
     @After
@@ -118,8 +134,27 @@ public class TLDBClientPositiveTest {
         assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
     }
 
+    private ReadResultEntry getOneReadResultEntry() {
+        Metadata.Builder metadataBldr = new Metadata.Builder();
+        Metadata metadata =
+                metadataBldr.setDataVersion(1)
+                            .setKey("abc123-pk")
+                            .setSchemaId("wv:user-schema:v1")
+                            .setSchemaVersion(1)
+                            .setDbTxId(8)
+                            .build();
+        ReadResultEntry readResultEntry = new ReadResultEntry("abc123-pk", "{ \"field1\": \"value1\"}", metadata);
+
+        return readResultEntry;
+    }
+
     @Test
-    public void getOnePositiveTest() {
+    public void getOneFromCacheTest() {
+        client.getOne(randomKey(), mockReadContext()).get();
+    }
+
+    @Test
+    public void getOnePositiveTest() throws Exception {
         ReadResult readResult = client.getOne(randomKey(), mockReadContext()).get();
         assertTargetReadResult(readResult, TLDatabaseRxPositiveTestImp.MOCKING_READ_RESULT);
     }

@@ -22,7 +22,6 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.reactivex.Single;
-import io.reactivex.observers.TestObserver;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
@@ -51,9 +50,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 
-import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
 
 /**
  * Tests for the S3ClientRxImpl class
@@ -228,31 +225,22 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                         )
                 );
 
-        final PutObjectResponse[] out1 = {null};
-        final Throwable[] err1 = {null};
         s3ClientRxUnderTest.putModeledObject(S3TypeEnum.TRANSFER, testKey1, jsonObject, S3Options.builder().build())
-                .doOnSuccess(response -> {
-                    out1[0] = response;
-                })
-                .doOnError(throwable -> {
-                    err1[0] = throwable;
-                })
-                .test().awaitCount(1);
-        Assert.assertNotNull(out1[0]);
-        Assert.assertNull(err1[0]);
-
+                .test()
+                .awaitCount(1)
+                .assertValueCount(1)
+                .assertNoErrors();
     }
 
     @Test
     public void testGetPresignedUrl_Authorized() {
         // make opa return true (approving the action)
         Mockito.when(dnpPolicyClientRxImplMock.verify("worldview.presignedURLpolicy")).thenReturn(Single.just(true));
-        Single<String> single = s3ClientRxUnderTest.getPresignedUrl(S3TypeEnum.DYNAMIC, "test-json-object", 10);
-        TestObserver<String> testObserver = single.test();
-        testObserver.awaitTerminalEvent();
-        testObserver.assertNoErrors().assertComplete();
-        final String result = testObserver.values().get(0);
-        Assert.assertTrue(result.startsWith("https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com"));
+        s3ClientRxUnderTest.getPresignedUrl(S3TypeEnum.DYNAMIC, "test-json-object", 10)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(result -> result.startsWith("https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com"));
     }
 
     @Test
@@ -261,23 +249,23 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Mockito.when(dnpPolicyClientRxImplMock.verify("worldview.presignedURLpolicy")).thenReturn(Single.just(true));
         // add custom filename in S3Options
         S3Options s3Options = S3Options.builder().withCustomFilenameForDownload("hello_world.txt").build();
-        Single<String> single = s3ClientRxUnderTest.getPresignedUrl(S3TypeEnum.DYNAMIC, "test-json-object", 10, s3Options);
-        TestObserver<String> testObserver = single.test();
-        testObserver.awaitTerminalEvent();
-        testObserver.assertNoErrors().assertComplete();
-        final String result = testObserver.values().get(0);
-        Assert.assertTrue(result.startsWith("https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com"));
-        Assert.assertTrue(result.contains("response-content-disposition"));
+        s3ClientRxUnderTest.getPresignedUrl(S3TypeEnum.DYNAMIC, "test-json-object", 10, s3Options)
+                .test()
+                .awaitCount(1)
+                .assertValueCount(1)
+                .assertValue(result -> result.startsWith("https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com"))
+                .assertValue(result -> result.contains("response-content-disposition"));
+
     }
 
     @Test
     public void testGetPresignedUrl_UnAuthorized() {
         // make opa return false (disapproving the action)
         Mockito.when(dnpPolicyClientRxImplMock.verify("worldview.presignedURLpolicy")).thenReturn(Single.just(false));
-        Single<String> single = s3ClientRxUnderTest.getPresignedUrl(S3TypeEnum.DYNAMIC, "test-json-object", 10);
-        TestObserver<String> testObserver = single.test();
-        testObserver.awaitTerminalEvent();
-        testObserver.assertError(ForbiddenException.class)
+        s3ClientRxUnderTest.getPresignedUrl(S3TypeEnum.DYNAMIC, "test-json-object", 10)
+                .test()
+                .awaitCount(1)
+                .assertError(throwable -> throwable instanceof ForbiddenException)
                 .assertErrorMessage("caller is not authorized to run getPresignedUrl");
     }
 
@@ -287,15 +275,13 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Mockito.when(dnpPolicyClientRxImplMock.verify("worldview.presignedURLpolicy")).thenReturn(Single.just(true));
         // add custom filename in S3Options
         S3Options s3Options = S3Options.builder().withCustomFilenameForDownload("hello_world.txt").build();
-        Single<String> single = s3ClientRxUnderTest.getPresignedUrl(S3TypeEnum.DYNAMIC, "test-json-object-that-does-not-exists", 10, s3Options);
-        TestObserver<String> testObserver = single.test();
-        testObserver.awaitTerminalEvent();
-        assertTrue(testObserver.errorCount() > 0);
-        Throwable exception = testObserver.errors().get(0);
-        assertTrue(exception instanceof NotFoundException);
-        // full key should not be shown in the exception message
+
         String fullKey = S3TypeEnum.DYNAMIC.name() + "/" + "default/" + appName + "/test-json-object-that-does-not-exists";
-        assertFalse(exception.getMessage().contains(fullKey));
+        s3ClientRxUnderTest.getPresignedUrl(S3TypeEnum.DYNAMIC, "test-json-object-that-does-not-exists", 10, s3Options)
+                .test()
+                .awaitCount(1)
+                .assertError(throwable -> throwable instanceof NotFoundException)
+                .assertError(throwable -> !throwable.getMessage().contains(fullKey));
     }
 
     @Test
@@ -305,10 +291,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Mockito.when(dnpPolicyClientRxImplMock.verify("worldview.presignedURLpolicy")).thenReturn(Single.just(true));
 
         String testKey = "test-json-object";
-
-        final String[] out = {null};
-        final Throwable[] err = {null};
-
         // generate presigned url to put object
         S3PresignedToGetRequest request = Try.of(() -> S3PresignedToGetRequest.builder()
                 .withS3Type(S3TypeEnum.TRANSFER)
@@ -316,20 +298,10 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .withSignatureValidityInMins(10)
                 .build()).get();
         s3ClientRxUnderTest.generatePresignedUrl(request)
-                .doOnSuccess(response -> {
-                    out[0] = response;
-                })
-                .doOnError(throwable -> {
-                    err[0] = throwable;
-                })
-                .test().awaitCount(1);
-
-        Assert.assertNull(err[0]);
-        Assert.assertNotNull(out[0]);       // expecting the result
-        String expected = "https://devkubvir-devtest03-dnp-transfer.s3.amazonaws.com";
-        if (! out[0].startsWith(expected)) {
-            Assert.fail("result " + out[0] + " does not start with " + expected);
-        }
+                .test()
+                .awaitCount(1)
+                .assertValueCount(1)
+                .assertValue(result -> result.startsWith("https://devkubvir-devtest03-dnp-transfer.s3.amazonaws.com"));
     }
 
     @Test
@@ -340,9 +312,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         String testKey = "test-json-object";
 
-        final String[] out = {null};
-        final Throwable[] err = {null};
-
         // generate presigned url to put object
         S3PresignedToGetRequest request = Try.of(() -> S3PresignedToGetRequest.builder()
                 .withS3Type(S3TypeEnum.DYNAMIC)
@@ -350,16 +319,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .withSignatureValidityInMins(10)
                 .build()).get();
         s3ClientRxUnderTest.generatePresignedUrl(request)
-                .doOnSuccess(response -> {
-                    out[0] = response;
-                })
-                .doOnError(throwable -> {
-                    err[0] = throwable;
-                })
-                .test().awaitCount(1);
-
-        Assert.assertNotNull(err[0]);       // expecting the error
-        Assert.assertEquals(err[0].getMessage(), "Failed to verify the 'worldview.presignedURLpolicy' policy for the user");
+                .test()
+                .awaitCount(1)
+                .assertErrorMessage("Failed to verify the 'worldview.presignedURLpolicy' policy for the user");
     }
 
     @Test
@@ -370,30 +332,19 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         String testKey = "test-json-object-that-does-not-exists";
 
-        final String[] out = {null};
-        final Throwable[] err = {null};
-
         // generate presigned url to put object
         S3PresignedToGetRequest request = Try.of(() -> S3PresignedToGetRequest.builder()
                 .withS3Type(S3TypeEnum.DYNAMIC)
                 .withKeyRelative(testKey)
                 .withSignatureValidityInMins(10)
                 .build()).get();
-        s3ClientRxUnderTest.generatePresignedUrl(request)
-                .doOnSuccess(response -> {
-                    out[0] = response;
-                })
-                .doOnError(throwable -> {
-                    err[0] = throwable;
-                })
-                .test().awaitCount(1);
 
-        Assert.assertNotNull(err[0]);
-        Assert.assertNull(out[0]);
-        assertTrue(err[0] instanceof NotFoundException);
-        // full key should not be shown in the exception message
         String fullKey = S3TypeEnum.DYNAMIC.name() + "/" + "default/" + appName + "/" + testKey;
-        assertFalse(err[0].getMessage().contains(fullKey));
+        s3ClientRxUnderTest.generatePresignedUrl(request)
+                .test()
+                .awaitCount(1)
+                .assertError(throwable -> throwable instanceof NotFoundException)
+                .assertError(throwable -> !throwable.getMessage().contains(fullKey));
     }
 
     @Test
@@ -404,9 +355,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         String testKey = "testGeneratePresignedUrlToPutObject_Authorized";
 
-        final String[] out = {null};
-        final Throwable[] err = {null};
-
         // generate presigned url to put object
         S3PresignedToPutRequest request = Try.of(() -> S3PresignedToPutRequest.builder()
                 .withS3Type(S3TypeEnum.DYNAMIC)
@@ -414,17 +362,10 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .withSignatureValidityInMins(10)
                 .build()).get();
         s3ClientRxUnderTest.generatePresignedUrl(request)
-                .doOnSuccess(response -> {
-                    out[0] = response;
-                })
-                .doOnError(throwable -> {
-                    err[0] = throwable;
-                })
-                .test().awaitCount(1);
-
-        Assert.assertNotNull(out[0]);       // expecting the result
-        Assert.assertNull(err[0]);
-        Assert.assertTrue(out[0].startsWith("https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com"));
+                .test()
+                .awaitCount(1)
+                .assertValueCount(1)
+                .assertValue(result -> result.startsWith("https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com"));
     }
 
     @Test

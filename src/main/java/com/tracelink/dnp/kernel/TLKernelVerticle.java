@@ -227,7 +227,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         List<String> artifactList = moduleContextList
                 .stream()
-                .map(this::getArtifactName)
+                .map(this::getArtifactNameUnique)
                 .collect(Collectors.toList());
 
         List<String> undeployList = deploymentIds.keySet().stream()
@@ -238,9 +238,13 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .filter(name -> !deploymentIds.containsKey(name))
                 .collect(Collectors.toSet());
 
+        kernelLogger.info("Artifacts in new config: {}", artifactList);
+        kernelLogger.info("Artifacts to undeploy: {}", undeployList);
+        kernelLogger.info("Artifacts to deploy: {}", deployArtifactList);
+
         List<ModuleContext> deployList = moduleContextList
                 .stream()
-                .filter(moduleContext -> deployArtifactList.contains(getArtifactName(moduleContext)))
+                .filter(moduleContext -> deployArtifactList.contains(getArtifactNameUnique(moduleContext)))
                 .collect(Collectors.toList());
 
         var undeployWork = Observable.fromIterable(undeployList)
@@ -392,8 +396,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private Single<Pair<String, String>> deployVerticle(ModuleContext moduleContext) {
         var artifact = getArtifactName(moduleContext);
         return downloadArtifactFromBucket(artifact, moduleContext)
-                .flatMap(pathToArtifact -> invokeDeploy(moduleContext, pathToArtifact))
-                .doOnSuccess(res -> processDeploymentResult(artifact, res))
+                .flatMap(targetName -> invokeDeploy(moduleContext, targetName)
+                        .doOnSuccess(res -> processDeploymentResult(targetName, res)))
                 .doOnError(e -> kernelLogger.error("Error in deploying verticle", e));
     }
 
@@ -426,9 +430,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
         final S3AsyncClient s3 = S3AsyncClient.builder()
                 .credentialsProvider(cred).region(Region.US_EAST_1).build();
 
-        String id = "_" + StringUtils.defaultIfEmpty(moduleContext.getManifestId(), moduleContext.getAppversionId());
-        String targetName = artifact.replace(".jar", id + ".jar")
-                .replace(".zip", id + ".zip");
+        String targetName = getArtifactNameUnique(moduleContext);
         File outputFile = new File(currentDir + "/" + targetName);
         if (outputFile.exists()) {
             kernelLogger.info("File {} exists, skipping download", artifact);
@@ -463,6 +465,12 @@ public class TLKernelVerticle extends TLBaseVerticle {
         return moduleContext.getModuleType() == ModuleType.JAVASCRIPT
                 ? moduleContext.getJsFile()
                 : moduleContext.getJar();
+    }
+
+    private String getArtifactNameUnique(ModuleContext moduleContext) {
+        String id = "_" + StringUtils.defaultIfEmpty(moduleContext.getManifestId(), moduleContext.getAppversionId());
+        String artifactName = getArtifactName(moduleContext);
+        return artifactName.replaceFirst("(\\.\\w{2,3})$", id + "$1");
     }
 
     static class DeploymentData {

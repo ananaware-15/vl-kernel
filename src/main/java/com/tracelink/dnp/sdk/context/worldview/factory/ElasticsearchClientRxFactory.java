@@ -84,6 +84,7 @@ public class ElasticsearchClientRxFactory extends ClientFactory {
                                     )
                     );
             // TODO: remove the call to loadTestElasticsearchSchema once actual schemas have been created
+            //  https://tracelink.jira.com/browse/TLNK-26450
             loadTestElasticsearchSchema();
 
             if (!esEndpoint.equals("disabled")) {

@@ -23,14 +23,14 @@ public class ElasticsearchValidationResult {
      * @return summary string
      */
     public String getInputToValidateSummary(int summaryLength) {
+        inputToValidate = inputToValidate
+                .replace("\n", " ")
+                .replace("\t", "");
+
         if (summaryLength >= inputToValidate.length()) {
             return inputToValidate;
         } else {
-            return inputToValidate
-                    .substring(0, summaryLength)
-                    .replace("\n", "")
-                    .replace("\r", "")
-                    .replace("\t", "") + "...";
+            return inputToValidate.substring(0, summaryLength) + "...";
         }
     }
 

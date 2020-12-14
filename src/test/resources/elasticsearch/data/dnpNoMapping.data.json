@@ -1,0 +1,29 @@
+{
+  "appName": "tracelinkHikingApp",
+  "dataspace": "default",
+  "ownerId": "123456789",
+  "id": "123",
+  "schemaId": "dnpNoMapping",
+  "objectTypeSchemaVersion": 1,
+  "dataVersion": 0,
+  "dnpNoMapping": {
+    "name": {
+      "local": "Preikestolen",
+      "translations":[
+        {
+          "language": "English",
+          "value": "Pulpit Rock"
+        }
+      ]
+    },
+    "address": "4129 Songesand, Norway",
+    "notes": {
+      "level": "hard",
+      "height": {
+        "conversion": "metric",
+        "value": "604"
+      },
+      "safetyMeasures": "false"
+    }
+  }
+}

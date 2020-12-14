@@ -161,9 +161,9 @@ public class JsExecutor {
                                               Object... funcArgs) {
         return graalContextPool.borrowContext()
                 .onFailure(ex -> graalContextPool.logInfo(dnpContextJs.log()))
-                .map(dnpContextJs::init)
                 .toSingle()
                 .observeOn(Schedulers.io())
+                .map(dnpContextJs::init)
                 .flatMap(jsctx -> asyncExecute(sourceCode, jsctx.getContext(), funcName, funcArgs))
                 .doFinally(() -> graalContextPool.returnContext(dnpContextJs.getContext()));
     }

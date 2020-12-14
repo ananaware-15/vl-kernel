@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.result;
 
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.tracelink.dnp.api.context.worldview.tldb.result.Facet;
 import com.tracelink.wv.client.result.FacetedResult;
 import org.graalvm.polyglot.HostAccess;
@@ -18,6 +19,7 @@ public class WorldviewFacetImpl implements Facet {
 
     private long childFacetsCount;
 
+    @JsonDeserialize(contentAs = FacetedCounterImpl.class)
     private List<FacetedCounter> childFacets;
 
     public static class FacetedCounterImpl implements FacetedCounter {

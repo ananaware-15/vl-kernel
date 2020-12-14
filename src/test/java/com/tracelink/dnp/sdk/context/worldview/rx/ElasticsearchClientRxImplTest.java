@@ -438,7 +438,7 @@ public class ElasticsearchClientRxImplTest {
 
         Assert.assertNotNull("Exception expected, but not received", errs[0]);
         assert errs[0] instanceof ElasticsearchValidationException;
-        ElasticsearchValidationException exc = (ElasticsearchValidationException) errs[0];
+        ElasticsearchValidationException exc = (ElasticsearchValidationException) errs[0].getCause();
         Assert.assertNotNull(exc.getFailedItems());
         assertTrue(exc.getFailedItems().get(0).getInputToValidate().contains(BAD_JSON));
         assertTrue(exc.getFailedItems().get(0).getResult().getCause().getMessage()

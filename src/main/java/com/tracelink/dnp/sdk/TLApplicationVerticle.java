@@ -32,6 +32,7 @@ import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
@@ -195,11 +196,11 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                                 .toSingleDefault(pairList));
 
         return initializeDelegates
-                .flatMap(list -> Single.merge(list.stream()
-                        .map(this::registerDelegateConsumers)
-                        .collect(Collectors.toList()))
-                        .toList())
-                .ignoreElement()
+                .flatMapCompletable(list -> Observable.fromIterable(list)
+                        .flatMapCompletable(pair -> Single.just(pair)
+                                .observeOn(Schedulers.io())
+                                .flatMap(this::registerDelegateConsumers)
+                                .ignoreElement()))
                 .andThen(Completable.defer(this::registerDefaultEventHandlers));
     }
 

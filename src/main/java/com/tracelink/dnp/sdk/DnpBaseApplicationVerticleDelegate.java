@@ -30,6 +30,7 @@ import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 
+import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 
@@ -83,6 +84,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .andThen(Maybe.defer(() -> createStartupContext(moduleContext, config)))
                 .doOnSuccess(ctx -> startupContext = ctx)
                 .doOnError(err -> defaultLogger.error("Failed to build startupContext", err))
+                .observeOn(Schedulers.io())
                 .ignoreElement()
                 .andThen(Completable.defer(() -> registerEventHandlers(config, scannerResults.getEventHandlers())))
                 .doOnError(err -> defaultLogger.error(errMsg, getType(), "event handlers", err))
@@ -133,18 +135,18 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
         return Single.just(scanRecords)
                 .flatMapCompletable(records -> Observable.fromIterable(records)
-                               .flatMapCompletable(record -> createProxyEventProcessor(record, config)
-                                        .doOnSuccess(eventProcessors::add)
-                                        .doOnError(ex -> defaultLogger.error("Failed to create " + getType()
-                                                + " proxy event handler", ex))
-                                        .flatMapCompletable(processor -> processor.register(startupContext)
-                                                .doOnComplete(() -> defaultLogger.info(
-                                                        "Registered {} proxy event handler [{}]",
-                                                        getType(), processor.getInput()))
-                                                .doOnError(ex -> defaultLogger.error("Failed to register "
-                                                        + getType() + " proxy event handler ["
-                                                        + processor.getInput() + "]", ex))
-                                                .onErrorComplete())))
+                        .flatMapCompletable(record -> createProxyEventProcessor(record, config)
+                                .doOnSuccess(eventProcessors::add)
+                                .doOnError(ex -> defaultLogger.error("Failed to create " + getType()
+                                        + " proxy event handler", ex))
+                                .flatMapCompletable(processor -> processor.register(startupContext)
+                                        .doOnComplete(() -> defaultLogger.info(
+                                                "Registered {} proxy event handler [{}]",
+                                                getType(), processor.getInput()))
+                                        .doOnError(ex -> defaultLogger.error("Failed to register "
+                                                + getType() + " proxy event handler ["
+                                                + processor.getInput() + "]", ex))
+                                        .onErrorComplete())))
                 .doOnComplete(() -> defaultLogger.info("Total {} Proxy Event Handlers registered: {}",
                         getType(), eventProcessors.size() - eventHandlerCount));
     }

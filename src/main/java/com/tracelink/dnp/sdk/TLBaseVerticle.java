@@ -208,11 +208,13 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
             Try.of(() -> {
                 if (StringUtils.isNotEmpty(confFileArg.get())) {
-                    System.out.println("Loading config file " + confFileArg.get());
+                    System.out.printf("[%s] Loading config file %s\n",
+                            Thread.currentThread().getName(), confFileArg.get());
                     return IOUtils.toString(Paths.get(confFileArg.get()).toUri(), Charset.defaultCharset());
                 } else {
                     confFileArg.set(LOCAL_CONFIG_NAME);
-                    System.out.println("Loading default config file " + confFileArg.get());
+                    System.out.printf("[%s] Loading default config file %s\n",
+                            Thread.currentThread().getName(), confFileArg.get());
                     return ResourceUtils.loadResource(LOCAL_CONFIG_NAME);
                 }
             }).filter(StringUtils::isNotEmpty)

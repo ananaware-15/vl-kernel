@@ -224,10 +224,13 @@ public class ElasticsearchClientRxImplTest {
         String citySchemaStr = ResourceUtils.loadResource("/elasticsearch/schemas/dnpCity.schema.json");
         String dnpUserSchemaStr = ResourceUtils.loadResource("/elasticsearch/schemas/dnpUser.schema.json");
         String dnpHikeSchemaStr = ResourceUtils.loadResource("/elasticsearch/schemas/dnpHike.schema.json");
+        String dnpNoMappingSchemaStr = ResourceUtils.loadResource(
+                "/elasticsearch/schemas/dnpNoMapping.schema.json");
         schemas.add(playerSchemaStr);
         schemas.add(citySchemaStr);
         schemas.add(dnpUserSchemaStr);
         schemas.add(dnpHikeSchemaStr);
+        schemas.add(dnpNoMappingSchemaStr);
 
         schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(schemas).get());
         schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(List.of(playerVersion2SchemaStr)).get());
@@ -435,7 +438,7 @@ public class ElasticsearchClientRxImplTest {
 
         Assert.assertNotNull("Exception expected, but not received", errs[0]);
         assert errs[0] instanceof ElasticsearchValidationException;
-        ElasticsearchValidationException exc = (ElasticsearchValidationException) errs[0];
+        ElasticsearchValidationException exc = (ElasticsearchValidationException) errs[0].getCause();
         Assert.assertNotNull(exc.getFailedItems());
         assertTrue(exc.getFailedItems().get(0).getInputToValidate().contains(BAD_JSON));
         assertTrue(exc.getFailedItems().get(0).getResult().getCause().getMessage()
@@ -638,14 +641,39 @@ public class ElasticsearchClientRxImplTest {
     @Test
     public void testIndexDocumentWithNoMapping() {
         System.out.println("***** " + name.getMethodName() + " *****");
-        // Step #1: Index documents
-        String dnpUserData = ResourceUtils.loadResource("/elasticsearch/data/dnpHike.data.json");
+
+        String dnpUserData = ResourceUtils.loadResource("/elasticsearch/data/dnpNoMapping.data.json");
         List<String> payload = List.of(dnpUserData);
 
         Single<BulkResponse> indexResponse = elasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, payload);
         assertEquals(200, indexResponse.blockingGet().status().getStatus());
         assertTrue(indexResponse.blockingGet().getItems()[0].getFailureMessage()
-                .contains("dynamic introduction of [dnpHike] within [_doc] is not allowed"));
+                .contains("dynamic introduction of [dnpNoMapping] within [_doc] is not allowed"));
+
+    }
+
+    @Test
+    public void testIndexDocumentWithNoSchema() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        String dnpUserData = ResourceUtils.loadResource("/elasticsearch/data/dnpNoSchema.data.json");
+        List<String> payload = List.of(dnpUserData);
+
+        Single<BulkResponse> indexResponse = elasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, payload);
+        try{
+            indexResponse.blockingGet().status().getStatus();
+        } catch (Exception e1) {
+            if (e1.getCause() instanceof ElasticsearchValidationException) {
+                try {
+                    ((ElasticsearchValidationException) e1.getCause())
+                            .getFailedItems().get(0).getResult().get();
+                } catch (Exception e2) {
+                    assertTrue(e2.getCause() instanceof Exception);
+                    assertTrue(e2.getCause().getMessage().contains("SchemaManager: invalid input: schema is null"));
+                }
+
+            }
+        }
 
     }
 
@@ -727,14 +755,16 @@ public class ElasticsearchClientRxImplTest {
             } else {
                 elasticsearchClientRx.update(ESIndexTypeEnum.MUTABLE, payloadOld).blockingGet();
             }
-        } catch (Exception e) {
-            if (e.getCause() instanceof ElasticsearchValidationException) {
-                ((ElasticsearchValidationException)e.getCause())
-                        .getFailedItems().get(0).getResult()
-                        .onFailure(rootException -> {
-                                assertTrue(rootException instanceof BadRequestException);
-                                assertTrue(rootException.getMessage().contains("Invalid objectTypeSchemaVersion=1"));
-                        });
+        } catch (Exception e1) {
+            if (e1.getCause() instanceof ElasticsearchValidationException) {
+                try {
+                    ((ElasticsearchValidationException) e1.getCause())
+                            .getFailedItems().get(0).getResult().get();
+                } catch (Exception e2) {
+                    assertTrue(e2.getCause() instanceof BadRequestException);
+                    assertTrue(e2.getCause().getMessage().contains("Invalid objectTypeSchemaVersion=1"));
+                }
+
             }
         }
     }
@@ -786,15 +816,17 @@ public class ElasticsearchClientRxImplTest {
         List<String> payload = List.of(dnpUserData);
         try {
             BulkResponse updateResponse = elasticsearchClientRx.update(ESIndexTypeEnum.MUTABLE, payload).blockingGet();
-        } catch (Exception e) {
-            if (e.getCause() instanceof ElasticsearchValidationException) {
-                ((ElasticsearchValidationException)e.getCause())
-                        .getFailedItems().get(0).getResult()
-                        .onFailure(rootException -> {
-                            assertTrue(rootException instanceof NoSuchFieldException);
-                            assertTrue(rootException.getMessage()
-                                    .contains("field id not found, required for elasticsearch update operation"));
-                        });
+        } catch (Exception e1) {
+            if (e1.getCause() instanceof ElasticsearchValidationException) {
+                try {
+                    ((ElasticsearchValidationException) e1.getCause())
+                            .getFailedItems().get(0).getResult().get();
+                } catch (Exception e2) {
+                    assertTrue(e2.getCause() instanceof NoSuchFieldException);
+                    assertTrue(e2.getCause().getMessage()
+                            .contains("field id not found, required for elasticsearch update operation"));
+                }
+
             }
         }
 

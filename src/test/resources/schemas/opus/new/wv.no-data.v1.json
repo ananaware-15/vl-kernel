@@ -1,0 +1,39 @@
+{
+  "$schema" : "http://json-schema.org/draft-04/schema#",
+  "type" : "object",
+  "id" : "wv:no-data:v1",
+  "schemaId" : "masterSchema",
+  "schemaVersion" : 1,
+  "dataVersion" : 1,
+  "objectType" : "wv:no-data",
+  "javaInterfaces" : [ "com.tracelink.dnp.api.TLObject" ],
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "schemaId": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "type": "integer"
+    },
+    "dataVersion": {
+      "type": "integer",
+      "description": "version of the data",
+      "example": "1"
+    },
+    "creationDateTime": {
+      "type": "number",
+      "format": "utc-millisec",
+      "description": "date created in ms"
+    },
+    "lastUpdatedDateTime": {
+      "type": "number",
+      "format": "utc-millisec",
+      "description": "date modified in ms"
+    },
+    "description": {
+      "type": "string"
+    }
+  }
+}

@@ -12,6 +12,8 @@ import com.tracelink.dnp.sdk.config.TLConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
+import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
+import com.tracelink.dnp.sdk.health.liveness.LivenessStatus;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.TLThreadHelper;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -133,6 +135,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         router.get("/reload").handler(this::sendReload);
 
+        router.get("/alive").handler(this::getAlive);
+
         HttpServer server = vertx.createHttpServer();
         server.requestHandler(router)
                 .rxListen(Integer.parseInt(System.getProperty("port", "9000")))
@@ -168,6 +172,16 @@ public class TLKernelVerticle extends TLBaseVerticle {
         } else {
             return Completable.complete();
         }
+    }
+
+    private void getAlive(RoutingContext routingContext) {
+        LivenessStatus livenessStatus = LivenessManager.getInstance().getLivenessStatus();
+        int livenessStatusCode = livenessStatus.getIsAlive() ? 200 : 503;
+
+        JsonObject aliveStatusJson = new JsonObject();
+        aliveStatusJson.put("reasonCode", livenessStatus.getReasonCode());
+
+        routingContext.response().setStatusCode(livenessStatusCode).end(aliveStatusJson.toString());
     }
 
     private void getApplications(RoutingContext routingContext) {

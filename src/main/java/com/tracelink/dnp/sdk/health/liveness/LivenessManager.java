@@ -1,4 +1,4 @@
-package com.tracelink.dnp.sdk.healthcheck;
+package com.tracelink.dnp.sdk.health.liveness;
 
 public class LivenessManager {
 

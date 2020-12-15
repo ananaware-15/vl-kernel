@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.healthcheck;
 
+import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import org.junit.Test;
 
 import static org.junit.Assert.assertFalse;

@@ -178,10 +178,13 @@ public class TLKernelVerticle extends TLBaseVerticle {
         LivenessStatus livenessStatus = LivenessManager.getInstance().getLivenessStatus();
         int livenessStatusCode = livenessStatus.getIsAlive() ? 200 : 503;
 
-        JsonObject aliveStatusJson = new JsonObject();
-        aliveStatusJson.put("reasonCode", livenessStatus.getReasonCode());
+        JsonObject livenessStatusJson = new JsonObject();
 
-        routingContext.response().setStatusCode(livenessStatusCode).end(aliveStatusJson.toString());
+        if (!livenessStatus.getIsAlive()) {
+            livenessStatusJson.put("reasonCode", livenessStatus.getReasonCode());
+        }
+
+        routingContext.response().setStatusCode(livenessStatusCode).end(livenessStatusJson.toString());
     }
 
     private void getApplications(RoutingContext routingContext) {

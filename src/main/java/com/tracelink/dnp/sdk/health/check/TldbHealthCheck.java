@@ -1,6 +1,7 @@
-package com.tracelink.dnp.sdk.healthcheck;
+package com.tracelink.dnp.sdk.health.check;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.health.check.HttpHealthCheck;
 import io.vertx.core.Vertx;
 import io.vertx.core.http.RequestOptions;
 

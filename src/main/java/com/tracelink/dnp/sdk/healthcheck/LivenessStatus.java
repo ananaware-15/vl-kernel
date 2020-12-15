@@ -1,10 +1,10 @@
 package com.tracelink.dnp.sdk.healthcheck;
 
-public class AliveStatus {
+public class LivenessStatus {
     private String reasonCode;
     private Boolean isAlive;
 
-    public AliveStatus() {
+    public LivenessStatus() {
         this.isAlive = true;
     }
 

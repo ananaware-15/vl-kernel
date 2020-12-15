@@ -1,4 +1,4 @@
-package com.tracelink.dnp.sdk.healthcheck;
+package com.tracelink.dnp.sdk.health.liveness;
 
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import org.junit.Test;

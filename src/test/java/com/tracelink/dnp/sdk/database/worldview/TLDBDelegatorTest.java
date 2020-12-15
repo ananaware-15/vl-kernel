@@ -14,18 +14,14 @@ import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
+import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultEntryImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
-import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.wv.client.api.TLDatabaseRx;
-import com.tracelink.wv.client.result.DeleteResult;
-import com.tracelink.wv.client.result.WorldviewBatchWriteResult;
-import com.tracelink.wv.client.result.WriteResult;
-import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.Guid;
 import io.reactivex.Maybe;
@@ -39,8 +35,10 @@ import org.powermock.reflect.Whitebox;
 
 import java.util.List;
 import java.util.Set;
+
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.randomKey;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
@@ -147,7 +145,7 @@ public class TLDBDelegatorTest {
         TLDBDelegator delegator = TLDBDelegator.builder().build();
         TLDBDelegator.ReadContextPack contextPack = new TLDBDelegator.ReadContextPack();
         // create context pack
-        ReadContext readContext = ReadContext.builder().setKeyOnly(true).build();
+        ReadContext readContext = ReadContext.builder().setKeyOnly(true).setLuceneFieldsOnly(true).build();
         contextPack.setOwnerId(Guid.type1());
         contextPack.setRequesterMemberships(Sets.newHashSet(Guid.type1(), Guid.type1()));
         contextPack.setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class));
@@ -159,6 +157,11 @@ public class TLDBDelegatorTest {
         assertEquals(contextPack.getRequesterMemberships(), internalContext.getRequesterMemberships());
         assertEquals(contextPack.getContextLogger(), internalContext.getLogger());
         assertEquals(contextPack.getReadContext().isKeyOnly(), internalContext.isKeyOnly());
+        assertEquals(contextPack.getReadContext().isLuceneFieldsOnly(), internalContext.isLuceneFieldsOnly());
+        // test if keyOnly and luceneFieldsOnly are false by default
+        ReadContext defaultReadContext = ReadContext.builder().build();
+        assertFalse(defaultReadContext.isKeyOnly());
+        assertFalse(defaultReadContext.isLuceneFieldsOnly());
     }
 
     @Test

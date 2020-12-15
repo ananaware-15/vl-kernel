@@ -538,7 +538,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
             case NOT_UNIQUE:
                 dnpException = new NotUniqueException(code.name(), ex);
                 break;
-            case SCHEMA_VAL_ERR_CLIENT:
+            case SCHEMA_VALIDATION_ERROR:
                 dnpException = new SchemaValidationException(code.name(), ex);
                 break;
             case NOT_FOUND:
@@ -1032,8 +1032,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
         writeContext.setLinking(contextPack.isLinking());
         writeContext.setLinkingOff(contextPack.getLinkingOff());
         writeContext.setSkipVerChk(contextPack.getWriteContext().isSkipVerChk());
-//        writeContext.setSkipDerivedFieldWithRelationshipLookup(
-//                contextPack.getWriteContext().isSkipDerivedFieldWithRelationshipLookup());
+        writeContext.setSkipDerivedFieldWithRelationshipLookup(
+                contextPack.getWriteContext().isSkipDerivedFieldWithRelationshipLookup());
         return writeContext;
     }
 
@@ -1045,6 +1045,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         readContext.setLinking(contextPack.isLinking());
         readContext.setLinkingOff(contextPack.getLinkingOff());
         readContext.setKeyOnly(contextPack.getReadContext().isKeyOnly());
+        readContext.setLuceneFieldsOnly(contextPack.getReadContext().isLuceneFieldsOnly());
         return readContext;
     }
 

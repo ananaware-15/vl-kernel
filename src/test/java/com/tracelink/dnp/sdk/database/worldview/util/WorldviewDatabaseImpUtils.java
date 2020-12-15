@@ -30,14 +30,16 @@ public class WorldviewDatabaseImpUtils {
         schemaManager.loadSchema(registryInfoList);
     }
 
-    public static Pair<String, DataWrapper> generateOneRandomDogPair(SchemaManager schemaManager) throws Exception {
+    public static Pair<String, DataWrapper> generateOneRandomDogPair(
+            SchemaManager schemaManager) throws Exception {
         String json = Dog.randomDog().toJson();
         DataWrapper dogWrapper = new DataWrapper(json);
         dogWrapper.init(schemaManager);
         return Pair.of(json, dogWrapper);
     }
 
-    public static Pair<List<String>, List<DataWrapper>> generateTwoRandomDogsPair(SchemaManager schemaManager) throws Exception {
+    public static Pair<List<String>, List<DataWrapper>> generateTwoRandomDogsPair(
+            SchemaManager schemaManager) throws Exception {
         List<Dog> dogs = new ArrayList<>();
         Dog dog1 = Dog.randomDog();
         Dog dog2 = Dog.randomDifferentIdDog(dog1);
@@ -52,14 +54,16 @@ public class WorldviewDatabaseImpUtils {
         return Pair.of(jsons, dogWrappers);
     }
 
-    public static Pair<String, String> generateOneRandomDogIdPair(SchemaManager schemaManager) throws Exception {
+    public static Pair<String, String> generateOneRandomDogIdPair(
+            SchemaManager schemaManager) throws Exception {
         String json = Dog.randomDog().toJson();
         DataWrapper dogWrapper = new DataWrapper(json);
         dogWrapper.init(schemaManager);
         return Pair.of(dogWrapper.getKey(), dogWrapper.getKey());
     }
 
-    public static Pair<List<String>, List<String>> generateTwoRandomDogIdPairs(SchemaManager schemaManager) throws Exception {
+    public static Pair<List<String>, List<String>> generateTwoRandomDogIdPairs(
+            SchemaManager schemaManager) throws Exception {
         Dog dog1 = Dog.randomDog();
         Dog dog2 = Dog.randomDifferentIdDog(dog1);
 
@@ -73,7 +77,8 @@ public class WorldviewDatabaseImpUtils {
         return Pair.of(keys, keys);
     }
 
-    public static List<DataWrapper> createDataWrapperList(List<String> jsons, SchemaManager schemaManager) throws Exception {
+    public static List<DataWrapper> createDataWrapperList(
+            List<String> jsons, SchemaManager schemaManager) throws Exception {
         List<DataWrapper> dataWrapperList = new ArrayList<>();
         for (String json : jsons) {
             DataWrapper dataWrapper = new DataWrapper(json);

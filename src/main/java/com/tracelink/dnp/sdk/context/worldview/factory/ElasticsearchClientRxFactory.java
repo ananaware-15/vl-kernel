@@ -83,6 +83,13 @@ public class ElasticsearchClientRxFactory extends ClientFactory {
                                                     .setSSLHostnameVerifier((hostname, sslSession) -> true)
                                     )
                     );
+            // TODO: remove the call to loadTestElasticsearchSchema once actual schemas have been created
+            //  https://tracelink.jira.com/browse/TLNK-26450
+            loadTestElasticsearchSchema();
+
+            if (!esEndpoint.equals("disabled")) {
+                loadElasticsearchMapping(restHighLevelClient);
+            }
             return clientClass.cast(restHighLevelClient);
         } else {
             throw createUnknownClassRuntimeException(clientClass);

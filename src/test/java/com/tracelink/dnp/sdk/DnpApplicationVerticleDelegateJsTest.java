@@ -26,13 +26,14 @@ import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.transport.EventClientImplTest;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapterImpl;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.handlers.messages.js.DnpActivityProcessorJs;
 import com.tracelink.dnp.sdk.handlers.messages.js.DnpDeciderProcessorJs;
 import com.tracelink.dnp.sdk.handlers.messages.js.DnpNotificationProcessorJs;
-import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
+import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextImpl;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
@@ -126,6 +127,7 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
         super.beforeEach();
 
         tldbDelegator = prepareMockTLDBClient();
+        Mockito.when(tldbDelegator.setCacheAdapter(any(TLDBClientRxCacheAdapterImpl.class))).thenReturn(tldbDelegator);
 
         PrefixLookupManager prefixLookupManager = PowerMockito.mock(PrefixLookupManager.class);
         PowerMockito.when(prefixLookupManager.getPrefix(anyString(), anyString(), anyString()))

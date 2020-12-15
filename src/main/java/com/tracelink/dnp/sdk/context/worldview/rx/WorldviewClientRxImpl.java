@@ -145,7 +145,6 @@ public class WorldviewClientRxImpl implements WorldviewClientRx {
 
         public WorldviewClientRx build() {
             return new WorldviewClientRxImpl(this);
-
         }
     }
 }

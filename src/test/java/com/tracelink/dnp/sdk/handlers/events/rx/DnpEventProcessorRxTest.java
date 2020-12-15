@@ -20,7 +20,7 @@ import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerR
 import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerRxProcessFail;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
-import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
+import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;

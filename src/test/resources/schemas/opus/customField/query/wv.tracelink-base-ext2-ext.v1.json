@@ -1,0 +1,68 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "dnp-user-schema",
+  "javaType": "com.tracelink.dnp.user",
+  "id": "wv:tracelink-base-ext2-ext:v1",
+  "schemaId": "masterSchema",
+  "schemaVersion": 1,
+  "dataVersion": 1,
+  "objectType": "wv:tracelink-base-ext2-ext",
+  "ownerId": "ext2",
+  "javaInterfaces": [
+    "com.tracelink.dnp.api.TLObject",
+    "com.tracelink.dnp.api.TLPersistence"
+  ],
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "schemaId": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "type": "integer"
+    },
+    "dataVersion": {
+      "type": "integer",
+      "description": "version of the data",
+      "example": "1"
+    },
+    "creationDateTime": {
+      "type": "number",
+      "format": "utc-millisec",
+      "description": "date created in ms"
+    },
+    "lastUpdatedDateTime": {
+      "type": "number",
+      "format": "utc-millisec",
+      "description": "date modified in ms"
+    },
+    "description": {
+      "type": "string"
+    },
+    "base": {
+      "$ref": "resource:wv.tracelink-base-ext2.v1.json"
+    },
+    "data": {
+      "type": "object",
+      "properties": {
+        "extField2ext": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "indexes": [
+    {
+      "indexName": "index-username",
+      "style": "DNP",
+      "category": "NORMAL",
+      "dataType": "string",
+      "unique": false,
+      "asc": true,
+      "fields": [
+        "/base/base/data/username"
+      ]
+    }
+  ]
+}

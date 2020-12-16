@@ -228,6 +228,15 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
     }
 
     @Override
+    protected String getProcessNetworkId() {
+        return Optional.ofNullable(dnpContext)
+                .map(DnpContext::headers)
+                .map(Headers::event)
+                .map(EventHeaders::processNetworkId)
+                .orElse(null);
+    }
+
+    @Override
     protected String getAppName() {
         return Optional.ofNullable(dnpContext)
                 .map(DnpContext::headers)

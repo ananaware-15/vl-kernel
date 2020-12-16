@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context;
 
 import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.cache.InstanceCacheClient;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
@@ -17,6 +18,7 @@ import com.tracelink.dnp.api.context.worldview.WorldviewClient;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
+import com.tracelink.dnp.sdk.context.cache.InstanceCacheClientImpl;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.policy.DnpPolicyClientImpl;
@@ -61,6 +63,7 @@ public class DnpContextImpl implements DnpContext {
     private final TimerClient timerClient;
     private final SecretClient secretClient;
     private final TransportClient transportClient;
+    private final InstanceCacheClient instanceCacheClient;
     private WorldviewClient worldviewClient;
     private final MetricClient metricClient;
 
@@ -74,6 +77,7 @@ public class DnpContextImpl implements DnpContext {
         this.logger = builder.getLogger();
         this.timerClient = new TimerClientImpl(builder);
         this.transportClient = new TransportClientImpl(builder);
+        this.instanceCacheClient = new InstanceCacheClientImpl(builder.getModuleContext());
         this.secretClient = null;       // TODO
         this.metricClient = DefaultMetricRegistry.instance();
     }
@@ -246,6 +250,11 @@ public class DnpContextImpl implements DnpContext {
     @Override
     public TransportClient transport() {
         return transportClient;
+    }
+
+    @Override
+    public InstanceCacheClient instanceCache() {
+        return instanceCacheClient;
     }
 
     @Override

@@ -236,18 +236,12 @@ public class ModuleContext {
      */
     public int moduleHash() {
         return new HashCodeBuilder(17, 37)
-                .append(deploymentName)
-                .append(provider)
                 .append(moduleName)
                 .append(moduleType)
-                .append(buildName)
                 .append(appName)
                 .append(applicationId)
                 .append(manifestId)
                 .append(appversionId)
-                .append(jar)
-                .append(jsFile)
-                .append(deployedAt)
                 .toHashCode();
     }
 

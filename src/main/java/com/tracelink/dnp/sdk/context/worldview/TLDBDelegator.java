@@ -1032,6 +1032,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         com.tracelink.wv.common.model.context.WriteContext writeContext =
                 new com.tracelink.wv.common.model.context.WriteContext(contextPack.getContextLogger());
         writeContext.setOwnerId(contextPack.getOwnerId());
+        writeContext.setProcessNetworkId(contextPack.getProcessNetworkId());
         writeContext.setRequesterMemberships(contextPack.getRequesterMemberships());
         writeContext.setLinking(contextPack.isLinking());
         writeContext.setLinkingOff(contextPack.getLinkingOff());
@@ -1045,6 +1046,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         com.tracelink.wv.common.model.context.ReadContext readContext =
                 new com.tracelink.wv.common.model.context.ReadContext(contextPack.getContextLogger());
         readContext.setOwnerId(contextPack.getOwnerId());
+        readContext.setProcessNetworkId(contextPack.getProcessNetworkId());
         readContext.setRequesterMemberships(contextPack.getRequesterMemberships());
         readContext.setLinking(contextPack.isLinking());
         readContext.setLinkingOff(contextPack.getLinkingOff());
@@ -1108,6 +1110,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         private WriteContext writeContext;
         private ContextLogger contextLogger;
         private String ownerId;
+        private String processNetworkId;
         private Set<String> requesterMemberships;
         private boolean linking;
         private Set<String> linkingOff;
@@ -1137,6 +1140,15 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
         public WriteContextPack setOwnerId(String ownerId) {
             this.ownerId = ownerId;
+            return this;
+        }
+
+        public String getProcessNetworkId() {
+            return processNetworkId;
+        }
+
+        public WriteContextPack setProcessNetworkId(String processNetworkId) {
+            this.processNetworkId = processNetworkId;
             return this;
         }
 
@@ -1173,6 +1185,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         private ReadContext readContext;
         private ContextLogger contextLogger;
         private String ownerId;
+        private String processNetworkId;
         private Set<String> requesterMemberships;
         private boolean linking;
         private Set<String> linkingOff;
@@ -1201,6 +1214,16 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
         public ReadContextPack setOwnerId(String ownerId) {
             this.ownerId = ownerId;
+            return this;
+        }
+
+
+        public String getProcessNetworkId() {
+            return processNetworkId;
+        }
+
+        public ReadContextPack setProcessNetworkId(String processNetworkId) {
+            this.processNetworkId = processNetworkId;
             return this;
         }
 

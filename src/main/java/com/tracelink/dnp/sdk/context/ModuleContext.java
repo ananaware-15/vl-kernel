@@ -251,6 +251,29 @@ public class ModuleContext {
                 .toHashCode();
     }
 
+    /**
+     * To String.
+     *
+     * @return String
+     */
+    @Override
+    public String toString() {
+        return "ModuleContext{"
+                + "deploymentName='" + deploymentName + '\''
+                + ", provider='" + provider + '\''
+                + ", moduleName='" + moduleName + '\''
+                + ", moduleType=" + moduleType
+                + ", buildName='" + buildName + '\''
+                + ", appName='" + appName + '\''
+                + ", applicationId='" + applicationId + '\''
+                + ", manifestId='" + manifestId + '\''
+                + ", appversionId='" + appversionId + '\''
+                + ", jar='" + jar + '\''
+                + ", jsFile='" + jsFile + '\''
+                + ", deployedAt='" + deployedAt + '\''
+                + '}';
+    }
+
     public static class ModuleContextBuilder {
 
         private String deploymentName;

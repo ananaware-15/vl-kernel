@@ -1,29 +1,65 @@
 package com.tracelink.dnp.sdk.health.check;
 
 import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
 import io.vertx.core.Handler;
 import io.vertx.core.Promise;
 import io.vertx.core.Vertx;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.stream.Collectors;
 
 public class ApplicationHealthCheck {
     private static ApplicationHealthCheck INSTANCE;
-    private final List<HealthCheck> healthChecksList = Lists.newArrayList();
-    private final HealthCheck<Boolean> healthChecksManager;
+    private final Map<Integer, HealthCheck<?>> healthChecksMap = Maps.newHashMap();
+    private final HealthCheck<Boolean> appAndModulesHealthChecksManager;
+    private final HealthCheck<Boolean> appHealthChecksManager;
+    private static final List<Integer> APP_HEALTH_CHECKS_IDS = Lists.newArrayList(TldbHealthCheck.NAME.hashCode());
 
     private ApplicationHealthCheck(Vertx vertx, Long aggregateChecksUpdateFrequency) {
-        HealthCheck.HealthCheckConfigs configs = new HealthCheck.HealthCheckConfigs()
+        HealthCheck.HealthCheckConfigs<?> appAndModulesHealthCheckConfigs = new HealthCheck.HealthCheckConfigs<>()
                 .withName("GeneralHealthCheck")
                 .withVertx(vertx)
                 .withMillisecondsFrequency(aggregateChecksUpdateFrequency);
-        healthChecksManager = new HealthCheck<>(configs) {
+        appAndModulesHealthChecksManager = new HealthCheck<>(appAndModulesHealthCheckConfigs) {
             @Override
             protected Handler<Promise<Boolean>> getCheckCommand() {
                 return event -> {
-                    if (healthChecksList.isEmpty() || healthChecksList.stream().allMatch(HealthCheck::isHealthy)) {
+                    if (healthChecksMap.isEmpty()
+                            || healthChecksMap.values().stream().allMatch(HealthCheck::isHealthy)) {
+                        event.complete();
+                    } else {
+                        String failReasons = healthChecksMap.values().stream()
+                                .filter(hCheck -> !hCheck.isHealthy())
+                                .map(hCheck -> hCheck.name + " failed with error: " + hCheck.getFailureReason())
+                                .collect(Collectors.joining("\n"));
+                        event.fail(StringUtils.defaultString(failReasons, "Unknown failure"));
+                    }
+                };
+            }
+        };
+        //verifying health checks every second
+        appAndModulesHealthChecksManager.start();
+
+        HealthCheck.HealthCheckConfigs<?> appHealthCheckConfigs = new HealthCheck.HealthCheckConfigs<>()
+                .withName("AppDefaultHealthCheck")
+                .withVertx(vertx)
+                .withMillisecondsFrequency(aggregateChecksUpdateFrequency);
+        appHealthChecksManager = new HealthCheck<>(appHealthCheckConfigs) {
+            @Override
+            protected Handler<Promise<Boolean>> getCheckCommand() {
+                return event -> {
+                    var appHealthChecks = APP_HEALTH_CHECKS_IDS.stream()
+                            .map(healthChecksMap::get)
+                            .collect(Collectors.toList());
+                    if (healthChecksMap.isEmpty()
+                            || CollectionUtils.isEmpty(appHealthChecks)
+                            || appHealthChecks.stream().allMatch(HealthCheck::isHealthy)) {
                         event.complete();
                     } else {
                         event.fail(StringUtils.EMPTY);
@@ -32,7 +68,7 @@ public class ApplicationHealthCheck {
             }
         };
         //verifying health checks every second
-        healthChecksManager.start();
+        appHealthChecksManager.start();
     }
 
     /**
@@ -48,23 +84,58 @@ public class ApplicationHealthCheck {
     }
 
     /**
+     * The overall HealthCheck of the app. This includes the app health checks as well as modules health checks.
+     *
      * @return true if all registered HealthChecks are healthy. False otherwise.
      */
     public static boolean isHealthy() {
-        return Objects.nonNull(INSTANCE) && INSTANCE.healthChecksManager.isHealthy();
+        return Objects.nonNull(INSTANCE) && INSTANCE.appAndModulesHealthChecksManager.isHealthy();
+    }
+
+    /**
+     * The HealthCheck of the specified health check and the app health checks (like tldb).
+     *
+     * @param healthCheckId the id of the health check. Usually this will be the module hash.
+     * @return true if all registered HealthChecks are healthy. False otherwise.
+     */
+    public static boolean isHealthy(int healthCheckId) {
+        return Objects.nonNull(INSTANCE)
+                && isItHealthy(healthCheckId)
+                && INSTANCE.appHealthChecksManager.isHealthy();
+    }
+
+    private static boolean isItHealthy(int healthCheckId) {
+        return Optional.ofNullable(INSTANCE.healthChecksMap.get(healthCheckId))
+                .map(HealthCheck::isHealthy)
+                .orElse(false);
+    }
+
+    /**
+     * The overall HealthCheck failure reason for the entire app. This includes the app health checks failure reasons
+     * as well as modules health checks failure reasons.
+     *
+     * @return the failure reason if the ApplicationHealthCheck is not healthy or has not been initialized yet.
+     *         null otherwise.
+     */
+    public static String getFailureReason() {
+        return isHealthy()
+               ? null
+               : Objects.nonNull(INSTANCE)
+                 ? INSTANCE.appAndModulesHealthChecksManager.getFailureReason()
+                 : "The ApplicationHealthCheck has not been initialized yet";
     }
 
     /**
      * @param healthChecks the HealthChecks to be registered with this class.
      *                     Once registered the HealthChecks are automatically started.
      */
-    public static void register(HealthCheck... healthChecks) {
+    public static void register(HealthCheck<?>... healthChecks) {
         if (Objects.isNull(INSTANCE)) {
             throw new IllegalStateException("The ApplicationHealthCheck has not been initialized yet");
         }
         var newHealthChecks = Lists.newArrayList(healthChecks);
-        newHealthChecks.removeIf(INSTANCE.healthChecksList::contains);
-        INSTANCE.healthChecksList.addAll(newHealthChecks);
+        newHealthChecks.removeIf(INSTANCE.healthChecksMap.values()::contains);
+        newHealthChecks.forEach(hCheck -> INSTANCE.healthChecksMap.put(hCheck.id, hCheck));
         newHealthChecks.forEach(HealthCheck::start);
     }
 
@@ -72,12 +143,12 @@ public class ApplicationHealthCheck {
      * @param healthChecks the HealthChecks to be unregistered from this class.
      *                     Once unregistered the HealthChecks are automatically stopped.
      */
-    public static void unregister(HealthCheck... healthChecks) {
+    public static void unregister(HealthCheck<?>... healthChecks) {
         if (Objects.isNull((INSTANCE))) {
             throw new IllegalStateException("The ApplicationHealthCheck has not been initialized yet");
         }
         var healthChecksToRemove = Lists.newArrayList(healthChecks);
-        INSTANCE.healthChecksList.removeAll(healthChecksToRemove);
+        healthChecksToRemove.forEach(hCheck -> INSTANCE.healthChecksMap.remove(hCheck.id));
         healthChecksToRemove.forEach(HealthCheck::stop);
     }
 }

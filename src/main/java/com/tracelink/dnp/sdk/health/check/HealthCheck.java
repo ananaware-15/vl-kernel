@@ -1,4 +1,4 @@
-package com.tracelink.dnp.sdk.healthcheck;
+package com.tracelink.dnp.sdk.health.check;
 
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;

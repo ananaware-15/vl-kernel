@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.annotations.js.JsProperty;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import io.vertx.core.json.JsonObject;
@@ -12,10 +13,13 @@ import org.elasticsearch.common.unit.Fuzziness;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
 
 public class JsQueryObject {
     private String schemaId;
-    private String queryString;
+    private String queryStringQuery;
+    private Map<String, String> nestedQueries = new HashMap<>();
     private String aggregationQuery;
     private int resultFrom;
     private int resultSize;
@@ -24,12 +28,32 @@ public class JsQueryObject {
     /**
      * @param json the json  to be converted.
      * @return a QueryObject object.
-     * @throws IOException IOException
+     * @throws BadRequestException BadRequestException
      */
-    public static QueryObject toQueryObject(JsonObject json) throws IOException {
+    public static QueryObject toQueryObject(JsonObject json) throws BadRequestException {
 
-        QueryObject.Builder builder = QueryObject.builder(json.getString("schemaId"),
-                json.getString("queryString"));
+        QueryObject.Builder builder;
+
+        if (json.containsKey("queryStringQuery") && json.containsKey("nestedQueries")) {
+            builder = QueryObject.builder(json.getString("schemaId"),
+                    json.getString("queryStringQuery"),
+                    json.getJsonObject("nestedQueries")
+                            .getMap()
+                            .entrySet()
+                            .stream()
+                            .collect(Collectors.toMap(Map.Entry::getKey, e -> (String)e.getValue())));
+        } else if (json.containsKey("queryStringQuery") && !json.containsKey("nestedQueries")) {
+            builder = QueryObject.builder(json.getString("schemaId"), json.getString("queryStringQuery"));
+        } else if (!json.containsKey("queryStringQuery") && json.containsKey("nestedQueries")) {
+            builder = QueryObject.builder(json.getString("schemaId"),
+                    json.getJsonObject("nestedQueries")
+                            .getMap()
+                            .entrySet()
+                            .stream()
+                            .collect(Collectors.toMap(Map.Entry::getKey, e -> (String)e.getValue())));
+        } else {
+            throw new BadRequestException("Either or both of nestedQueries and queryStringQuery need to be specified");
+        }
 
         if (json.getJsonObject("queryStringParams") != null) {
             Map<String, Object> queryStringParams = json.getJsonObject("queryStringParams").getMap();
@@ -90,15 +114,34 @@ public class JsQueryObject {
     }
 
     @JsProperty(type = String.class,
-            name = "queryString",
-            description = "The query string")
-    @JsonProperty("queryString")
-    public String getQueryString() {
-        return queryString;
+            name = "queryStringQuery",
+            description = "The query string query")
+    @JsonProperty("queryStringQuery")
+    public String getQueryStringQuery() {
+        return queryStringQuery;
     }
 
-    public JsQueryObject withQueryString(String queryString) {
-        this.queryString = queryString;
+    public JsQueryObject withQueryStringQuery(String queryStringQuery) {
+        this.queryStringQuery = queryStringQuery;
+        return this;
+    }
+
+    /**
+     * Get nested queries in key-value format of path and query
+     *
+     * @return {@code Map<String, String>}
+     */
+    @JsProperty(type = GenericTLObject.class,
+            name = "nestedQueries",
+            description = "Nested queries represented by key value pair of path and query")
+    @JsonInclude(JsonInclude.Include.NON_DEFAULT)
+    @JsonProperty("nestedQueries")
+    public Map<String, String> getNestedQueries() {
+        return nestedQueries;
+    }
+
+    public JsQueryObject withNestedQueries(Map<String, String> nestedQueries) {
+        this.nestedQueries = nestedQueries;
         return this;
     }
 

@@ -5,7 +5,6 @@ import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import org.junit.Before;
 import org.junit.Test;
@@ -62,17 +61,19 @@ public class ConfigurationClientJsTest extends JsTestBase {
         String input = createEvent("string", key);
 
         JsTestEntity jsEntity = createEntity(setupSpy());
-        Try<String> result = jsEntity.execute(input);
-        assertThat(result.isSuccess(), is(true));
+        jsEntity.asyncExecute(input)
+                .doOnSuccess(result -> {
+                    Map<String, Object> data = JsonObject.fromJson(result).map(JsonObject::getMap).orElse(Maps.newHashMap());
+                    assertThat(data.containsKey("key"), is(true));
+                    assertThat(data.containsKey("subKey"), is(true));
+                    assertThat(data.containsKey("missing"), is(true));
 
-        Map<String, Object> data = JsonObject.fromJson(result.get()).map(JsonObject::getMap).orElse(Maps.newHashMap());
-        assertThat(data.containsKey("key"), is(true));
-        assertThat(data.containsKey("subKey"), is(true));
-        assertThat(data.containsKey("missing"), is(true));
-
-        assertThat(data.get("key"), is(myConfig.strValue));
-        assertThat(data.get("subKey"), is(mySubConfig.strValue));
-        assertThat(data.get("missing"), is("defaultString"));
+                    assertThat(data.get("key"), is(myConfig.strValue));
+                    assertThat(data.get("subKey"), is(mySubConfig.strValue));
+                    assertThat(data.get("missing"), is("defaultString"));
+                })
+                .test()
+                .assertNoErrors();
     }
 
     @Test
@@ -81,17 +82,19 @@ public class ConfigurationClientJsTest extends JsTestBase {
         String input = createEvent("number", key);
 
         JsTestEntity jsEntity = createEntity(setupSpy());
-        Try<String> result = jsEntity.execute(input);
-        assertThat(result.isSuccess(), is(true));
+        jsEntity.asyncExecute(input)
+                .doOnSuccess(result -> {
+                    Map<String, Object> data = JsonObject.fromJson(result).map(JsonObject::getMap).orElse(Maps.newHashMap());
+                    assertThat(data.containsKey("key"), is(true));
+                    assertThat(data.containsKey("subKey"), is(true));
+                    assertThat(data.containsKey("missing"), is(true));
 
-        Map<String, Object> data = JsonObject.fromJson(result.get()).map(JsonObject::getMap).orElse(Maps.newHashMap());
-        assertThat(data.containsKey("key"), is(true));
-        assertThat(data.containsKey("subKey"), is(true));
-        assertThat(data.containsKey("missing"), is(true));
-
-        assertThat(data.get("key"), is(myConfig.numValue));
-        assertThat(data.get("subKey"), is(mySubConfig.numValue));
-        assertThat(data.get("missing"), is(12345));
+                    assertThat(data.get("key"), is(myConfig.numValue));
+                    assertThat(data.get("subKey"), is(mySubConfig.numValue));
+                    assertThat(data.get("missing"), is(12345));
+                })
+                .test()
+                .assertNoErrors();
     }
 
     @Test
@@ -100,22 +103,24 @@ public class ConfigurationClientJsTest extends JsTestBase {
         String input = createEvent("object", key);
 
         JsTestEntity jsEntity = createEntity(setupSpy());
-        Try<String> result = jsEntity.execute(input);
-        assertThat(result.isSuccess(), is(true));
+        jsEntity.asyncExecute(input)
+                .doOnSuccess(result -> {
+                    Map<String, Object> data = JsonObject.fromJson(result).map(JsonObject::getMap).orElse(Maps.newHashMap());
+                    assertThat(data.containsKey("key"), is(true));
+                    assertThat(data.containsKey("subKey"), is(true));
+                    assertThat(data.containsKey("missing"), is(true));
 
-        Map<String, Object> data = JsonObject.fromJson(result.get()).map(JsonObject::getMap).orElse(Maps.newHashMap());
-        assertThat(data.containsKey("key"), is(true));
-        assertThat(data.containsKey("subKey"), is(true));
-        assertThat(data.containsKey("missing"), is(true));
+                    assertThat(data.get("key"), is(mySubConfig.toMap()));
+                    assertThat(data.get("subKey"), is(mySubConfig.objValue));
+                    assertThat(data.get("missing"), is(Map.of("name", "NotFound")));
 
-        assertThat(data.get("key"), is(mySubConfig.toMap()));
-        assertThat(data.get("subKey"), is(mySubConfig.objValue));
-        assertThat(data.get("missing"), is(Map.of("name", "NotFound")));
-
-        ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
-        Mockito.verify(contextLogger, Mockito.times(2)).info(msgCaptor.capture());
-        assertThat(msgCaptor.getAllValues().get(0), is("data.key.strValue = " + mySubConfig.strValue));
-        assertThat(msgCaptor.getAllValues().get(1), is("data.missing.name = NotFound"));
+                    ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
+                    Mockito.verify(contextLogger, Mockito.times(2)).info(msgCaptor.capture());
+                    assertThat(msgCaptor.getAllValues().get(0), is("data.key.strValue = " + mySubConfig.strValue));
+                    assertThat(msgCaptor.getAllValues().get(1), is("data.missing.name = NotFound"));
+                })
+                .test()
+                .assertNoErrors();
     }
 
     @Test
@@ -124,24 +129,26 @@ public class ConfigurationClientJsTest extends JsTestBase {
         String input = createEvent("array", key);
 
         JsTestEntity jsEntity = createEntity(setupSpy());
-        Try<String> result = jsEntity.execute(input);
-        assertThat(result.isSuccess(), is(true));
+        jsEntity.asyncExecute(input)
+                .doOnSuccess(result -> {
+                    Map<String, Object> data = JsonObject.fromJson(result).map(JsonObject::getMap).orElse(Maps.newHashMap());
+                    assertThat(data.containsKey("key"), is(true));
+                    assertThat(data.containsKey("subKey"), is(true));
+                    assertThat(data.containsKey("missing"), is(true));
 
-        Map<String, Object> data = JsonObject.fromJson(result.get()).map(JsonObject::getMap).orElse(Maps.newHashMap());
-        assertThat(data.containsKey("key"), is(true));
-        assertThat(data.containsKey("subKey"), is(true));
-        assertThat(data.containsKey("missing"), is(true));
+                    assertThat(data.get("key"), is(myConfig.listValue));
+                    assertThat(data.get("subKey"), is(mySubConfig.listValue));
+                    assertThat(data.get("missing"), is(List.of("NotFound")));
 
-        assertThat(data.get("key"), is(myConfig.listValue));
-        assertThat(data.get("subKey"), is(mySubConfig.listValue));
-        assertThat(data.get("missing"), is(List.of("NotFound")));
-
-        ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
-        Mockito.verify(contextLogger, Mockito.times(4)).info(msgCaptor.capture());
-        assertThat(msgCaptor.getAllValues().get(0), is("data.key[0] = " + myConfig.listValue.get(0)));
-        assertThat(msgCaptor.getAllValues().get(1), is("data.subKey[0] = " + mySubConfig.listValue.get(0)));
-        assertThat(msgCaptor.getAllValues().get(2), is("data.missing[0] = NotFound"));
-        assertThat(msgCaptor.getAllValues().get(3), is("data.empty = []"));
+                    ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
+                    Mockito.verify(contextLogger, Mockito.times(4)).info(msgCaptor.capture());
+                    assertThat(msgCaptor.getAllValues().get(0), is("data.key[0] = " + myConfig.listValue.get(0)));
+                    assertThat(msgCaptor.getAllValues().get(1), is("data.subKey[0] = " + mySubConfig.listValue.get(0)));
+                    assertThat(msgCaptor.getAllValues().get(2), is("data.missing[0] = NotFound"));
+                    assertThat(msgCaptor.getAllValues().get(3), is("data.empty = []"));
+                })
+                .test()
+                .assertNoErrors();
     }
 
     private DnpContextJs setupSpy() {

@@ -8,7 +8,6 @@ import com.tracelink.dnp.api.context.cache.ContextCache;
 import com.tracelink.dnp.api.context.cache.InstanceCacheClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import org.apache.commons.lang3.StringUtils;
-import org.graalvm.polyglot.HostAccess;
 
 import java.util.NoSuchElementException;
 import java.util.Optional;

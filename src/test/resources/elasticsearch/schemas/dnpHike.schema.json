@@ -49,6 +49,9 @@
     "description": {
       "es_type": "text"
     },
+    "unmappedField": {
+      "es_type": "text"
+    },
     "dnpHike": {
       "es_type": "object",
       "properties": {

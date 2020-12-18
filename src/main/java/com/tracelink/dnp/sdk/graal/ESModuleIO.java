@@ -321,19 +321,16 @@ public class ESModuleIO {
     public String readFile(URI uri, boolean main) throws IOException {
         Buffer buffer;
 
-        String relative = Path.of(getCwd()).relativize(Path.of(uri)).toString();
-        if (!exists(uri)) {
-            throw new IOException("File not found: [" + relative + "]");
-        }
-
         switch (uri.getScheme()) {
             case "jar":
                 buffer = fs.readFileBlocking(uri.getPath().substring(1));
                 break;
             case "file":
-                if (!checkFileToLoadInRoot(uri)) {
+                if (!(exists(uri) && checkFileToLoadInRoot(uri))) {
+                    String relative = Path.of(getCwd()).relativize(Path.of(uri)).toString();
                     throw new IOException("File not found: [" + relative + "]");
                 }
+
                 buffer = fs.readFileBlocking(uri.getPath());
                 break;
             default:

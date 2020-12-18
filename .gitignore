@@ -11,3 +11,4 @@ telepresence.log
 .classpath
 .vscode/
 ignite/
+node_modules/

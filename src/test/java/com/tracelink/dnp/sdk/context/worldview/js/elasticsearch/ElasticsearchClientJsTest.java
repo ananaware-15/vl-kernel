@@ -388,7 +388,8 @@ class ElasticsearchClientJsTest extends JsTestBase {
                 Pair.of("queryObject", createQueryObjectWithNestedQuery(
                         "dnpUser",
                         "john",
-                        Map.of("dnpUser.hobbies", "basketball")))));
+                        Map.of("dnpUser.hobbies", "basketball",
+                                "dnpUser.hobbies.organization", "NBA")))));
         jsEntity.asyncExecute(event)
                 .doOnSuccess(resp -> {
                     assertThat(resp, is(not(emptyOrNullString())));

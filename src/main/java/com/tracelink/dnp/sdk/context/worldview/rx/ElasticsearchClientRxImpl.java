@@ -14,6 +14,7 @@ import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
 import io.reactivex.Single;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.lucene.search.join.ScoreMode;
 import org.elasticsearch.action.DocWriteRequest;
 import org.elasticsearch.action.bulk.BulkRequest;
 import org.elasticsearch.action.bulk.BulkResponse;
@@ -29,7 +30,6 @@ import org.elasticsearch.common.xcontent.XContentFactory;
 import org.elasticsearch.common.xcontent.XContentParser;
 import org.elasticsearch.common.xcontent.XContentType;
 import org.elasticsearch.index.query.QueryBuilders;
-import org.elasticsearch.index.query.QueryStringQueryBuilder;
 import org.elasticsearch.search.SearchModule;
 import org.elasticsearch.search.builder.SearchSourceBuilder;
 
@@ -40,6 +40,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+
+import static org.apache.commons.lang3.StringUtils.isEmpty;
 
 /**
  * An Elasticsearch client reactive based api.
@@ -146,18 +148,42 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     @Override
     public Single<SearchResponse> search(ESIndexTypeEnum indexType, QueryObject queryObject) {
         return Single.fromCallable(() -> {
-            SearchSourceBuilder searchSourceBuilder = new SearchSourceBuilder();
-            QueryStringQueryBuilder queryStringBuilder =
+            var queryStringSB = new StringBuilder();
+
+            if (!isEmpty(queryObject.getSchemaId())) {
+                queryStringSB.append("schemaId:\"").append(queryObject.getSchemaId()).append("\"");
+            } else {
+                throw new BadRequestException("schemaId cannot be empty");
+            }
+
+            if (!isEmpty(queryObject.getQueryStringQuery())) {
+                queryStringSB.append(" AND (").append(queryObject.getQueryStringQuery()).append(")");
+            }
+
+            var queryStringBuilder =
                     constructQueryStringParams(
-                            QueryBuilders.queryStringQuery("(" + queryObject.getQueryString() + ") AND "
-                                    + "schemaId:\"" + queryObject.getSchemaId() + "\""),
+                            QueryBuilders.queryStringQuery(queryStringSB.toString()),
                             queryObject);
 
-            searchSourceBuilder.query(queryStringBuilder)
+            var boolQueryBuilder = QueryBuilders.boolQuery().must(queryStringBuilder);
+
+            var nestedQueries = queryObject.getNestedQueries();
+            if (null != nestedQueries && !nestedQueries.isEmpty()) {
+                for (var nestedQuery : nestedQueries.entrySet()) {
+                    var nestedQueryBuilder = QueryBuilders.nestedQuery(nestedQuery.getKey(),
+                            QueryBuilders.queryStringQuery(nestedQuery.getValue()),
+                            ScoreMode.Avg);
+
+                    boolQueryBuilder.must(nestedQueryBuilder);
+                }
+
+            }
+            var searchSourceBuilder = new SearchSourceBuilder();
+            searchSourceBuilder.query(boolQueryBuilder)
                     .from(queryObject.getResultFrom())
                     .size(queryObject.getResultSize());
 
-            String aggregationQuery = queryObject.getAggregationQuery();
+            var aggregationQuery = queryObject.getAggregationQuery();
             if (aggregationQuery != null) {
                 SearchModule searchModule = new SearchModule(Settings.EMPTY, false, Collections.emptyList());
                 XContentParser parser = XContentFactory
@@ -168,7 +194,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 searchSourceBuilder.parseXContent(parser);
             }
 
-            SearchRequest searchRequest = new SearchRequest()
+            var searchRequest = new SearchRequest()
                     .indices(getIndexByType(indexType))
                     .source(searchSourceBuilder);
 

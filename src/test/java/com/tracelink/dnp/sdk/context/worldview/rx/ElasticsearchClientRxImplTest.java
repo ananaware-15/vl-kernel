@@ -555,6 +555,58 @@ public class ElasticsearchClientRxImplTest {
     }
 
     @Test
+    public void testSearchNestedDataType() throws Exception{
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        String dnpUser1Data = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.data.json");
+        String dnpUser2Data = ResourceUtils.loadResource("/elasticsearch/data/dnpUser2.data.json");
+        List<String> payload = List.of(dnpUser1Data, dnpUser2Data);
+
+        Single<BulkResponse> indexResponse = elasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, payload);
+        assertEquals(200, indexResponse.blockingGet().status().getStatus());
+        Thread.sleep(1000);
+
+        QueryObject comboQueryObject = QueryObject.builder(
+                "dnpUser",
+                "john",
+                Map.of("dnpUser.hobbies", "court"))
+                .build();
+        SearchResponse comboQueryResponse = elasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, comboQueryObject).blockingGet();
+        System.out.println(comboQueryResponse.getHits().getHits()[0].getSourceAsString());
+        assertEquals(1, comboQueryResponse.getHits().getTotalHits().value);
+
+        QueryObject singleMatchNestedQueryObject = QueryObject.builder(
+                "dnpUser",
+                Map.of("dnpUser.hobbies", "basketball AND court"))
+                .build();
+        SearchResponse singleMatchNestedQueryResponse = elasticsearchClientRx.search(
+                ESIndexTypeEnum.MUTABLE,
+                singleMatchNestedQueryObject)
+                .blockingGet();
+        assertEquals(1, singleMatchNestedQueryResponse.getHits().getTotalHits().value);
+
+        QueryObject multipleMatchesNestedQueryObject = QueryObject.builder(
+                "dnpUser",
+                Map.of("dnpUser.hobbies", "court"))
+                .build();
+        SearchResponse multipleMatchesNestedQueryResponse = elasticsearchClientRx.search(
+                ESIndexTypeEnum.MUTABLE,
+                multipleMatchesNestedQueryObject)
+                .blockingGet();
+        assertEquals(2, multipleMatchesNestedQueryResponse.getHits().getTotalHits().value);
+
+        QueryObject multilevelMatchesNestedQueryObject = QueryObject.builder(
+                "dnpUser",
+                Map.of("dnpUser.hobbies.organization", "NBA OR NCAA"))
+                .build();
+        SearchResponse multilevelMatchesNestedQueryResponse = elasticsearchClientRx.search(
+                ESIndexTypeEnum.MUTABLE,
+                multilevelMatchesNestedQueryObject)
+                .blockingGet();
+        assertEquals(1, multilevelMatchesNestedQueryResponse.getHits().getTotalHits().value);
+    }
+
+    @Test
     public void testGet() {
         System.out.println("***** " + name.getMethodName() + " *****");
         MultiGetResponse getResponse = elasticsearchClientRx
@@ -647,9 +699,8 @@ public class ElasticsearchClientRxImplTest {
 
         Single<BulkResponse> indexResponse = elasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, payload);
         assertEquals(200, indexResponse.blockingGet().status().getStatus());
-        assertTrue(indexResponse.blockingGet().getItems()[0].getFailureMessage()
+        assertTrue(indexResponse.blockingGet().getItems()[0].getFailure().getMessage()
                 .contains("dynamic introduction of [dnpNoMapping] within [_doc] is not allowed"));
-
     }
 
     @Test

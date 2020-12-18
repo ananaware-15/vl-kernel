@@ -125,7 +125,29 @@
         "hobbies": {
           "es_type": "array",
           "items": {
-            "es_type": "text"
+            "es_type": "object",
+            "properties": {
+              "name": {
+                "es_type": "text"
+              },
+              "location": {
+                "es_type": "text"
+              },
+              "organization": {
+                "es_type": "array",
+                "items": {
+                  "es_type": "object",
+                  "properties": {
+                    "name": {
+                      "es_type": "text"
+                    },
+                    "founded": {
+                      "es_type": "integer"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }

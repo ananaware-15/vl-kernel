@@ -42,8 +42,16 @@
       }
     ],
     "hobbies": [
-      {"name": "basketball"},
-      {"name":  "ski"}
+      { "name": "basketball",
+        "location": "court",
+        "organization": [
+          { "name":  "NBA",
+            "founded": 1946},
+          {"name":  "NCAA",
+            "founded": 1906}
+        ]
+      },
+      {"name": "ski", "location":  "resort"}
     ]
   }
 }

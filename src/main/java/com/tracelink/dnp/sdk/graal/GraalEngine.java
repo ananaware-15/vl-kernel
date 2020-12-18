@@ -235,7 +235,7 @@ public class GraalEngine {
                         io.vertx.core.json.JsonArray.class, v -> {
                             final Value it = Value.asValue(v);
                             return it.hasArrayElements();
-                        }, io.vertx.core.json.JsonArray::new)
+                        }, v -> new io.vertx.core.json.JsonArray(v).copy())
 
                 // Ensure Arrays are exposed as Set when the Java API is accepting Set
                 .targetTypeMapping(List.class, Set.class, null, HashSet::new)

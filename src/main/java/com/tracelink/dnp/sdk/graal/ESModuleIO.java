@@ -212,10 +212,11 @@ public class ESModuleIO {
      *
      * @param uri - URI
      * @return Parent
+     * @throws IOException Parent cannot be determined
      * @throws URISyntaxException Invalid URI
      */
     @HostAccess.Export
-    public String getParent(String uri) throws URISyntaxException {
+    public String getParent(String uri) throws IOException, URISyntaxException {
         return getParent(new URI(uri));
     }
 
@@ -224,17 +225,33 @@ public class ESModuleIO {
      *
      * @param uri - URI
      * @return Parent
+     * @throws IOException Parent cannot be determined
      */
     @HostAccess.Export
-    public String getParent(URI uri) {
+    public String getParent(URI uri) throws IOException {
+        String parentStr = "";
+
         if (exists(uri)) {
-            Path parent = Path.of(uri).getParent();
-            if (checkFileToLoadInRoot(parent.toUri())) {
-                return parent.toString();
+            switch (uri.getScheme()) {
+                case "jar":
+                    parentStr = Path.of(uri.getPath()).getParent().toString();
+                    break;
+                case "file":
+                    Path parent = Path.of(uri).getParent();
+                    if (checkFileToLoadInRoot(parent.toUri())) {
+                        parentStr = parent.toString();
+                    }
+                    break;
+                default:
+                    throw new IOException("Cannot handle scheme [" + uri.getScheme() + "]");
             }
         }
 
-        throw new IllegalArgumentException("Parent not found for [" + uri + "]");
+        if (StringUtils.isNotEmpty(parentStr)) {
+            return parentStr;
+        }
+
+        throw new IOException("Parent not found for [" + uri + "]");
     }
 
     /**
@@ -335,6 +352,10 @@ public class ESModuleIO {
                 break;
             default:
                 throw new IOException("Cannot handle scheme [" + uri.getScheme() + "]");
+        }
+
+        if (buffer == null) {
+            throw new IOException("File not found: [" + uri + "]");
         }
 
         String content;

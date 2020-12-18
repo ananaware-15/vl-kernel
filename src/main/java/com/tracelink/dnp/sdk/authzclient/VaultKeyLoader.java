@@ -7,6 +7,7 @@ import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
+import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sm.VaultAdminClient;
 import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.sm.VaultClientBase;
@@ -99,7 +100,10 @@ public class VaultKeyLoader {
      */
     public Single<PublicKey> initialize() {
         return secretClient.initialize()
-                    .doOnError(err -> logger.error("failed to get vaultAdminClient", err))
+                    .doOnError(err -> {
+                        logger.error("failed to get vaultAdminClient", err);
+                        LivenessManager.getInstance().setAliveStatusFalse("Initializing Secret Client Failed");
+                    })
                     .toSingleDefault("")
                     .flatMap(ign -> getKey(secretClient, logger))
                     .doOnSuccess(pubKey -> this.publicKey = pubKey);

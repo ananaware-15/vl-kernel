@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.database.worldview.util;
 
 import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.cache.InstanceCacheClient;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -30,6 +31,11 @@ public class MockDnpContext implements DnpContext {
 
     @Override
     public TransportClient transport() {
+        return null;
+    }
+
+    @Override
+    public InstanceCacheClient instanceCache() {
         return null;
     }
 

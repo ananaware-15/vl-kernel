@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.rx;
 
+import com.tracelink.dnp.api.context.cache.InstanceCacheClient;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
@@ -20,6 +21,7 @@ import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.cache.InstanceCacheClientImpl;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.js.rx.JavaScriptClientRxImpl;
@@ -66,6 +68,7 @@ public class DnpContextRxImpl implements DnpContextRx {
     private final TimerClientRx timerClient;
     private SecretClientRx secretClient;
     private final TransportClientRx transportClient;
+    private final InstanceCacheClient instanceCacheClient;
     private WorldviewClientRx worldviewClient;
     private final MetricClient metricClient;
     private final JavaScriptClientRx javaScriptClient;
@@ -82,6 +85,7 @@ public class DnpContextRxImpl implements DnpContextRx {
         this.transportClient = new TransportClientRxImpl(builder);
         this.metricClient = DefaultMetricRegistry.instance();
         this.javaScriptClient = new JavaScriptClientRxImpl(builder);
+        this.instanceCacheClient = new InstanceCacheClientImpl(builder.getModuleContext());
     }
 
     /**
@@ -184,7 +188,7 @@ public class DnpContextRxImpl implements DnpContextRx {
         return TLDBClientRxCacheAdapterImpl.Builder.newInstance()
            .withMemcachedClient(memcachedClientRx)
            .withLogger(logger)
-           .withWvCachingEnabled(EnvironmentUtils.getValue("WV_CACHE_ENABLED", false))
+           .withWvCachingEnabled(EnvironmentUtils.getValue("WV_CACHE_ENABLE", false))
            .withTldbDataCacheConfig(cacheConfig)
            .withMetricRegistry(new TLDBCacheMetricRegistry(
                    TLDBClientRxCacheAdapterImpl.class,
@@ -251,6 +255,11 @@ public class DnpContextRxImpl implements DnpContextRx {
     @Override
     public TransportClientRx transport() {
         return transportClient;
+    }
+
+    @Override
+    public InstanceCacheClient instanceCache() {
+        return instanceCacheClient;
     }
 
     @Override

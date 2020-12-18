@@ -23,6 +23,7 @@ public class WorldviewReadResultImpl implements ReadResult {
 
     public WorldviewReadResultImpl() {
         documents = new ArrayList<>();
+        facets = new ArrayList<>();
     }
 
     /**

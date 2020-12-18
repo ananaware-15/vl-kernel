@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.utils.functional.Try;
@@ -32,7 +33,10 @@ public class ModuleContext {
     private final String aws;
     private final List<ModuleVerticleConfig> configs;
     private final Map<String, Object> configMap;
+
+    @JsonIgnore
     private final ClassLoader moduleClassLoader;
+
     // for access control
     private boolean linking = false;
     private Set<String> linkingOff = new HashSet<>();
@@ -236,18 +240,12 @@ public class ModuleContext {
      */
     public int moduleHash() {
         return new HashCodeBuilder(17, 37)
-                .append(deploymentName)
-                .append(provider)
                 .append(moduleName)
                 .append(moduleType)
-                .append(buildName)
                 .append(appName)
                 .append(applicationId)
                 .append(manifestId)
                 .append(appversionId)
-                .append(jar)
-                .append(jsFile)
-                .append(deployedAt)
                 .toHashCode();
     }
 

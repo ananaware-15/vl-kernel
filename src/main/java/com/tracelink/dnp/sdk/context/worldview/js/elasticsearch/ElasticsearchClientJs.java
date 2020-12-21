@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview.js.elasticsearch;
 
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
@@ -10,7 +11,6 @@ import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
 
-import java.io.IOException;
 import java.util.List;
 
 public class ElasticsearchClientJs {
@@ -161,7 +161,7 @@ public class ElasticsearchClientJs {
      * @param esIndexType      Elasticsearch index type
      * @param queryObject Query object
      * @return Search response for search action
-     * @throws IOException IOException
+     * @throws BadRequestException BadRequestException
      */
     @JsFunction(description = "Search documents in elasticsearch",
             parameters = {
@@ -175,7 +175,7 @@ public class ElasticsearchClientJs {
             returnType = @JsReturnType(type = JsSearchResponse.class,
                     description = "Search response for search action"))
     @HostAccess.Export
-    public Value search(String esIndexType, JsonObject queryObject) throws IOException {
+    public Value search(String esIndexType, JsonObject queryObject) throws BadRequestException {
         ESIndexTypeEnum indexType = JsESIndexType.convert(esIndexType);
         var result = delegate.search(indexType,
                 JsQueryObject.toQueryObject(queryObject))

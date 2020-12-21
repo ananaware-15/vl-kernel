@@ -195,7 +195,8 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertNull(err2[0]);
 
         //add an object to the "transfer" bucket
-        addToTransferBucket();
+        // todo: uncomment the below line when the TRANSFER bucket is configured properly
+        // addToTransferBucket();
     }
 
     private static void addToTransferBucket() throws Exception {
@@ -293,7 +294,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         String testKey = "test-json-object";
         // generate presigned url to put object
         S3PresignedToGetRequest request = Try.of(() -> S3PresignedToGetRequest.builder()
-                .withS3Type(S3TypeEnum.TRANSFER)
+                // todo: change it back to TRANSFER when the TRANSFER bucket is configured properly
+                // .withS3Type(S3TypeEnum.TRANSFER)
+                .withS3Type(S3TypeEnum.DYNAMIC)
                 .withKeyRelative(testKey)
                 .withSignatureValidityInMins(10)
                 .build()).get();
@@ -301,7 +304,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .test()
                 .awaitCount(1)
                 .assertValueCount(1)
-                .assertValue(result -> result.startsWith("https://devkubvir-devtest03-dnp-transfer.s3.amazonaws.com"));
+                // todo: change it back to TRANSFER when the TRANSFER bucket is configured properly
+                // .assertValue(result -> result.startsWith("https://devkubvir-devtest03-dnp-transfer.s3.amazonaws.com"));
+                .assertValue(result -> result.startsWith("https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com"));
     }
 
     @Test
@@ -1371,6 +1376,21 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertNotNull(out2[0]);          // expecting list objects result
         Assert.assertEquals(((ListObjectsV2Response) out2[0]).contents().size(), 10);  // no of objects should be 10
         Assert.assertNull(err2[0]);
+
+        // list all objects when keyRelative is empty
+        final Object[] out3 = {null};
+        final Throwable[] err3 = {null};
+        s3ClientRxUnderTest.listObjects(S3TypeEnum.DYNAMIC, null, s3Options)
+                .doOnSuccess(response -> {
+                    out3[0] = response;
+                })
+                .doOnError(throwable -> {
+                    err3[0] = throwable;
+                })
+                .test().awaitCount(1);
+        Assert.assertNotNull(out3[0]);          // expecting list objects result
+        Assert.assertEquals(((ListObjectsV2Response) out3[0]).contents().size(), 10);  // no of objects should be 10
+        Assert.assertNull(err3[0]);
     }
 
     @Test

@@ -22,11 +22,14 @@ import org.elasticsearch.client.RestHighLevelClient;
 import org.elasticsearch.index.query.QueryBuilders;
 import org.elasticsearch.index.query.QueryStringQueryBuilder;
 import org.elasticsearch.search.builder.SearchSourceBuilder;
+import software.amazon.awssdk.services.kafka.model.BadRequestException;
 
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+
+import static org.apache.commons.lang3.StringUtils.isEmpty;
 
 public class ElasticsearchClientImpl extends BaseElasticsearchClient implements ElasticsearchClient {
 
@@ -110,7 +113,7 @@ public class ElasticsearchClientImpl extends BaseElasticsearchClient implements 
             SearchSourceBuilder searchSourceBuilder = new SearchSourceBuilder();
             QueryStringQueryBuilder queryStringBuilder =
                     constructQueryStringParams(
-                            QueryBuilders.queryStringQuery("(" + queryObject.getQueryString() + ") AND "
+                            QueryBuilders.queryStringQuery("(" + queryObject.getQueryStringQuery() + ") AND "
                                     + "schemaId:\"" + queryObject.getSchemaId() + "\""),
                             queryObject);
 

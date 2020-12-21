@@ -126,7 +126,7 @@ public class GraalEngine {
          *
          * @param after the operation to perform after this operation
          * @return a composed {@code Consumer} that performs in sequence this operation followed by the {@code after}
-         *     operation
+         *         operation
          * @throws NullPointerException if {@code after} is null
          */
         default java.util.function.Consumer<T> andThen(java.util.function.Consumer<? super T> after) {
@@ -227,7 +227,7 @@ public class GraalEngine {
                         io.vertx.core.json.JsonObject.class, v -> {
                             final Value it = Value.asValue(v);
                             return it.hasMembers() && !it.hasArrayElements();
-                        }, io.vertx.core.json.JsonObject::new)
+                        }, io.vertx.core.json.JsonObject::mapFrom)
 
                 // map native JSON Array to Vert.x JSONArray
                 .targetTypeMapping(
@@ -235,7 +235,7 @@ public class GraalEngine {
                         io.vertx.core.json.JsonArray.class, v -> {
                             final Value it = Value.asValue(v);
                             return it.hasArrayElements();
-                        }, io.vertx.core.json.JsonArray::new)
+                        }, v -> new io.vertx.core.json.JsonArray(v).copy())
 
                 // Ensure Arrays are exposed as Set when the Java API is accepting Set
                 .targetTypeMapping(List.class, Set.class, null, HashSet::new)

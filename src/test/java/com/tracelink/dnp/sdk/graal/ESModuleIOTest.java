@@ -62,20 +62,20 @@ public class ESModuleIOTest {
     }
 
     @Test
-    public void testParentSuccess() throws URISyntaxException {
+    public void testParentSuccess() throws IOException, URISyntaxException {
         String uri = "file:" + rootDirectory.resolve("handlers");
         String parent = moduleIO.getParent(uri);
         assertThat(Path.of(parent), is(rootDirectory));
     }
 
-    @Test(expected = IllegalArgumentException.class)
-    public void testParentOutsideOfRoot() throws URISyntaxException {
+    @Test(expected = IOException.class)
+    public void testParentOutsideOfRoot() throws IOException, URISyntaxException {
         Path path = rootDirectory.getParent().resolve("module1/handlers");
         moduleIO.getParent("file:" + path);
     }
 
-    @Test(expected = IllegalArgumentException.class)
-    public void testParentNotFound() throws URISyntaxException {
+    @Test(expected = IOException.class)
+    public void testParentNotFound() throws IOException, URISyntaxException {
         String uri = "file:" + rootDirectory.resolve("no-such-directory");
         moduleIO.getParent(uri);
     }

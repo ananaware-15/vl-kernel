@@ -274,7 +274,9 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .doOnError(err -> kernelLogger.error("Error while undeploying verticle:", err));
 
         var deployWork = Observable.fromIterable(deployList)
-                .flatMapSingle(this::deployVerticle)
+                .flatMapSingle(module -> Single.just(module)
+                        .observeOn(Schedulers.io())
+                        .flatMap(this::deployVerticle))
                 .map(Pair::getLeft)
                 .toList()
                 .doOnSuccess(succ -> kernelLogger.info("Deployed all verticles from the list: size: {}",
@@ -291,8 +293,9 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .doOnSuccess(this::getKernelConfig)
                 .map(this::getModuleContextList)
                 .flatMap(modules -> Observable.fromIterable(modules)
-                        .observeOn(Schedulers.io())
-                        .flatMapSingle(this::deployVerticle)
+                        .flatMapSingle(module -> Single.just(module)
+                                .observeOn(Schedulers.io())
+                                .flatMap(this::deployVerticle))
                         .toList());
     }
 

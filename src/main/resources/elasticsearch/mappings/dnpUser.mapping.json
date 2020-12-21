@@ -169,10 +169,15 @@
           "properties": {
             "name": {
               "type": "text",
+              "index": false,
+              "store": false
+            },
+            "location": {
+              "type": "text",
               "index": true,
               "store": true
             },
-            "location": {
+            "tag": {
               "type": "text",
               "index": true,
               "store": true

@@ -39,42 +39,12 @@ public class JsEntityTest extends JsTestBase {
     private static final String funcName = "handleEvent";
 
     @Test(timeout = TIMEOUT)
-    public void executeSuccess() {
-        JsEntity jsEntity = createJsEntity("execute.js");
-        executeSuccess(jsEntity);
-    }
-
-    private void executeSuccess(JsEntity jsEntity) {
-        String msg = uuid();
-        Value event = createEvent(msg);
-
-        Try<String> execute = jsEntity.execute(contextPool, dnpContextJs, funcName, event);
-        assertThat(execute.get(), is("exec-" + msg));
-    }
-
-    @Test(timeout = TIMEOUT)
-    public void executeFail() {
-        JsEntity jsEntity = createJsEntity("execute.js");
-        executeFail(jsEntity);
-    }
-
-    private void executeFail(JsEntity jsEntity) {
-        String msg = "fail";
-        Value event = createEvent(msg);
-
-        Try<String> execute = jsEntity.execute(contextPool, dnpContextJs, funcName, event);
-        assertThat(execute.isSuccess(), is(false));
-        assertThat(execute.getCause(), is(instanceOf(BadRequestException.class)));
-        assertThat(execute.getCause().getMessage(), startsWith("JavaScript error 'Error: fail'"));
-    }
-
-    @Test(timeout = TIMEOUT)
     public void asyncExecuteSuccess() {
         JsEntity jsEntity = createJsEntity("asyncExecute.js");
-        asyncExecuteSuccess(jsEntity);
+        asyncExecuteSuccess(jsEntity, "asyncExec-");
     }
 
-    private void asyncExecuteSuccess(JsEntity jsEntity) {
+    private void asyncExecuteSuccess(JsEntity jsEntity, String prefix) {
         String msg = uuid();
         Value event = createEvent(msg);
 
@@ -83,7 +53,7 @@ public class JsEntityTest extends JsTestBase {
                     assertThat(str, is(not(emptyOrNullString())));
                     Map<String, Object> map =
                             Json.decodeValue(str, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
-                    assertThat(map.get("message"), is("asyncExec-" + msg));
+                    assertThat(map.get("message"), is(prefix + msg));
                 })
                 .test()
                 .assertNoErrors();
@@ -141,17 +111,17 @@ public class JsEntityTest extends JsTestBase {
             switch (i % 5) {
                 case 0:
                     numExec.incrementAndGet();
-                    executeSuccess(jsEntity);
+                    asyncExecuteSuccess(jsEntity, "exec-");
                     break;
 
                 case 1:
                     numExec.incrementAndGet();
-                    executeFail(jsEntity);
+                    asyncExecuteFail(jsEntity);
                     break;
 
                 case 2:
                     numAsyncExec.incrementAndGet();
-                    asyncExecuteSuccess(jsEntityAsync);
+                    asyncExecuteSuccess(jsEntityAsync, "asyncExec-");
                     break;
 
                 case 3:

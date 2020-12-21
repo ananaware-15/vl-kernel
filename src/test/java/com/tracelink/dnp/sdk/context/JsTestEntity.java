@@ -44,12 +44,4 @@ public class JsTestEntity extends JsEntity {
 
         return super.asyncExecute(graalContextPool, dnpContextJs, funcName, args.toArray());
     }
-
-    public Try<String> execute(String jsonInputEvent) {
-        List<Object> args = Lists.newArrayList();
-        args.add(dnpContextJs);
-        args.add(JsUtils.wrapObjectForJavaScript(jsonInputEvent));
-
-        return super.execute(graalContextPool, dnpContextJs, funcName, args.toArray());
-    }
 }

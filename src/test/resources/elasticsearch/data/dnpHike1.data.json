@@ -1,7 +1,4 @@
 {
-  "appName": "tracelinkHikingApp",
-  "dataspace": "default",
-  "ownerId": "123456789",
   "id": "123",
   "schemaId": "dnpHike",
   "objectTypeSchemaVersion": 1,

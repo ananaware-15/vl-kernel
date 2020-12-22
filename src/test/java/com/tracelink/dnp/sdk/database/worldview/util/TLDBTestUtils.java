@@ -236,8 +236,8 @@ public class TLDBTestUtils {
                 + "\t\"id\": \"123\",\n"
                 + "\t\"objectType\": \"workflow:object:v1\",\n"
                 + "    \"data\": {\n"
-                + "    \t\"testBaseState\": \"" + baseState + "\",\n"
-                + "    \t\"testSubState\": \"" + subState + "\"\n"
+                + "    \t\"currentBaseState\": \"" + baseState + "\",\n"
+                + "    \t\"currentSubState\": \"" + subState + "\"\n"
                 + "    }\n"
                 + "}";
     }

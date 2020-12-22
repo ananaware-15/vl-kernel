@@ -29,7 +29,10 @@ import org.elasticsearch.common.xcontent.NamedXContentRegistry;
 import org.elasticsearch.common.xcontent.XContentFactory;
 import org.elasticsearch.common.xcontent.XContentParser;
 import org.elasticsearch.common.xcontent.XContentType;
+import org.elasticsearch.index.query.MatchQueryBuilder;
 import org.elasticsearch.index.query.QueryBuilders;
+import org.elasticsearch.index.reindex.BulkByScrollResponse;
+import org.elasticsearch.index.reindex.DeleteByQueryRequest;
 import org.elasticsearch.search.SearchModule;
 import org.elasticsearch.search.builder.SearchSourceBuilder;
 
@@ -151,9 +154,9 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             var queryStringSB = new StringBuilder();
 
             if (!isEmpty(queryObject.getSchemaId())) {
-                queryStringSB.append("schemaId:\"").append(queryObject.getSchemaId()).append("\"");
+                queryStringSB.append(SCHEMA_ID).append(":\"").append(queryObject.getSchemaId()).append("\"");
             } else {
-                throw new BadRequestException("schemaId cannot be empty");
+                throw new BadRequestException(SCHEMA_ID + " cannot be empty");
             }
 
             if (!isEmpty(queryObject.getQueryStringQuery())) {
@@ -203,6 +206,28 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
     }
 
+    /**
+     * Delete all the documents for a given application specified in the header for a given index
+     * @param indexType elasticsearch indexType
+     * @return ES response object {@code Single<{@link BulkByScrollResponse}>}
+     */
+    public Single<BulkByScrollResponse> deleteByApp(ESIndexTypeEnum indexType) {
+        DeleteByQueryRequest deleteByQueryRequest = new DeleteByQueryRequest(getIndexByType(indexType))
+                .setQuery(new MatchQueryBuilder(APP_NAME, dnpHeaderData.getAppName()));
+        return restHighLevelClientRx.rxDeleteByQueryAsync(deleteByQueryRequest, RequestOptions.DEFAULT);
+    }
+
+    /**
+     * Delete all the documents for a given dataspace specified in the header for a given index
+     * @param indexType elasticsearch indexType
+     * @return ES response object {@code Single<{@link BulkByScrollResponse}>}
+     */
+    public Single<BulkByScrollResponse> deleteByDataspace(ESIndexTypeEnum indexType) {
+        DeleteByQueryRequest deleteByQueryRequest = new DeleteByQueryRequest(getIndexByType(indexType))
+                .setQuery(new MatchQueryBuilder(APP_NAME, dnpHeaderData.getDataSpace()));
+        return restHighLevelClientRx.rxDeleteByQueryAsync(deleteByQueryRequest, RequestOptions.DEFAULT);
+    }
+
     private Single<BulkResponse> indexInternal(ESIndexTypeEnum indexType,
                                                List<String> payload,
                                                DocWriteRequest.OpType opType) {
@@ -223,7 +248,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             List<String> docIds = successes.stream()
                     .map(s -> s.getResult().get().getMap())
                     .filter(mapItem -> mapItem.get("id") != null)
-                    .map(mapItem -> String.format("%s%s", mapItem.get("schemaId"), mapItem.get("id")))
+                    .map(mapItem -> String.format("%s%s", mapItem.get(SCHEMA_ID), mapItem.get("id")))
                     .collect(Collectors.toList());
 
             List<ElasticsearchValidationResult> schemaVersionFailures = Collections.emptyList();
@@ -243,14 +268,14 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                         resp -> resp.getResponse().getId(),
                                         resp -> (Integer) resp.getResponse()
                                                 .getSourceAsMap()
-                                                .get("objectTypeSchemaVersion")
+                                                .get(SCHEMA_VERSION)
                                 ));
 
                 Map<Boolean, List<ElasticsearchValidationResult>> schemaVersionCheck = successes.stream()
                         .map(validationResult -> {
                             JsonObject docJsonObject = validationResult.getResult().get();
                             Map<String, Object> docMap = docJsonObject.getMap();
-                            String docId = String.format("%s%s", docMap.get("schemaId"), docMap.get("id"));
+                            String docId = String.format("%s%s", docMap.get(SCHEMA_ID), docMap.get("id"));
                             return Pair.of(docId, docJsonObject.toString());
                         })
                         .filter(pair -> schemaVersionMap.get(pair.getLeft()) != null)
@@ -284,6 +309,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
             successes.stream().map(s -> s.getResult().get().getMap())
                     .map(mitem -> {
+                        mitem.put(APP_NAME, dnpHeaderData.getAppName());
+                        mitem.put(DATASPACE, dnpHeaderData.getDataSpace());
                         DocWriteRequest<?> req =
                                 opType == DocWriteRequest.OpType.UPDATE
                                         ? toUpdateRequest(getIndexByType(indexType), mitem) :

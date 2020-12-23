@@ -189,14 +189,14 @@ public class DnpContextRxImpl implements DnpContextRx {
         logger.info("wvCacheEnabled={}, set env var WV_CACHE_ENABLE (true|false) to change it",wvCacheEnabled);
         logger.info("enableTLDBDataCache={}, set cfgmap var enableTLDBDataCache (true|false) to change it",
                      cacheConfig.isEnableTLDBDataCache());
-        logger.info( "enableTLDBDataCacheTestMode={}, set cfgmap var enableTLDBDataCacheTestMode (true|false) to " +
-                              "change it",cacheConfig.isCacheTestMode());
+        logger.info("enableTLDBDataCacheTestMode={}, set cfgmap var enableTLDBDataCacheTestMode (true|false) to "
+                            + "change it",cacheConfig.isCacheTestMode());
 
         //disable caching if we are not in test-mode
         // TODO: remove this after cache invalidation testing
         if (! cacheConfig.isCacheTestMode()) {
-            logger.warn("* IMPLICIT CACHE TEMPORARILY DISABLED * use cfgmap var enableTLDBDataCacheTestMode=true to" +
-                                " enable.");
+            logger.warn("* IMPLICIT CACHE TEMPORARILY DISABLED * use cfgmap var enableTLDBDataCacheTestMode=true to"
+                                + " enable.");
             wvCacheEnabled = false;
         }
         //ENDTODO

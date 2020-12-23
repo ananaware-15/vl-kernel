@@ -52,7 +52,7 @@
         <docker.helmclient>/usr/local/bin</docker.helmclient>
         <docker.verticle.file>${shadedServerJarName}-fat.jar</docker.verticle.file>
         <docker.container.port>8080</docker.container.port>
-        <lib-dnp-javasdk.version>2.7.0</lib-dnp-javasdk.version>
+        <lib-dnp-javasdk.version>2.8.0</lib-dnp-javasdk.version>
     </properties>
 
     <reporting>
@@ -188,6 +188,7 @@
                                 <runCmds>
                                     <run>useradd -d /home/tlkernel -m -s /bin/bash tlkernel</run>
                                     <run>chown tlkernel ${docker.verticle.home}</run>
+                                    <run>chown tlkernel ${docker.helmclient}</run>
                                 </runCmds>
                                 <user>tlkernel</user>
                                 <cmd>${docker.cmd}</cmd>

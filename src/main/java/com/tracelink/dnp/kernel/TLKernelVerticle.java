@@ -12,29 +12,30 @@ import com.tracelink.dnp.sdk.config.TLConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
+import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
+import com.tracelink.dnp.sdk.health.liveness.LivenessStatus;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.TLThreadHelper;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
+import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.reactivex.subjects.PublishSubject;
 import io.vertx.config.ConfigChange;
 import io.vertx.core.DeploymentOptions;
 import io.vertx.core.json.JsonObject;
-import io.vertx.reactivex.core.Promise;
-import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.http.HttpServer;
 import io.vertx.reactivex.ext.healthchecks.HealthCheckHandler;
 import io.vertx.reactivex.ext.healthchecks.HealthChecks;
 import io.vertx.reactivex.ext.web.Router;
 import io.vertx.reactivex.ext.web.RoutingContext;
 import io.vertx.reactivex.micrometer.PrometheusScrapingHandler;
-import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
@@ -54,10 +55,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.sdk.utils.JsUtils.JS_DIRECTORY;
 import static java.lang.String.format;
 
 public class TLKernelVerticle extends TLBaseVerticle {
@@ -75,38 +74,12 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private PublishSubject<ConfigChange> configChangePublisher;
 
 
-    private static Maybe<DeploymentData> expandJarToTmpDir(Vertx vertx, DeploymentData dd, ModuleType moduleType) {
-        return vertx.rxExecuteBlocking(promise -> {
-            ResourceUtils.expandJarToTempDirectory(dd.jarPath())
-                    .map(tempDirPath -> moveTempDirIfJs(tempDirPath, moduleType))
-                    .map(Path::toAbsolutePath)
-                    .map(Path::normalize)
-                    .map(dd::setExpandedPath)
-                    .onSuccess((Consumer<DeploymentData>) promise::complete)
-                    .onFailure(promise::fail);
-        });
-    }
-
-    /**
-     * Using moveDirectoryToDirectory- it moves the temp directory within build/output/js. Reason since we don't have
-     * unique module Names we can't rely of keeping the folder name same as module name, thus keeping the modules
-     * under tmp directory but within build/output/js. Use case -> 3 manifest for one app
-     * Ex1 manifest1 -> build/output/js/temp_dnp1032424001880085475/mod1
-     *     manifest2 -> build/output/js/temp_dnp10655936865892420217/mod1
-     *     manifest3 -> build/output/js/temp_dnp10655936865896134689/mod1
-     * @param tempDirPath expanded path location
-     * @param moduleType moduleTYpe
-     * @return path based on moduleType
-     */
-    private static Path moveTempDirIfJs(Path tempDirPath, ModuleType moduleType) {
-        if (moduleType != ModuleType.JAVASCRIPT) {
-            return tempDirPath;
-        }
-
-        Try.run(() -> FileUtils.moveDirectoryToDirectory(tempDirPath.toFile(), new File(JS_DIRECTORY), true))
-                .onFailure(err -> kernelLogger.error("Error While moving tmp directory to js location", err));
-        var finalModuleLocation = JS_DIRECTORY + "/" + tempDirPath.getFileName();
-        return Path.of(finalModuleLocation);
+    private static Maybe<DeploymentData> expandJarToTmpDir(DeploymentData dd) {
+        return ResourceUtils.expandJarToTempDirectory(dd.jarPath())
+                .toMaybe()
+                .map(Path::toAbsolutePath)
+                .map(Path::normalize)
+                .map(dd::setExpandedPath);
     }
 
     private static Maybe<DeploymentData> createTemplateVerticle(DeploymentData dd) {
@@ -130,22 +103,25 @@ public class TLKernelVerticle extends TLBaseVerticle {
         if (kernelLogger == null) {
             kernelLogger = Utils.createLogger("default", "kernelLogger", "prometheus",
                     TLKernelVerticle.class, baseLogger.getLicensePlate(), moduleContext);
-
-            DeployConfigUtil.setLogger(kernelLogger);
         }
+
+        DeployConfigUtil.setLogger(kernelLogger);
 
         setupConfigChange();
 
+        // Initialize WV clients cache
+        WorldviewClientsCache.getInstance().init(vertx);
+
+        // Retrieve and process configuration
         TLConfigRetriever tlConfigRetriever = new TLConfigRetriever(vertx, kernelLogger);
         tlConfigRetriever.initialize(this::onConfigChange);
         tlConfigRetriever.rxGetConfig()
                 .doOnSuccess(x -> kernelLogger.info(format("Config retrieved: %s", x.encodePrettily())))
-                .doOnSuccess(this::processConfig)
                 .doOnError(e -> kernelLogger.error("Failed to retrieve config", e))
+                .flatMap(this::processConfig)
+                .doOnSuccess(x -> kernelLogger.info("Done processing config, {} modules deployed", x.size()))
+                .doOnError(ex -> kernelLogger.error("Failed to process config", ex))
                 .subscribe();
-
-        // Initialize WV clients cache
-        WorldviewClientsCache.getInstance().init(vertx);
 
         router = Router.router(vertx);
 
@@ -158,6 +134,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
         router.get("/applications").handler(this::getApplications);
 
         router.get("/reload").handler(this::sendReload);
+
+        router.get("/alive").handler(this::getAlive);
 
         HttpServer server = vertx.createHttpServer();
         server.requestHandler(router)
@@ -194,6 +172,19 @@ public class TLKernelVerticle extends TLBaseVerticle {
         } else {
             return Completable.complete();
         }
+    }
+
+    private void getAlive(RoutingContext routingContext) {
+        LivenessStatus livenessStatus = LivenessManager.getInstance().getLivenessStatus();
+        int livenessStatusCode = livenessStatus.getIsAlive() ? 200 : 503;
+
+        JsonObject livenessStatusJson = new JsonObject();
+
+        if (!livenessStatus.getIsAlive()) {
+            livenessStatusJson.put("reasonCode", livenessStatus.getReasonCode());
+        }
+
+        routingContext.response().setStatusCode(livenessStatusCode).end(livenessStatusJson.toString());
     }
 
     private void getApplications(RoutingContext routingContext) {
@@ -253,7 +244,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         List<String> artifactList = moduleContextList
                 .stream()
-                .map(this::getArtifactName)
+                .map(this::getArtifactNameUnique)
                 .collect(Collectors.toList());
 
         List<String> undeployList = deploymentIds.keySet().stream()
@@ -264,9 +255,13 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .filter(name -> !deploymentIds.containsKey(name))
                 .collect(Collectors.toSet());
 
+        kernelLogger.info("Artifacts in new config: {}", artifactList);
+        kernelLogger.info("Artifacts to undeploy: {}", undeployList);
+        kernelLogger.info("Artifacts to deploy: {}", deployArtifactList);
+
         List<ModuleContext> deployList = moduleContextList
                 .stream()
-                .filter(moduleContext -> deployArtifactList.contains(getArtifactName(moduleContext)))
+                .filter(moduleContext -> deployArtifactList.contains(getArtifactNameUnique(moduleContext)))
                 .collect(Collectors.toList());
 
         var undeployWork = Observable.fromIterable(undeployList)
@@ -279,7 +274,9 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .doOnError(err -> kernelLogger.error("Error while undeploying verticle:", err));
 
         var deployWork = Observable.fromIterable(deployList)
-                .flatMapSingle(this::deployVerticle)
+                .flatMapSingle(module -> Single.just(module)
+                        .observeOn(Schedulers.io())
+                        .flatMap(this::deployVerticle))
                 .map(Pair::getLeft)
                 .toList()
                 .doOnSuccess(succ -> kernelLogger.info("Deployed all verticles from the list: size: {}",
@@ -290,19 +287,16 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .doOnSuccess(id -> kernelLogger.info("onConfigChange : Finished applying config changes"));
     }
 
-    private void processConfig(JsonObject obj) {
-        configChangeItem.setNewConfiguration(obj);
-
-        getKernelConfig(obj);
-
-        var deploys = getModuleContextList(obj)
-                .stream()
-                .map(this::deployVerticle)
-                .collect(Collectors.toList());
-
-        Single.merge(deploys)
-                .subscribe();
-
+    private Single<List<Pair<String, String>>> processConfig(JsonObject config) {
+        return Single.just(config)
+                .doOnSuccess(configChangeItem::setNewConfiguration)
+                .doOnSuccess(this::getKernelConfig)
+                .map(this::getModuleContextList)
+                .flatMap(modules -> Observable.fromIterable(modules)
+                        .flatMapSingle(module -> Single.just(module)
+                                .observeOn(Schedulers.io())
+                                .flatMap(this::deployVerticle))
+                        .toList());
     }
 
     private void getKernelConfig(JsonObject obj) {
@@ -358,7 +352,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .map((dd) -> dd.setArtifactLocation(currentDir + "/" + artifact))
                 .map((dd) -> dd.setArtifact(new File(dd.artifactLocation())))
                 .toMaybe()
-                .flatMap(dd -> expandJarToTmpDir(vertx, dd, moduleContext.getModuleType()))
+                .flatMap(TLKernelVerticle::expandJarToTmpDir)
                 .flatMap(TLKernelVerticle::createTemplateVerticle)
                 .map((dd) -> createDeploymentOptions(isoGroup, dd))
                 .flatMapSingle(this::vertxDeployVerticle)
@@ -390,6 +384,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .put("deploymentName", deploymentConfig.getDeploymentName())
                 .put("deploymentTag", deploymentConfig.getDeploymentTag())
                 .put("moduleName", moduleContext.getModuleName())
+                .put("moduleType", moduleContext.getModuleType().name())
                 .put("provider", moduleContext.getProvider())
                 .put("buildName", moduleContext.getBuildName())
                 .put("appName", moduleContext.getAppName())
@@ -421,20 +416,20 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private Single<Pair<String, String>> deployVerticle(ModuleContext moduleContext) {
         var artifact = getArtifactName(moduleContext);
         return downloadArtifactFromBucket(artifact, moduleContext)
-                .flatMap(pathToArtifact -> invokeDeploy(moduleContext, pathToArtifact))
-                .doOnSuccess(res -> processDeploymentResult(artifact, res))
+                .flatMap(targetName -> invokeDeploy(moduleContext, targetName)
+                        .doOnSuccess(res -> processDeploymentResult(targetName, res)))
                 .doOnError(e -> kernelLogger.error("Error in deploying verticle", e));
     }
 
-    private GetObjectRequest.Builder downloadJarReq(String name, GetObjectRequest.Builder gor,
-                                                    ModuleContext moduleContext) {
+    private void buildDownloadRequest(String name, GetObjectRequest.Builder gor, ModuleContext moduleContext) {
+        String bucket = bucket_name;
         if (moduleContext.getModuleType() == ModuleType.JAVASCRIPT) {
-            var jsArtifactBucket = Try.ofNullable(moduleContext.getConfigMap().get(JS_ARTIFACT_BUCKET))
+            bucket = Try.ofNullable(moduleContext.getConfigMap().get(JS_ARTIFACT_BUCKET))
                     .map(Object::toString)
                     .orElse(DEFAULT_JS_BUCKET);
-            return gor.key(name).bucket(jsArtifactBucket);
         }
-        return gor.key(name).bucket(bucket_name);
+
+        gor.key(name).bucket(bucket);
     }
 
     /**
@@ -455,28 +450,29 @@ public class TLKernelVerticle extends TLBaseVerticle {
         final S3AsyncClient s3 = S3AsyncClient.builder()
                 .credentialsProvider(cred).region(Region.US_EAST_1).build();
 
-        File outputFile = new File(currentDir + "/" + artifact);
-
+        String targetName = getArtifactNameUnique(moduleContext);
+        File outputFile = new File(currentDir + "/" + targetName);
         if (outputFile.exists()) {
-            kernelLogger.info("File exists");
-            return Single.just(artifact);
+            kernelLogger.info("File {} exists, skipping download", artifact);
+            return Single.just(targetName);
         } else {
-            outputFile.getParentFile().mkdirs();
-            return vertx.rxExecuteBlocking(promise -> getFile(promise, moduleContext, s3, artifact, outputFile))
-                    .doOnSuccess(item -> kernelLogger.info("Downloaded Jar file " + artifact))
-                    .doOnError(e -> kernelLogger.error("Failed to download Jar file " + artifact))
-                    .map(item -> artifact)
-                    .toSingle();
+            return Single.fromCallable(() -> outputFile.getParentFile().mkdirs())
+                    .flatMap(x -> getFile(moduleContext, s3, artifact, outputFile))
+                    .doOnSuccess(file -> kernelLogger.info("Downloaded [{}] to [{}]",
+                            artifact, file.getAbsolutePath()))
+                    .doOnError(ex -> kernelLogger.error("Failed to download [" + artifact + "]", ex))
+                    .map(file -> targetName);
         }
-
     }
 
-    private void getFile(Promise<Object> promise, ModuleContext moduleContext,
-                         S3AsyncClient s3, String jarName, File outputFile) {
-        Maybe.fromFuture(s3.getObject(builder -> downloadJarReq(jarName, builder, moduleContext),
-                AsyncResponseTransformer.toFile(outputFile))
-                .toCompletableFuture())
-                .subscribe(promise::complete, promise::fail);
+    private Single<File> getFile(ModuleContext moduleContext, S3AsyncClient s3, String jarName, File outputFile) {
+        kernelLogger.info("Attempting download [{}] to [{}]", jarName, outputFile.getAbsolutePath());
+        var getFuture =
+                s3.getObject(builder -> buildDownloadRequest(jarName, builder, moduleContext),
+                        AsyncResponseTransformer.toFile(outputFile));
+        return RxUtils.fromFuture(getFuture)
+                .observeOn(Schedulers.io())
+                .map(resp -> outputFile);
     }
 
     private Single<String> vertxDeployVerticle(DeploymentData dd) {
@@ -489,6 +485,12 @@ public class TLKernelVerticle extends TLBaseVerticle {
         return moduleContext.getModuleType() == ModuleType.JAVASCRIPT
                 ? moduleContext.getJsFile()
                 : moduleContext.getJar();
+    }
+
+    private String getArtifactNameUnique(ModuleContext moduleContext) {
+        String id = "_" + StringUtils.defaultIfEmpty(moduleContext.getManifestId(), moduleContext.getAppversionId());
+        String artifactName = getArtifactName(moduleContext);
+        return artifactName.replaceFirst("(\\.\\w{2,3})$", id + "$1");
     }
 
     static class DeploymentData {

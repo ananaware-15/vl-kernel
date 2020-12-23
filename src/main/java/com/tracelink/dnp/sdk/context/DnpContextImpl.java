@@ -181,7 +181,7 @@ public class DnpContextImpl implements DnpContext {
         return TLDBClientRxCacheAdapterImpl.Builder.newInstance()
            .withMemcachedClient(memcachedClientRx)
            .withLogger(logger)
-           .withWvCachingEnabled(EnvironmentUtils.getValue("WV_CACHE_ENABLED", false))
+           .withWvCachingEnabled(EnvironmentUtils.getValue("WV_CACHE_ENABLE", false))
            .withTldbDataCacheConfig(cacheConfig)
            .withMetricRegistry(new TLDBCacheMetricRegistry(
                    TLDBClientRxCacheAdapterImpl.class,

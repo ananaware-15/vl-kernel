@@ -44,6 +44,7 @@
     "hobbies": [
       { "name": "basketball",
         "location": "court",
+        "tag": "basketball",
         "organization": [
           { "name":  "NBA",
             "founded": 1946},
@@ -51,7 +52,7 @@
             "founded": 1906}
         ]
       },
-      {"name": "ski", "location":  "resort"}
+      {"name": "ski", "location":  "resort", "tag": "ski"}
     ]
   }
 }

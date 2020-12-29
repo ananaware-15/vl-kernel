@@ -50,7 +50,7 @@ public class TLDBDataCacheConfig {
          * @return the builder
          */
         public Builder from(JsonObject configMapAsJsonObject) {
-            enableTLDBDataCache = configMapAsJsonObject.getBoolean(ENABLE_TLDB_DATA_CACHE,true);
+            enableTLDBDataCache = configMapAsJsonObject.getBoolean(ENABLE_TLDB_DATA_CACHE,false);
             tldbDataCacheTTL = configMapAsJsonObject.getInteger(TLDB_DATA_CACHE_TTL,0);
             cacheTestMode = configMapAsJsonObject.getBoolean(ENABLE_TLDB_DATA_CACHE_TEST_MODE, false);
             return this;

@@ -42,8 +42,8 @@
       }
     ],
     "hobbies": [
-      {"name": "ice skating", "location": "rink"},
-      {"name": "tennis", "location":  "court"}
+      {"name": "ice skating", "location": "rink", "tag": "ice skating"},
+      {"name": "tennis", "location": "court", "tag": "tennis"}
     ]
   }
 }

@@ -134,7 +134,7 @@ public class JsTransitionActionHandler extends JsEntity {
      * @return true if the transition succeeds
      */
     public Single<Boolean> triggerTransition(DnpContextJs context, CommonTransitionV1 transition) {
-        return execute(graalContextPool, context, "triggerTransition", context,
-                JsUtils.wrapAnyObjectForJavaScript(transition)).toSingle().map(Boolean::valueOf);
+        return asyncExecute(graalContextPool, context, "triggerTransition", context,
+                JsUtils.wrapAnyObjectForJavaScript(transition)).map(Boolean::valueOf);
     }
 }

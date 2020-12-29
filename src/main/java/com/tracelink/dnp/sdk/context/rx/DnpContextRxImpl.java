@@ -185,10 +185,12 @@ public class DnpContextRxImpl implements DnpContextRx {
         JsonObject config = JsonObject.of(moduleContext.getConfigMap());
         TLDBDataCacheConfig cacheConfig = TLDBDataCacheConfig.builder().from(config).build();
 
+        boolean wvCacheEnabled = EnvironmentUtils.getValue("WV_CACHE_ENABLE", false);
+
         return TLDBClientRxCacheAdapterImpl.Builder.newInstance()
            .withMemcachedClient(memcachedClientRx)
            .withLogger(logger)
-           .withWvCachingEnabled(EnvironmentUtils.getValue("WV_CACHE_ENABLE", false))
+           .withWvCachingEnabled(wvCacheEnabled)
            .withTldbDataCacheConfig(cacheConfig)
            .withMetricRegistry(new TLDBCacheMetricRegistry(
                    TLDBClientRxCacheAdapterImpl.class,

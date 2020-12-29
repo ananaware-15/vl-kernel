@@ -1,0 +1,35 @@
+package com.tracelink.dnp.sdk.context.worldview;
+
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
+import com.tracelink.wv.utils.schema.SchemaValidator;
+
+public abstract class BaseWorldviewClient {
+
+    public static final String OWNER_ID = "ownerId";
+    public static final String PARTNER_NODE_ID = "partnerNodeId";
+    public static final String OBJECT_TYPE = "objectType";
+    public static final String SCHEMA_ID = "schemaId";
+    public static final String SCHEMA_VERSION = "objectTypeSchemaVersion";
+    public static final String APP_NAME = "appName";
+    public static final String DATASPACE = "dataspace";
+
+    protected final DnpHeaderData dnpHeaderData;
+    protected final String dataspace;
+    protected final String application;
+    protected final String ownerId;
+    protected final ContextLogger contextLogger;
+    protected final SchemaValidator schemaValidator;
+
+    protected BaseWorldviewClient(
+            ContextLogger contextLogger,
+            DnpHeaderData dnpHeaderData,
+            SchemaValidator schemaValidator) {
+        this.dnpHeaderData = dnpHeaderData;
+        this.ownerId = dnpHeaderData.getOwnerId();
+        this.dataspace = dnpHeaderData.getDataSpace();
+        this.application = dnpHeaderData.getAppName();
+        this.contextLogger = contextLogger;
+        this.schemaValidator = schemaValidator;
+    }
+}

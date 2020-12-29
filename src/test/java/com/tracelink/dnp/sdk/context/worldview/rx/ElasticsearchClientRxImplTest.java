@@ -46,6 +46,7 @@ import org.elasticsearch.client.RequestOptions;
 import org.elasticsearch.client.Response;
 import org.elasticsearch.client.RestClient;
 import org.elasticsearch.client.indices.CreateIndexRequest;
+import org.elasticsearch.index.reindex.BulkByScrollResponse;
 import org.elasticsearch.rest.RestStatus;
 import org.elasticsearch.search.aggregations.metrics.Avg;
 import org.junit.Ignore;
@@ -68,6 +69,7 @@ import org.powermock.reflect.internal.WhiteboxImpl;
 import org.testcontainers.elasticsearch.ElasticsearchContainer;
 
 import java.io.BufferedReader;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.time.LocalDateTime;
@@ -101,9 +103,11 @@ public class ElasticsearchClientRxImplTest {
     public static final String ELASTICSEARCH_PASSWORD = "changeme";
 
     private static org.elasticsearch.client.RestHighLevelClient restHighLevelClient;
+    private static io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient restHighLevelClientRx;
     private static ElasticsearchClientRxImpl elasticsearchClientRx;
     private static ContextLogger contextLogger;
     private static final Vertx vertx = Vertx.vertx();
+    private static SchemaValidator schemaValidator;
 
     @BeforeClass
     public static void before() throws Exception {
@@ -130,13 +134,13 @@ public class ElasticsearchClientRxImplTest {
         restHighLevelClient.indices().create(createMutableIndexRequest, RequestOptions.DEFAULT);
         restHighLevelClient.indices().create(createWriteOnceIndexRequest, RequestOptions.DEFAULT);
 
-        SchemaValidator schemaValidator = loadSchemaValidator();
+        schemaValidator = loadSchemaValidator();
 
         //create the module context
         ModuleContext moduleContext = Mockito.mock(ModuleContext.class); //ModuleContext.fromConfig(vertxJsonObject);
         contextLogger = Utils.createStartUpLogger(ElasticsearchClientRxImpl.class, moduleContext);
 
-        io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient restHighLevelClientRx = io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient
+        restHighLevelClientRx = io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient
                 .create(vertx, RestClient.builder(
                         HttpHost.create(container.getHttpHostAddress())));
 
@@ -613,7 +617,8 @@ public class ElasticsearchClientRxImplTest {
                 .get(ESIndexTypeEnum.MUTABLE, List.of("dnpPlayer00002", "dnpPlayer00003"))
                 .blockingGet();
         Assert.assertEquals(1, getResponse.getResponses()[0].getResponse().getSourceAsMap().get("objectTypeSchemaVersion"));
-        Assert.assertTrue(List.of("dnpPlayer00002", "dnpPlayer00003").contains(getResponse.getResponses()[0].getResponse().getId()));
+        Assert.assertTrue(getResponse.getResponses()[0].getResponse().isExists());
+        Assert.assertTrue(getResponse.getResponses()[1].getResponse().isExists());
         Assert.assertEquals(2, getResponse.getResponses().length);
     }
 
@@ -907,8 +912,88 @@ public class ElasticsearchClientRxImplTest {
         Single<BulkResponse> updateResponse = elasticsearchClientRx.update(ESIndexTypeEnum.MUTABLE, payload);
         assertEquals(200, updateResponse.blockingGet().status().getStatus());
         assertEquals(RestStatus.NOT_FOUND, updateResponse.blockingGet().getItems()[0].getFailure().getStatus());
-
     }
+
+    @Test
+    public void testDeleteByApp() throws InterruptedException, IOException {
+        EventHeaders eventHeaders = Mockito.mock(EventHeaders.class);
+        String appName = "deleteByApp";
+        Mockito.when(eventHeaders.appName()).thenReturn(appName);
+        String dataspace = "deleteByApp";
+        Mockito.when(eventHeaders.dataSpace()).thenReturn(dataspace);
+
+        ElasticsearchClientRxImpl elasticsearchClientRx = new ElasticsearchClientRxImpl(contextLogger,
+                DnpHeaderDataAdapter.from(eventHeaders),
+                schemaValidator,
+                restHighLevelClientRx,
+                restHighLevelClient);
+
+        String payloadToBeDeleted1 = ResourceUtils.loadResource("/elasticsearch/data/dnpHike1.data.json");
+        String payloadToBeDeleted2 = ResourceUtils.loadResource("/elasticsearch/data/dnpHike2.data.json");
+        List<String> payload = Arrays.asList(payloadToBeDeleted1, payloadToBeDeleted2);
+        Single<BulkResponse> response = elasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, payload);
+        assertEquals(200, response.blockingGet().status().getStatus());
+
+        //Sleep for 1 sec to ensure that the indexing is done
+        Thread.sleep(1000);
+
+        MultiGetResponse getResponse = elasticsearchClientRx
+                .get(ESIndexTypeEnum.MUTABLE, List.of("dnpHike123", "dnpHike456")).blockingGet();
+        Assert.assertEquals(2, getResponse.getResponses().length);
+        Arrays.stream(getResponse.getResponses())
+                .filter(resp -> resp.getId().equals("dnpHike123"))
+                .forEach(existedDoc -> Assert.assertTrue(existedDoc.getResponse().isExists()));
+        Arrays.stream(getResponse.getResponses())
+                .filter(resp -> resp.getId().equals("dnpHike456"))
+                .forEach(existedDoc -> Assert.assertTrue(existedDoc.getResponse().isExists()));
+
+        QueryObject queryObject = QueryObject.builder(
+                "dnpHike", "appName:deleteByApp").build();
+        SearchResponse searchResponse = elasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
+        BulkByScrollResponse deleteResponse = elasticsearchClientRx.deleteByApp(ESIndexTypeEnum.MUTABLE).blockingGet();
+        Assert.assertEquals(2, deleteResponse.getDeleted());
+    }
+
+    @Test
+    public void testDeleteByDataspace() throws InterruptedException, IOException {
+        EventHeaders eventHeaders = Mockito.mock(EventHeaders.class);
+        String appName = "deleteByDataspace";
+        Mockito.when(eventHeaders.appName()).thenReturn(appName);
+        String dataspace = "deleteByDataspace";
+        Mockito.when(eventHeaders.dataSpace()).thenReturn(dataspace);
+
+        ElasticsearchClientRxImpl elasticsearchClientRx = new ElasticsearchClientRxImpl(contextLogger,
+                DnpHeaderDataAdapter.from(eventHeaders),
+                schemaValidator,
+                restHighLevelClientRx,
+                restHighLevelClient);
+
+        String payloadToBeDeleted1 = ResourceUtils.loadResource("/elasticsearch/data/dnpHike1.data.json");
+        String payloadToBeDeleted2 = ResourceUtils.loadResource("/elasticsearch/data/dnpHike2.data.json");
+        List<String> payload = Arrays.asList(payloadToBeDeleted1, payloadToBeDeleted2);
+        Single<BulkResponse> response = elasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, payload);
+        assertEquals(200, response.blockingGet().status().getStatus());
+
+        //Sleep for 1 sec to ensure that the indexing is done
+        Thread.sleep(1000);
+
+        MultiGetResponse getResponse = elasticsearchClientRx
+                .get(ESIndexTypeEnum.MUTABLE, List.of("dnpHike123", "dnpHike456")).blockingGet();
+        Assert.assertEquals(2, getResponse.getResponses().length);
+        Arrays.stream(getResponse.getResponses())
+                .filter(resp -> resp.getId().equals("dnpHike123"))
+                .forEach(existedDoc -> Assert.assertTrue(existedDoc.getResponse().isExists()));
+        Arrays.stream(getResponse.getResponses())
+                .filter(resp -> resp.getId().equals("dnpHike456"))
+                .forEach(existedDoc -> Assert.assertTrue(existedDoc.getResponse().isExists()));
+
+        QueryObject queryObject = QueryObject.builder(
+                "dnpHike", "appName:deleteByApp").build();
+        SearchResponse searchResponse = elasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
+        BulkByScrollResponse deleteResponse = elasticsearchClientRx.deleteByDataspace(ESIndexTypeEnum.MUTABLE).blockingGet();
+        Assert.assertEquals(2, deleteResponse.getDeleted());
+    }
+
 
     private BulkResponse deleteDocument(List<String> docIds) {
         return elasticsearchClientRx.delete(ESIndexTypeEnum.MUTABLE, docIds).blockingGet();

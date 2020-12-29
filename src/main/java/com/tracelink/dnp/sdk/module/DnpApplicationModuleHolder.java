@@ -22,7 +22,9 @@ public class DnpApplicationModuleHolder extends JavaApplicationModuleHolder impl
     }
 
     private Try<DnpContext> getContext(TLContext context) {
-        return Try.of(() -> (DnpContext) context)
+        return Try.ofNullable(context)
+                .mapException(ex -> new IllegalArgumentException("Context cannot be null"))
+                .mapTry(DnpContext.class::cast)
                 .onFailure(ex -> context.log()
                         .error("Failed to convert TLContext to " + DnpContext.class.getName(), ex));
     }

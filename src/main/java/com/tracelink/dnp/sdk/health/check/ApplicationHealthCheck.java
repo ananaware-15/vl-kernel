@@ -6,6 +6,7 @@ import io.vertx.core.Handler;
 import io.vertx.core.Promise;
 import io.vertx.core.Vertx;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
@@ -54,11 +55,13 @@ public class ApplicationHealthCheck {
             @Override
             protected Handler<Promise<Boolean>> getCheckCommand() {
                 return event -> {
-                    var appHealthChecks = APP_HEALTH_CHECKS_IDS.stream()
-                            .map(healthChecksMap::get)
-                            .collect(Collectors.toList());
-                    if (healthChecksMap.isEmpty()
-                            || CollectionUtils.isEmpty(appHealthChecks)
+                    var appHealthChecks = MapUtils.isEmpty(healthChecksMap)
+                                          ? null
+                                          : APP_HEALTH_CHECKS_IDS.stream()
+                                                  .map(healthChecksMap::get)
+                                                  .filter(Objects::nonNull)
+                                                  .collect(Collectors.toList());
+                    if (CollectionUtils.isEmpty(appHealthChecks)
                             || appHealthChecks.stream().allMatch(HealthCheck::isHealthy)) {
                         event.complete();
                     } else {
@@ -119,7 +122,7 @@ public class ApplicationHealthCheck {
      */
     public static String getFailureReason() {
         return isHealthy()
-               ? null
+               ? StringUtils.EMPTY
                : Objects.nonNull(INSTANCE)
                  ? INSTANCE.appAndModulesHealthChecksManager.getFailureReason()
                  : "The ApplicationHealthCheck has not been initialized yet";

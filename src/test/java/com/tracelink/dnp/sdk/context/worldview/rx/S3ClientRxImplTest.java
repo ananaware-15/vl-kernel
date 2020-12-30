@@ -193,12 +193,10 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .test().awaitCount(1);
         Assert.assertNotNull(out2[0]);
         Assert.assertNull(err2[0]);
-
-        //add an object to the "transfer" bucket
-        addToTransferBucket();
     }
 
-    private static void addToTransferBucket() throws Exception {
+    @Test
+    public void accessTransferBucket() throws Exception {
         Map<String, String> metadata = new HashMap<>();
         metadata.put("ownerId", ownerId);
         metadata.put("schemaId", "user-schema.json");
@@ -230,6 +228,26 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .awaitCount(1)
                 .assertValueCount(1)
                 .assertNoErrors();
+
+        // try to get the object
+        final JsonObject[] out = {null};
+        final Throwable[] err = {null};
+        final Boolean[] empty = {false};
+        s3ClientRxUnderTest.getModeledObject(S3TypeEnum.TRANSFER, testKey1)
+                .doOnSuccess(response -> {
+                    out[0] = response;
+                })
+                .doOnError(throwable -> {
+                    err[0] = throwable;
+                })
+                .isEmpty()
+                .map(isEmpty -> {
+                    empty[0] = isEmpty;
+                    return isEmpty;
+                })
+                .test().awaitCount(1);
+        Assert.assertNotNull(out[0]);       // expecting the result
+        Assert.assertNull(err[0]);
     }
 
     @Test

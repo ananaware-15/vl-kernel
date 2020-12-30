@@ -21,6 +21,7 @@ import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImplTest;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.Json;
@@ -62,7 +63,7 @@ import static org.hamcrest.Matchers.*;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
 
-@Ignore
+//@Ignore
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
@@ -133,6 +134,8 @@ class ElasticsearchClientJsTest extends JsTestBase {
         Mockito.when(eventHeaders.appName()).thenReturn(appName);
         String dataspace = "default";
         Mockito.when(eventHeaders.dataSpace()).thenReturn(dataspace);
+        String ownerId = "prometheus";
+        Mockito.when(eventHeaders.ownerId()).thenReturn(ownerId);
 
         PowerMockito.mockStatic(AwsHub.class);
         BDDMockito.given(AwsHub.getInstance(vertx, moduleContext, contextLogger))
@@ -140,9 +143,10 @@ class ElasticsearchClientJsTest extends JsTestBase {
         PowerMockito.mockStatic(AwsClientConfigRegistry.class);
         BDDMockito.given(AwsClientConfigRegistry.getConfig(contextLogger, moduleContext))
                 .willReturn(Mockito.mock(AwsClientConfiguration.class));
+        WvAccessControls wvAccessControlsMock = Mockito.mock(WvAccessControls.class);
 
         ClientFactory clientFactoryMock = new ElasticsearchClientFactory(contextLogger, DnpHeaderDataAdapter.from(eventHeaders),
-                moduleContext, vertx);
+                moduleContext, vertx, wvAccessControlsMock);
 
         WhiteboxImpl.invokeMethod(clientFactoryMock, "loadElasticsearchMapping", restHighLevelClient);
 
@@ -170,10 +174,14 @@ class ElasticsearchClientJsTest extends JsTestBase {
         Mockito.when(eventHeaders.appName()).thenReturn(appName);
         String dataspace = "default";
         Mockito.when(eventHeaders.dataSpace()).thenReturn(dataspace);
+        String ownerId = "prometheus";
+        Mockito.when(eventHeaders.ownerId()).thenReturn(ownerId);
+        WvAccessControls wvAccessControlsMock = Mockito.mock(WvAccessControls.class);
 
         ElasticsearchClientRxImpl elasticsearchClientRx = new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 schemaValidator,
+                wvAccessControlsMock,
                 restHighLevelClientRx,
                 restHighLevelClient);
 

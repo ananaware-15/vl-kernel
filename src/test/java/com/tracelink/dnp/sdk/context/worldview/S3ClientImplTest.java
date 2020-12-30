@@ -112,7 +112,7 @@ public class S3ClientImplTest extends S3ClientTestBase {
         Set<String> linkingOffObjectTypes = new HashSet<>();
 
         WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn,
-                linkingOffObjectTypes);
+                linkingOffObjectTypes, contextLogger);
 
         S3ClientImpl s3Client = new S3ClientImpl(
                 Vertx.vertx(),

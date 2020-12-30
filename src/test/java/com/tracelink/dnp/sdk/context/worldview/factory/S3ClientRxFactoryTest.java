@@ -141,8 +141,10 @@ public class S3ClientRxFactoryTest {
             .withContextLogger(dnpContextMock.log())
             .withPolicyClientRx(dnpContextMock.policy())
             .withWvAccessControls(WvAccessControls.create(tlAuthzTokenClientMock,
-                                                          moduleContextMock.isLinking(),
-                                                          moduleContextMock.getLinkingOff()))
+                    moduleContextMock.isLinking(),
+                    moduleContextMock.getLinkingOff(),
+                    dnpContextMock.log()
+                    ))
         ;
 
         try {

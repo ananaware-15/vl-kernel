@@ -20,6 +20,7 @@ import com.tracelink.dnp.sdk.context.worldview.factory.ClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchValidationException;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -88,7 +89,7 @@ import static org.junit.Assert.assertTrue;
 /**
  * Tests for the {@link ElasticsearchClientRxImpl} class
  */
-@Ignore
+//@Ignore
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
@@ -149,10 +150,14 @@ public class ElasticsearchClientRxImplTest {
         Mockito.when(eventHeaders.appName()).thenReturn(appName);
         String dataspace = "default";
         Mockito.when(eventHeaders.dataSpace()).thenReturn(dataspace);
+        String ownerId = "prometheus";
+        Mockito.when(eventHeaders.ownerId()).thenReturn(ownerId);
+        WvAccessControls wvAccessControlsMock = Mockito.mock(WvAccessControls.class);
 
         elasticsearchClientRx = new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 schemaValidator,
+                wvAccessControlsMock,
                 restHighLevelClientRx,
                 restHighLevelClient);
 
@@ -164,7 +169,7 @@ public class ElasticsearchClientRxImplTest {
                 .willReturn(Mockito.mock(AwsClientConfiguration.class));
 
         ClientFactory clientFactoryMock = new ElasticsearchClientFactory(contextLogger, DnpHeaderDataAdapter.from(eventHeaders),
-                moduleContext, vertx);
+                moduleContext, vertx, wvAccessControlsMock);
 
         WhiteboxImpl.invokeMethod(clientFactoryMock, "loadElasticsearchMapping", restHighLevelClient);
 
@@ -198,6 +203,7 @@ public class ElasticsearchClientRxImplTest {
                 Map<String, Object> doc = new HashMap<>();
 
                 doc.put("schemaId", schemaId);
+                doc.put("objectType", schemaId);
                 doc.put("objectTypeSchemaVersion", 1);
                 Map<String, Object> data = new HashMap<>();
                 data.put("id", a[0].replace("\"", ""));
@@ -446,7 +452,8 @@ public class ElasticsearchClientRxImplTest {
         Assert.assertNotNull(exc.getFailedItems());
         assertTrue(exc.getFailedItems().get(0).getInputToValidate().contains(BAD_JSON));
         assertTrue(exc.getFailedItems().get(0).getResult().getCause().getMessage()
-                .startsWith("Failed to decode"));
+                .startsWith("Failed to convert"));
+
     }
 
     @Test
@@ -915,16 +922,20 @@ public class ElasticsearchClientRxImplTest {
     }
 
     @Test
-    public void testDeleteByApp() throws InterruptedException, IOException {
+    public void testDeleteByApp() throws InterruptedException {
         EventHeaders eventHeaders = Mockito.mock(EventHeaders.class);
         String appName = "deleteByApp";
         Mockito.when(eventHeaders.appName()).thenReturn(appName);
         String dataspace = "deleteByApp";
         Mockito.when(eventHeaders.dataSpace()).thenReturn(dataspace);
+        String ownerId = "prometheus";
+        Mockito.when(eventHeaders.ownerId()).thenReturn(ownerId);
+        WvAccessControls wvAccessControlsMock = Mockito.mock(WvAccessControls.class);
 
         ElasticsearchClientRxImpl elasticsearchClientRx = new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 schemaValidator,
+                wvAccessControlsMock,
                 restHighLevelClientRx,
                 restHighLevelClient);
 
@@ -955,16 +966,20 @@ public class ElasticsearchClientRxImplTest {
     }
 
     @Test
-    public void testDeleteByDataspace() throws InterruptedException, IOException {
+    public void testDeleteByDataspace() throws InterruptedException {
         EventHeaders eventHeaders = Mockito.mock(EventHeaders.class);
         String appName = "deleteByDataspace";
         Mockito.when(eventHeaders.appName()).thenReturn(appName);
         String dataspace = "deleteByDataspace";
         Mockito.when(eventHeaders.dataSpace()).thenReturn(dataspace);
+        String ownerId = "prometheus";
+        Mockito.when(eventHeaders.ownerId()).thenReturn(ownerId);
+        WvAccessControls wvAccessControlsMock = Mockito.mock(WvAccessControls.class);
 
         ElasticsearchClientRxImpl elasticsearchClientRx = new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 schemaValidator,
+                wvAccessControlsMock,
                 restHighLevelClientRx,
                 restHighLevelClient);
 

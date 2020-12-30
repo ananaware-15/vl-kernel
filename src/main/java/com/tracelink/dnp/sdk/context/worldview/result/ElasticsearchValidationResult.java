@@ -5,7 +5,21 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 
 public class ElasticsearchValidationResult {
     private String inputToValidate;
+    private Boolean processNetworkIdExists;
     private Try<JsonObject> result;
+
+    /**
+     * Constructor to create schema validation result
+     *
+     * @param toValidate    Document input/string to validate
+     * @param result        Validaton result
+     * @param processNetworkIdExists flag to show if processNetworkId field exists or not
+     */
+    public ElasticsearchValidationResult(String toValidate, Try<JsonObject> result, Boolean processNetworkIdExists) {
+        this.inputToValidate = toValidate;
+        this.result = result;
+        this.processNetworkIdExists = processNetworkIdExists;
+    }
 
     public ElasticsearchValidationResult(String toValidate, Try<JsonObject> result) {
         this.inputToValidate = toValidate;
@@ -36,6 +50,10 @@ public class ElasticsearchValidationResult {
 
     public Try<JsonObject> getResult() {
         return result;
+    }
+
+    public Boolean processNetworkIdExists() {
+        return processNetworkIdExists;
     }
 
 }

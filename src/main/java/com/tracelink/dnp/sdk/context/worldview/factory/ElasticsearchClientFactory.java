@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.worldview.ElasticsearchClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.ElasticsearchClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.utils.AWSRequestSigningInterceptor;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.http.HttpHost;
@@ -21,8 +22,9 @@ public class ElasticsearchClientFactory extends ClientFactory {
     public ElasticsearchClientFactory(ContextLogger contextLogger,
                                       DnpHeaderData dnpHeaderData,
                                       ModuleContext moduleContext,
-                                      Vertx vertx) {
-        super(contextLogger, dnpHeaderData, moduleContext, vertx);
+                                      Vertx vertx,
+                                      WvAccessControls wvAccessControls) {
+        super(contextLogger, dnpHeaderData, moduleContext, vertx, wvAccessControls);
         super.clientClasses = Collections.singletonList(RestHighLevelClient.class);
     }
 
@@ -36,6 +38,7 @@ public class ElasticsearchClientFactory extends ClientFactory {
         return new ElasticsearchClientImpl(contextLogger,
                 dnpHeaderData,
                 awsHub.getSchemaValidator(),
+                wvAccessControls,
                 (RestHighLevelClient) coreClients.get(RestHighLevelClient.class));
     }
 

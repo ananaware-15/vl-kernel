@@ -8,6 +8,7 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchValidationException;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaValidator;
@@ -35,6 +36,7 @@ import org.elasticsearch.index.reindex.BulkByScrollResponse;
 import org.elasticsearch.index.reindex.DeleteByQueryRequest;
 import org.elasticsearch.search.SearchModule;
 import org.elasticsearch.search.builder.SearchSourceBuilder;
+import org.elasticsearch.search.fetch.subphase.FetchSourceContext;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -60,16 +62,18 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @param contextLogger the contextLogger
      * @param dnpHeaderData the dnpHeaderData
      * @param schemaValidator the schemaValidator to use
+     * @param wvAccessControls access control wrapper object
      * @param restHighLevelClientRx restHighLevelClientRx used to communicate with ES
      * @param restHighLevelClient non-rx restHighLevelClient used to communicate with ES
      */
     public ElasticsearchClientRxImpl(ContextLogger contextLogger,
                                      DnpHeaderData dnpHeaderData,
                                      SchemaValidator schemaValidator,
+                                     WvAccessControls wvAccessControls,
                                      RestHighLevelClient restHighLevelClientRx,
                                      org.elasticsearch.client.RestHighLevelClient restHighLevelClient
     ) {
-        super(contextLogger, dnpHeaderData, schemaValidator);
+        super(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls);
         this.restHighLevelClientRx = restHighLevelClientRx;
         this.restHighLevelClient = restHighLevelClient;
     }
@@ -125,7 +129,11 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             MultiGetRequest request = new MultiGetRequest();
             String indexName = getIndexByType(indexType);
             keys.stream()
-                    .map(key -> new MultiGetRequest.Item(indexName, key))
+                    .map(key -> new MultiGetRequest.Item(indexName, key)
+                            .fetchSourceContext(new FetchSourceContext(
+                                    true,
+                                    new String[]{},
+                                    new String[]{APP_NAME,DATASPACE})))
                     .forEach(request::add);
             return request;
         }).flatMap(request -> restHighLevelClientRx.rxMgetAsync(request, RequestOptions.DEFAULT));
@@ -197,6 +205,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 searchSourceBuilder.parseXContent(parser);
             }
 
+            searchSourceBuilder.fetchSource(new String[]{}, new String[]{APP_NAME, DATASPACE});
+
             var searchRequest = new SearchRequest()
                     .indices(getIndexByType(indexType))
                     .source(searchSourceBuilder);
@@ -252,6 +262,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     .collect(Collectors.toList());
 
             List<ElasticsearchValidationResult> schemaVersionFailures = Collections.emptyList();
+            List<ElasticsearchValidationResult> accessControlFailures = Collections.emptyList();
 
             if (docIds.size() > 0) {
                 MultiGetRequest multiGetRequest = new MultiGetRequest();
@@ -261,15 +272,19 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                         .forEach(multiGetRequest::add);
 
                 // perform a multiget and for those comes back with matching documents, we do version check
-                Map<String, Integer> schemaVersionMap =
+                Map<String, Map<String, Object>> indexedDocMap =
                         Arrays.stream(restHighLevelClient.mget(multiGetRequest, RequestOptions.DEFAULT).getResponses())
                                 .filter(resp -> resp.getResponse().isExists())
                                 .collect(Collectors.toMap(
                                         resp -> resp.getResponse().getId(),
-                                        resp -> (Integer) resp.getResponse()
-                                                .getSourceAsMap()
-                                                .get(SCHEMA_VERSION)
+                                        resp -> resp.getResponse().getSourceAsMap()
                                 ));
+
+                Map<String, Integer> schemaVersionMap = indexedDocMap.entrySet().stream()
+                        .collect(Collectors.toMap(
+                                Map.Entry::getKey,
+                                e -> (Integer) e.getValue().get(SCHEMA_VERSION)));
+
 
                 Map<Boolean, List<ElasticsearchValidationResult>> schemaVersionCheck = successes.stream()
                         .map(validationResult -> {
@@ -284,10 +299,41 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
 
                 schemaVersionFailures = schemaVersionCheck.getOrDefault(Boolean.FALSE, Collections.emptyList());
+
+                Map<String, Map<String, String>> accessControlMap = indexedDocMap.entrySet().stream()
+                        .collect(Collectors.toMap(
+                                Map.Entry::getKey,
+                                e -> {
+                                    Map<String, String> accessControl =
+                                            Map.of(OWNER_ID, e.getValue().get(OWNER_ID).toString(),
+                                                    OBJECT_TYPE, e.getValue().get(OBJECT_TYPE).toString());
+                                    if (e.getValue().get(PARTNER_NODE_ID) != null) {
+                                        accessControl.put(
+                                                PARTNER_NODE_ID,
+                                                e.getValue().get(PARTNER_NODE_ID).toString());
+                                    }
+                                    return accessControl;
+                                }
+                        ));
+
+                Map<Boolean, List<ElasticsearchValidationResult>> accessControlCheck = successes.stream()
+                        .map(validationResult -> {
+                            JsonObject docJsonObject = validationResult.getResult().get();
+                            Map<String, Object> docMap = docJsonObject.getMap();
+                            String docId = String.format("%s%s", docMap.get(SCHEMA_ID), docMap.get("id"));
+                            return Pair.of(docId, docJsonObject.toString());
+                        })
+                        .filter(pair -> accessControlMap.get(pair.getLeft()) != null)
+                        .map(pair -> validateAccessControl(pair.getRight(), accessControlMap.get(pair.getLeft())))
+                        .collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess()));
+
+                accessControlFailures = accessControlCheck.getOrDefault(Boolean.FALSE, Collections.emptyList());
+
             }
 
-            List<ElasticsearchValidationResult> failures = Stream
-                    .concat(validationFailures.stream(), schemaVersionFailures.stream())
+            List<ElasticsearchValidationResult> failures = Stream.concat(
+                    Stream.concat(validationFailures.stream(), schemaVersionFailures.stream()),
+                    accessControlFailures.stream())
                     .collect(Collectors.toList());
 
             if (failures.size() > 0) {
@@ -307,16 +353,23 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                         new ElasticsearchValidationException(errorMessage, failures));
             }
 
-            successes.stream().map(s -> s.getResult().get().getMap())
-                    .map(mitem -> {
-                        mitem.put(APP_NAME, dnpHeaderData.getAppName());
-                        mitem.put(DATASPACE, dnpHeaderData.getDataSpace());
-                        DocWriteRequest<?> req =
-                                opType == DocWriteRequest.OpType.UPDATE
-                                        ? toUpdateRequest(getIndexByType(indexType), mitem) :
-                                        toIndexRequest(getIndexByType(indexType), mitem, opType);
-                        return req;
-                    })
+            successes.stream().map(s -> {
+                var docMap = s.getResult().get().getMap();
+                if (s.processNetworkIdExists() && dnpHeaderData.getProcessNetworkId() != null) {
+                    ((Map<String, String>) docMap.get(SCHEMA_ID))
+                            .put(PROCESS_NETWORK_ID, dnpHeaderData.getProcessNetworkId());
+                }
+                return docMap;
+            }).map(mitem -> {
+                mitem.put(APP_NAME, dnpHeaderData.getAppName());
+                mitem.put(DATASPACE, dnpHeaderData.getDataSpace());
+                mitem.put(OWNER_ID, dnpHeaderData.getOwnerId());
+                DocWriteRequest<?> req =
+                        opType == DocWriteRequest.OpType.UPDATE
+                                ? toUpdateRequest(getIndexByType(indexType), mitem) :
+                                toIndexRequest(getIndexByType(indexType), mitem, opType);
+                return req;
+            })
                     .forEachOrdered(request::add);
             return request;
         }).flatMap(request -> restHighLevelClientRx.rxBulkAsync(request, RequestOptions.DEFAULT));

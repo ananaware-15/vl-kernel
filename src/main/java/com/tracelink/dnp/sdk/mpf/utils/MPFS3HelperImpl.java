@@ -72,7 +72,8 @@ public class MPFS3HelperImpl implements MPFS3Helper {
                 .withPolicyClientRx(getPolicyClient())
                 .withWvAccessControls(WvAccessControls.create(null,
                         moduleContext.isLinking(),
-                        moduleContext.getLinkingOff()));
+                        moduleContext.getLinkingOff(),
+                        contextLogger));
 
         S3ClientRx s3Client = new S3ClientRxFactory(bldr).createClient();
 
@@ -107,8 +108,9 @@ public class MPFS3HelperImpl implements MPFS3Helper {
                 // TODO (TLNK-22453): create a policyClient and a tokenClient once MPF Authz support is available
                 .withPolicyClientRx(getPolicyClient())
                 .withWvAccessControls(WvAccessControls.create(null,
-                    moduleContext.isLinking(),
-                    moduleContext.getLinkingOff()));
+                        moduleContext.isLinking(),
+                        moduleContext.getLinkingOff(),
+                        contextLogger));
 
 
         S3ClientRx s3Client = new S3ClientRxFactory(bldr).createClient();

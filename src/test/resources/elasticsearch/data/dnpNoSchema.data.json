@@ -6,6 +6,7 @@
   "schemaId": "dnpNoSchema",
   "objectTypeSchemaVersion": 1,
   "dataVersion": 0,
+  "objectType": "dnpNoSchema",
   "dnpNoSchema": {
     "name": {
       "local": "Preikestolen",

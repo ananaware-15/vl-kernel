@@ -128,6 +128,11 @@ public class TLAuthzTokenClient {
         return appOwnerAppNameNetworkNodeIdsMap.getOrDefault(Pair.of(appOwnerId, appName), new HashSet<>());
     }
 
+    public Set<String> getPartnerNodeId(String appOwnerId, String appName) {
+        Set<String> membershipNetworkNodeIds = this.getMembershipNetworkNodeId(appOwnerId, appName);
+        return membershipNetworkNodeIds;
+    }
+
     /**
      * Get the entirety of the AuthZ token claims.
      *

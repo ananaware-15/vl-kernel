@@ -6,6 +6,7 @@
   "schemaId": "dnpUser",
   "objectTypeSchemaVersion": 1,
   "dataVersion": 0,
+  "objectType": "dnpUser",
   "dnpUser": {
     "username": "john",
     "age": 20,

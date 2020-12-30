@@ -90,8 +90,10 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
         boolean isLinkingOn = true;
         Set<String> linkingOffObjectTypes = new HashSet<>();
 
-        WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn,
-                                                                    linkingOffObjectTypes);
+        WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock,
+                isLinkingOn,
+                linkingOffObjectTypes,
+                contextLogger);
 
 
         Map<String, String> metadata = new HashMap<>();

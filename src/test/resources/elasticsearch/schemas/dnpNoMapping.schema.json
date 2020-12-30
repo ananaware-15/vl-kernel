@@ -29,6 +29,9 @@
     "schemaId": {
       "es_type": "text"
     },
+    "objectType": {
+      "es_type": "text"
+    },
     "objectTypeSchemaVersion": {
       "es_type": "integer"
     },

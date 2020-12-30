@@ -4,9 +4,11 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
+import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.util.Guid;
@@ -31,8 +33,9 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
     protected BaseElasticsearchClient(ContextLogger contextLogger,
                                       DnpHeaderData dnpHeaderData,
-                                      SchemaValidator schemaValidator) {
-        super(contextLogger, dnpHeaderData, schemaValidator);
+                                      SchemaValidator schemaValidator,
+                                      WvAccessControls wvAccessControls) {
+        super(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls);
     }
 
     /**
@@ -63,25 +66,36 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
     protected ElasticsearchValidationResult validateDoc(String doc, DocWriteRequest.OpType opType) {
         try {
             Try<JsonObject> jsonObject = JsonObject.fromJson(doc);
-            if (jsonObject.isFailure()) {
-                return new ElasticsearchValidationResult(doc, jsonObject);
-            }
-            if (!jsonObject.get().containsKey(SCHEMA_ID)) {
-                throw new NoSuchFieldException("field " + SCHEMA_ID + " not found");
-            }
-            if (!jsonObject.get().containsKey(SCHEMA_VERSION)) {
-                throw new NoSuchFieldException("field " + SCHEMA_VERSION + " not found");
-            }
+            Schema schema = getSchema(jsonObject);
             if (opType == DocWriteRequest.OpType.UPDATE && !jsonObject.get().containsKey("id")) {
                 throw new NoSuchFieldException("field id not found, required for elasticsearch update operation");
             }
-            Schema schema = schemaValidator.getSchema(jsonObject.get().getString(SCHEMA_ID),
-                    jsonObject.get().getInteger(SCHEMA_VERSION));
             schemaValidator.validateData(schema, JsonUtils.fromString(doc)).get();
-            return new ElasticsearchValidationResult(doc, jsonObject);
+            return new ElasticsearchValidationResult(doc, jsonObject, doesProcessNetworkIdExist(schema));
         } catch (Throwable t) {
-            return new ElasticsearchValidationResult(doc, Try.failure(t));
+            return new ElasticsearchValidationResult(doc, Try.failure(t), false);
         }
+    }
+
+    protected Schema getSchema(Try<JsonObject> jsonObject) throws Exception {
+        if (jsonObject.isFailure()) {
+            throw new Exception("Failed to convert string input to json object", jsonObject.getCause());
+        }
+        if (!jsonObject.get().containsKey(SCHEMA_ID)) {
+            throw new NoSuchFieldException("field " + SCHEMA_ID + " not found");
+        }
+        if (!jsonObject.get().containsKey(SCHEMA_VERSION)) {
+            throw new NoSuchFieldException("field " + SCHEMA_VERSION + " not found");
+        }
+        return schemaValidator.getSchema(jsonObject.get().getString(SCHEMA_ID),
+                jsonObject.get().getInteger(SCHEMA_VERSION));
+    }
+
+    private boolean doesProcessNetworkIdExist(Schema schema) throws Exception {
+        if (schema.getDataNode().findValue(PROCESS_NETWORK_ID) != null) {
+            return true;
+        }
+        return false;
     }
 
     protected ElasticsearchValidationResult validateVersion(String doc, Integer currentSchemaVersion) {
@@ -120,6 +134,24 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         return documentList.stream()
                 .map(input -> validateDoc(input, opType))
                 .collect(Collectors.toList());
+    }
+
+    protected ElasticsearchValidationResult validateAccessControl(String doc,
+                                                                  Map<String, String> accessControlFields) {
+        try {
+            Try<JsonObject> jsonObject = JsonObject.fromJson(doc);
+            Map<String, Object> mapItem = jsonObject.get().getMap();
+
+            String payloadDocId = String.format("%s%s", mapItem.get("schemaId"), mapItem.get("id"));
+
+            if (wvAccessControls.hasAccess(payloadDocId, accessControlFields, dnpHeaderData)) {
+                throw new AccessDeniedException("User doesn't have permission to update doc:" + payloadDocId);
+            }
+            return new ElasticsearchValidationResult(doc, jsonObject);
+
+        } catch (Throwable t) {
+            return new ElasticsearchValidationResult(doc, Try.failure(t));
+        }
     }
 
     protected QueryStringQueryBuilder constructQueryStringParams(QueryStringQueryBuilder queryStringQueryBuilder,

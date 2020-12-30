@@ -3,6 +3,7 @@
   "schemaId": "dnpPlayer",
   "objectTypeSchemaVersion": 1,
   "dataVersion": 0,
+  "objectType": "dnpPlayer",
   "dnpPlayer": {
     "firstName": "Jane",
     "lastName": "Doe",

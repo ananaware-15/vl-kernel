@@ -87,5 +87,11 @@ public class DnpHeaderDataAdapter implements DnpHeaderData {
                 messageHeaderInternal.getDataSpace();
     }
 
+    @Override
+    public String getProcessNetworkId() {
+        return notNull(eventHeaders) ? eventHeaders.processNetworkId() :
+                messageHeaderInternal.getProcessNetworkId();
+    }
+
 
 }

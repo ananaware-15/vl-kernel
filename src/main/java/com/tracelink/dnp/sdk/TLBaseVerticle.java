@@ -7,6 +7,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
@@ -119,6 +120,18 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         }
 
         ModuleConfigMonitor.register(moduleContext, this::onConfigChange);
+
+        com.tracelink.dnp.adminutils.MessageClientBuilder.build = header -> {
+            var logger = Utils.createLogger(
+                    header.getDataspace(),
+                    header.getEventName(),
+                    header.getContext().getOwnerId(),
+                    this.getClass().getName(),
+                    header.getLicensePlate(),
+                    moduleContext
+            );
+            return new MessageClientRxImpl(logger, header, moduleContext, vertx);
+        };
 
         if (isLocal && disableRouting) {
             return postBuildLookupMgrStage();

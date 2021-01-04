@@ -193,10 +193,12 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .test().awaitCount(1);
         Assert.assertNotNull(out2[0]);
         Assert.assertNull(err2[0]);
+
+        //add an object to the "transfer" bucket
+         addToTransferBucket();
     }
 
-    @Test
-    public void accessTransferBucket() throws Exception {
+    private static void addToTransferBucket() throws Exception {
         Map<String, String> metadata = new HashMap<>();
         metadata.put("ownerId", ownerId);
         metadata.put("schemaId", "user-schema.json");
@@ -228,26 +230,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .awaitCount(1)
                 .assertValueCount(1)
                 .assertNoErrors();
-
-        // try to get the object
-        final JsonObject[] out = {null};
-        final Throwable[] err = {null};
-        final Boolean[] empty = {false};
-        s3ClientRxUnderTest.getModeledObject(S3TypeEnum.TRANSFER, testKey1)
-                .doOnSuccess(response -> {
-                    out[0] = response;
-                })
-                .doOnError(throwable -> {
-                    err[0] = throwable;
-                })
-                .isEmpty()
-                .map(isEmpty -> {
-                    empty[0] = isEmpty;
-                    return isEmpty;
-                })
-                .test().awaitCount(1);
-        Assert.assertNotNull(out[0]);       // expecting the result
-        Assert.assertNull(err[0]);
     }
 
     @Test
@@ -1389,6 +1371,21 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertNotNull(out2[0]);          // expecting list objects result
         Assert.assertEquals(((ListObjectsV2Response) out2[0]).contents().size(), 10);  // no of objects should be 10
         Assert.assertNull(err2[0]);
+
+        // list all objects when keyRelative is empty
+        final Object[] out3 = {null};
+        final Throwable[] err3 = {null};
+        s3ClientRxUnderTest.listObjects(S3TypeEnum.DYNAMIC, null, s3Options)
+                .doOnSuccess(response -> {
+                    out3[0] = response;
+                })
+                .doOnError(throwable -> {
+                    err3[0] = throwable;
+                })
+                .test().awaitCount(1);
+        Assert.assertNotNull(out3[0]);          // expecting list objects result
+        Assert.assertEquals(((ListObjectsV2Response) out3[0]).contents().size(), 10);  // no of objects should be 10
+        Assert.assertNull(err3[0]);
     }
 
     @Test

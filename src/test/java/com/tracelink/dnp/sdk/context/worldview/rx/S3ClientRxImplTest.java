@@ -195,8 +195,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertNull(err2[0]);
 
         //add an object to the "transfer" bucket
-        // todo: uncomment the below line when the TRANSFER bucket is configured properly
-        // addToTransferBucket();
+         addToTransferBucket();
     }
 
     private static void addToTransferBucket() throws Exception {
@@ -294,9 +293,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         String testKey = "test-json-object";
         // generate presigned url to put object
         S3PresignedToGetRequest request = Try.of(() -> S3PresignedToGetRequest.builder()
-                // todo: change it back to TRANSFER when the TRANSFER bucket is configured properly
-                // .withS3Type(S3TypeEnum.TRANSFER)
-                .withS3Type(S3TypeEnum.DYNAMIC)
+                .withS3Type(S3TypeEnum.TRANSFER)
                 .withKeyRelative(testKey)
                 .withSignatureValidityInMins(10)
                 .build()).get();
@@ -304,9 +301,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .test()
                 .awaitCount(1)
                 .assertValueCount(1)
-                // todo: change it back to TRANSFER when the TRANSFER bucket is configured properly
-                // .assertValue(result -> result.startsWith("https://devkubvir-devtest03-dnp-transfer.s3.amazonaws.com"));
-                .assertValue(result -> result.startsWith("https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com"));
+                .assertValue(result -> result.startsWith("https://devkubvir-devtest03-dnp-transfer.s3.amazonaws.com"));
     }
 
     @Test

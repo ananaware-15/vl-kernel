@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.transport.MessageClient;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -76,7 +77,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
         "javax.xml.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
 @PrepareForTest({Context.class, Clients.class, MPFS3HelperImpl.class, MessageClientBase.class,
         ProducerRegistry.class, MPFConfigRetrieverRegistry.class, Producer.class, Object.class})
-public class MessageClientImplUitl extends MPFTestBaseHelper {
+public class MessageClientImplTest extends MPFTestBaseHelper {
 
     private static ModuleContext moduleContext;
     private static ContextLogger contextLogger;
@@ -94,7 +95,7 @@ public class MessageClientImplUitl extends MPFTestBaseHelper {
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** Begin Test %s", MessageClientImplUitl.class));
+        System.out.println(String.format("**** Begin Test %s", MessageClientImplTest.class));
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
@@ -102,7 +103,7 @@ public class MessageClientImplUitl extends MPFTestBaseHelper {
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** End Test %s", MessageClientImplUitl.class));
+        System.out.println(String.format("**** End Test %s", MessageClientImplTest.class));
         System.out.println("*************************************************************");
     }
 
@@ -183,6 +184,61 @@ public class MessageClientImplUitl extends MPFTestBaseHelper {
 
         verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
         verify(mpfs3HelperImpl, times(1)).saveMPFMessageToS3(any(MessageInternal.class));
+    }
+
+    @Test
+    public void submitMessageTimerSuccessTest() {
+        TLObject tlObject = new HelloRequest();
+        try {
+            spiedMessageClient.submitMessageTimer("TimerName", MPFBaseUtil.FACT_MESSAGE_TYPE, tlObject, 5000)
+                    .orElseThrow(e -> {
+                        System.out.println("Message timer submission error encountered: " + e);
+                        return e;
+                    });
+            System.out.println("Message timer submission succeeded.");
+        } catch (Throwable throwable) {
+            fail();
+        }
+        verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
+        verify(mpfs3HelperImpl, times(1)).saveMPFMessageToS3(any(MessageInternal.class));
+    }
+
+    @Test
+    public void submitRecurringMessageTimerSuccessTest() {
+        TLObject tlObject = new HelloRequest();
+        try {
+            spiedMessageClient.submitRecurringMessageTimer("TimerName", MPFBaseUtil.FACT_MESSAGE_TYPE, tlObject, 5000,
+                    MessageClient.TimerIntervalType.MONTH, 3)
+                    .orElseThrow(e -> {
+                        System.out.println("Message timer submission error encountered: " + e);
+                        return e;
+                    });
+            System.out.println("Message timer submission succeeded.");
+        } catch (Throwable throwable) {
+            fail();
+        }
+        verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
+        verify(mpfs3HelperImpl, times(1)).saveMPFMessageToS3(any(MessageInternal.class));
+    }
+
+    @Test
+    public void submitRecurringMessageTimerIntervalFailureTest() {
+        TLObject tlObject = new HelloRequest();
+        try {
+            spiedMessageClient.submitRecurringMessageTimer("TimerName", MPFBaseUtil.FACT_MESSAGE_TYPE, tlObject, 5000,
+                    MessageClient.TimerIntervalType.MONTH, 0)
+                    .orElseThrow(e -> {
+                        System.out.println("Message timer submission error encountered: " + e);
+                        return e;
+                    });
+            fail();
+        } catch (IllegalArgumentException e) {
+            assertEquals("Message Timer recur interval cannot be less than 1.", e.getMessage());
+        } catch (Throwable throwable) {
+            fail();
+        }
+        verify(kafkaProducer, times(0)).rxSend(any(KafkaProducerRecord.class));
+        verify(mpfs3HelperImpl, times(0)).saveMPFMessageToS3(any(MessageInternal.class));
     }
 
     @Test

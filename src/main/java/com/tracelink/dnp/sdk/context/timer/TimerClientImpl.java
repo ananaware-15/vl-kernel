@@ -33,19 +33,18 @@ public class TimerClientImpl implements TimerClient {
     }
 
     @Override
-    public ScheduleTimedPeriodicTaskResult schedulePeriodicTask(long initialDelay,
-                                                                long period,
-                                                                Consumer<DnpContext> handler) {
+    public AtomicLong schedulePeriodicTask(long initialDelay, long period, Consumer<DnpContext> handler) {
         final var child = new ChildRunnable(logger, builder.copy(), handler);
-        var result = new ScheduleTimedPeriodicTaskResult();
+        var result = new AtomicLong();
 
         // Schedule a one-time timer that schedules the handler periodically in turn.
         long generatedTimerId = vertx.setTimer(initialDelay, timerId -> {
             long generatedPeriodicId = vertx.setPeriodic(period, periodicId -> child.run());
-            result.setId(generatedPeriodicId);
+            result.set(generatedPeriodicId);
         });
 
-        return result.withId(generatedTimerId);
+        result.set(generatedTimerId);
+        return result;
     }
 
     @Override

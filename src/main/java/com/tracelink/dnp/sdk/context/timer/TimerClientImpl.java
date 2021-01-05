@@ -6,6 +6,7 @@ import com.tracelink.dnp.api.context.timer.TimerClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import io.vertx.reactivex.core.Vertx;
 
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
 public class TimerClientImpl implements TimerClient {
@@ -29,6 +30,22 @@ public class TimerClientImpl implements TimerClient {
     public long schedulePeriodicTask(long delay, Consumer<DnpContext> handler) {
         final var child = new ChildRunnable(logger, builder.copy(), handler);
         return vertx.setPeriodic(delay, id -> child.run());
+    }
+
+    @Override
+    public ScheduleTimedPeriodicTaskResult schedulePeriodicTask(long initialDelay,
+                                                                long period,
+                                                                Consumer<DnpContext> handler) {
+        final var child = new ChildRunnable(logger, builder.copy(), handler);
+        var result = new ScheduleTimedPeriodicTaskResult();
+
+        // Schedule a one-time timer that schedules the handler periodically in turn.
+        long generatedTimerId = vertx.setTimer(initialDelay, timerId -> {
+            long generatedPeriodicId = vertx.setPeriodic(period, periodicId -> child.run());
+            result.setId(generatedPeriodicId);
+        });
+
+        return result.withId(generatedTimerId);
     }
 
     @Override

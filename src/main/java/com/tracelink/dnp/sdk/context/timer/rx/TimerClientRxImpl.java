@@ -1,11 +1,16 @@
 package com.tracelink.dnp.sdk.context.timer.rx;
 
+import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.timer.rx.TimerClientRx;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.timer.TimerClientImpl;
+import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 public class TimerClientRxImpl implements TimerClientRx {
@@ -29,6 +34,15 @@ public class TimerClientRxImpl implements TimerClientRx {
     public long schedulePeriodicTask(long delay, Consumer<DnpContextRx> handler) {
         final var child = new ChildRunnable(logger, builder.copy(), handler);
         return vertx.setPeriodic(delay, id -> child.run());
+    }
+
+    @Override
+    public CompletableFuture
+    public long schedulePeriodicTask(long delay, long period, Consumer<DnpContextRx> handler) {
+        final var child = new ChildRunnable(logger, builder.copy(), handler);
+        return Single.just(period).delay(period, TimeUnit.MILLISECONDS).
+        //return Single.just(vertx.setPeriodic(delay, id -> child.run())).delay(period, TimeUnit.MILLISECONDS).
+        //return vertx.setPeriodic(delay, id -> child.run());
     }
 
     @Override

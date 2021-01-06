@@ -668,7 +668,6 @@
                         <param>schemas/events/workflow-manager:read-workflow-version:v1</param>
                         <param>schemas/events/workflow-manager:read-workflow-version-response:v1</param>
                     </schemas>
-                    <environment>olymtest03</environment>
                 </configuration>
                 <executions>
                     <execution>

@@ -158,14 +158,15 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     }
 
                     // handle empty relativeKey
-                    if (isEmpty(keyRelative)) {
-                        throw emptyKeyRelativeException();
+                    String finalKeyRelative = "";
+                    if (!isEmpty(keyRelative)) {
+                        finalKeyRelative = keyRelative;
                     }
 
                     int finalMaxKeysToList = maxKeysToList;
                     return listObjectsInternal(
                             s3TypeEnum,
-                            keyRelative,
+                            finalKeyRelative,
                             finalMaxKeysToList,
                             null).blockingGet();
                 }));
@@ -195,14 +196,15 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     }
 
                     // handle empty relativeKey
-                    if (isEmpty(keyRelative)) {
-                        throw emptyKeyRelativeException();
+                    String finalKeyRelative = "";
+                    if (!isEmpty(keyRelative)) {
+                        finalKeyRelative = keyRelative;
                     }
 
                     int finalMaxKeysToList = maxKeysToList;
                     return listObjectsInternal(
                             s3TypeEnum,
-                            keyRelative,
+                            finalKeyRelative,
                             finalMaxKeysToList,
                             continuationToken).blockingGet();
                 }));

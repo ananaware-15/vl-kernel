@@ -8,7 +8,6 @@ import com.tracelink.dnp.api.context.cache.ContextCache;
 import com.tracelink.dnp.api.context.cache.InstanceCacheClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import org.apache.commons.lang3.StringUtils;
-import org.graalvm.polyglot.HostAccess;
 
 import java.util.NoSuchElementException;
 import java.util.Optional;
@@ -31,7 +30,6 @@ public class InstanceCacheClientImpl implements InstanceCacheClient {
     }
 
     @Override
-    @HostAccess.Export
     public <K, V> ContextCache<K, V> createCache() {
         if (CacheRepo.hasCache(cacheName)) {
             return getCache();
@@ -45,7 +43,6 @@ public class InstanceCacheClientImpl implements InstanceCacheClient {
     }
 
     @Override
-    @HostAccess.Export
     public <K, V> ContextCache<K, V> createCache(Function<K, V> loadFunction) {
         if (CacheRepo.hasCache(cacheName)) {
             return getCache();
@@ -59,7 +56,6 @@ public class InstanceCacheClientImpl implements InstanceCacheClient {
     }
 
     @Override
-    @HostAccess.Export
     public <K, V> ContextCache<K, V> createCache(long size, long duration, TimeUnit durationUnit) {
         if (CacheRepo.hasCache(cacheName)) {
             return getCache();
@@ -76,7 +72,6 @@ public class InstanceCacheClientImpl implements InstanceCacheClient {
     }
 
     @Override
-    @HostAccess.Export
     public <K, V> ContextCache<K, V> createCache(long size,
                                                  long duration,
                                                  TimeUnit durationUnit,
@@ -98,7 +93,6 @@ public class InstanceCacheClientImpl implements InstanceCacheClient {
 
     @SuppressWarnings("unchecked")
     @Override
-    @HostAccess.Export
     public <K, V> ContextCache<K, V> getCache() throws NoSuchElementException {
         return (ContextCache<K, V>) Optional.ofNullable(CacheRepo.getCache(cacheName))
                 .orElseThrow(() -> new NoSuchElementException("Cache not created for module"));

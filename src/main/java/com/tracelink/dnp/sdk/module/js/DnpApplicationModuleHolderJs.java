@@ -11,6 +11,7 @@ import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
+import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.Set;
@@ -48,9 +49,12 @@ public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
         this.linkingOff = ImmutableSet.copyOf(mod.getLinkingOff());
     }
 
-    private Try<DnpContextJs> getContext(TLContext context) {
-        return Try.of(() -> (DnpContextJs) context)
-                .onFailure(ex -> context.log()
+    private Single<DnpContextJs> getContext(TLContext context) {
+        return Try.ofNullable(context)
+                .mapException(ex -> new IllegalArgumentException("Context cannot be null"))
+                .mapTry(DnpContextJs.class::cast)
+                .toSingle()
+                .doOnError(ex -> context.log()
                         .error("Failed to convert TLContext to " + DnpContextJs.class.getName(), ex));
     }
 
@@ -76,12 +80,12 @@ public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
 
     @Override
     public Completable onStart(TLContext context) {
-        return getContext(context).andThen(jsModule::onStart).toMaybe().ignoreElement();
+        return getContext(context).flatMapCompletable(jsModule::onStart);
     }
 
     @Override
     public Completable onFinish(TLContext context) {
-        return getContext(context).andThen(jsModule::onFinish).toMaybe().ignoreElement();
+        return getContext(context).flatMapCompletable(jsModule::onFinish);
     }
 
     @Override
@@ -98,12 +102,22 @@ public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
             super(sourceCodeLocation);
         }
 
-        public void onStart(DnpContextJs dnpContextJs) {
-            execute(graalContextPool, dnpContextJs, "onStart", dnpContextJs);
+        public Completable onStart(DnpContextJs dnpContextJs) {
+            return asyncExecute(graalContextPool, dnpContextJs, "onStart", dnpContextJs)
+                    .onErrorResumeNext(this::ignoreUnsupportedOperationException)
+                    .doOnError(ex -> dnpContextJs.log().error("Failed to start app module", ex))
+                    .ignoreElement();
         }
 
-        public void onFinish(DnpContextJs dnpContextJs) {
-            execute(graalContextPool, dnpContextJs, "onFinish", dnpContextJs);
+        public Completable onFinish(DnpContextJs dnpContextJs) {
+            return asyncExecute(graalContextPool, dnpContextJs, "onFinish", dnpContextJs)
+                    .onErrorResumeNext(this::ignoreUnsupportedOperationException)
+                    .doOnError(ex -> dnpContextJs.log().error("Failed to finish app moodule", ex))
+                    .ignoreElement();
+        }
+
+        private Single<String> ignoreUnsupportedOperationException(Throwable throwable) {
+            return throwable instanceof UnsupportedOperationException ? Single.just("") : Single.error(throwable);
         }
     }
 }

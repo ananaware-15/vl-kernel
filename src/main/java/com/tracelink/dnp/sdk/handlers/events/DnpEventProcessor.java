@@ -106,7 +106,9 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
     }
 
     private Try<DnpContext> getContext(TLContext context) {
-        return Try.of(() -> (DnpContext) context)
+        return Try.ofNullable(context)
+                .mapException(ex -> new IllegalArgumentException("Context cannot be null"))
+                .mapTry(DnpContext.class::cast)
                 .onFailure(ex -> context.log().error("Failed to convert TLContext to DnpContext", ex));
     }
 

@@ -125,7 +125,32 @@
         "hobbies": {
           "es_type": "array",
           "items": {
-            "es_type": "text"
+            "es_type": "object",
+            "properties": {
+              "name": {
+                "es_type": "text"
+              },
+              "location": {
+                "es_type": "text"
+              },
+              "tag": {
+                "es_type": "text"
+              },
+              "organization": {
+                "es_type": "array",
+                "items": {
+                  "es_type": "object",
+                  "properties": {
+                    "name": {
+                      "es_type": "text"
+                    },
+                    "founded": {
+                      "es_type": "integer"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -172,11 +197,35 @@
       ]
     },
     {
-      "indexName": "index-hobbies",
+      "indexName": "index-hobbies-tag",
       "category": "NORMAL",
       "dataType": "string",
       "fields": [
-        "/dnpUser/hobbies/*"
+        "/dnpUser/hobbies/*/tag"
+      ]
+    },
+    {
+      "indexName": "index-hobbies-location",
+      "category": "NORMAL",
+      "dataType": "string",
+      "fields": [
+        "/dnpUser/hobbies/*/location"
+      ]
+    },
+    {
+      "indexName": "index-hobbies-org-name",
+      "category": "NORMAL",
+      "dataType": "string",
+      "fields": [
+        "/dnpUser/hobbies/*/organization/*/name"
+      ]
+    },
+    {
+      "indexName": "index-hobbies-org-founded",
+      "category": "NORMAL",
+      "dataType": "long",
+      "fields": [
+        "/dnpUser/hobbies/*/organization/*/founded"
       ]
     },
     {

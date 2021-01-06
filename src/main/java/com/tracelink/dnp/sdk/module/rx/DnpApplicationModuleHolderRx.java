@@ -7,6 +7,7 @@ import com.tracelink.dnp.sdk.module.common.JavaApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
+import io.reactivex.Single;
 
 public class DnpApplicationModuleHolderRx extends JavaApplicationModuleHolder implements TLApplicationModuleHolder {
     private final DnpApplicationModuleRx applicationModule;
@@ -21,16 +22,18 @@ public class DnpApplicationModuleHolderRx extends JavaApplicationModuleHolder im
         this.applicationModule = applicationModule;
     }
 
-    private Try<DnpContextRx> getContext(TLContext context) {
-        return Try.of(() -> (DnpContextRx) context)
-                .onFailure(ex -> context.log()
+    private Single<DnpContextRx> getContext(TLContext context) {
+        return Try.ofNullable(context)
+                .mapException(ex -> new IllegalArgumentException("Context cannot be null"))
+                .mapTry(DnpContextRx.class::cast)
+                .toSingle()
+                .doOnError(ex -> context.log()
                         .error("Failed to convert TLContext to " + DnpContextRx.class.getName(), ex));
     }
 
     @Override
     public Completable onStart(TLContext context) {
         return getContext(context)
-                .toSingle()
                 .flatMapCompletable(context1 -> Completable.fromAction(() -> applicationModule.onStart(context1))
                         .doOnError(err -> context.log()
                                 .error("Error while executing onStart method of DnpApplicationModuleRx", err))
@@ -44,7 +47,6 @@ public class DnpApplicationModuleHolderRx extends JavaApplicationModuleHolder im
     @Override
     public Completable onFinish(TLContext context) {
         return getContext(context)
-                .toSingle()
                 .flatMapCompletable(context1 -> Completable.fromAction(() -> applicationModule.onFinish(context1))
                         .doOnError(err -> context.log()
                                 .error("Error while executing onStart method of DnpApplicationModuleRx", err))

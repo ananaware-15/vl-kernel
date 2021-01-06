@@ -1,8 +1,9 @@
-package com.tracelink.dnp.sdk.healthcheck;
+package com.tracelink.dnp.sdk.health.check;
 
 
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.health.check.HealthCheck;
 import io.vertx.core.Handler;
 import io.vertx.core.Promise;
 import io.vertx.core.http.HttpClient;

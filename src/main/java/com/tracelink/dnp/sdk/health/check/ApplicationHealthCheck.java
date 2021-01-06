@@ -1,4 +1,4 @@
-package com.tracelink.dnp.sdk.healthcheck;
+package com.tracelink.dnp.sdk.health.check;
 
 import com.google.common.collect.Lists;
 import io.vertx.core.Handler;

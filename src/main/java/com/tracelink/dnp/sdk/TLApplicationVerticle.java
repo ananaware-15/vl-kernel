@@ -15,8 +15,8 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
-import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
-import com.tracelink.dnp.sdk.healthcheck.TldbHealthCheck;
+import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
+import com.tracelink.dnp.sdk.health.check.TldbHealthCheck;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
@@ -32,6 +32,7 @@ import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
@@ -195,11 +196,11 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                                 .toSingleDefault(pairList));
 
         return initializeDelegates
-                .flatMap(list -> Single.merge(list.stream()
-                        .map(this::registerDelegateConsumers)
-                        .collect(Collectors.toList()))
-                        .toList())
-                .ignoreElement()
+                .flatMapCompletable(list -> Observable.fromIterable(list)
+                        .flatMapCompletable(pair -> Single.just(pair)
+                                .observeOn(Schedulers.io())
+                                .flatMap(this::registerDelegateConsumers)
+                                .ignoreElement()))
                 .andThen(Completable.defer(this::registerDefaultEventHandlers));
     }
 

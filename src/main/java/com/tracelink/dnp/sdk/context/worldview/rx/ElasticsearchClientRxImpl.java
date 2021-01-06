@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
@@ -13,6 +14,7 @@ import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
 import io.reactivex.Single;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.lucene.search.join.ScoreMode;
 import org.elasticsearch.action.DocWriteRequest;
 import org.elasticsearch.action.bulk.BulkRequest;
 import org.elasticsearch.action.bulk.BulkResponse;
@@ -27,17 +29,22 @@ import org.elasticsearch.common.xcontent.NamedXContentRegistry;
 import org.elasticsearch.common.xcontent.XContentFactory;
 import org.elasticsearch.common.xcontent.XContentParser;
 import org.elasticsearch.common.xcontent.XContentType;
+import org.elasticsearch.index.query.MatchQueryBuilder;
 import org.elasticsearch.index.query.QueryBuilders;
-import org.elasticsearch.index.query.QueryStringQueryBuilder;
+import org.elasticsearch.index.reindex.BulkByScrollResponse;
+import org.elasticsearch.index.reindex.DeleteByQueryRequest;
 import org.elasticsearch.search.SearchModule;
 import org.elasticsearch.search.builder.SearchSourceBuilder;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+
+import static org.apache.commons.lang3.StringUtils.isEmpty;
 
 /**
  * An Elasticsearch client reactive based api.
@@ -144,18 +151,42 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     @Override
     public Single<SearchResponse> search(ESIndexTypeEnum indexType, QueryObject queryObject) {
         return Single.fromCallable(() -> {
-            SearchSourceBuilder searchSourceBuilder = new SearchSourceBuilder();
-            QueryStringQueryBuilder queryStringBuilder =
+            var queryStringSB = new StringBuilder();
+
+            if (!isEmpty(queryObject.getSchemaId())) {
+                queryStringSB.append(SCHEMA_ID).append(":\"").append(queryObject.getSchemaId()).append("\"");
+            } else {
+                throw new BadRequestException(SCHEMA_ID + " cannot be empty");
+            }
+
+            if (!isEmpty(queryObject.getQueryStringQuery())) {
+                queryStringSB.append(" AND (").append(queryObject.getQueryStringQuery()).append(")");
+            }
+
+            var queryStringBuilder =
                     constructQueryStringParams(
-                            QueryBuilders.queryStringQuery("(" + queryObject.getQueryString() + ") AND "
-                                    + "schemaId:\"" + queryObject.getSchemaId() + "\""),
+                            QueryBuilders.queryStringQuery(queryStringSB.toString()),
                             queryObject);
 
-            searchSourceBuilder.query(queryStringBuilder)
+            var boolQueryBuilder = QueryBuilders.boolQuery().must(queryStringBuilder);
+
+            var nestedQueries = queryObject.getNestedQueries();
+            if (null != nestedQueries && !nestedQueries.isEmpty()) {
+                for (var nestedQuery : nestedQueries.entrySet()) {
+                    var nestedQueryBuilder = QueryBuilders.nestedQuery(nestedQuery.getKey(),
+                            QueryBuilders.queryStringQuery(nestedQuery.getValue()),
+                            ScoreMode.Avg);
+
+                    boolQueryBuilder.must(nestedQueryBuilder);
+                }
+
+            }
+            var searchSourceBuilder = new SearchSourceBuilder();
+            searchSourceBuilder.query(boolQueryBuilder)
                     .from(queryObject.getResultFrom())
                     .size(queryObject.getResultSize());
 
-            String aggregationQuery = queryObject.getAggregationQuery();
+            var aggregationQuery = queryObject.getAggregationQuery();
             if (aggregationQuery != null) {
                 SearchModule searchModule = new SearchModule(Settings.EMPTY, false, Collections.emptyList());
                 XContentParser parser = XContentFactory
@@ -166,13 +197,35 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 searchSourceBuilder.parseXContent(parser);
             }
 
-            SearchRequest searchRequest = new SearchRequest()
+            var searchRequest = new SearchRequest()
                     .indices(getIndexByType(indexType))
                     .source(searchSourceBuilder);
 
             return searchRequest;
         }).flatMap(searchRequest -> restHighLevelClientRx.rxSearchAsync(searchRequest, RequestOptions.DEFAULT));
 
+    }
+
+    /**
+     * Delete all the documents for a given application specified in the header for a given index
+     * @param indexType elasticsearch indexType
+     * @return ES response object {@code Single<{@link BulkByScrollResponse}>}
+     */
+    public Single<BulkByScrollResponse> deleteByApp(ESIndexTypeEnum indexType) {
+        DeleteByQueryRequest deleteByQueryRequest = new DeleteByQueryRequest(getIndexByType(indexType))
+                .setQuery(new MatchQueryBuilder(APP_NAME, dnpHeaderData.getAppName()));
+        return restHighLevelClientRx.rxDeleteByQueryAsync(deleteByQueryRequest, RequestOptions.DEFAULT);
+    }
+
+    /**
+     * Delete all the documents for a given dataspace specified in the header for a given index
+     * @param indexType elasticsearch indexType
+     * @return ES response object {@code Single<{@link BulkByScrollResponse}>}
+     */
+    public Single<BulkByScrollResponse> deleteByDataspace(ESIndexTypeEnum indexType) {
+        DeleteByQueryRequest deleteByQueryRequest = new DeleteByQueryRequest(getIndexByType(indexType))
+                .setQuery(new MatchQueryBuilder(APP_NAME, dnpHeaderData.getDataSpace()));
+        return restHighLevelClientRx.rxDeleteByQueryAsync(deleteByQueryRequest, RequestOptions.DEFAULT);
     }
 
     private Single<BulkResponse> indexInternal(ESIndexTypeEnum indexType,
@@ -195,10 +248,10 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             List<String> docIds = successes.stream()
                     .map(s -> s.getResult().get().getMap())
                     .filter(mapItem -> mapItem.get("id") != null)
-                    .map(mapItem -> String.format("%s%s", mapItem.get("schemaId"), mapItem.get("id")))
+                    .map(mapItem -> String.format("%s%s", mapItem.get(SCHEMA_ID), mapItem.get("id")))
                     .collect(Collectors.toList());
 
-            List<ElasticsearchValidationResult> schemaVersionFailures = Collections.emptyList();;
+            List<ElasticsearchValidationResult> schemaVersionFailures = Collections.emptyList();
 
             if (docIds.size() > 0) {
                 MultiGetRequest multiGetRequest = new MultiGetRequest();
@@ -215,14 +268,14 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                         resp -> resp.getResponse().getId(),
                                         resp -> (Integer) resp.getResponse()
                                                 .getSourceAsMap()
-                                                .get("objectTypeSchemaVersion")
+                                                .get(SCHEMA_VERSION)
                                 ));
 
                 Map<Boolean, List<ElasticsearchValidationResult>> schemaVersionCheck = successes.stream()
                         .map(validationResult -> {
                             JsonObject docJsonObject = validationResult.getResult().get();
                             Map<String, Object> docMap = docJsonObject.getMap();
-                            String docId = String.format("%s%s", docMap.get("schemaId"), docMap.get("id"));
+                            String docId = String.format("%s%s", docMap.get(SCHEMA_ID), docMap.get("id"));
                             return Pair.of(docId, docJsonObject.toString());
                         })
                         .filter(pair -> schemaVersionMap.get(pair.getLeft()) != null)
@@ -238,11 +291,26 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     .collect(Collectors.toList());
 
             if (failures.size() > 0) {
-                throw new ElasticsearchValidationException("unable to validate 1 or more supplied docs", failures);
+                List<String> failureMessages = new ArrayList<>();
+                failures.stream().map(failure -> failure.getResult()
+                        .getOrElseGet(ex -> {
+                            failureMessages.add(String.format("Input: %s -- %s: %s",
+                                    failure.getInputToValidateSummary(100),
+                                    ex.getClass().getSimpleName(),
+                                    ex.getMessage()));
+                            return new JsonObject();
+                        })).collect(Collectors.toList());
+
+                String errorMessage = String.format("unable to validate 1 or more supplied docs: %s",
+                        Arrays.toString(failureMessages.toArray()));
+                throw new BadRequestException(errorMessage,
+                        new ElasticsearchValidationException(errorMessage, failures));
             }
 
             successes.stream().map(s -> s.getResult().get().getMap())
                     .map(mitem -> {
+                        mitem.put(APP_NAME, dnpHeaderData.getAppName());
+                        mitem.put(DATASPACE, dnpHeaderData.getDataSpace());
                         DocWriteRequest<?> req =
                                 opType == DocWriteRequest.OpType.UPDATE
                                         ? toUpdateRequest(getIndexByType(indexType), mitem) :

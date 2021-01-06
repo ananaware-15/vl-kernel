@@ -101,7 +101,7 @@ public class TLDBClientRxCacheAdapterTest {
         configMap = JsonObject.fromJson(CONFIG_MAP_WITH_TYPOS).get();
         dataCacheConfig = TLDBDataCacheConfig.builder().from(configMap).build();
         //check that values were defaults, and no errors thrown
-        Assert.assertEquals(true, dataCacheConfig.isEnableTLDBDataCache());
+        Assert.assertEquals(false, dataCacheConfig.isEnableTLDBDataCache());
         Assert.assertEquals(Integer.valueOf(0),dataCacheConfig.getTldbDataCacheTTL());
     }
 

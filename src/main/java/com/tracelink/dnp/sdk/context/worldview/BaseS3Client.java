@@ -307,6 +307,8 @@ public abstract class BaseS3Client {
                 return getBucketByType(StaticS3.class);
             case TRANSFER:
                 return getBucketByType(TransferS3.class);
+            case QUARANTINE:
+                return getBucketByType(QuarantineS3.class);
             case DYNAMIC:
             default:
                 // For now we'll return the Dynamic type for default.

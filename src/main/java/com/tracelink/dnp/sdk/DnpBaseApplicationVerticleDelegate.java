@@ -30,6 +30,7 @@ import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 
+import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 
@@ -83,6 +84,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .andThen(Maybe.defer(() -> createStartupContext(moduleContext, config)))
                 .doOnSuccess(ctx -> startupContext = ctx)
                 .doOnError(err -> defaultLogger.error("Failed to build startupContext", err))
+                .observeOn(Schedulers.io())
                 .ignoreElement()
                 .andThen(Completable.defer(() -> registerEventHandlers(config, scannerResults.getEventHandlers())))
                 .doOnError(err -> defaultLogger.error(errMsg, getType(), "event handlers", err))
@@ -116,12 +118,15 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .flatMapCompletable(records -> Observable.fromIterable(records)
                         .flatMapCompletable(record -> createEventProcessor(record, config)
                                 .doOnSuccess(eventProcessors::add)
+                                .doOnError(ex -> defaultLogger.error("Failed to create " + getType()
+                                        + " event handler", ex))
                                 .flatMapCompletable(processor -> processor.register(startupContext)
                                         .doOnComplete(() -> defaultLogger.info("Registered {} event handler [{}]",
                                                 getType(), processor.getInput()))
                                         .doOnError(ex -> defaultLogger.error("Failed to register " + getType()
-                                                + " event handler [" + processor.getInput() + "]", ex))
-                                .onErrorComplete())))
+                                                + " event handler [" + processor.getInput() + "]", ex)))
+                                // Ignore error if event handler fails to register
+                                .onErrorComplete()))
                 .doOnComplete(() -> defaultLogger.info("Total {} Event Handlers registered: {}",
                         getType(), eventProcessors.size()));
     }
@@ -133,18 +138,19 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
         return Single.just(scanRecords)
                 .flatMapCompletable(records -> Observable.fromIterable(records)
-                               .flatMapCompletable(record -> createProxyEventProcessor(record, config)
-                                        .doOnSuccess(eventProcessors::add)
-                                        .doOnError(ex -> defaultLogger.error("Failed to create " + getType()
-                                                + " proxy event handler", ex))
-                                        .flatMapCompletable(processor -> processor.register(startupContext)
-                                                .doOnComplete(() -> defaultLogger.info(
-                                                        "Registered {} proxy event handler [{}]",
-                                                        getType(), processor.getInput()))
-                                                .doOnError(ex -> defaultLogger.error("Failed to register "
-                                                        + getType() + " proxy event handler ["
-                                                        + processor.getInput() + "]", ex))
-                                                .onErrorComplete())))
+                        .flatMapCompletable(record -> createProxyEventProcessor(record, config)
+                                .doOnSuccess(eventProcessors::add)
+                                .doOnError(ex -> defaultLogger.error("Failed to create " + getType()
+                                        + " proxy event handler", ex))
+                                .flatMapCompletable(processor -> processor.register(startupContext)
+                                        .doOnComplete(() -> defaultLogger.info(
+                                                "Registered {} proxy event handler [{}]",
+                                                getType(), processor.getInput()))
+                                        .doOnError(ex -> defaultLogger.error("Failed to register "
+                                                + getType() + " proxy event handler ["
+                                                + processor.getInput() + "]", ex)))
+                                // Ignore error if event handler fails to register
+                                .onErrorComplete()))
                 .doOnComplete(() -> defaultLogger.info("Total {} Proxy Event Handlers registered: {}",
                         getType(), eventProcessors.size() - eventHandlerCount));
     }
@@ -184,11 +190,14 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .flatMapCompletable(records -> Observable.fromIterable(records)
                         .flatMapCompletable(record -> createMessageProcessor(record, config)
                                 .doOnSuccess(messageProcessors::add)
-                                .flatMapCompletable(processor -> processor.register(startupContext)
-                                        .doOnComplete(() -> defaultLogger.info("Registered {} message handler {}",
-                                                getType(), processor.getName())))
-                                .doOnError(ex -> defaultLogger.error("Failed to register " + getType()
+                                .doOnError(ex -> defaultLogger.error("Failed to create " + getType()
                                         + " message handler", ex))
+                                .flatMapCompletable(processor -> processor.register(startupContext)
+                                        .doOnComplete(() -> defaultLogger.info("Registered {} message handler [{}]",
+                                                getType(), processor.getName()))
+                                        .doOnError(ex -> defaultLogger.error("Failed to register " + getType()
+                                                + " message handler [" + processor.getName() + "]", ex)))
+                                // Ignore error if message handler fails to register
                                 .onErrorComplete()))
                 .doOnComplete(() -> defaultLogger.info("Total {} Message Handlers registered: {}",
                         getType(), messageProcessors.size()));
@@ -367,22 +376,19 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         /*
          * Unregister processors.
          */
-
-        var unregisterProcessorsCompletable = eventProcessors.stream()
-                .peek(eventProcessor -> defaultLogger.debug("Unregistering handler: "
-                        + eventProcessor.getClass().getName()))
-                .map(processor -> processor.unregister(startupContext))
-                .collect(Collectors.toList());
-
-        return Completable.merge(unregisterProcessorsCompletable)
+        return Single.just(eventProcessors)
+                .flatMapCompletable(processors -> Observable.fromIterable(processors)
+                        .flatMapCompletable(processor -> processor.unregister(startupContext)
+                                .doOnComplete(() -> defaultLogger.info("Unregistered {} event handler [{}]",
+                                        getType(), processor.getInput()))
+                                .doOnError(ex -> defaultLogger.error("Failed to unregister " + getType()
+                                        + " event handler [" + processor.getInput() + "]", ex))
+                                .onErrorComplete()))
                 .doOnComplete(() -> {
-                    defaultLogger.debug("Successfully unregistered ({}) {} event handlers and processors",
+                    defaultLogger.info("Successfully unregistered ({}) {} event handlers and processors",
                             eventProcessors.size(), getType());
                     eventProcessors.clear();
-                })
-                .doOnError(ex -> defaultLogger.error("Failed to unregister " + getType()
-                        + " event handlers and processors", ex))
-                .onErrorComplete();
+                });
     }
 
     private Completable startModule(TLApplicationModuleHolder moduleHolder) {

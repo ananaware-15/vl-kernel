@@ -221,7 +221,6 @@ public class TLDBTestUtils {
                         .build()).build());
     }
 
-    //TODO remove once the state variables for objects are not inside a data object anymore
     public static String getRegularJson() {
         return "{\n"
                 + "\t\"id\": \"123\",\n"
@@ -235,10 +234,8 @@ public class TLDBTestUtils {
         return "{\n"
                 + "\t\"id\": \"123\",\n"
                 + "\t\"objectType\": \"workflow:object:v1\",\n"
-                + "    \"data\": {\n"
-                + "    \t\"currentBaseState\": \"" + baseState + "\",\n"
-                + "    \t\"currentSubState\": \"" + subState + "\"\n"
-                + "    }\n"
+                + "\t\"currentBaseState\": \"" + baseState + "\",\n"
+                + "\t\"currentSubState\": \"" + subState + "\"\n"
                 + "}";
     }
 

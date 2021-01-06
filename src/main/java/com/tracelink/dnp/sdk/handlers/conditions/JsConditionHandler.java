@@ -134,7 +134,7 @@ public class JsConditionHandler extends JsEntity {
      * @return true if the condition is valid
      */
     public Single<Boolean> evaluateCondition(DnpContextJs context, CommonConditionV1 condition) {
-        return execute(graalContextPool, context, "evaluateCondition", context,
-                JsUtils.wrapAnyObjectForJavaScript(condition)).toSingle().map(Boolean::valueOf);
+        return asyncExecute(graalContextPool, context, "evaluateCondition", context,
+                JsUtils.wrapAnyObjectForJavaScript(condition)).map(Boolean::valueOf);
     }
 }

@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
-import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
@@ -32,7 +31,6 @@ import com.tracelink.dnp.sdk.context.worldview.result.WorldviewWriteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.utils.ContextUtils;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.client.admin.TLDBAdminClientRxImpl;
 import com.tracelink.wv.client.api.TLDBAdminClientRx;
 import com.tracelink.wv.client.api.TLDBWriteBatch;
@@ -49,7 +47,6 @@ import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.WorldviewDatabaseUtils;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
-import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang.StringUtils;
@@ -71,14 +68,13 @@ import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey
 
 public class TLDBDelegator implements SchemaRepoObserver {
 
+    private final String appName;
+    private final String dbName;
+    private final String dataspace;
+    private final Vertx vertx;
+    private final ContextLogger defaultLogger;
     private TLDatabaseRx internalDatabase;
-    private String appName;
-    private String dbName;
-    private String dataspace;
-    private Vertx vertx;
-    private Map<String, String> topicToSchemaMap = Maps.newHashMap();
-    private ContextLogger defaultLogger;
-    private TLDBClientRxCacheAdapter cacheAdapter = defaultCacheAdapter;
+    private TLDBClientRxCacheAdapter cacheAdapter;
 
     private static TLDBClientRxCacheAdapter defaultCacheAdapter = new TLDBClientRxCacheAdapter() {
         @Override
@@ -165,14 +161,13 @@ public class TLDBDelegator implements SchemaRepoObserver {
             com.tracelink.wv.common.model.context.WriteContext writeContext =
                     new com.tracelink.wv.common.model.context.WriteContext(logger.createChildLogger());
             return worldviewClientRx.createDbRx(dbConfig, writeContext)
-                    .subscribeOn(Schedulers.single())
                     .doOnSuccess(db -> {
                         internalDatabase = db;
                         SchemasRepo.getInstance(vertx, logger).addListener(this);
-                        logger.info("Registered Listener");
+                        logger.info("Registered Listener for DB {}", dbName);
                     })
                     .flatMap(db -> loadSchema(db, logger))
-                    .doOnSuccess(item -> logger.info("Finished registering TLDB client"))
+                    .doOnSuccess(item -> logger.info("Finished registering TLDB client for DB {}", dbName))
                     .map(db -> this)
                     .onErrorResumeNext(e -> handleInitDbError(e, logger));
         }

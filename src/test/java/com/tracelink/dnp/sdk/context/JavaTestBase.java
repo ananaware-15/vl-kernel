@@ -162,6 +162,10 @@ public class JavaTestBase extends ContextTestHelper {
     }
 
     protected ModuleContext buildModuleContext() {
-        return ModuleContext.builder().withApplicationId(uuid()).withAppName("test").withDeployedAt(".").build();
+        return ModuleContext.builder().withApplicationId(uuid()).withAppName("test")
+                .withModuleName("mod")
+                .withManifestId("manid")
+                .withDeployedAt(".")
+                .build();
     }
 }

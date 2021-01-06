@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.graal;
 
 import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
@@ -10,6 +11,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.netty.buffer.Unpooled;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.reactivex.core.Vertx;
+import io.vertx.reactivex.core.eventbus.EventBus;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.Context;
@@ -36,6 +38,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
@@ -45,6 +48,8 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.utils.ResourceUtils.loadResource;
 
 public class GraalEngine {
+
+    private static final ConcurrentMap<String, EventBus> INSTALLED_CODECS = Maps.newConcurrentMap();
 
     private final GraalVertx vertx;
     private final ContextLoggerJs loggerJs;
@@ -121,7 +126,7 @@ public class GraalEngine {
          *
          * @param after the operation to perform after this operation
          * @return a composed {@code Consumer} that performs in sequence this operation followed by the {@code after}
-         *     operation
+         *         operation
          * @throws NullPointerException if {@code after} is null
          */
         default java.util.function.Consumer<T> andThen(java.util.function.Consumer<? super T> after) {
@@ -222,7 +227,7 @@ public class GraalEngine {
                         io.vertx.core.json.JsonObject.class, v -> {
                             final Value it = Value.asValue(v);
                             return it.hasMembers() && !it.hasArrayElements();
-                        }, io.vertx.core.json.JsonObject::new)
+                        }, io.vertx.core.json.JsonObject::mapFrom)
 
                 // map native JSON Array to Vert.x JSONArray
                 .targetTypeMapping(
@@ -230,7 +235,7 @@ public class GraalEngine {
                         io.vertx.core.json.JsonArray.class, v -> {
                             final Value it = Value.asValue(v);
                             return it.hasArrayElements();
-                        }, io.vertx.core.json.JsonArray::new)
+                        }, v -> new io.vertx.core.json.JsonArray(v).copy())
 
                 // Ensure Arrays are exposed as Set when the Java API is accepting Set
                 .targetTypeMapping(List.class, Set.class, null, HashSet::new)
@@ -353,9 +358,10 @@ public class GraalEngine {
      */
     @HostAccess.Export
     public void registerCodec(Class<?> codecClass) {
-        vertx.getDelegate().eventBus()
-                .unregisterCodec(codecClass.getName())
-                .registerCodec(new JSObjectMessageCodec(codecClass.getName()));
+        INSTALLED_CODECS.computeIfAbsent(codecClass.getName(),
+                name -> vertx.getDelegate().eventBus()
+                        .unregisterCodec(name)
+                        .registerCodec(new JSObjectMessageCodec(name)));
     }
 
     /**

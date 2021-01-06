@@ -19,12 +19,15 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.mockito.Mockito;
 
+import io.vertx.reactivex.core.Vertx;
+
 /**
  * The test class for TLNotificationHandlersRepo
  *
  */
 public class TLNotificationHandlersRepoTest {
 
+    Vertx vertx;
     TLNotificationHandlersRepo notificationHandlersRepo;
 
     @BeforeClass
@@ -43,7 +46,8 @@ public class TLNotificationHandlersRepoTest {
 
     @Before
     public void init() {
-        notificationHandlersRepo = TLNotificationHandlersRepo.getInstance();
+        vertx = Vertx.vertx();
+        notificationHandlersRepo = TLNotificationHandlersRepo.getInstance(vertx);
     }
 
     @After
@@ -77,7 +81,7 @@ public class TLNotificationHandlersRepoTest {
 
     @Test
     public void singletonTest() {
-        TLNotificationHandlersRepo notificationHandlersRepo2 = TLNotificationHandlersRepo.getInstance();
+        TLNotificationHandlersRepo notificationHandlersRepo2 = TLNotificationHandlersRepo.getInstance(vertx);
         Assert.assertEquals(notificationHandlersRepo, notificationHandlersRepo2);
     }
 }

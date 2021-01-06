@@ -22,6 +22,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -33,8 +34,6 @@ import java.util.concurrent.ExecutorService;
  * The class for BaseActivityProcessor that has common methods for both rx and non-rx ActivityProcessor
  */
 public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
-
-    protected TLActivityHandlersRepo activityHandlersRepo;
     protected ContextLogger defaultLogger;
 
     protected final Vertx vertx;
@@ -48,7 +47,6 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
                                        ModuleContext moduleContext,
                                        String licensePlate) {
 
-        this.activityHandlersRepo = TLActivityHandlersRepo.getInstance();
         this.vertx = vertx;
         this.threadPool = threadPool;
         this.moduleConfig = moduleConfig;
@@ -64,9 +62,10 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
      */
     @Override
     public Completable register(TLContext context) {
-        return Completable.fromRunnable(() -> activityHandlersRepo.addActivityHandler(this))
+        return Completable.fromRunnable(() -> TLActivityHandlersRepo.getInstance(vertx).addActivityHandler(this))
                 .andThen(Completable.fromRunnable(() ->
-                        activityHandlersRepo.addActivityMessageService(messageService, messageType)));
+                        TLActivityHandlersRepo.getInstance(vertx)
+                                .addActivityMessageService(messageService, messageType)));
     }
 
     /**
@@ -77,7 +76,8 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
      */
     @Override
     public Completable unregister(TLContext context) {
-        return Completable.fromRunnable(() -> activityHandlersRepo.removeActivityHandler(this));
+        return Completable
+                .fromRunnable(() -> TLActivityHandlersRepo.getInstance(vertx).removeActivityHandler(this));
     }
 
     /**

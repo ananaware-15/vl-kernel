@@ -10,7 +10,10 @@ package com.tracelink.dnp.sdk.mpf.consume;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+
 import io.vertx.reactivex.core.Vertx;
+
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_PIPELINE_REGISTRY_KEY;
 
 /**
  * The Singleton class to provide a TLMessagePipelineManager,
@@ -23,10 +26,17 @@ public class MPFMessagePipelineManagerRegistry {
     /**
      * Get registry instance.
      *
+     * @param vertx Vertx object registry is stored
      * @return Global registry instance
      */
-    public static MPFMessagePipelineManagerRegistry getInstance() {
-        return MPFMessagePipelineManagerRegistryInner.INSTANCE;
+    public static synchronized MPFMessagePipelineManagerRegistry getInstance(Vertx vertx) {
+        MPFMessagePipelineManagerRegistry registry = vertx.getOrCreateContext().get(MPF_PIPELINE_REGISTRY_KEY);
+        if (registry == null) {
+            registry = new MPFMessagePipelineManagerRegistry();
+            vertx.getOrCreateContext().put(MPF_PIPELINE_REGISTRY_KEY, registry);
+        }
+
+        return registry;
     }
 
     /**
@@ -53,9 +63,5 @@ public class MPFMessagePipelineManagerRegistry {
             tlMessagePipelineManager = new TLMessagePipelineManager(moduleContext, contextLogger, vertx);
             initialized = true;
         }
-    }
-
-    private static class MPFMessagePipelineManagerRegistryInner {
-        private static final MPFMessagePipelineManagerRegistry INSTANCE = new MPFMessagePipelineManagerRegistry();
     }
 }

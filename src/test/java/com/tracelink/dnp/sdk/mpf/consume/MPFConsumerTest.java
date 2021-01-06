@@ -266,7 +266,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         moduleContext = ModuleContext.builder(configModuleContext)
                 .withModuleClassLoader(classLoader).build();
 
-        decidersRepo = TLDecidersRepo.getInstance();
+        decidersRepo = TLDecidersRepo.getInstance(vertx);
         ExecutorService threadPool = Executors.newFixedThreadPool(1);
 
         JsonObject moduleConfig = new JsonObject(moduleContext.getConfigMap());

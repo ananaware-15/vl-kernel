@@ -22,6 +22,9 @@ import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
+import com.tracelink.dnp.sdk.mpf.repo.TLActivityHandlersRepo;
+import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
+import com.tracelink.dnp.sdk.mpf.repo.TLNotificationHandlersRepo;
 import com.tracelink.dnp.sdk.utils.CommonEventHandlerHelper;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -48,8 +51,10 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         super(parent);
         ProducerRegistry.getInstance().init(getVertex());
         MPFConfigRetrieverRegistry.getInstance().init(getVertex());
-        MPFMessagePipelineManagerRegistry.getInstance().init(parent.moduleContext, parent.baseLogger, getVertex());
-        messagePipelineManager = MPFMessagePipelineManagerRegistry.getInstance().getTlMessagePipelineManager();
+        MPFMessagePipelineManagerRegistry.getInstance(getVertex())
+                .init(parent.moduleContext, parent.baseLogger, getVertex());
+        messagePipelineManager = MPFMessagePipelineManagerRegistry.getInstance(getVertex())
+                .getTlMessagePipelineManager();
     }
 
     HeadersInternalRequestHeaderV2 createStartupHeaders(ModuleContext moduleContext,
@@ -186,7 +191,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     }
 
     private Completable registerMessageHandlers(JsonObject config, List<ScanRecord> scanRecords) {
-        return Single.just(scanRecords)
+        return initializeMessageHandlerRepositories()
+                .andThen(Single.just(scanRecords))
                 .flatMapCompletable(records -> Observable.fromIterable(records)
                         .flatMapCompletable(record -> createMessageProcessor(record, config)
                                 .doOnSuccess(messageProcessors::add)
@@ -201,6 +207,19 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                                 .onErrorComplete()))
                 .doOnComplete(() -> defaultLogger.info("Total {} Message Handlers registered: {}",
                         getType(), messageProcessors.size()));
+    }
+
+    /**
+     * Method to instantiate the message handler repositories before they are populated.
+     *
+     * @return Completable indicating message handler repositories have been initialized
+     */
+    private Completable initializeMessageHandlerRepositories() {
+        TLDecidersRepo.getInstance(getVertex());
+        TLActivityHandlersRepo.getInstance(getVertex());
+        TLNotificationHandlersRepo.getInstance(getVertex());
+
+        return Completable.complete();
     }
 
     protected abstract Single<TLMessageProcessor> createMessageProcessor(ScanRecord scanRecord, JsonObject config);

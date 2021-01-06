@@ -13,7 +13,7 @@ import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturn;
-import com.tracelink.dnp.sdk.handlers.messages.DnpBaseNotificationProcessorTest;
+import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseNotificationProcessorTest;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import io.reactivex.Single;
 import org.junit.AfterClass;

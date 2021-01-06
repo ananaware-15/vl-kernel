@@ -20,13 +20,17 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.mockito.Mockito;
 
+import io.vertx.reactivex.core.Vertx;
+
 /**
  * The test class for TLDecidersRepo
  *
  */
 public class TLDecidersRepoTest {
 
+    Vertx vertx;
     TLDecidersRepo tlDecidersRepo;
+
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
@@ -43,7 +47,8 @@ public class TLDecidersRepoTest {
 
     @Before
     public void init() {
-        tlDecidersRepo = TLDecidersRepo.getInstance();
+        vertx = Vertx.vertx();
+        tlDecidersRepo = TLDecidersRepo.getInstance(vertx);
     }
 
     @After
@@ -77,7 +82,7 @@ public class TLDecidersRepoTest {
 
     @Test
     public void singletonTest() {
-        TLDecidersRepo tlDecidersRepo2 = TLDecidersRepo.getInstance();
+        TLDecidersRepo tlDecidersRepo2 = TLDecidersRepo.getInstance(vertx);
         Assert.assertEquals(tlDecidersRepo2, tlDecidersRepo);
     }
 }

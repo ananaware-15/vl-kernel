@@ -27,6 +27,7 @@ import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -40,8 +41,6 @@ import java.util.concurrent.ExecutorService;
  * The class for BaseDeciderProcessor that has common methods for both rx and non-rx DeciderProcessor
  */
 public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
-
-    protected TLDecidersRepo decidersRepo;
     protected ContextLogger defaultLogger;
 
     protected final Vertx vertx;
@@ -55,7 +54,6 @@ public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
                                       ModuleContext moduleContext,
                                       String licensePlate) {
 
-        this.decidersRepo = TLDecidersRepo.getInstance();
         this.vertx = vertx;
         this.threadPool = threadPool;
         this.moduleConfig = moduleConfig;
@@ -71,9 +69,10 @@ public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
      */
     @Override
     public Completable register(TLContext context) {
-        return Completable.fromRunnable(() -> decidersRepo.addDecider(this))
+        return Completable.fromRunnable(() -> TLDecidersRepo.getInstance(vertx).addDecider(this))
                 .andThen(Completable.fromRunnable(() ->
-                        decidersRepo.addDeciderMessageService(messageService, messageType)));
+                        TLDecidersRepo.getInstance(vertx).addDeciderMessageService(messageService, messageType)
+                ));
     }
 
     /**
@@ -84,7 +83,7 @@ public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
      */
     @Override
     public Completable unregister(TLContext context) {
-        return Completable.fromRunnable(() -> decidersRepo.removeDecider(this));
+        return Completable.fromRunnable(() -> TLDecidersRepo.getInstance(vertx).removeDecider(this));
     }
 
     /**

@@ -6,16 +6,12 @@
  *
  */
 
-package com.tracelink.dnp.sdk.handlers.messages;
+package com.tracelink.dnp.sdk.handlers.messages.common;
 
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
-import com.tracelink.dnp.api.messages.TLNotificationMessageReturn;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseDeciderProcessor;
-import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseDeciderProcessorTest;
-import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseNotificationProcessor;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.repo.TLNotificationHandlersRepo;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
@@ -63,8 +59,8 @@ public class DnpBaseNotificationProcessorTest {
 
     @Before
     public void init() {
-        notificationHandlersRepo = TLNotificationHandlersRepo.getInstance();
         vertx = Vertx.vertx();
+        notificationHandlersRepo = TLNotificationHandlersRepo.getInstance(vertx);
         threadPool = Executors.newFixedThreadPool(1);
         moduleContext = ConfigUtilsForTest.getGeneralModuleContext();
         moduleConfig = new JsonObject(moduleContext.getConfigMap());
@@ -114,9 +110,9 @@ public class DnpBaseNotificationProcessorTest {
         dnpBaseNotificationProcessor1.register(tlContext).test();
         dnpBaseNotificationProcessor2.register(tlContext).test();
 
-        Assert.assertEquals(2, TLNotificationHandlersRepo.getInstance().getSize());
+        Assert.assertEquals(2, TLNotificationHandlersRepo.getInstance(vertx).getSize());
         dnpBaseNotificationProcessor1.unregister(tlContext).test();
-        Assert.assertEquals(1, TLNotificationHandlersRepo.getInstance().getSize());
+        Assert.assertEquals(1, TLNotificationHandlersRepo.getInstance(vertx).getSize());
     }
 
     @Test

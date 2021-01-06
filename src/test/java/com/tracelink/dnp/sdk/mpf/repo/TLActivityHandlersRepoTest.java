@@ -20,13 +20,17 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.mockito.Mockito;
 
+import io.vertx.reactivex.core.Vertx;
+
 /**
  * The test class for TLActivityHandlersRepo
  *
  */
 public class TLActivityHandlersRepoTest {
 
+    Vertx vertx;
     TLActivityHandlersRepo activityHandlersRepo;
+
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
@@ -43,7 +47,8 @@ public class TLActivityHandlersRepoTest {
 
     @Before
     public void init() {
-        activityHandlersRepo = TLActivityHandlersRepo.getInstance();
+        vertx = Vertx.vertx();
+        activityHandlersRepo = TLActivityHandlersRepo.getInstance(vertx);
     }
 
     @After
@@ -77,7 +82,7 @@ public class TLActivityHandlersRepoTest {
 
     @Test
     public void singletonTest() {
-        TLActivityHandlersRepo activityHandlersRepo2 = TLActivityHandlersRepo.getInstance();
+        TLActivityHandlersRepo activityHandlersRepo2 = TLActivityHandlersRepo.getInstance(vertx);
         Assert.assertEquals(activityHandlersRepo2, activityHandlersRepo);
     }
 }

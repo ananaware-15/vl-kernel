@@ -25,6 +25,7 @@ import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -39,8 +40,6 @@ import java.util.concurrent.ExecutorService;
  * The class for BaseNotificationProcessor that has common methods for both rx and non-rx NotificationProcessor
  */
 public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcessor {
-
-    protected TLNotificationHandlersRepo notificationHandlersRepo;
     protected ContextLogger defaultLogger;
 
     protected final Vertx vertx;
@@ -54,7 +53,6 @@ public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcess
                                            ModuleContext moduleContext,
                                            String licensePlate) {
 
-        this.notificationHandlersRepo = TLNotificationHandlersRepo.getInstance();
         this.vertx = vertx;
         this.threadPool = threadPool;
         this.moduleConfig = moduleConfig;
@@ -70,9 +68,12 @@ public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcess
      */
     @Override
     public Completable register(TLContext context) {
-        return Completable.fromRunnable(() -> notificationHandlersRepo.addNotificationHandler(this))
+        return Completable
+                .fromRunnable(() -> TLNotificationHandlersRepo.getInstance(vertx).addNotificationHandler(this))
                 .andThen(Completable.fromRunnable(() ->
-                        notificationHandlersRepo.addNotificationMessageService(messageService, messageType)));
+                        TLNotificationHandlersRepo.getInstance(vertx)
+                                .addNotificationMessageService(messageService, messageType)
+                ));
     }
 
     /**
@@ -84,7 +85,7 @@ public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcess
     @Override
     public Completable unregister(TLContext context) {
         return Completable.fromRunnable(() ->
-                notificationHandlersRepo.removeNotificationHandler(this)
+                TLNotificationHandlersRepo.getInstance(vertx).removeNotificationHandler(this)
         );
     }
 

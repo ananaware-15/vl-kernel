@@ -61,8 +61,8 @@ public class DnpBaseActivityProcessorTest {
 
     @Before
     public void init() {
-        activityHandlersRepo = TLActivityHandlersRepo.getInstance();
         vertx = Vertx.vertx();
+        activityHandlersRepo = TLActivityHandlersRepo.getInstance(vertx);
         threadPool = Executors.newFixedThreadPool(1);
         moduleContext = ConfigUtilsForTest.getGeneralModuleContext();
         moduleConfig = new JsonObject(moduleContext.getConfigMap());
@@ -112,9 +112,9 @@ public class DnpBaseActivityProcessorTest {
         dnpBaseActivityProcessor1.register(tlContext).test();
         dnpBaseActivityProcessor2.register(tlContext).test();
 
-        Assert.assertEquals(2, TLActivityHandlersRepo.getInstance().getSize());
+        Assert.assertEquals(2, TLActivityHandlersRepo.getInstance(vertx).getSize());
         dnpBaseActivityProcessor1.unregister(tlContext).test();
-        Assert.assertEquals(1, TLActivityHandlersRepo.getInstance().getSize());
+        Assert.assertEquals(1, TLActivityHandlersRepo.getInstance(vertx).getSize());
     }
 
     @Test

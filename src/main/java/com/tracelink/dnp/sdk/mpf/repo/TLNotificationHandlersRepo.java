@@ -9,34 +9,47 @@
 package com.tracelink.dnp.sdk.mpf.repo;
 
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseNotificationProcessor;
-import org.apache.commons.lang3.StringUtils;
 
 import java.util.HashSet;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
+
+import io.vertx.reactivex.core.Vertx;
+
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_NOTIFICATION_HANDLER_REPOSITORY_KEY;
 
 /**
  * The singleton class to store all the notification message handler processor
- *
  */
 public class TLNotificationHandlersRepo extends TLMessageHandlersRepo {
 
     private TLNotificationHandlersRepo() {
     }
 
-    private static class TLNotificationHandlersRepoHelper {
-        private static final TLNotificationHandlersRepo INSTANCE = new TLNotificationHandlersRepo();
+    String getRepositoryKey() {
+        return MPF_NOTIFICATION_HANDLER_REPOSITORY_KEY;
     }
 
-    public static TLNotificationHandlersRepo getInstance() {
-        return TLNotificationHandlersRepoHelper.INSTANCE;
+    /**
+     * Get repository instance.
+     *
+     * @param vertx Vertx object repository is stored in
+     * @return Global repository instance
+     */
+    public static TLNotificationHandlersRepo getInstance(Vertx vertx) {
+        TLNotificationHandlersRepo repository = vertx.getOrCreateContext().get(MPF_NOTIFICATION_HANDLER_REPOSITORY_KEY);
+        if (repository == null) {
+            repository = new TLNotificationHandlersRepo();
+            vertx.getOrCreateContext().put(MPF_NOTIFICATION_HANDLER_REPOSITORY_KEY, repository);
+        }
+
+        return repository;
     }
 
     /**
      * Add a notification message processor
-     * @param notificationProcessor     - notification message processor
+     *
+     * @param notificationProcessor - notification message processor
      */
     public void addNotificationHandler(DnpBaseNotificationProcessor notificationProcessor) {
         super.addMessageHandler(notificationProcessor);
@@ -44,7 +57,8 @@ public class TLNotificationHandlersRepo extends TLMessageHandlersRepo {
 
     /**
      * Remove a notification message processor
-     * @param notificationProcessor     - notification message processor
+     *
+     * @param notificationProcessor - notification message processor
      */
     public void removeNotificationHandler(DnpBaseNotificationProcessor notificationProcessor) {
         super.removeMessageHandler(notificationProcessor);
@@ -52,17 +66,19 @@ public class TLNotificationHandlersRepo extends TLMessageHandlersRepo {
 
     /**
      * Get a notification message processor based on its FQN
-     * @param notificationHandlerFQN    - notification message handler FQN
-     * @return  Optional of DnpBaseNotificationProcessor
+     *
+     * @param notificationHandlerFQN - notification message handler FQN
+     * @return Optional of DnpBaseNotificationProcessor
      */
     public Optional<DnpBaseNotificationProcessor> getNotificationHandler(String notificationHandlerFQN) {
         return super.getMessageHandler(notificationHandlerFQN)
-                .map(messageProcessor -> (DnpBaseNotificationProcessor)messageProcessor);
+                .map(messageProcessor -> (DnpBaseNotificationProcessor) messageProcessor);
     }
 
     /**
      * Get notification message services for a given message type
-     * @param messageType   - message type FQN
+     *
+     * @param messageType - message type FQN
      * @return message service set
      */
     public Set<String> getNotificationMessageServicesForMessageType(String messageType) {
@@ -77,8 +93,9 @@ public class TLNotificationHandlersRepo extends TLMessageHandlersRepo {
 
     /**
      * The method to add/update a notification message service with its notification messages types
-     * @param messageService    - message service FQN
-     * @param messageType       - message type FQN
+     *
+     * @param messageService - message service FQN
+     * @param messageType    - message type FQN
      */
     public void addNotificationMessageService(String messageService, String messageType) {
         super.addMessageService(messageService, messageType);

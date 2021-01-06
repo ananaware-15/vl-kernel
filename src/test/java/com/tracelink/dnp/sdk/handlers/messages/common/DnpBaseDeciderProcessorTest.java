@@ -59,8 +59,8 @@ public class DnpBaseDeciderProcessorTest {
 
     @Before
     public void init() {
-        decidersRepo = TLDecidersRepo.getInstance();
         vertx = Vertx.vertx();
+        decidersRepo = TLDecidersRepo.getInstance(vertx);
         threadPool = Executors.newFixedThreadPool(1);
         moduleContext = ConfigUtilsForTest.getGeneralModuleContext();
         moduleConfig = new JsonObject(moduleContext.getConfigMap());
@@ -110,9 +110,9 @@ public class DnpBaseDeciderProcessorTest {
         dnpBaseDeciderProcessor1.register(tlContext).test();
         dnpBaseDeciderProcessor2.register(tlContext).test();
 
-        Assert.assertEquals(2, TLDecidersRepo.getInstance().getSize());
+        Assert.assertEquals(2, TLDecidersRepo.getInstance(vertx).getSize());
         dnpBaseDeciderProcessor1.unregister(tlContext).test();
-        Assert.assertEquals(1, TLDecidersRepo.getInstance().getSize());
+        Assert.assertEquals(1, TLDecidersRepo.getInstance(vertx).getSize());
     }
 
     @Test

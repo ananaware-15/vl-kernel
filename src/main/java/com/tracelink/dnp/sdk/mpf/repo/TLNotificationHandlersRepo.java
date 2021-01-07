@@ -34,17 +34,17 @@ public class TLNotificationHandlersRepo extends TLMessageHandlersRepo {
     /**
      * Get repository instance.
      *
-     * @param vertx Vertx object repository is stored in
-     * @param contextLogger
+     * @param vertx         Vertx object repository is stored in
+     * @param contextLogger DEBUG ONLY
      * @return Global repository instance
      */
     public static TLNotificationHandlersRepo getInstance(Vertx vertx,
                                                          ContextLogger contextLogger) {
         TLNotificationHandlersRepo repository = vertx.getOrCreateContext().get(MPF_NOTIFICATION_HANDLER_REPOSITORY_KEY);
-        if( contextLogger != null) {
+        if (contextLogger != null) {
             contextLogger
-                    .info("SHARK 7N: Getting notification handler repo, current repo " + (repository == null ?
-                            "does not exist" : "does exist with " + repository.getSize() + " handlers")
+                    .info("SHARK 7N: Getting notification handler repo, current repo " + (repository == null
+                            ? "does not exist" : "does exist with " + repository.getSize() + " handlers")
                             + ", Vertx context is " + vertx
                             .getOrCreateContext());
         }
@@ -60,8 +60,11 @@ public class TLNotificationHandlersRepo extends TLMessageHandlersRepo {
      * Add a notification message processor
      *
      * @param notificationProcessor - notification message processor
+     * @param vertx                 DEBUG ONLY
+     * @param contextLogger         DEBUG ONLY
      */
-    public void addNotificationHandler(DnpBaseNotificationProcessor notificationProcessor, ContextLogger contextLogger, Vertx vertx) {
+    public void addNotificationHandler(DnpBaseNotificationProcessor notificationProcessor, ContextLogger contextLogger,
+                                       Vertx vertx) {
         contextLogger
                 .info("SHARK 8N: Adding notification handler to repo, Vertx context is " + vertx.getOrCreateContext());
         super.addMessageHandler(notificationProcessor);

@@ -31,16 +31,19 @@ public class TLLoaderManager {
     private final Map<String, ClassLoaderHolder> classLoaders = new HashMap<>();
 
     /**
-     * <strong>IMPORTANT</strong> - Isolation groups are not supported on Java 9+ because the application classloader is not
+     * <strong>IMPORTANT</strong> - Isolation groups are not supported on Java 9+
+     * because the application classloader is not
      * an URLClassLoader anymore. Thus we can't extract the list of jars to configure the IsolatedClassLoader.
      */
     ClassLoaderHolder getClassLoader(DeploymentOptions options) {
         String isolationGroup = options.getIsolationGroup();
+
         ClassLoaderHolder holder;
         if (isolationGroup == null) {
             return null;
         } else {
-            // IMPORTANT - Isolation groups are not supported on Java 9+, because the system classloader is not an URLClassLoader
+            // IMPORTANT - Isolation groups are not supported on Java 9+,
+            // because the system classloader is not an URLClassLoader
             // anymore. Thus we can't extract the paths from the classpath and isolate the loading.
             synchronized (this) {
                 holder = classLoaders.get(isolationGroup);
@@ -95,6 +98,11 @@ public class TLLoaderManager {
                 options.getIsolatedClasses());
     }
 
+    /**
+     * Returns current class loader if exists, gets it if not.
+     *
+     * @return Current class loader.
+     */
     public static ClassLoader getCurrentClassLoader() {
         ClassLoader cl = Thread.currentThread().getContextClassLoader();
         if (cl == null) {

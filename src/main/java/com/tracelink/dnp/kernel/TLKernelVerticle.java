@@ -531,7 +531,14 @@ public class TLKernelVerticle extends TLBaseVerticle {
         });
     }
 
-    public static <T> Single<T> fromFuture(Future<T> future) {
+    /**
+     * Converts a future to a single
+     *
+     * @param future Future to convert
+     * @param <T>    Type of the future
+     * @return Single of same type as future
+     */
+    private static <T> Single<T> fromFuture(Future<T> future) {
         SingleSubject<T> cs = SingleSubject.create();
         future.onComplete(result -> {
             if (result.failed() == true) {

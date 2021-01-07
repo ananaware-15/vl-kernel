@@ -217,7 +217,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     private Completable initializeMessageHandlerRepositories() {
         TLDecidersRepo.getInstance(getVertex());
         TLActivityHandlersRepo.getInstance(getVertex());
-        TLNotificationHandlersRepo.getInstance(getVertex());
+        TLNotificationHandlersRepo.getInstance(getVertex(), defaultLogger);
 
         return Completable.complete();
     }

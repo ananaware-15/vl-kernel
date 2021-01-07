@@ -127,7 +127,7 @@ public class MPFConsumer {
      * @return The repository for Notification message handlers
      */
     private TLNotificationHandlersRepo getNotificationHandlerRepo() {
-        return TLNotificationHandlersRepo.getInstance(vertx);
+        return TLNotificationHandlersRepo.getInstance(vertx, contextLogger);
     }
 
     /**

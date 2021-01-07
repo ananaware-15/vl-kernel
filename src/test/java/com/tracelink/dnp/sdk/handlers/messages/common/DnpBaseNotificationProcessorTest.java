@@ -36,7 +36,6 @@ import java.util.concurrent.Executors;
  */
 public class DnpBaseNotificationProcessorTest {
 
-    public TLNotificationHandlersRepo notificationHandlersRepo;
     public Vertx vertx;
     public ExecutorService threadPool;
     public com.tracelink.dnp.utils.parser.JsonObject moduleConfig;
@@ -60,7 +59,6 @@ public class DnpBaseNotificationProcessorTest {
     @Before
     public void init() {
         vertx = Vertx.vertx();
-        notificationHandlersRepo = TLNotificationHandlersRepo.getInstance(vertx);
         threadPool = Executors.newFixedThreadPool(1);
         moduleContext = ConfigUtilsForTest.getGeneralModuleContext();
         moduleConfig = new JsonObject(moduleContext.getConfigMap());
@@ -110,9 +108,9 @@ public class DnpBaseNotificationProcessorTest {
         dnpBaseNotificationProcessor1.register(tlContext).test();
         dnpBaseNotificationProcessor2.register(tlContext).test();
 
-        Assert.assertEquals(2, TLNotificationHandlersRepo.getInstance(vertx).getSize());
+        Assert.assertEquals(2, TLNotificationHandlersRepo.getInstance(vertx, dnpBaseNotificationProcessor1.defaultLogger).getSize());
         dnpBaseNotificationProcessor1.unregister(tlContext).test();
-        Assert.assertEquals(1, TLNotificationHandlersRepo.getInstance(vertx).getSize());
+        Assert.assertEquals(1, TLNotificationHandlersRepo.getInstance(vertx, dnpBaseNotificationProcessor1.defaultLogger).getSize());
     }
 
     @Test

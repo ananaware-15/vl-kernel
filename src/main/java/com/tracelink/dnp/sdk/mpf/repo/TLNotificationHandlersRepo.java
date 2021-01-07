@@ -8,6 +8,7 @@
 
 package com.tracelink.dnp.sdk.mpf.repo;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseNotificationProcessor;
 
 import java.util.HashSet;
@@ -34,10 +35,19 @@ public class TLNotificationHandlersRepo extends TLMessageHandlersRepo {
      * Get repository instance.
      *
      * @param vertx Vertx object repository is stored in
+     * @param contextLogger
      * @return Global repository instance
      */
-    public static TLNotificationHandlersRepo getInstance(Vertx vertx) {
+    public static TLNotificationHandlersRepo getInstance(Vertx vertx,
+                                                         ContextLogger contextLogger) {
         TLNotificationHandlersRepo repository = vertx.getOrCreateContext().get(MPF_NOTIFICATION_HANDLER_REPOSITORY_KEY);
+        if( contextLogger != null) {
+            contextLogger
+                    .info("SHARK 7N: Getting notification handler repo, current repo " + (repository == null ?
+                            "does not exist" : "does exist with " + repository.getSize() + " handlers")
+                            + ", Vertx context is " + vertx
+                            .getOrCreateContext());
+        }
         if (repository == null) {
             repository = new TLNotificationHandlersRepo();
             vertx.getOrCreateContext().put(MPF_NOTIFICATION_HANDLER_REPOSITORY_KEY, repository);
@@ -51,7 +61,9 @@ public class TLNotificationHandlersRepo extends TLMessageHandlersRepo {
      *
      * @param notificationProcessor - notification message processor
      */
-    public void addNotificationHandler(DnpBaseNotificationProcessor notificationProcessor) {
+    public void addNotificationHandler(DnpBaseNotificationProcessor notificationProcessor, ContextLogger contextLogger, Vertx vertx) {
+        contextLogger
+                .info("SHARK 8N: Adding notification handler to repo, Vertx context is " + vertx.getOrCreateContext());
         super.addMessageHandler(notificationProcessor);
     }
 

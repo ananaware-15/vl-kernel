@@ -10,7 +10,8 @@ package com.tracelink.dnp.sdk.mpf.repo;
 
 import com.tracelink.dnp.sdk.handlers.messages.DnpNotificationProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.rx.DnpNotificationProcessorRx;
-import com.tracelink.dnp.sdk.handlers.messages.rx.DnpNotificationProcessorRxTest;
+import com.tracelink.dnp.sdk.utils.Utils;
+
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Assert;
@@ -47,7 +48,7 @@ public class TLNotificationHandlersRepoTest {
     @Before
     public void init() {
         vertx = Vertx.vertx();
-        notificationHandlersRepo = TLNotificationHandlersRepo.getInstance(vertx);
+        notificationHandlersRepo = TLNotificationHandlersRepo.getInstance(vertx, null);
     }
 
     @After
@@ -81,7 +82,7 @@ public class TLNotificationHandlersRepoTest {
 
     @Test
     public void singletonTest() {
-        TLNotificationHandlersRepo notificationHandlersRepo2 = TLNotificationHandlersRepo.getInstance(vertx);
+        TLNotificationHandlersRepo notificationHandlersRepo2 = TLNotificationHandlersRepo.getInstance(vertx, null);
         Assert.assertEquals(notificationHandlersRepo, notificationHandlersRepo2);
     }
 }

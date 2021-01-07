@@ -69,11 +69,16 @@ public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcess
     @Override
     public Completable register(TLContext context) {
         return Completable
-                .fromRunnable(() -> TLNotificationHandlersRepo.getInstance(vertx).addNotificationHandler(this))
-                .andThen(Completable.fromRunnable(() ->
-                        TLNotificationHandlersRepo.getInstance(vertx)
-                                .addNotificationMessageService(messageService, messageType)
-                ));
+                .fromRunnable(() -> TLNotificationHandlersRepo.getInstance(vertx, defaultLogger)
+                        .addNotificationHandler(this, defaultLogger, vertx))
+                .andThen(Completable.fromRunnable(() -> {
+                    TLNotificationHandlersRepo.getInstance(vertx, defaultLogger)
+                            .addNotificationMessageService(messageService, messageType);
+                    defaultLogger.info("SHARK 6N: Registered new notification handler " + getFQN() + ", there are "
+                            + TLNotificationHandlersRepo.getInstance(vertx, defaultLogger).getSize()
+                            + " notification handlers registered in module "
+                            + moduleContext.getModuleName());
+                }));
     }
 
     /**
@@ -85,7 +90,7 @@ public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcess
     @Override
     public Completable unregister(TLContext context) {
         return Completable.fromRunnable(() ->
-                TLNotificationHandlersRepo.getInstance(vertx).removeNotificationHandler(this)
+                TLNotificationHandlersRepo.getInstance(vertx, defaultLogger).removeNotificationHandler(this)
         );
     }
 

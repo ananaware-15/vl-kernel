@@ -22,15 +22,13 @@ import io.vertx.reactivex.core.Vertx;
 /**
  * The parent class for singleton message handlers map
  */
-public abstract class TLMessageHandlersRepo {
+public class TLMessageHandlersRepo {
     protected final Map<String, TLMessageProcessor> delegate;
     protected final Map<String, Set<String>> messageServices = new ConcurrentHashMap<>();
 
     public TLMessageHandlersRepo() {
         delegate = new ConcurrentHashMap<>();
     }
-
-    abstract String getRepositoryKey();
 
     /**
      * Add a message handler

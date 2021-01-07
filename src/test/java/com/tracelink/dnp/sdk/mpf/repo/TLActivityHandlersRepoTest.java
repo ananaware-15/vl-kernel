@@ -48,7 +48,7 @@ public class TLActivityHandlersRepoTest {
     @Before
     public void init() {
         vertx = Vertx.vertx();
-        activityHandlersRepo = TLActivityHandlersRepo.getInstance(vertx);
+        activityHandlersRepo = new TLActivityHandlersRepo();
     }
 
     @After
@@ -78,11 +78,5 @@ public class TLActivityHandlersRepoTest {
         Assert.assertEquals(activityHandlersRepo.getSize(), 1);
         Assert.assertEquals(activityHandlersRepo.getMessageHandler("activity-processor").get(), activityProcessor);
         Assert.assertTrue(activityHandlersRepo.getMessageHandler("activity-processor-rx").isEmpty());
-    }
-
-    @Test
-    public void singletonTest() {
-        TLActivityHandlersRepo activityHandlersRepo2 = TLActivityHandlersRepo.getInstance(vertx);
-        Assert.assertEquals(activityHandlersRepo2, activityHandlersRepo);
     }
 }

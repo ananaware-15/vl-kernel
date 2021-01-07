@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
+import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLNotificationHandlersRepo;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.utils.functional.Try;
@@ -96,6 +97,7 @@ public class DnpBaseNotificationProcessorTest {
     public void registerUnregisterTest() {
 
         TLContext tlContext = Mockito.mock(TLContext.class);
+        TLMessageHandlerRegistry registry = new TLMessageHandlerRegistry();
 
         DnpBaseNotificationProcessor dnpBaseNotificationProcessor1 =
                 new DnpBaseNotificationProcessorTest.NotificationTestProcessor(vertx, threadPool, moduleConfig,
@@ -105,12 +107,12 @@ public class DnpBaseNotificationProcessorTest {
                         moduleContext, licensePlate, "n2");
 
         Assert.assertEquals(dnpBaseNotificationProcessor1.getPrefix(), moduleContext.getPrefix());
-        dnpBaseNotificationProcessor1.register(tlContext).test();
-        dnpBaseNotificationProcessor2.register(tlContext).test();
+        dnpBaseNotificationProcessor1.register(tlContext, registry).test();
+        dnpBaseNotificationProcessor2.register(tlContext, registry).test();
 
-        Assert.assertEquals(2, TLNotificationHandlersRepo.getInstance(vertx, dnpBaseNotificationProcessor1.defaultLogger).getSize());
-        dnpBaseNotificationProcessor1.unregister(tlContext).test();
-        Assert.assertEquals(1, TLNotificationHandlersRepo.getInstance(vertx, dnpBaseNotificationProcessor1.defaultLogger).getSize());
+        Assert.assertEquals(2, registry.getNotificationHandlers().getSize());
+        dnpBaseNotificationProcessor1.unregister(tlContext, registry).test();
+        Assert.assertEquals(1, registry.getNotificationHandlers().getSize());
     }
 
     @Test

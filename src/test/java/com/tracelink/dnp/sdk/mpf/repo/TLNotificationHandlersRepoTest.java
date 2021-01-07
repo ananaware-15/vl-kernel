@@ -48,7 +48,7 @@ public class TLNotificationHandlersRepoTest {
     @Before
     public void init() {
         vertx = Vertx.vertx();
-        notificationHandlersRepo = TLNotificationHandlersRepo.getInstance(vertx, null);
+        notificationHandlersRepo = new TLNotificationHandlersRepo();
     }
 
     @After
@@ -78,11 +78,5 @@ public class TLNotificationHandlersRepoTest {
         Assert.assertEquals(notificationHandlersRepo.getSize(), 1);
         Assert.assertEquals(notificationHandlersRepo.getMessageHandler("notification-processor").get(), notificationProcessor);
         Assert.assertTrue(notificationHandlersRepo.getMessageHandler("notification-processor-rx").isEmpty());
-    }
-
-    @Test
-    public void singletonTest() {
-        TLNotificationHandlersRepo notificationHandlersRepo2 = TLNotificationHandlersRepo.getInstance(vertx, null);
-        Assert.assertEquals(notificationHandlersRepo, notificationHandlersRepo2);
     }
 }

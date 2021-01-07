@@ -48,7 +48,7 @@ public class TLDecidersRepoTest {
     @Before
     public void init() {
         vertx = Vertx.vertx();
-        tlDecidersRepo = TLDecidersRepo.getInstance(vertx);
+        tlDecidersRepo = new TLDecidersRepo();
     }
 
     @After
@@ -78,11 +78,5 @@ public class TLDecidersRepoTest {
         Assert.assertEquals(tlDecidersRepo.getSize(), 1);
         Assert.assertEquals(tlDecidersRepo.getMessageHandler("decider-processor").get(), decider);
         Assert.assertTrue(tlDecidersRepo.getMessageHandler("decider-processor-rx").isEmpty());
-    }
-
-    @Test
-    public void singletonTest() {
-        TLDecidersRepo tlDecidersRepo2 = TLDecidersRepo.getInstance(vertx);
-        Assert.assertEquals(tlDecidersRepo2, tlDecidersRepo);
     }
 }

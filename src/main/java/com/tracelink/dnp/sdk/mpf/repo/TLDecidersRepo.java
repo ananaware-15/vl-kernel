@@ -21,27 +21,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_DECIDER_HANDLER_RE
  */
 public class TLDecidersRepo extends TLMessageHandlersRepo {
 
-    TLDecidersRepo() {
-    }
-
-    String getRepositoryKey() {
-        return MPF_DECIDER_HANDLER_REPOSITORY_KEY;
-    }
-
-    /**
-     * Get repository instance.
-     *
-     * @param vertx Vertx object repository is stored in
-     * @return Global repository instance
-     */
-    public static synchronized TLDecidersRepo getInstance(Vertx vertx) {
-        TLDecidersRepo repository = vertx.getOrCreateContext().get(MPF_DECIDER_HANDLER_REPOSITORY_KEY);
-        if (repository == null) {
-            repository = new TLDecidersRepo();
-            vertx.getOrCreateContext().put(MPF_DECIDER_HANDLER_REPOSITORY_KEY, repository);
-        }
-
-        return repository;
+    public TLDecidersRepo() {
     }
 
     /**

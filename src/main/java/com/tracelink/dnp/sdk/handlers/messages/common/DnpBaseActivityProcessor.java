@@ -16,6 +16,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.repo.TLActivityHandlersRepo;
+import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.ActivityMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
@@ -58,13 +59,14 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
      * Register activity processor
      *
      * @param context - TLContext
+     * @param messageHandlerRegistry Registry of all the app's message handlers
      * @return Completable
      */
     @Override
-    public Completable register(TLContext context) {
-        return Completable.fromRunnable(() -> TLActivityHandlersRepo.getInstance(vertx).addActivityHandler(this))
+    public Completable register(TLContext context, TLMessageHandlerRegistry messageHandlerRegistry) {
+        return Completable.fromRunnable(() -> messageHandlerRegistry.getActivityHandlers().addActivityHandler(this))
                 .andThen(Completable.fromRunnable(() ->
-                        TLActivityHandlersRepo.getInstance(vertx)
+                        messageHandlerRegistry.getActivityHandlers()
                                 .addActivityMessageService(messageService, messageType)));
     }
 
@@ -72,12 +74,13 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
      * Un-Register activity processor
      *
      * @param context - TLContext
+     * @param messageHandlerRegistry Registry of all the app's message handlers
      * @return Completable
      */
     @Override
-    public Completable unregister(TLContext context) {
+    public Completable unregister(TLContext context, TLMessageHandlerRegistry messageHandlerRegistry) {
         return Completable
-                .fromRunnable(() -> TLActivityHandlersRepo.getInstance(vertx).removeActivityHandler(this));
+                .fromRunnable(() -> messageHandlerRegistry.getActivityHandlers().removeActivityHandler(this));
     }
 
     /**

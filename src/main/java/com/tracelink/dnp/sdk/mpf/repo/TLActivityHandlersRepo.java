@@ -21,27 +21,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_ACTIVITY_HANDLER_R
  */
 public class TLActivityHandlersRepo extends TLMessageHandlersRepo {
 
-    private TLActivityHandlersRepo() {
-    }
-
-    String getRepositoryKey() {
-        return MPF_ACTIVITY_HANDLER_REPOSITORY_KEY;
-    }
-
-    /**
-     * Get repository instance.
-     *
-     * @param vertx Vertx object repository is stored in
-     * @return Global repository instance
-     */
-    public static TLActivityHandlersRepo getInstance(Vertx vertx) {
-        TLActivityHandlersRepo repository = vertx.getOrCreateContext().get(MPF_ACTIVITY_HANDLER_REPOSITORY_KEY);
-        if (repository == null) {
-            repository = new TLActivityHandlersRepo();
-            vertx.getOrCreateContext().put(MPF_ACTIVITY_HANDLER_REPOSITORY_KEY, repository);
-        }
-
-        return repository;
+    public TLActivityHandlersRepo() {
     }
 
     /**

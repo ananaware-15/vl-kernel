@@ -17,6 +17,7 @@ import com.tracelink.dnp.api.messages.TLStartProcessingMessage;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
+import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLNotificationHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
@@ -64,20 +65,16 @@ public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcess
      * Register notification processor
      *
      * @param context - TLContext
+     * @param messageHandlerRegistry Registry of all the app's message handlers
      * @return Completable
      */
     @Override
-    public Completable register(TLContext context) {
+    public Completable register(TLContext context, TLMessageHandlerRegistry messageHandlerRegistry) {
         return Completable
-                .fromRunnable(() -> TLNotificationHandlersRepo.getInstance(vertx, defaultLogger)
-                        .addNotificationHandler(this, defaultLogger, vertx))
+                .fromRunnable(() -> messageHandlerRegistry.getNotificationHandlers().addNotificationHandler(this))
                 .andThen(Completable.fromRunnable(() -> {
-                    TLNotificationHandlersRepo.getInstance(vertx, defaultLogger)
+                    messageHandlerRegistry.getNotificationHandlers()
                             .addNotificationMessageService(messageService, messageType);
-                    defaultLogger.info("SHARK 6N: Registered new notification handler " + getFQN() + ", there are "
-                            + TLNotificationHandlersRepo.getInstance(vertx, defaultLogger).getSize()
-                            + " notification handlers registered in module "
-                            + moduleContext.getModuleName());
                 }));
     }
 
@@ -85,12 +82,13 @@ public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcess
      * Un-Register notification processor
      *
      * @param context - TLContext
+     * @param messageHandlerRegistry Registry of all the app's message handlers
      * @return Completable
      */
     @Override
-    public Completable unregister(TLContext context) {
+    public Completable unregister(TLContext context, TLMessageHandlerRegistry messageHandlerRegistry) {
         return Completable.fromRunnable(() ->
-                TLNotificationHandlersRepo.getInstance(vertx, defaultLogger).removeNotificationHandler(this)
+                messageHandlerRegistry.getNotificationHandlers().removeNotificationHandler(this)
         );
     }
 

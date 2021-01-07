@@ -115,7 +115,6 @@ public class MPFTestBaseHelper {
         mockStatic(MPFMessagePipelineManagerRegistry.class);
         MPFMessagePipelineManagerRegistry msgPipelineManagerRegistry = mock(MPFMessagePipelineManagerRegistry.class);
         when(msgPipelineManagerRegistry.getTlMessagePipelineManager()).thenReturn(messagePipelineManager);
-        when(MPFMessagePipelineManagerRegistry.getInstance(any(Vertx.class))).thenReturn(msgPipelineManagerRegistry);
 
         Whitebox.setInternalState(mpfConfigRetrieverRegistry, "initialized", true);
         Whitebox.setInternalState(producerRegistry, "initialized", true);
@@ -126,13 +125,6 @@ public class MPFTestBaseHelper {
         final TLMessagePipelineManager tlMessagePipelineManager = Mockito.mock(TLMessagePipelineManager.class);
         Mockito.when(tlMessagePipelineManager.hasStarted()).thenReturn(true);
         Mockito.when(tlMessagePipelineManager.start()).thenReturn(Completable.complete());
-        Vertx vertx = Vertx.vertx();
-        Try.run(() -> FieldUtils.writeDeclaredField(MPFMessagePipelineManagerRegistry.getInstance(vertx),
-                "initialized", true, true))
-                .onFailure(Throwable::printStackTrace);
-        Try.run(() -> FieldUtils.writeDeclaredField(MPFMessagePipelineManagerRegistry.getInstance(vertx),
-                "tlMessagePipelineManager", tlMessagePipelineManager, true))
-                .onFailure(Throwable::printStackTrace);
     }
 
     @After

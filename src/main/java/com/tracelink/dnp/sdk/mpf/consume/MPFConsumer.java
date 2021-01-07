@@ -24,6 +24,7 @@ import com.tracelink.dnp.sdk.mpf.message.MPFMessageController;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.repo.TLActivityHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
+import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLNotificationHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
@@ -73,6 +74,7 @@ public class MPFConsumer {
     private MPFConsumerConfig config;
     private PrefixLookupManager prefixLookupManager;
     private MPFConfigRetriever mpfConfigRetriever;
+    private TLMessageHandlerRegistry messageHandlerRegistry;
     private KafkaConsumer kafkaConsumer;
     private KafkaProducer kafkaProducer;
     private MPFS3Helper mpfs3Helper;
@@ -86,48 +88,23 @@ public class MPFConsumer {
     /**
      * Constructor for MPFConsumer
      *
-     * @param vertx         - vertx
-     * @param moduleContext - module context
-     * @param contextLogger - context logger
-     * @param config        - MPFConsumerConfig
+     * @param vertx                  vertx
+     * @param moduleContext          module context
+     * @param messageHandlerRegistry Registry of all the app's message handlers
+     * @param contextLogger          context logger
+     * @param config                 MPFConsumerConfig
      */
-    public MPFConsumer(Vertx vertx, ModuleContext moduleContext,
+    public MPFConsumer(Vertx vertx, ModuleContext moduleContext, TLMessageHandlerRegistry messageHandlerRegistry,
                        ContextLogger contextLogger, MPFConsumerConfig config) {
         this.vertx = vertx;
         this.moduleContext = moduleContext;
+        this.messageHandlerRegistry = messageHandlerRegistry;
         this.contextLogger = contextLogger;
         this.config = config;
         this.prefixLookupManager = PrefixLookupRegistry.getPrefixLookupManager();
         this.mpfConfigRetriever = MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever();
         this.mpfs3Helper = new MPFS3HelperImpl(contextLogger, moduleContext, vertx);
         this.errorMessageType = MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName());
-    }
-
-    /**
-     * Retrieves the repository for Decider message handlers from the vertx context
-     *
-     * @return The repository for Decider message handlers
-     */
-    private TLDecidersRepo getDeciderHandlerRepo() {
-        return TLDecidersRepo.getInstance(vertx);
-    }
-
-    /**
-     * Retrieves the repository for Activity message handlers from the vertx context
-     *
-     * @return The repository for Activity message handlers
-     */
-    private TLActivityHandlersRepo getActivityHandlerRepo() {
-        return TLActivityHandlersRepo.getInstance(vertx);
-    }
-
-    /**
-     * Retrieves the repository for Notification message handlers from the vertx context
-     *
-     * @return The repository for Notification message handlers
-     */
-    private TLNotificationHandlersRepo getNotificationHandlerRepo() {
-        return TLNotificationHandlersRepo.getInstance(vertx, contextLogger);
     }
 
     /**
@@ -343,8 +320,8 @@ public class MPFConsumer {
                 .getMpfHeaderInternal().getDestinationMessageService();
         // If destination message service doesn't exist, skip the message.
         if (!StringUtils.isEmpty(messageService)
-                && !getDeciderHandlerRepo().doesMessageServiceExist(messageService)
-                && !getActivityHandlerRepo().doesMessageServiceExist(messageService)) {
+                && !messageHandlerRegistry.getDeciderHandlers().doesMessageServiceExist(messageService)
+                && !messageHandlerRegistry.getActivityHandlers().doesMessageServiceExist(messageService)) {
             contextLogger.info("No message service found for request/response");
             messageWrapper.inputMessageInternal.getMpfHeaderInternal().setNeedSkip(true);
         }
@@ -538,18 +515,18 @@ public class MPFConsumer {
                                 switch (messageClass) {
                                     case FACT:
                                         //Notification handler
-                                        repository = getNotificationHandlerRepo();
+                                        repository = messageHandlerRegistry.getNotificationHandlers();
                                         break;
                                     case REQUEST:
                                         //Activity handler
-                                        repository = getActivityHandlerRepo();
+                                        repository = messageHandlerRegistry.getActivityHandlers();
                                         break;
                                     case RESPONSE:
                                     case START_MESSAGE_PROCESSING:
                                     case END_MESSAGE_PROCESSING:
                                     case ERR_RESPONSE:
                                         //All four of these are for decider handlers
-                                        repository = getDeciderHandlerRepo();
+                                        repository = messageHandlerRegistry.getDeciderHandlers();
                                         break;
                                     default:
                                         String errMsg = "Invalid message class: " + messageClass;
@@ -568,7 +545,7 @@ public class MPFConsumer {
         Set<String> messageServices;
         // Means this is pub sub for fact
         if (MPFMessageClass.FACT.equals(messageClass) && mpfHeader.getDestinationMessageService() == null) {
-            messageServices = getNotificationHandlerRepo()
+            messageServices = messageHandlerRegistry.getNotificationHandlers()
                     .getNotificationMessageServicesForMessageType(mpfHeader.getInputMessageType());
         } else {
             // For fact it could also has a destination service if it's a retry not the first time publish

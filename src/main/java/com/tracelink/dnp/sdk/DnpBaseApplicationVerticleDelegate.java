@@ -28,12 +28,14 @@ import com.tracelink.dnp.sdk.mpf.repo.TLNotificationHandlersRepo;
 import com.tracelink.dnp.sdk.utils.CommonEventHandlerHelper;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
 import com.tracelink.dnp.utils.parser.JsonObject;
+
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 
 import io.reactivex.schedulers.Schedulers;
+
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 
@@ -51,10 +53,9 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         super(parent);
         ProducerRegistry.getInstance().init(getVertex());
         MPFConfigRetrieverRegistry.getInstance().init(getVertex());
-        MPFMessagePipelineManagerRegistry.getInstance(getVertex())
-                .init(parent.moduleContext, parent.baseLogger, getVertex());
-        messagePipelineManager = MPFMessagePipelineManagerRegistry.getInstance(getVertex())
-                .getTlMessagePipelineManager();
+        parent.getPipelineManagerRegistry().init(parent.moduleContext, parent.baseLogger, getVertex(),
+                parent.getMessageHandlerRegistry());
+        messagePipelineManager = parent.getPipelineManagerRegistry().getTlMessagePipelineManager();
     }
 
     HeadersInternalRequestHeaderV2 createStartupHeaders(ModuleContext moduleContext,
@@ -191,14 +192,14 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     }
 
     private Completable registerMessageHandlers(JsonObject config, List<ScanRecord> scanRecords) {
-        return initializeMessageHandlerRepositories()
-                .andThen(Single.just(scanRecords))
+        return Single.just(scanRecords)
                 .flatMapCompletable(records -> Observable.fromIterable(records)
                         .flatMapCompletable(record -> createMessageProcessor(record, config)
                                 .doOnSuccess(messageProcessors::add)
                                 .doOnError(ex -> defaultLogger.error("Failed to create " + getType()
                                         + " message handler", ex))
-                                .flatMapCompletable(processor -> processor.register(startupContext)
+                                .flatMapCompletable(processor -> processor.register(startupContext,
+                                        parent.getMessageHandlerRegistry())
                                         .doOnComplete(() -> defaultLogger.info("Registered {} message handler [{}]",
                                                 getType(), processor.getName()))
                                         .doOnError(ex -> defaultLogger.error("Failed to register " + getType()
@@ -207,19 +208,6 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                                 .onErrorComplete()))
                 .doOnComplete(() -> defaultLogger.info("Total {} Message Handlers registered: {}",
                         getType(), messageProcessors.size()));
-    }
-
-    /**
-     * Method to instantiate the message handler repositories before they are populated.
-     *
-     * @return Completable indicating message handler repositories have been initialized
-     */
-    private Completable initializeMessageHandlerRepositories() {
-        TLDecidersRepo.getInstance(getVertex());
-        TLActivityHandlersRepo.getInstance(getVertex());
-        TLNotificationHandlersRepo.getInstance(getVertex(), defaultLogger);
-
-        return Completable.complete();
     }
 
     protected abstract Single<TLMessageProcessor> createMessageProcessor(ScanRecord scanRecord, JsonObject config);
@@ -241,7 +229,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     /**
      * Builds object with transition and condition handler maps.
      *
-     * @param moduleContext Module information
+     * @param moduleContext  Module information
      * @param scannerResults Contains raw condition and transition information
      * @return helper with condition/transition maps
      */
@@ -274,7 +262,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
      * @return Map of key, handler
      */
     protected abstract Single<Map<TransitionKey, Object>> buildTransitionMap(ModuleContext moduleContext,
-                                                                            List<ScanRecord> transitionHandlers);
+                                                                             List<ScanRecord> transitionHandlers);
 
     /**
      * Registers a copy of every common event handler not specific to the module.
@@ -427,7 +415,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
      */
     @SuppressWarnings("rawtypes")
     protected Single<DnpEventProcessorRx> buildEventProcessor(JsonObject configMapAsJsonObject,
-                                                                  DnpEventHandlerRx handler) {
+                                                              DnpEventHandlerRx handler) {
         return setupEventProcessorBuilder(configMapAsJsonObject, handler)
                 .buildRx(parent.moduleContext.getPrefix());
     }
@@ -441,7 +429,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
      */
     @SuppressWarnings("rawtypes")
     protected DnpEventProcessorBuilder setupEventProcessorBuilder(JsonObject configMapAsJsonObject,
-                                                                      DnpEventHandlerRx handler) {
+                                                                  DnpEventHandlerRx handler) {
         return new DnpEventProcessorBuilder()
                 .withEventHandler(handler)
                 .withVertx(getVertex())
@@ -458,7 +446,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     /**
      * Registers an event processor.
      *
-     * @param processor      Event processor being registered
+     * @param processor Event processor being registered
      * @return Status of registration
      */
     protected Completable registerCommonEventProcessor(TLEventProcessor processor) {

@@ -6,6 +6,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.kernel.configs.ApplicationConfig;
 import com.tracelink.dnp.kernel.configs.DeployConfigUtil;
 import com.tracelink.dnp.kernel.configs.DeploymentConfig;
+import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.TLBaseVerticle;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.config.TLConfigRetriever;
@@ -14,12 +15,18 @@ import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.health.liveness.LivenessStatus;
+import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
+import com.tracelink.dnp.sdk.mpf.repo.TLActivityHandlersRepo;
+import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
+import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
+import com.tracelink.dnp.sdk.mpf.repo.TLNotificationHandlersRepo;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.TLThreadHelper;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
+
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.Maybe;
@@ -27,17 +34,24 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.reactivex.subjects.PublishSubject;
+import io.reactivex.subjects.SingleSubject;
 import io.vertx.config.ConfigChange;
 import io.vertx.core.DeploymentOptions;
+import io.vertx.core.Verticle;
+import io.vertx.core.impl.JavaVerticleFactory;
 import io.vertx.core.json.JsonObject;
+import io.vertx.core.Future;
+import io.vertx.core.Promise;
 import io.vertx.reactivex.core.http.HttpServer;
 import io.vertx.reactivex.ext.healthchecks.HealthCheckHandler;
 import io.vertx.reactivex.ext.healthchecks.HealthChecks;
 import io.vertx.reactivex.ext.web.Router;
 import io.vertx.reactivex.ext.web.RoutingContext;
 import io.vertx.reactivex.micrometer.PrometheusScrapingHandler;
+
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
 import software.amazon.awssdk.regions.Region;
@@ -54,6 +68,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
@@ -73,6 +88,9 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private Router router;
     private PublishSubject<ConfigChange> configChangePublisher;
 
+    private MPFMessagePipelineManagerRegistry pipelineManagerRegistry;
+    private TLMessageHandlerRegistry messageHandlerRegistry;
+
 
     private static Maybe<DeploymentData> expandJarToTmpDir(DeploymentData dd) {
         return ResourceUtils.expandJarToTempDirectory(dd.jarPath())
@@ -84,8 +102,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
     private static Maybe<DeploymentData> createTemplateVerticle(DeploymentData dd) {
         return ResourceUtils.createTemplateVerticle(dd.expandArtifactToTempDirectory())
-                    .map(dd::setTemplateVerticle)
-                    .toMaybe();
+                .map(dd::setTemplateVerticle)
+                .toMaybe();
     }
 
     protected String getVerticleName() {
@@ -108,6 +126,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
         DeployConfigUtil.setLogger(kernelLogger);
 
         setupConfigChange();
+
+        initMessageRegistries();
 
         // Initialize WV clients cache
         WorldviewClientsCache.getInstance().init(vertx);
@@ -219,6 +239,11 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private void setupConfigChange() {
         configChangePublisher = PublishSubject.create();
         configChangePublisher.concatMapSingle(this::handleConfigChange).subscribe();
+    }
+
+    private void initMessageRegistries() {
+        pipelineManagerRegistry = new MPFMessagePipelineManagerRegistry();
+        messageHandlerRegistry = new TLMessageHandlerRegistry();
     }
 
     private void onConfigChange(ConfigChange configChange) {
@@ -436,7 +461,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
      * <p>This method download jar from a given bucket.
      * </p>
      *
-     * @param artifact download jar from bucket
+     * @param artifact      download jar from bucket
      * @param moduleContext ModuleContext
      * @return Returns completable object
      * @since 1.0
@@ -476,9 +501,46 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     private Single<String> vertxDeployVerticle(DeploymentData dd) {
-        return vertx.rxDeployVerticle(dd.javaDeploymentName(), dd.deploymentOptions())
+        TLLoaderManager loaderManager = new TLLoaderManager();
+        var jvf = new JavaVerticleFactory();
+        jvf.init(vertx.getDelegate());
+
+        TLLoaderManager.ClassLoaderHolder holder = loaderManager.getClassLoader(dd.deploymentOptions());
+        ClassLoader loader = holder != null ? holder.loader : TLLoaderManager.getCurrentClassLoader();
+
+        final Promise<Callable<Verticle>> p = Promise.promise();
+        try {
+            jvf.createVerticle(dd.javaDeploymentName(), loader, p);
+        } catch (Exception e) {
+            return Single.error(e);
+        }
+
+        Single<String> deployment = fromFuture(p.future())
+                .map(Callable::call)
+                .map(verticle -> (TLApplicationVerticle) verticle)
+                .doOnSuccess(verticle -> verticle.setMessageRegistries(pipelineManagerRegistry,
+                        messageHandlerRegistry))
+                .flatMap(verticle -> vertx.rxDeployVerticle(verticle))
                 .doOnError(err -> baseLogger.error("Error While Deploying Verticle: ", err))
                 .retryWhen((Flowable<Throwable> flowable) -> flowable.take(3).delay(2000, TimeUnit.MILLISECONDS));
+
+        return deployment.doOnEvent((data, err) -> {
+            if (holder != null) {
+                loaderManager.release(holder);
+            }
+        });
+    }
+
+    public static <T> Single<T> fromFuture(Future<T> future) {
+        SingleSubject<T> cs = SingleSubject.create();
+        future.onComplete(result -> {
+            if (result.failed() == true) {
+                cs.onError(result.cause());
+            } else {
+                cs.onSuccess(result.result());
+            }
+        });
+        return cs;
     }
 
     private String getArtifactName(ModuleContext moduleContext) {

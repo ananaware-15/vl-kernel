@@ -237,8 +237,8 @@ public class ContextTestHelper {
             Handler<Long> handler = inv.getArgument(1);
             // Schedule the mocked setPeriodic() execution to mimic the Vertx timer
             executorService.schedule(() -> handler.handle(periodicId),
-                    inv.getArgument(0),
-                    TimeUnit.MILLISECONDS);
+                                     inv.getArgument(0),
+                                     TimeUnit.MILLISECONDS);
             return timerId;
         });
     }

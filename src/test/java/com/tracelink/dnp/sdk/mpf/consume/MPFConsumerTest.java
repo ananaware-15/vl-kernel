@@ -149,7 +149,8 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
         TLDBDelegatorsCache.class, ClassLoader.class, TLAuthzTokenFactory.class,
         TLAuthzClient.class, EventUtils.class, DnpContextRxImpl.class, TimerClientRxImpl.class,
         TransportClientRxImpl.class,
-        KafkaProducer.class, KafkaConsumer.class, Producer.class, PrefixLookupRegistry.class})
+        KafkaProducer.class, KafkaConsumer.class, Producer.class, PrefixLookupRegistry.class,
+        TLDecidersRepo.class})
 public class MPFConsumerTest extends MPFTestBaseHelper {
 
     private static final String PREFIX = "prefix";
@@ -266,7 +267,6 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         moduleContext = ModuleContext.builder(configModuleContext)
                 .withModuleClassLoader(classLoader).build();
 
-        decidersRepo = TLDecidersRepo.getInstance(vertx);
         ExecutorService threadPool = Executors.newFixedThreadPool(1);
 
         JsonObject moduleConfig = new JsonObject(moduleContext.getConfigMap());
@@ -278,9 +278,13 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
                 new MPFConsumerTest.DeciderTestProcessor(vertx, threadPool, moduleConfig,
                         moduleContext, LICENSE_PLATE, PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DEFAULT_DECIDER_NOTATION);
 
+        decidersRepo = TLDecidersRepo.getInstance(vertx);
         decidersRepo.addDecider(dnpBaseDeciderProcessor1);
         decidersRepo.addDecider(dnpBaseDeciderProcessor2);
         decidersRepo.addDeciderMessageService(DECIDER_MESSAGE_SERVICE, DECIDER_MESSAGE_TYPE);
+
+        mockStatic(TLDecidersRepo.class);
+        when(TLDecidersRepo.getInstance((any(Vertx.class)))).thenReturn(decidersRepo);
 
         contextLogger = mock(ContextLogger.class);
         doNothing().when(contextLogger).info(anyString(), any(Object.class));
@@ -506,11 +510,11 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
         verify(mpfs3HelperImpl, atLeastOnce()).getMPFMessageFromS3(any(MPFKafkaMessageInternal.class));
         //TODO These stopped working in TLNK-26358, re-enable once the reason is investigated
-//        verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(MessageInternal.class));
+        verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(MessageInternal.class));
         verify(kafkaProducer, times(1)).rxInitTransactions();
-//        verify(kafkaProducer, atLeastOnce()).rxBeginTransaction();
-//        verify(kafkaProducer, atLeastOnce()).rxSend(any(KafkaProducerRecord.class));
-//        verify(kafkaProducer, atLeastOnce()).rxAbortTransaction();
+        verify(kafkaProducer, atLeastOnce()).rxBeginTransaction();
+        verify(kafkaProducer, atLeastOnce()).rxSend(any(KafkaProducerRecord.class));
+        verify(kafkaProducer, atLeastOnce()).rxAbortTransaction();
         verify(kafkaProducer, never()).rxCommitTransaction();
     }
 

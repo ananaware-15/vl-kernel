@@ -56,29 +56,9 @@ public class TimerClientImplTest extends ContextTestHelper {
         PowerMockito.when(vertx.cancelTimer(anyLong())).thenReturn(true);
     }
 
-    private void mockVertxTimer() {
-        PowerMockito.when(vertx.setTimer(anyLong(), any())).thenAnswer(inv -> {
-            Handler<Long> handler = inv.getArgument(1);
-            handler.handle(TIMER_ID);
-            return TIMER_ID;
-        });
-    }
-
-    private void mockVertxTimerForTimedPeriodicTask() {
-        PowerMockito.when(vertx.setTimer(anyLong(), any())).thenAnswer(inv -> {
-            ScheduledExecutorService executorService = Executors.newSingleThreadScheduledExecutor();
-            Handler<Long> handler = inv.getArgument(1);
-            // Schedule the mocked setPeriodic() execution to mimic the Vertx timer
-            executorService.schedule(() -> handler.handle(PERIODIC_ID),
-                                     inv.getArgument(0),
-                                     TimeUnit.MILLISECONDS);
-            return TIMER_ID;
-        });
-    }
-
     @Test
     public void schedulePeriodicTaskTest() {
-        mockVertxTimer();
+        mockVertxTimer(TIMER_ID);
 
         final String msg = "Hello";
         long id = timerClient.schedulePeriodicTask(100, ctx -> ctx.log().info(msg));
@@ -91,7 +71,7 @@ public class TimerClientImplTest extends ContextTestHelper {
 
     @Test
     public void scheduleTimedPeriodicTaskTest() throws Throwable {
-        mockVertxTimerForTimedPeriodicTask();
+        mockVertxTimerForTimedPeriodicTask(TIMER_ID, PERIODIC_ID);
 
         final String msg = "Hi";
         AtomicLong id = timerClient.schedulePeriodicTask(500, 100, ctx -> ctx.log().info(msg));
@@ -107,7 +87,7 @@ public class TimerClientImplTest extends ContextTestHelper {
 
     @Test
     public void timerTest() {
-        mockVertxTimer();
+        mockVertxTimer(TIMER_ID);
 
         final String msg = "Hello";
         long id = timerClient.timer(100, ctx -> ctx.log().info(msg));

@@ -81,7 +81,7 @@ public class TimerClientImplTest extends ContextTestHelper {
 
         Thread.sleep(3000);  // sleep 3 seconds so that periodic timer is triggered
         assertThat(id.get(), is(PERIODIC_ID));
-        Mockito.verify(childLogger).info(msgCaptor.capture());
+        Mockito.verify(childLogger, Mockito.times(2)).info(msgCaptor.capture());
         assertThat(msgCaptor.getValue(), is(msg));
     }
 

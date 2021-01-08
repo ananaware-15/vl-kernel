@@ -9,28 +9,13 @@
 package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.api.TLObject;
-import com.tracelink.dnp.api.context.messages.MPFMessageClass;
-import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
-import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
-import com.tracelink.dnp.api.messages.TLNotificationMessageReturn;
-import com.tracelink.dnp.api.messages.TLNotificationMessageReturnError;
-import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.Data;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.MessageServiceManagerTimerMessagePayloadV1;
-import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
-import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
-import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryInternal;
-import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
 import com.tracelink.dnp.utils.parser.Json;
-import com.tracelink.wv.common.util.Guid;
 
 import io.reactivex.Single;
-import io.reactivex.functions.Function;
-
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 
 /**
  * Util class for message timers
@@ -68,8 +53,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                             .withPayload(Json.encode(payload).get())
                                             .withRunAtTime(System.currentTimeMillis() + msUntilExecute)
                                             .withIsRecurring(timerRecurInterval > 0)
-                                            //TODO TLNK-23989 Uncomment this once data model is updated
-                                            //.withTimerRecurringInterval(timerRecurInterval)
+                                            .withTimerRecurringInterval(timerRecurInterval)
                                             //TODO Add in AuthZ token
                                             .withLicensePlate(header.getLicensePlate())
                                             .withLocalizationCode(header.getLocalizationCode())

@@ -88,6 +88,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
     private MPFMessagePipelineManagerRegistry pipelineManagerRegistry;
     private TLMessageHandlerRegistry messageHandlerRegistry;
+    TLLoaderManager loaderManager = new TLLoaderManager();
 
 
     private static Maybe<DeploymentData> expandJarToTmpDir(DeploymentData dd) {
@@ -387,8 +388,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private DeploymentData createDeploymentOptions(String isoGroup, DeploymentData deploymentData) {
         Path paths = deploymentData.expandArtifactToTempDirectory();
         JsonObject jsonDepOptions = new JsonObject();
-        jsonDepOptions.put("isolationGroup", isoGroup);
-        jsonDepOptions.put("extraClasspath", Collections.singletonList(paths.toString()));
+        deploymentData.setIsoGroup(isoGroup);
+        deploymentData.setExtraClasspath(Collections.singletonList(paths.toString()));
         var depOptions = new DeploymentOptions(jsonDepOptions)
                 .setConfig(createDeploymentOptionsConfig(deploymentData));
         return deploymentData.setDeploymentOptions(depOptions);
@@ -498,11 +499,12 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .map(resp -> outputFile);
     }
 
+
     private Single<String> vertxDeployVerticle(DeploymentData dd) {
         var jvf = new JavaVerticleFactory();
         jvf.init(vertx.getDelegate());
-
-        ClassLoader loader = getCurrentClassLoader();
+            TLLoaderManager.ClassLoaderHolder holder = loaderManager.getClassLoader(dd);
+            ClassLoader loader = holder != null ? holder.loader : getCurrentClassLoader();
 
         final Promise<Callable<Verticle>> p = Promise.promise();
         try {
@@ -510,15 +512,22 @@ public class TLKernelVerticle extends TLBaseVerticle {
         } catch (Exception e) {
             return Single.error(e);
         }
-
-        return fromFuture(p.future())
-                .map(Callable::call)
+            Single<String> deployment =  fromFuture(p.future())
+                .map(c -> c.call())
                 .map(verticle -> (TLApplicationVerticle) verticle)
                 .doOnSuccess(verticle -> verticle.setMessageRegistries(pipelineManagerRegistry,
                         messageHandlerRegistry))
-                .flatMap(verticle -> vertx.rxDeployVerticle(verticle))
+//                .doOnSuccess(verticle -> verticle.setRegistry(mpfRegistry))
+                .flatMap(verticle -> vertx.rxDeployVerticle(verticle, dd.deploymentOptions()))
                 .doOnError(err -> baseLogger.error("Error While Deploying Verticle: ", err))
                 .retryWhen((Flowable<Throwable> flowable) -> flowable.take(3).delay(2000, TimeUnit.MILLISECONDS));
+
+            return deployment.doOnEvent((data, err) -> {
+                if (holder != null) {
+                    loaderManager.release(holder);
+                }
+            });
+
     }
 
     /**
@@ -572,10 +581,22 @@ public class TLKernelVerticle extends TLBaseVerticle {
         private Path expandArtifactToTempDirectory;
         private String templateVerticle;
         private String artifactLocation;
+        private String isoGroup;
+        private List<String> extraClasspath;
         private ModuleContext moduleContext;
 
         public ModuleContext moduleContext() {
             return moduleContext;
+        }
+
+        public DeploymentData setIsoGroup(String isoGroup) {
+            this.isoGroup = isoGroup;
+            return this;
+        }
+
+        public DeploymentData setExtraClasspath(List<String> extraClasspath) {
+            this.extraClasspath = extraClasspath;
+            return this;
         }
 
         public DeploymentData setModuleContext(ModuleContext moduleContext) {
@@ -605,6 +626,14 @@ public class TLKernelVerticle extends TLBaseVerticle {
         public DeploymentData setExpandedPath(Path expandArtifactToTempDirectory) {
             this.expandArtifactToTempDirectory = expandArtifactToTempDirectory;
             return this;
+        }
+
+        public String isoGroup() {
+            return isoGroup;
+        }
+
+        public List<String> extraClasspath() {
+            return extraClasspath;
         }
 
         public Path expandArtifactToTempDirectory() {

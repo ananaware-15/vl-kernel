@@ -16,10 +16,7 @@ import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.health.liveness.LivenessStatus;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
-import com.tracelink.dnp.sdk.mpf.repo.TLActivityHandlersRepo;
-import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
-import com.tracelink.dnp.sdk.mpf.repo.TLNotificationHandlersRepo;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.TLThreadHelper;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -39,6 +36,7 @@ import io.vertx.config.ConfigChange;
 import io.vertx.core.DeploymentOptions;
 import io.vertx.core.Verticle;
 import io.vertx.core.impl.JavaVerticleFactory;
+import io.vertx.core.impl.VerticleManager;
 import io.vertx.core.json.JsonObject;
 import io.vertx.core.Future;
 import io.vertx.core.Promise;
@@ -501,12 +499,10 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     private Single<String> vertxDeployVerticle(DeploymentData dd) {
-        TLLoaderManager loaderManager = new TLLoaderManager();
         var jvf = new JavaVerticleFactory();
         jvf.init(vertx.getDelegate());
 
-        TLLoaderManager.ClassLoaderHolder holder = loaderManager.getClassLoader(dd.deploymentOptions());
-        ClassLoader loader = holder != null ? holder.loader : TLLoaderManager.getCurrentClassLoader();
+        ClassLoader loader = getCurrentClassLoader();
 
         final Promise<Callable<Verticle>> p = Promise.promise();
         try {
@@ -515,7 +511,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
             return Single.error(e);
         }
 
-        Single<String> deployment = fromFuture(p.future())
+        return fromFuture(p.future())
                 .map(Callable::call)
                 .map(verticle -> (TLApplicationVerticle) verticle)
                 .doOnSuccess(verticle -> verticle.setMessageRegistries(pipelineManagerRegistry,
@@ -523,12 +519,19 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .flatMap(verticle -> vertx.rxDeployVerticle(verticle))
                 .doOnError(err -> baseLogger.error("Error While Deploying Verticle: ", err))
                 .retryWhen((Flowable<Throwable> flowable) -> flowable.take(3).delay(2000, TimeUnit.MILLISECONDS));
+    }
 
-        return deployment.doOnEvent((data, err) -> {
-            if (holder != null) {
-                loaderManager.release(holder);
-            }
-        });
+    /**
+     * Returns current class loader if exists, gets it if not.
+     *
+     * @return Current class loader.
+     */
+    public static ClassLoader getCurrentClassLoader() {
+        ClassLoader cl = Thread.currentThread().getContextClassLoader();
+        if (cl == null) {
+            cl = VerticleManager.class.getClassLoader();
+        }
+        return cl;
     }
 
     /**

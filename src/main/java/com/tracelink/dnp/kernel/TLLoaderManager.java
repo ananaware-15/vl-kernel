@@ -1,7 +1,8 @@
 package com.tracelink.dnp.kernel;
-import io.vertx.core.DeploymentOptions;
+
 import io.vertx.core.impl.IsolatingClassLoader;
 import io.vertx.core.impl.VerticleManager;
+
 import java.io.Closeable;
 import java.io.File;
 import java.io.IOException;
@@ -13,19 +14,24 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+
 public class TLLoaderManager {
     public static class ClassLoaderHolder {
         final String group;
         final ClassLoader loader;
         int refCount;
+
         ClassLoaderHolder(String group, ClassLoader loader) {
             this.group = group;
             this.loader = loader;
         }
     }
+
     private final Map<String, ClassLoaderHolder> classLoaders = new HashMap<>();
+
     /**
-     * <strong>IMPORTANT</strong> - Isolation groups are not supported on Java 9+ because the application classloader is not
+     * <strong>IMPORTANT</strong> - Isolation groups are not supported on Java 9+ because the application classloader
+     * is not
      * an URLClassLoader anymore. Thus we can't extract the list of jars to configure the IsolatedClassLoader.
      */
     ClassLoaderHolder getClassLoader(TLKernelVerticle.DeploymentData dd) {
@@ -34,7 +40,8 @@ public class TLLoaderManager {
         if (isolationGroup == null) {
             return null;
         } else {
-            // IMPORTANT - Isolation groups are not supported on Java 9+, because the system classloader is not an URLClassLoader
+            // IMPORTANT - Isolation groups are not supported on Java 9+, because the system classloader is not an
+            //URLClassLoader
             // anymore. Thus we can't extract the paths from the classpath and isolate the loading.
             synchronized (this) {
                 holder = classLoaders.get(isolationGroup);
@@ -52,13 +59,14 @@ public class TLLoaderManager {
         }
         return holder;
     }
+
     void release(ClassLoaderHolder holder) {
         synchronized (this) {
             if (--holder.refCount == 0) {
                 classLoaders.remove(holder.group);
                 if (holder.loader instanceof Closeable) {
                     try {
-                        ((Closeable)holder.loader).close();
+                        ((Closeable) holder.loader).close();
                     } catch (IOException e) {
                         // log.debug("Issue when closing isolation group loader", e);
                     }
@@ -66,12 +74,13 @@ public class TLLoaderManager {
             }
         }
     }
+
     private static ClassLoader buildLoader(URLClassLoader parent, TLKernelVerticle.DeploymentData dd) {
         List<URL> urls = new ArrayList<>();
         // Add any extra URLs to the beginning of the classpath
         List<String> extraClasspath = dd.extraClasspath();
         if (extraClasspath != null) {
-            for (String pathElement: extraClasspath) {
+            for (String pathElement : extraClasspath) {
                 File file = new File(pathElement);
                 try {
                     URL url = file.toURI().toURL();
@@ -86,7 +95,8 @@ public class TLLoaderManager {
         return new IsolatingClassLoader(urls.toArray(new URL[urls.size()]), parent,
                 null);
     }
-    public static ClassLoader getCurrentClassLoader() {
+
+    static ClassLoader getCurrentClassLoader() {
         ClassLoader cl = Thread.currentThread().getContextClassLoader();
         if (cl == null) {
             cl = VerticleManager.class.getClassLoader();

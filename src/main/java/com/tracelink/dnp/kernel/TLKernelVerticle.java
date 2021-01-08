@@ -23,7 +23,6 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
-
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.Maybe;
@@ -34,22 +33,20 @@ import io.reactivex.subjects.PublishSubject;
 import io.reactivex.subjects.SingleSubject;
 import io.vertx.config.ConfigChange;
 import io.vertx.core.DeploymentOptions;
+import io.vertx.core.Future;
+import io.vertx.core.Promise;
 import io.vertx.core.Verticle;
 import io.vertx.core.impl.JavaVerticleFactory;
 import io.vertx.core.impl.VerticleManager;
 import io.vertx.core.json.JsonObject;
-import io.vertx.core.Future;
-import io.vertx.core.Promise;
 import io.vertx.reactivex.core.http.HttpServer;
 import io.vertx.reactivex.ext.healthchecks.HealthCheckHandler;
 import io.vertx.reactivex.ext.healthchecks.HealthChecks;
 import io.vertx.reactivex.ext.web.Router;
 import io.vertx.reactivex.ext.web.RoutingContext;
 import io.vertx.reactivex.micrometer.PrometheusScrapingHandler;
-
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
-
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
 import software.amazon.awssdk.regions.Region;
@@ -503,8 +500,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private Single<String> vertxDeployVerticle(DeploymentData dd) {
         var jvf = new JavaVerticleFactory();
         jvf.init(vertx.getDelegate());
-            TLLoaderManager.ClassLoaderHolder holder = loaderManager.getClassLoader(dd);
-            ClassLoader loader = holder != null ? holder.loader : getCurrentClassLoader();
+        TLLoaderManager.ClassLoaderHolder holder = loaderManager.getClassLoader(dd);
+        ClassLoader loader = holder != null ? holder.loader : getCurrentClassLoader();
 
         final Promise<Callable<Verticle>> p = Promise.promise();
         try {
@@ -512,7 +509,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
         } catch (Exception e) {
             return Single.error(e);
         }
-            Single<String> deployment =  fromFuture(p.future())
+        Single<String> deployment = fromFuture(p.future())
                 .map(c -> c.call())
                 .map(verticle -> (TLApplicationVerticle) verticle)
                 .doOnSuccess(verticle -> verticle.setMessageRegistries(pipelineManagerRegistry,
@@ -522,11 +519,11 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .doOnError(err -> baseLogger.error("Error While Deploying Verticle: ", err))
                 .retryWhen((Flowable<Throwable> flowable) -> flowable.take(3).delay(2000, TimeUnit.MILLISECONDS));
 
-            return deployment.doOnEvent((data, err) -> {
-                if (holder != null) {
-                    loaderManager.release(holder);
-                }
-            });
+        return deployment.doOnEvent((data, err) -> {
+            if (holder != null) {
+                loaderManager.release(holder);
+            }
+        });
 
     }
 

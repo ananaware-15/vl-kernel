@@ -560,7 +560,7 @@ public abstract class BaseS3Client {
      *
      * @param s3TypeEnum  s3TypeEnum
      * @param keyRelative keyRelative
-     * @return Maybe<GetObjectTaggingResponse> representing object's tags
+     * @return GetObjectTaggingResponse Maybe representing object's tags
      */
     protected Maybe<GetObjectTaggingResponse> getTagsInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
         return getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative))

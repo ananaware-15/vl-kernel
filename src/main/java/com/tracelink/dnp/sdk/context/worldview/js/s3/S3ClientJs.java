@@ -70,7 +70,7 @@ public class S3ClientJs {
      * @param keyRelative - Message specific suffix string to be appended to keyPrefix
      * @return An object containing tags of the S3 object; empty if the object is not found.
      */
-    @JsFunction(description = "Check whether an object exists in S3",
+    @JsFunction(description = "Gets tags of an object from S3",
             parameters = {
                     @JsParameter(type = JsS3Type.class,
                             name = "s3Type",
@@ -79,8 +79,9 @@ public class S3ClientJs {
                             name = "keyRelative",
                             description = "Message specific suffix string to be appended to keyPrefix")
             },
-            returnType = @JsReturnType(type = Boolean.class,
-                    description = "True if object exists; false otherwise"))
+            returnType = @JsReturnType(type = GenericTLObject.class,
+                    description = "An object containing the tags of the object in S3;"
+                            + " empty if object is not found"))
     @HostAccess.Export
     public Value getTags(String s3Type, String keyRelative) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);

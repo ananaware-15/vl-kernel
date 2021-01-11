@@ -364,6 +364,40 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * {@inheritDoc}
      */
     @Override
+    public Maybe<Map<String, String>> getTags(S3TypeEnum s3TypeEnum, String keyRelative) {
+        contextLogger.debug("Invoked getTags on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
+                s3TypeEnum, keyRelative);
+
+        // handle empty relativeKey
+        if (isEmpty(keyRelative)) {
+            return Maybe.error(emptyKeyRelativeException());
+        }
+
+        Maybe<Map<String, String>> action = getTagsInternal(s3TypeEnum, keyRelative)
+                .map(getObjectTaggingResponse -> {
+                    Map<String, String> tags = new HashMap<>();
+                    getObjectTaggingResponse.tagSet().forEach(tag -> {
+                        tags.put(tag.key(), tag.value());
+                    });
+                    return tags;
+                })
+                .onErrorResumeNext(ex -> {
+                    contextLogger.debug(
+                            String.format("Error when getting metadata for key relative %s", keyRelative), ex);
+                    if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
+                        return Maybe.empty();
+                    } else {
+                        return Maybe.error(ex);
+                    }
+                });
+
+        return wrapInMetricsMaybe(action, S3MetricRegistry.S3MetricsEnum.GET_TAGS);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
     public Single<PutObjectResponse> putModeledObject(
             S3TypeEnum s3TypeEnum,
             String keyRelative,

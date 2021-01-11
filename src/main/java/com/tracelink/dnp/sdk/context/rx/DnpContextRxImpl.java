@@ -189,6 +189,10 @@ public class DnpContextRxImpl implements DnpContextRx {
 
         boolean wvCacheEnabled = EnvironmentUtils.getValue("WV_CACHE_ENABLE", false);
 
+        logger.debug("WV_CACHE_ENABLE={}", wvCacheEnabled);
+        logger.debug("enableTLDBDataCache={}", cacheConfig.isEnableTLDBDataCache());
+        logger.debug("enableTLDBDataCacheTestMode={}", cacheConfig.isCacheTestMode());
+
         if (wvCacheEnabled && cacheConfig.isEnableTLDBDataCache()) {
             return TLDBClientRxCacheAdapterImpl.Builder.newInstance()
                                                        .withMemcachedClient(memcachedClientRx)

@@ -726,7 +726,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         }
 
 
-        // try to get the metadata
+        // try to get the tags
         final Object[] out = {null};
         final Throwable[] err = {null};
         final Boolean[] empty = {false};

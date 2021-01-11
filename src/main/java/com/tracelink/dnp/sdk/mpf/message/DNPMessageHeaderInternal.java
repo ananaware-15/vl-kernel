@@ -21,6 +21,7 @@ public class DNPMessageHeaderInternal {
     private String dataSpace;
     private String processNetworkId;
     private String contextualOwner;
+    private String authzToken;
 
     public String getLicensePlate() {
         return licensePlate;
@@ -84,5 +85,32 @@ public class DNPMessageHeaderInternal {
 
     public void setContextualOwner(String contextualOwner) {
         this.contextualOwner = contextualOwner;
+    }
+
+    public String getAuthzToken() {
+        return authzToken;
+    }
+
+    public void setAuthzToken(String authzToken) {
+        this.authzToken = authzToken;
+    }
+
+    /**
+     * ToString that ignores AuthZ Token to prevent printing sensitive info
+     *
+     * @return String describing the object
+     */
+    @Override
+    public String toString() {
+        return "DNPMessageHeaderInternal{"
+                + "licensePlate='" + licensePlate + '\''
+                + ", localizationCode='" + localizationCode + '\''
+                + ", ownerId='" + ownerId + '\''
+                + ", networkNodeId='" + networkNodeId + '\''
+                + ", appName='" + appName + '\''
+                + ", dataSpace='" + dataSpace + '\''
+                + ", processNetworkId='" + processNetworkId + '\''
+                + ", contextualOwner='" + contextualOwner + '\''
+                + '}';
     }
 }

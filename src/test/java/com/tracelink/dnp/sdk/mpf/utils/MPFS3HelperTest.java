@@ -8,12 +8,14 @@ package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Context;
+import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientRxFactory;
@@ -38,6 +40,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import io.vertx.reactivex.core.Vertx;
 import org.junit.AfterClass;
@@ -101,6 +104,7 @@ public class MPFS3HelperTest {
     int stackSize = 2;
 
     private static ModuleContext moduleContext;
+    private static Maybe<TLContext> contextMaybe;
     private static ContextLogger contextLogger;
     private static MPFS3HelperImpl mpfs3Helper;
     private static MPFS3HelperImpl spiedMpfs3Helper;
@@ -144,6 +148,17 @@ public class MPFS3HelperTest {
 
         when(s3ClientRxFactory.createClient()).thenReturn(s3ClientRx);
 
+        contextMaybe = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
+                .withConfig(com.tracelink.dnp.utils.parser.JsonObject.of(moduleContext.getConfigMap()))
+                .withHeader(MessageUtils
+                        .getHeadersFromMessage(createMockMessageInternal().getDnpMessageHeaderInternal(),
+                                moduleContext))
+                .withLogger(contextLogger)
+                .withModuleContext(moduleContext)
+                .withVertx(vertx)
+                .withMemcachedClientDelegateMap(new ConcurrentHashMap<>())
+                .build();
+
         vertx = mock(Vertx.class);
         mpfs3Helper = new MPFS3HelperImpl(contextLogger, moduleContext, vertx);
         spiedMpfs3Helper = spy(mpfs3Helper);
@@ -158,7 +173,7 @@ public class MPFS3HelperTest {
         kafkaMessageInternal.setMpfHeaderInternal(messageInternal.getMpfHeaderInternal());
         kafkaMessageInternal.setS3ObjectId("123456789-1591904768144");
         kafkaMessageInternal.setS3ObjectVersion("");
-        spiedMpfs3Helper.getMPFMessageFromS3(kafkaMessageInternal)
+        spiedMpfs3Helper.getMPFMessageFromS3(kafkaMessageInternal, contextMaybe)
                 .flatMap(Single::just)
                 .doOnSuccess(s -> System.out.println("retrieve succeeded: messageInternal: " + Json.encode(s).get()))
                 .doOnError(e -> System.out.println("error encountered: " + e))
@@ -189,7 +204,7 @@ public class MPFS3HelperTest {
         kafkaMessageInternal.setMpfHeaderInternal(messageInternal.getMpfHeaderInternal());
         kafkaMessageInternal.setS3ObjectId("123456789-1591904768144");
         kafkaMessageInternal.setS3ObjectVersion("");
-        spiedMpfs3Helper.getMPFMessageFromS3(kafkaMessageInternal)
+        spiedMpfs3Helper.getMPFMessageFromS3(kafkaMessageInternal, contextMaybe)
                 .flatMap(Single::just)
                 .doOnSuccess(s -> System.out.println("retrieve succeeded: messageInternal: " + Json.encode(s).get()))
                 .doOnError(e -> System.out.println("error encountered: " + e))
@@ -230,7 +245,7 @@ public class MPFS3HelperTest {
         kafkaMessageInternal.setMpfHeaderInternal(messageInternal.getMpfHeaderInternal());
         kafkaMessageInternal.setS3ObjectId("123456789-1591994540476");
         kafkaMessageInternal.setS3ObjectVersion("");
-        mpfs3Helper.getMPFMessageFromS3(kafkaMessageInternal)
+        mpfs3Helper.getMPFMessageFromS3(kafkaMessageInternal, contextMaybe)
         .flatMap(Single::just)
         .doOnSuccess(s -> System.out.println("retrieve succeeded: messageInternal: " + Json.encode(s).get()))
         .doOnError(e -> System.out.println("error encountered: " + e))

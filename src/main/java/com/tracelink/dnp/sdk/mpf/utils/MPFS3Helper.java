@@ -6,14 +6,19 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
+import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
+
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 
 /**
  * Interface for providing s3 support for MPF.
- *
+ * <p>
  * Created 10JUN2020
+ *
  * @author jlaske
  */
 public interface MPFS3Helper {
@@ -22,9 +27,11 @@ public interface MPFS3Helper {
      * Retrieves the MPF Message from s3.
      *
      * @param mpfKafkaMessageInternal kafka message containing s3 metadata and header info.
-     * @return  a Single message internal from s3.
+     * @param contextMaybe            Context with just the minimum required to retrieve from S3, stored in a Maybe
+     * @return a Single message internal from s3.
      */
-    Single<MessageInternal> getMPFMessageFromS3(MPFKafkaMessageInternal mpfKafkaMessageInternal);
+    Single<MessageInternal> getMPFMessageFromS3(MPFKafkaMessageInternal mpfKafkaMessageInternal,
+                                                Maybe<TLContext> contextMaybe);
 
     /**
      * Saves the given MPF Message to s3.

@@ -9,12 +9,16 @@
 package com.tracelink.dnp.sdk.mpf.consume;
 
 import com.tracelink.dnp.api.context.PrefixLookupManager;
+import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
@@ -35,10 +39,12 @@ import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.kafka.client.config.TLKafkaConsumerConfig;
 import com.tracelink.kafka.client.config.TLKafkaProducerConfig;
 import com.tracelink.kafka.client.util.AWSKafkaUtil;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
@@ -52,6 +58,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 
 import org.apache.commons.lang3.StringUtils;
@@ -273,15 +280,29 @@ public class MPFConsumer {
 
 
     private Single<MessageWrapper> retrieveS3Object(MessageWrapper messageErrorWrapper) {
+        contextLogger.info("BIG CHUNGUS TESTS AMONGUS " //TODO TLNK-22017 Remove this obviously
+                + messageErrorWrapper.inputKafkaMessage.getDnpMessageHeaderInternal().getAuthzToken());
 
         contextLogger.info("retrieving message from s3 with object id: "
                 + messageErrorWrapper.inputKafkaMessage.getS3ObjectId());
         String errMsg = "Fail to retrieve/decode MPFKafkaMessageInternal";
 
-        return mpfs3Helper.getMPFMessageFromS3(messageErrorWrapper.inputKafkaMessage)
+        return mpfs3Helper.getMPFMessageFromS3(messageErrorWrapper.inputKafkaMessage,
+                createS3FetchContext(messageErrorWrapper.inputKafkaMessage.getDnpMessageHeaderInternal()))
                 .map(messageInternal -> messageErrorWrapper.withInputMessageInternal(messageInternal))
                 .onErrorResumeNext(err -> Single.just(messageErrorWrapper.withThrowable(MPFErrorHandlingUtil
                             .createMPFInternalServerError(errMsg, err))));
+    }
+
+    private Maybe<TLContext> createS3FetchContext(DNPMessageHeaderInternal headerInternal) {
+        return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
+                .withConfig(JsonObject.of(moduleContext.getConfigMap()))
+                .withHeader(MessageUtils.getHeadersFromMessage(headerInternal, moduleContext))
+                .withLogger(contextLogger)
+                .withModuleContext(moduleContext)
+                .withVertx(vertx)
+                .withMemcachedClientDelegateMap(new ConcurrentHashMap<>())
+                .build();
     }
 
     private Completable processConsumerRecord(KafkaConsumerRecord<String, String> consumerRecord) {

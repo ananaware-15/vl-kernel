@@ -383,7 +383,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 })
                 .onErrorResumeNext(ex -> {
                     contextLogger.debug(
-                            String.format("Error when getting metadata for key relative %s", keyRelative), ex);
+                            String.format("Error when getting tags for key relative %s", keyRelative), ex);
                     if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
                         return Maybe.empty();
                     } else {

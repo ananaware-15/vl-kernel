@@ -96,10 +96,10 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     }
 
     private Completable registerApplicationModules(ModuleContext moduleContext, List<ScanRecord> scanRecords) {
-        return Single.fromCallable(() -> scanRecords)
+        return Single.just(scanRecords)
                 .flatMapCompletable(records -> Observable.fromIterable(records)
                         .flatMapCompletable(record -> createModule(record)
-                                .doOnSuccess(appModuleHolders::add)
+                                .doOnSuccess(e -> appModuleHolders.add(e))
                                 .doOnError(err -> defaultLogger.error("Error While Creating Module Holder "
                                         + "Record",err))
                                 .ignoreElement()

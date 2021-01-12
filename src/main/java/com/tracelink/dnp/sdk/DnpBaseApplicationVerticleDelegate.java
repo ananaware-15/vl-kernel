@@ -99,7 +99,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         return Single.fromCallable(() -> scanRecords)
                 .flatMapCompletable(records -> Observable.fromIterable(records)
                         .flatMapCompletable(record -> createModule(record)
-                                .doOnSuccess(e -> appModuleHolders.add(e))
+                                .doOnSuccess(appModuleHolders::add)
                                 .doOnError(err -> defaultLogger.error("Error While Creating Module Holder "
                                         + "Record",err))
                                 .ignoreElement()

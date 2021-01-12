@@ -84,10 +84,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      */
     @Override
     protected Completable onStartup() {
-
-        return Observable.fromIterable(internalDelegates).flatMapCompletable(InternalDelegate::onStartup)
+        return Completable.defer(this::startAppHealthChecks)
+                .andThen(Observable.fromIterable(internalDelegates).flatMapCompletable(InternalDelegate::onStartup))
                 .andThen(Completable.defer(this::initializePolicyClient))
-                .andThen(Completable.defer(this::startHealthChecks))
                 .andThen(Completable.fromAction(() -> baseLogger.info("Application module onStartup complete")));
     }
 
@@ -275,7 +274,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         }
     }
 
-    private Completable startHealthChecks() {
+    private Completable startAppHealthChecks() {
         ApplicationHealthCheck.init(getVertx(), 1000L);
         if (EnvironmentUtils.isWvEnabled() && !PropertiesUtils.isLocal()) {
             ApplicationHealthCheck.register(new TldbHealthCheck(getVertx(), baseLogger));

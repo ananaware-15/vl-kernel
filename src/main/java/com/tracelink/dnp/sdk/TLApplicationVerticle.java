@@ -38,6 +38,8 @@ import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -45,7 +47,7 @@ import java.util.stream.Collectors;
 
 public class TLApplicationVerticle extends TLBaseVerticle {
     private LegacyApplicationVerticleDelegate legacyDelegate;
-    private final List<InternalDelegate> internalDelegates = Lists.newArrayList();
+    private final List<InternalDelegate> internalDelegates = Collections.synchronizedList(new ArrayList<>());
     protected VaultKeyLoader vaultKeyLoader = null;
     private TLOpaClient opaClient;
     private TLPolicyLoader policyLoader;
@@ -293,9 +295,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         final TLApplicationVerticle parent;
         final ContextLogger defaultLogger;
         InitialSettings initialSettings;
-        List<TLApplicationModuleHolder> appModuleHolders = Lists.newArrayList();
-        List<TLEventProcessor> eventProcessors = Lists.newArrayList();
-        List<TLMessageProcessor> messageProcessors = Lists.newArrayList();
+        List<TLApplicationModuleHolder> appModuleHolders = Collections.synchronizedList(new ArrayList<>());
+        List<TLEventProcessor> eventProcessors = Collections.synchronizedList(new ArrayList<>());
+        List<TLMessageProcessor> messageProcessors = Collections.synchronizedList(new ArrayList<>());
 
         InternalDelegate(TLApplicationVerticle parent) {
             LogLicensePlate logLicensePlate = new LogLicensePlate(parent.baseLogger.getLicensePlate());

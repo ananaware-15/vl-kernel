@@ -3,9 +3,6 @@ package com.tracelink.dnp.sdk.module.common;
 import com.google.common.collect.ImmutableSet;
 import com.tracelink.dnp.api.annotation.TLApplicationModule;
 
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
 

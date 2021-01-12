@@ -9,15 +9,20 @@ package com.tracelink.dnp.sdk.mpf.utils;
 import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.TLContext;
-import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
-import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
+import com.tracelink.dnp.sdk.context.transport.rx.EventClientRxImpl;
+import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxBuilder;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
@@ -32,17 +37,7 @@ import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryInternal;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
-import io.reactivex.Maybe;
-import io.reactivex.Single;
-import io.vertx.core.VertxOptions;
-import io.vertx.core.json.JsonObject;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
-import io.vertx.reactivex.core.Vertx;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -50,11 +45,22 @@ import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
-import org.mockito.Mockito;
+import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import io.reactivex.Maybe;
+import io.reactivex.Single;
+import io.vertx.core.VertxOptions;
+import io.vertx.core.json.JsonObject;
+import io.vertx.reactivex.core.Vertx;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl.S3_RETURNED_EMPTY_RESPONSE;
@@ -64,6 +70,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.doNothing;
+import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 /**
@@ -76,7 +83,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({Context.class, Clients.class, MPFS3HelperImpl.class})
+@PrepareForTest({Context.class, Clients.class, MPFS3HelperImpl.class, TLAuthzTokenFactory.class})
 public class MPFS3HelperTest {
 
     private static final String MOCK_DEPLOYMENT_ID = "mockDeploymentId";
@@ -148,16 +155,25 @@ public class MPFS3HelperTest {
 
         when(s3ClientRxFactory.createClient()).thenReturn(s3ClientRx);
 
-        contextMaybe = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
-                .withConfig(com.tracelink.dnp.utils.parser.JsonObject.of(moduleContext.getConfigMap()))
-                .withHeader(MessageUtils
-                        .getHeadersFromMessage(createMockMessageInternal().getDnpMessageHeaderInternal(),
-                                moduleContext))
-                .withLogger(contextLogger)
-                .withModuleContext(moduleContext)
-                .withVertx(vertx)
-                .withMemcachedClientDelegateMap(new ConcurrentHashMap<>())
-                .build();
+        DnpContextRxImpl contextMock = mock(DnpContextRxImpl.class);
+
+        TransportClientRx transportMock = mock(TransportClientRxImpl.class);
+        when(contextMock.transport()).thenReturn(transportMock);
+
+        EventClientRx eventMock = mock(EventClientRxImpl.class);
+        when(transportMock.events()).thenReturn(eventMock);
+
+        VaultKeyLoader mockVaultLoader = PowerMockito.mock(VaultKeyLoader.class);
+        PowerMockito.whenNew(VaultKeyLoader.class).withAnyArguments().thenReturn(mockVaultLoader);
+
+        TLAuthzTokenFactory mockFactory = mock(TLAuthzTokenFactory.class);
+        mockStatic(TLAuthzTokenFactory.class);
+        when(TLAuthzTokenFactory.getInstance()).thenReturn(mockFactory);
+
+        TLAuthzTokenClient mockTokenClient = mock(TLAuthzTokenClient.class);
+        when(mockFactory.getTokenClient(any())).thenReturn(Single.just(mockTokenClient));
+
+        contextMaybe = Maybe.fromSingle(Single.just(contextMock));
 
         vertx = mock(Vertx.class);
         mpfs3Helper = new MPFS3HelperImpl(contextLogger, moduleContext, vertx);

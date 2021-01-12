@@ -372,7 +372,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject>
                                 ? extends MaybeSource<? extends IntermediateRequest<String>>>) e ->
                                 failedExtraction(request, topic, replyTopic, e)
                 )
-                .flatMap(req -> eventUtils.verifyHealthCheck(req)
+                .flatMap(req -> eventUtils.verifyHealthCheck(req, moduleContext)
                         .mapException(ex -> exceptionUtils.createDnpError(
                                 (DnpException) ex, req.event(), topic))
                         .toMaybe())

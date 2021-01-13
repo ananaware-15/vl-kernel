@@ -69,10 +69,12 @@ public class TLMessagePipelineManager {
     /**
      * The method to start TLMessagePipelineManager
      *
+     * @param goodies the good stuff
      * @return Completable
      */
-    public synchronized Completable start() {
+    public synchronized Completable start(MpfConsumerGoodies goodies) {
         if (!hasStarted()) {
+            this.goodies = goodies;
             return getMessagePipelineConfigs()
                     .doOnSuccess(messagePipelineList -> contextLogger.debug("messagePipelineList size is {}",
                             messagePipelineList.size()))

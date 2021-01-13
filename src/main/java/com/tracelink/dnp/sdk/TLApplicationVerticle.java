@@ -61,8 +61,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private final Map<WVCacheConfigurationSettings, MemcachedClientDelegate>
             memcachedClientDelegateMap = Maps.newConcurrentMap();
 
-    private MPFMessagePipelineManagerRegistry pipelineManagerRegistry;
-    private TLMessageHandlerRegistry messageHandlerRegistry;
+    private MPFMessagePipelineManagerRegistry pipelineManagerRegistry = new MPFMessagePipelineManagerRegistry();
+    private TLMessageHandlerRegistry messageHandlerRegistry = new TLMessageHandlerRegistry();
 
     public void setMessageRegistries(MPFMessagePipelineManagerRegistry pipelineManagerRegis,
                                      TLMessageHandlerRegistry messageHandlerRegis) {

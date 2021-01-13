@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.sdk.MpfConsumerGoodies;
 import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
@@ -28,10 +29,11 @@ public interface MPFS3Helper {
      *
      * @param mpfKafkaMessageInternal kafka message containing s3 metadata and header info.
      * @param contextMaybe            Context with just the minimum required to retrieve from S3, stored in a Maybe
+     * @param goodies       - good stuff
      * @return a Single message internal from s3.
      */
     Single<MessageInternal> getMPFMessageFromS3(MPFKafkaMessageInternal mpfKafkaMessageInternal,
-                                                Maybe<TLContext> contextMaybe);
+                                                Maybe<TLContext> contextMaybe, MpfConsumerGoodies goodies);
 
     /**
      * Saves the given MPF Message to s3.

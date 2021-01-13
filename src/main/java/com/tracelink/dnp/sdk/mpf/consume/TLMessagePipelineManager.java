@@ -11,6 +11,8 @@ package com.tracelink.dnp.sdk.mpf.consume;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.AppMessageInfo;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.MessagePipeline;
+import com.tracelink.dnp.sdk.MpfConsumerGoodies;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -38,6 +40,7 @@ public class TLMessagePipelineManager {
     private ModuleContext moduleContext;
     private ContextLogger contextLogger;
     private Vertx vertx;
+    private MpfConsumerGoodies goodies;
     private volatile boolean started = false;
 
     /**
@@ -46,11 +49,14 @@ public class TLMessagePipelineManager {
      * @param moduleContext - module context
      * @param contextLogger - context logger
      * @param vertx         - vertx
+     * @param goodies       - good stuff
      */
-    public TLMessagePipelineManager(ModuleContext moduleContext, ContextLogger contextLogger, Vertx vertx) {
+    public TLMessagePipelineManager(ModuleContext moduleContext, ContextLogger contextLogger,
+                                    Vertx vertx, MpfConsumerGoodies goodies) {
         this.moduleContext = moduleContext;
         this.contextLogger = contextLogger;
         this.vertx = vertx;
+        this.goodies = goodies;
         this.mpfConfigRetriever = MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever();
     }
 
@@ -102,7 +108,8 @@ public class TLMessagePipelineManager {
     }
 
     private TLMessagePipeline createMessagePipeline(MessagePipeline messagePipeline, String deadletterQueueTopicName) {
-        return new TLMessagePipeline(vertx, moduleContext, messagePipeline, deadletterQueueTopicName, contextLogger);
+        return new TLMessagePipeline(vertx, moduleContext, messagePipeline, deadletterQueueTopicName,
+                contextLogger, goodies);
     }
 
     private Completable startAndStoreMessagePipeline(TLMessagePipeline tlMessagePipeline) {

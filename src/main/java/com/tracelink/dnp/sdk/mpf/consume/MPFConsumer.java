@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
+import com.tracelink.dnp.sdk.MpfConsumerGoodies;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
@@ -90,6 +91,7 @@ public class MPFConsumer {
     private String transactionalId;
     private Observable<KafkaConsumerRecord> consumerRecordObservable;
     private String errorMessageType;
+    private MpfConsumerGoodies goodies;
 
     /**
      * Constructor for MPFConsumer
@@ -98,9 +100,10 @@ public class MPFConsumer {
      * @param moduleContext - module context
      * @param contextLogger - context logger
      * @param config        - MPFConsumerConfig
+     * @param goodies       - good stuff
      */
     public MPFConsumer(Vertx vertx, ModuleContext moduleContext,
-                       ContextLogger contextLogger, MPFConsumerConfig config) {
+                       ContextLogger contextLogger, MPFConsumerConfig config, MpfConsumerGoodies goodies) {
         this.vertx = vertx;
         this.moduleContext = moduleContext;
         this.contextLogger = contextLogger;
@@ -112,6 +115,7 @@ public class MPFConsumer {
         this.mpfConfigRetriever = MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever();
         this.mpfs3Helper = new MPFS3HelperImpl(contextLogger, moduleContext, vertx);
         this.errorMessageType = MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName());
+        this.goodies = goodies;
     }
 
     /**
@@ -285,7 +289,7 @@ public class MPFConsumer {
         String errMsg = "Fail to retrieve/decode MPFKafkaMessageInternal";
 
         return mpfs3Helper.getMPFMessageFromS3(messageErrorWrapper.inputKafkaMessage,
-                createS3FetchContext(messageErrorWrapper.inputKafkaMessage.getDnpMessageHeaderInternal()))
+                createS3FetchContext(messageErrorWrapper.inputKafkaMessage.getDnpMessageHeaderInternal()), goodies)
                 .map(messageInternal -> messageErrorWrapper.withInputMessageInternal(messageInternal))
                 .onErrorResumeNext(err -> Single.just(messageErrorWrapper.withThrowable(MPFErrorHandlingUtil
                             .createMPFInternalServerError(errMsg, err))));
@@ -298,6 +302,9 @@ public class MPFConsumer {
                 .withLogger(contextLogger)
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
+                .withVaultKeyLoader(goodies.getVaultKeyLoader())
+                .withOpaClient(goodies.getTlOpaClient())
+                .withPolicyLoader(goodies.getTlPolicyLoader())
                 .withMemcachedClientDelegateMap(new ConcurrentHashMap<>())
                 .build();
     }

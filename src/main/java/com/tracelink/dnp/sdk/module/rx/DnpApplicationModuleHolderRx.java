@@ -64,7 +64,7 @@ public class DnpApplicationModuleHolderRx extends JavaApplicationModuleHolder im
 
     @Override
     public Completable doHealthCheck(TLContext context) {
-        return getContext(context).flatMapCompletable(c ->
-                Completable.fromAction(() -> applicationModule.healthCheck(c)));
+        return getContext(context)
+                .flatMapCompletable(c -> applicationModule.healthCheck(c));
     }
 }

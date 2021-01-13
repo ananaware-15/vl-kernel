@@ -280,9 +280,6 @@ public class MPFConsumer {
 
 
     private Single<MessageWrapper> retrieveS3Object(MessageWrapper messageErrorWrapper) {
-        contextLogger.info("BIG CHUNGUS TESTS AMONGUS " //TODO TLNK-22017 Remove this obviously
-                + messageErrorWrapper.inputKafkaMessage.getDnpMessageHeaderInternal().getAuthzToken());
-
         contextLogger.info("retrieving message from s3 with object id: "
                 + messageErrorWrapper.inputKafkaMessage.getS3ObjectId());
         String errMsg = "Fail to retrieve/decode MPFKafkaMessageInternal";

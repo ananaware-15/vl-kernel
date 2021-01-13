@@ -7,7 +7,6 @@
 package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.api.context.TLContext;
-import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -15,20 +14,18 @@ import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
-import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
-import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxBuilder;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
+
+import org.jetbrains.annotations.NotNull;
 
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -75,36 +72,8 @@ public class MPFS3HelperImpl implements MPFS3Helper {
                                                        Maybe<TLContext> contextMaybe) {
         mpfKafkaMessageInternal.getDnpMessageHeaderInternal().setAppName(MPF_SYSTEM_NAME);
 
-        Single<S3ClientRxBuilder> s3ClientBuilder =
-                contextMaybe
-                        .switchIfEmpty(Single.error(new MPFInternalServerErrorException("Fail to get DnpContextRx")))
-                        .map(DnpContextRx.class::cast)
-                        .flatMap(context -> TLAuthzTokenFactory.getInstance().getTokenClient(
-                                DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
-                                        .withLogger(contextLogger)
-                                        .withModuleContext(moduleContext)
-                                        .withHeader(MessageUtils
-                                                .getHeadersFromMessage(
-                                                        mpfKafkaMessageInternal.getDnpMessageHeaderInternal(),
-                                                        moduleContext))
-                                        .withVaultKeyLoader(
-                                                new VaultKeyLoader(vertx, context.transport().events(),
-                                                        context.configuration(), contextLogger)))
-                                .flatMap(tokenClient -> Single.just(new S3ClientRxBuilder().withVertx(vertx)
-                                        .withModuleContext(moduleContext)
-                                        .withDnpHeaderData(
-                                                DnpHeaderDataAdapter
-                                                        .from(mpfKafkaMessageInternal
-                                                                .getDnpMessageHeaderInternal()))
-                                        .withContextLogger(contextLogger)
-                                        // TODO(TLNK-22453): create a policyClient once MPF Authz support is available
-                                        .withPolicyClientRx(getPolicyClient())
-                                        .withWvAccessControls(WvAccessControls.create(
-                                                tokenClient,
-                                                moduleContext.isLinking(),
-                                                moduleContext.getLinkingOff())))));
-
-        return s3ClientBuilder.flatMap(builder -> Single.just(new S3ClientRxFactory(builder).createClient()))
+        return createS3ClientBuilder(mpfKafkaMessageInternal, contextMaybe)
+                .flatMap(builder -> Single.just(new S3ClientRxFactory(builder).createClient()))
                 .flatMap(s3Client -> {
                     String s3ObjectId = mpfKafkaMessageInternal.getS3ObjectId();
 
@@ -120,6 +89,58 @@ public class MPFS3HelperImpl implements MPFS3Helper {
                                 return Single.just(messageInternal);
                             });
                 });
+    }
+
+    /**
+     * Build an S3 client with MPF AuthZ token.
+     *
+     * @param mpfKafkaMessageInternal Kafka message containing s3 metadata and header info.
+     * @param contextMaybe            Context with just the minimum required to retrieve from S3, stored in a Maybe
+     * @return S3 client with AuthZ client
+     */
+    private Single<S3ClientRxBuilder> createS3ClientBuilder(MPFKafkaMessageInternal mpfKafkaMessageInternal,
+                                                            Maybe<TLContext> contextMaybe) {
+        return contextMaybe
+                .switchIfEmpty(Single.error(new MPFInternalServerErrorException("Fail to get DnpContextRx")))
+                .map(DnpContextRx.class::cast)
+                .flatMap(context -> TLAuthzTokenFactory.getInstance().getTokenClient(
+                        DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
+                                .withLogger(contextLogger)
+                                .withModuleContext(moduleContext)
+                                .withHeader(MessageUtils
+                                        .getHeadersFromMessage(
+                                                mpfKafkaMessageInternal.getDnpMessageHeaderInternal(),
+                                                moduleContext))
+                                .withVaultKeyLoader(createVaultKeyLoader(context)))
+                        .flatMap(tokenClient -> Single.just(new S3ClientRxBuilder().withVertx(vertx)
+                                .withModuleContext(moduleContext)
+                                .withDnpHeaderData(DnpHeaderDataAdapter
+                                        .from(mpfKafkaMessageInternal.getDnpMessageHeaderInternal()))
+                                .withContextLogger(contextLogger)
+                                // TODO(TLNK-22453): create a policyClient once MPF Authz support is available
+                                .withPolicyClientRx(getPolicyClient())
+                                .withWvAccessControls(WvAccessControls.create(
+                                        tokenClient,
+                                        moduleContext.isLinking(),
+                                        moduleContext.getLinkingOff()
+                                        )
+                                )
+                        ))
+                );
+    }
+
+    /**
+     * Create and initialize the VaultKeyLoader for retrieving from S3
+     *
+     * @param context Context for retrieving from S3
+     * @return Ready to use VaultKeyLoader
+     */
+    @NotNull
+    private VaultKeyLoader createVaultKeyLoader(DnpContextRx context) {
+        VaultKeyLoader loader = new VaultKeyLoader(vertx, context.transport().events(),
+                context.configuration(), contextLogger);
+        loader.initialize();
+        return loader;
     }
 
     /**

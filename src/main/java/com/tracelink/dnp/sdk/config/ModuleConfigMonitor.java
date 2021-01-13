@@ -10,26 +10,11 @@ import io.reactivex.Single;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.function.Consumer;
 import java.util.function.Function;
 
 public class ModuleConfigMonitor {
 
     private static final Map<Integer, List<Function<Map<String, Object>, Completable>>> REGISTRY = Maps.newHashMap();
-
-    /**
-     * Register for configuration changes.
-     *
-     * @param moduleContext  - Module to monitor for config changes
-     * @param onConfigChange - Callback to invoke when a config change occurs
-     */
-    public static synchronized void register(ModuleContext moduleContext,
-                                             Consumer<Map<String, Object>> onConfigChange) {
-        Integer hashCode = moduleContext.moduleHash();
-        if (!REGISTRY.containsKey(hashCode)) {
-            REGISTRY.put(hashCode, Lists.newArrayList());
-        }
-    }
 
     /**
      * Register for configuration changes.

@@ -312,7 +312,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                 ? extends MaybeSource<? extends DnpIntermediateRequest<String>>>) e ->
                                 failedExtraction(request, topic, e)
                 )
-                .flatMap(req -> eventUtils.verifyHealthCheck(req)
+                .flatMap(req -> eventUtils.verifyHealthCheck(req, moduleContext)
                         .mapException(ex -> exceptionUtils.createDnpError(
                                 (DnpException) ex, req.event(), topic))
                         .toMaybe())

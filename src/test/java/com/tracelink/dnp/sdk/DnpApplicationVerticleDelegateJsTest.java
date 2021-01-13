@@ -29,11 +29,11 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapterImpl;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
-import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.handlers.messages.js.DnpActivityProcessorJs;
 import com.tracelink.dnp.sdk.handlers.messages.js.DnpDeciderProcessorJs;
 import com.tracelink.dnp.sdk.handlers.messages.js.DnpNotificationProcessorJs;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextImpl;
@@ -91,6 +91,7 @@ import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
@@ -672,7 +673,7 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                 .awaitDone(25, TimeUnit.SECONDS);
 
         PowerMockito.mockStatic(ApplicationHealthCheck.class);
-        PowerMockito.when(ApplicationHealthCheck.isHealthy()).thenReturn(true);
+        PowerMockito.when(ApplicationHealthCheck.isHealthy(anyInt())).thenReturn(true);
 
         PrefixLookupManager prefixLookupManager = PowerMockito.mock(PrefixLookupManager.class);
         PowerMockito.when(prefixLookupManager.getPrefix(anyString(), anyString(), anyString()))

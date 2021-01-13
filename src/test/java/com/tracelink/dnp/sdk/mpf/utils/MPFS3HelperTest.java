@@ -36,6 +36,7 @@ import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryInternal;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryInternal;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
 import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 
 import org.junit.AfterClass;
@@ -45,17 +46,21 @@ import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.security.KeyPair;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import io.jsonwebtoken.SignatureAlgorithm;
+import io.jsonwebtoken.security.Keys;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.core.VertxOptions;
@@ -165,6 +170,8 @@ public class MPFS3HelperTest {
 
         VaultKeyLoader mockVaultLoader = PowerMockito.mock(VaultKeyLoader.class);
         PowerMockito.whenNew(VaultKeyLoader.class).withAnyArguments().thenReturn(mockVaultLoader);
+        KeyPair keyPair = Keys.keyPairFor(SignatureAlgorithm.RS256);
+        Mockito.when(mockVaultLoader.getPublicKey()).thenReturn(Try.success(keyPair.getPublic()));
 
         TLAuthzTokenFactory mockFactory = mock(TLAuthzTokenFactory.class);
         mockStatic(TLAuthzTokenFactory.class);

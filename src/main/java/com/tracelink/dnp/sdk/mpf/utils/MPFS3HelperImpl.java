@@ -103,15 +103,22 @@ public class MPFS3HelperImpl implements MPFS3Helper {
         return contextMaybe
                 .switchIfEmpty(Single.error(new MPFInternalServerErrorException("Fail to get DnpContextRx")))
                 .map(DnpContextRx.class::cast)
-                .flatMap(context -> TLAuthzTokenFactory.getInstance().getTokenClient(
+                .flatMap(context -> {
+                    contextLogger.info("ALTERNATE CHUNGUS making a VaultKeyLoader");
+                    VaultKeyLoader loader = new VaultKeyLoader(vertx, context.transport().events(),
+                            context.configuration(), contextLogger);
+                    loader.initialize();
+                    contextLogger.info("ALTERNATE CHUNGUS made a VaultKeyLoader " + loader + " with public key "
+                            + loader.getPublicKey().get());
+
+                    return TLAuthzTokenFactory.getInstance().getTokenClient(
                         DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                                 .withLogger(contextLogger)
                                 .withModuleContext(moduleContext)
-                                .withHeader(MessageUtils
-                                        .getHeadersFromMessage(
-                                                mpfKafkaMessageInternal.getDnpMessageHeaderInternal(),
-                                                moduleContext))
-                                .withVaultKeyLoader(createVaultKeyLoader(context)))
+                                .withHeader(MessageUtils.getHeadersFromMessage(
+                                        mpfKafkaMessageInternal.getDnpMessageHeaderInternal(),
+                                        moduleContext))
+                                .withVaultKeyLoader(createVaultKeyLoader(context))); } )
                         .flatMap(tokenClient -> Single.just(new S3ClientRxBuilder().withVertx(vertx)
                                 .withModuleContext(moduleContext)
                                 .withDnpHeaderData(DnpHeaderDataAdapter
@@ -125,7 +132,7 @@ public class MPFS3HelperImpl implements MPFS3Helper {
                                         moduleContext.getLinkingOff()
                                         )
                                 )
-                        ))
+                        )
                 );
     }
 
@@ -137,9 +144,12 @@ public class MPFS3HelperImpl implements MPFS3Helper {
      */
     @NotNull
     private VaultKeyLoader createVaultKeyLoader(DnpContextRx context) {
+        contextLogger.info("VAULT CHUNGUS making a VaultKeyLoader");
         VaultKeyLoader loader = new VaultKeyLoader(vertx, context.transport().events(),
                 context.configuration(), contextLogger);
         loader.initialize();
+        contextLogger.info("VAULT CHUNGUS made a VaultKeyLoader " + loader + " with public key " + loader.getPublicKey()
+                .get());
         return loader;
     }
 

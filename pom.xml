@@ -189,6 +189,7 @@
                                     <run>useradd -d /home/tlkernel -m -s /bin/bash tlkernel</run>
                                     <run>chown tlkernel ${docker.verticle.home}</run>
                                     <run>chown tlkernel ${docker.helmclient}</run>
+                                    <run>chown tlkernel /usr/local</run>
                                 </runCmds>
                                 <user>tlkernel</user>
                                 <cmd>${docker.cmd}</cmd>

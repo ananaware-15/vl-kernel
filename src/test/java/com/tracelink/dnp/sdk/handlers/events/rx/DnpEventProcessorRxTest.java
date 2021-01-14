@@ -72,6 +72,7 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 
@@ -383,7 +384,7 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
     @Test
     public void testHandlerServiceUnavailableErrorFullPipe() throws InterruptedException {
         System.out.println("**** testHandlerServiceUnavailableErrorFullPipe");
-        PowerMockito.when(ApplicationHealthCheck.isHealthy()).thenReturn(false);
+        PowerMockito.when(ApplicationHealthCheck.isHealthy(anyInt())).thenReturn(false);
         String payloadText = "TEST FULL";
         Message<Object> reply = runFullPipelineTest(payloadText, new TLEventHandlerRxProcessFail(), false, false);
 

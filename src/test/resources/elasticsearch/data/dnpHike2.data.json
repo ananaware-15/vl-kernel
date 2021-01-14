@@ -22,6 +22,7 @@
         "value": "3002"
       },
       "safetyMeasures": "false"
-    }
+    },
+    "partnerNodeId": "partnerNodeId1"
   }
 }

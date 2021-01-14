@@ -76,8 +76,12 @@
           "index": false,
           "store": false
         },
+        "partnerNodeId": {
+          "type": "text",
+          "index": true,
+          "store": true
+        },
         "address": {
-          "dynamic": false,
           "properties": {
             "addressLine1": {
               "type": "text",

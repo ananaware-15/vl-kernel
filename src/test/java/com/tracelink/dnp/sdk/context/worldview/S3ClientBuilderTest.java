@@ -22,6 +22,7 @@ import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.Assert;
 import org.junit.Before;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.mockito.Mock;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
@@ -33,7 +34,7 @@ import static org.mockito.Mockito.when;
 /**
  * Tests for the S3ClientRxImpl class
  */
-//@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
+@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 public class S3ClientBuilderTest {
     static S3ClientBuilder s3ClientBuilderUnderTest;
     static String appName = "s3ClientApp-Tester";

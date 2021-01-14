@@ -48,10 +48,18 @@
       "store": true
     },
     "dnpHike": {
-      "dynamic": false,
       "properties": {
+        "partnerNodeId": {
+          "type": "text",
+          "index": true,
+          "store": true
+        },
+        "processNetworkId": {
+          "type": "text",
+          "index": true,
+          "store": true
+        },
         "name": {
-          "dynamic": false,
           "properties": {
             "local": {
               "type": "text",
@@ -59,7 +67,6 @@
               "store": true
             },
             "translations": {
-              "dynamic": false,
               "properties": {
                 "language": {
                   "type": "text",
@@ -81,7 +88,6 @@
           "store": true
         },
         "notes": {
-          "dynamic": "false",
           "properties": {
             "level": {
               "type": "text",
@@ -94,7 +100,6 @@
               "store": true
             },
             "height": {
-              "dynamic": "false",
               "properties": {
                 "conversion": {
                   "type": "text",

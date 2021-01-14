@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview.js.elasticsearch;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -63,7 +64,7 @@ import static org.hamcrest.Matchers.*;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
 
-//@Ignore
+@Ignore
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
@@ -71,8 +72,8 @@ import static org.junit.Assert.assertThat;
 class ElasticsearchClientJsTest extends JsTestBase {
 
     private static final String scriptLocation = "src/test/resources/js/context/worldview/elasticsearch/elasticsearchClientTest.js";
-    private static String dnpPlayerPayload = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer1.data.json");
-    private static String dnpUserPayload = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.data.json");
+    private static final String dnpPlayerPayload = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer1.data.json");
+    private static final String dnpUserPayload = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.data.json");
 
     private static io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient restHighLevelClientRx;
     private static org.elasticsearch.client.RestHighLevelClient restHighLevelClient;
@@ -143,7 +144,12 @@ class ElasticsearchClientJsTest extends JsTestBase {
         PowerMockito.mockStatic(AwsClientConfigRegistry.class);
         BDDMockito.given(AwsClientConfigRegistry.getConfig(contextLogger, moduleContext))
                 .willReturn(Mockito.mock(AwsClientConfiguration.class));
-        WvAccessControls wvAccessControlsMock = Mockito.mock(WvAccessControls.class);
+        WvAccessControls wvAccessControlsMock = WvAccessControls.create(
+                ElasticsearchClientRxImplTest.mockOwnerMemberships(ownerId, appName),
+                true,
+                Sets.newHashSet(),
+                contextLogger
+        );
 
         ClientFactory clientFactoryMock = new ElasticsearchClientFactory(contextLogger, DnpHeaderDataAdapter.from(eventHeaders),
                 moduleContext, vertx, wvAccessControlsMock);
@@ -176,7 +182,12 @@ class ElasticsearchClientJsTest extends JsTestBase {
         Mockito.when(eventHeaders.dataSpace()).thenReturn(dataspace);
         String ownerId = "prometheus";
         Mockito.when(eventHeaders.ownerId()).thenReturn(ownerId);
-        WvAccessControls wvAccessControlsMock = Mockito.mock(WvAccessControls.class);
+        WvAccessControls wvAccessControlsMock = WvAccessControls.create(
+                ElasticsearchClientRxImplTest.mockOwnerMemberships(ownerId, appName),
+                true,
+                Sets.newHashSet(),
+                contextLogger
+        );
 
         ElasticsearchClientRxImpl elasticsearchClientRx = new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
@@ -192,9 +203,6 @@ class ElasticsearchClientJsTest extends JsTestBase {
         PowerMockito.when(contextSpy.worldview()).thenReturn(worldviewClientRx);
 
         jsEntity = createEntity(new DnpContextJs(contextSpy, moduleContext));
-
-        deleteDoc();
-
     }
 
     @Test
@@ -264,6 +272,7 @@ class ElasticsearchClientJsTest extends JsTestBase {
                     assertEquals("NOT_FOUND", result.get("failureRestStatus"));
                 })
                 .blockingGet();
+        deleteDoc(dnpPlayerPayloadDocId);
 
     }
 
@@ -280,6 +289,7 @@ class ElasticsearchClientJsTest extends JsTestBase {
                     assertEquals(dnpPlayerPayloadDocId, result.get("docId"));
                 })
                 .blockingGet();
+        deleteDoc(dnpPlayerPayloadDocId);
     }
 
     @Test
@@ -307,6 +317,7 @@ class ElasticsearchClientJsTest extends JsTestBase {
                     assertEquals("CONFLICT", result.get("failureRestStatus"));
                 })
                 .blockingGet();
+        deleteDoc(dnpPlayerPayloadDocId);
     }
 
     @Test
@@ -372,6 +383,7 @@ class ElasticsearchClientJsTest extends JsTestBase {
                     assertEquals(dnpPlayerPayloadDocId, result.get("docId"));
                 })
                 .blockingGet();
+        deleteDoc(dnpPlayerPayloadDocId);
     }
 
     @Test
@@ -406,6 +418,7 @@ class ElasticsearchClientJsTest extends JsTestBase {
                     assertEquals(dnpUserPayloadDocId, result.get("docId"));
                 })
                 .blockingGet();
+        deleteDoc(dnpUserPayloadDocId);
     }
 
     @Test
@@ -445,6 +458,7 @@ class ElasticsearchClientJsTest extends JsTestBase {
                     assertEquals(dnpPlayerPayloadDocId, result.get("docId"));
                 })
                 .blockingGet();
+        deleteDoc(dnpPlayerPayloadDocId);
     }
 
     @Test
@@ -459,15 +473,11 @@ class ElasticsearchClientJsTest extends JsTestBase {
                 .assertErrorMessage("Either or both of nestedQueries and queryStringQuery need to be specified");
     }
 
-    private void deleteDoc() {
-        JsonObject original = JsonObject.fromJson(dnpPlayerPayload).get();
-        String schemaId = original.getString("schemaId");
-        String id = original.getString("id");
-        String docId = schemaId + id;
+    private void deleteDoc(String dnpDocId) {
         String deleteEvent = createEvent(List.of(
                 Pair.of("type", "delete"),
                 Pair.of("indexType", "MUTABLE"),
-                Pair.of("keys", Lists.newArrayList(dnpPlayerPayloadDocId))));
+                Pair.of("keys", Lists.newArrayList(dnpDocId))));
         jsEntity.asyncExecute(deleteEvent).blockingGet();
     }
 

@@ -2,20 +2,30 @@ package com.tracelink.dnp.sdk.context.worldview.utils;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
-import com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
+import com.tracelink.wv.utils.schema.SchemaValidator;
+import com.tracelink.wv.utils.security.AccessControlHelper;
+import com.tracelink.wv.utils.security.DataAccessControl;
+import com.tracelink.wv.utils.security.RequestAccessControl;
+import org.springframework.util.CollectionUtils;
 
 import java.util.Map;
 import java.util.Set;
 
-import static java.util.Objects.isNull;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.OWNER_ID;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.OBJECT_TYPE;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_ID;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_VERSION;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PARTNER_NODE_ID;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PROCESS_NETWORK_ID;
+
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 
 
 public class WvAccessControls {
-    private TLAuthzTokenClient tokenClient;
-    private boolean isLinkingOn;
-    private Set<String> linkingOffObjectTypes;
+    private final TLAuthzTokenClient tokenClient;
+    private final boolean isLinkingOn;
+    private final Set<String> linkingOffObjectTypes;
     private final ContextLogger contextLogger;
 
 
@@ -86,100 +96,67 @@ public class WvAccessControls {
     }
 
     /**
-     * Check if user has owner access to read, update and delete
-     *
-     * @param targetObject targetObject
-     * @param ownerId ownerId
-     * @return true if has access, else false
-     */
-    private boolean hasOwnerAccess(String targetObject, String ownerId) {
-        contextLogger.debug("Checking if the user has owner access on key:{}", targetObject);
-        boolean result = false;
-
-        if (isNull(tokenClient)) {
-            contextLogger.debug("tokenClient is null, hence returning false");
-            return false;
-        }
-
-        if (!isEmpty(ownerId)) {
-            result = ownerId.equals(tokenClient.getNetworkNodeId());
-        }
-
-        contextLogger.debug("Checking if the user has owner access on key:{}, result:{}", targetObject, result);
-        return result;
-    }
-
-    private boolean hasPartnerAccess(String targetObject, String partnerNodeId, DnpHeaderData dnpHeaderData) {
-        contextLogger.debug("Checking if the user has partner access on key:{}", targetObject);
-        boolean result = false;
-
-        if (isNull(tokenClient)) {
-            contextLogger.debug("tokenClient is null, hence returning false");
-            return false;
-        }
-
-        if (!isEmpty(dnpHeaderData.getOwnerId()) && !isEmpty(dnpHeaderData.getAppName())) {
-            result = tokenClient.getMembershipNetworkNodeId(
-                    dnpHeaderData.getOwnerId(),
-                    dnpHeaderData.getAppName())
-                    .contains(partnerNodeId);
-        }
-
-        contextLogger.debug("Checking if the user has partner access on key:{}, result:{}", targetObject, result);
-        return result;
-    }
-
-    /**
      * Check if user has access to read, update and delete
      *
      * @param targetObject keyRelative
      * @param accessControlFields    S3 accessControlFields
      * @param dnpHeaderData dnpHeaderData
+     * @param isUpdate whether this is an update operation
+     * @param schemaValidator schemaValidator
      * @return true if has access, else false
+     * @throws Exception Exception
      */
     public boolean hasAccess(String targetObject,
-                             Map<String, String> accessControlFields,
-                             DnpHeaderData dnpHeaderData) {
-        // accessControlFields should not be null
-        if (isNull(accessControlFields)) {
-            return false;
+                             Map<String, Object> accessControlFields,
+                             DnpHeaderData dnpHeaderData,
+                             boolean isUpdate,
+                             SchemaValidator schemaValidator) throws Exception {
+
+        var requestAccessControlBuilder =
+                RequestAccessControl.builder(targetObject,
+                        dnpHeaderData.getOwnerId(),
+                        tokenClient.getMembershipNetworkNodeId(dnpHeaderData.getOwnerId(), dnpHeaderData.getAppName()),
+                        isLinkingOn,
+                        linkingOffObjectTypes,
+                        isUpdate
+                );
+
+        if (dnpHeaderData.getProcessNetworkId() != null) {
+            requestAccessControlBuilder.withProcessNetworkId(dnpHeaderData.getProcessNetworkId());
         }
 
-        final String ownerId = accessControlFields.getOrDefault(BaseWorldviewClient.OWNER_ID, null);
-        final String partnerNodeId = accessControlFields.getOrDefault(BaseWorldviewClient.PARTNER_NODE_ID, null);
-        final String objectType = accessControlFields.getOrDefault(BaseWorldviewClient.OBJECT_TYPE, null);
+        var requestAccessControl = requestAccessControlBuilder.build();
 
-        // keyRelative, ownerId should not be empty
-        if (isEmpty(targetObject) || isEmpty(ownerId)) {
-            return false;
+        DataAccessControl.Builder dataAccessControlBuilder =
+                DataAccessControl.builder(accessControlFields.get(OWNER_ID).toString(),
+                        accessControlFields.get(OBJECT_TYPE).toString(),
+                        accessControlFields.get(SCHEMA_ID).toString(),
+                        (Integer) accessControlFields.get(SCHEMA_VERSION));
+
+        if (accessControlFields.get(PARTNER_NODE_ID) != null) {
+            dataAccessControlBuilder.withPartnerNodeId(accessControlFields.get(PARTNER_NODE_ID).toString());
+        }
+        if (accessControlFields.get(PROCESS_NETWORK_ID) != null) {
+            dataAccessControlBuilder.withProcessNetworkId(accessControlFields.get(PROCESS_NETWORK_ID).toString());
         }
 
-        // check if the user has ownerAccess (this is needed regardless of whether linking is ON or OFF)
-        boolean result = hasOwnerAccess(targetObject, ownerId);
+        var dataAccessControl = dataAccessControlBuilder.build();
 
-        // if linking is OFF, return ownerAccess result
-        if (!isLinkingOn) {
-            return result;
-        }
-
-        // if partnerNodeId does not exist, return ownerAccess result
-        if (isEmpty(partnerNodeId)) {
-            return result;
-        }
-
-        // if the objectType belongs to objectTypes for which linking is turned off, skip checking for partnerAccess
-        if (!isEmpty(objectType) && !isNull(linkingOffObjectTypes) && linkingOffObjectTypes.contains(objectType)) {
-            return result;
-        } else {
-            // else, check for partnerAccess
-            result = result && hasPartnerAccess(targetObject, partnerNodeId, dnpHeaderData);
-        }
-
-        return result;
+        return AccessControlHelper.hasAccess(requestAccessControl, dataAccessControl, schemaValidator);
     }
 
+    /**
+     * Check if linking is enabled. Linking is enabled if:
+     * 1. LinkingOn flag is true and linkingOffObject list is empty OR
+     * 2. LinkingOn flag is true and linkinOffObject list is not empty but the record's schema is NOT in the list
+     *
+     * @param schemaId schemaId of the record
+     * @return isLinkingEnabled
+     */
     public boolean isLinkingEnabled(String schemaId) {
         return isLinkingOn
-                && (!isNull(linkingOffObjectTypes) || !linkingOffObjectTypes.contains(schemaId));
+                && (CollectionUtils.isEmpty(linkingOffObjectTypes)
+                || (!CollectionUtils.isEmpty(linkingOffObjectTypes) && !linkingOffObjectTypes.contains(schemaId)));
     }
+
 }

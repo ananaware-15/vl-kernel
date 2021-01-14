@@ -47,6 +47,9 @@
     "dnpPlayer": {
       "es_type": "object",
       "properties": {
+        "partnerNodeId": {
+          "es_type": "text"
+        },
         "firstName": {
           "es_type": "text"
         },
@@ -169,6 +172,14 @@
       "dataType": "long",
       "fields": [
         "/dnpPlayer/address/zip"
+      ]
+    },
+    {
+      "indexName": "index-normal-partnerNodeId",
+      "category": "NORMAL",
+      "dataType": "string",
+      "fields": [
+        "/dnpPlayer/partnerNodeId"
       ]
     }
   ]

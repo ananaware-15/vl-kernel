@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.utils.functional.Try;
@@ -31,8 +32,10 @@ public class ModuleContext {
     private final String jsFile;
     private final String deployedAt;
     private final String aws;
+    private final ModuleHealthCheckConfig moduleHealthcheck;
     private final List<ModuleVerticleConfig> configs;
     private final Map<String, Object> configMap;
+    private final ObjectMapper mapper = new ObjectMapper();
 
     @JsonIgnore
     private final ClassLoader moduleClassLoader;
@@ -70,6 +73,12 @@ public class ModuleContext {
         this.aws = moduleContextBuilder.aws;
         this.configs = Optional.ofNullable(moduleContextBuilder.configs).orElse(Lists.newArrayList());
         this.configMap = configMap;
+
+        // Get module healthcheck configuration from module configmap.
+        this.moduleHealthcheck = Try.of(() -> configMap.get("moduleHealthcheck"))
+                .map(o -> this.mapper.convertValue(o, ModuleHealthCheckConfig.class))
+                .orElse(new ModuleHealthCheckConfig());
+
         this.moduleClassLoader = moduleContextBuilder.moduleClassLoader;
     }
 
@@ -194,6 +203,10 @@ public class ModuleContext {
 
     public Map<String, Object> getConfigMap() {
         return configMap;
+    }
+
+    public ModuleHealthCheckConfig getModuleHealthcheck() {
+        return moduleHealthcheck;
     }
     
     public ClassLoader getModuleClassLoader() {

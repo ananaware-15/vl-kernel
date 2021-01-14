@@ -41,24 +41,15 @@ public interface TLApplicationModuleHolder {
      */
     default Completable createAndRegisterHealthCheck(TLContext context, ModuleContext moduleContext) {
 
-        long healthcheckMilliSecondFrequency = (long) moduleContext.getConfigMap()
-                .getOrDefault("healthcheckMilliSecondFrequency", 60000L);
-
-        int healthcheckMaxFailures = (int) moduleContext.getConfigMap()
-                .getOrDefault("healthcheckMaxFailures", 3);
-
-        long healthcheckTimeout = (long) moduleContext.getConfigMap()
-                .getOrDefault("healthcheckTimeout", 60000L);
-
         CircuitBreakerOptions circuitBreakerOptions = new CircuitBreakerOptions();
-        circuitBreakerOptions.setMaxFailures(healthcheckMaxFailures);
-        circuitBreakerOptions.setTimeout(healthcheckTimeout);
+        circuitBreakerOptions.setMaxFailures(moduleContext.getModuleHealthcheck().getMaxFailures());
+        circuitBreakerOptions.setTimeout(moduleContext.getModuleHealthcheck().getTimeout());
 
         return Completable.fromRunnable(() -> {
             HealthCheck.HealthCheckConfigs<?> configs = new HealthCheck.HealthCheckConfigs<>()
                     .withName(moduleContext.getModuleName())
                     .withId(moduleContext.moduleHash())
-                    .withMillisecondsFrequency(healthcheckMilliSecondFrequency)
+                    .withMillisecondsFrequency(moduleContext.getModuleHealthcheck().getMilliSecondFrequency())
                     .withCircuitBreakerOptions(circuitBreakerOptions)
                     .withVertx(VertxUtils.getInstance().getVertx().map(Vertx::getDelegate).orElseThrow());
             ModuleHealthCheck moduleHealthCheck = new ModuleHealthCheck(configs, context, this);

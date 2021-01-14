@@ -43,6 +43,7 @@ import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -195,7 +196,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertNull(err2[0]);
 
         //add an object to the "transfer" bucket
-         addToTransferBucket();
+        addToTransferBucket();
     }
 
     private static void addToTransferBucket() throws Exception {
@@ -373,7 +374,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         String testSrcKey = "test-json-object";
         String testDestKey = "test-json-object-copy";
 
-        final CopyObjectResponse[] out = {null};
+        final PutObjectResponse[] out = {null};
         final Throwable[] err = {null};
 
         // copy from source to destination
@@ -409,7 +410,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         String testSrcKey = "test-json-object";
         String testDestKey = "test-json-object-copy";
 
-        final CopyObjectResponse[] out = {null};
+        final PutObjectResponse[] out = {null};
         final Throwable[] err = {null};
 
         // copy from source to destination
@@ -445,7 +446,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         String testSrcKey = "test-json-object-that-doesnot-exist";
         String testDestKey = "test-json-object-that-doesnot-exist-copy";
 
-        final CopyObjectResponse[] out = {null};
+        final PutObjectResponse[] out = {null};
         final Throwable[] err = {null};
 
         // copy from source to destination
@@ -458,6 +459,53 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(err[0]);       // expecting the error
+    }
+
+    @Test
+    public void testCopyPresignedURLObject() {
+
+        String sourcePresignedUrl = "https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com/dynamic/default/s3qa-test/123xyz?AWSAccessKeyId=ASIA4PSPCSVGGOJCFSNP&Signature=RSsn5EXnjswTxnsuUJwXekvaork%3D&x-amz-security-token=FwoGZXIvYXdzEB0aDHCBK5bOH4vVS78omSKGAZPYENXekKusLg4%2FoNeYpAxBfgZ9tJwO6lRcXCC9X1QB0yWg%2BzBmUbWIBcO%2FgYxQMyidK3tY%2Bb%2FH4XaFXsgfjJbDzetQsJUxGgdji3wGZVtVJifTVef3RXr3SrPgv4FXCdqGaIKRDqJ%2FkI0S5r9bbSulfO6ZAMFb9pIJxCatUmOlM1CjOUY7KNK8%2B%2F8FMiiSAI2Yq3Q18gfqr%2B2uPh0aXk00%2FgEcWeyLyhFXmBHQnPASqn9DonAs&Expires=1610548952";
+        S3TypeEnum destinationS3Type = S3TypeEnum.DYNAMIC;
+        String destinationKeyRelative = "test-copied-presigned-url-object";
+
+        s3ClientRxUnderTest.copyPresignedURLObject(sourcePresignedUrl, destinationS3Type, destinationKeyRelative)
+                .doOnSuccess(putObjectResponse -> {
+                    System.out.println("eTag" + putObjectResponse.eTag());
+                })
+                .doOnError(throwable -> {
+                    throwable.printStackTrace();
+                    Assert.fail("Failed to copy the presigned url object, error = " + throwable.getMessage());
+                }).test().awaitCount(1).assertNoErrors();
+
+        // try to get the metadata and verify the ownerId value
+        s3ClientRxUnderTest.getMetadata(destinationS3Type, destinationKeyRelative)
+                .doOnSuccess(metadata -> {
+                    System.out.println("metadata" + metadata);
+                    Assert.assertTrue(metadata.containsKey("ownerId"));
+                    Assert.assertEquals(ownerId, metadata.get("ownerId"));
+                })
+                .doOnError(throwable -> {
+                    throwable.printStackTrace();
+                    System.out.println("Failed to get the metadata, error = " + throwable.getMessage());
+                }).test().awaitCount(1).assertNoErrors();
+
+        // try to get the metadata of the copied object
+        s3ClientRxUnderTest.getUnmodeledObjectAsBytes(destinationS3Type, destinationKeyRelative)
+                .map(bytes -> {
+                    System.out.println("Object bytes = " + Arrays.toString(bytes));
+                    return bytes;
+                })
+                .isEmpty()
+                .map(empty -> {
+                    if (empty) {
+                        Assert.fail("Shouldn't be empty");
+                    }
+                    return empty;
+                })
+                .doOnError(throwable -> {
+                    throwable.printStackTrace();
+                    System.out.println("Failed to get the object, error = " + throwable.getMessage());
+                }).test().awaitCount(1).assertNoErrors();
     }
 
     @Test

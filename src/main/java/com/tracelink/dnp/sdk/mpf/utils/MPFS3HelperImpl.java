@@ -14,7 +14,7 @@ import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
-import com.tracelink.dnp.sdk.MpfConsumerGoodies;
+import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -67,14 +67,15 @@ public class MPFS3HelperImpl implements MPFS3Helper {
      *
      * @param mpfKafkaMessageInternal kafka message containing s3 metadata and header info.
      * @param contextMaybe            Context with just the minimum required to retrieve from S3, stored in a Maybe
-     * @param goodies       - good stuff
+     * @param contextReqs             Required objects to create a context
      * @return a Single message internal from s3.
      */
     public Single<MessageInternal> getMPFMessageFromS3(MPFKafkaMessageInternal mpfKafkaMessageInternal,
-                                                       Maybe<TLContext> contextMaybe, MpfConsumerGoodies goodies) {
+                                                       Maybe<TLContext> contextMaybe,
+                                                       MPFContextReqsCarrier contextReqs) {
         mpfKafkaMessageInternal.getDnpMessageHeaderInternal().setAppName(MPF_SYSTEM_NAME);
 
-        return createS3ClientBuilder(mpfKafkaMessageInternal, contextMaybe, goodies)
+        return createS3ClientBuilder(mpfKafkaMessageInternal, contextMaybe, contextReqs)
                 .flatMap(builder -> Single.just(new S3ClientRxFactory(builder).createClient()))
                 .flatMap(s3Client -> {
                     String s3ObjectId = mpfKafkaMessageInternal.getS3ObjectId();
@@ -98,11 +99,12 @@ public class MPFS3HelperImpl implements MPFS3Helper {
      *
      * @param mpfKafkaMessageInternal Kafka message containing s3 metadata and header info.
      * @param contextMaybe            Context with just the minimum required to retrieve from S3, stored in a Maybe
-     * @param goodies       - good stuff
+     * @param contextReqs             Required objects to create a context
      * @return S3 client with AuthZ client
      */
     private Single<S3ClientRxBuilder> createS3ClientBuilder(MPFKafkaMessageInternal mpfKafkaMessageInternal,
-                                                            Maybe<TLContext> contextMaybe, MpfConsumerGoodies goodies) {
+                                                            Maybe<TLContext> contextMaybe,
+                                                            MPFContextReqsCarrier contextReqs) {
         return contextMaybe
                 .switchIfEmpty(Single.error(new MPFInternalServerErrorException("Fail to get DnpContextRx")))
                 .map(DnpContextRx.class::cast)
@@ -115,9 +117,9 @@ public class MPFS3HelperImpl implements MPFS3Helper {
                                 .withHeader(MessageUtils.getHeadersFromMessage(
                                         mpfKafkaMessageInternal.getDnpMessageHeaderInternal(),
                                         moduleContext))
-                                .withVaultKeyLoader(goodies.getVaultKeyLoader())
-                                .withOpaClient(goodies.getTlOpaClient())
-                                .withPolicyLoader(goodies.getTlPolicyLoader()));
+                                .withVaultKeyLoader(contextReqs.getVaultKeyLoader())
+                                .withOpaClient(contextReqs.getTlOpaClient())
+                                .withPolicyLoader(contextReqs.getTlPolicyLoader()));
                 })
                         .flatMap(tokenClient -> Single.just(new S3ClientRxBuilder().withVertx(vertx)
                                 .withModuleContext(moduleContext)

@@ -11,6 +11,7 @@ package com.tracelink.dnp.sdk.mpf.message;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
+import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.DnpActivityProcessor;
@@ -49,6 +50,7 @@ public class MPFMessageControllerBuilder {
     private ModuleContext moduleContext;
     private Vertx vertx;
     private JsonObject moduleConfig;
+    private MPFContextReqsCarrier contextReqs;
 
     public MPFMessageControllerBuilder() {
 
@@ -69,9 +71,13 @@ public class MPFMessageControllerBuilder {
         return this;
     }
 
-
     public MPFMessageControllerBuilder withVertx(Vertx vertx) {
         this.vertx = vertx;
+        return this;
+    }
+
+    public MPFMessageControllerBuilder withContextReqs(MPFContextReqsCarrier contextReqs) {
+        this.contextReqs = contextReqs;
         return this;
     }
 
@@ -88,66 +94,6 @@ public class MPFMessageControllerBuilder {
                     return new MPFMessageController(mpfIntermidateMessage, messageProcessor);
                 }));
     }
-
-    private Maybe<TLContext> buildContext() {
-        if (messageProcessor instanceof DnpDeciderProcessor
-                || messageProcessor instanceof DnpActivityProcessor
-                || messageProcessor instanceof DnpNotificationProcessor) {
-
-            var headers = MessageUtils
-                    .getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal(), moduleContext);
-            return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.NON_RX)
-                    .withConfig(moduleConfig)
-                    .withHeader(headers)
-                    .withLogger(createLoggerForHandler(headers,
-                            messageProcessor.getClass().getSimpleName(),
-                            moduleContext))
-                    .withModuleContext(moduleContext)
-                    .withVertx(vertx)
-                    // TODO(TLNK-22453) use MemcachedClientDelegateMap from TLApplicationVerticle
-                    //  to support memcache client
-                    .withMemcachedClientDelegateMap(new ConcurrentHashMap<>())
-                    .build();
-        } else if (messageProcessor instanceof DnpDeciderProcessorRx
-                || messageProcessor instanceof DnpActivityProcessorRx
-                || messageProcessor instanceof DnpNotificationProcessorRx) {
-            var headers = MessageUtils
-                    .getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal(), moduleContext);
-            return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
-                    .withConfig(moduleConfig)
-                    .withHeader(headers)
-                    .withLogger(createLoggerForHandler(headers,
-                            messageProcessor.getClass().getSimpleName(),
-                            moduleContext))
-                    .withModuleContext(moduleContext)
-                    .withVertx(vertx)
-                    // TODO(TLNK-22453) use MemcachedClientDelegateMap from TLApplicationVerticle
-                    //  to support memcache client
-                    .withMemcachedClientDelegateMap(new ConcurrentHashMap<>())
-                    .build();
-        } else if (messageProcessor instanceof DnpDeciderProcessorJs
-                || messageProcessor instanceof DnpActivityProcessorJs
-                || messageProcessor instanceof DnpNotificationProcessorJs) {
-            var headers = MessageUtils
-                    .getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal(), moduleContext);
-            return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.JS)
-                    .withConfig(moduleConfig)
-                    .withHeader(headers)
-                    .withLogger(createLoggerForHandler(headers,
-                            messageProcessor.getClass().getSimpleName(),
-                            moduleContext))
-                    .withModuleContext(moduleContext)
-                    .withVertx(vertx)
-                    .build();
-        } else {
-            throw new IllegalArgumentException("invalid message processor");
-        }
-    }
-
-    private MPFContext buildMpfContext() {
-        return MessageUtils.buildMpfContext(messageInternal);
-    }
-
 
     private Completable preflightCheck() {
         StringBuilder missing = new StringBuilder();
@@ -174,4 +120,56 @@ public class MPFMessageControllerBuilder {
         return Completable.complete();
     }
 
+    private Maybe<TLContext> buildContext() {
+        DnpContextBuilder.BuilderType builderType;
+        if (messageProcessor instanceof DnpDeciderProcessor
+                || messageProcessor instanceof DnpActivityProcessor
+                || messageProcessor instanceof DnpNotificationProcessor) {
+            builderType = DnpContextBuilder.BuilderType.NON_RX;
+
+        } else if (messageProcessor instanceof DnpDeciderProcessorRx
+                || messageProcessor instanceof DnpActivityProcessorRx
+                || messageProcessor instanceof DnpNotificationProcessorRx) {
+            builderType = DnpContextBuilder.BuilderType.RX;
+
+        } else if (messageProcessor instanceof DnpDeciderProcessorJs
+                || messageProcessor instanceof DnpActivityProcessorJs
+                || messageProcessor instanceof DnpNotificationProcessorJs) {
+            builderType = DnpContextBuilder.BuilderType.JS;
+
+        } else {
+            throw new IllegalArgumentException("Invalid message processor");
+        }
+
+        return buildTlContextMaybe(builderType);
+    }
+
+    /**
+     * Build the DnpContext for the message processor, using the type of processor passed in.
+     *
+     * @param type Type of message processor. Values are NON_RX, RX, and JS
+     * @return Built DNPContext stored in a Maybe
+     */
+    private Maybe<TLContext> buildTlContextMaybe(DnpContextBuilder.BuilderType type) {
+        var headers = MessageUtils.getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal(), moduleContext);
+        return DnpContextBuilder.ofType(type)
+                .withConfig(moduleConfig)
+                .withHeader(headers)
+                .withLogger(createLoggerForHandler(headers,
+                        messageProcessor.getClass().getSimpleName(),
+                        moduleContext))
+                .withModuleContext(moduleContext)
+                .withVertx(vertx)
+                .withVaultKeyLoader(contextReqs.getVaultKeyLoader())
+                .withOpaClient(contextReqs.getTlOpaClient())
+                .withPolicyLoader(contextReqs.getTlPolicyLoader())
+                // TODO(TLNK-22453) use MemcachedClientDelegateMap from TLApplicationVerticle
+                //  to support memcache client
+                .withMemcachedClientDelegateMap(new ConcurrentHashMap<>())
+                .build();
+    }
+
+    private MPFContext buildMpfContext() {
+        return MessageUtils.buildMpfContext(messageInternal);
+    }
 }

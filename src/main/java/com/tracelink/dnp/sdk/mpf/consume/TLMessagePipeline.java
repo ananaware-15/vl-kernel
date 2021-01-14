@@ -10,8 +10,7 @@ package com.tracelink.dnp.sdk.mpf.consume;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.MessagePipeline;
-import com.tracelink.dnp.sdk.MpfConsumerGoodies;
-import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.consume.MPFConsumer.MPFConsumerConfig;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
@@ -40,7 +39,7 @@ public class TLMessagePipeline {
     private MPFConsumerConfig consumerConfig;
     // List of mpfConsumers
     private List<MPFConsumer> mpfConsumers;
-    private MpfConsumerGoodies goodies;
+    private MPFContextReqsCarrier contextReqs;
     // a 30 second buffer
     private static final int SHUTDOWN_WAIT_BUFFER_MS = 30 * 60 * 1000;
 
@@ -51,11 +50,11 @@ public class TLMessagePipeline {
      * @param config                    - MessagePipeline config
      * @param deadletterQueueTopicName  - the deadletter queue topic name
      * @param contextLogger             - context logger
-     * @param goodies       - good stuff
+     * @param contextReqs   - Required objects to create a context
      */
     public TLMessagePipeline(Vertx vertx, ModuleContext moduleContext,
                              MessagePipeline config, String deadletterQueueTopicName,
-                             ContextLogger contextLogger, MpfConsumerGoodies goodies) {
+                             ContextLogger contextLogger, MPFContextReqsCarrier contextReqs) {
         this.vertx = vertx;
         this.moduleContext = moduleContext;
         this.config = config;
@@ -69,7 +68,7 @@ public class TLMessagePipeline {
                 + consumerConfig.getMaxMessageProcessingTimeInMins() * 60 * 1000
                 + SHUTDOWN_WAIT_BUFFER_MS;
         this.mpfConsumers = new ArrayList<>();
-        this.goodies = goodies;
+        this.contextReqs = contextReqs;
     }
 
     private MPFConsumerConfig createMPFConsumerConfig(MessagePipeline config, String deadletterQueueTopicName) {
@@ -96,7 +95,7 @@ public class TLMessagePipeline {
         contextLogger.debug("Message pipeline config: {}", config);
         contextLogger.debug("Consumer config: {}", consumerConfig);
         for (int i = 0; i < numberOfConsumers; i++) {
-            mpfConsumers.add(new MPFConsumer(vertx, moduleContext, contextLogger, consumerConfig, goodies));
+            mpfConsumers.add(new MPFConsumer(vertx, moduleContext, contextLogger, consumerConfig, contextReqs));
         }
 
         return startPolls();

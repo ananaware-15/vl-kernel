@@ -4,21 +4,21 @@ import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 
-public class MpfConsumerGoodies {
+public class MPFContextReqsCarrier {
     private VaultKeyLoader vaultKeyLoader;
     private TLOpaClient tlOpaClient;
     private TLPolicyLoader tlPolicyLoader;
 
     /**
-     * Instantiates a new Mpf consumer goodies.
+     * Instantiates a new MPF context carrier.
      *
      * @param vaultKeyLoader the vault key loader
      * @param tlOpaClient    the tl opa client
      * @param tlPolicyLoader the tl policy loader
      */
-    public MpfConsumerGoodies(VaultKeyLoader vaultKeyLoader,
-                              TLOpaClient tlOpaClient,
-                              TLPolicyLoader tlPolicyLoader) {
+    public MPFContextReqsCarrier(VaultKeyLoader vaultKeyLoader,
+                                 TLOpaClient tlOpaClient,
+                                 TLPolicyLoader tlPolicyLoader) {
         this.vaultKeyLoader = vaultKeyLoader;
         this.tlOpaClient = tlOpaClient;
         this.tlPolicyLoader = tlPolicyLoader;

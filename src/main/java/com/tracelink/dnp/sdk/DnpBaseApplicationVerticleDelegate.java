@@ -48,13 +48,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         super(parent);
         ProducerRegistry.getInstance().init(getVertex());
         MPFConfigRetrieverRegistry.getInstance().init(getVertex());
-        defaultLogger.info("BIG TESTS vault key loader " + parent.getVaultKeyLoader());
-        defaultLogger.info("BIG TESTS OpaClient " + parent.getOpaClient());
-        defaultLogger.info("BIG TESTS policy Loader " + parent.getPolicyLoader());
-        MpfConsumerGoodies goodies = new MpfConsumerGoodies(parent.getVaultKeyLoader(),
-                parent.getOpaClient(), parent.getPolicyLoader());
         MPFMessagePipelineManagerRegistry.getInstance().init(parent.moduleContext, parent.baseLogger,
-                getVertex(), goodies);
+                getVertex());
         messagePipelineManager = MPFMessagePipelineManagerRegistry.getInstance().getTlMessagePipelineManager();
     }
 
@@ -327,19 +322,13 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
     @Override
     Completable startMessagePipelineManager(ModuleContext moduleContext, TLAppScannerResults scannerResults) {
-
-        if (CollectionUtils.isEmpty(scannerResults.getMessageHandlers())) {
-            // No message handler scanned, no need to start message pipeline manager
-            return Completable.complete();
-        } else {
-            defaultLogger.info("OTHER TESTS vault key loader " + parent.getVaultKeyLoader());
-            defaultLogger.info("OTHER TESTS OpaClient " + parent.getOpaClient());
-            defaultLogger.info("OTHER TESTS policy Loader " + parent.getPolicyLoader());
-            return messagePipelineManager.start(new MpfConsumerGoodies(parent.getVaultKeyLoader(),
-                    parent.getOpaClient(), parent.getPolicyLoader()))
-                    .doOnError(err -> defaultLogger.error("Fail to start message pipeline manager", err))
-                    .doOnComplete(() -> defaultLogger.info("Successfully start the message pipeline"));
-        }
+        // If no message handlers found by the scan, then no need to start message pipeline manager
+        return CollectionUtils.isEmpty(scannerResults.getMessageHandlers())
+                ? Completable.complete()
+                : messagePipelineManager.start(new MPFContextReqsCarrier(parent.getVaultKeyLoader(),
+                        parent.getOpaClient(), parent.getPolicyLoader()))
+                        .doOnError(err -> defaultLogger.error("Fail to start message pipeline manager", err))
+                        .doOnComplete(() -> defaultLogger.info("Successfully start the message pipeline"));
     }
 
     @Override

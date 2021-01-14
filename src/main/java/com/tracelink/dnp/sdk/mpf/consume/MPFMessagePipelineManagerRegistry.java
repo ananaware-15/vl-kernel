@@ -9,8 +9,6 @@
 package com.tracelink.dnp.sdk.mpf.consume;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.MpfConsumerGoodies;
-import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import io.vertx.reactivex.core.Vertx;
 
@@ -49,12 +47,10 @@ public class MPFMessagePipelineManagerRegistry {
      * @param moduleContext - moduleContext
      * @param contextLogger - logger
      * @param vertx         - vertx
-     * @param goodies       - good stuff
      */
-    public synchronized void init(ModuleContext moduleContext, ContextLogger contextLogger, Vertx vertx,
-                                  MpfConsumerGoodies goodies) {
+    public synchronized void init(ModuleContext moduleContext, ContextLogger contextLogger, Vertx vertx) {
         if (!initialized) {
-            tlMessagePipelineManager = new TLMessagePipelineManager(moduleContext, contextLogger, vertx, goodies);
+            tlMessagePipelineManager = new TLMessagePipelineManager(moduleContext, contextLogger, vertx);
             initialized = true;
         }
     }

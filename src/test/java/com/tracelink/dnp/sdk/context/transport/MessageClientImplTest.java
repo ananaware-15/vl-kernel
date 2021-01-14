@@ -21,13 +21,17 @@ import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
+import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
+
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
+
 import java.util.Map;
+
 import org.apache.commons.lang3.NotImplementedException;
 import org.apache.kafka.clients.producer.Producer;
 import org.junit.AfterClass;
@@ -40,6 +44,7 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+
 import software.amazon.awssdk.awscore.exception.AwsServiceException;
 
 import static com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImplTest.AWS_SERVICE_EXCEPTION;
@@ -67,8 +72,9 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 /**
  * Test class for MessageClientRxImpl.
- *
+ * <p>
  * Create 30JUN2020
+ *
  * @author jlaske
  */
 @RunWith(PowerMockRunner.class)
@@ -76,7 +82,8 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
 @PrepareForTest({Context.class, Clients.class, MPFS3HelperImpl.class, MessageClientBase.class,
-        ProducerRegistry.class, MPFConfigRetrieverRegistry.class, Producer.class, Object.class})
+        ProducerRegistry.class, MPFConfigRetrieverRegistry.class, Producer.class, Object.class,
+        MessageTimerUtils.class})
 public class MessageClientImplTest extends MPFTestBaseHelper {
 
     private static ModuleContext moduleContext;
@@ -117,8 +124,12 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         doNothing().when(contextLogger).info(anyString(), any(Object.class));
 
         mpfs3HelperImpl = mock(MPFS3HelperImpl.class);
-        when(mpfs3HelperImpl.saveMPFMessageToS3(any(MessageInternal.class))).thenReturn(Single.just(createMockDeciderMPFKafkaMessageInternal()));
-        when(mpfs3HelperImpl.getMPFMessageFromS3(any(MPFKafkaMessageInternal.class))).thenReturn(Single.just(createMockFactMessageInternal()));
+
+        Single<MPFKafkaMessageInternal> mpfKafkaMessageInternal = Single
+                .just(createMockDeciderMPFKafkaMessageInternal());
+        when(mpfs3HelperImpl.saveMPFMessageToS3(any(MessageInternal.class))).thenReturn(mpfKafkaMessageInternal);
+        Single<MessageInternal> messageInternal = Single.just(createMockFactMessageInternal());
+        when(mpfs3HelperImpl.getMPFMessageFromS3(any(MPFKafkaMessageInternal.class))).thenReturn(messageInternal);
 
         mockStatic(MPFS3HelperImpl.class);
         whenNew(MPFS3HelperImpl.class).withAnyArguments().thenReturn(mpfs3HelperImpl);
@@ -168,8 +179,8 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
 
     @Test
     public void startMessageProcessingSuccessTest() {
-        when(mpfs3HelperImpl.getMPFMessageFromS3(any(MPFKafkaMessageInternal.class)))
-                .thenReturn(Single.just(createMockDeciderMessageInternal()));
+        Single<MessageInternal> messageInternal = Single.just(createMockDeciderMessageInternal());
+        when(mpfs3HelperImpl.getMPFMessageFromS3(any(MPFKafkaMessageInternal.class))).thenReturn(messageInternal);
         TLObject tlObject = new HelloRequest();
         try {
             spiedMessageClient.startProcessing(MPFBaseUtil.FACT_MESSAGE_TYPE, tlObject, DECIDER_MESSAGE_SERVICE)
@@ -286,9 +297,10 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
     @Test
     public void startMessageProcessingS3FailureTest() throws InterruptedException {
         TLObject tlObject = new HelloRequest();
-        when(mpfs3HelperImpl.getMPFMessageFromS3(any(MPFKafkaMessageInternal.class)))
-                .thenReturn(Single.just(createMockDeciderMessageInternal()));
-        when(mpfs3HelperImpl.saveMPFMessageToS3(any(MessageInternal.class))).thenReturn(Single.error(() -> AwsServiceException.builder().message(AWS_SERVICE_EXCEPTION).build()));
+        Single<MessageInternal> messageInternal = Single.just(createMockDeciderMessageInternal());
+        when(mpfs3HelperImpl.getMPFMessageFromS3(any(MPFKafkaMessageInternal.class))).thenReturn(messageInternal);
+        when(mpfs3HelperImpl.saveMPFMessageToS3(any(MessageInternal.class)))
+                .thenReturn(Single.error(() -> AwsServiceException.builder().message(AWS_SERVICE_EXCEPTION).build()));
 
         try {
             spiedMessageClient.startProcessing(MPFBaseUtil.DECIDER_MESSAGE_TYPE, tlObject, DECIDER_MESSAGE_SERVICE)
@@ -311,8 +323,8 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         TLObject tlObject = new HelloRequest();
         when(kafkaProducer.rxSend(any(KafkaProducerRecord.class))).thenReturn(
                 Single.error(new RuntimeException(KAFKA_ERROR_THROWN)));
-        when(mpfs3HelperImpl.getMPFMessageFromS3(any(MPFKafkaMessageInternal.class)))
-                .thenReturn(Single.just(createMockDeciderMessageInternal()));
+        Single<MessageInternal> messageInternal = Single.just(createMockDeciderMessageInternal());
+        when(mpfs3HelperImpl.getMPFMessageFromS3(any(MPFKafkaMessageInternal.class))).thenReturn(messageInternal);
         try {
             spiedMessageClient.startProcessing(MPFBaseUtil.DECIDER_MESSAGE_TYPE, tlObject, DECIDER_MESSAGE_SERVICE)
                     .orElseThrow(e -> {
@@ -349,10 +361,11 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
     @Test
     public void multiRegionStartMessageProcessingSuccessTest() throws Throwable {
         TLObject tlObject = new HelloRequest();
-        when(mpfs3HelperImpl.getMPFMessageFromS3(any(MPFKafkaMessageInternal.class)))
-                .thenReturn(Single.just(createMockDeciderMessageInternal()));
+        Single<MessageInternal> messageInternal = Single.just(createMockDeciderMessageInternal());
+        when(mpfs3HelperImpl.getMPFMessageFromS3(any(MPFKafkaMessageInternal.class))).thenReturn(messageInternal);
         try {
-            spiedMessageClient.startProcessing(MPFBaseUtil.DECIDER_MESSAGE_TYPE, tlObject, DECIDER_MESSAGE_SERVICE, "someEnvironment")
+            spiedMessageClient.startProcessing(MPFBaseUtil.DECIDER_MESSAGE_TYPE, tlObject, DECIDER_MESSAGE_SERVICE,
+                    "someEnvironment")
                     .orElseThrow(e -> {
                         System.out.println("multi region start message processing error encountered: " + e);
                         return e;

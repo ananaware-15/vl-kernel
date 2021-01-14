@@ -19,6 +19,7 @@ import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryInternal;
+
 import io.vertx.kafka.client.producer.RecordMetadata;
 
 import java.util.ArrayList;
@@ -53,6 +54,9 @@ public class MPFBaseUtil {
     public static final String FACT_MESSAGE_SERVICE = APP_NAME + ":fact-service:v1";
     public static final String DECIDER_MESSAGE_SERVICE = APP_NAME + ":decider-service:v1";
     public static final String ACTIVITY_MESSAGE_SERVICE = APP_NAME + ":activity-service:v1";
+
+    public static final String MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE =
+            "message-service-manager:submit-message-timer:v1";
 
     public static final String PAYLOAD_SCHEMA_NAME = APP_NAME + ":payload:v1";
 
@@ -275,15 +279,17 @@ public class MPFBaseUtil {
     }
 
     public static MessageInternal createMockActivityRequestMessageInternal(MessagePayload messagePayload) {
-        MessageInternal messageInternal = DeciderMessageUtils.createStartMessageInternal(createMockDNPMessageHeaderInternal(),
-                DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, messagePayload).blockingGet();
+        MessageInternal messageInternal = DeciderMessageUtils
+                .createStartMessageInternal(createMockDNPMessageHeaderInternal(),
+                        DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, messagePayload).blockingGet();
 
         MessageUtils.updateMPFContextForHistory(messageInternal);
         MPFStackEntryInternal stackEntryInternal = new MPFStackEntryInternal();
         stackEntryInternal.setSequenceNumber(1);
         stackEntryInternal.setInputMessgeType(messageInternal.getMpfHeaderInternal().getInputMessageType());
         stackEntryInternal.setMessageClass(MPFMessageClass.REQUEST);
-        stackEntryInternal.setReturnMessageService(messageInternal.getMpfHeaderInternal().getDestinationMessageService());
+        stackEntryInternal
+                .setReturnMessageService(messageInternal.getMpfHeaderInternal().getDestinationMessageService());
         messageInternal.getMpfContextInternal().getMpfStackInternal().getStack().add(stackEntryInternal);
 
         messageInternal.getMpfHeaderInternal().setInputMessageType(ACTIVITY_MESSAGE_TYPE);

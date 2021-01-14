@@ -64,8 +64,9 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private static String bucket_name = "";
     private final String currentDir = System.getProperty("user.dir");
     private static final String JS_ARTIFACT_BUCKET = "jsArtifactBucket";
-    private static final String DEFAULT_JS_BUCKET = StringUtils.join(EnvironmentUtils.getValue("cluster",
-            "devkubvir"), "-", EnvironmentUtils.getNamespace(), "-dnp" + "-static");
+    private static final String DEFAULT_JS_BUCKET = StringUtils.join(
+            EnvironmentUtils.getValue("CLUSTER", "devkubvir"), "-",
+            EnvironmentUtils.getNamespace(), "-dnp-static");
     private final Map<String, Pair<String, String>> deploymentIds = Maps.newHashMap();
     private static DeploymentConfig deploymentConfig;
     private static ContextLogger kernelLogger;

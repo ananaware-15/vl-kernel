@@ -35,7 +35,6 @@ import org.powermock.api.mockito.PowerMockito;
 import software.amazon.awssdk.services.s3.model.AbortMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CompletedPart;
-import software.amazon.awssdk.services.s3.model.CopyObjectResponse;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
@@ -372,7 +371,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     @Test
     public void testCopyObject_betweenPath() {
         String testSrcKey = "test-json-object";
-        String testDestKey = "test-json-object-copy";
+        String testDestKey = "test-json-object-copy-1";
 
         final PutObjectResponse[] out = {null};
         final Throwable[] err = {null};
@@ -408,7 +407,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     @Test
     public void testCopyObject_betweenS3Types() {
         String testSrcKey = "test-json-object";
-        String testDestKey = "test-json-object-copy";
+        String testDestKey = "test-json-object-copy-2";
 
         final PutObjectResponse[] out = {null};
         final Throwable[] err = {null};
@@ -462,11 +461,14 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     }
 
     @Test
-    public void testCopyPresignedURLObject() {
+    public void testCopyPresignedURLObject() throws Exception {
 
-        String sourcePresignedUrl = "https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com/dynamic/default/s3qa-test/123xyz?AWSAccessKeyId=ASIA4PSPCSVGGOJCFSNP&Signature=RSsn5EXnjswTxnsuUJwXekvaork%3D&x-amz-security-token=FwoGZXIvYXdzEB0aDHCBK5bOH4vVS78omSKGAZPYENXekKusLg4%2FoNeYpAxBfgZ9tJwO6lRcXCC9X1QB0yWg%2BzBmUbWIBcO%2FgYxQMyidK3tY%2Bb%2FH4XaFXsgfjJbDzetQsJUxGgdji3wGZVtVJifTVef3RXr3SrPgv4FXCdqGaIKRDqJ%2FkI0S5r9bbSulfO6ZAMFb9pIJxCatUmOlM1CjOUY7KNK8%2B%2F8FMiiSAI2Yq3Q18gfqr%2B2uPh0aXk00%2FgEcWeyLyhFXmBHQnPASqn9DonAs&Expires=1610548952";
+        String sourcePresignedUrl = "https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com/dynamic/default/s3qa-test/123xyz?AWSAccessKeyId=ASIA4PSPCSVGAUCL2RIN&Signature=jQorRnovtUP%2BnWuqzgLIE4ZBjpo%3D&x-amz-security-token=FwoGZXIvYXdzEE8aDF%2FLWqXhU6CyNakrOSKGAa6NodFoq1BKFWOfmUsIJ3n9mB0JeUXb08lx4E4u335Z%2FqhVU%2F0Nu%2FFKxjt9Q91sZ7LoYBm5wQFCnXepGTypVHjZVu0BrhDz7hjltntH2E%2BKCv6QHR3gsbTJhPyLxYZFxNQnr7XrtxD6OY8y56YzPrdhPUslezqFqm9soUwFegMvS7m1nWp3KN60hoAGMig54GNj4kPssqH%2FQlxZCY%2FJLbr%2F8WsJKBpo%2FfncBusR7CIfztUoBjHj&Expires=1610739535";
         S3TypeEnum destinationS3Type = S3TypeEnum.DYNAMIC;
-        String destinationKeyRelative = "test-copied-presigned-url-object";
+        String destinationKeyRelative = "test-json-object";
+
+        PowerMockito.doReturn(Single.just(PutObjectResponse.builder().build()))
+                .when(s3ClientRxUnderTest, "copyPresignedURLObject", Mockito.anyString(), Mockito.any(), Mockito.anyString());
 
         s3ClientRxUnderTest.copyPresignedURLObject(sourcePresignedUrl, destinationS3Type, destinationKeyRelative)
                 .doOnSuccess(putObjectResponse -> {

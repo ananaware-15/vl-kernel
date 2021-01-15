@@ -28,6 +28,7 @@ import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaValidator;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.MapUtils;
@@ -319,6 +320,94 @@ public abstract class BaseS3Client {
         }
     }
 
+
+    /**
+     * Internal method for head object
+     *
+     * @param s3TypeEnum  s3TypeEnum
+     * @param keyRelative keyRelative
+     * @return Maybe of HeadObjectResponse
+     */
+    protected Maybe<HeadObjectResponse> headObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
+        // build the head object request
+        HeadObjectRequest headObjectRequest = HeadObjectRequest.builder()
+                .bucket(getBucketByType(s3TypeEnum))
+                .key(generateKey(s3TypeEnum, keyRelative))
+                .build();
+
+        // use a sync client as takes longer with async client to respond and eventually the event times out
+        // since it is a blocking call, executing it with a different thread
+        return vertx.rxExecuteBlocking(promise ->
+                Try.of(() -> s3Client.headObject(headObjectRequest))
+                        .onSuccess((Consumer<HeadObjectResponse>) promise::complete)
+                        .onFailure(promise::fail))
+                .map(o -> (HeadObjectResponse) o);
+    }
+
+    /**
+     * Internal method for getting the object as input stream
+     *
+     * @param s3TypeEnum  s3TypeEnum
+     * @param keyRelative keyRelative
+     * @return Maybe of ResponseInputStream GetObjectResponse
+     */
+    protected Maybe<ResponseInputStream<GetObjectResponse>> getObjectAsInputStreamInternal(
+            S3TypeEnum s3TypeEnum, String keyRelative) {
+        // build the get object request
+        GetObjectRequest getObjectRequest = GetObjectRequest.builder()
+                .bucket(getBucketByType(s3TypeEnum))
+                .key(generateKey(s3TypeEnum, keyRelative))
+                .build();
+
+        // use a sync client to get the input stream of the object (stream not available in async client)
+        // since it is a blocking call, executing it with a different thread
+        return vertx.rxExecuteBlocking(promise ->
+                Try.of(() -> s3Client.getObject(getObjectRequest))
+                        .onSuccess((Consumer<ResponseInputStream<GetObjectResponse>>) promise::complete)
+                        .onFailure(promise::fail))
+                .map(o -> (ResponseInputStream<GetObjectResponse>) o);
+    }
+
+    /**
+     * Internal method for putting the object as input stream
+     *
+     * @param s3TypeEnum    s3TypeEnum
+     * @param keyRelative   keyRelative
+     * @param inputStream   inputStream of the object
+     * @param contentLength contentLength of the object
+     * @param metadata      metadata to be added to the object (the input stream passed can already have some metadata)
+     *                      This will overwrite or add to the existing metadata (Pass null if no changes are needed)
+     * @return Maybe of PutObjectResponse
+     */
+    protected Maybe<PutObjectResponse> putObjectAsInputStreamInternal(S3TypeEnum s3TypeEnum, String keyRelative,
+                                                                      InputStream inputStream, long contentLength,
+                                                                      Map<String, String> metadata) {
+        // build the put object request
+        PutObjectRequest.Builder putObjectRequestBuilder = PutObjectRequest.builder()
+                .bucket(getBucketByType(s3TypeEnum))
+                .key(generateKey(s3TypeEnum, keyRelative));
+
+        // if metadata is provided, add to request
+        if (metadata != null && metadata.size() > 0) {
+            putObjectRequestBuilder.metadata(convertMetadataKeysToSnakeCase(metadata));
+        }
+
+        // use a sync client to put the input stream of the object (stream not available in async client)
+        // since it is a blocking call, executing it with a different thread
+        return vertx.rxExecuteBlocking(promise ->
+                Try.of(() -> s3Client.putObject(putObjectRequestBuilder.build(),
+                        RequestBody.fromInputStream(inputStream, contentLength)))
+                        .onSuccess(putObjectResponse -> {
+                            Try.run(() -> {
+                                inputStream.close();
+                            }).andFinally(() -> {
+                                promise.complete(putObjectResponse);
+                            }).get();
+                        })
+                        .onFailure(promise::fail))
+                .map(o -> (PutObjectResponse) o);
+    }
+
     /**
      * Internal method to genarate a presigned url to get an object
      *
@@ -425,62 +514,24 @@ public abstract class BaseS3Client {
             S3TypeEnum sourceS3Type, String sourceKeyRelative,
             S3TypeEnum destinationS3Type, String destinationKeyRelative) {
 
-        // get object request to get the content length
-        HeadObjectRequest headObjectRequest = HeadObjectRequest.builder()
-                .bucket(getBucketByType(sourceS3Type))
-                .key(generateKey(sourceS3Type, sourceKeyRelative))
-                .build();
-
-        var sourceObjectContentLengthSingle = vertx.rxExecuteBlocking(promise ->
-                Try.of(() -> s3Client.headObject(headObjectRequest))
-                        .onSuccess((Consumer<HeadObjectResponse>) promise::complete)
-                        .onFailure(promise::fail))
-                .map(o -> (HeadObjectResponse) o)
-                .map(headObjectResponse -> headObjectResponse.contentLength())
-                .toSingle();
-
-        // get the source object as input stream
-        // this is a synchronous call hence executing on a different thread
-        GetObjectRequest getObjectRequest2 = GetObjectRequest.builder()
-                .bucket(getBucketByType(sourceS3Type))
-                .key(generateKey(sourceS3Type, sourceKeyRelative))
-                .build();
-
-        var getSourceObjectSingle = vertx.rxExecuteBlocking(promise ->
-                Try.of(() -> s3Client.getObject(getObjectRequest2))
-                        .onSuccess((Consumer<ResponseInputStream<GetObjectResponse>>) promise::complete)
-                        .onFailure(promise::fail))
-                .map(o -> (ResponseInputStream<GetObjectResponse>) o)
-                .toSingle();
-
-
         // copy the source object to destination
-        // 1. get the content length of the source
-        // 2. get the source object's input stream
+        // 1. get the source object's content length
+        // 2. get the source object as input stream
         // 3. "put" to the destination
-        return sourceObjectContentLengthSingle.flatMap(sourceObjectContentLength ->
-                getSourceObjectSingle.map(sourceObjectInputStream ->
-                        Pair.of(sourceObjectInputStream, sourceObjectContentLength)))
+        return headObjectInternal(sourceS3Type, sourceKeyRelative)
+                .flatMap(headObjectResponse -> {
+                    return getObjectAsInputStreamInternal(sourceS3Type, sourceKeyRelative)
+                            .map(objectResponseResponseInputStream -> {
+                                return Pair.of(objectResponseResponseInputStream, headObjectResponse.contentLength());
+                            });
+                })
                 .flatMap(pair -> {
                     ResponseInputStream<GetObjectResponse> sourceObjectInputStream = pair.getLeft();
                     long sourceObjectContentLength = pair.getRight();
-
-                    // put to the destination object as input stream
-                    // this is a synchronous call hence executing on a different thread
-                    PutObjectRequest putObjectRequest = PutObjectRequest.builder()
-                            .bucket(getBucketByType(destinationS3Type))
-                            .key(generateKey(destinationS3Type, destinationKeyRelative))
-                            .build();
-
-                    RequestBody requestBody =
-                            RequestBody.fromInputStream(sourceObjectInputStream, sourceObjectContentLength);
-                    return vertx.rxExecuteBlocking(promise ->
-                            Try.of(() -> s3Client.putObject(putObjectRequest, requestBody))
-                                    .onSuccess((Consumer<PutObjectResponse>) promise::complete)
-                                    .onFailure(promise::fail))
-                            .map(o -> (PutObjectResponse) o)
-                            .toSingle();
-                });
+                    return putObjectAsInputStreamInternal(destinationS3Type, destinationKeyRelative,
+                            sourceObjectInputStream, sourceObjectContentLength, null)
+                            .map(putObjectResponse -> putObjectResponse);
+                }).toSingle();
     }
 
 
@@ -498,18 +549,17 @@ public abstract class BaseS3Client {
             String destinationKeyRelative) {
 
         return Single.fromCallable(() -> {
-            // get the pre-signed url object as input stream
             HttpRequest request = HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET().build();
             CompletableFuture<HttpResponse<InputStream>> response = HttpClient.newBuilder().build()
                     .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
-
             return response.get();
         }).flatMap(httpResponse -> {
             int statusCode = httpResponse.statusCode();
             if (statusCode != 200) {
                 String body = IOUtils.toString(httpResponse.body(), StandardCharsets.UTF_8);
-                String message = String.format("Got back status %s when attempted to read the pre-signed url object."
-                        + " Message - %s", statusCode, body);
+                String message =
+                        String.format("Got back status %s when attempted to read the pre-signed url object."
+                                + " Message - %s", statusCode, body);
                 return Single.error(new BadRequestException(message));
             }
 
@@ -520,23 +570,9 @@ public abstract class BaseS3Client {
             // set the ownerId in the metadata
             Map<String, String> metadata = new HashMap<>();
             metadata.put(OWNER_ID, ownerId);
-            metadata = convertMetadataKeysToSnakeCase(metadata);
 
-            // prepare put object request
-            PutObjectRequest request = PutObjectRequest.builder()
-                    .bucket(getBucketByType(destinationS3Type))
-                    .key(generateKey(destinationS3Type, destinationKeyRelative))
-                    .metadata(metadata)
-                    .build();
-
-            // put object using the input stream (this is a synchronous call and hence executing on a different thread)
-            RequestBody requestBody = RequestBody.fromInputStream(httpResponse.body(), contentLength);
-            return vertx.rxExecuteBlocking(promise ->
-                    Try.of(() -> s3Client.putObject(request, requestBody))
-                            .onSuccess(putObjectResponse -> promise.complete(putObjectResponse))
-                            .onFailure(throwable -> promise.fail(throwable)))
-                    .map(o -> (PutObjectResponse) o)
-                    .toSingle();
+            return putObjectAsInputStreamInternal(destinationS3Type, destinationKeyRelative,
+                    httpResponse.body(), contentLength, convertMetadataKeysToSnakeCase(metadata)).toSingle();
         });
     }
 

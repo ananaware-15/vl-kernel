@@ -9,11 +9,13 @@ import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapterImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLDBDataCacheConfig;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.client.result.WriteResult;
 import com.tracelink.wv.common.model.context.WriteContext;
@@ -25,6 +27,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.reactivex.Single;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
+import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Ignore;
 import org.junit.Test;
@@ -42,14 +45,16 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 
-import static com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_GET;
 import static com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_GET_HIT;
 import static com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_GET_MISS;
 import static com.tracelink.dnp.sdk.utils.TLDBUtils.insertSchemas;
 import static com.tracelink.dnp.sdk.utils.TLDBUtils.newTLDatabaseRx;
 import static org.junit.Assert.assertEquals;
 
-// test useful for validating against a real memcached instance and tldb instance running locally
+/*
+ * Class was created as a testing utility, for running against a real memcached instance and tldb instance running
+ * locally. Not all tldbDelegator methods exercised. Additional calls can be added as needed.
+ */
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PrepareForTest({BackendRegistries.class})
@@ -110,29 +115,35 @@ public class TLDBWithCachingTest implements QueryBuilder {
         metricRegistry = new TLDBCacheMetricRegistry(TLDBClientRxCacheAdapterImpl.class, APP);
         System.out.println("Creating new metric registry " + metricRegistry);
 
-        //and cache adapter
-        TLDBClientRxCacheAdapter cacheProxy = new TLDBClientRxCacheAdapterImpl.Builder().withWvCachingEnabled(true)
+        //the tldb cache config...
+        TLDBDataCacheConfig tldbDataCacheConfig =
+                TLDBDataCacheConfig.builder().withEnableTLDBDataCache(true).withCacheTestMode(true).build();
+
+        //and then the cache adapter
+        TLDBClientRxCacheAdapter cacheAdapter = new TLDBClientRxCacheAdapterImpl.Builder().withWvCachingEnabled(true)
+                                                                                        .withTldbDataCacheConfig(tldbDataCacheConfig)
                                                                                         .withLogger(logger)
                                                                                         .withMemcachedClient(memcachedClientRx)
                                                                                         .withMetricRegistry(metricRegistry).build();
-        System.out.println("Creating new cache adapter " + cacheProxy);
+        System.out.println("Creating new cache adapter " + cacheAdapter);
 
-        //and then the delegator
-        tldbDelegator = buildTLDBDelegator(tlDatabaseRx1, cacheProxy);
+        //and finally the delegator
+        tldbDelegator = buildTLDBDelegator(tlDatabaseRx1, cacheAdapter);
         System.out.println("Creating new tldbDelegator " + tldbDelegator);
     }
 
     /*
      * Constructs the TLDBDelegator that will be the subject of the test calls.
      */
-    private TLDBDelegator buildTLDBDelegator(TLDatabaseRx tlDatabaseRx, TLDBClientRxCacheAdapter cacheProxy) {
+    private TLDBDelegator buildTLDBDelegator(TLDatabaseRx tlDatabaseRx, TLDBClientRxCacheAdapter cacheAdapter) {
+
         TLDBDelegator.Builder builder = new TLDBDelegator.Builder();
         TLDBDelegator tldbDelegator = builder.withAppName(APP)
                                .withContextLogger(logger)
                                .withDbName(DB_NAME_1)
                                .withDataspace(DATASPACE)
                                .withVertx(vertx)
-                               .withCacheAdapter(cacheProxy)
+                               .withCacheAdapter(cacheAdapter)
                                .build();
         Whitebox.setInternalState(tldbDelegator, "internalDatabase", tlDatabaseRx);
 
@@ -186,10 +197,10 @@ public class TLDBWithCachingTest implements QueryBuilder {
     public void writeOneTest() {
         writeDnpUserRecords(tlDatabaseRx1, 1, null);
     }
-    //@Test
+
+    @Test
     public void testGetOne_usingCache() throws JsonProcessingException {
         System.out.println("Running testGetOne_usingCache");
-        System.out.println("numGets " + getNumGets());
         //write one record to tldb
         List<String> pks = writeDnpUserRecords(tlDatabaseRx1, 1, null);
 
@@ -208,7 +219,6 @@ public class TLDBWithCachingTest implements QueryBuilder {
         Single<ReadResult> singleReadResult0 = tldbDelegator.getOne(nonexists, pack.setReadContext(readContext));
         ReadResult readResult0  = singleReadResult0.blockingGet();
         Try<String> readResultStr0 = Json.encode(readResult0);
-        assertEquals(Double.valueOf(1),getNumGets());
         assertEquals(Double.valueOf(0),getNumHits());
         assertEquals(Double.valueOf(1),getNumMisses());
 
@@ -216,22 +226,18 @@ public class TLDBWithCachingTest implements QueryBuilder {
         Single<ReadResult> singleReadResult = tldbDelegator.getOne(pks.get(0), pack.setReadContext(readContext));
         ReadResult readResult = singleReadResult.blockingGet();
         Try<String> readResultStr = Json.encode(readResult);
-
-        assertEquals(Double.valueOf(2),getNumGets());
         assertEquals(Double.valueOf(0),getNumHits());
         assertEquals(Double.valueOf(2),getNumMisses());
 
         //second reads SHOULD get cache hit
         Single<ReadResult> singleReadResult2 = tldbDelegator.getOne(pks.get(0), pack.setReadContext(readContext));
         ReadResult readResult2 = singleReadResult2.blockingGet();
-        assertEquals(Double.valueOf(3),getNumGets());
         assertEquals(Double.valueOf(1),getNumHits());
         assertEquals(Double.valueOf(2),getNumMisses());
 
         //third reads SHOULD incrementent hits and gets, misses should stay same.
         Single<ReadResult> singleReadResult3 = tldbDelegator.getOne(pks.get(0), pack.setReadContext(readContext));
         ReadResult readResult3 = singleReadResult3.blockingGet();
-        assertEquals(Double.valueOf(4),getNumGets());
         assertEquals(Double.valueOf(2),getNumHits());
         assertEquals(Double.valueOf(2),getNumMisses());
 
@@ -258,7 +264,6 @@ public class TLDBWithCachingTest implements QueryBuilder {
         Single<ReadResult> singleReadResult = tldbDelegator.getMany(pks, pack.setReadContext(readContext));
         ReadResult readResult = singleReadResult.blockingGet();
         Try<String> readResultStr = Json.encode(readResult);
-        assertEquals(Double.valueOf(10),getNumGets());
         assertEquals(Double.valueOf(0),getNumHits());
         assertEquals(Double.valueOf(10),getNumMisses());
 
@@ -266,15 +271,11 @@ public class TLDBWithCachingTest implements QueryBuilder {
         Single<ReadResult> singleReadResult2 = tldbDelegator.getMany(pks, pack.setReadContext(readContext));
         ReadResult readResult2 = singleReadResult2.blockingGet();
         Try<String> readResultStr2 = Json.encode(readResult2);
-        assertEquals(Double.valueOf(20),getNumGets());
         assertEquals(Double.valueOf(10),getNumHits());
         assertEquals(Double.valueOf(10),getNumMisses());
     }
 
 
-    Double getNumGets() {
-        return metricRegistry.getCounter(CACHE_GET).get().count();
-    }
     Double getNumHits() {
         return metricRegistry.getCounter(CACHE_GET_HIT).get().count();
     }

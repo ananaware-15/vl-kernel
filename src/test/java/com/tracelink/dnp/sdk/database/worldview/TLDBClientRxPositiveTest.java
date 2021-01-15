@@ -118,6 +118,7 @@ public class TLDBClientRxPositiveTest {
                 .withDbName(dbConfig.getDbName())
                 .withAppName(dbConfig.getAppName())
                 .withDataspace(dbConfig.getDataspace())
+                .withContextLogger(logger)
                 .build();
         Whitebox.setInternalState(delegator, "internalDatabase", internalTLDB);
 

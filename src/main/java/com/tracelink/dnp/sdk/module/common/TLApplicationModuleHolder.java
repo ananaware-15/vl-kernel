@@ -49,6 +49,12 @@ public interface TLApplicationModuleHolder {
             HealthCheck.HealthCheckConfigs<?> configs = new HealthCheck.HealthCheckConfigs<>()
                     .withName(moduleContext.getModuleName())
                     .withId(moduleContext.moduleHash())
+                    .withManifestId(moduleContext.getManifestId())
+                    .withAppversionId(moduleContext.getAppversionId())
+                    .withAppName(moduleContext.getAppName())
+                    .withApplicationId(moduleContext.getApplicationId())
+                    .withModuleName(moduleContext.getModuleName())
+                    .withModuleType(moduleContext.getModuleType().name())
                     .withMillisecondsFrequency(moduleContext.getModuleHealthcheck().getMilliSecondFrequency())
                     .withCircuitBreakerOptions(circuitBreakerOptions)
                     .withVertx(VertxUtils.getInstance().getVertx().map(Vertx::getDelegate).orElseThrow());

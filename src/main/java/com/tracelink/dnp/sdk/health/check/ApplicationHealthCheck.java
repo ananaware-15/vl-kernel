@@ -5,6 +5,7 @@ import com.google.common.collect.Maps;
 import io.vertx.core.Handler;
 import io.vertx.core.Promise;
 import io.vertx.core.Vertx;
+import io.vertx.core.json.JsonObject;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -129,6 +130,52 @@ public class ApplicationHealthCheck {
     }
 
     /**
+     * Gets the application health check status and all associated health check statuses.
+     *                     {
+     *                         "appIsHealthy": true,
+     *                         "appFailureReason": "",
+     *                         "healthCheckStatuses": {
+     *                             "id": {
+     *                                 "id": 123,
+     *                                 "isHealthy": true,
+     *                                 "failureReason": "",
+     *                                 // module metadata
+     *                         }
+     *                     }
+     *                     }
+     * @return Json string of health check status.
+     */
+    public static String getHealthCheckStatus() {
+
+        JsonObject healthCheckStatuses = new JsonObject();
+        INSTANCE.healthChecksMap.values()
+                .stream().forEach(h -> healthCheckStatuses.put(h.id.toString(), h.getHealthCheckStatus()));
+
+        JsonObject healthStatus = getAppHealthCheckStatusJson(healthCheckStatuses);
+        return healthStatus.toString();
+    }
+
+    /**
+     * Gets the application health check status and a specific health check's status by id.
+     * @param healthCheckId - The health check id.
+     * @return Json string of health check status.
+     */
+    public static String getHealthCheckStatus(int healthCheckId) {
+        JsonObject healthCheckStatuses = Optional.ofNullable(INSTANCE.healthChecksMap.get(healthCheckId))
+                .map(HealthCheck::getHealthCheckStatus)
+                .orElseGet(() -> {
+                    JsonObject notFound = new JsonObject();
+                    notFound.put("id", healthCheckId);
+                    notFound.put("isHealthy", false);
+                    notFound.put("failureReason", "HealthCheck with id not found.");
+                    return notFound;
+                });
+
+        JsonObject healthStatus = getAppHealthCheckStatusJson(healthCheckStatuses);
+        return healthStatus.toString();
+    }
+
+    /**
      * @param healthChecks the HealthChecks to be registered with this class.
      *                     Once registered the HealthChecks are automatically started.
      */
@@ -153,5 +200,15 @@ public class ApplicationHealthCheck {
         var healthChecksToRemove = Lists.newArrayList(healthChecks);
         healthChecksToRemove.forEach(hCheck -> INSTANCE.healthChecksMap.remove(hCheck.id));
         healthChecksToRemove.forEach(HealthCheck::stop);
+    }
+
+    private static JsonObject getAppHealthCheckStatusJson(JsonObject healthCheckStatuses) {
+        JsonObject healthStatus = new JsonObject();
+
+        healthStatus.put("appIsHealthy", isHealthy());
+        healthStatus.put("appFailureReason", getFailureReason());
+        healthStatus.put("healthCheckStatuses", healthCheckStatuses);
+
+        return healthStatus;
     }
 }

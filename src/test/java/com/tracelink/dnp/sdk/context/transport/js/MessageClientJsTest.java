@@ -142,7 +142,7 @@ public class MessageClientJsTest extends JsTestBase {
         RxJavaPlugins.setIoSchedulerHandler(scheduler -> Schedulers.from(Executors.newFixedThreadPool(5)));
         String type = "startMessageProcessing";
         Map<String, Object> hello = Map.of("data",
-                ProxyObject.fromMap(Map.of("productCode", "productCode")));
+                ProxyObject.fromMap(Map.of("productCode", "productCode", "long", 1L)));
 
         MPFKafkaMessageInternal kafkaMessageInternal = createMockDeciderMPFKafkaMessageInternal();
         when(mpfs3Helper.saveMPFMessageToS3(any(MessageInternal.class)))

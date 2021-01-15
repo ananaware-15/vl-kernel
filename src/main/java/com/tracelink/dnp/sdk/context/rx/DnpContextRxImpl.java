@@ -28,12 +28,14 @@ import com.tracelink.dnp.sdk.context.js.rx.JavaScriptClientRxImpl;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.NoOpRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxBuilder;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBDataCacheConfig;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
@@ -187,15 +189,23 @@ public class DnpContextRxImpl implements DnpContextRx {
 
         boolean wvCacheEnabled = EnvironmentUtils.getValue("WV_CACHE_ENABLE", false);
 
-        return TLDBClientRxCacheAdapterImpl.Builder.newInstance()
-           .withMemcachedClient(memcachedClientRx)
-           .withLogger(logger)
-           .withWvCachingEnabled(wvCacheEnabled)
-           .withTldbDataCacheConfig(cacheConfig)
-           .withMetricRegistry(new TLDBCacheMetricRegistry(
-                   TLDBClientRxCacheAdapterImpl.class,
-                   appName))
-           .build();
+        logger.debug("WV_CACHE_ENABLE={},enableTLDBDataCache={},enableTLDBDataCacheTestMode={} ", wvCacheEnabled,
+                     cacheConfig.isEnableTLDBDataCache(), cacheConfig.isCacheTestMode());
+
+        if (wvCacheEnabled && cacheConfig.isEnableTLDBDataCache()) {
+            return TLDBClientRxCacheAdapterImpl.Builder.newInstance()
+                                                       .withMemcachedClient(memcachedClientRx)
+                                                       .withLogger(logger)
+                                                       .withWvCachingEnabled(wvCacheEnabled)
+                                                       .withTldbDataCacheConfig(cacheConfig)
+                                                       .withMetricRegistry(new TLDBCacheMetricRegistry(
+                                                               TLDBClientRxCacheAdapterImpl.class,
+                                                               appName))
+                                                       .withCacheInvalidator(CacheInvalidator.newInstance(logger))
+                                                       .build();
+        } else {
+            return new NoOpRxCacheAdapter();
+        }
     }
 
     private static S3ClientRx getS3(Vertx vertx,

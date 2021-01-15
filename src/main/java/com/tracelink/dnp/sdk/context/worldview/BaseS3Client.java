@@ -335,7 +335,7 @@ public abstract class BaseS3Client {
                 .key(generateKey(s3TypeEnum, keyRelative))
                 .build();
 
-        // use a sync client as takes longer with async client to respond and eventually the event times out
+        // using a sync client as async client takes longer to respond and eventually times out
         // since it is a blocking call, executing it with a different thread
         return vertx.rxExecuteBlocking(promise ->
                 Try.of(() -> s3Client.headObject(headObjectRequest))
@@ -359,7 +359,7 @@ public abstract class BaseS3Client {
                 .key(generateKey(s3TypeEnum, keyRelative))
                 .build();
 
-        // use a sync client to get the input stream of the object (stream not available in async client)
+        // using a sync client to get the input stream of the object (stream not available in async client)
         // since it is a blocking call, executing it with a different thread
         return vertx.rxExecuteBlocking(promise ->
                 Try.of(() -> s3Client.getObject(getObjectRequest))
@@ -392,7 +392,7 @@ public abstract class BaseS3Client {
             putObjectRequestBuilder.metadata(convertMetadataKeysToSnakeCase(metadata));
         }
 
-        // use a sync client to put the input stream of the object (stream not available in async client)
+        // using a sync client to get the input stream of the object (stream not available in async client)
         // since it is a blocking call, executing it with a different thread
         return vertx.rxExecuteBlocking(promise ->
                 Try.of(() -> s3Client.putObject(putObjectRequestBuilder.build(),

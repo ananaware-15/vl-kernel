@@ -41,6 +41,8 @@ import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
+import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
@@ -424,14 +426,18 @@ public abstract class BaseS3Client {
             S3TypeEnum destinationS3Type, String destinationKeyRelative) {
 
         // get object request to get the content length
-        GetObjectRequest getObjectRequest1 = GetObjectRequest.builder()
+        HeadObjectRequest headObjectRequest = HeadObjectRequest.builder()
                 .bucket(getBucketByType(sourceS3Type))
                 .key(generateKey(sourceS3Type, sourceKeyRelative))
-                .range("bytes=0-0")
                 .build();
 
-        var getContentLengthSingle = Single.fromFuture(s3AsyncClient.getObject(getObjectRequest1, AsyncResponseTransformer.toBytes()))
-                .map(getObjectResponseResponseBytes -> getObjectResponseResponseBytes.response().contentLength());
+        var sourceObjectContentLengthSingle = vertx.rxExecuteBlocking(promise ->
+                Try.of(() -> s3Client.headObject(headObjectRequest))
+                        .onSuccess((Consumer<HeadObjectResponse>) promise::complete)
+                        .onFailure(promise::fail))
+                .map(o -> (HeadObjectResponse) o)
+                .map(headObjectResponse -> headObjectResponse.contentLength())
+                .toSingle();
 
         // get the source object as input stream
         // this is a synchronous call hence executing on a different thread
@@ -452,12 +458,12 @@ public abstract class BaseS3Client {
         // 1. get the content length of the source
         // 2. get the source object's input stream
         // 3. "put" to the destination
-        return getContentLengthSingle.flatMap(sourceContentLength ->
+        return sourceObjectContentLengthSingle.flatMap(sourceObjectContentLength ->
                 getSourceObjectSingle.map(sourceObjectInputStream ->
-                        Pair.of(sourceObjectInputStream, sourceContentLength)))
+                        Pair.of(sourceObjectInputStream, sourceObjectContentLength)))
                 .flatMap(pair -> {
                     ResponseInputStream<GetObjectResponse> sourceObjectInputStream = pair.getLeft();
-                    long sourceContentLength = pair.getRight();
+                    long sourceObjectContentLength = pair.getRight();
 
                     // put to the destination object as input stream
                     // this is a synchronous call hence executing on a different thread
@@ -466,7 +472,8 @@ public abstract class BaseS3Client {
                             .key(generateKey(destinationS3Type, destinationKeyRelative))
                             .build();
 
-                    RequestBody requestBody = RequestBody.fromInputStream(sourceObjectInputStream, sourceContentLength);
+                    RequestBody requestBody =
+                            RequestBody.fromInputStream(sourceObjectInputStream, sourceObjectContentLength);
                     return vertx.rxExecuteBlocking(promise ->
                             Try.of(() -> s3Client.putObject(putObjectRequest, requestBody))
                                     .onSuccess((Consumer<PutObjectResponse>) promise::complete)
@@ -606,7 +613,7 @@ public abstract class BaseS3Client {
             GetObjectRequest request = GetObjectRequest.builder()
                     .bucket(bucket)
                     .key(fullKey)
-                    .range("bytes=0-0,-1")
+                    .range("bytes=-1")
                     .build();
 
             return Single.fromFuture(s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))
@@ -632,7 +639,7 @@ public abstract class BaseS3Client {
             GetObjectRequest request = GetObjectRequest.builder()
                     .bucket(bucket)
                     .key(fullKey)
-                    .range("bytes=0-0,-1")
+                    .range("bytes=-1")
                     .build();
 
             return RxUtils.fromFuture(s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))

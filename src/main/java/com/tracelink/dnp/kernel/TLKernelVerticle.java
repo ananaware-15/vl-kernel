@@ -241,8 +241,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .map(this::getModuleContextList)
                 .orElse(Lists.newArrayList());
 
-        moduleContextList.forEach(ctx -> ModuleConfigMonitor.notify(ctx, getModuleConfigMap(ctx)));
-
         List<String> artifactList = moduleContextList
                 .stream()
                 .map(this::getArtifactNameUnique)
@@ -284,8 +282,12 @@ public class TLKernelVerticle extends TLBaseVerticle {
                         succ.size()))
                 .doOnError(err -> kernelLogger.error("Error while deploying verticle:", err));
 
+        var configNotifyWork = Observable.fromIterable(moduleContextList)
+                .flatMapCompletable(ctx -> ModuleConfigMonitor.notify(ctx, getModuleConfigMap(ctx)));
+
         return undeployWork.flatMap(x -> deployWork)
-                .doOnSuccess(id -> kernelLogger.info("onConfigChange : Finished applying config changes"));
+                .flatMap(x -> configNotifyWork.toSingle(() -> x))
+                .doOnSuccess(ids -> kernelLogger.info("onConfigChange : Finished applying config changes"));
     }
 
     private Single<List<Pair<String, String>>> processConfig(JsonObject config) {

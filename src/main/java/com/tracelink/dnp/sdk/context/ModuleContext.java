@@ -77,6 +77,7 @@ public class ModuleContext {
         // Get module healthcheck configuration from module configmap.
         this.moduleHealthcheck = Try.of(() -> configMap.get("moduleHealthcheck"))
                 .map(o -> this.mapper.convertValue(o, ModuleHealthCheckConfig.class))
+                .map(c -> c == null ? new ModuleHealthCheckConfig() : c)
                 .orElse(new ModuleHealthCheckConfig());
 
         this.moduleClassLoader = moduleContextBuilder.moduleClassLoader;

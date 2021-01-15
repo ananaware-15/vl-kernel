@@ -28,6 +28,7 @@ import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaValidator;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.MapUtils;
@@ -39,6 +40,8 @@ import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
 import software.amazon.awssdk.services.s3.model.CopyObjectResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectTaggingRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectTaggingResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
@@ -553,6 +556,35 @@ public abstract class BaseS3Client {
     }
 
     /**
+     * internal implementation of getTags
+     *
+     * @param s3TypeEnum  s3TypeEnum
+     * @param keyRelative keyRelative
+     * @return GetObjectTaggingResponse Maybe representing object's tags
+     */
+    protected Maybe<GetObjectTaggingResponse> getTagsInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
+        return getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative))
+                .toMaybe()
+                .flatMap(metadataFromS3 -> {
+                    // access control
+                    Map<String, String> metadataWithPrefix = convertMetadataKeysToCamelCase(metadataFromS3);
+                    Map<String, String> metadata = removeSchemaPrefixFromMetadataKeys(metadataWithPrefix);
+
+                    // return empty if user does not have access
+                    if (!hasAccess(keyRelative, metadata)) {
+                        return Maybe.empty();
+                    }
+
+                    GetObjectTaggingRequest request = GetObjectTaggingRequest.builder()
+                            .bucket(getBucketByType(s3TypeEnum))
+                            .key(generateKey(s3TypeEnum, keyRelative))
+                            .build();
+
+                    return RxUtils.fromFuture(s3AsyncClient.getObjectTagging(request)).toMaybe();
+                });
+    }
+
+    /**
      * internal implementation of listObjects (should be used for internal calls)
      *
      * @param s3TypeEnum        s3TypeEnum
@@ -773,6 +805,27 @@ public abstract class BaseS3Client {
         metadata.keySet().forEach(key ->
                 result.put(CaseUtils.camelCaseToSnakeCase(key), metadata.get(key)));
         return result;
+    }
+
+    /**
+     * Remove "schema-" prefix from camelCased metadata keys
+     *
+     * @param metadataWithSchemaPrefix metadata with schema-prefix keys in camelCase
+     * @return metadata with "schema-" prefix removed from it's keys
+     */
+    protected Map<String, String> removeSchemaPrefixFromMetadataKeys(Map<String, String> metadataWithSchemaPrefix) {
+        Map<String, String> metadata = new HashMap<>();
+        for (String key : metadataWithSchemaPrefix.keySet()) {
+            // schema-defined attributes will have "schema" prefix
+            // need to remove the prefix before returning
+            if (key.startsWith("schema-")) {
+                String keyWithoutPrefix = key.substring("schema-".length());
+                metadata.put(keyWithoutPrefix, metadataWithSchemaPrefix.get(key));
+            } else {
+                metadata.put(key, metadataWithSchemaPrefix.get(key));
+            }
+        }
+        return metadata;
     }
 
     /**

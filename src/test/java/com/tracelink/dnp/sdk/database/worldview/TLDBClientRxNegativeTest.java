@@ -142,7 +142,7 @@ public class TLDBClientRxNegativeTest {
                 .send(anyString(), anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1.class)))
                 .thenReturn(Single.just(response));
         try {
-            clientRx.insertOne(randomDnpUser(), mockContext).blockingGet();
+            clientRx.insertOne(TLDBTestUtils.getRegularJson(), mockContext).blockingGet();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
             assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.INSERT_ONE_ERROR_MSG));
@@ -158,7 +158,7 @@ public class TLDBClientRxNegativeTest {
                 .thenReturn(Single.error(
                         new InternalServerErrorException(TLDatabaseRxNegativeTestImp.WORKFLOW_MANAGER_ERROR)));
         try {
-            clientRx.insertOne(randomDnpUser(), mockContext).blockingGet();
+            clientRx.insertOne(TLDBTestUtils.getRegularJson(), mockContext).blockingGet();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
             assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.WORKFLOW_MANAGER_ERROR));

@@ -12,12 +12,14 @@ import java.util.Map;
 public class TLDBCacheMetricRegistry {
 
     public enum TLDBCacheMetricsEnum {
-        CACHE_GET,
         CACHE_GET_MISS,
         CACHE_GET_HIT,
         CACHE_GET_ERROR,
         CACHE_PUT,
-        CACHE_PUT_ERROR;
+        CACHE_PUT_ERROR,
+        CACHE_DELETE_MISS,
+        CACHE_DELETE_HIT,
+        CACHE_DELETE_ERROR;
     }
 
     private Class cls;

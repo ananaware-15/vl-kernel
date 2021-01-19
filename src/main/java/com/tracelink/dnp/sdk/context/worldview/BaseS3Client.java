@@ -19,6 +19,7 @@ import com.tracelink.dnp.sdk.exceptions.WvConfigException;
 import com.tracelink.dnp.sdk.models.s3.DynamicS3;
 import com.tracelink.dnp.sdk.models.s3.EphemeralS3;
 import com.tracelink.dnp.sdk.models.s3.IS3Category;
+import com.tracelink.dnp.sdk.models.s3.QuarantineS3;
 import com.tracelink.dnp.sdk.models.s3.S3BucketConfiguration;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.sdk.models.s3.StaticS3;
@@ -101,8 +102,12 @@ public abstract class BaseS3Client {
     TLAuthzTokenClient tokenClient;
 
     // type of buckets supported
-    protected static final List<Class<? extends IS3Category>> S3_BUCKET_TYPE_CLASSES =
-            Lists.newArrayList(DynamicS3.class, StaticS3.class, EphemeralS3.class, TransferS3.class);
+    protected static final List<Class<? extends IS3Category>> S3_BUCKET_TYPE_CLASSES = Lists.newArrayList(
+            DynamicS3.class,
+            StaticS3.class,
+            EphemeralS3.class,
+            TransferS3.class,
+            QuarantineS3.class);
 
     protected BaseS3Client(Vertx vertx,
                            DnpHeaderData dnpHeaderData,
@@ -302,6 +307,8 @@ public abstract class BaseS3Client {
                 return getBucketByType(StaticS3.class);
             case TRANSFER:
                 return getBucketByType(TransferS3.class);
+            case QUARANTINE:
+                return getBucketByType(QuarantineS3.class);
             case DYNAMIC:
             default:
                 // For now we'll return the Dynamic type for default.

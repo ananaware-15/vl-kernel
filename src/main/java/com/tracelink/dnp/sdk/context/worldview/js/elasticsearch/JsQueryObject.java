@@ -62,9 +62,14 @@ public class JsQueryObject {
                 Object value = entry.getValue();
 
                 // special cases
-                if (QueryStringParamKey.valueOf(key).getClassName() == Float.class
-                        && value instanceof Long) {
-                    value = ((Long) value).floatValue();
+                if (QueryStringParamKey.valueOf(key).getClassName() == Float.class) {
+                    if (value instanceof Long) {
+                        value = ((Long) value).floatValue();
+                    } else if (value instanceof Integer) {
+                        value = ((Integer) value).floatValue();
+                    } else if (value instanceof Double) {
+                        value = ((Double) value).floatValue();
+                    }
                 }
                 if (QueryStringParamKey.valueOf(key) == QueryStringParamKey.FUZZINESS) {
                     Fuzziness fuzziness;
@@ -77,8 +82,18 @@ public class JsQueryObject {
                 }
                 if (QueryStringParamKey.valueOf(key) == QueryStringParamKey.FIELDS) {
                     Map<String, Float> modifiedFields = new HashMap<>();
-                    ((Map<String, Long>) value).forEach((fieldKey, longValue) -> {
-                        float floatValue = longValue.floatValue();
+                    ((Map<String, Object>) value).forEach((fieldKey, fieldValue) -> {
+                        float floatValue;
+                        if (fieldValue instanceof Long) {
+                            floatValue = ((Long) fieldValue).floatValue();
+                        } else if (fieldValue instanceof Integer) {
+                            floatValue = ((Integer) fieldValue).floatValue();
+                        } else if (fieldValue instanceof Double) {
+                            floatValue = ((Double) fieldValue).floatValue();
+                        } else {
+                            floatValue = (Float) fieldValue;
+                        }
+
                         modifiedFields.put(fieldKey, floatValue);
                     });
                     value = modifiedFields;

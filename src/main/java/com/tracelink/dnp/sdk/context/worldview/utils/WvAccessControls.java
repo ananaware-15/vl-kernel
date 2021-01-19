@@ -79,7 +79,7 @@ public class WvAccessControls {
     /**
      * Check if user has access to read, update and delete
      *
-     * @param targetObject          identifier for target object e.g. primary key for TLDB or key relative for s3
+     * @param targetObjectId        identifier for target object e.g. primary key for TLDB or key relative for s3
      * @param accessControlFields   record or document accessControlFields
      * @param dnpHeaderData         dnpHeaderData
      * @param isUpdate              whether this is an update operation
@@ -87,14 +87,14 @@ public class WvAccessControls {
      * @return true if has access, else false
      * @throws Exception Exception
      */
-    public boolean hasAccess(String targetObject,
+    public boolean hasAccess(String targetObjectId,
                              Map<String, Object> accessControlFields,
                              DnpHeaderData dnpHeaderData,
                              boolean isUpdate,
                              SchemaValidator schemaValidator) throws Exception {
 
         var requestAccessControlBuilder =
-                RequestAccessControl.builder(targetObject,
+                RequestAccessControl.builder(targetObjectId,
                         dnpHeaderData.getOwnerId(),
                         tokenClient.getMembershipNetworkNodeId(dnpHeaderData.getOwnerId(), dnpHeaderData.getAppName()),
                         isLinkingOn,

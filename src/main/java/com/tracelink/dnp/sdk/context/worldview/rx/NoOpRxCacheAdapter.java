@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
+import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultEntryImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
@@ -16,6 +17,11 @@ import java.util.Set;
  */
 public class NoOpRxCacheAdapter implements TLDBClientRxCacheAdapter {
     @Override
+    public boolean isDataCacheEnabled() {
+        return false;
+    }
+
+    @Override
     public Maybe<List<WorldviewReadResultEntryImpl>> getFromCache(Set<String> ids) {
         return Maybe.empty();
     }
@@ -23,6 +29,11 @@ public class NoOpRxCacheAdapter implements TLDBClientRxCacheAdapter {
     @Override
     public Single<WorldviewReadResultImpl> putToCache(WorldviewReadResultImpl readResult) {
         return Single.just(readResult);
+    }
+
+    @Override
+    public Single<List<ReadResultEntry>> putToCache(List<ReadResultEntry> readResultEntries) {
+        return Single.just(readResultEntries);
     }
 
     @Override

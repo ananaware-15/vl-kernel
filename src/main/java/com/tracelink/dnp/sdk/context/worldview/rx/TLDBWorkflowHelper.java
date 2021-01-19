@@ -386,7 +386,7 @@ public class TLDBWorkflowHelper {
                         .withFromState(new WorkflowState().withBaseState(BEGIN_STATE)));
         WorkflowManagerReadWorkflowVersionV1 request = new WorkflowManagerReadWorkflowVersionV1()
                 .withData(new com.tracelink.dnp.pojos.workflowmanager.readworkflowversionv1.Data()
-                        .withObjectType(newObject.getString(JsonAttributes.OBJECT_TYPE))
+                        .withObjectType(getObjectTypeFromHeader(newObject))
                         .withOwnerId(context.headers().event().ownerId()));
         context.log().debug(
                 "Workflow TLDBClientRxImpl Initializing workflow state for new object");

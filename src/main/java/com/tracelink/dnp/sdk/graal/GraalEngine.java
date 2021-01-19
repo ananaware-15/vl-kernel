@@ -10,6 +10,7 @@ import com.tracelink.dnp.sdk.utils.TlLogHandler;
 import com.tracelink.dnp.utils.functional.Try;
 import io.netty.buffer.Unpooled;
 import io.vertx.core.buffer.Buffer;
+import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import org.apache.commons.collections4.MapUtils;
@@ -227,7 +228,7 @@ public class GraalEngine {
                         io.vertx.core.json.JsonObject.class, v -> {
                             final Value it = Value.asValue(v);
                             return it.hasMembers() && !it.hasArrayElements();
-                        }, io.vertx.core.json.JsonObject::mapFrom)
+                        }, v -> new io.vertx.core.json.JsonObject(Json.encode(v)))
 
                 // map native JSON Array to Vert.x JSONArray
                 .targetTypeMapping(
@@ -235,7 +236,7 @@ public class GraalEngine {
                         io.vertx.core.json.JsonArray.class, v -> {
                             final Value it = Value.asValue(v);
                             return it.hasArrayElements();
-                        }, v -> new io.vertx.core.json.JsonArray(v).copy())
+                        }, v -> new io.vertx.core.json.JsonArray(Json.encode(v)))
 
                 // Ensure Arrays are exposed as Set when the Java API is accepting Set
                 .targetTypeMapping(List.class, Set.class, null, HashSet::new)

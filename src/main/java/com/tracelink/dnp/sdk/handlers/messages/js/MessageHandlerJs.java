@@ -29,6 +29,7 @@ import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackImpl;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
+import io.reactivex.Completable;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 
@@ -66,8 +67,8 @@ class MessageHandlerJs<T> extends JsEntity {
         return parts[parts.length - 1].replace(".js", "");
     }
 
-    private void onConfigChange(Map<String, Object> configMap) {
-        graalContextPool = poolSupplier.apply(name);
+    private Completable onConfigChange(Map<String, Object> configMap) {
+        return Completable.fromAction(() -> graalContextPool = poolSupplier.apply(name));
     }
 
     public Try<TLMessageHandler> getAnnotationInformation() {

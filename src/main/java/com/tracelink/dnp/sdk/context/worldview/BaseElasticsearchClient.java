@@ -15,6 +15,7 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.util.Guid;
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
+import com.tracelink.wv.utils.security.AccessControlHelper;
 import com.tracelink.wv.utils.util.json.JsonUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -138,7 +139,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 throw new NoSuchFieldException("field id not found, required for elasticsearch update operation");
             }
             schemaValidator.validateData(schema, JsonUtils.fromString(doc)).get();
-            return new ElasticsearchValidationResult(doc, jsonObject, doesNodeExist(schema, PROCESS_NETWORK_ID, true));
+            return new ElasticsearchValidationResult(doc, jsonObject,
+                    schema.getDataNode().findValue(PROCESS_NETWORK_ID) != null);
         } catch (Throwable t) {
             return new ElasticsearchValidationResult(doc, Try.failure(t), false);
         }
@@ -246,7 +248,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                                  String fieldName,
                                                  Map<String, Object> indexedDocMap,
                                                  Map<String, Object> payloadDocMap) throws Exception {
-        if (doesNodeExist(schema, fieldName, true)) {
+        if (schema.getDataNode().findValue(fieldName) != null) {
             String payloadFieldValue = ((Map<String, String>) payloadDocMap.get(payloadDocMap.get(SCHEMA_ID)))
                     .get(fieldName);
             return checkImmutableStringField(schema, fieldName, indexedDocMap, payloadFieldValue);
@@ -258,7 +260,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                                        String fieldName,
                                                        Map<String, Object> indexedDocMap,
                                                        String payloadFieldValue) throws Exception {
-        if (doesNodeExist(schema, fieldName, true)) {
+        if (schema.getDataNode().findValue(fieldName) != null) {
             String indexedFieldValue = ((Map<String, String>) indexedDocMap.get(indexedDocMap.get(SCHEMA_ID)))
                     .get(fieldName);
             if (!StringUtils.isEmpty(indexedFieldValue) && !indexedFieldValue.equals(payloadFieldValue)) {
@@ -281,14 +283,6 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         }
         return schemaValidator.getSchema(jsonObject.get().getString(SCHEMA_ID),
                 jsonObject.get().getInteger(SCHEMA_VERSION));
-    }
-
-    private boolean doesNodeExist(Schema schema, String fieldName, boolean isInsideDataNode) throws Exception {
-        if (isInsideDataNode) {
-            return schema.getDataNode().findValue(fieldName) != null;
-        } else {
-            return JsonUtils.getField(schema.getSchemaNode(), "/" + fieldName) != null;
-        }
     }
 
     /**
@@ -378,8 +372,12 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         // add owner id
         StringBuilder queryStringSB = new StringBuilder(" AND " + OWNER_ID + ":" + ownerId);
 
-        if (!wvAccessControls.isAppOwner(ownerId)) {
-            if (wvAccessControls.isLinkingEnabled(schemaId)) {
+        var membershipNetworkNodeIds = wvAccessControls.getTokenClient()
+                .getMembershipNetworkNodeId(ownerId, application);
+        if (!AccessControlHelper.isAppOwner(ownerId, membershipNetworkNodeIds)) {
+            if (AccessControlHelper.isLinkingEnabled(schemaId,
+                    wvAccessControls.isLinkingOn(),
+                    wvAccessControls.getLinkingOffObjectTypes())) {
                 // add partner node ids
                 if (wvAccessControls.getPartnerNodeIds(dnpHeaderData).size() > 0) {
                     queryStringSB.append(" AND ").append(inPartnerNodeId(schemaId,
@@ -391,7 +389,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
             }
         }
 
-        if (doesNodeExist(schemaValidator.getSchema(schemaId), PROCESS_NETWORK_ID, true)) {
+        if (schemaValidator.getSchema(schemaId).getDataNode().findValue(PROCESS_NETWORK_ID) != null) {
             if (!StringUtils.isEmpty(dnpHeaderData.getProcessNetworkId())) {
                 queryStringSB.append(" AND ").append(schemaId).append(".").append(PROCESS_NETWORK_ID).append(":")
                         .append(dnpHeaderData.getProcessNetworkId());

@@ -34,6 +34,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaValidator;
+import com.tracelink.wv.utils.security.AccessControlHelper;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.http.HttpHost;
@@ -842,7 +843,9 @@ public class ElasticsearchClientRxImplTest {
         Try<MultiGetResponse> getAction = Try.of(() -> updateElasticsearchClientRx.get(
                 ESIndexTypeEnum.MUTABLE, List.of("dnpPlayer00001")).blockingGet());
 
-        if (wvAccessControls.isAppOwner(defaultOwnerId)) {
+        var membershipNetworkNodeIds = tlAuthzTokenClient.getMembershipNetworkNodeId(defaultOwnerId,
+                defaultAppName);
+        if (AccessControlHelper.isAppOwner(defaultOwnerId, membershipNetworkNodeIds)) {
             assertTrue(getAction.get().getResponses()[0].getResponse().isExists());
             loadData(updateElasticsearchClientRx, List.of("/elasticsearch/data/dnpPlayer1.data.json"));
 

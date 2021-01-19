@@ -444,7 +444,7 @@ class ElasticsearchClientJsTest extends JsTestBase {
                         "Carlos",
                         "{\"aggs\": {\"avg_age\":{\"avg\":{\"field\":\"dnpPlayer.age\"}}}}",
                         Map.of(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true,
-                                QueryStringParamKey.BOOST, 1.0f,
+                                QueryStringParamKey.BOOST, 1.2f,
                                 QueryStringParamKey.DEFAULT_OPERATOR, "OR",
                                 QueryStringParamKey.FUZZINESS, Fuzziness.build("AUTO:4,6"),
                                 QueryStringParamKey.FIELDS, Map.of("dnpPlayer.firstName", 1.0f)),

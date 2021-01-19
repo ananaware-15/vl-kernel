@@ -7,7 +7,6 @@ import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.security.AccessControlHelper;
 import com.tracelink.wv.utils.security.DataAccessControl;
 import com.tracelink.wv.utils.security.RequestAccessControl;
-import org.springframework.util.CollectionUtils;
 
 import java.util.Map;
 import java.util.Set;
@@ -18,9 +17,6 @@ import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_VERSION;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PARTNER_NODE_ID;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PROCESS_NETWORK_ID;
-
-import static org.apache.commons.lang3.StringUtils.isEmpty;
-
 
 public class WvAccessControls {
     private final TLAuthzTokenClient tokenClient;
@@ -41,6 +37,7 @@ public class WvAccessControls {
 
     /**
      * Create a new instance
+     *
      * @param tokenClient           Instance of TLAuthzTokenClient
      * @param isLinkingOn           is linking enabled at module level
      * @param linkingOffObjectTypes objects types for which linking is turned off
@@ -67,22 +64,6 @@ public class WvAccessControls {
     }
 
     /**
-     * Check if company associated with the user's authz token is the owner of the app
-     *
-     * @param ownerId   ownerId from the event header
-     * @return boolean
-     */
-    public boolean isAppOwner(String ownerId) {
-
-        boolean result = false;
-        if (!isEmpty(ownerId)) {
-            result = ownerId.equals(tokenClient.getNetworkNodeId());
-        }
-        return result;
-
-    }
-
-    /**
      * Return the partner node ids for this app that are associated with this user's company
      * @param dnpHeaderData dnp header data
      * @return partnerNodeIds
@@ -98,22 +79,22 @@ public class WvAccessControls {
     /**
      * Check if user has access to read, update and delete
      *
-     * @param targetObject keyRelative
-     * @param accessControlFields    S3 accessControlFields
-     * @param dnpHeaderData dnpHeaderData
-     * @param isUpdate whether this is an update operation
-     * @param schemaValidator schemaValidator
+     * @param targetObjectId        identifier for target object e.g. primary key for TLDB or key relative for s3
+     * @param accessControlFields   record or document accessControlFields
+     * @param dnpHeaderData         dnpHeaderData
+     * @param isUpdate              whether this is an update operation
+     * @param schemaValidator       schemaValidator
      * @return true if has access, else false
      * @throws Exception Exception
      */
-    public boolean hasAccess(String targetObject,
+    public boolean hasAccess(String targetObjectId,
                              Map<String, Object> accessControlFields,
                              DnpHeaderData dnpHeaderData,
                              boolean isUpdate,
                              SchemaValidator schemaValidator) throws Exception {
 
         var requestAccessControlBuilder =
-                RequestAccessControl.builder(targetObject,
+                RequestAccessControl.builder(targetObjectId,
                         dnpHeaderData.getOwnerId(),
                         tokenClient.getMembershipNetworkNodeId(dnpHeaderData.getOwnerId(), dnpHeaderData.getAppName()),
                         isLinkingOn,
@@ -143,20 +124,6 @@ public class WvAccessControls {
         var dataAccessControl = dataAccessControlBuilder.build();
 
         return AccessControlHelper.hasAccess(requestAccessControl, dataAccessControl, schemaValidator);
-    }
-
-    /**
-     * Check if linking is enabled. Linking is enabled if:
-     * 1. LinkingOn flag is true and linkingOffObject list is empty OR
-     * 2. LinkingOn flag is true and linkinOffObject list is not empty but the record's schema is NOT in the list
-     *
-     * @param schemaId schemaId of the record
-     * @return isLinkingEnabled
-     */
-    public boolean isLinkingEnabled(String schemaId) {
-        return isLinkingOn
-                && (CollectionUtils.isEmpty(linkingOffObjectTypes)
-                || (!CollectionUtils.isEmpty(linkingOffObjectTypes) && !linkingOffObjectTypes.contains(schemaId)));
     }
 
 }

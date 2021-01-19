@@ -15,6 +15,7 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.util.Guid;
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
+import com.tracelink.wv.utils.security.AccessControlHelper;
 import com.tracelink.wv.utils.util.json.JsonUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -378,8 +379,12 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         // add owner id
         StringBuilder queryStringSB = new StringBuilder(" AND " + OWNER_ID + ":" + ownerId);
 
-        if (!wvAccessControls.isAppOwner(ownerId)) {
-            if (wvAccessControls.isLinkingEnabled(schemaId)) {
+        var membershipNetworkNodeIds = wvAccessControls.getTokenClient()
+                .getMembershipNetworkNodeId(ownerId, application);
+        if (!AccessControlHelper.isAppOwner(ownerId, membershipNetworkNodeIds)) {
+            if (AccessControlHelper.isLinkingEnabled(schemaId,
+                    wvAccessControls.isLinkingOn(),
+                    wvAccessControls.getLinkingOffObjectTypes())) {
                 // add partner node ids
                 if (wvAccessControls.getPartnerNodeIds(dnpHeaderData).size() > 0) {
                     queryStringSB.append(" AND ").append(inPartnerNodeId(schemaId,

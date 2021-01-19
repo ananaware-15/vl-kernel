@@ -115,25 +115,9 @@ public class ApplicationHealthCheck {
     }
 
     /**
-     * The overall HealthCheck failure reason for the entire app. This includes the app health checks failure reasons
-     * as well as modules health checks failure reasons.
-     *
-     * @return the failure reason if the ApplicationHealthCheck is not healthy or has not been initialized yet.
-     *         null otherwise.
-     */
-    public static String getFailureReason() {
-        return isHealthy()
-               ? StringUtils.EMPTY
-               : Objects.nonNull(INSTANCE)
-                 ? INSTANCE.appAndModulesHealthChecksManager.getFailureReason()
-                 : "The ApplicationHealthCheck has not been initialized yet";
-    }
-
-    /**
      * Gets the application health check status and all associated health check statuses.
      *                     {
      *                         "appIsHealthy": true,
-     *                         "appFailureReason": "",
      *                         "healthCheckStatuses": {
      *                             "id": {
      *                                 "id": 123,
@@ -166,7 +150,7 @@ public class ApplicationHealthCheck {
                 .orElseGet(() -> {
                     JsonObject notFound = new JsonObject();
                     notFound.put("id", healthCheckId);
-                    notFound.put("isHealthy", false);
+                    notFound.put("isHealthy", null);
                     notFound.put("failureReason", "HealthCheck with id not found.");
                     return notFound;
                 });
@@ -206,7 +190,6 @@ public class ApplicationHealthCheck {
         JsonObject healthStatus = new JsonObject();
 
         healthStatus.put("appIsHealthy", isHealthy());
-        healthStatus.put("appFailureReason", getFailureReason());
         healthStatus.put("healthCheckStatuses", healthCheckStatuses);
 
         return healthStatus;

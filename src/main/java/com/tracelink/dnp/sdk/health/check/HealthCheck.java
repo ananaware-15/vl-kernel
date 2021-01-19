@@ -28,12 +28,6 @@ public abstract class HealthCheck<T> {
     private Long taskId;
     private CircuitBreaker circuitBreaker;
     protected Integer id;
-    protected final String manifestId;
-    protected final String appversionId;
-    protected final String appName;
-    protected final String applicationId;
-    protected final String moduleName;
-    protected final String moduleType;
 
     /**
      * @param configs the configurations for this HealthCheck.
@@ -60,13 +54,6 @@ public abstract class HealthCheck<T> {
         this.circuitBreaker = Objects.isNull(configs.circuitBreakerOptions)
                               ? null
                               : CircuitBreaker.create("circuit_breaker." + name, vertx, configs.circuitBreakerOptions);
-
-        this.manifestId = configs.manifestId;
-        this.appversionId = configs.appversionId;
-        this.appName = configs.appName;
-        this.applicationId = configs.applicationId;
-        this.moduleName = configs.moduleName;
-        this.moduleType = configs.moduleType;
     }
 
     /**
@@ -93,13 +80,6 @@ public abstract class HealthCheck<T> {
         healthStatus.put("healthcheckName", this.name);
         healthStatus.put("isHealthy", this.isHealthy());
         healthStatus.put("failureReason", this.getFailureReason());
-
-        healthStatus.put("manifestId", this.manifestId);
-        healthStatus.put("appversionId", this.appversionId);
-        healthStatus.put("appName", this.appName);
-        healthStatus.put("applicationId", this.applicationId);
-        healthStatus.put("moduleName", this.moduleName);
-        healthStatus.put("moduleType", this.moduleType);
 
         return healthStatus;
     }
@@ -176,12 +156,6 @@ public abstract class HealthCheck<T> {
         private CircuitBreakerOptions circuitBreakerOptions;
         private Long millisecondsFrequency;
         private Integer id;
-        private String manifestId;
-        private String appversionId;
-        private String appName;
-        private String applicationId;
-        private String moduleName;
-        private String moduleType;
 
         public String getName() {
             return name;
@@ -189,60 +163,6 @@ public abstract class HealthCheck<T> {
 
         public C withName(String name) {
             this.name = name;
-            return self();
-        }
-
-        public String getManifestId() {
-            return manifestId;
-        }
-
-        public C withManifestId(String manifestId) {
-            this.manifestId = manifestId;
-            return self();
-        }
-
-        public String getAppversionId() {
-            return appversionId;
-        }
-
-        public C withAppversionId(String appversionId) {
-            this.appversionId = appversionId;
-            return self();
-        }
-
-        public String getAppName() {
-            return appName;
-        }
-
-        public C withAppName(String appName) {
-            this.appName = appName;
-            return self();
-        }
-
-        public String getApplicationId() {
-            return applicationId;
-        }
-
-        public C withApplicationId(String applicationId) {
-            this.applicationId = applicationId;
-            return self();
-        }
-
-        public String getModuleName() {
-            return moduleName;
-        }
-
-        public C withModuleName(String moduleName) {
-            this.moduleName = moduleName;
-            return self();
-        }
-
-        public String getModuleType() {
-            return moduleType;
-        }
-
-        public C withModuleType(String moduleType) {
-            this.moduleType = moduleType;
             return self();
         }
 

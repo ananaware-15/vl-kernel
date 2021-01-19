@@ -9,6 +9,7 @@ import io.reactivex.Completable;
 import io.vertx.circuitbreaker.CircuitBreakerOptions;
 import io.vertx.core.Handler;
 import io.vertx.core.Promise;
+import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.Set;
@@ -49,16 +50,10 @@ public interface TLApplicationModuleHolder {
             HealthCheck.HealthCheckConfigs<?> configs = new HealthCheck.HealthCheckConfigs<>()
                     .withName(moduleContext.getModuleName())
                     .withId(moduleContext.moduleHash())
-                    .withManifestId(moduleContext.getManifestId())
-                    .withAppversionId(moduleContext.getAppversionId())
-                    .withAppName(moduleContext.getAppName())
-                    .withApplicationId(moduleContext.getApplicationId())
-                    .withModuleName(moduleContext.getModuleName())
-                    .withModuleType(moduleContext.getModuleType().name())
                     .withMillisecondsFrequency(moduleContext.getModuleHealthcheck().getMilliSecondFrequency())
                     .withCircuitBreakerOptions(circuitBreakerOptions)
                     .withVertx(VertxUtils.getInstance().getVertx().map(Vertx::getDelegate).orElseThrow());
-            ModuleHealthCheck moduleHealthCheck = new ModuleHealthCheck(configs, context, this);
+            ModuleHealthCheck moduleHealthCheck = new ModuleHealthCheck(configs, context, moduleContext, this);
             ApplicationHealthCheck.register(moduleHealthCheck);
         });
     }
@@ -66,14 +61,35 @@ public interface TLApplicationModuleHolder {
     class ModuleHealthCheck extends HealthCheck<Void> {
         protected final TLContext context;
         protected final TLApplicationModuleHolder holder;
+        protected final ModuleContext moduleContext;
 
         /**
          * @param configs the configurations for this HealthCheck.
          */
-        private ModuleHealthCheck(HealthCheckConfigs<?> configs, TLContext context, TLApplicationModuleHolder holder) {
+        private ModuleHealthCheck(HealthCheckConfigs<?> configs, TLContext context,
+                                  ModuleContext moduleContext, TLApplicationModuleHolder holder) {
             super(configs);
             this.context = context;
+            this.moduleContext = moduleContext;
             this.holder = holder;
+        }
+
+        /**
+         * Gets the health check status.
+         * @return Json Object containing the health check status information.
+         */
+        @Override
+        public JsonObject getHealthCheckStatus() {
+            JsonObject healthStatus = super.getHealthCheckStatus();
+
+            healthStatus.put("manifestId", this.moduleContext.getManifestId());
+            healthStatus.put("appversionId", this.moduleContext.getAppversionId());
+            healthStatus.put("appName", this.moduleContext.getAppName());
+            healthStatus.put("applicationId", this.moduleContext.getApplicationId());
+            healthStatus.put("moduleName", this.moduleContext.getModuleName());
+            healthStatus.put("moduleType", this.moduleContext.getModuleType());
+
+            return healthStatus;
         }
 
         @Override

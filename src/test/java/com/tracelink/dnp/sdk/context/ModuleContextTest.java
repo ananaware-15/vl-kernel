@@ -55,9 +55,7 @@ public class ModuleContextTest {
 
         ModuleContext moduleContext = ModuleContext.builder()
                 .withConfigMap(moduleConfig)
-                .build();
-
-        assertNotNull(moduleContext.getModuleHealthcheck());
+                .build();assertNotNull(moduleContext.getModuleHealthcheck());
         assertEquals(milliSecondFrequency, moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
         assertEquals(maxFailures, moduleContext.getModuleHealthcheck().getMaxFailures());
         assertEquals(timeout, moduleContext.getModuleHealthcheck().getTimeout());

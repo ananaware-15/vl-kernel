@@ -388,10 +388,10 @@ public class SchemasRepo implements TLCache {
                         .doOnSuccess(schemasForApp -> {
                             contextLogger.info("{} schemas loaded for app:{} from module:{}",
                                     schemasForApp.size(), appName, moduleName);
-                            contextLogger.info("The schemas are listed below:");
+                            contextLogger.debug("The schemas are listed below:");
                             schemasForApp.forEach((eventName, schema) ->
-                                    contextLogger.info("Schema for: " + eventName));
-                            contextLogger.info("Done listing all schemas");
+                                    contextLogger.debug("Schema for: " + eventName));
+                            contextLogger.debug("Done listing all schemas");
                         })
                 )
                 .ignoreElement();

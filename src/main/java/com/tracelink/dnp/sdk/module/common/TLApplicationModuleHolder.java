@@ -1,7 +1,14 @@
 package com.tracelink.dnp.sdk.module.common;
 
+import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
+import com.tracelink.dnp.sdk.health.check.HealthCheck;
 import io.reactivex.Completable;
+import io.vertx.core.Handler;
+import io.vertx.core.Promise;
+import io.vertx.reactivex.core.Vertx;
 
 import java.util.Set;
 
@@ -19,5 +26,45 @@ public interface TLApplicationModuleHolder {
     /* -- App module methods -- */
     Completable onStart(TLContext context);
 
+    default void doHealthCheck(TLContext context) {
+        //TODO each moduleHolder will overwrite this method and call the Module.healthCheck() method
+    }
+
     Completable onFinish(TLContext context);
+
+    /**
+     * @param context       the startup TlContext.
+     * @param moduleContext the module context.
+     * @return a completable.
+     */
+    default Completable createAndRegisterHealthCheck(TLContext context, ModuleContext moduleContext) {
+        return Completable.fromRunnable(() -> {
+            HealthCheck.HealthCheckConfigs<?> configs = new HealthCheck.HealthCheckConfigs<>()
+                    //TODO add circuit breaker options from moduleContext.configMap
+                    .withName(moduleContext.getModuleName())
+                    .withId(moduleContext.moduleHash())
+                    .withVertx(VertxUtils.getInstance().getVertx().map(Vertx::getDelegate).orElseThrow());
+            ModuleHealthCheck moduleHealthCheck = new ModuleHealthCheck(configs, context, this);
+            ApplicationHealthCheck.register(moduleHealthCheck);
+        });
+    }
+
+    class ModuleHealthCheck extends HealthCheck<Void> {
+        protected final TLContext context;
+        protected final TLApplicationModuleHolder holder;
+
+        /**
+         * @param configs the configurations for this HealthCheck.
+         */
+        private ModuleHealthCheck(HealthCheckConfigs<?> configs, TLContext context, TLApplicationModuleHolder holder) {
+            super(configs);
+            this.context = context;
+            this.holder = holder;
+        }
+
+        @Override
+        protected Handler<Promise<Void>> getCheckCommand() {
+            return voidPromise -> holder.doHealthCheck(this.context);
+        }
+    }
 }

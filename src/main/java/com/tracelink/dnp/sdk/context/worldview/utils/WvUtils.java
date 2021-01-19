@@ -1,0 +1,42 @@
+package com.tracelink.dnp.sdk.context.worldview.utils;
+
+import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.common.util.DbUtils;
+import org.apache.commons.lang3.StringUtils;
+
+/**
+ * Collection of utility methods specific to Worldview
+ */
+public class WvUtils {
+    public static final String SCHEMA_ID_FIELD = "schemaId";
+    public static final String ID_FIELD = "id";
+    public static final String EMPTY_STRING = "";
+
+    /**
+     * Given json representing an object, this method attempts to build the effective primary key
+     * of the object. An effectivePk is created by concatenating schemaId + "#" + id.
+     * If either schemaId or id is empty, an empty string is returned.
+     * Returns the empty string if the json is not parsable.
+     *
+     * @param json object json
+     * @return the effective key
+     */
+    public static String getEffectiveKey(String json) {
+        Try<JsonObject> jsonObject = JsonObject.fromJson(json);
+        if (jsonObject.isFailure()) {
+            return "";
+        }
+
+        String schemaId = jsonObject.get().getString(SCHEMA_ID_FIELD,EMPTY_STRING);
+        schemaId = StringUtils.trimToEmpty(schemaId);
+        schemaId = DbUtils.removeSchemaVersionFromSchemaId(schemaId);
+        String id = jsonObject.get().getString(ID_FIELD, EMPTY_STRING);
+        id = StringUtils.trimToEmpty(id);
+        if (StringUtils.isEmpty(schemaId) || StringUtils.isEmpty(id)) {
+            return EMPTY_STRING;
+        }
+        return DbUtils.generatePrimaryKey(schemaId,id);
+    }
+
+}

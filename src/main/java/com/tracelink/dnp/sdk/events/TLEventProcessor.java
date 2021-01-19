@@ -170,13 +170,15 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject>
         ModuleConfigMonitor.register(moduleContext, this::onConfigChange);
     }
 
-    private void onConfigChange(Map<String, Object> configMap) {
-        defaultLogger.info("{} onConfigChange : new  : {}", getLoggerName(), Json.encode(configMap));
-        defaultLogger.info("{} onConfigChange : prev : {}", getLoggerName(), Json.encode(moduleConfigMap));
+    private Completable onConfigChange(Map<String, Object> configMap) {
+        return Completable.fromAction(() -> {
+            defaultLogger.info("{} onConfigChange : new  : {}", getLoggerName(), Json.encode(configMap));
+            defaultLogger.info("{} onConfigChange : prev : {}", getLoggerName(), Json.encode(moduleConfigMap));
 
-        this.moduleConfigMap = Map.copyOf(configMap);
-        this.moduleContext = ModuleContext.builder(this.moduleContext).withConfigMap(configMap).build();
-        this.businessContextCfg = parseBusinessContextConfiguration(configMap);
+            this.moduleConfigMap = Map.copyOf(configMap);
+            this.moduleContext = ModuleContext.builder(this.moduleContext).withConfigMap(configMap).build();
+            this.businessContextCfg = parseBusinessContextConfiguration(configMap);
+        });
     }
 
     private BusinessContextConfiguration parseBusinessContextConfiguration(Map<String, Object> configMap) {
@@ -372,7 +374,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject>
                                 ? extends MaybeSource<? extends IntermediateRequest<String>>>) e ->
                                 failedExtraction(request, topic, replyTopic, e)
                 )
-                .flatMap(req -> eventUtils.verifyHealthCheck(req)
+                .flatMap(req -> eventUtils.verifyHealthCheck(req, moduleContext)
                         .mapException(ex -> exceptionUtils.createDnpError(
                                 (DnpException) ex, req.event(), topic))
                         .toMaybe())

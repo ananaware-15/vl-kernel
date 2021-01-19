@@ -168,7 +168,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
         // handle empty relativeKey
         if (isEmpty(keyRelative)) {
-            return Maybe.error(emptyKeyRelativeException());
+            keyRelative = "";
         }
 
         int finalMaxKeysToList = maxKeysToList;
@@ -204,7 +204,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
         // handle empty relativeKey
         if (isEmpty(keyRelative)) {
-            return Maybe.error(emptyKeyRelativeException());
+            keyRelative = "";
         }
 
         int finalMaxKeysToList = maxKeysToList;

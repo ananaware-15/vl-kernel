@@ -132,8 +132,11 @@ public class ApplicationHealthCheck {
     public static String getHealthCheckStatus() {
 
         JsonObject healthCheckStatuses = new JsonObject();
-        INSTANCE.healthChecksMap.values()
-                .stream().forEach(h -> healthCheckStatuses.put(h.id.toString(), h.getHealthCheckStatus()));
+
+        if (Objects.nonNull(INSTANCE)) {
+            INSTANCE.healthChecksMap.values()
+                    .stream().forEach(h -> healthCheckStatuses.put(h.id.toString(), h.getHealthCheckStatus()));
+        }
 
         JsonObject healthStatus = getAppHealthCheckStatusJson(healthCheckStatuses);
         return healthStatus.toString();
@@ -145,8 +148,8 @@ public class ApplicationHealthCheck {
      * @return Json string of health check status.
      */
     public static String getHealthCheckStatus(int healthCheckId) {
-        JsonObject healthCheckStatuses = Optional.ofNullable(INSTANCE.healthChecksMap.get(healthCheckId))
-                .map(HealthCheck::getHealthCheckStatus)
+        JsonObject healthCheckStatus = Optional.ofNullable(INSTANCE.healthChecksMap.get(healthCheckId))
+                .map(h -> new JsonObject(Map.of(h.id.toString(), h.getHealthCheckStatus())))
                 .orElseGet(() -> {
                     JsonObject notFound = new JsonObject();
                     notFound.put("id", healthCheckId);
@@ -155,7 +158,7 @@ public class ApplicationHealthCheck {
                     return notFound;
                 });
 
-        JsonObject healthStatus = getAppHealthCheckStatusJson(healthCheckStatuses);
+        JsonObject healthStatus = getAppHealthCheckStatusJson(healthCheckStatus);
         return healthStatus.toString();
     }
 

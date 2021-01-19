@@ -77,7 +77,7 @@ public abstract class HealthCheck<T> {
     public JsonObject getHealthCheckStatus() {
         JsonObject healthStatus = new JsonObject();
         healthStatus.put("id", this.id);
-        healthStatus.put("healthcheckName", this.name);
+        healthStatus.put("healthCheckName", this.name);
         healthStatus.put("isHealthy", this.isHealthy());
         healthStatus.put("failureReason", this.getFailureReason());
 

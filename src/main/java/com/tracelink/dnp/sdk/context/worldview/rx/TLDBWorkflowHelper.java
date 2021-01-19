@@ -144,7 +144,7 @@ public class TLDBWorkflowHelper {
                                                                                                 JsonObject newObject) {
         WorkflowManagerReadWorkflowVersionV1 request = new WorkflowManagerReadWorkflowVersionV1()
                 .withData(new com.tracelink.dnp.pojos.workflowmanager.readworkflowversionv1.Data()
-                        .withObjectType(newObject.getString(JsonAttributes.OBJECT_TYPE))
+                        .withObjectType(getObjectTypeFromHeader(newObject))
                         .withOwnerId(context.headers().event().ownerId()));
         context.log().info("Workflow TLDBClientRxImpl Initializing workflow state for new object");
         //TODO Cache response to prevent strain on subsequent inserts
@@ -386,7 +386,7 @@ public class TLDBWorkflowHelper {
                         .withFromState(new WorkflowState().withBaseState(BEGIN_STATE)));
         WorkflowManagerReadWorkflowVersionV1 request = new WorkflowManagerReadWorkflowVersionV1()
                 .withData(new com.tracelink.dnp.pojos.workflowmanager.readworkflowversionv1.Data()
-                        .withObjectType(newObject.getString(JsonAttributes.OBJECT_TYPE))
+                        .withObjectType(getObjectTypeFromHeader(newObject))
                         .withOwnerId(context.headers().event().ownerId()));
         context.log().debug(
                 "Workflow TLDBClientRxImpl Initializing workflow state for new object");
@@ -437,5 +437,20 @@ public class TLDBWorkflowHelper {
                 + "    \"currentBaseState\": \"Begin\",\n"
                 + "    \"currentSubState\": \"Begin\"\n"
                 + "}";
+    }
+
+    /**
+     * When requesting workflow version, the version is not included on the object type.
+     *
+     * @param newObject Object being saved
+     * @return objectType without version
+     */
+    private static String getObjectTypeFromHeader(JsonObject newObject) {
+        String objectType = newObject.getString(JsonAttributes.OBJECT_TYPE);
+        String[] parsedObjectType = objectType.split(":");
+        if (parsedObjectType.length > 1) {
+            objectType = String.join(":", parsedObjectType[0], parsedObjectType[1]);
+        }
+        return objectType;
     }
 }

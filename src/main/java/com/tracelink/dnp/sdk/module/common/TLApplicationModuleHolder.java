@@ -94,7 +94,10 @@ public interface TLApplicationModuleHolder {
 
         @Override
         protected Handler<Promise<Void>> getCheckCommand() {
-            return voidPromise -> holder.doHealthCheck(this.context);
+            return voidPromise -> holder.doHealthCheck(this.context)
+                    .doOnComplete(voidPromise::complete)
+                    .doOnError(voidPromise::fail)
+                    .subscribe();
         }
     }
 }

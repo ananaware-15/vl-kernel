@@ -109,9 +109,29 @@ public class ApplicationHealthCheckTest {
         assertEquals(expectedApplicationHealthyStatus.toString(),
                 actualApplicationHealthyStatusSingle);
 
-        // TODO: Assert health status single not found
+        getHealthCheckStatusOfNotFound();
 
         vertx.close();
+    }
+
+    private void getHealthCheckStatusOfNotFound() {
+        Integer notFoundId = -1;
+
+        JsonObject expectedApplicationHealthyStatusWithNotFoundHealthCheck = getHealthStatusesDefault(true);
+        JsonObject notFound = new JsonObject();
+        notFound.put("id", notFoundId);
+        notFound.put("isHealthy", null);
+        notFound.put("failureReason", "HealthCheck with id not found.");
+
+        JsonObject healthCheckStatuses = expectedApplicationHealthyStatusWithNotFoundHealthCheck
+                .getJsonObject("healthCheckStatuses");
+
+        healthCheckStatuses.put(notFoundId.toString(), notFound);
+
+        String actualApplicationHealthyStatusWithNotFoundHealthCheck = ApplicationHealthCheck
+                .getHealthCheckStatus(notFoundId);
+        assertEquals(expectedApplicationHealthyStatusWithNotFoundHealthCheck.toString(),
+                actualApplicationHealthyStatusWithNotFoundHealthCheck);
     }
 
     private HealthCheck<?> createHealthCheck(Vertx vertx, boolean goodOne, String name) {

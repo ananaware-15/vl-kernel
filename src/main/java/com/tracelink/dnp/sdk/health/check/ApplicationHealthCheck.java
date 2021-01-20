@@ -147,7 +147,7 @@ public class ApplicationHealthCheck {
      * @param healthCheckId - The health check id.
      * @return Json string of health check status.
      */
-    public static String getHealthCheckStatus(int healthCheckId) {
+    public static String getHealthCheckStatus(Integer healthCheckId) {
         JsonObject healthCheckStatus = Optional.ofNullable(INSTANCE.healthChecksMap.get(healthCheckId))
                 .map(h -> new JsonObject(Map.of(h.id.toString(), h.getHealthCheckStatus())))
                 .orElseGet(() -> {
@@ -155,7 +155,7 @@ public class ApplicationHealthCheck {
                     notFound.put("id", healthCheckId);
                     notFound.put("isHealthy", null);
                     notFound.put("failureReason", "HealthCheck with id not found.");
-                    return notFound;
+                    return new JsonObject(Map.of(healthCheckId.toString(), notFound));
                 });
 
         JsonObject healthStatus = getAppHealthCheckStatusJson(healthCheckStatus);

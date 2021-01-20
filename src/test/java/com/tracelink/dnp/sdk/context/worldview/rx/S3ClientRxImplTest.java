@@ -35,6 +35,7 @@ import org.powermock.api.mockito.PowerMockito;
 import software.amazon.awssdk.services.s3.model.AbortMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CompletedPart;
+import software.amazon.awssdk.services.s3.model.CopyObjectResponse;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
@@ -42,7 +43,6 @@ import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -195,10 +195,13 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertNull(err2[0]);
 
         //add an object to the "transfer" bucket
-        addToTransferBucket();
+        addToBucket(S3TypeEnum.TRANSFER);
+
+        //add an object to the "quarantine" bucket
+        addToBucket(S3TypeEnum.QUARANTINE);
     }
 
-    private static void addToTransferBucket() throws Exception {
+    private static void addToBucket(S3TypeEnum s3TypeEnum) throws Exception {
         Map<String, String> metadata = new HashMap<>();
         metadata.put("ownerId", ownerId);
         metadata.put("schemaId", "user-schema.json");
@@ -225,7 +228,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                         )
                 );
 
-        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.TRANSFER, testKey1, jsonObject, S3Options.builder().build())
+        s3ClientRxUnderTest.putModeledObject(s3TypeEnum, testKey1, jsonObject, S3Options.builder().build())
                 .test()
                 .awaitCount(1)
                 .assertValueCount(1)
@@ -493,10 +496,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         // try to get the metadata of the copied object
         s3ClientRxUnderTest.getUnmodeledObjectAsBytes(destinationS3Type, destinationKeyRelative)
-                .map(bytes -> {
-                    System.out.println("Object bytes = " + Arrays.toString(bytes));
-                    return bytes;
-                })
+                .map(bytes -> bytes)
                 .isEmpty()
                 .map(empty -> {
                     if (empty) {
@@ -506,7 +506,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 })
                 .doOnError(throwable -> {
                     throwable.printStackTrace();
-                    System.out.println("Failed to get the object, error = " + throwable.getMessage());
                 }).test().awaitCount(1).assertNoErrors();
     }
 

@@ -55,4 +55,9 @@ public class DnpApplicationModuleHolder extends JavaApplicationModuleHolder impl
     public String toString() {
         return "Application Module: " + appModuleName;
     }
+
+    @Override
+    public Completable doHealthCheck(TLContext context) {
+        return getContext(context).andThen(applicationModule::healthCheck).toMaybe().ignoreElement();
+    }
 }

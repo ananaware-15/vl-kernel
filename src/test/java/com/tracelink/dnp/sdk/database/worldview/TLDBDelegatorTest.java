@@ -146,6 +146,7 @@ public class TLDBDelegatorTest {
         TLDBDelegator.ReadContextPack contextPack = new TLDBDelegator.ReadContextPack();
         // create context pack
         ReadContext readContext = ReadContext.builder().setKeyOnly(true).setLuceneFieldsOnly(true).build();
+        contextPack.setUserId(Guid.type1());
         contextPack.setOwnerId(Guid.type1());
         contextPack.setRequesterMemberships(Sets.newHashSet(Guid.type1(), Guid.type1()));
         contextPack.setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class));
@@ -153,6 +154,7 @@ public class TLDBDelegatorTest {
         // gen internal context
         com.tracelink.wv.common.model.context.ReadContext internalContext =
                 Whitebox.invokeMethod(delegator, "genInternalReadContext", contextPack);
+        assertEquals(contextPack.getUserId(), internalContext.getUserId().get());
         assertEquals(contextPack.getOwnerId(), internalContext.getOwnerId().get());
         assertEquals(contextPack.getRequesterMemberships(), internalContext.getRequesterMemberships());
         assertEquals(contextPack.getContextLogger(), internalContext.getLogger());
@@ -170,6 +172,7 @@ public class TLDBDelegatorTest {
         TLDBDelegator.WriteContextPack contextPack = new TLDBDelegator.WriteContextPack();
         // create context pack
         WriteContext writeContext = WriteContext.builder().setSkipVerChk(true).build();
+        contextPack.setUserId(Guid.type1());
         contextPack.setOwnerId(Guid.type1());
         contextPack.setRequesterMemberships(Sets.newHashSet(Guid.type1(), Guid.type1()));
         contextPack.setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class));
@@ -177,6 +180,7 @@ public class TLDBDelegatorTest {
         // gen internal context
         com.tracelink.wv.common.model.context.WriteContext internalContext =
                 Whitebox.invokeMethod(delegator, "genInternalWriteContext", contextPack);
+        assertEquals(contextPack.getUserId(), internalContext.getUserId().get());
         assertEquals(contextPack.getOwnerId(), internalContext.getOwnerId().get());
         assertEquals(contextPack.getRequesterMemberships(), internalContext.getRequesterMemberships());
         assertEquals(contextPack.getContextLogger(), internalContext.getLogger());

@@ -232,7 +232,8 @@ public class JsExecutor {
                 .filter(MapUtils::isNotEmpty)
                 .flatMap(Json::encode)
                 .recoverWith(ex -> ex instanceof NoSuchElementException
-                                   ? Try.failure(new UnsupportedOperationException("No data returned"))
+                                   ? Try.failure(new UnsupportedOperationException(
+                                           "No data returned, is the handler missing a return statement?"))
                                    : Try.failure(ex));
     }
 

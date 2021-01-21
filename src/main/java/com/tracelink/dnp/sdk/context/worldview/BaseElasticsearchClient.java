@@ -404,7 +404,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                     + "is missing to query the object type %s", schemaId));
         }
 
-        if (AccessControlHelper.isAppOwner(ownerId, processNetworkMembershipNetworkNodeIds)) {
+        if (AccessControlHelper.isOwner(processNetworkId, processNetworkMembershipNetworkNodeIds)) {
             queryStringSB.append(injectProcessNetworkAccessControl(schemaId))
                     .append(injectOwnerAccessControl());
         } else {
@@ -429,7 +429,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                     + "is missing to query the object type %s", schemaId));
         }
 
-        if (AccessControlHelper.isAppOwner(ownerId, appMembershipNetworkNodeIds)) {
+        if (AccessControlHelper.isOwner(ownerId, appMembershipNetworkNodeIds)) {
             queryStringSB.append(injectOwnerAccessControl());
         } else {
             queryStringSB.append(injectOwnerAccessControl())

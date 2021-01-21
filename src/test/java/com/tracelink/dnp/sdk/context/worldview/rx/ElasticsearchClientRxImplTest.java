@@ -324,16 +324,15 @@ public class ElasticsearchClientRxImplTest {
     public void testSearchWithLinkingOff() throws InterruptedException {
         System.out.println("***** " + name.getMethodName() + " *****");
 
-        String processNetworkId = null;
         WvAccessControls wvAccessControls = WvAccessControls.create(
-                mockOwnerMemberships(defaultOwnerId, defaultAppName, processNetworkId),
+                mockOwnerMemberships(defaultOwnerId, defaultAppName, null),
                 false,
                 Sets.newHashSet(),
                 contextLogger
         );
 
         ElasticsearchClientRx elasticsearchClientRx = createElasticsearchClient(defaultAppName, defaultDataspace,
-                defaultOwnerId, wvAccessControls, processNetworkId);
+                defaultOwnerId, wvAccessControls, null);
 
         loadData(elasticsearchClientRx, defaultData);
         QueryObject queryObject = QueryObject.builder(
@@ -877,7 +876,7 @@ public class ElasticsearchClientRxImplTest {
 
         var membershipNetworkNodeIds = tlAuthzTokenClient.getMembershipNetworkNodeId(defaultOwnerId,
                 defaultAppName);
-        if (AccessControlHelper.isAppOwner(defaultOwnerId, membershipNetworkNodeIds)) {
+        if (AccessControlHelper.isOwner(defaultOwnerId, membershipNetworkNodeIds)) {
             assertTrue(getAction.get().getResponses()[0].getResponse().isExists());
             loadData(updateElasticsearchClientRx, List.of("/elasticsearch/data/dnpPlayer1.data.json"));
 
@@ -1366,7 +1365,7 @@ public class ElasticsearchClientRxImplTest {
         TLAuthzTokenClient tokenClient = mock(TLAuthzTokenClient.class);
         when(tokenClient.getMembershipNetworkNodeId(appOwnerId, appName)).thenReturn(Sets.newHashSet(appOwnerId));
         if (processNetworkId != null) {
-            when(tokenClient.getProcessNetworkMembershipNetworkNodeIds(processNetworkId)).thenReturn(Sets.newHashSet(appOwnerId));
+            when(tokenClient.getProcessNetworkMembershipNetworkNodeIds(processNetworkId)).thenReturn(Sets.newHashSet(processNetworkId));
         }
         when(tokenClient.getNetworkNodeId()).thenReturn(appOwnerId);
         return tokenClient;

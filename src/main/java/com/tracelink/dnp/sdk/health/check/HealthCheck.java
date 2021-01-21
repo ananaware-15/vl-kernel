@@ -8,6 +8,7 @@ import io.vertx.circuitbreaker.CircuitBreakerOptions;
 import io.vertx.core.Handler;
 import io.vertx.core.Promise;
 import io.vertx.core.Vertx;
+import io.vertx.core.json.JsonObject;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -67,6 +68,20 @@ public abstract class HealthCheck<T> {
      */
     public String getFailureReason() {
         return failureReason.get();
+    }
+
+    /**
+     * Gets the health check status.
+     * @return Json Object containing the health check status information.
+     */
+    public JsonObject getHealthCheckStatus() {
+        JsonObject healthStatus = new JsonObject();
+        healthStatus.put("id", this.id);
+        healthStatus.put("healthCheckName", this.name);
+        healthStatus.put("isHealthy", this.isHealthy());
+        healthStatus.put("failureReason", this.getFailureReason());
+
+        return healthStatus;
     }
 
     /**

@@ -98,7 +98,6 @@ public class WvAccessControls {
 
         DataAccessControl.Builder dataAccessControlBuilder =
                 DataAccessControl.builder(accessControlFields.get(OWNER_ID).toString(),
-                        accessControlFields.get(OBJECT_TYPE).toString(),
                         accessControlFields.get(SCHEMA_ID).toString(),
                         (Integer) accessControlFields.get(SCHEMA_VERSION));
 

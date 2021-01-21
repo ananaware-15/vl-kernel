@@ -334,6 +334,21 @@ public class TLDBClientPositiveTest {
     }
 
     @Test
+    public void dnpContextUserIdTest() throws Exception {
+        // client without dnp context
+        TLDBClientImpl client1 = new TLDBClientImpl(delegator);
+        assertNull(Whitebox.invokeMethod(client1, "getUserId"));
+
+        // mock owner id
+        String userId = Guid.type1();
+        DnpContext dnpContext = mockUserId(userId);
+        // client with dnp context
+        TLDBClientImpl client2 = new TLDBClientImpl(delegator);
+        client2.setContext(dnpContext);
+        assertEquals(userId, Whitebox.invokeMethod(client2, "getUserId"));
+    }
+
+    @Test
     public void dnpContextOwnerIdTest() throws Exception {
         // client without dnp context
         TLDBClientImpl client1 = new TLDBClientImpl(delegator);
@@ -404,6 +419,16 @@ public class TLDBClientPositiveTest {
         client.setAccessControlContext(null, false, null);
         assertFalse(Whitebox.invokeMethod(client, "isLinking"));
         assertNull(Whitebox.invokeMethod(client, "getLinkingOff"));
+    }
+
+    private DnpContext mockUserId(String userId) {
+        EventHeaders eventHeaders = mock(EventHeaders.class);
+        when(eventHeaders.userId()).thenReturn(userId);
+        Headers headers = mock(Headers.class);
+        when(headers.event()).thenReturn(eventHeaders);
+        DnpContext dnpContext = mock(DnpContext.class);
+        when(dnpContext.headers()).thenReturn(headers);
+        return dnpContext;
     }
 
     private DnpContext mockOwnerId(String ownerId, String appName) {

@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
+import com.tracelink.dnp.api.context.solution.rx.SolutionClientRx;
 import com.tracelink.dnp.api.context.timer.rx.TimerClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
@@ -26,6 +27,7 @@ import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.js.rx.JavaScriptClientRxImpl;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
+import com.tracelink.dnp.sdk.context.solution.rx.SolutionClientRxImpl;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
@@ -74,6 +76,7 @@ public class DnpContextRxImpl implements DnpContextRx {
     private WorldviewClientRx worldviewClient;
     private final MetricClient metricClient;
     private final JavaScriptClientRx javaScriptClient;
+    private final SolutionClientRx solutionClient;
 
     /**
      * Construct new DnpContextRxImpl.
@@ -88,6 +91,7 @@ public class DnpContextRxImpl implements DnpContextRx {
         this.metricClient = DefaultMetricRegistry.instance();
         this.javaScriptClient = new JavaScriptClientRxImpl(builder);
         this.instanceCacheClient = new InstanceCacheClientImpl(builder.getModuleContext());
+        this.solutionClient = new SolutionClientRxImpl(builder);
     }
 
     /**
@@ -282,6 +286,11 @@ public class DnpContextRxImpl implements DnpContextRx {
     @Override
     public MetricClient metric() {
         return metricClient;
+    }
+
+    @Override
+    public SolutionClientRx solution() {
+        return solutionClient;
     }
 
     @Override

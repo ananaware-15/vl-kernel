@@ -9,6 +9,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.context.policy.PolicyClient;
 import com.tracelink.dnp.api.context.secret.SecretClient;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.timer.TimerClient;
 import com.tracelink.dnp.api.context.transport.TransportClient;
 import com.tracelink.dnp.api.context.worldview.ElasticsearchClient;
@@ -22,6 +23,7 @@ import com.tracelink.dnp.sdk.context.cache.InstanceCacheClientImpl;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.policy.DnpPolicyClientImpl;
+import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
 import com.tracelink.dnp.sdk.context.timer.TimerClientImpl;
 import com.tracelink.dnp.sdk.context.transport.TransportClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.MemcachedClientImpl;
@@ -66,6 +68,7 @@ public class DnpContextImpl implements DnpContext {
     private final InstanceCacheClient instanceCacheClient;
     private WorldviewClient worldviewClient;
     private final MetricClient metricClient;
+    private final SolutionClient solutionClient;
 
     /**
      * Construct new DnpContextImpl.
@@ -80,6 +83,7 @@ public class DnpContextImpl implements DnpContext {
         this.instanceCacheClient = new InstanceCacheClientImpl(builder.getModuleContext());
         this.secretClient = null;       // TODO
         this.metricClient = DefaultMetricRegistry.instance();
+        this.solutionClient = new SolutionClientImpl(builder);
     }
 
     /**
@@ -265,6 +269,11 @@ public class DnpContextImpl implements DnpContext {
     @Override
     public MetricClient metric() {
         return metricClient;
+    }
+
+    @Override
+    public SolutionClient solution() {
+        return solutionClient;
     }
 
     public static DnpContextBuilder builder() {

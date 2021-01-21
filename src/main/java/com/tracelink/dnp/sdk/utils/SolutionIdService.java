@@ -11,15 +11,15 @@ public class SolutionIdService {
 
     private static final SolutionIdService INSTANCE = new SolutionIdService();
     private static final String DELIMITER = ".";
-    private static final long maxSize = 500;
-    private static final long timeToLive = 24;
+    private static final long MAX_SIZE = 500;
+    private static final long TIME_TO_LIVE = 10;
 
     private final LoadingCache<String, String> solutionIdCache;
 
     private SolutionIdService() {
         solutionIdCache = CacheBuilder.newBuilder()
-                                      .maximumSize(maxSize)
-                                      .expireAfterWrite(timeToLive, TimeUnit.HOURS)
+                                      .maximumSize(MAX_SIZE)
+                                      .expireAfterWrite(TIME_TO_LIVE, TimeUnit.MINUTES)
                                       .recordStats()
                                       .build(new CacheLoader<String, String>() {
                                           @Override
@@ -32,6 +32,7 @@ public class SolutionIdService {
 
     /**
      * Retrieve the Solution ID from the local cache, or NAA if it is not present in the cache.
+     *
      * @param appName           - App name
      * @param ownerId           - Owner ID
      * @param processNetworkId  - Process network ID

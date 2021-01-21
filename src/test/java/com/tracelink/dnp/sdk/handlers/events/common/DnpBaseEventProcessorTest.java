@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.handlers.events.common;
 
 import com.networknt.schema.JsonSchemaException;
+import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
@@ -11,6 +12,7 @@ import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.ProcessorTestBase;
 import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerGood;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
+import com.tracelink.dnp.sdk.utils.SolutionIdService;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Maybe;
@@ -24,6 +26,7 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -34,17 +37,14 @@ import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.mockTLDBClientRxInit;
 import static com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.buildProcessor;
-import static org.hamcrest.Matchers.containsString;
-import static org.hamcrest.Matchers.instanceOf;
-import static org.hamcrest.Matchers.is;
-import static org.hamcrest.Matchers.not;
-import static org.hamcrest.Matchers.nullValue;
+import static org.hamcrest.Matchers.*;
 import static org.junit.Assert.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 
 @SuppressWarnings({"rawtypes"})
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PrepareForTest({TLDBDelegator.class})
+@PrepareForTest({TLDBDelegator.class, SolutionIdService.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class DnpBaseEventProcessorTest extends ProcessorTestBase {
 
@@ -75,6 +75,11 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
 
     @Test(timeout = TIMEOUT)
     public void testExtractHeadersAndBuildContextSuccess() throws InterruptedException {
+        PowerMockito.mockStatic(SolutionIdService.class);
+        String solutionId = "xyz";
+        PowerMockito.when(SolutionIdService.getSolutionId(any(), any(), any()))
+                    .thenReturn(Try.success(solutionId));
+
         DnpEventProcessor processor = buildProcessor(new TLEventHandlerGood());
         assertThat(processor, is(not(nullValue())));
 
@@ -100,8 +105,21 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
 
         result
                 .doOnSuccess(r -> {
-                    assertThat(r.context(), is(not(nullValue())));
                     assertThat(r.payload(), is(eventBody));
+                    assertThat(r.context(), is(not(nullValue())));
+                    assertThat(r.context().log(), is(not(nullValue())));
+                    assertThat(r.context().headers(), is(not(nullValue())));
+
+                    DnpContext dnpContext = (DnpContext) r.context();
+                    assertThat(dnpContext.configuration(), is(not(nullValue())));
+                    assertThat(dnpContext.policy(), is(not(nullValue())));
+                    assertThat(dnpContext.timer(), is(not(nullValue())));
+                    assertThat(dnpContext.transport(), is(not(nullValue())));
+                    assertThat(dnpContext.instanceCache(), is(not(nullValue())));
+                    assertThat(dnpContext.worldview(), is(not(nullValue())));
+                    assertThat(dnpContext.metric(), is(not(nullValue())));
+                    assertThat(dnpContext.solution(), is(not(nullValue())));
+                    assertThat(dnpContext.solution().id(), is(solutionId));
                 })
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)

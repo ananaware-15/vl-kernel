@@ -12,6 +12,7 @@ import com.tracelink.dnp.sdk.config.TLConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
+import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.health.liveness.LivenessStatus;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
@@ -138,6 +139,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         router.get("/alive").handler(this::getAlive);
 
+        router.get("/ready").handler(this::getReady);
+
         HttpServer server = vertx.createHttpServer();
         server.requestHandler(router)
                 .rxListen(Integer.parseInt(System.getProperty("port", "9000")))
@@ -173,6 +176,11 @@ public class TLKernelVerticle extends TLBaseVerticle {
         } else {
             return Completable.complete();
         }
+    }
+
+    private void getReady(RoutingContext routingContext) {
+        String healthCheckStatus = ApplicationHealthCheck.getHealthCheckStatus();
+        routingContext.response().setStatusCode(200).end(healthCheckStatus);
     }
 
     private void getAlive(RoutingContext routingContext) {

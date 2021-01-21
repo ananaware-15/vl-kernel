@@ -145,7 +145,7 @@ class ElasticsearchClientJsTest extends JsTestBase {
         BDDMockito.given(AwsClientConfigRegistry.getConfig(contextLogger, moduleContext))
                 .willReturn(Mockito.mock(AwsClientConfiguration.class));
         WvAccessControls wvAccessControlsMock = WvAccessControls.create(
-                ElasticsearchClientRxImplTest.mockOwnerMemberships(ownerId, appName),
+                ElasticsearchClientRxImplTest.mockOwnerMemberships(ownerId, appName, null),
                 true,
                 Sets.newHashSet(),
                 contextLogger
@@ -183,7 +183,7 @@ class ElasticsearchClientJsTest extends JsTestBase {
         String ownerId = "prometheus";
         Mockito.when(eventHeaders.ownerId()).thenReturn(ownerId);
         WvAccessControls wvAccessControlsMock = WvAccessControls.create(
-                ElasticsearchClientRxImplTest.mockOwnerMemberships(ownerId, appName),
+                ElasticsearchClientRxImplTest.mockOwnerMemberships(ownerId, appName, null),
                 true,
                 Sets.newHashSet(),
                 contextLogger

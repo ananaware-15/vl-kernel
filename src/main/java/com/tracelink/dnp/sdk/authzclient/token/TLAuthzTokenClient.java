@@ -56,6 +56,7 @@ public class TLAuthzTokenClient {
     private String networkNodeId = StringUtils.EMPTY;
     // map for app owner and app name to network node id set
     private Map<Pair<String, String>, Set<String>> appOwnerAppNameNetworkNodeIdsMap = new ConcurrentHashMap<>();
+    private Map<String, Set<String>> processNetworkNetworkNodeIdsMap = new ConcurrentHashMap<>();
     private JsonObject authzClaims = new JsonObject();
     private VaultKeyLoader vaultKeyLoader;
 
@@ -127,6 +128,20 @@ public class TLAuthzTokenClient {
     public Set<String> getMembershipNetworkNodeId(String appOwnerId, String appName) {
         return appOwnerAppNameNetworkNodeIdsMap.getOrDefault(Pair.of(appOwnerId, appName), new HashSet<>());
     }
+
+    /**
+     * Get network node ids associated with process network membership
+     *
+     * @param processNetworkId process network id
+     * @return network node ids associated with a given process network membership
+     */
+    public Set<String> getProcessNetworkMembershipNetworkNodeIds(String processNetworkId) {
+        // TODO: Currently this always return an empty set, need to code the
+        //  implementation once the new token format is available
+        return processNetworkNetworkNodeIdsMap.getOrDefault(processNetworkId, new HashSet<>());
+    }
+
+
 
     /**
      * Get the entirety of the AuthZ token claims.

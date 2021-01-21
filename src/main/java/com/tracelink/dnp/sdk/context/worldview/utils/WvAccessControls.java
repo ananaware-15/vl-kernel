@@ -64,19 +64,6 @@ public class WvAccessControls {
     }
 
     /**
-     * Return the partner node ids for this app that are associated with this user's company
-     * @param dnpHeaderData dnp header data
-     * @return partnerNodeIds
-     */
-    public Set<String> getPartnerNodeIds(DnpHeaderData dnpHeaderData) {
-        Set<String> membershipNetworkNodeIds = tokenClient.getMembershipNetworkNodeId(
-                dnpHeaderData.getOwnerId(),
-                dnpHeaderData.getAppName());
-        membershipNetworkNodeIds.remove(dnpHeaderData.getOwnerId());
-        return membershipNetworkNodeIds;
-    }
-
-    /**
      * Check if user has access to read, update and delete
      *
      * @param targetObjectId        identifier for target object e.g. primary key for TLDB or key relative for s3
@@ -103,7 +90,8 @@ public class WvAccessControls {
                 );
 
         if (dnpHeaderData.getProcessNetworkId() != null) {
-            requestAccessControlBuilder.withProcessNetworkId(dnpHeaderData.getProcessNetworkId());
+            requestAccessControlBuilder.withProcessNetworkInfo(dnpHeaderData.getProcessNetworkId(),
+                    tokenClient.getProcessNetworkMembershipNetworkNodeIds(dnpHeaderData.getProcessNetworkId()));
         }
 
         var requestAccessControl = requestAccessControlBuilder.build();

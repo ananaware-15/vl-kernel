@@ -17,6 +17,7 @@ import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.security.AccessControlHelper;
 import com.tracelink.wv.utils.util.json.JsonUtils;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.elasticsearch.action.DocWriteRequest;
@@ -369,44 +370,87 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      * @throws Exception Exception
      */
     protected String injectAccessControl(String schemaId) throws Exception {
-        // add owner id
-        StringBuilder queryStringSB = new StringBuilder(" AND " + OWNER_ID + ":" + ownerId);
 
-        var membershipNetworkNodeIds = wvAccessControls.getTokenClient()
-                .getMembershipNetworkNodeId(ownerId, application);
-        if (!AccessControlHelper.isAppOwner(ownerId, membershipNetworkNodeIds)) {
-            if (AccessControlHelper.isLinkingEnabled(schemaId,
-                    wvAccessControls.isLinkingOn(),
-                    wvAccessControls.getLinkingOffObjectTypes())) {
-                // add partner node ids
-                if (wvAccessControls.getPartnerNodeIds(dnpHeaderData).size() > 0) {
-                    queryStringSB.append(" AND ").append(inPartnerNodeId(schemaId,
-                            wvAccessControls.getPartnerNodeIds(dnpHeaderData)));
-                } else {
-                    throw new AccessDeniedException(String.format("Invalid request - membership "
-                                    + "is missing to query the object type %s", schemaId));
-                }
-            }
-        }
+        boolean isLinkingEnabled = AccessControlHelper.isLinkingEnabled(schemaId,
+                wvAccessControls.isLinkingOn(),
+                wvAccessControls.getLinkingOffObjectTypes());
 
         if (schemaValidator.getSchema(schemaId).getDataNode().findValue(PROCESS_NETWORK_ID) != null) {
-            if (!StringUtils.isEmpty(dnpHeaderData.getProcessNetworkId())) {
-                queryStringSB.append(" AND ").append(schemaId).append(".").append(PROCESS_NETWORK_ID).append(":")
-                        .append(dnpHeaderData.getProcessNetworkId());
-            } else {
-                //throw invalid search value that makes the query return 0 result
-                throw new AccessDeniedException(
-                        String.format("Invalid request - processNetworkId "
-                                        + "is missing to query the object type %s",
-                                schemaId));
-            }
+            return injectProcessNetworkMembership(schemaId);
+        } else if (isLinkingEnabled) {
+            return injectApplicationMembership(schemaId);
+        } else {
+            return injectOwnerAccessControl();
+        }
+
+    }
+
+    private String injectProcessNetworkMembership(String schemaId) throws AccessDeniedException {
+
+        StringBuilder queryStringSB = new StringBuilder();
+
+        if (StringUtils.isEmpty(dnpHeaderData.getProcessNetworkId())) {
+            throw new AccessDeniedException(
+                    String.format("Invalid request - processNetworkId "
+                                    + "is missing to query the object type %s",
+                            schemaId));
+        }
+
+        var processNetworkMembershipNetworkNodeIds = wvAccessControls
+                .getTokenClient().getProcessNetworkMembershipNetworkNodeIds(processNetworkId);
+
+        if (CollectionUtils.isEmpty(processNetworkMembershipNetworkNodeIds)) {
+            throw new AccessDeniedException(String.format("Invalid request - membership "
+                    + "is missing to query the object type %s", schemaId));
+        }
+
+        if (AccessControlHelper.isAppOwner(ownerId, processNetworkMembershipNetworkNodeIds)) {
+            queryStringSB.append(injectProcessNetworkAccessControl(schemaId))
+                    .append(injectOwnerAccessControl());
+        } else {
+            queryStringSB.append(injectProcessNetworkAccessControl(schemaId))
+                    .append(injectOwnerAccessControl())
+                    .append(injectPartnerAccessControl(schemaId, processNetworkMembershipNetworkNodeIds));
+        }
+
+        return queryStringSB.toString();
+
+    }
+
+    private String injectApplicationMembership(String schemaId) throws AccessDeniedException {
+
+        StringBuilder queryStringSB = new StringBuilder();
+
+        var appMembershipNetworkNodeIds = wvAccessControls.getTokenClient()
+                .getMembershipNetworkNodeId(ownerId, application);
+
+        if (CollectionUtils.isEmpty(appMembershipNetworkNodeIds)) {
+            throw new AccessDeniedException(String.format("Invalid request - membership "
+                    + "is missing to query the object type %s", schemaId));
+        }
+
+        if (AccessControlHelper.isAppOwner(ownerId, appMembershipNetworkNodeIds)) {
+            queryStringSB.append(injectOwnerAccessControl());
+        } else {
+            queryStringSB.append(injectOwnerAccessControl())
+                    .append(injectPartnerAccessControl(schemaId, appMembershipNetworkNodeIds));
+
         }
         return queryStringSB.toString();
     }
 
+    private String injectProcessNetworkAccessControl(String schemaId) {
+        return " AND " + schemaId + "." + PROCESS_NETWORK_ID + ":"
+                + dnpHeaderData.getProcessNetworkId();
+    }
 
-    private String inPartnerNodeId(String schemaId, Set<String> partnerNodeId) {
-        StringBuilder sb = new StringBuilder(schemaId + "." + PARTNER_NODE_ID + ":(");
+    private String injectOwnerAccessControl() {
+        return " AND " + OWNER_ID + ":" + ownerId;
+    }
+
+
+    private String injectPartnerAccessControl(String schemaId, Set<String> partnerNodeId) {
+        StringBuilder sb = new StringBuilder(" AND " + schemaId + "." + PARTNER_NODE_ID + ":(");
         Iterator<String> itr = partnerNodeId.iterator();
         if (itr.hasNext()) {
             sb.append(itr.next());

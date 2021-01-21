@@ -229,7 +229,6 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
     private Map<String, Object> getAccessControlFields(Map<String, Object> indexedDoc) {
         Map<String, Object> accessControlFields =
                 new HashMap<>(Map.of(OWNER_ID, indexedDoc.get(OWNER_ID).toString(),
-                        OBJECT_TYPE, indexedDoc.get(OBJECT_TYPE).toString(),
                         SCHEMA_ID, indexedDoc.get(SCHEMA_ID).toString(),
                         SCHEMA_VERSION, indexedDoc.get(SCHEMA_VERSION)));
 

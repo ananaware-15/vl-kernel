@@ -122,7 +122,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
         ModuleConfigMonitor.register(moduleContext, this::onConfigChange);
 
-        com.tracelink.dnp.adminutils.MessageClientBuilder.build = header -> {
+        com.tracelink.dnp.adminutils.MessageClient.publishFactUnsafe = (header, messageType, payload) -> {
             var logger = Utils.createLogger(
                     header.getDataspace(),
                     header.getEventName(),
@@ -131,7 +131,8 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
                     header.getLicensePlate(),
                     moduleContext
             );
-            return new MessageClientRxImpl(logger, header, moduleContext, vertx);
+            var client = new MessageClientRxImpl(logger, header, moduleContext, vertx);
+            return client.publishFactBaseUnsafe(messageType, payload);
         };
 
         com.tracelink.dnp.adminutils.EventUtils.createFromMethod = EventUtils::createFromMethod;

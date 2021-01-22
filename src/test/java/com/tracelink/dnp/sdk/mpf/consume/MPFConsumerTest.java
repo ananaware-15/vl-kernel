@@ -200,59 +200,12 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         }
     }
 
-    public static class TLDeciderTest2 extends TLDeciderMessageHandler { // todo rename if it works
-
-        @Override
-        public TLDeciderMessageReturn processMessage(DnpContext dnpContext, MPFContext mpfContext, TLObject payload) {
-            System.out.println("processMessage.");
-            return null;
-        }
-    }
-
     public static class DeciderTestProcessor extends DnpDeciderProcessorRx {
 
         String name;
 
         public DeciderTestProcessor(Vertx vertx, ExecutorService threadPool, JsonObject moduleConfig, ModuleContext moduleContext, String licensePlate, String name) {
             super(vertx, threadPool, moduleConfig, moduleContext, new TLDeciderTest(), licensePlate);
-            this.name = name;
-        }
-
-        @Override
-        protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermidateMessage intermidateMessage) {
-            System.out.println("DeciderTestProcessor.handleMessage.");
-            TLFactMessage factMessage = new TLFactMessage();
-            factMessage.setMessageType(FACT_MESSAGE_TYPE);
-            factMessage.setPayload(new HelloResponse());
-            List<TLFactMessage> facts = new ArrayList<>();
-            facts.add(factMessage);
-            TLDeciderMessage deciderMessage = new TLEndProcessingMessage();
-            deciderMessage.setMessageType(DECIDER_MESSAGE_TYPE);
-            deciderMessage.setMessageService(DECIDER_MESSAGE_SERVICE);
-            deciderMessage.setPayload(new HelloResponse());
-            TLDeciderMessageReturnSuccess deciderMessageReturn = new TLDeciderMessageReturnSuccess();
-            deciderMessageReturn.setFacts(facts);
-            deciderMessageReturn.setDeciderMessage(deciderMessage);
-            return Single.just(deciderMessageReturn);
-        }
-
-        @Override
-        public String getName() {
-            return name;
-        }
-
-        @Override
-        public String getFQN() {
-            return name;
-        }
-    }
-
-    public static class DeciderTestProcessor2 extends DnpDeciderProcessor { // todo rename
-
-        String name;
-
-        public DeciderTestProcessor2(Vertx vertx, ExecutorService threadPool, JsonObject moduleConfig, ModuleContext moduleContext, String licensePlate, String name) {
-            super(vertx, threadPool, moduleConfig, moduleContext, new TLDeciderTest2(), licensePlate);
             this.name = name;
         }
 
@@ -639,64 +592,5 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors();
     }
-
-    /*@Test
-    public void testBuildMPFMessageController_NonRx() {
-        PowerMockito.mockStatic(SolutionIdService.class);
-        String solutionId = "xyz";
-        PowerMockito.when(SolutionIdService.getSolutionId(any(), any(), any()))
-                .thenReturn(Try.success(solutionId));
-
-        ContextTestHelper.mockAWSClient();
-        MessageInternal messageInternal = createMockDeciderMessageInternal();
-        messageInternal.getDnpMessageHeaderInternal().setProcessNetworkId("TL_Network");
-        messageInternal.getDnpMessageHeaderInternal().setContextualOwner("TL_Owner");
-
-        TLMessageProcessor messageProcessor = new DeciderTestProcessor2(Vertx.vertx(),
-                Executors.newFixedThreadPool(1),
-                new JsonObject(moduleContext.getConfigMap()),
-                moduleContext,
-                LICENSE_PLATE,
-                PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DELIMITER + DECIDER_MESSAGE_TYPE) {
-
-            @Override
-            public Single<List<MessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {
-                return mpfIntermidateMessage.getContext()
-                        .flatMapSingle(context -> {
-                            if (context.headers().message().processNetworkId().equals("TL_Network")
-                                    && context.headers().message().contextualOwner().equals("TL_Owner")) {
-                                return Single.just(Lists.newArrayList(mpfIntermidateMessage.getMessageInternal()));
-                            } else {
-                                return Single.error(new AssertionError(
-                                        "The message headers do not contain processNetworkId and contextualOwner"));
-                            }
-                        });
-            }
-        };
-
-        mpfConsumer.buildMPFMessageController(messageInternal, messageProcessor)
-                .doOnSuccess(controller -> {
-                    MPFIntermidateMessage intermediateMessage =
-                            Whitebox.getInternalState(controller, "inputIntermidateMessage");
-                    TLContext tlContext = intermediateMessage.getContext().blockingGet();
-                    assertThat(tlContext, is(not(nullValue())));
-                    assertThat(tlContext.log(), is(not(nullValue())));
-                    assertThat(tlContext.headers(), is(not(nullValue())));
-
-                    DnpContextRx dnpContext = (DnpContextRx) tlContext;
-                    assertThat(dnpContext.configuration(), is(not(nullValue())));
-                    assertThat(dnpContext.policy(), is(not(nullValue())));
-                    assertThat(dnpContext.timer(), is(not(nullValue())));
-                    assertThat(dnpContext.transport(), is(not(nullValue())));
-                    assertThat(dnpContext.instanceCache(), is(not(nullValue())));
-                    assertThat(dnpContext.worldview(), is(not(nullValue())));
-                    assertThat(dnpContext.metric(), is(not(nullValue())));
-                    assertThat(dnpContext.solution(), is(not(nullValue())));
-                    assertThat(dnpContext.solution().id(), is(solutionId));
-                })
-                .flatMap(MPFMessageController::processMessage)
-                .test()
-                .assertNoErrors();
-    }*/
 }
 

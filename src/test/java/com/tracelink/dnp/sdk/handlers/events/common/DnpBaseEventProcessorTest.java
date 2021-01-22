@@ -11,7 +11,6 @@ import com.tracelink.dnp.sdk.events.impl.IntermediateRequest;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.ProcessorTestBase;
-import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper;
 import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerGood;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
@@ -78,7 +77,7 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
     public void clean() {}
 
     @Test(timeout = TIMEOUT)
-    public void testExtractHeadersAndBuildContextSuccess() throws InterruptedException {
+    public void testExtractHeadersAndBuildContextSuccess_NonRx() throws InterruptedException {
         PowerMockito.mockStatic(SolutionIdService.class);
         String solutionId = "xyz";
         PowerMockito.when(SolutionIdService.getSolutionId(any(), any(), any()))
@@ -132,7 +131,7 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
     }
 
     @Test(timeout = TIMEOUT)
-    public void testExtractHeadersAndBuildContextSuccessRx() throws InterruptedException {
+    public void testExtractHeadersAndBuildContextSuccess_Rx() throws InterruptedException {
         PowerMockito.mockStatic(SolutionIdService.class);
         String solutionId = "xyz";
         PowerMockito.when(SolutionIdService.getSolutionId(any(), any(), any()))

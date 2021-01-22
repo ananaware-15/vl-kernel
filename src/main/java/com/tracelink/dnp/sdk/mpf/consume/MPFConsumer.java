@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
@@ -34,6 +35,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -285,17 +287,18 @@ public class MPFConsumer {
                 + messageErrorWrapper.inputKafkaMessage.getS3ObjectId());
         String errMsg = "Fail to retrieve/decode MPFKafkaMessageInternal";
 
-        return mpfs3Helper.getMPFMessageFromS3(messageErrorWrapper.inputKafkaMessage,
-                createS3FetchContext(messageErrorWrapper.inputKafkaMessage.getDnpMessageHeaderInternal()), contextReqs)
+        return mpfs3Helper.getMPFMessageFromS3(messageErrorWrapper.inputKafkaMessage, contextReqs)
                 .map(messageInternal -> messageErrorWrapper.withInputMessageInternal(messageInternal))
                 .onErrorResumeNext(err -> Single.just(messageErrorWrapper.withThrowable(MPFErrorHandlingUtil
                             .createMPFInternalServerError(errMsg, err))));
     }
 
     private Maybe<TLContext> createS3FetchContext(DNPMessageHeaderInternal headerInternal) {
+        HeadersInternalRequestHeaderV2 headerV2 = MessageUtils.getHeadersFromMessage(headerInternal, moduleContext);
+        headerV2.getContext().setOwnerId(GlobalConstants.PROMETHEUS_OWNER);
         return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withConfig(JsonObject.of(moduleContext.getConfigMap()))
-                .withHeader(MessageUtils.getHeadersFromMessage(headerInternal, moduleContext))
+                .withHeader(headerV2)
                 .withLogger(contextLogger)
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)

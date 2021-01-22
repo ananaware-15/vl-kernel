@@ -61,4 +61,10 @@ public class DnpApplicationModuleHolderRx extends JavaApplicationModuleHolder im
     public String toString() {
         return "Application Module: " + applicationModule.getClass().getName();
     }
+
+    @Override
+    public Completable doHealthCheck(TLContext context) {
+        return getContext(context)
+                .flatMapCompletable(c -> applicationModule.healthCheck(c));
+    }
 }

@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
+import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -54,6 +55,8 @@ import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.EventUtils;
+import com.tracelink.dnp.sdk.utils.SolutionIdService;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import io.reactivex.Completable;
@@ -83,6 +86,7 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+import org.powermock.reflect.Whitebox;
 import software.amazon.awssdk.awscore.exception.AwsServiceException;
 
 import java.util.ArrayList;
@@ -115,8 +119,8 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMPFKa
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessageInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockRecordMetadata;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.hamcrest.Matchers.*;
+import static org.junit.Assert.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyMap;
@@ -148,8 +152,8 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
         ProducerRegistry.class, MPFConfigRetrieverRegistry.class, WorldviewClientRxImpl.class,
         TLDBDelegatorsCache.class, ClassLoader.class, TLAuthzTokenFactory.class,
         TLAuthzClient.class, EventUtils.class, DnpContextRxImpl.class, TimerClientRxImpl.class,
-        TransportClientRxImpl.class,
-        KafkaProducer.class, KafkaConsumer.class, Producer.class, PrefixLookupRegistry.class})
+        TransportClientRxImpl.class, KafkaProducer.class, KafkaConsumer.class, Producer.class,
+        PrefixLookupRegistry.class, SolutionIdService.class})
 public class MPFConsumerTest extends MPFTestBaseHelper {
 
     private static final String PREFIX = "prefix";
@@ -533,6 +537,11 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
 
     @Test
     public void testBuildMPFMessageController() {
+        PowerMockito.mockStatic(SolutionIdService.class);
+        String solutionId = "xyz";
+        PowerMockito.when(SolutionIdService.getSolutionId(any(), any(), any()))
+                .thenReturn(Try.success(solutionId));
+
         ContextTestHelper.mockAWSClientRx();
         MessageInternal messageInternal = createMockDeciderMessageInternal();
         messageInternal.getDnpMessageHeaderInternal().setProcessNetworkId("TL_Network");
@@ -561,6 +570,25 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         };
 
         mpfConsumer.buildMPFMessageController(messageInternal, messageProcessor)
+                .doOnSuccess(controller -> {
+                    MPFIntermidateMessage intermediateMessage =
+                            Whitebox.getInternalState(controller, "inputIntermidateMessage");
+                    TLContext tlContext = intermediateMessage.getContext().blockingGet();
+                    assertThat(tlContext, is(not(nullValue())));
+                    assertThat(tlContext.log(), is(not(nullValue())));
+                    assertThat(tlContext.headers(), is(not(nullValue())));
+
+                    DnpContextRx dnpContext = (DnpContextRx) tlContext;
+                    assertThat(dnpContext.configuration(), is(not(nullValue())));
+                    assertThat(dnpContext.policy(), is(not(nullValue())));
+                    assertThat(dnpContext.timer(), is(not(nullValue())));
+                    assertThat(dnpContext.transport(), is(not(nullValue())));
+                    assertThat(dnpContext.instanceCache(), is(not(nullValue())));
+                    assertThat(dnpContext.worldview(), is(not(nullValue())));
+                    assertThat(dnpContext.metric(), is(not(nullValue())));
+                    assertThat(dnpContext.solution(), is(not(nullValue())));
+                    assertThat(dnpContext.solution().id(), is(solutionId));
+                })
                 .flatMap(MPFMessageController::processMessage)
                 .test()
                 .assertNoErrors();

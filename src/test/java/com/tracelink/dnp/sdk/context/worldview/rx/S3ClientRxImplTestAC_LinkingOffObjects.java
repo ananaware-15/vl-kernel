@@ -74,7 +74,7 @@ public class S3ClientRxImplTestAC_LinkingOffObjects extends S3ClientTestBaseAC {
         EventHeaders eventHeadersMock = Mockito.mock(EventHeaders.class);
         Mockito.when(eventHeadersMock.appName()).thenReturn(appName);
         Mockito.when(eventHeadersMock.dataSpace()).thenReturn(dataspace);
-        Mockito.when(eventHeadersMock.ownerId()).thenReturn(client1_networkNodeId1);
+        Mockito.when(eventHeadersMock.ownerId()).thenReturn("tracelink");
 
         boolean isLinkingOn = true;
         Set<String> linkingOffObjectTypes = new HashSet<>();
@@ -107,10 +107,6 @@ public class S3ClientRxImplTestAC_LinkingOffObjects extends S3ClientTestBaseAC {
         metadata.put("partnerNodeId", client1_networkNodeId1);
 
         clientUnderTest2 = PowerMockito.spy(client);
-        PowerMockito.doReturn(true)
-                .when((BaseS3Client) clientUnderTest2, "hasOwnerAccess", Mockito.anyString(), Mockito.any());
-        PowerMockito.doReturn(false)
-                .when((BaseS3Client) clientUnderTest2, "hasPartnerAccess", Mockito.anyString(), Mockito.any());
         PowerMockito.doReturn(Single.just(metadata))
                 .when(clientUnderTest2, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
     }

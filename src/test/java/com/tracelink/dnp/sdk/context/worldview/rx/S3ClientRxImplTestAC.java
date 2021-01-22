@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
+import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
@@ -39,6 +40,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
 /**
  * Tests for the S3ClientImpl class with Access Controls enabled
  */
@@ -47,6 +51,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
 
     static String appName = "s3ClientApp-Tester";
     static String dataspace = "default";
+    static String ownerId = "tracelink";
 
     private static S3ClientRxImpl clientUnderTest1, clientUnderTest2;
 
@@ -78,7 +83,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
         EventHeaders eventHeadersMock = Mockito.mock(EventHeaders.class);
         Mockito.when(eventHeadersMock.appName()).thenReturn(appName);
         Mockito.when(eventHeadersMock.dataSpace()).thenReturn(dataspace);
-        Mockito.when(eventHeadersMock.ownerId()).thenReturn(client1_networkNodeId1);
+        Mockito.when(eventHeadersMock.ownerId()).thenReturn(ownerId);
 
         Headers headersMock = Mockito.mock(Headers.class);
 
@@ -93,14 +98,19 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
         Mockito.when(dnpContextRxMock.policy()).thenReturn(dnpPolicyClientRxImplMock);
 
 
-        TLAuthzTokenClient tokenClientMock = Mockito.mock(TLAuthzTokenClient.class);
+        TLAuthzTokenClient tokenClientMock = mockOwnerMemberships(ownerId, appName, null);
         boolean isLinkingOn = true;
         Set<String> linkingOffObjectTypes = new HashSet<>();
 
         WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn,
                 linkingOffObjectTypes, contextLogger);
 
-        S3ClientRxImpl client = new S3ClientRxImpl(
+        WvAccessControls deniedWvAccessControls = PowerMockito.spy(wvAccessControls);
+        PowerMockito.doReturn(false)
+                .when(deniedWvAccessControls, "hasAccess", Mockito.anyString(), Mockito.anyMap(),
+                        Mockito.any(), Mockito.anyBoolean(), Mockito.any());
+
+        S3ClientRxImpl client1 = new S3ClientRxImpl(
                 Vertx.vertx(),
                 DnpHeaderDataAdapter.from(eventHeadersMock),
                 awsClientConfiguration,
@@ -112,6 +122,18 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 wvAccessControls,
                 contextLogger);
 
+        S3ClientRxImpl client2 = new S3ClientRxImpl(
+                Vertx.vertx(),
+                DnpHeaderDataAdapter.from(eventHeadersMock),
+                awsClientConfiguration,
+                awsS3Client,
+                awsAsyncS3Client,
+                s3MetricRegistry,
+                schemaValidator,
+                dnpPolicyClientRxImplMock,
+                deniedWvAccessControls,
+                contextLogger);
+
 
         Map<String, String> metadata = new HashMap<>();
         metadata.put("schemaId", "user-schema.json");
@@ -119,20 +141,12 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
         metadata.put("ownerId", "tracelink");
         metadata.put("partnerNodeId", client1_networkNodeId1);
 
-        clientUnderTest1 = PowerMockito.spy(client);
-        PowerMockito.doReturn(true)
-                .when((BaseS3Client) clientUnderTest1, "hasOwnerAccess", Mockito.anyString(), Mockito.any());
-        PowerMockito.doReturn(true)
-                .when((BaseS3Client) clientUnderTest1, "hasPartnerAccess", Mockito.anyString(), Mockito.any());
+        clientUnderTest1 = PowerMockito.spy(client1);
         PowerMockito.doReturn(Single.just(metadata))
                 .when(clientUnderTest1, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
 
-        clientUnderTest2 = PowerMockito.spy(client);
-        PowerMockito.doReturn(false)
-                .when((BaseS3Client) clientUnderTest2, "hasOwnerAccess", Mockito.anyString(), Mockito.any());
-        PowerMockito.doReturn(false)
-                .when((BaseS3Client) clientUnderTest2, "hasPartnerAccess", Mockito.anyString(), Mockito.any());
+        clientUnderTest2 = PowerMockito.spy(client2);
         PowerMockito.doReturn(Single.just(metadata))
                 .when(clientUnderTest2, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
@@ -799,6 +813,16 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                                 .put("zip", 12345)
                         )
                 );
+    }
+
+    public static TLAuthzTokenClient mockOwnerMemberships(String appOwnerId, String appName, String processNetworkId) {
+        TLAuthzTokenClient tokenClient = mock(TLAuthzTokenClient.class);
+        when(tokenClient.getMembershipNetworkNodeId(appOwnerId, appName)).thenReturn(Sets.newHashSet(appOwnerId));
+        if (processNetworkId != null) {
+            when(tokenClient.getProcessNetworkMembershipNetworkNodeIds(processNetworkId)).thenReturn(Sets.newHashSet(processNetworkId));
+        }
+        when(tokenClient.getNetworkNodeId()).thenReturn(appOwnerId);
+        return tokenClient;
     }
 
 }

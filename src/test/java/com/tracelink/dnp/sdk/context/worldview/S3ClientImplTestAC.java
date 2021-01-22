@@ -43,6 +43,7 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
 
     static String appName = "s3ClientApp-Tester";
     static String dataspace = "default";
+    static String ownerId = "tracelink";
 
     private static S3ClientImpl clientUnderTest1, clientUnderTest2;
 
@@ -76,7 +77,7 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
 
         Mockito.when(eventHeadersMock.appName()).thenReturn(appName);
         Mockito.when(eventHeadersMock.dataSpace()).thenReturn(dataspace);
-        Mockito.when(eventHeadersMock.ownerId()).thenReturn(client1_networkNodeId1);
+        Mockito.when(eventHeadersMock.ownerId()).thenReturn(ownerId);
 
         DnpContext dnpContextMock = Mockito.mock(DnpContext.class);
         Mockito.when(dnpContextMock.headers()).thenReturn(headersMock);
@@ -115,18 +116,12 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
                 contextLogger);
 
         clientUnderTest1 = Mockito.spy(client);
-        PowerMockito.doReturn(true)
-                .when((BaseS3Client) clientUnderTest1, "hasOwnerAccess", Mockito.anyString(), Mockito.any());
-        PowerMockito.doReturn(true)
-                .when((BaseS3Client) clientUnderTest1, "hasPartnerAccess", Mockito.anyString(), Mockito.any());
         PowerMockito.doReturn(Single.just(metadata))
                 .when(clientUnderTest1, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
         clientUnderTest2 = Mockito.spy(client);
         PowerMockito.doReturn(false)
-                .when((BaseS3Client) clientUnderTest2, "hasOwnerAccess", Mockito.anyString(), Mockito.any());
-        PowerMockito.doReturn(false)
-                .when((BaseS3Client) clientUnderTest2, "hasPartnerAccess", Mockito.anyString(), Mockito.any());
+                .when((BaseS3Client) clientUnderTest2, "hasAccess", Mockito.anyString(), Mockito.any(), Mockito.anyBoolean());
         PowerMockito.doReturn(Single.just(metadata))
                 .when(clientUnderTest2, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
     }

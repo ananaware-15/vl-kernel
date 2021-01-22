@@ -94,12 +94,16 @@ public class WvAccessControls {
                     tokenClient.getProcessNetworkMembershipNetworkNodeIds(dnpHeaderData.getProcessNetworkId()));
         }
 
-        var requestAccessControl = requestAccessControlBuilder.build();
-
-        DataAccessControl.Builder dataAccessControlBuilder =
-                DataAccessControl.builder(accessControlFields.get(OWNER_ID).toString(),
-                        accessControlFields.get(SCHEMA_ID).toString(),
-                        (Integer) accessControlFields.get(SCHEMA_VERSION));
+        DataAccessControl.Builder dataAccessControlBuilder;
+        // case for unmodeled object/record
+        if (accessControlFields.get(SCHEMA_ID) == null) {
+            dataAccessControlBuilder = DataAccessControl.builder(accessControlFields.get(OWNER_ID).toString());
+        } else {
+            dataAccessControlBuilder =
+                    DataAccessControl.builder(accessControlFields.get(OWNER_ID).toString(),
+                            accessControlFields.get(SCHEMA_ID).toString(),
+                            (Integer) accessControlFields.get(SCHEMA_VERSION));
+        }
 
         if (accessControlFields.get(PARTNER_NODE_ID) != null) {
             dataAccessControlBuilder.withPartnerNodeId(accessControlFields.get(PARTNER_NODE_ID).toString());
@@ -108,6 +112,7 @@ public class WvAccessControls {
             dataAccessControlBuilder.withProcessNetworkId(accessControlFields.get(PROCESS_NETWORK_ID).toString());
         }
 
+        var requestAccessControl = requestAccessControlBuilder.build();
         var dataAccessControl = dataAccessControlBuilder.build();
 
         return AccessControlHelper.hasAccess(requestAccessControl, dataAccessControl, schemaValidator);

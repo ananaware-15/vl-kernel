@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview.utils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
+import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.security.AccessControlHelper;
 import com.tracelink.wv.utils.security.DataAccessControl;
@@ -12,7 +13,6 @@ import java.util.Map;
 import java.util.Set;
 
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.OWNER_ID;
-import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.OBJECT_TYPE;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_ID;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_VERSION;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PARTNER_NODE_ID;
@@ -94,12 +94,20 @@ public class WvAccessControls {
                     tokenClient.getProcessNetworkMembershipNetworkNodeIds(dnpHeaderData.getProcessNetworkId()));
         }
 
-        var requestAccessControl = requestAccessControlBuilder.build();
-
-        DataAccessControl.Builder dataAccessControlBuilder =
-                DataAccessControl.builder(accessControlFields.get(OWNER_ID).toString(),
-                        accessControlFields.get(SCHEMA_ID).toString(),
-                        (Integer) accessControlFields.get(SCHEMA_VERSION));
+        DataAccessControl.Builder dataAccessControlBuilder;
+        Schema schema = null;
+        // case for unmodeled object/record
+        if (accessControlFields.get(SCHEMA_ID) == null) {
+            dataAccessControlBuilder = DataAccessControl.builder(accessControlFields.get(OWNER_ID).toString());
+        } else {
+            var schemaVersion = (Integer) accessControlFields.get(SCHEMA_VERSION);
+            dataAccessControlBuilder =
+                    DataAccessControl.builder(accessControlFields.get(OWNER_ID).toString(),
+                            accessControlFields.get(SCHEMA_ID).toString(),
+                            schemaVersion);
+            schema = schemaValidator.getSchema(accessControlFields.get(SCHEMA_ID).toString(),
+                    schemaVersion);
+        }
 
         if (accessControlFields.get(PARTNER_NODE_ID) != null) {
             dataAccessControlBuilder.withPartnerNodeId(accessControlFields.get(PARTNER_NODE_ID).toString());
@@ -108,9 +116,10 @@ public class WvAccessControls {
             dataAccessControlBuilder.withProcessNetworkId(accessControlFields.get(PROCESS_NETWORK_ID).toString());
         }
 
+        var requestAccessControl = requestAccessControlBuilder.build();
         var dataAccessControl = dataAccessControlBuilder.build();
 
-        return AccessControlHelper.hasAccess(requestAccessControl, dataAccessControl, schemaValidator);
+        return AccessControlHelper.hasAccess(requestAccessControl, dataAccessControl, schema);
     }
 
 }

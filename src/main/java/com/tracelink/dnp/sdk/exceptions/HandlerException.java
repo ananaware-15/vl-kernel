@@ -1,9 +1,11 @@
 package com.tracelink.dnp.sdk.exceptions;
 
+import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.ActionKVPairTypeDef;
 import com.tracelink.dnp.sdk.events.impl.HandlerReturn;
 import io.vertx.reactivex.core.eventbus.Message;
 
 import java.util.List;
+import java.util.Map;
 
 public class HandlerException extends Exception {
 
@@ -24,6 +26,10 @@ public class HandlerException extends Exception {
 
     public List<Throwable> getErrors() {
         return handlerReturn.getErrors();
+    }
+
+    public List<ActionKVPairTypeDef> getErrorArguments() {
+        return handlerReturn.getErrorArguments();
     }
 
     public String getErrorCode() {

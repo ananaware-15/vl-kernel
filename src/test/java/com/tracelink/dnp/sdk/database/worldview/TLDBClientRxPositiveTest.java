@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.database.worldview;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
@@ -296,7 +295,7 @@ public class TLDBClientRxPositiveTest {
         when(dnpContext.transport().events()
                 .send(anyString(), anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1.class))).thenReturn(Single.just(response));
         // Write one record, retrieve PK for get request. The dataVersion is 0.
-        WriteResult writeResult = clientRx.insertOne(json, mockContext).blockingGet();
+        WriteResult writeResult = clientRx.insertOne(TLDBTestUtils.getRegularJson(), mockContext).blockingGet();
         String key = writeResult.documents().get(0).primaryKey();
 
         try {

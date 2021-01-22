@@ -138,9 +138,13 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     @Override
-    protected void onConfigChange(Map<String, Object> configMap) {
-        super.onConfigChange(configMap);
-        internalDelegates.forEach(delegate -> delegate.onConfigChange(configMap));
+    protected Completable onConfigChange(Map<String, Object> configMap) {
+        Completable configWork = Single.just(internalDelegates)
+                .flatMapCompletable(delegates -> Observable.fromIterable(delegates)
+                        .flatMapCompletable(delegate -> delegate.onConfigChange(configMap))
+                        .onErrorComplete());
+
+        return super.onConfigChange(configMap).andThen(configWork);
     }
 
     protected String getBasePackageForEvents() {
@@ -328,7 +332,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     .doOnError(ex -> defaultLogger.error("Error While generating initial settings for module", ex));
         }
 
-        protected void onConfigChange(Map<String, Object> configMap) {
+        protected Completable onConfigChange(Map<String, Object> configMap) {
+            return Completable.complete();
         }
 
         Single<InternalDelegate> loadSchemasToCacheRepo(ModuleContext moduleContext,

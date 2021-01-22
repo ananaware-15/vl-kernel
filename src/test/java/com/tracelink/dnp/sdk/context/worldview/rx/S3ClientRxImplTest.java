@@ -195,10 +195,13 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertNull(err2[0]);
 
         //add an object to the "transfer" bucket
-         addToTransferBucket();
+         addToBucket(S3TypeEnum.TRANSFER);
+
+        //add an object to the "quarantine" bucket
+        addToBucket(S3TypeEnum.QUARANTINE);
     }
 
-    private static void addToTransferBucket() throws Exception {
+    private static void addToBucket(S3TypeEnum s3TypeEnum) throws Exception {
         Map<String, String> metadata = new HashMap<>();
         metadata.put("ownerId", ownerId);
         metadata.put("schemaId", "user-schema.json");
@@ -225,7 +228,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                         )
                 );
 
-        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.TRANSFER, testKey1, jsonObject, S3Options.builder().build())
+        s3ClientRxUnderTest.putModeledObject(s3TypeEnum, testKey1, jsonObject, S3Options.builder().build())
                 .test()
                 .awaitCount(1)
                 .assertValueCount(1)

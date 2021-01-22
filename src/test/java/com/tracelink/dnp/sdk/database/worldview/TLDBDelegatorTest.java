@@ -140,6 +140,13 @@ public class TLDBDelegatorTest {
         return readContext;
     }
 
+    public ReadContext mockReadContextKeyOnly() {
+        ReadContext readContext = new ReadContext();
+        Whitebox.setInternalState(readContext, "keyOnly", true);
+        Whitebox.setInternalState(readContext, "contextLogger", logger);
+        return readContext;
+    }
+
     @Test
     public void getOneTest() {
         TLDBDelegator.ReadContextPack readContextPack = new TLDBDelegator.ReadContextPack()
@@ -505,6 +512,62 @@ public class TLDBDelegatorTest {
         Mockito.verify(cacheAdapter, Mockito.times(1)).putToCache(putToCacheCaptor.capture());
         List<ReadResultEntry> argsPassed = putToCacheCaptor.getValue();
         assertEquals(0, argsPassed.size());
+    }
+
+    @Test
+    public void queryTest_BothInCache_KeyOnly() {
+        //use keyOnly mockReadContext...
+        TLDBDelegator.ReadContextPack readContextPack = new TLDBDelegator.ReadContextPack()
+                .setReadContext(mockReadContextKeyOnly())
+                .setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class))
+                .setOwnerId("prometheus")
+                .setRequesterMemberships(Set.of())
+                .setLinking(false)
+                .setLinkingOff(Set.of());
+
+        String schemaId = "wv:dnp-user-schema";
+        String pagingInfo = null;
+        Query query = Filters.query(Filters.equal(schemaId, "index-username", "sam"));
+        query.setMaximumResults(5);
+
+        //prepare first readResult (keyOnly query)
+        com.tracelink.wv.client.result.ReadResult readResult =
+                Mockito.mock(com.tracelink.wv.client.result.ReadResult.class);
+
+        com.tracelink.wv.client.result.ReadResultEntry readResultEntry =
+                Mockito.mock(com.tracelink.wv.client.result.ReadResultEntry.class);
+        com.tracelink.wv.client.result.ReadResultEntry readResultEntry2 =
+                Mockito.mock(com.tracelink.wv.client.result.ReadResultEntry.class);
+
+        Mockito.when(readResultEntry.primaryKey()).thenReturn(Optional.of("1"));
+        Mockito.when(readResultEntry2.primaryKey()).thenReturn(Optional.of("2"));
+
+        Mockito.when(readResult.getDocuments()).thenReturn(List.of(readResultEntry, readResultEntry2));
+
+        String key1 = readResult.getDocuments().get(0).primaryKey().get();
+        String key2 = readResult.getDocuments().get(1).primaryKey().get();
+
+        Mockito.doReturn(Single.just(readResult)).when(internalTLDB).query(any(com.tracelink.wv.common.model.query.QueryWithScope.class),
+                                                                           any(com.tracelink.wv.common.model.context.ReadContext.class));
+
+        //return neither of the 2 from the cache because keyOnly=true
+        WorldviewReadResultEntryImpl wvReadResultEntry = new WorldviewReadResultEntryImpl(readResultEntry);
+        WorldviewReadResultEntryImpl wvReadResultEntry2 = new WorldviewReadResultEntryImpl(readResultEntry2);
+
+        Mockito.when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
+
+
+        //now simulate the call to be tested
+        Single<ReadResult> single = delegator.query(query, readContextPack);
+        single.test().assertNoErrors();
+
+        //now verify correct mocked calls were made
+        //no-calls to the cache since keyOnly = true
+        Mockito.verify(cacheAdapter, Mockito.times(0)).getFromCache(Set.of(key1, key2));
+        Mockito.verify(cacheAdapter, Mockito.times(0)).putToCache(any(List.class));
+        Mockito.verify(cacheAdapter, Mockito.times(0)).putToCache(any(WorldviewReadResultImpl.class));
+        Mockito.verify(internalTLDB, Mockito.times(1)).query(any(com.tracelink.wv.common.model.query.Query.class),
+                                                             any(com.tracelink.wv.common.model.context.ReadContext.class));
     }
 
     @Test

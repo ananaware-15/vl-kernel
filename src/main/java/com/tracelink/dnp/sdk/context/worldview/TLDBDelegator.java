@@ -482,10 +482,11 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private Single<ReadResult> queryWithDb(TLDatabaseRx db,
                                                 Pair<com.tracelink.wv.common.model.query.QueryWithScope,
                                                         com.tracelink.wv.common.model.context.ReadContext> params) {
-        if (cacheAdapter.isDataCacheEnabled()) {
-            return queryWithDbAndCache(db, params.getLeft(), params.getRight());
+        if (params.getRight().isKeyOnly() || ! cacheAdapter.isDataCacheEnabled()) {
+            return queryWithDbOnly(db, params.getLeft(), params.getRight());
         }
-        return queryWithDbOnly(db, params.getLeft(), params.getRight());
+
+        return queryWithDbAndCache(db, params.getLeft(), params.getRight());
     }
 
     private Single<ReadResult> queryWithDbOnly(TLDatabaseRx db,

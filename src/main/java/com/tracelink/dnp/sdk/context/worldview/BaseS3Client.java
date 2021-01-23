@@ -12,7 +12,7 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
-import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.WvConfigException;
@@ -85,8 +85,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected String defaultBucketName;
 
     protected final S3Presigner presigner;
-
-    protected final S3MetricRegistry s3MetricRegistry;
     protected final S3Configuration s3Configuration;
     protected final S3Client s3Client;
     protected final S3AsyncClient s3AsyncClient;
@@ -111,14 +109,13 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                            AwsClientConfiguration clientConfig,
                            ContextLogger contextLogger,
                            SchemaValidator schemaValidator,
-                           S3MetricRegistry s3MetricRegistry,
+                           WorldviewMetricRegistry worldviewMetricRegistry,
                            WvAccessControls wvAccessControls) {
-        super(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls);
+        super(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls, worldviewMetricRegistry);
         this.vertx = vertx;
         this.s3Configuration = clientConfig.getS3Configuration();
         this.s3Client = s3Client;
         this.s3AsyncClient = s3AsyncClient;
-        this.s3MetricRegistry = s3MetricRegistry;
 
         this.isLinkingOn = wvAccessControls.isLinkingOn();
         this.linkingOffObjectTypes = wvAccessControls.getLinkingOffObjectTypes();
@@ -498,7 +495,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             GetObjectRequest request = GetObjectRequest.builder()
                     .bucket(bucket)
                     .key(fullKey)
-                    .range("bytes=0-0,-1")
+                    //.range("bytes=0-0,-1")
                     .build();
 
             return Single.fromFuture(s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))
@@ -524,7 +521,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             GetObjectRequest request = GetObjectRequest.builder()
                     .bucket(bucket)
                     .key(fullKey)
-                    .range("bytes=0-0,-1")
+                    //.range("bytes=0-0,-1")
                     .build();
 
             return RxUtils.fromFuture(s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))

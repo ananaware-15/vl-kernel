@@ -9,6 +9,7 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.factory.ClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
@@ -22,8 +23,10 @@ import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaValidator;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.vertx.micrometer.MicrometerMetricsOptions;
+import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
-import junit.framework.TestCase;
 import org.apache.http.HttpHost;
 import org.apache.http.auth.AuthScope;
 import org.apache.http.auth.UsernamePasswordCredentials;
@@ -134,13 +137,21 @@ public class BaseElasticsearchClientTest {
                 contextLogger
         );
 
+        MeterRegistry registry = Mockito.mock(MeterRegistry.class);
+        MicrometerMetricsOptions options = new MicrometerMetricsOptions();
+        BackendRegistries.setupBackend(options);
+
+        // init metric registry
+        WorldviewMetricRegistry worldviewMetricRegistry =
+                new WorldviewMetricRegistry(ElasticsearchClientRxImpl.class, appName);
 
         defaultElasticsearchClientRx = new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 schemaValidator,
                 ownerWvAccessControlsMock,
                 restHighLevelClientRx,
-                restHighLevelClient);
+                restHighLevelClient,
+                worldviewMetricRegistry);
 
         PowerMockito.mockStatic(AwsHub.class);
         BDDMockito.given(AwsHub.getInstance(vertx, moduleContext, contextLogger))

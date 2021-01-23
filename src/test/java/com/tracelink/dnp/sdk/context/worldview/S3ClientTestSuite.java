@@ -1,0 +1,19 @@
+package com.tracelink.dnp.sdk.context.worldview;
+
+import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientFactoryTest;
+import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientRxFactoryTest;
+import com.tracelink.dnp.sdk.context.worldview.js.s3.S3ClientJsTest;
+import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxBuilderTest;
+import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImplTest;
+import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImplTestAC;
+import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImplTestAC_LinkingOffObjects;
+import org.junit.runner.RunWith;
+import org.junit.runners.Suite;
+
+@RunWith(Suite.class)
+@Suite.SuiteClasses({S3ClientRxBuilderTest.class, S3ClientRxImplTest.class, S3ClientRxFactoryTest.class,
+        S3ClientRxImplTestAC.class, S3ClientRxImplTestAC_LinkingOffObjects.class, S3ClientBuilderTest.class,
+        S3ClientImplTest.class, S3ClientFactoryTest.class, S3ClientImplTestAC.class,
+        S3ClientRxImplTestAC_LinkingOffObjects.class, S3ClientJsTest.class})
+public class S3ClientTestSuite {
+}

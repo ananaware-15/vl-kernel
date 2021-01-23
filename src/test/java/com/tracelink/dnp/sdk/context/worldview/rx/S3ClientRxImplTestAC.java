@@ -9,12 +9,11 @@ import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
-import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBaseAC;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
-import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -65,7 +64,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
         BackendRegistries.setupBackend(options);
 
         // init s3 metric registry
-        s3MetricRegistry = new S3MetricRegistry(S3ClientImpl.class, appName);
+        worldviewMetricRegistry = new WorldviewMetricRegistry(S3ClientImpl.class, appName);
 
         // load schemas
         List<String> schemas = new ArrayList<>();
@@ -116,7 +115,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 awsClientConfiguration,
                 awsS3Client,
                 awsAsyncS3Client,
-                s3MetricRegistry,
+                worldviewMetricRegistry,
                 schemaValidator,
                 dnpPolicyClientRxImplMock,
                 wvAccessControls,
@@ -128,7 +127,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 awsClientConfiguration,
                 awsS3Client,
                 awsAsyncS3Client,
-                s3MetricRegistry,
+                worldviewMetricRegistry,
                 schemaValidator,
                 dnpPolicyClientRxImplMock,
                 deniedWvAccessControls,

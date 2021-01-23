@@ -16,6 +16,7 @@ import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.factory.ClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
@@ -25,10 +26,15 @@ import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.wv.utils.schema.SchemaValidator;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.http.HttpHost;
@@ -69,7 +75,7 @@ import static org.junit.Assert.assertThat;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({ClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class})
-class ElasticsearchClientJsTest extends JsTestBase {
+public class ElasticsearchClientJsTest extends JsTestBase {
 
     private static final String scriptLocation = "src/test/resources/js/context/worldview/elasticsearch/elasticsearchClientTest.js";
     private static final String dnpPlayerPayload = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer1.data.json");
@@ -84,6 +90,9 @@ class ElasticsearchClientJsTest extends JsTestBase {
     private static String dnpPlayerPayloadDocId;
     private static String dnpUserPayloadDocId;
 
+    private static WorldviewMetricRegistry worldviewMetricRegistry;
+    private static final String appName = "ESClientAppJs-Tester";
+
 
     private JsTestEntity jsEntity;
 
@@ -94,7 +103,7 @@ class ElasticsearchClientJsTest extends JsTestBase {
     @BeforeClass
     public static void before() throws Exception {
         System.out.println("*************************************************************");
-        System.out.printf("**** Begin Test %s%n", ElasticsearchClientRxImplTest.class.getSimpleName());
+        System.out.printf("**** Begin Test %s%n", ElasticsearchClientJsTest.class.getSimpleName());
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
 
@@ -131,7 +140,6 @@ class ElasticsearchClientJsTest extends JsTestBase {
         ContextLogger contextLogger = Utils.createStartUpLogger(ElasticsearchClientRxImpl.class, moduleContext);
 
         EventHeaders eventHeaders = Mockito.mock(EventHeaders.class);
-        String appName = "ESClientAppRx-Tester";
         Mockito.when(eventHeaders.appName()).thenReturn(appName);
         String dataspace = "default";
         Mockito.when(eventHeaders.dataSpace()).thenReturn(dataspace);
@@ -189,12 +197,24 @@ class ElasticsearchClientJsTest extends JsTestBase {
                 contextLogger
         );
 
+        // need to mock the registry since for js the parent class is mocking DefaultMeterRegistry,
+        // resulting in NPE
+        MeterRegistry registry = new SimpleMeterRegistry();
+        Timer timer = registry.timer("dummyTimer", "key1", "value1");
+        Counter counter = registry.counter("dummyCounter", "key1", "value1");
+
+        worldviewMetricRegistry = Mockito.mock(WorldviewMetricRegistry.class);
+        Mockito.when(worldviewMetricRegistry.getTimer(Mockito.any())).thenReturn(Try.ofNullable(timer));
+        Mockito.when(worldviewMetricRegistry.getCounter(Mockito.any())).thenReturn(Try.ofNullable(counter));
+
         ElasticsearchClientRxImpl elasticsearchClientRx = new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 schemaValidator,
                 wvAccessControlsMock,
                 restHighLevelClientRx,
-                restHighLevelClient);
+                restHighLevelClient,
+                worldviewMetricRegistry);
+
 
         WorldviewClientRx worldviewClientRx = PowerMockito.mock(WorldviewClientRx.class);
         PowerMockito.when(worldviewClientRx.elasticsearch()).thenReturn(elasticsearchClientRx);
@@ -229,7 +249,7 @@ class ElasticsearchClientJsTest extends JsTestBase {
                     var result = respToMap(resp);
                     assertEquals(dnpPlayerPayloadDocId, result.get("docId"));
                 })
-                .test().awaitDone(3, TimeUnit.SECONDS);;
+                .test().awaitDone(3, TimeUnit.SECONDS);
 
         String getEvent = createEvent(List.of(
                 Pair.of("type", "get"),

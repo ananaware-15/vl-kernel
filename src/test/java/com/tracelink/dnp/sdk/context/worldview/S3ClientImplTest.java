@@ -8,7 +8,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.policy.DnpPolicyClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
-import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -77,8 +77,8 @@ public class S3ClientImplTest extends S3ClientTestBase {
         Mockito.when(eventHeadersMock.ownerId()).thenReturn(ownerId);
 
         // init s3 metric registry
-        S3MetricRegistry s3MetricRegistry =
-                new S3MetricRegistry(S3ClientImpl.class, appName);
+        WorldviewMetricRegistry worldviewMetricRegistry =
+                new WorldviewMetricRegistry(S3ClientImpl.class, appName);
 
         // load schemas
         List<String> schemas = new ArrayList<>();
@@ -120,7 +120,7 @@ public class S3ClientImplTest extends S3ClientTestBase {
                 awsClientConfiguration,
                 awsS3Client,
                 awsAsyncS3Client,
-                s3MetricRegistry,
+                worldviewMetricRegistry,
                 schemaValidator,
                 dnpPolicyClientImplMock,
                 wvAccessControls,

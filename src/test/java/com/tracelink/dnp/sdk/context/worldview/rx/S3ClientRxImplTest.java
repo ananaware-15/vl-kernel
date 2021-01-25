@@ -198,10 +198,13 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertNull(err2[0]);
 
         //add an object to the "transfer" bucket
-         addToTransferBucket();
+        addToBucket(S3TypeEnum.TRANSFER);
+
+        //add an object to the "quarantine" bucket
+        addToBucket(S3TypeEnum.QUARANTINE);
     }
 
-    private static void addToTransferBucket() throws Exception {
+    private static void addToBucket(S3TypeEnum s3TypeEnum) throws Exception {
         Map<String, String> metadata = new HashMap<>();
         metadata.put("ownerId", ownerId);
         metadata.put("schemaId", "user-schema.json");
@@ -228,7 +231,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                         )
                 );
 
-        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.TRANSFER, testKey1, jsonObject, S3Options.builder().build())
+        s3ClientRxUnderTest.putModeledObject(s3TypeEnum, testKey1, jsonObject, S3Options.builder().build())
                 .test()
                 .awaitCount(1)
                 .assertValueCount(1)
@@ -374,9 +377,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     @Test
     public void testCopyObject_betweenPath() {
         String testSrcKey = "test-json-object";
-        String testDestKey = "test-json-object-copy";
+        String testDestKey = "test-json-object-copy-1";
 
-        final CopyObjectResponse[] out = {null};
+        final PutObjectResponse[] out = {null};
         final Throwable[] err = {null};
 
         // copy from source to destination
@@ -410,9 +413,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     @Test
     public void testCopyObject_betweenS3Types() {
         String testSrcKey = "test-json-object";
-        String testDestKey = "test-json-object-copy";
+        String testDestKey = "test-json-object-copy-2";
 
-        final CopyObjectResponse[] out = {null};
+        final PutObjectResponse[] out = {null};
         final Throwable[] err = {null};
 
         // copy from source to destination
@@ -448,7 +451,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         String testSrcKey = "test-json-object-that-doesnot-exist";
         String testDestKey = "test-json-object-that-doesnot-exist-copy";
 
-        final CopyObjectResponse[] out = {null};
+        final PutObjectResponse[] out = {null};
         final Throwable[] err = {null};
 
         // copy from source to destination
@@ -461,6 +464,52 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(err[0]);       // expecting the error
+    }
+
+    @Test
+    public void testCopyPresignedURLObject() throws Exception {
+
+        String sourcePresignedUrl = "https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com/dynamic/default/s3qa-test/123xyz?AWSAccessKeyId=ASIA4PSPCSVGAUCL2RIN&Signature=jQorRnovtUP%2BnWuqzgLIE4ZBjpo%3D&x-amz-security-token=FwoGZXIvYXdzEE8aDF%2FLWqXhU6CyNakrOSKGAa6NodFoq1BKFWOfmUsIJ3n9mB0JeUXb08lx4E4u335Z%2FqhVU%2F0Nu%2FFKxjt9Q91sZ7LoYBm5wQFCnXepGTypVHjZVu0BrhDz7hjltntH2E%2BKCv6QHR3gsbTJhPyLxYZFxNQnr7XrtxD6OY8y56YzPrdhPUslezqFqm9soUwFegMvS7m1nWp3KN60hoAGMig54GNj4kPssqH%2FQlxZCY%2FJLbr%2F8WsJKBpo%2FfncBusR7CIfztUoBjHj&Expires=1610739535";
+        S3TypeEnum destinationS3Type = S3TypeEnum.DYNAMIC;
+        String destinationKeyRelative = "test-json-object";
+
+        PowerMockito.doReturn(Single.just(PutObjectResponse.builder().build()))
+                .when(s3ClientRxUnderTest, "copyPresignedURLObject", Mockito.anyString(), Mockito.any(), Mockito.anyString());
+
+        s3ClientRxUnderTest.copyPresignedURLObject(sourcePresignedUrl, destinationS3Type, destinationKeyRelative)
+                .doOnSuccess(putObjectResponse -> {
+                    System.out.println("eTag" + putObjectResponse.eTag());
+                })
+                .doOnError(throwable -> {
+                    throwable.printStackTrace();
+                    Assert.fail("Failed to copy the presigned url object, error = " + throwable.getMessage());
+                }).test().awaitCount(1).assertNoErrors();
+
+        // try to get the metadata and verify the ownerId value
+        s3ClientRxUnderTest.getMetadata(destinationS3Type, destinationKeyRelative)
+                .doOnSuccess(metadata -> {
+                    System.out.println("metadata" + metadata);
+                    Assert.assertTrue(metadata.containsKey("ownerId"));
+                    Assert.assertEquals(ownerId, metadata.get("ownerId"));
+                })
+                .doOnError(throwable -> {
+                    throwable.printStackTrace();
+                    System.out.println("Failed to get the metadata, error = " + throwable.getMessage());
+                }).test().awaitCount(1).assertNoErrors();
+
+        // try to get the metadata of the copied object
+        s3ClientRxUnderTest.getUnmodeledObjectAsBytes(destinationS3Type, destinationKeyRelative)
+                .map(bytes -> bytes)
+                .isEmpty()
+                .map(empty -> {
+                    if (empty) {
+                        Assert.fail("Shouldn't be empty");
+                    }
+                    return empty;
+                })
+                .doOnError(throwable -> {
+                    throwable.printStackTrace();
+                }).test().awaitCount(1).assertNoErrors();
     }
 
     @Test

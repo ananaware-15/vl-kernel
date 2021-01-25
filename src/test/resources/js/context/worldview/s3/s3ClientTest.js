@@ -71,6 +71,9 @@ async function handleEvent(context, event) {
         case 'copyObject':
             return await copyObject(s3, event);
 
+        case 'copyPresignedUrlObject':
+            return await copyPresignedUrlObject(s3, event);
+
         default:
             throw new Error('Invalid event type: ' + event.type);
     }
@@ -337,6 +340,14 @@ async function generatePresignedUrl(s3, event) {
 
 async function copyObject(s3, event) {
     let good = await s3.copyObject(event.sourceS3Type, event.sourceKeyRelative,
+                                   event.destinationS3Type, event.destinationKeyRelative);
+    return {
+        'good': good
+    };
+}
+
+async function copyPresignedUrlObject(s3, event) {
+    let good = await s3.copyPresignedUrlObject(event.sourcePresignedUrl,
                                    event.destinationS3Type, event.destinationKeyRelative);
     return {
         'good': good

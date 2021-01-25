@@ -224,6 +224,7 @@ public class TLDBTestUtils {
     public static String getRegularJson() {
         return "{\n"
                 + "\t\"id\": \"123\",\n"
+                + "\t\"objectType\": \"owner:type:v1\",\n"
                 + "    \"data\": {\n"
                 + "    \t\"stuff\": \"" + randomKey() + "\"\n"
                 + "    }\n"

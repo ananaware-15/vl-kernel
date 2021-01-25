@@ -33,6 +33,12 @@
           "transfer"
         ],
         "s3Category": "TransferS3"
+      },
+      {
+        "bucketList": [
+          "quarantine"
+        ],
+        "s3Category": "QuarantineS3"
       }
     ],
     "configuredBuckets": [
@@ -68,6 +74,13 @@
       {
         "bucket": "platinum-olymtest01-dnp-transfer",
         "bucketName": "transfer",
+        "clientSideEncryption": false,
+        "defaultBucket": false,
+        "serverSideEncryption": true
+      },
+      {
+        "bucket": "platinum-olymtest01-dnp-quarantine",
+        "bucketName": "quarantine",
         "clientSideEncryption": false,
         "defaultBucket": false,
         "serverSideEncryption": true

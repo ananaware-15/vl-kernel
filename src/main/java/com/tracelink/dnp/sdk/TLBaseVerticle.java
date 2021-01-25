@@ -128,12 +128,14 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         }
     }
 
-    protected void onConfigChange(Map<String, Object> configMap) {
-        baseLogger.info("onConfigChange : new  : {}", Json.encode(configMap).orElse(""));
-        baseLogger.info("onConfigChange : prev : {}", Json.encode(moduleContext.getConfigMap()).orElse(""));
+    protected Completable onConfigChange(Map<String, Object> configMap) {
+        return Completable.fromAction(() -> {
+            baseLogger.info("onConfigChange : new  : {}", Json.encode(configMap).orElse(""));
+            baseLogger.info("onConfigChange : prev : {}", Json.encode(moduleContext.getConfigMap()).orElse(""));
 
-        moduleContext = ModuleContext.builder(moduleContext).withConfigMap(configMap).build();
-        baseLogger = Utils.createStartUpLogger(this.getClass(), moduleContext);
+            moduleContext = ModuleContext.builder(moduleContext).withConfigMap(configMap).build();
+            baseLogger = Utils.createStartUpLogger(this.getClass(), moduleContext);
+        });
     }
 
     private synchronized void setupThreadPool() {

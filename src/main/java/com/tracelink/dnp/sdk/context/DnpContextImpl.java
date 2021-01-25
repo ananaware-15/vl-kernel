@@ -17,6 +17,8 @@ import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
 import com.tracelink.dnp.api.context.worldview.WorldviewClient;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
+import com.tracelink.dnp.pojos.headers.HeaderContextV2;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.cache.InstanceCacheClientImpl;
@@ -40,7 +42,9 @@ import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapterImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBDataCacheConfig;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.networkadminclient.SolutionIdCache;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
@@ -68,7 +72,7 @@ public class DnpContextImpl implements DnpContext {
     private final InstanceCacheClient instanceCacheClient;
     private WorldviewClient worldviewClient;
     private final MetricClient metricClient;
-    private final SolutionClient solutionClient;
+    private SolutionClient solutionClient;
 
     /**
      * Construct new DnpContextImpl.
@@ -83,7 +87,6 @@ public class DnpContextImpl implements DnpContext {
         this.instanceCacheClient = new InstanceCacheClientImpl(builder.getModuleContext());
         this.secretClient = null;       // TODO
         this.metricClient = DefaultMetricRegistry.instance();
-        this.solutionClient = new SolutionClientImpl(builder);
     }
 
     /**
@@ -93,6 +96,9 @@ public class DnpContextImpl implements DnpContext {
      * @return The DnpContext
      */
     public Maybe<DnpContext> initialize(DnpContextBuilder builder) {
+        // Grab solution ID and initialize SolutionClient; doing this here instead of in the constructor as it
+        // depends on the EventClient already existing.
+        createSolutionClient(builder).orElseThrow(ex -> new RuntimeException("Failed to create SolutionClient", ex));
         return TLAuthzTokenFactory.getInstance().getTokenClient(builder)
                 .flatMapMaybe(tokenClient -> {
                     this.headers = new HeadersImpl(builder.getHeader(), tokenClient);
@@ -104,6 +110,15 @@ public class DnpContextImpl implements DnpContext {
                     this.worldviewClient = wv;
                     return this;
                 });
+    }
+
+    private Try<String> createSolutionClient(DnpContextBuilder builder) {
+        HeadersInternalRequestHeaderV2 header = builder.getHeader();
+        HeaderContextV2 headerContext = header.getContext();
+        return SolutionIdCache.getSolutionId(headerContext.getAppName(),
+                                             headerContext.getOwnerId(),
+                                             header.getProcessNetworkId())
+                              .onSuccess(id -> this.solutionClient = new SolutionClientImpl(id));
     }
 
     private Maybe<WorldviewClient> createWorldviewClient(

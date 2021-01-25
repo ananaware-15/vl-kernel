@@ -1,4 +1,4 @@
-package com.tracelink.dnp.sdk.utils;
+package com.tracelink.dnp.sdk.networkadminclient;
 
 import com.google.common.cache.CacheBuilder;
 import com.google.common.cache.CacheLoader;
@@ -7,16 +7,16 @@ import com.tracelink.dnp.utils.functional.Try;
 
 import java.util.concurrent.TimeUnit;
 
-public class SolutionIdService {
+public class SolutionIdCache {
 
-    private static final SolutionIdService INSTANCE = new SolutionIdService();
+    private static final SolutionIdCache INSTANCE = new SolutionIdCache();
     private static final String DELIMITER = ".";
     private static final long MAX_SIZE = 500;
     private static final long TIME_TO_LIVE = 10;
 
     private final LoadingCache<String, String> solutionIdCache;
 
-    private SolutionIdService() {
+    private SolutionIdCache() {
         solutionIdCache = CacheBuilder.newBuilder()
                                       .maximumSize(MAX_SIZE)
                                       .expireAfterWrite(TIME_TO_LIVE, TimeUnit.MINUTES)

@@ -2,7 +2,10 @@ package com.tracelink.dnp.sdk.handlers.events.common;
 
 import com.networknt.schema.JsonSchemaException;
 import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.transport.TransportClient;
+import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
@@ -14,7 +17,7 @@ import com.tracelink.dnp.sdk.handlers.events.ProcessorTestBase;
 import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerGood;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
-import com.tracelink.dnp.sdk.utils.SolutionIdService;
+import com.tracelink.dnp.sdk.networkadminclient.SolutionIdCache;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Maybe;
@@ -47,7 +50,7 @@ import static org.mockito.ArgumentMatchers.any;
 @SuppressWarnings({"rawtypes"})
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PrepareForTest({TLDBDelegator.class, SolutionIdService.class})
+@PrepareForTest({TLDBDelegator.class, SolutionIdCache.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class DnpBaseEventProcessorTest extends ProcessorTestBase {
 
@@ -78,9 +81,9 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
 
     @Test(timeout = TIMEOUT)
     public void testExtractHeadersAndBuildContextSuccess_NonRx() throws InterruptedException {
-        PowerMockito.mockStatic(SolutionIdService.class);
+        PowerMockito.mockStatic(SolutionIdCache.class);
         String solutionId = "xyz";
-        PowerMockito.when(SolutionIdService.getSolutionId(any(), any(), any()))
+        PowerMockito.when(SolutionIdCache.getSolutionId(any(), any(), any()))
                     .thenReturn(Try.success(solutionId));
 
         DnpEventProcessor processor = buildProcessor(new TLEventHandlerGood());
@@ -111,13 +114,19 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
                     assertThat(r.payload(), is(eventBody));
                     assertThat(r.context(), is(not(nullValue())));
                     assertThat(r.context().log(), is(not(nullValue())));
-                    assertThat(r.context().headers(), is(not(nullValue())));
+                    Headers headers = r.context().headers();
+                    assertThat(headers, is(not(nullValue())));
+                    assertThat(headers.event(), is(not(nullValue())));
+                    assertThat(headers.message(), is(not(nullValue())));
 
                     DnpContext dnpContext = (DnpContext) r.context();
                     assertThat(dnpContext.configuration(), is(not(nullValue())));
                     assertThat(dnpContext.policy(), is(not(nullValue())));
                     assertThat(dnpContext.timer(), is(not(nullValue())));
-                    assertThat(dnpContext.transport(), is(not(nullValue())));
+                    TransportClient transportClient = dnpContext.transport();
+                    assertThat(transportClient, is(not(nullValue())));
+                    assertThat(transportClient.events(), is(not(nullValue())));
+                    assertThat(transportClient.messages(), is(not(nullValue())));
                     assertThat(dnpContext.instanceCache(), is(not(nullValue())));
                     assertThat(dnpContext.worldview(), is(not(nullValue())));
                     assertThat(dnpContext.metric(), is(not(nullValue())));
@@ -132,9 +141,9 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
 
     @Test(timeout = TIMEOUT)
     public void testExtractHeadersAndBuildContextSuccess_Rx() throws InterruptedException {
-        PowerMockito.mockStatic(SolutionIdService.class);
+        PowerMockito.mockStatic(SolutionIdCache.class);
         String solutionId = "xyz";
-        PowerMockito.when(SolutionIdService.getSolutionId(any(), any(), any()))
+        PowerMockito.when(SolutionIdCache.getSolutionId(any(), any(), any()))
                 .thenReturn(Try.success(solutionId));
 
         DnpEventProcessorRx processor = buildProcessor(new TLEventHandlerRxGood());
@@ -165,13 +174,19 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
                     assertThat(r.payload(), is(eventBody));
                     assertThat(r.context(), is(not(nullValue())));
                     assertThat(r.context().log(), is(not(nullValue())));
-                    assertThat(r.context().headers(), is(not(nullValue())));
+                    Headers headers = r.context().headers();
+                    assertThat(headers, is(not(nullValue())));
+                    assertThat(headers.event(), is(not(nullValue())));
+                    assertThat(headers.message(), is(not(nullValue())));
 
                     DnpContextRx dnpContext = (DnpContextRx) r.context();
                     assertThat(dnpContext.configuration(), is(not(nullValue())));
                     assertThat(dnpContext.policy(), is(not(nullValue())));
                     assertThat(dnpContext.timer(), is(not(nullValue())));
-                    assertThat(dnpContext.transport(), is(not(nullValue())));
+                    TransportClientRx transportClient = dnpContext.transport();
+                    assertThat(transportClient, is(not(nullValue())));
+                    assertThat(transportClient.events(), is(not(nullValue())));
+                    assertThat(transportClient.messages(), is(not(nullValue())));
                     assertThat(dnpContext.instanceCache(), is(not(nullValue())));
                     assertThat(dnpContext.worldview(), is(not(nullValue())));
                     assertThat(dnpContext.metric(), is(not(nullValue())));

@@ -17,6 +17,7 @@ import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.models.js.ConditionEventHandlerInfo;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 
+import io.reactivex.Completable;
 import org.apache.commons.lang3.StringUtils;
 
 import java.lang.annotation.Annotation;
@@ -122,8 +123,8 @@ public class JsConditionHandler extends JsEntity {
      *
      * @param configMap Configuration
      */
-    private void onConfigChange(Map<String, Object> configMap) {
-        graalContextPool = poolSupplier.apply(name);
+    private Completable onConfigChange(Map<String, Object> configMap) {
+        return Completable.fromAction(() -> graalContextPool = poolSupplier.apply(name));
     }
 
     /**

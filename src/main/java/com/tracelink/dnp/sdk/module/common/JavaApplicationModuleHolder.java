@@ -1,23 +1,26 @@
 package com.tracelink.dnp.sdk.module.common;
 
+import com.google.common.collect.ImmutableSet;
 import com.tracelink.dnp.api.annotation.TLApplicationModule;
 
 import java.util.Optional;
 import java.util.Set;
 
 public abstract class JavaApplicationModuleHolder implements TLApplicationModuleHolder {
+    protected final String appModuleName;
     private Set<String> dataObjects = Set.of();
     private Set<String> nonPersistentObject = Set.of();
     private boolean linking = false;
     private Set<String> linkingOff = Set.of();
 
     protected JavaApplicationModuleHolder(Class<?> applicationModuleClass) {
+        appModuleName = applicationModuleClass.getName();
         Optional.ofNullable(applicationModuleClass.getAnnotation(TLApplicationModule.class))
                 .ifPresent(mod -> {
-                    this.dataObjects = Set.of(mod.dataObjects());
-                    this.nonPersistentObject = Set.of(mod.nonPersistentObject());
+                    this.dataObjects = ImmutableSet.copyOf(mod.dataObjects());
+                    this.nonPersistentObject = ImmutableSet.copyOf(mod.nonPersistentObject());
                     this.linking = mod.linking();
-                    this.linkingOff = Set.of(mod.linkingOff());
+                    this.linkingOff = ImmutableSet.copyOf(mod.linkingOff());
                 });
     }
 

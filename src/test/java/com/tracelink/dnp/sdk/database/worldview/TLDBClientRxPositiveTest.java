@@ -117,6 +117,7 @@ public class TLDBClientRxPositiveTest {
                 .withDbName(dbConfig.getDbName())
                 .withAppName(dbConfig.getAppName())
                 .withDataspace(dbConfig.getDataspace())
+                .withContextLogger(logger)
                 .build();
         Whitebox.setInternalState(delegator, "internalDatabase", internalTLDB);
 
@@ -294,7 +295,7 @@ public class TLDBClientRxPositiveTest {
         when(dnpContext.transport().events()
                 .send(anyString(), anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1.class))).thenReturn(Single.just(response));
         // Write one record, retrieve PK for get request. The dataVersion is 0.
-        WriteResult writeResult = clientRx.insertOne(json, mockContext).blockingGet();
+        WriteResult writeResult = clientRx.insertOne(TLDBTestUtils.getRegularJson(), mockContext).blockingGet();
         String key = writeResult.documents().get(0).primaryKey();
 
         try {

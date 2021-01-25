@@ -19,6 +19,7 @@ import com.tracelink.dnp.sdk.exceptions.WvConfigException;
 import com.tracelink.dnp.sdk.models.s3.DynamicS3;
 import com.tracelink.dnp.sdk.models.s3.EphemeralS3;
 import com.tracelink.dnp.sdk.models.s3.IS3Category;
+import com.tracelink.dnp.sdk.models.s3.QuarantineS3;
 import com.tracelink.dnp.sdk.models.s3.S3BucketConfiguration;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.sdk.models.s3.StaticS3;
@@ -28,21 +29,27 @@ import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaValidator;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.MapUtils;
+import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
+import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
-import software.amazon.awssdk.services.s3.model.CopyObjectResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
+import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.S3Object;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
@@ -50,7 +57,11 @@ import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequ
 import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
-import java.net.URLEncoder;
+import java.io.InputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.HashMap;
@@ -60,6 +71,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -101,8 +113,12 @@ public abstract class BaseS3Client {
     TLAuthzTokenClient tokenClient;
 
     // type of buckets supported
-    protected static final List<Class<? extends IS3Category>> S3_BUCKET_TYPE_CLASSES =
-            Lists.newArrayList(DynamicS3.class, StaticS3.class, EphemeralS3.class, TransferS3.class);
+    protected static final List<Class<? extends IS3Category>> S3_BUCKET_TYPE_CLASSES = Lists.newArrayList(
+            DynamicS3.class,
+            StaticS3.class,
+            EphemeralS3.class,
+            TransferS3.class,
+            QuarantineS3.class);
 
     protected BaseS3Client(Vertx vertx,
                            DnpHeaderData dnpHeaderData,
@@ -302,11 +318,101 @@ public abstract class BaseS3Client {
                 return getBucketByType(StaticS3.class);
             case TRANSFER:
                 return getBucketByType(TransferS3.class);
+            case QUARANTINE:
+                return getBucketByType(QuarantineS3.class);
             case DYNAMIC:
             default:
                 // For now we'll return the Dynamic type for default.
                 return getBucketByType(DynamicS3.class);
         }
+    }
+
+
+    /**
+     * Internal method for head object
+     *
+     * @param s3TypeEnum  s3TypeEnum
+     * @param keyRelative keyRelative
+     * @return Maybe of HeadObjectResponse
+     */
+    protected Maybe<HeadObjectResponse> headObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
+        // build the head object request
+        HeadObjectRequest headObjectRequest = HeadObjectRequest.builder()
+                .bucket(getBucketByType(s3TypeEnum))
+                .key(generateKey(s3TypeEnum, keyRelative))
+                .build();
+
+        // using a sync client as async client takes longer to respond and eventually times out
+        // since it is a blocking call, executing it with a different thread
+        return vertx.rxExecuteBlocking(promise ->
+                Try.of(() -> s3Client.headObject(headObjectRequest))
+                        .onSuccess((Consumer<HeadObjectResponse>) promise::complete)
+                        .onFailure(promise::fail))
+                .map(o -> (HeadObjectResponse) o);
+    }
+
+    /**
+     * Internal method for getting the object as input stream
+     *
+     * @param s3TypeEnum  s3TypeEnum
+     * @param keyRelative keyRelative
+     * @return Maybe of ResponseInputStream GetObjectResponse
+     */
+    protected Maybe<ResponseInputStream<GetObjectResponse>> getObjectAsInputStreamInternal(
+            S3TypeEnum s3TypeEnum, String keyRelative) {
+        // build the get object request
+        GetObjectRequest getObjectRequest = GetObjectRequest.builder()
+                .bucket(getBucketByType(s3TypeEnum))
+                .key(generateKey(s3TypeEnum, keyRelative))
+                .build();
+
+        // using a sync client to get the input stream of the object (stream not available in async client)
+        // since it is a blocking call, executing it with a different thread
+        return vertx.rxExecuteBlocking(promise ->
+                Try.of(() -> s3Client.getObject(getObjectRequest))
+                        .onSuccess((Consumer<ResponseInputStream<GetObjectResponse>>) promise::complete)
+                        .onFailure(promise::fail))
+                .map(o -> (ResponseInputStream<GetObjectResponse>) o);
+    }
+
+    /**
+     * Internal method for putting the object as input stream
+     *
+     * @param s3TypeEnum    s3TypeEnum
+     * @param keyRelative   keyRelative
+     * @param inputStream   inputStream of the object
+     * @param contentLength contentLength of the object
+     * @param metadata      metadata to be added to the object (the input stream passed can already have some metadata)
+     *                      This will overwrite or add to the existing metadata (Pass null if no changes are needed)
+     * @return Maybe of PutObjectResponse
+     */
+    protected Maybe<PutObjectResponse> putObjectAsInputStreamInternal(S3TypeEnum s3TypeEnum, String keyRelative,
+                                                                      InputStream inputStream, long contentLength,
+                                                                      Map<String, String> metadata) {
+        // build the put object request
+        PutObjectRequest.Builder putObjectRequestBuilder = PutObjectRequest.builder()
+                .bucket(getBucketByType(s3TypeEnum))
+                .key(generateKey(s3TypeEnum, keyRelative));
+
+        // if metadata is provided, add to request
+        if (metadata != null && metadata.size() > 0) {
+            putObjectRequestBuilder.metadata(convertMetadataKeysToSnakeCase(metadata));
+        }
+
+        // using a sync client to get the input stream of the object (stream not available in async client)
+        // since it is a blocking call, executing it with a different thread
+        return vertx.rxExecuteBlocking(promise ->
+                Try.of(() -> s3Client.putObject(putObjectRequestBuilder.build(),
+                        RequestBody.fromInputStream(inputStream, contentLength)))
+                        .onSuccess(putObjectResponse -> {
+                            Try.run(() -> {
+                                inputStream.close();
+                            }).andFinally(() -> {
+                                promise.complete(putObjectResponse);
+                            }).get();
+                        })
+                        .onFailure(promise::fail))
+                .map(o -> (PutObjectResponse) o);
     }
 
     /**
@@ -409,23 +515,72 @@ public abstract class BaseS3Client {
      * @param sourceKeyRelative      sourceKeyRelative
      * @param destinationS3Type      destinationS3Type
      * @param destinationKeyRelative destinationKeyRelative
-     * @return CopyObjectResponse
+     * @return PutObjectResponse
      */
-    protected Single<CopyObjectResponse> copyObjectInternal(
+    protected Single<PutObjectResponse> copyObjectInternal(
             S3TypeEnum sourceS3Type, String sourceKeyRelative,
             S3TypeEnum destinationS3Type, String destinationKeyRelative) {
 
-        String sourceFullKey = generateKey(sourceS3Type, sourceKeyRelative);
-        String destinationFullKey = generateKey(destinationS3Type, destinationKeyRelative);
+        // copy the source object to destination
+        // 1. get the source object's content length
+        // 2. get the source object as input stream
+        // 3. "put" to the destination
+        return headObjectInternal(sourceS3Type, sourceKeyRelative)
+                .flatMap(headObjectResponse -> {
+                    return getObjectAsInputStreamInternal(sourceS3Type, sourceKeyRelative)
+                            .map(objectResponseResponseInputStream -> {
+                                return Pair.of(objectResponseResponseInputStream, headObjectResponse.contentLength());
+                            });
+                })
+                .flatMap(pair -> {
+                    ResponseInputStream<GetObjectResponse> sourceObjectInputStream = pair.getLeft();
+                    long sourceObjectContentLength = pair.getRight();
+                    return putObjectAsInputStreamInternal(destinationS3Type, destinationKeyRelative,
+                            sourceObjectInputStream, sourceObjectContentLength, null)
+                            .map(putObjectResponse -> putObjectResponse);
+                }).toSingle();
+    }
 
-        CopyObjectRequest request = CopyObjectRequest.builder()
-                .copySource(URLEncoder.encode(getBucketByType(sourceS3Type) + "/"
-                        + sourceFullKey, StandardCharsets.UTF_8))
-                .destinationBucket(getBucketByType(destinationS3Type))
-                .destinationKey(destinationFullKey)
-                .build();
 
-        return RxUtils.fromFuture(s3AsyncClient.copyObject(request));
+    /**
+     * An internal implementation to copy a source pre-signed object to destination
+     *
+     * @param sourcePresignedUrl     sourcePresignedUrl
+     * @param destinationS3Type      destinationS3Type
+     * @param destinationKeyRelative destinationKeyRelative
+     * @return PutObjectResponse
+     */
+    protected Single<PutObjectResponse> copyPresignedUrlObjectInternal(
+            String sourcePresignedUrl,
+            S3TypeEnum destinationS3Type,
+            String destinationKeyRelative) {
+
+        return Single.fromCallable(() -> {
+            HttpRequest request = HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET().build();
+            CompletableFuture<HttpResponse<InputStream>> response = HttpClient.newBuilder().build()
+                    .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
+            return response.get();
+        }).flatMap(httpResponse -> {
+            int statusCode = httpResponse.statusCode();
+            if (statusCode != 200) {
+                String body = IOUtils.toString(httpResponse.body(), StandardCharsets.UTF_8);
+                String message =
+                        String.format("Got back status %s when attempted to read the pre-signed url object."
+                                + " Message - %s", statusCode, body);
+                return Single.error(new BadRequestException(message));
+            }
+
+            // get the content length from the response header
+            Optional<String> contentLengthInStr = httpResponse.headers().firstValue("Content-Length");
+            long contentLength = Long.parseLong(contentLengthInStr.orElse("0"));
+
+            // set the ownerId in the metadata
+            Map<String, String> metadata = new HashMap<>();
+            metadata.put(OWNER_ID, ownerId);
+
+            return putObjectAsInputStreamInternal(destinationS3Type, destinationKeyRelative,
+                    httpResponse.body(), contentLength, convertMetadataKeysToSnakeCase(metadata)).toSingle();
+        });
     }
 
     /**
@@ -501,7 +656,7 @@ public abstract class BaseS3Client {
             GetObjectRequest request = GetObjectRequest.builder()
                     .bucket(bucket)
                     .key(fullKey)
-                    .range("bytes=0-0,-1")
+                    .range("bytes=-1")
                     .build();
 
             return Single.fromFuture(s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))
@@ -527,7 +682,7 @@ public abstract class BaseS3Client {
             GetObjectRequest request = GetObjectRequest.builder()
                     .bucket(bucket)
                     .key(fullKey)
-                    .range("bytes=0-0,-1")
+                    .range("bytes=-1")
                     .build();
 
             return RxUtils.fromFuture(s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))

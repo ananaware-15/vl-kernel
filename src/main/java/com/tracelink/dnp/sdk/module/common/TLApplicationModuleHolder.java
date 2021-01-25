@@ -28,6 +28,8 @@ public interface TLApplicationModuleHolder {
     /* -- App module methods -- */
     Completable onStart(TLContext context);
 
+    Completable onConfigChange(TLContext context);
+
     default Completable doHealthCheck(TLContext context) {
         // NOTE: each moduleHolder must override this method and call the Module.healthCheck() method.
         return Completable.complete();

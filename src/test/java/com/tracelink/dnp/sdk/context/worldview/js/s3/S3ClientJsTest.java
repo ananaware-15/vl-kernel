@@ -657,26 +657,10 @@ public class S3ClientJsTest extends JsTestBase {
 
     @Test
     public void copyObject() {
-        CopyObjectResult copyObjectResult = CopyObjectResult.builder()
-                .eTag("eTag")
-                .lastModified(Instant.EPOCH)
-                .build();
-
-        CopyObjectResponse copyObjectResponse = CopyObjectResponse.builder()
-                .copyObjectResult(copyObjectResult)
-                .copySourceVersionId("CopySourceVersionId")
-                .expiration("Expiration")
-                .requestCharged("RequestCharged")
-                .serverSideEncryption("ServerSideEncryption")
-                .sseCustomerAlgorithm("SseCustomerAlgorithm")
-                .ssekmsEncryptionContext("SsekmsEncryptionContext")
-                .sseCustomerKeyMD5("SseCustomerKeyMD5")
-                .ssekmsKeyId("SsekmsKeyId")
-                .versionId("VersionId")
-                .build();
+        PutObjectResponse putObjectResponse = createPutObjectResponse();
 
         PowerMockito.when(s3Client.copyObject(any(), anyString(), any(), anyString())).thenAnswer(inv -> {
-            return Single.just(copyObjectResponse);
+            return Single.just(putObjectResponse);
         });
 
         String event = createEvent("copyObject",
@@ -689,8 +673,31 @@ public class S3ClientJsTest extends JsTestBase {
                     assertThat(resp, is(not(emptyOrNullString())));
                     var result = respToMap((resp));
                     Map<String, String> good = (Map<String, String>) result.get("good");
-                    assertEquals(good.get("versionId"), "VersionId");
-                    assertEquals(good.get("expiration"), "Expiration");
+                    assertEquals(good.get("eTag"), "my-tag");
+                })
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void copyPresignedUrlObject() {
+        PutObjectResponse putObjectResponse = createPutObjectResponse();
+
+        PowerMockito.when(s3Client.copyPresignedURLObject(any(), any(), any())).thenAnswer(inv -> {
+            return Single.just(putObjectResponse);
+        });
+
+        String event = createEvent("copyPresignedUrlObject",
+                Pair.of("sourcePresignedUrl", "presigned-url-of-some-object"),
+                Pair.of("destinationS3Type", "DYNAMIC"),
+                Pair.of("destinationKeyRelative", "destinationKey"));
+        jsEntity.asyncExecute(event)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap((resp));
+                    Map<String, String> good = (Map<String, String>) result.get("good");
+                    assertEquals(good.get("eTag"), "my-tag");
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()

@@ -14,7 +14,10 @@ import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
+import com.tracelink.dnp.api.context.worldview.tldb.query.Filters;
+import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
+import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
@@ -38,17 +41,23 @@ import io.vertx.reactivex.core.Vertx;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.powermock.reflect.Whitebox;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 
+import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.MOCKING_MULTIPLE_READ_RESULT;
+import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.MOCKING_MULTIPLE_WRITE_RESULT;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.randomKey;
+import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKeys;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -131,6 +140,13 @@ public class TLDBDelegatorTest {
         return readContext;
     }
 
+    public ReadContext mockReadContextKeyOnly() {
+        ReadContext readContext = new ReadContext();
+        Whitebox.setInternalState(readContext, "keyOnly", true);
+        Whitebox.setInternalState(readContext, "contextLogger", logger);
+        return readContext;
+    }
+
     @Test
     public void getOneTest() {
         TLDBDelegator.ReadContextPack readContextPack = new TLDBDelegator.ReadContextPack()
@@ -140,21 +156,34 @@ public class TLDBDelegatorTest {
                 .setRequesterMemberships(Set.of())
                 .setLinking(false)
                 .setLinkingOff(Set.of());
-        String key = randomKey();
-
         WorldviewReadResultImpl impl = new WorldviewReadResultImpl(MOCKING_READ_RESULT);
-        Mockito.when(cacheAdapter.putToCache(any(WorldviewReadResultImpl.class))).thenReturn(Single.just(impl));
-        Single<ReadResult> result = delegator.getOne(key, readContextPack);
-        ReadContext readContext = readContextPack.getReadContext();
+        String key1 = MOCKING_READ_RESULT.getDocuments().get(0).primaryKey().get();
+
+        Mockito.when(cacheAdapter.putToCache(any(List.class))).thenReturn(Single.just(MOCKING_READ_RESULT.getDocuments()));
+        //create a captor to capture what got passed to the putToCache method
+        ArgumentCaptor<List<ReadResultEntry>> putToCacheCaptor = ArgumentCaptor.forClass(List.class);
+
+        Mockito.doReturn(Single.just(MOCKING_READ_RESULT)).when(internalTLDB).getOne(any(String.class),
+                                                                                 any(com.tracelink.wv.common.model.context.ReadContext.class));
+
+        //call the method under test
+        Single<ReadResult> result = delegator.getOne(key1, readContextPack);
         result.test().assertNoErrors();
 
-        Mockito.verify(cacheAdapter, Mockito.times(1)).getFromCache(Set.of(key));
+        //verify mocked methods were called
+        Mockito.verify(cacheAdapter, Mockito.times(1)).getFromCache(Set.of(key1));
+        Mockito.verify(cacheAdapter, Mockito.times(1)).putToCache(putToCacheCaptor.capture());
+        List<ReadResultEntry> argsPassed = putToCacheCaptor.getValue();
+        assertEquals(1, argsPassed.size());
+        for(ReadResultEntry rre: argsPassed) {
+            assertTrue(Set.of(key1).contains(rre.primaryKey().get()));
+        }
         Mockito.verify(internalTLDB, Mockito.times(1))
                .getOne(any(String.class), any(com.tracelink.wv.common.model.context.ReadContext.class));
     }
 
     @Test
-    public void getManyTest() {
+    public void getManyTest_NoneInCache() {
         TLDBDelegator.ReadContextPack readContextPack = new TLDBDelegator.ReadContextPack()
                 .setReadContext(mockReadContext())
                 .setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class))
@@ -163,17 +192,16 @@ public class TLDBDelegatorTest {
                 .setLinking(false)
                 .setLinkingOff(Set.of());
 
-        WorldviewReadResultImpl impl = new WorldviewReadResultImpl(MOCKING_READ_RESULT);
-        WorldviewReadResultImpl impl2 = new WorldviewReadResultImpl(MOCKING_READ_RESULT2);
 
-        //add a 2nd document to the Read Result - so we can test getting more than 1
-        impl.documents().addAll(impl2.documents());
+        ReadResult readResult = new WorldviewReadResultImpl(MOCKING_MULTIPLE_READ_RESULT);
 
-        Mockito.when(cacheAdapter.putToCache(any(WorldviewReadResultImpl.class))).thenReturn(Single.just(impl));
+        Mockito.when(cacheAdapter.getFromCache(any(Set.class))).thenReturn(Maybe.empty());
+        Mockito.when(cacheAdapter.putToCache(any(List.class))).thenReturn(Single.just(readResult.documents()));
+        ArgumentCaptor<List<ReadResultEntry>> putToCacheCaptor = ArgumentCaptor.forClass(List.class);
 
 
-        String key1 = impl.documents().get(0).primaryKey().get();
-        String key2 = impl.documents().get(1).primaryKey().get();
+        String key1 = readResult.documents().get(0).primaryKey().get();
+        String key2 = readResult.documents().get(1).primaryKey().get();
         Single<ReadResult> result = delegator.getMany(List.of(key1, key2),
                                                       readContextPack);
 
@@ -181,7 +209,365 @@ public class TLDBDelegatorTest {
 
         Mockito.verify(cacheAdapter, Mockito.times(1)).getFromCache(Set.of(key1, key2));
         Mockito.verify(internalTLDB, Mockito.times(1)).getMany(eq(List.of(key1, key2)),
-                                                              any(com.tracelink.wv.common.model.context.ReadContext.class));
+                                                               any(com.tracelink.wv.common.model.context.ReadContext.class));
+        //verify we tried to add the 2 records to the cache...
+        Mockito.verify(cacheAdapter, Mockito.times(1)).putToCache(putToCacheCaptor.capture());
+        List<ReadResultEntry> argsPassed = putToCacheCaptor.getValue();
+        assertEquals(2, argsPassed.size());
+        for(ReadResultEntry rre: argsPassed) {
+            assertTrue(Set.of(key1,key2).contains(rre.primaryKey().get()));
+        }
+
+    }
+
+    @Test
+    public void getManyTest_OneInCache() {
+        TLDBDelegator.ReadContextPack readContextPack = new TLDBDelegator.ReadContextPack()
+                .setReadContext(mockReadContext())
+                .setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class))
+                .setOwnerId("prometheus")
+                .setRequesterMemberships(Set.of())
+                .setLinking(false)
+                .setLinkingOff(Set.of());
+
+
+        ReadResult readResult = new WorldviewReadResultImpl(MOCKING_MULTIPLE_READ_RESULT);
+
+        ReadResultEntry cachedEntry = readResult.documents().get(0);
+        ReadResultEntry dbEntry = readResult.documents().get(1);
+
+        Mockito.when(cacheAdapter.getFromCache(any(Set.class))).thenReturn(Maybe.just(List.of(cachedEntry)));
+        Mockito.when(cacheAdapter.putToCache(any(List.class))).thenReturn(Single.just(List.of(dbEntry)));
+        ArgumentCaptor<List<ReadResultEntry>> putToCacheCaptor = ArgumentCaptor.forClass(List.class);
+
+        com.tracelink.wv.client.result.ReadResult mockReadResult =
+                Mockito.mock(com.tracelink.wv.client.result.ReadResult.class);
+        com.tracelink.wv.client.result.ReadResultEntry mockResultEntry =
+                Mockito.mock(com.tracelink.wv.client.result.ReadResultEntry.class);
+
+        Mockito.when(mockResultEntry.primaryKey()).thenReturn(dbEntry.primaryKey());
+        Mockito.when(mockReadResult.getDocuments()).thenReturn(List.of(mockResultEntry));
+
+
+        Mockito.doReturn(Single.just(mockReadResult)).when(internalTLDB).getMany(any(List.class),
+                                                                    any(com.tracelink.wv.common.model.context.ReadContext.class));
+
+
+        String cachedEntryKey = readResult.documents().get(0).primaryKey().get();
+        String dbEntryKey = readResult.documents().get(1).primaryKey().get();
+        Single<ReadResult> result = delegator.getMany(List.of(cachedEntryKey, dbEntryKey),
+                                                      readContextPack);
+
+        result.test().assertNoErrors();
+
+        Mockito.verify(cacheAdapter, Mockito.times(1)).getFromCache(Set.of(cachedEntryKey,dbEntryKey));
+        Mockito.verify(internalTLDB, Mockito.times(1)).getMany(eq(List.of(dbEntryKey)),
+                                                               any(com.tracelink.wv.common.model.context.ReadContext.class));
+        //verify we tried to add 1 of the 2 records to the cache...
+        Mockito.verify(cacheAdapter, Mockito.times(1)).putToCache(putToCacheCaptor.capture());
+        List<ReadResultEntry> argsPassed = putToCacheCaptor.getValue();
+        assertEquals(1, argsPassed.size());
+        for(ReadResultEntry rre: argsPassed) {
+            assertTrue(Set.of(dbEntryKey).contains(rre.primaryKey().get()));
+        }
+
+    }
+
+    @Test
+    public void getManyTest_BothInCache() {
+        TLDBDelegator.ReadContextPack readContextPack = new TLDBDelegator.ReadContextPack()
+                .setReadContext(mockReadContext())
+                .setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class))
+                .setOwnerId("prometheus")
+                .setRequesterMemberships(Set.of())
+                .setLinking(false)
+                .setLinkingOff(Set.of());
+
+
+        ReadResult readResult = new WorldviewReadResultImpl(MOCKING_MULTIPLE_READ_RESULT);
+
+        ReadResultEntry cachedEntry = readResult.documents().get(0);
+        ReadResultEntry cachedEntry2 = readResult.documents().get(1);
+
+        Mockito.when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
+        Mockito.when(cacheAdapter.getFromCache(any(Set.class))).thenReturn(Maybe.just(List.of(cachedEntry,
+                                                                                              cachedEntry2)));
+        Mockito.when(cacheAdapter.putToCache(any(List.class))).thenReturn(Single.just(List.of()));
+        ArgumentCaptor<List<ReadResultEntry>> putToCacheCaptor = ArgumentCaptor.forClass(List.class);
+
+        com.tracelink.wv.client.result.ReadResult mockReadResult =
+                Mockito.mock(com.tracelink.wv.client.result.ReadResult.class);
+        com.tracelink.wv.client.result.ReadResultEntry mockResultEntry =
+                Mockito.mock(com.tracelink.wv.client.result.ReadResultEntry.class);
+
+        String cachedEntryKey = readResult.documents().get(0).primaryKey().get();
+        String cachedEntryKey2 = readResult.documents().get(1).primaryKey().get();
+        Single<ReadResult> result = delegator.getMany(List.of(cachedEntryKey, cachedEntryKey2),
+                                                      readContextPack);
+
+        result.test().assertNoErrors();
+
+        Mockito.verify(cacheAdapter, Mockito.times(1)).getFromCache(Set.of(cachedEntryKey,cachedEntryKey2));
+        Mockito.verify(internalTLDB, Mockito.times(0)).getMany(any(List.class),
+                                                               any(com.tracelink.wv.common.model.context.ReadContext.class));
+
+        //verify we tried to add 0 of the 2 records to the cache...
+        Mockito.verify(cacheAdapter, Mockito.times(1)).putToCache(putToCacheCaptor.capture());
+        List<ReadResultEntry> argsPassed = putToCacheCaptor.getValue();
+        assertEquals(0, argsPassed.size());
+    }
+
+    @Test
+    public void queryTest_NoneInCache() {
+        TLDBDelegator.ReadContextPack readContextPack = new TLDBDelegator.ReadContextPack()
+                .setReadContext(mockReadContext())
+                .setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class))
+                .setOwnerId("prometheus")
+                .setRequesterMemberships(Set.of())
+                .setLinking(false)
+                .setLinkingOff(Set.of());
+
+        String schemaId = "wv:dnp-user-schema";
+        String pagingInfo = null;
+        Query query = Filters.query(Filters.equal(schemaId, "index-username", "sam"));
+        query.setMaximumResults(5);
+
+        com.tracelink.wv.client.result.ReadResult readResult =
+                Mockito.mock(com.tracelink.wv.client.result.ReadResult.class);
+
+        com.tracelink.wv.client.result.ReadResultEntry readResultEntry =
+                Mockito.mock(com.tracelink.wv.client.result.ReadResultEntry.class);
+        com.tracelink.wv.client.result.ReadResultEntry readResultEntry2 =
+                Mockito.mock(com.tracelink.wv.client.result.ReadResultEntry.class);
+
+        Mockito.when(readResultEntry.primaryKey()).thenReturn(Optional.of("1"));
+        Mockito.when(readResultEntry2.primaryKey()).thenReturn(Optional.of("2"));
+
+        Mockito.when(readResult.getDocuments()).thenReturn(List.of(readResultEntry, readResultEntry2));
+
+        String key1 = readResult.getDocuments().get(0).primaryKey().get();
+        String key2 = readResult.getDocuments().get(1).primaryKey().get();
+
+        Mockito.doReturn(Single.just(readResult)).when(internalTLDB).query(any(com.tracelink.wv.common.model.query.QueryWithScope.class),
+                                                                                 any(com.tracelink.wv.common.model.context.ReadContext.class));
+        Mockito.doReturn(Single.just(readResult)).when(internalTLDB).getMany(any(List.class),
+                                                                           any(com.tracelink.wv.common.model.context.ReadContext.class));
+
+        Mockito.when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
+        Mockito.when(cacheAdapter.getFromCache(any(Set.class))).thenReturn(Maybe.empty());
+        Mockito.when(cacheAdapter.putToCache(any(List.class))).thenReturn(Single.just(List.of(readResultEntry, readResultEntry2)));
+        ArgumentCaptor<List<ReadResultEntry>> putToCacheCaptor = ArgumentCaptor.forClass(List.class);
+
+        Single<ReadResult> single = delegator.query(query, readContextPack);
+
+        single.test().assertNoErrors();
+
+        Mockito.verify(cacheAdapter, Mockito.times(1)).getFromCache(Set.of(key1, key2));
+        Mockito.verify(internalTLDB, Mockito.times(1)).query(any(com.tracelink.wv.common.model.query.Query.class),
+                                                               any(com.tracelink.wv.common.model.context.ReadContext.class));
+        //verify we tried to add the 2 records to the cache...
+        Mockito.verify(cacheAdapter, Mockito.times(1)).putToCache(putToCacheCaptor.capture());
+        List<ReadResultEntry> argsPassed = putToCacheCaptor.getValue();
+        assertEquals(2, argsPassed.size());
+        for(ReadResultEntry rre: argsPassed) {
+            assertTrue(Set.of(key1,key2).contains(rre.primaryKey().get()));
+        }
+
+    }
+
+    @Test
+    public void queryTest_OneInCache() {
+        TLDBDelegator.ReadContextPack readContextPack = new TLDBDelegator.ReadContextPack()
+                .setReadContext(mockReadContext())
+                .setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class))
+                .setOwnerId("prometheus")
+                .setRequesterMemberships(Set.of())
+                .setLinking(false)
+                .setLinkingOff(Set.of());
+
+        String schemaId = "wv:dnp-user-schema";
+        String pagingInfo = null;
+        Query query = Filters.query(Filters.equal(schemaId, "index-username", "sam"));
+        query.setMaximumResults(5);
+
+        //prepare first readResult (keyOnly query)
+        com.tracelink.wv.client.result.ReadResult readResult =
+                Mockito.mock(com.tracelink.wv.client.result.ReadResult.class);
+
+        com.tracelink.wv.client.result.ReadResultEntry readResultEntry =
+                Mockito.mock(com.tracelink.wv.client.result.ReadResultEntry.class);
+        com.tracelink.wv.client.result.ReadResultEntry readResultEntry2 =
+                Mockito.mock(com.tracelink.wv.client.result.ReadResultEntry.class);
+
+        Mockito.when(readResultEntry.primaryKey()).thenReturn(Optional.of("1"));
+        Mockito.when(readResultEntry2.primaryKey()).thenReturn(Optional.of("2"));
+
+        WorldviewReadResultEntryImpl wvReadResultEntry = new WorldviewReadResultEntryImpl(readResultEntry);
+        WorldviewReadResultEntryImpl wvReadResultEntry2 = new WorldviewReadResultEntryImpl(readResultEntry2);
+
+        Mockito.when(readResult.getDocuments()).thenReturn(List.of(readResultEntry, readResultEntry2));
+
+        String key1 = readResult.getDocuments().get(0).primaryKey().get();
+        String key2 = readResult.getDocuments().get(1).primaryKey().get();
+
+        Mockito.doReturn(Single.just(readResult)).when(internalTLDB).query(any(com.tracelink.wv.common.model.query.QueryWithScope.class),
+                                                                           any(com.tracelink.wv.common.model.context.ReadContext.class));
+
+        //return one of the 2 from the cache
+        Mockito.when(cacheAdapter.getFromCache(Set.of(key1,key2))).thenReturn(Maybe.just(List.of(wvReadResultEntry)));
+        Mockito.when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
+
+        //prepare second readResult (getMany) to simulate returning 1 record from the db
+        com.tracelink.wv.client.result.ReadResult getManyReadResult =
+                Mockito.mock(com.tracelink.wv.client.result.ReadResult.class);
+        Mockito.when(getManyReadResult.getDocuments()).thenReturn(List.of(readResultEntry2));
+
+        Mockito.doReturn(Single.just(getManyReadResult)).when(internalTLDB).getMany(any(List.class),
+                                                                             any(com.tracelink.wv.common.model.context.ReadContext.class));
+
+        //simulate putting 2nd item into the cache
+        Mockito.when(cacheAdapter.putToCache(any(List.class))).thenReturn(Single.just(List.of(readResultEntry2)));
+        ArgumentCaptor<List<ReadResultEntry>> putToCacheCaptor = ArgumentCaptor.forClass(List.class);
+
+        Single<ReadResult> single = delegator.query(query, readContextPack);
+
+        single.test().assertNoErrors();
+
+        Mockito.verify(cacheAdapter, Mockito.times(1)).getFromCache(Set.of(key1, key2));
+        Mockito.verify(internalTLDB, Mockito.times(1)).query(any(com.tracelink.wv.common.model.query.Query.class),
+                                                             any(com.tracelink.wv.common.model.context.ReadContext.class));
+        //verify we tried to add the 2 records to the cache...
+        Mockito.verify(cacheAdapter, Mockito.times(1)).putToCache(putToCacheCaptor.capture());
+        List<ReadResultEntry> argsPassed = putToCacheCaptor.getValue();
+        assertEquals(1, argsPassed.size());
+        for(ReadResultEntry rre: argsPassed) {
+            assertTrue(Set.of(key2).contains(rre.primaryKey().get()));
+        }
+
+    }
+
+    @Test
+    public void queryTest_BothInCache() {
+        TLDBDelegator.ReadContextPack readContextPack = new TLDBDelegator.ReadContextPack()
+                .setReadContext(mockReadContext())
+                .setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class))
+                .setOwnerId("prometheus")
+                .setRequesterMemberships(Set.of())
+                .setLinking(false)
+                .setLinkingOff(Set.of());
+
+        String schemaId = "wv:dnp-user-schema";
+        String pagingInfo = null;
+        Query query = Filters.query(Filters.equal(schemaId, "index-username", "sam"));
+        query.setMaximumResults(5);
+
+        //prepare first readResult (keyOnly query)
+        com.tracelink.wv.client.result.ReadResult readResult =
+                Mockito.mock(com.tracelink.wv.client.result.ReadResult.class);
+
+        com.tracelink.wv.client.result.ReadResultEntry readResultEntry =
+                Mockito.mock(com.tracelink.wv.client.result.ReadResultEntry.class);
+        com.tracelink.wv.client.result.ReadResultEntry readResultEntry2 =
+                Mockito.mock(com.tracelink.wv.client.result.ReadResultEntry.class);
+
+        Mockito.when(readResultEntry.primaryKey()).thenReturn(Optional.of("1"));
+        Mockito.when(readResultEntry2.primaryKey()).thenReturn(Optional.of("2"));
+
+        Mockito.when(readResult.getDocuments()).thenReturn(List.of(readResultEntry, readResultEntry2));
+
+        String key1 = readResult.getDocuments().get(0).primaryKey().get();
+        String key2 = readResult.getDocuments().get(1).primaryKey().get();
+
+        Mockito.doReturn(Single.just(readResult)).when(internalTLDB).query(any(com.tracelink.wv.common.model.query.QueryWithScope.class),
+                                                                           any(com.tracelink.wv.common.model.context.ReadContext.class));
+
+        //return both of the 2 from the cache
+        WorldviewReadResultEntryImpl wvReadResultEntry = new WorldviewReadResultEntryImpl(readResultEntry);
+        WorldviewReadResultEntryImpl wvReadResultEntry2 = new WorldviewReadResultEntryImpl(readResultEntry2);
+
+        Mockito.when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
+        Mockito.when(cacheAdapter.getFromCache(Set.of(key1,key2))).thenReturn(Maybe.just(List.of(wvReadResultEntry,wvReadResultEntry2)));
+
+        //prepare second readResult (getMany) to simulate returning empty ReadResult
+        com.tracelink.wv.client.result.ReadResult getManyReadResult =
+                Mockito.mock(com.tracelink.wv.client.result.ReadResult.class);
+        Mockito.when(getManyReadResult.getDocuments()).thenReturn(List.of());
+
+        Mockito.doReturn(Single.just(getManyReadResult)).when(internalTLDB).getMany(any(List.class),
+                                                                                    any(com.tracelink.wv.common.model.context.ReadContext.class));
+
+        //simulate putting no items into the cache
+        Mockito.when(cacheAdapter.putToCache(any(List.class))).thenReturn(Single.just(List.of()));
+        ArgumentCaptor<List<ReadResultEntry>> putToCacheCaptor = ArgumentCaptor.forClass(List.class);
+
+        //now simulate the call to be tested
+        Single<ReadResult> single = delegator.query(query, readContextPack);
+        single.test().assertNoErrors();
+
+        //now verify correct mocked calls were made
+        Mockito.verify(cacheAdapter, Mockito.times(1)).getFromCache(Set.of(key1, key2));
+        Mockito.verify(internalTLDB, Mockito.times(1)).query(any(com.tracelink.wv.common.model.query.Query.class),
+                                                             any(com.tracelink.wv.common.model.context.ReadContext.class));
+        //verify we tried to add 0 records to the cache...
+        Mockito.verify(cacheAdapter, Mockito.times(1)).putToCache(putToCacheCaptor.capture());
+        List<ReadResultEntry> argsPassed = putToCacheCaptor.getValue();
+        assertEquals(0, argsPassed.size());
+    }
+
+    @Test
+    public void queryTest_BothInCache_KeyOnly() {
+        //use keyOnly mockReadContext...
+        TLDBDelegator.ReadContextPack readContextPack = new TLDBDelegator.ReadContextPack()
+                .setReadContext(mockReadContextKeyOnly())
+                .setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class))
+                .setOwnerId("prometheus")
+                .setRequesterMemberships(Set.of())
+                .setLinking(false)
+                .setLinkingOff(Set.of());
+
+        String schemaId = "wv:dnp-user-schema";
+        String pagingInfo = null;
+        Query query = Filters.query(Filters.equal(schemaId, "index-username", "sam"));
+        query.setMaximumResults(5);
+
+        //prepare first readResult (keyOnly query)
+        com.tracelink.wv.client.result.ReadResult readResult =
+                Mockito.mock(com.tracelink.wv.client.result.ReadResult.class);
+
+        com.tracelink.wv.client.result.ReadResultEntry readResultEntry =
+                Mockito.mock(com.tracelink.wv.client.result.ReadResultEntry.class);
+        com.tracelink.wv.client.result.ReadResultEntry readResultEntry2 =
+                Mockito.mock(com.tracelink.wv.client.result.ReadResultEntry.class);
+
+        Mockito.when(readResultEntry.primaryKey()).thenReturn(Optional.of("1"));
+        Mockito.when(readResultEntry2.primaryKey()).thenReturn(Optional.of("2"));
+
+        Mockito.when(readResult.getDocuments()).thenReturn(List.of(readResultEntry, readResultEntry2));
+
+        String key1 = readResult.getDocuments().get(0).primaryKey().get();
+        String key2 = readResult.getDocuments().get(1).primaryKey().get();
+
+        Mockito.doReturn(Single.just(readResult)).when(internalTLDB).query(any(com.tracelink.wv.common.model.query.QueryWithScope.class),
+                                                                           any(com.tracelink.wv.common.model.context.ReadContext.class));
+
+        //return neither of the 2 from the cache because keyOnly=true
+        WorldviewReadResultEntryImpl wvReadResultEntry = new WorldviewReadResultEntryImpl(readResultEntry);
+        WorldviewReadResultEntryImpl wvReadResultEntry2 = new WorldviewReadResultEntryImpl(readResultEntry2);
+
+        Mockito.when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
+
+
+        //now simulate the call to be tested
+        Single<ReadResult> single = delegator.query(query, readContextPack);
+        single.test().assertNoErrors();
+
+        //now verify correct mocked calls were made
+        //no-calls to the cache since keyOnly = true
+        Mockito.verify(cacheAdapter, Mockito.times(0)).getFromCache(Set.of(key1, key2));
+        Mockito.verify(cacheAdapter, Mockito.times(0)).putToCache(any(List.class));
+        Mockito.verify(cacheAdapter, Mockito.times(0)).putToCache(any(WorldviewReadResultImpl.class));
+        Mockito.verify(internalTLDB, Mockito.times(1)).query(any(com.tracelink.wv.common.model.query.Query.class),
+                                                             any(com.tracelink.wv.common.model.context.ReadContext.class));
     }
 
     @Test

@@ -13,7 +13,6 @@ import org.junit.runners.Suite;
 @RunWith(Suite.class)
 @Suite.SuiteClasses({S3ClientRxBuilderTest.class, S3ClientRxImplTest.class, S3ClientRxFactoryTest.class,
         S3ClientRxImplTestAC.class, S3ClientRxImplTestAC_LinkingOffObjects.class, S3ClientBuilderTest.class,
-        S3ClientImplTest.class, S3ClientFactoryTest.class, S3ClientImplTestAC.class,
-        S3ClientRxImplTestAC_LinkingOffObjects.class, S3ClientJsTest.class})
+        S3ClientImplTest.class, S3ClientFactoryTest.class, S3ClientImplTestAC.class, S3ClientJsTest.class})
 public class S3ClientTestSuite {
 }

@@ -20,5 +20,6 @@ public enum S3MetricsEnum implements WorldviewMetricsEnum {
     COMPLETE_MULTIPART_UPLOAD,
     ABORT_MULTIPART_UPLOAD,
     GENERATE_PRESIGNED_URL,
-    COPY_OBJECT
+    COPY_OBJECT,
+    COPY_PRESIGNED_URL_OBJECT
 }

@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.exceptions;
 
-import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.ActionKVPairTypeDef;
 import com.tracelink.dnp.sdk.events.impl.HandlerReturn;
 import io.vertx.reactivex.core.eventbus.Message;
 
@@ -28,7 +27,7 @@ public class HandlerException extends Exception {
         return handlerReturn.getErrors();
     }
 
-    public List<ActionKVPairTypeDef> getErrorArguments() {
+    public Map<String, Object> getErrorArguments() {
         return handlerReturn.getErrorArguments();
     }
 

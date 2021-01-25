@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.utils;
 
 import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadGatewayException;
@@ -240,7 +241,8 @@ public class ErrorHandlingUtils {
                 .withErrCode(handlerException
                         .map(HandlerException::getErrorCode)
                         .orElse(InternalServerErrorException.class.getSimpleName()))
-                .withErrArgs(handlerException.map(HandlerException::getErrorArguments).orElse(Lists.newArrayList()))
+                .withErrArgs(handlerException.map(HandlerException::getErrorArguments)
+                        .orElse(Maps.newHashMap()))
                 .withErrMsg(getErrorMessageFromException(handlerException, exception))
                 .withEventName(replyTopic)
                 .withContext(contextV1)

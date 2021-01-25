@@ -1,12 +1,13 @@
 package com.tracelink.dnp.sdk.events.impl;
 
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.exceptions.DnpException;
-import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.ActionKVPairTypeDef;
+import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.reactivex.core.eventbus.Message;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 public class HandlerReturn {
 
@@ -15,10 +16,10 @@ public class HandlerReturn {
     private final List<Throwable> errors;
     private final boolean failed;
     private final Message<String> event;
-    private String exceptionName;
+    private final String exceptionName;
     @Deprecated
-    private String errorCode;
-    private List<ActionKVPairTypeDef> errorArguments;
+    private final String errorCode;
+    private final Map<String, Object> errorArguments;
 
     /**
      * Represents the response of an event handler.
@@ -35,9 +36,10 @@ public class HandlerReturn {
         this.errors = errors;
         this.responseMsg = responseMsg;
         this.errorCode = errorCode;
-        this.exceptionName = "";
+        this.exceptionName = StringUtils.EMPTY;
         this.failed = true;
         this.event = event;
+        this.errorArguments = Maps.newHashMap();
     }
 
     /**
@@ -53,12 +55,14 @@ public class HandlerReturn {
                          String responseMsg, DnpException exception) {
         this.handlerName = handlerName;
         this.errors = errors;
-        this.responseMsg = responseMsg;
+        this.responseMsg = Try.ofNullable(responseMsg)
+                .filter(StringUtils::isNoneEmpty)
+                .getOrElseGet(ign -> StringUtils.EMPTY);
         this.errorCode = exception.getClass().getSimpleName();
         // TODO: Replace this.exceptionName = StringUtils.join(exception.getClass().getPackageName(), ".",
         //                exception.getClass().getSimpleName());, once Error Templates are ready to be uploaded to RM
         this.exceptionName = exception.getClass().getSimpleName();
-        this.errorArguments = convertErrorArgumentToList(exception.getErrorArgs());
+        this.errorArguments = Maps.newHashMap(exception.getErrorArgs());
         this.failed = true;
         this.event = event;
     }
@@ -77,14 +81,9 @@ public class HandlerReturn {
         this.responseMsg = responseMsg;
         this.failed = true;
         this.event = event;
-    }
-
-    private List<ActionKVPairTypeDef> convertErrorArgumentToList(Map<String, String> errorArguments) {
-        return errorArguments.entrySet().stream()
-                .map(entry -> new ActionKVPairTypeDef()
-                        .withKey(entry.getKey())
-                        .withValue(entry.getValue()))
-                .collect(Collectors.toList());
+        this.exceptionName = StringUtils.EMPTY;
+        this.errorCode = StringUtils.EMPTY;
+        this.errorArguments = Maps.newHashMap();
     }
 
     public String getHandlerName() {
@@ -99,7 +98,7 @@ public class HandlerReturn {
         return errors;
     }
 
-    public List<ActionKVPairTypeDef> getErrorArguments() {
+    public Map<String, Object> getErrorArguments() {
         return errorArguments;
     }
 

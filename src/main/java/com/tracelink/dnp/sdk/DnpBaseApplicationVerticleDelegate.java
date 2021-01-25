@@ -63,6 +63,17 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         return headers;
     }
 
+    @Override
+    protected Completable onConfigChange(Map<String, Object> configMap) {
+        JsonObject config = JsonObject.of(configMap);
+
+        return super.onConfigChange(configMap)
+                .andThen(Maybe.defer(() -> createStartupContext(parent.moduleContext, config)))
+                .flatMapCompletable(ctx -> Single.just(appModuleHolders)
+                        .flatMapCompletable(appModules -> Observable.fromIterable(appModules)
+                                .flatMapCompletable(appModule -> appModule.onConfigChange(ctx))));
+    }
+
     /**
      * Method to register event handlers, message handlers and start application module
      *

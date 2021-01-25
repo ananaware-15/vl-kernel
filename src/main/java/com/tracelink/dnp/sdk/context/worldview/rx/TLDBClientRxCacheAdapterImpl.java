@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
+import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
 import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
@@ -10,6 +11,7 @@ import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.functions.Function;
 import io.vertx.core.json.Json;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -51,7 +53,8 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
         logger.debug("Data Cache test-mode enabled: {}",tldbDataCacheConfig.isCacheTestMode());
     }
 
-    private boolean isDataCacheEnabled() {
+    @Override
+    public boolean isDataCacheEnabled() {
         return cacheEnabled && tldbDataCacheConfig.isEnableTLDBDataCache();
     }
 
@@ -95,6 +98,7 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
         .switchIfEmpty(Maybe.empty());
     }
 
+
     /**
      * If cacheEnabled && readResult has at least 1 document, this method extracts the ReadResultEntrys from
      * the supplied readResult, serializes, and puts them into the cache. The primaryKey is the key to the cache.
@@ -124,11 +128,37 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
             .map(l -> readResult);
     }
 
+    /**
+     * If cacheEnabled && readResultEntries has at least 1 document, this method serializes, and puts them into
+     * the cache. The primaryKey is the key to the cache.
+     *
+     * @param readResultEntries the ReadResultEntrys to put into the cache
+     * @return the supplied readResultEntries
+     */
+    @Override
+    public Single<List<ReadResultEntry>> putToCache(List<ReadResultEntry> readResultEntries) {
+        if (!isDataCacheEnabled() || CollectionUtils.isEmpty(readResultEntries)) {
+            return Single.just(readResultEntries);
+        }
+
+        return Observable.fromIterable(readResultEntries)
+                     .flatMapMaybe(entry -> putToCache(entry)
+                             .toMaybe()
+                             .doOnError(t -> metricIncrement(CACHE_PUT_ERROR,1))
+                             .onErrorResumeNext(Maybe.empty()))
+                     .map(l -> {
+                         metricIncrement(CACHE_PUT,1);
+                         return l;
+                     })
+                     .toList()
+                     .map(l -> readResultEntries);
+    }
+
     /*
      * Returns a Maybe<boolean> that, when subscribed to, will try to write the WorldviewReadResultEntryImpl into the
      * cache. If the call raises an exception, increment the error metric.
      */
-    private Single<Boolean> putToCache(WorldviewReadResultEntryImpl worldviewReadResultEntry) {
+    private Single<Boolean> putToCache(ReadResultEntry worldviewReadResultEntry) {
         return memcachedClient.set(worldviewReadResultEntry.primaryKey().get(), Json.encode(worldviewReadResultEntry));
     }
 

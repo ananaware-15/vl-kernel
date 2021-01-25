@@ -51,6 +51,7 @@ import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
+import software.amazon.awssdk.services.s3.model.Tag;
 import software.amazon.awssdk.services.s3.model.UploadPartRequest;
 
 import java.io.InputStream;
@@ -64,6 +65,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.stream.Collectors;
 
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 
@@ -372,13 +374,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         }
 
         Maybe<Map<String, String>> action = getTagsInternal(s3TypeEnum, keyRelative)
-                .map(getObjectTaggingResponse -> {
-                    Map<String, String> tags = new HashMap<>();
-                    getObjectTaggingResponse.tagSet().forEach(tag -> {
-                        tags.put(tag.key(), tag.value());
-                    });
-                    return tags;
-                })
+                .map(getObjectTaggingResponse ->
+                        getObjectTaggingResponse.tagSet().stream().collect(Collectors.toMap(Tag::key, Tag::value)))
                 .onErrorResumeNext(ex -> {
                     contextLogger.debug(
                             String.format("Error when getting tags for key relative %s", keyRelative), ex);

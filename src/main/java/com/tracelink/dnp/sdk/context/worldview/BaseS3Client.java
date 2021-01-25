@@ -722,7 +722,7 @@ public abstract class BaseS3Client {
                 .flatMap(metadataFromS3 -> {
                     // access control
                     Map<String, String> metadataWithPrefix = convertMetadataKeysToCamelCase(metadataFromS3);
-                    Map<String, String> metadata = removeSchemaPrefixFromMetadataKeys(metadataWithPrefix);
+                    Map<String, String> metadata = removeSchemaPrefixFromMetadata(metadataWithPrefix);
 
                     // return empty if user does not have access
                     if (!hasAccess(keyRelative, metadata)) {
@@ -959,27 +959,6 @@ public abstract class BaseS3Client {
         metadata.keySet().forEach(key ->
                 result.put(CaseUtils.camelCaseToSnakeCase(key), metadata.get(key)));
         return result;
-    }
-
-    /**
-     * Remove "schema-" prefix from camelCased metadata keys
-     *
-     * @param metadataWithSchemaPrefix metadata with schema-prefix keys in camelCase
-     * @return metadata with "schema-" prefix removed from it's keys
-     */
-    protected Map<String, String> removeSchemaPrefixFromMetadataKeys(Map<String, String> metadataWithSchemaPrefix) {
-        Map<String, String> metadata = new HashMap<>();
-        for (String key : metadataWithSchemaPrefix.keySet()) {
-            // schema-defined attributes will have "schema" prefix
-            // need to remove the prefix before returning
-            if (key.startsWith("schema-")) {
-                String keyWithoutPrefix = key.substring("schema-".length());
-                metadata.put(keyWithoutPrefix, metadataWithSchemaPrefix.get(key));
-            } else {
-                metadata.put(key, metadataWithSchemaPrefix.get(key));
-            }
-        }
-        return metadata;
     }
 
     /**

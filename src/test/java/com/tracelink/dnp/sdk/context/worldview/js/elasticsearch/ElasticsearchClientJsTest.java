@@ -69,7 +69,7 @@ import static org.junit.Assert.assertThat;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({ClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class})
-class ElasticsearchClientJsTest extends JsTestBase {
+public class ElasticsearchClientJsTest extends JsTestBase {
 
     private static final String scriptLocation = "src/test/resources/js/context/worldview/elasticsearch/elasticsearchClientTest.js";
     private static final String dnpPlayerPayload = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer1.data.json");

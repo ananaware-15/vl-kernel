@@ -83,15 +83,24 @@ public class WvAccessControls {
         var requestAccessControlBuilder =
                 RequestAccessControl.builder(targetObjectId,
                         dnpHeaderData.getOwnerId(),
-                        tokenClient.getMembershipNetworkNodeId(dnpHeaderData.getOwnerId(), dnpHeaderData.getAppName()),
                         isLinkingOn,
                         linkingOffObjectTypes,
                         isUpdate
                 );
 
-        if (dnpHeaderData.getProcessNetworkId() != null) {
-            requestAccessControlBuilder.withProcessNetworkInfo(dnpHeaderData.getProcessNetworkId(),
-                    tokenClient.getProcessNetworkMembershipNetworkNodeIds(dnpHeaderData.getProcessNetworkId()));
+
+        if (tokenClient != null) {
+            // when linking is off for system app during module startup, authz token
+            // is not available
+
+            requestAccessControlBuilder.withAppMembershipNetworkNodeIds(
+                    tokenClient.getMembershipNetworkNodeId(
+                            dnpHeaderData.getOwnerId(), dnpHeaderData.getAppName()));
+
+            if (dnpHeaderData.getProcessNetworkId() != null) {
+                requestAccessControlBuilder.withProcessNetworkInfo(dnpHeaderData.getProcessNetworkId(),
+                        tokenClient.getProcessNetworkMembershipNetworkNodeIds(dnpHeaderData.getProcessNetworkId()));
+            }
         }
 
         DataAccessControl.Builder dataAccessControlBuilder;

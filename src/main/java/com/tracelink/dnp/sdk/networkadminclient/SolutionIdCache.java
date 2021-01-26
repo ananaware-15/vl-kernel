@@ -1,9 +1,14 @@
 package com.tracelink.dnp.sdk.networkadminclient;
 
+import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 import com.google.common.cache.CacheLoader;
 import com.google.common.cache.LoadingCache;
+import com.tracelink.dnp.api.context.transport.EventClient;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.Maybe;
+import io.reactivex.Single;
 
 import java.util.concurrent.TimeUnit;
 
@@ -14,32 +19,59 @@ public class SolutionIdCache {
     private static final long MAX_SIZE = 500;
     private static final long TIME_TO_LIVE = 10;
 
-    private final LoadingCache<String, String> solutionIdCache;
+    private final Cache<String, String> solutionIdCache;
 
     private SolutionIdCache() {
         solutionIdCache = CacheBuilder.newBuilder()
                                       .maximumSize(MAX_SIZE)
                                       .expireAfterWrite(TIME_TO_LIVE, TimeUnit.MINUTES)
                                       .recordStats()
-                                      .build(new CacheLoader<String, String>() {
-                                          @Override
-                                          public String load(String key) throws Exception {
-                                              // TODO replace with call to NAA
-                                              return "12345";
-                                          }
-                                      });
+                                      .build();
     }
 
     /**
-     * Retrieve the Solution ID from the local cache, or NAA if it is not present in the cache.
+     * Retrieve the Solution ID from the local cache, or NAA (via non-RX call) if it is not present in the cache.
      *
-     * @param appName           - App name
+     * @param appName           - App Name
      * @param ownerId           - Owner ID
-     * @param processNetworkId  - Process network ID
-     * @return The solution ID
+     * @param processNetworkId  - Process Network ID
+     * @param eventClient       - Non-RX Event Client
+     * @return The Solution ID
      */
-    public static Try<String> getSolutionId(String appName, String ownerId, String processNetworkId) {
-        String cacheKey = String.join(DELIMITER, appName, ownerId, processNetworkId);
-        return Try.of(() -> INSTANCE.solutionIdCache.get(cacheKey)).recoverWith(ex -> Try.failure(ex.getCause()));
+    public static Maybe<String> getSolutionId(String appName,
+                                              String ownerId,
+                                              String processNetworkId,
+                                              EventClient eventClient) {
+        String cacheKey = generateCacheKey(appName, ownerId, processNetworkId);
+        return Try.of(() -> INSTANCE.solutionIdCache.getIfPresent(cacheKey))
+                  .flatMap(solutionId -> solutionId == null
+                              ? NetworkAdminClient.getSolutionId(appName, eventClient) // call out to NAA
+                                                  .onSuccess(id -> INSTANCE.solutionIdCache.put(cacheKey, id))
+                              : Try.success(solutionId))
+                  .toMaybe();
+    }
+
+    /**
+     * Retrieve the Solution ID from the local cache, or NAA (via RX call) if it is not present in the cache.
+     *
+     * @param appName           - App Name
+     * @param ownerId           - Owner ID
+     * @param processNetworkId  - Process Network ID
+     * @param eventClientRx     - RX Event Client
+     * @return The Solution ID
+     */
+    public static Maybe<String> getSolutionId(String appName,
+                                              String ownerId,
+                                              String processNetworkId,
+                                              EventClientRx eventClientRx) {
+        String cacheKey = generateCacheKey(appName, ownerId, processNetworkId);
+        return Maybe.just(cacheKey)
+                    .map(INSTANCE.solutionIdCache::getIfPresent)
+                    .switchIfEmpty(NetworkAdminClient.getSolutionId(appName, eventClientRx)) // call out to NAA
+                    .toMaybe();
+    }
+
+    private static String generateCacheKey(String appName, String ownerId, String processNetworkId) {
+        return String.join(DELIMITER, appName, ownerId, processNetworkId);
     }
 }

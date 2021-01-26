@@ -4,7 +4,9 @@ import com.networknt.schema.JsonSchemaException;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.TransportClient;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
@@ -46,6 +48,7 @@ import static com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.buildPro
 import static org.hamcrest.Matchers.*;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 
 @SuppressWarnings({"rawtypes"})
 @RunWith(PowerMockRunner.class)
@@ -83,8 +86,8 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
     public void testExtractHeadersAndBuildContextSuccess_NonRx() throws InterruptedException {
         PowerMockito.mockStatic(SolutionIdCache.class);
         String solutionId = "xyz";
-        PowerMockito.when(SolutionIdCache.getSolutionId(any(), any(), any()))
-                    .thenReturn(Try.success(solutionId));
+        PowerMockito.when(SolutionIdCache.getSolutionId(any(), any(), any(), any(EventClient.class)))
+                    .thenReturn(Maybe.just(solutionId));
 
         DnpEventProcessor processor = buildProcessor(new TLEventHandlerGood());
         assertThat(processor, is(not(nullValue())));
@@ -143,8 +146,8 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
     public void testExtractHeadersAndBuildContextSuccess_Rx() throws InterruptedException {
         PowerMockito.mockStatic(SolutionIdCache.class);
         String solutionId = "xyz";
-        PowerMockito.when(SolutionIdCache.getSolutionId(any(), any(), any()))
-                .thenReturn(Try.success(solutionId));
+        PowerMockito.when(SolutionIdCache.getSolutionId(any(), any(), any(), any(EventClientRx.class)))
+                    .thenReturn(Maybe.just(solutionId));
 
         DnpEventProcessorRx processor = buildProcessor(new TLEventHandlerRxGood());
         assertThat(processor, is(not(nullValue())));

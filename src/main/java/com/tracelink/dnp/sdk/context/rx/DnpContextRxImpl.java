@@ -10,7 +10,7 @@ import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
-import com.tracelink.dnp.api.context.solution.rx.SolutionClientRx;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.timer.rx.TimerClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
@@ -30,7 +30,6 @@ import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.js.rx.JavaScriptClientRxImpl;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
-import com.tracelink.dnp.sdk.context.solution.rx.SolutionClientRxImpl;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
@@ -52,7 +51,6 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.networkadminclient.SolutionIdCache;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
@@ -81,7 +79,7 @@ public class DnpContextRxImpl implements DnpContextRx {
     private WorldviewClientRx worldviewClient;
     private final MetricClient metricClient;
     private final JavaScriptClientRx javaScriptClient;
-    private SolutionClientRx solutionClient;
+    private SolutionClient solutionClient;
 
     /**
      * Construct new DnpContextRxImpl.
@@ -105,9 +103,6 @@ public class DnpContextRxImpl implements DnpContextRx {
      * @return The DnpContextRx
      */
     public Maybe<DnpContextRx> initialize(DnpContextBuilder builder) {
-        // Grab solution ID and initialize SolutionClient; doing this here instead of in the constructor as it
-        // depends on the EventClient already existing.
-        createSolutionClient(builder).orElseThrow(ex -> new RuntimeException("Failed to create SolutionClientRx", ex));
         return TLAuthzTokenFactory.getInstance().getTokenClient(builder)
                 .flatMapMaybe(tokenClient -> {
                     this.headers = new HeadersImpl(builder.getHeader(), tokenClient);
@@ -123,16 +118,22 @@ public class DnpContextRxImpl implements DnpContextRx {
                 .map(smClient -> {
                     this.secretClient = smClient;
                     return this;
+                })
+                .flatMap(ctx -> createSolutionClient(builder))
+                .map(sc -> {
+                    this.solutionClient = sc;
+                    return this;
                 });
     }
 
-    private Try<String> createSolutionClient(DnpContextBuilder builder) {
+    private Maybe<SolutionClient> createSolutionClient(DnpContextBuilder builder) {
         HeadersInternalRequestHeaderV2 header = builder.getHeader();
         HeaderContextV2 headerContext = header.getContext();
         return SolutionIdCache.getSolutionId(headerContext.getAppName(),
-                headerContext.getOwnerId(),
-                header.getProcessNetworkId())
-                .onSuccess(id -> this.solutionClient = new SolutionClientRxImpl(id));
+                                             headerContext.getOwnerId(),
+                                             header.getProcessNetworkId(),
+                                             this.transportClient.events())
+                              .map(SolutionClientImpl::new);
     }
 
     private Maybe<WorldviewClientRx> createWorldviewClient(
@@ -305,7 +306,7 @@ public class DnpContextRxImpl implements DnpContextRx {
     }
 
     @Override
-    public SolutionClientRx solution() {
+    public SolutionClient solution() {
         return solutionClient;
     }
 

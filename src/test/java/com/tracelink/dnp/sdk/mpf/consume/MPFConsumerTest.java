@@ -10,9 +10,12 @@ import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.*;
+import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
@@ -34,6 +37,7 @@ import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
+import com.tracelink.dnp.sdk.context.transport.rx.EventClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
@@ -174,6 +178,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
     private static TLAuthzTokenClient tlAuthzTokenClient;
     private static TimerClientRxImpl timerClientRx;
     private static TransportClientRxImpl transportClientRx;
+    private static EventClientRxImpl eventClientRx;
 
     private static KafkaConsumer kafkaConsumer;
     private static KafkaProducer kafkaProducer;
@@ -306,6 +311,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         whenNew(TimerClientRxImpl.class).withAnyArguments().thenReturn(timerClientRx);
 
         transportClientRx = mock(TransportClientRxImpl.class);
+        eventClientRx = mock(EventClientRxImpl.class);
+        when(transportClientRx.events()).thenReturn(eventClientRx);
         mockStatic(TransportClientRxImpl.class);
         whenNew(TransportClientRxImpl.class).withAnyArguments().thenReturn(transportClientRx);
 
@@ -536,8 +543,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
     public void testBuildMPFMessageController() {
         PowerMockito.mockStatic(SolutionIdCache.class);
         String solutionId = "xyz";
-        PowerMockito.when(SolutionIdCache.getSolutionId(any(), any(), any()))
-                .thenReturn(Try.success(solutionId));
+        PowerMockito.when(SolutionIdCache.getSolutionId(any(), any(), any(), any(EventClientRx.class)))
+                    .thenReturn(Maybe.just(solutionId));
 
         ContextTestHelper.mockAWSClientRx();
         MessageInternal messageInternal = createMockDeciderMessageInternal();
@@ -573,13 +580,17 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
                     TLContext tlContext = intermediateMessage.getContext().blockingGet();
                     assertThat(tlContext, is(not(nullValue())));
                     assertThat(tlContext.log(), is(not(nullValue())));
-                    assertThat(tlContext.headers(), is(not(nullValue())));
+                    Headers headers = tlContext.headers();
+                    assertThat(headers, is(not(nullValue())));
+                    assertThat(headers.event(), is(not(nullValue())));
+                    assertThat(headers.message(), is(not(nullValue())));
 
                     DnpContextRx dnpContext = (DnpContextRx) tlContext;
                     assertThat(dnpContext.configuration(), is(not(nullValue())));
                     assertThat(dnpContext.policy(), is(not(nullValue())));
                     assertThat(dnpContext.timer(), is(not(nullValue())));
-                    assertThat(dnpContext.transport(), is(not(nullValue())));
+                    TransportClientRx transportClient = dnpContext.transport();
+                    assertThat(transportClient, is(not(nullValue())));
                     assertThat(dnpContext.instanceCache(), is(not(nullValue())));
                     assertThat(dnpContext.worldview(), is(not(nullValue())));
                     assertThat(dnpContext.metric(), is(not(nullValue())));

@@ -1,13 +1,13 @@
 package com.tracelink.dnp.sdk.context.solution.js;
 
-import com.tracelink.dnp.api.context.solution.rx.SolutionClientRx;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import org.graalvm.polyglot.HostAccess;
 
 public class SolutionClientJs {
 
-    private final SolutionClientRx delegate;
+    private final SolutionClient delegate;
 
-    public SolutionClientJs(SolutionClientRx delegate) {
+    public SolutionClientJs(SolutionClient delegate) {
         this.delegate = delegate;
     }
 

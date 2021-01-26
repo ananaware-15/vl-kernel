@@ -23,7 +23,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public class TLMessageHandlersRepo {
 
-    protected final Map<String, TLMessageProcessor> delegate;
+    protected final Map<String, TLMessageProcessor>  delegate;
 
     protected final Map<String, Set<String>> messageServices = new ConcurrentHashMap<>();
 

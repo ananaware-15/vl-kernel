@@ -96,9 +96,6 @@ public class DnpContextImpl implements DnpContext {
      * @return The DnpContext
      */
     public Maybe<DnpContext> initialize(DnpContextBuilder builder) {
-        // Grab solution ID and initialize SolutionClient; doing this here instead of in the constructor as it
-        // depends on the EventClient already existing.
-        createSolutionClient(builder).orElseThrow(ex -> new RuntimeException("Failed to create SolutionClient", ex));
         return TLAuthzTokenFactory.getInstance().getTokenClient(builder)
                 .flatMapMaybe(tokenClient -> {
                     this.headers = new HeadersImpl(builder.getHeader(), tokenClient);
@@ -109,16 +106,22 @@ public class DnpContextImpl implements DnpContext {
                 .map(wv -> {
                     this.worldviewClient = wv;
                     return this;
+                })
+                .flatMap(ctx -> createSolutionClient(builder))
+                .map(sc -> {
+                    this.solutionClient = sc;
+                    return this;
                 });
     }
 
-    private Try<String> createSolutionClient(DnpContextBuilder builder) {
+    private Maybe<SolutionClient> createSolutionClient(DnpContextBuilder builder) {
         HeadersInternalRequestHeaderV2 header = builder.getHeader();
         HeaderContextV2 headerContext = header.getContext();
         return SolutionIdCache.getSolutionId(headerContext.getAppName(),
                                              headerContext.getOwnerId(),
-                                             header.getProcessNetworkId())
-                              .onSuccess(id -> this.solutionClient = new SolutionClientImpl(id));
+                                             header.getProcessNetworkId(),
+                                             this.transportClient.events())
+                              .map(SolutionClientImpl::new);
     }
 
     private Maybe<WorldviewClient> createWorldviewClient(

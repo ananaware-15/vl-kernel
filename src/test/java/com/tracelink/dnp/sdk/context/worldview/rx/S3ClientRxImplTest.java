@@ -120,7 +120,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         boolean isLinkingOn = false;
         Set<String> linkingOffObjectTypes = new HashSet<>();
 
-        WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn, linkingOffObjectTypes, false);
+        WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn, linkingOffObjectTypes);
 
         // s3ClientRxUnderTest = new S3ClientRxFactory(dnpContextRxMock, moduleContext,Vertx.vertx()).createClient();
         S3ClientRxImpl s3ClientRx = new S3ClientRxImpl(
@@ -134,6 +134,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 dnpPolicyClientRxImplMock,
                 wvAccessControls,
                 contextLogger);
+
 
         s3ClientRxUnderTest = PowerMockito.spy(s3ClientRx);
 

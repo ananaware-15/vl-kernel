@@ -139,7 +139,7 @@ public class S3ClientFactoryTest {
             .withPolicyClient(dnpContextMock.policy())
             .withWvAccessControls(WvAccessControls.create(tlAuthzTokenClientMock,
                                                           moduleContextMock.isLinking(),
-                                                          moduleContextMock.getLinkingOff(), false))
+                                                          moduleContextMock.getLinkingOff()))
         ;
 
         try {

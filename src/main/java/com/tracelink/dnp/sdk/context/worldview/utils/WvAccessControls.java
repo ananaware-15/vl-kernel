@@ -22,6 +22,20 @@ public class WvAccessControls {
     /**
      * Create a new instance
      *
+     * @param tokenClient           Instance of TLAuthzTokenClient
+     * @param isLinkingOn           is linking enabled at module level
+     * @param linkingOffObjectTypes objects types for which linking is turned off
+     * @return WvAccessControls
+     */
+    public static WvAccessControls create(TLAuthzTokenClient tokenClient,
+                                          boolean isLinkingOn,
+                                          Set<String> linkingOffObjectTypes) {
+        return new WvAccessControls(tokenClient, isLinkingOn, linkingOffObjectTypes, false);
+    }
+
+    /**
+     * Create a new instance
+     *
      * @param tokenClient              Instance of TLAuthzTokenClient
      * @param isLinkingOn              is linking enabled at module level
      * @param linkingOffObjectTypes    objects types for which linking is turned off
@@ -50,4 +64,6 @@ public class WvAccessControls {
     public boolean isAccessControlsDisabled() {
         return isAccessControlsDisabled;
     }
+
+
 }

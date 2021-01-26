@@ -40,6 +40,9 @@ import software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
+import software.amazon.awssdk.services.s3.model.PutObjectTaggingRequest;
+import software.amazon.awssdk.services.s3.model.Tag;
+import software.amazon.awssdk.services.s3.model.Tagging;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
@@ -726,6 +729,90 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest.getMetadata(S3TypeEnum.DYNAMIC, testKey)
                 .doOnSuccess(metadata -> {
                     out[0] = metadata;
+                })
+                .doOnError(throwable -> {
+                    err[0] = throwable;
+                })
+                .isEmpty()
+                .map(isEmpty -> {
+                    empty[0] = isEmpty;
+                    return isEmpty;
+                })
+                .test().awaitCount(1);
+        Assert.assertNull(out[0]);
+        Assert.assertNull(err[0]);
+        Assert.assertTrue(empty[0]);        // expecting empty
+    }
+
+    @Test
+    public void testGetTags() {
+        String testKey = "test-json-object";
+
+        ArrayList<Tag> tags = new ArrayList<>();
+        tags.add(Tag.builder().key("test-tag-1").value("test-tag-value-1").build());
+        tags.add(Tag.builder().key("test-tag-2").value("test-tag-value-2").build());
+
+        String bucket = "devkubvir-devtest03-dnp-dynamic";
+        String fullKey = String.join("/",
+                S3TypeEnum.DYNAMIC.toString().toLowerCase(),
+                dataspace,
+                appName,
+                testKey
+        );
+
+        PutObjectTaggingRequest request = PutObjectTaggingRequest.builder()
+                .bucket(bucket)
+                .key(fullKey)
+                .tagging(Tagging.builder()
+                        .tagSet(tags)
+                        .build())
+                .build();
+
+        try {
+            awsAsyncS3Client.putObjectTagging(request).get();
+        } catch (Exception e) {
+            Assert.fail("Failed to put tags to testObject in testGetTags");
+        }
+
+
+        // try to get the tags
+        final Object[] out = {null};
+        final Throwable[] err = {null};
+        final Boolean[] empty = {false};
+        s3ClientRxUnderTest.getTags(S3TypeEnum.DYNAMIC, testKey)
+                .doOnSuccess(result -> {
+                    out[0] = result;
+                })
+                .doOnError(throwable -> {
+                    err[0] = throwable;
+                })
+                .isEmpty()
+                .map(isEmpty -> {
+                    empty[0] = isEmpty;
+                    return isEmpty;
+                })
+                .test().awaitCount(1);
+        Assert.assertNotNull(out[0]);           // expecting the result
+        Assert.assertEquals("Got invalid number of tags", 2, ((Map) out[0]).size());
+        tags.forEach(tag -> {
+            Map outTags = ((Map) out[0]);
+            Assert.assertTrue(outTags.containsKey(tag.key()));
+            Assert.assertEquals(tag.value(), outTags.get(tag.key()));
+        });
+        Assert.assertNull(err[0]);
+    }
+
+    @Test
+    public void testGetTags_InvalidKey() throws Exception {
+        String testKey = "testGetTags_InvalidKey";
+
+        // try to get the tags -> expected to return empty (key not found)
+        final Object[] out = {null};
+        final Throwable[] err = {null};
+        final Boolean[] empty = {false};
+        s3ClientRxUnderTest.getTags(S3TypeEnum.DYNAMIC, testKey)
+                .doOnSuccess(tags -> {
+                    out[0] = tags;
                 })
                 .doOnError(throwable -> {
                     err[0] = throwable;

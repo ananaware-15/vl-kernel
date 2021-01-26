@@ -834,7 +834,7 @@ public abstract class BaseS3Client {
      */
     protected boolean hasAccess(String keyRelative, Map<String, String> metadata) {
 
-        if(isAccessControlsDisabled) {
+        if (isAccessControlsDisabled) {
             return true;
         }
 

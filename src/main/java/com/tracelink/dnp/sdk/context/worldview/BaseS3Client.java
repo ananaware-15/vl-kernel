@@ -531,14 +531,15 @@ public abstract class BaseS3Client {
                 .flatMap(headObjectResponse -> {
                     return getObjectAsInputStreamInternal(sourceS3Type, sourceKeyRelative)
                             .map(objectResponseResponseInputStream -> {
-                                return Pair.of(objectResponseResponseInputStream, headObjectResponse.contentLength());
+                                return Pair.of(objectResponseResponseInputStream, headObjectResponse);
                             });
                 })
                 .flatMap(pair -> {
                     ResponseInputStream<GetObjectResponse> sourceObjectInputStream = pair.getLeft();
-                    long sourceObjectContentLength = pair.getRight();
+                    Map<String, String> metadata = removeSchemaPrefixFromMetadata(pair.getRight().metadata());
+                    long sourceObjectContentLength = pair.getRight().contentLength();
                     return putObjectAsInputStreamInternal(destinationS3Type, destinationKeyRelative,
-                            sourceObjectInputStream, sourceObjectContentLength, null)
+                            sourceObjectInputStream, sourceObjectContentLength, convertMetadataKeysToSnakeCase(metadata))
                             .map(putObjectResponse -> putObjectResponse);
                 }).toSingle();
     }

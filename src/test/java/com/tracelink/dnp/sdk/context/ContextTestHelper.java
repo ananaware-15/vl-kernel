@@ -6,6 +6,8 @@ import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.transport.EventClient;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.ElasticsearchClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
@@ -26,6 +28,7 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
+import com.tracelink.dnp.sdk.networkadminclient.SolutionIdCache;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sm.VaultClient;
@@ -61,8 +64,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.powermock.api.mockito.PowerMockito.mock;
 
 @PrepareForTest({DnpContextImpl.class, DnpContextRxImpl.class, BackendRegistries.class, DefaultMetricRegistry.class,
-        MPFConfigRetrieverRegistry.class, ProducerRegistry.class,
-        KafkaProducer.class, MPFMessagePipelineManagerRegistry.class, SMClientRxFactory.class})
+        MPFConfigRetrieverRegistry.class, ProducerRegistry.class, KafkaProducer.class,
+        MPFMessagePipelineManagerRegistry.class, SMClientRxFactory.class, SolutionIdCache.class})
 public class ContextTestHelper {
 
     protected JsonObject defaultConfig;
@@ -111,6 +114,7 @@ public class ContextTestHelper {
         mockAWSClientRx();
 
         mockSecretClientRx();
+        mockSolutionClient();
 
         contextLogger = mock(ContextLogger.class);
         vertx = mock(Vertx.class);
@@ -244,6 +248,15 @@ public class ContextTestHelper {
         });
     }
 
+    protected static void mockSolutionClient() {
+        PowerMockito.mockStatic(SolutionIdCache.class);
+        String solutionId = "xyz";
+        PowerMockito.when(SolutionIdCache.getSolutionId(any(), any(), any(), any(EventClient.class)))
+                .thenReturn(Maybe.just(solutionId));
+        PowerMockito.when(SolutionIdCache.getSolutionId(any(), any(), any(), any(EventClientRx.class)))
+                .thenReturn(Maybe.just(solutionId));
+    }
+
     protected DnpContextBuilder fillContextBuilder(DnpContextBuilder builder) {
         return builder.withConfig(defaultConfig)
                 .withHeader(header)
@@ -275,7 +288,8 @@ public class ContextTestHelper {
                 .withContext(createHeaderContext())
                 .withDataspace("default")
                 .withEventName(eventName)
-                .withLicensePlate("XXYY");
+                .withLicensePlate("XXYY")
+                .withProcessNetworkId("xyz");
     }
 
     protected HeadersInternalResponseHeaderV2 createResponseHeader(String eventName) {
@@ -283,7 +297,8 @@ public class ContextTestHelper {
                 .withContext(createHeaderContext())
                 .withDataspace("default")
                 .withEventName(eventName)
-                .withLicensePlate("XXYY");
+                .withLicensePlate("XXYY")
+                .withProcessNetworkId("xyz");
     }
 
     private HeaderContextV2 createHeaderContext() {

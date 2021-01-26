@@ -4,6 +4,8 @@ import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.transport.EventClient;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
@@ -14,6 +16,7 @@ import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.generic.DnpEventProcessorGeneric;
 import com.tracelink.dnp.sdk.handlers.events.generic.GenericEventHandlerRx;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
+import com.tracelink.dnp.sdk.networkadminclient.SolutionIdCache;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -45,11 +48,12 @@ import java.util.stream.Collectors;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.fail;
+import static org.mockito.ArgumentMatchers.any;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
-@PrepareForTest({BackendRegistries.class, DnpContextRxImpl.class, SMClientRxFactory.class})
+@PrepareForTest({BackendRegistries.class, DnpContextRxImpl.class, SMClientRxFactory.class, SolutionIdCache.class})
 public class DefaultEventHandlerRegistrantTest {
 
     @Mock
@@ -65,6 +69,11 @@ public class DefaultEventHandlerRegistrantTest {
 
         System.setProperty("local", "true");
         System.setProperty("disableRouting", "true");
+
+        PowerMockito.mockStatic(SolutionIdCache.class);
+        String solutionId = "xyz";
+        PowerMockito.when(SolutionIdCache.getSolutionId(any(), any(), any(), any(EventClientRx.class)))
+                .thenReturn(Maybe.just(solutionId));
     }
 
     @AfterClass

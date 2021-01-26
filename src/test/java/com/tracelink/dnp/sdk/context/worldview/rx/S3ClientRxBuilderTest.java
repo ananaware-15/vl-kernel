@@ -111,7 +111,7 @@ public class S3ClientRxBuilderTest  {
                                                            loggerMock,
                                                            WvAccessControls.create(tlAuthzTokenClientMock,
                                                                                    false,
-                                                                                   Set.<String>of()));
+                                                                                   Set.<String>of(), false));
     }
 
     @Test
@@ -146,7 +146,7 @@ public class S3ClientRxBuilderTest  {
         temp = temp.withDnpHeaderData(DnpHeaderDataAdapter.from(eventHeadersMock));
         temp = temp.withWvAccessControls(WvAccessControls.create(tlAuthzTokenClientMock,
                                                                  false,
-                                                                 Set.<String>of()));
+                                                                 Set.<String>of(), false));
         Assert.assertEquals(false, temp.isReady());
 
         //add final required fields, isReady should return true
@@ -211,7 +211,7 @@ public class S3ClientRxBuilderTest  {
                                                        loggerMock,
                                                        WvAccessControls.create(tlAuthzTokenClientMock,
                                                                                false,
-                                                                               Set.<String>of()));
+                                                                               Set.<String>of(), false));
         bldr.withPolicyClientRx(dnpPolicyClientRxImplMock)
             .withSchemaValidator(schemaValidatorMock)
                .withS3MetricRegistry(s3MetricRegistryMock)

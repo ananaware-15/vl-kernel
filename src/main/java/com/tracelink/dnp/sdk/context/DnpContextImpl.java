@@ -201,9 +201,8 @@ public class DnpContextImpl implements DnpContext {
                 .withDnpHeaderData(DnpHeaderDataAdapter.from(dnpContext.headers().event()))
                 .withContextLogger(dnpContext.log())
                 .withPolicyClient(dnpContext.policy())
-                .withWvAccessControls(WvAccessControls.create(tokenClient,
-                        moduleContext.isLinking(),
-                        moduleContext.getLinkingOff()))
+                .withWvAccessControls(WvAccessControls.create(tokenClient, moduleContext.isLinking(),
+                        moduleContext.getLinkingOff(), false))
         ;
         return new S3ClientFactory(bldr).createClient();
     }

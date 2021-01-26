@@ -110,6 +110,7 @@ public abstract class BaseS3Client {
 
     boolean isLinkingOn;
     Set<String> linkingOffObjectTypes;
+    boolean isAccessControlsDisabled;
     TLAuthzTokenClient tokenClient;
 
     // type of buckets supported
@@ -143,6 +144,7 @@ public abstract class BaseS3Client {
 
         this.isLinkingOn = wvAccessControls.isLinkingOn();
         this.linkingOffObjectTypes = wvAccessControls.getLinkingOffObjectTypes();
+        this.isAccessControlsDisabled = wvAccessControls.isAccessControlsDisabled();
         this.tokenClient = wvAccessControls.getTokenClient();
 
         this.presigner = S3Presigner.builder()

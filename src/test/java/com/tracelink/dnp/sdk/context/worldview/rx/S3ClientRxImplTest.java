@@ -117,7 +117,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Mockito.when(dnpPolicyClientRxImplMock.verify("policy that returns false")).thenReturn(Single.just(false));
         Mockito.when(dnpContextRxMock.policy()).thenReturn(dnpPolicyClientRxImplMock);
 
-        TLAuthzTokenClient tokenClientMock = Mockito.mock(TLAuthzTokenClient.class);
+        TLAuthzTokenClient tokenClientMock = mockOwnerMemberships(ownerId, appName);
         Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
 
         boolean isLinkingOn = false;

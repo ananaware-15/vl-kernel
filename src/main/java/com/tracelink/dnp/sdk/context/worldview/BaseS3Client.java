@@ -45,6 +45,8 @@ import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
+import software.amazon.awssdk.services.s3.model.GetObjectTaggingRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectTaggingResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
@@ -531,14 +533,16 @@ public abstract class BaseS3Client {
                 .flatMap(headObjectResponse -> {
                     return getObjectAsInputStreamInternal(sourceS3Type, sourceKeyRelative)
                             .map(objectResponseResponseInputStream -> {
-                                return Pair.of(objectResponseResponseInputStream, headObjectResponse.contentLength());
+                                return Pair.of(objectResponseResponseInputStream, headObjectResponse);
                             });
                 })
                 .flatMap(pair -> {
                     ResponseInputStream<GetObjectResponse> sourceObjectInputStream = pair.getLeft();
-                    long sourceObjectContentLength = pair.getRight();
+                    Map<String, String> metadata = removeSchemaPrefixFromMetadata(pair.getRight().metadata());
+                    long sourceObjectContentLength = pair.getRight().contentLength();
                     return putObjectAsInputStreamInternal(destinationS3Type, destinationKeyRelative,
-                            sourceObjectInputStream, sourceObjectContentLength, null)
+                            sourceObjectInputStream, sourceObjectContentLength,
+                            convertMetadataKeysToSnakeCase(metadata))
                             .map(putObjectResponse -> putObjectResponse);
                 }).toSingle();
     }
@@ -707,6 +711,35 @@ public abstract class BaseS3Client {
 
     protected void porBuilder(String bucketName, String key, PutObjectRequest.Builder por) {
         por.key(key).bucket(bucketName);
+    }
+
+    /**
+     * internal implementation of getTags
+     *
+     * @param s3TypeEnum  s3TypeEnum
+     * @param keyRelative keyRelative
+     * @return GetObjectTaggingResponse Maybe representing object's tags
+     */
+    protected Maybe<GetObjectTaggingResponse> getTagsInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
+        return getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative))
+                .toMaybe()
+                .flatMap(metadataFromS3 -> {
+                    // access control
+                    Map<String, String> metadataWithPrefix = convertMetadataKeysToCamelCase(metadataFromS3);
+                    Map<String, String> metadata = removeSchemaPrefixFromMetadata(metadataWithPrefix);
+
+                    // return empty if user does not have access
+                    if (!hasAccess(keyRelative, metadata)) {
+                        return Maybe.empty();
+                    }
+
+                    GetObjectTaggingRequest request = GetObjectTaggingRequest.builder()
+                            .bucket(getBucketByType(s3TypeEnum))
+                            .key(generateKey(s3TypeEnum, keyRelative))
+                            .build();
+
+                    return RxUtils.fromFuture(s3AsyncClient.getObjectTagging(request)).toMaybe();
+                });
     }
 
     /**

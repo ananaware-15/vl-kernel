@@ -106,7 +106,7 @@ public class TLDBContextTest {
                         });
 
         clientRx.insertOne(TLDBTestUtils.getRegularJson(), mockContext, true).blockingGet();
-//        assertTrue(context.get().isSkipDerivedFieldWithRelationshipLookup());
+        assertTrue(context.get().isSkipDerivedFieldWithRelationshipLookup());
     }
 
     @Test
@@ -124,7 +124,7 @@ public class TLDBContextTest {
                         });
 
         clientRx.insertMany(generateRandomDnpUsers(2), mockContext).blockingGet();
-//        assertTrue(context.get().isSkipDerivedFieldWithRelationshipLookup());
+        assertTrue(context.get().isSkipDerivedFieldWithRelationshipLookup());
     }
 
     @Test
@@ -142,7 +142,7 @@ public class TLDBContextTest {
                         });
 
         clientRx.saveOne(TLDBTestUtils.getRegularJson(), mockContext).blockingGet();
-//        assertTrue(context.get().isSkipDerivedFieldWithRelationshipLookup());
+        assertTrue(context.get().isSkipDerivedFieldWithRelationshipLookup());
     }
 
     @Test
@@ -160,7 +160,7 @@ public class TLDBContextTest {
                         });
 
         clientRx.saveMany(generateRandomDnpUsers(2), mockContext).blockingGet();
-//        assertTrue(context.get().isSkipDerivedFieldWithRelationshipLookup());
+        assertTrue(context.get().isSkipDerivedFieldWithRelationshipLookup());
     }
 
     public WriteContext mockWriteContext() {

@@ -539,7 +539,8 @@ public abstract class BaseS3Client {
                     Map<String, String> metadata = removeSchemaPrefixFromMetadata(pair.getRight().metadata());
                     long sourceObjectContentLength = pair.getRight().contentLength();
                     return putObjectAsInputStreamInternal(destinationS3Type, destinationKeyRelative,
-                            sourceObjectInputStream, sourceObjectContentLength, convertMetadataKeysToSnakeCase(metadata))
+                            sourceObjectInputStream, sourceObjectContentLength,
+                            convertMetadataKeysToSnakeCase(metadata))
                             .map(putObjectResponse -> putObjectResponse);
                 }).toSingle();
     }

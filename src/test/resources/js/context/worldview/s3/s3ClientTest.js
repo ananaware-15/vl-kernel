@@ -11,6 +11,9 @@ async function handleEvent(context, event) {
         case 'doesObjectExist':
             return await doesObjectExist(s3, event);
 
+        case 'getTags':
+            return await getTags(s3, event);
+
         case 'getModeledObject':
             return await getModeledObject(s3, event);
 
@@ -79,6 +82,14 @@ async function handleEvent(context, event) {
 async function doesObjectExist(s3, event) {
     let result = await s3.doesObjectExist(event.s3Type, event.key);
     console.log('doesObjectExist: ' + result);
+    return {
+        'result': result
+    };
+}
+
+async function getTags(s3, event) {
+    let result = await s3.getTags(event.s3Type, event.key);
+    console.log('getTags: ' + result);
     return {
         'result': result
     };

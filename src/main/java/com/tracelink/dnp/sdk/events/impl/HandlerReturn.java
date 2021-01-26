@@ -55,11 +55,9 @@ public class HandlerReturn {
                          String responseMsg, DnpException exception) {
         this.handlerName = handlerName;
         this.errors = errors;
-        this.responseMsg = Try.ofNullable(responseMsg)
-                .filter(StringUtils::isNoneEmpty)
-                .getOrElseGet(ign -> StringUtils.EMPTY);
+        this.responseMsg = StringUtils.defaultString(responseMsg);
         this.errorCode = exception.getClass().getSimpleName();
-        // TODO: Replace this.exceptionName = StringUtils.join(exception.getClass().getPackageName(), ".",
+        // TODO Replace this.exceptionName = StringUtils.join(exception.getClass().getPackageName(), ".",
         //                exception.getClass().getSimpleName());, once Error Templates are ready to be uploaded to RM
         this.exceptionName = exception.getClass().getSimpleName();
         this.errorArguments = Maps.newHashMap(exception.getErrorArgs());

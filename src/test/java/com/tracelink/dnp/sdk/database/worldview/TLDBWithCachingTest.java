@@ -1,11 +1,15 @@
 package com.tracelink.dnp.sdk.database.worldview;
 
+import com.codahale.metrics.Slf4jReporter;
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.tracelink.dnp.api.configuration.LoggingConfiguration;
+import com.tracelink.dnp.api.configuration.LoggingLevel;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Filters;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultEntryImpl;
@@ -47,9 +51,11 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_GET_HIT;
@@ -76,12 +82,19 @@ public class TLDBWithCachingTest implements QueryBuilder {
 
     private final Vertx vertx = Vertx.vertx();
 
+    static LoggingConfiguration loggingConfiguration = new LoggingConfiguration();
+    static {
+        LoggingLevel lvl = new LoggingLevel();
+        lvl.setLoggingLevels(new String[] {"root:DEBUG"});
+        loggingConfiguration.setLoggingLevel(lvl);
+    }
     private final ContextLogger logger = DnpLoggerFactory.builder()
                                                    .withDataspace(DATASPACE)
                                                    .withApplication(APP)
                                                    .withEventName("test-event")
                                                    .withLicensePlate("End2EndTest-LP")
-                                                   .createLogger(TLDBWithCachingTest.class);
+                                                   .createLoggerWithLevelOnStartup(TLDBWithCachingTest.class,
+                                                                                   loggingConfiguration);
     {
         logger.addContextParam("TestParam", "TestParamVal");
     }
@@ -126,7 +139,10 @@ public class TLDBWithCachingTest implements QueryBuilder {
 
         //the tldb cache config...
         TLDBDataCacheConfig tldbDataCacheConfig =
-                TLDBDataCacheConfig.builder().withEnableTLDBDataCache(true).withCacheTestMode(true).build();
+                TLDBDataCacheConfig.builder().withEnableTLDBDataCache(true)
+                                   .withCacheTestMode(true)
+                                   .withTldbDataCacheTTL(300)
+                                   .build();
 
         //and then the cache adapter
         TLDBClientRxCacheAdapter cacheAdapter = new TLDBClientRxCacheAdapterImpl.Builder().withWvCachingEnabled(true)
@@ -241,6 +257,187 @@ public class TLDBWithCachingTest implements QueryBuilder {
 
     }
 
+    @Test
+    public void testGetOne_usingLoader() throws JsonProcessingException {
+        System.out.println("Running testGetOne_usingCache");
+        //write one record to tldb
+        List<String> pks = writeDnpUserRecords(tlDatabaseRx1, 1, null);
+
+        //read record from TLDB
+        ReadContext readContext = Mockito.mock(ReadContext.class);
+
+        TLDBDelegator.ReadContextPack pack = new TLDBDelegator.ReadContextPack();
+        pack.setContextLogger(logger)
+            .setLinking(false)
+            .setLinkingOff(new HashSet<>())
+            .setOwnerId("pfizer")
+            .setRequesterMemberships(new HashSet<>())
+            .setReadContext(readContext);
+//
+//        String nonexists = pks.get(0).replace("1","2");
+//        Single<ReadResult> singleReadResult0 = tldbDelegator.getOne(nonexists, pack.setReadContext(readContext));
+//        singleReadResult0
+//                .test()
+//                .awaitDone(100, TimeUnit.SECONDS);
+
+        //assertEquals(Double.valueOf(0),getNumHits());
+       // assertEquals(Double.valueOf(1),getNumMisses());
+
+
+        //find an object that IS in the DB, first read won't find in cache and will have to read from DB
+        Single<ReadResult> singleReadResult = tldbDelegator.getOne(pks.get(0), pack.setReadContext(readContext));
+        singleReadResult
+                .doOnError(t -> t.printStackTrace())
+                .doOnSuccess(rr -> {
+                    List<String> returnedKeys =
+                            rr.documents().stream().map(entry -> entry.primaryKey().get()).collect(Collectors.toList());
+                    //ensure size of returned key list is same as size of requested
+                    assertEquals(pks.size(), returnedKeys.size());
+                    //ensure no keys in 1 list that are not in the other
+                    assertTrue(CollectionUtils.subtract(returnedKeys, pks).isEmpty());
+                    assertTrue(CollectionUtils.subtract(pks, returnedKeys).isEmpty());
+                })
+                .test()
+                .assertNoErrors()
+                .awaitDone(100, TimeUnit.SECONDS);;
+
+        //assertEquals(Double.valueOf(0),getNumHits());
+        //assertEquals(Double.valueOf(2),getNumMisses());
+
+        //second reads SHOULD get cache hit
+        Single<ReadResult> singleReadResult2 = tldbDelegator.getOne(pks.get(0), pack.setReadContext(readContext));
+        singleReadResult2
+                .doOnSuccess(rr -> {
+                        List<String> returnedKeys2 =
+                                rr.documents().stream().map(entry -> entry.primaryKey().get()).collect(Collectors.toList());
+                        //ensure size of returned key list is same as size of requested
+                        assertEquals(pks.size(), returnedKeys2.size());
+                        //ensure no keys in 1 list that are not in the other
+                        assertTrue(CollectionUtils.subtract(returnedKeys2, pks).isEmpty());
+                        assertTrue(CollectionUtils.subtract(pks, returnedKeys2).isEmpty());
+                })
+                .test()
+                .assertNoErrors()
+                .awaitDone(100, TimeUnit.SECONDS);;
+
+//        assertEquals(Double.valueOf(1),getNumHits());
+//        assertEquals(Double.valueOf(2),getNumMisses());
+
+
+        //third reads SHOULD incrementent hits and gets, misses should stay same.
+        Single<ReadResult> singleReadResult3 = tldbDelegator.getOne(pks.get(0), pack.setReadContext(readContext));
+        singleReadResult3
+                .doOnError(t -> t.printStackTrace())
+                .doOnSuccess(rr -> {
+                   List<String> returnedKeys3 =
+                           rr.documents().stream().map(entry -> entry.primaryKey().get()).collect(Collectors.toList());
+                   //ensure size of returned key list is same as size of requested
+                   assertEquals(pks.size(), returnedKeys3.size());
+                   //ensure no keys in 1 list that are not in the other
+                   assertTrue(CollectionUtils.subtract(returnedKeys3, pks).isEmpty());
+                   assertTrue(CollectionUtils.subtract(pks, returnedKeys3).isEmpty());
+                })
+                .test()
+                .assertNoErrors()
+                .awaitDone(100, TimeUnit.SECONDS);;
+
+
+//        assertEquals(Double.valueOf(2),getNumHits());
+//        assertEquals(Double.valueOf(2),getNumMisses());
+    }
+
+    @Test
+    public void testGetMany_usingLoader() throws JsonProcessingException {
+        System.out.println("Running testGetOne_usingCache");
+        //write one record to tldb
+        List<String> pks = writeDnpUserRecords(tlDatabaseRx1, 10, null);
+
+        //read record from TLDB
+        ReadContext readContext = Mockito.mock(ReadContext.class);
+
+        TLDBDelegator.ReadContextPack pack = new TLDBDelegator.ReadContextPack();
+        pack.setContextLogger(logger)
+            .setLinking(false)
+            .setLinkingOff(new HashSet<>())
+            .setOwnerId("pfizer")
+            .setRequesterMemberships(new HashSet<>())
+            .setReadContext(readContext);
+//
+//        String nonexists = pks.get(0).replace("1","2");
+//        Single<ReadResult> singleReadResult0 = tldbDelegator.getOne(nonexists, pack.setReadContext(readContext));
+//        singleReadResult0
+//                .test()
+//                .awaitDone(100, TimeUnit.SECONDS);
+
+        //assertEquals(Double.valueOf(0),getNumHits());
+        // assertEquals(Double.valueOf(1),getNumMisses());
+
+
+        //find an object that IS in the DB, first read won't find in cache and will have to read from DB
+        Single<ReadResult> singleReadResult = tldbDelegator.getMany(pks, pack.setReadContext(readContext));
+        singleReadResult
+                .doOnError(t -> t.printStackTrace())
+                .doOnSuccess(rr -> {
+                    //when at least 1 record comes from the database then a trip to db was made, so dbTxId should be >0
+                    Assert.assertTrue(0L < ((WorldviewReadResultImpl)rr).getDbTxId());
+                    List<String> returnedKeys =
+                            rr.documents().stream().map(entry -> entry.primaryKey().get()).collect(Collectors.toList());
+                    //ensure size of returned key list is same as size of requested
+                    assertEquals(pks.size(), returnedKeys.size());
+                    //ensure no keys in 1 list that are not in the other
+                    assertTrue(CollectionUtils.subtract(returnedKeys, pks).isEmpty());
+                    assertTrue(CollectionUtils.subtract(pks, returnedKeys).isEmpty());
+                })
+                .test()
+                .assertNoErrors()
+                .awaitDone(100, TimeUnit.SECONDS);;
+
+        //assertEquals(Double.valueOf(0),getNumHits());
+        //assertEquals(Double.valueOf(2),getNumMisses());
+
+        //second reads SHOULD get cache hit
+        Single<ReadResult> singleReadResult2 = tldbDelegator.getMany(pks, pack.setReadContext(readContext));
+        singleReadResult2
+                .doOnSuccess(rr -> {
+                    //when all reads come from the cache then no trip to db was made, so dbTxId should be 0
+                    Assert.assertEquals(0L, ((WorldviewReadResultImpl)rr).getDbTxId());
+                    List<String> returnedKeys2 =
+                            rr.documents().stream().map(entry -> entry.primaryKey().get()).collect(Collectors.toList());
+                    //ensure size of returned key list is same as size of requested
+                    assertEquals(pks.size(), returnedKeys2.size());
+                    //ensure no keys in 1 list that are not in the other
+                    assertTrue(CollectionUtils.subtract(returnedKeys2, pks).isEmpty());
+                    assertTrue(CollectionUtils.subtract(pks, returnedKeys2).isEmpty());
+                })
+                .test()
+                .assertNoErrors()
+                .awaitDone(100, TimeUnit.SECONDS);;
+
+//        assertEquals(Double.valueOf(1),getNumHits());
+//        assertEquals(Double.valueOf(2),getNumMisses());
+
+
+        //third reads SHOULD incrementent hits and gets, misses should stay same.
+        Single<ReadResult> singleReadResult3 = tldbDelegator.getMany(pks, pack.setReadContext(readContext));
+        singleReadResult3
+                .doOnError(t -> t.printStackTrace())
+                .doOnSuccess(rr -> {
+                    List<String> returnedKeys3 =
+                            rr.documents().stream().map(entry -> entry.primaryKey().get()).collect(Collectors.toList());
+                    //ensure size of returned key list is same as size of requested
+                    assertEquals(pks.size(), returnedKeys3.size());
+                    //ensure no keys in 1 list that are not in the other
+                    assertTrue(CollectionUtils.subtract(returnedKeys3, pks).isEmpty());
+                    assertTrue(CollectionUtils.subtract(pks, returnedKeys3).isEmpty());
+                })
+                .test()
+                .assertNoErrors()
+                .awaitDone(100, TimeUnit.SECONDS);;
+
+
+//        assertEquals(Double.valueOf(2),getNumHits());
+//        assertEquals(Double.valueOf(2),getNumMisses());
+    }
     @Test
     public void testGetOne_usingCache() throws JsonProcessingException {
         System.out.println("Running testGetOne_usingCache");
@@ -364,6 +561,10 @@ public class TLDBWithCachingTest implements QueryBuilder {
         //ensure no keys in 1 list that are not in the other
         assertTrue(CollectionUtils.subtract(returnedKeys, pks).isEmpty());
         assertTrue(CollectionUtils.subtract(pks, returnedKeys).isEmpty());
+
+        for(String key: returnedKeys) {
+            System.out.println(key);
+        }
 
     }
 

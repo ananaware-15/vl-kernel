@@ -1,14 +1,15 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wvcache.rx.datacache.DataCacheConfig;
 
 /**
  * Carries the config parameters for the TLDB Data Cache.
  */
-public class TLDBDataCacheConfig {
+public class TLDBDataCacheConfig implements DataCacheConfig {
     private boolean cacheTestMode = false;
     private boolean enableTLDBDataCache = true;
-    private Integer tldbDataCacheTTL = 0;
+    private Integer tldbDataCacheTTL = null;
 
     private TLDBDataCacheConfig(Builder builder) {
         enableTLDBDataCache = builder.enableTLDBDataCache;

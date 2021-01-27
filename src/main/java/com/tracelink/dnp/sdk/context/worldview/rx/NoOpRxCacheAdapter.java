@@ -1,14 +1,19 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultEntryImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
+import com.tracelink.wvcache.rx.datacache.DataCacheRxLoader;
+import com.tracelink.wvcache.rx.datacache.DataLoader;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -22,19 +27,21 @@ public class NoOpRxCacheAdapter implements TLDBClientRxCacheAdapter {
     }
 
     @Override
-    public Maybe<List<WorldviewReadResultEntryImpl>> getFromCache(Set<String> ids) {
-        return Maybe.empty();
+    public TLDBDataCacheConfig getTldbDataCacheConfig() {
+        return null;
+    }
+
+    public Single<ReadResult> getWithLoader(String id,
+                                            TLDBDataLoader loader,
+                                            ContextLogger logger) {
+        return Single.error(new UnsupportedOperationException("getWithLoader not supported by NoOpRxCacheAdapter"));
     }
 
     @Override
-    public Single<WorldviewReadResultImpl> putToCache(WorldviewReadResultImpl readResult) {
-        return Single.just(readResult);
+    public Single<ReadResult> getWithLoader(Set<String> id, TLDBDataLoader loader, ContextLogger logger) {
+        return Single.error(new UnsupportedOperationException("getWithLoader not supported by NoOpRxCacheAdapter"));
     }
 
-    @Override
-    public Single<List<ReadResultEntry>> putToCache(List<ReadResultEntry> readResultEntries) {
-        return Single.just(readResultEntries);
-    }
 
     @Override
     public Observable<CacheInvalidator.Result> invalidateByKeys(List<String> ids) {

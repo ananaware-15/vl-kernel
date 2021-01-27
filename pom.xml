@@ -92,7 +92,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wvcache-client</artifactId>
-            <version>1.0.0</version>
+            <version>1.1.0-integration-TLNK-27544-cache-lock-logic-SNAPSHOT</version>
         </dependency>
 
         <dependency>

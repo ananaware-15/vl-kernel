@@ -81,8 +81,9 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static java.util.Objects.isNull;
-import static org.apache.commons.lang3.StringUtils.isEmpty;
 import static org.apache.commons.lang3.StringUtils.join;
+import static org.apache.commons.lang3.StringUtils.isNotEmpty;
+import static org.apache.commons.lang3.StringUtils.isEmpty;
 
 /**
  * Class to hold common functionalities between rx and non-rx client
@@ -882,8 +883,9 @@ public abstract class BaseS3Client {
         final String dataOwnerId = metadata.getOrDefault(OWNER_ID, null);
         final String dataPartnerNodeId = metadata.getOrDefault(PARTNER_NODE_ID, null);
         final String dataSchemaId = metadata.getOrDefault(SCHEMA_ID, null);
-        final Integer dataObjectTypeSchemaVersion =
-                metadata.get(SCHEMA_VERSION) == null ? null : Integer.parseInt(metadata.get(SCHEMA_VERSION));
+        final Integer dataObjectTypeSchemaVersion = Optional.ofNullable(metadata.get(SCHEMA_VERSION))
+                .map(Integer::parseInt)
+                .orElse(null);
 
         // keyRelative, ownerId should not be empty
         if (isEmpty(keyRelative) || isEmpty(ownerId)) {
@@ -945,7 +947,7 @@ public abstract class BaseS3Client {
             return false;
         }
 
-        if (!isEmpty(requestOwnerId)) {
+        if (isNotEmpty(requestOwnerId)) {
             if (AccessControlHelper.isOwner(requestOwnerId, appMembershipNetworkIds)) {
                 return requestOwnerId.equals(dataOwnerId);
             } else {

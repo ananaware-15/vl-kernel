@@ -99,7 +99,10 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
         Assert.assertNull(testResult.getException());
 
         S3ClientRx cleanUpClient = createS3ClientsUnderTest(true);
-        Assert.assertTrue(cleanUpClient.deleteObject(S3TypeEnum.DYNAMIC, testKey).blockingGet());
+        cleanUpClient.deleteObject(S3TypeEnum.DYNAMIC, testKey)
+                .test()
+                .awaitCount(1)
+                .assertValue(true);
     }
 
     @Test
@@ -109,7 +112,10 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
         Assert.assertNotNull(testResult.getResult());
         Assert.assertNull(testResult.getException());
 
-        Assert.assertTrue(clientUnderTest.deleteObject(S3TypeEnum.DYNAMIC, testKey).blockingGet());
+        clientUnderTest.deleteObject(S3TypeEnum.DYNAMIC, testKey)
+                .test()
+                .awaitCount(1)
+                .assertValue(true);
 
     }
 

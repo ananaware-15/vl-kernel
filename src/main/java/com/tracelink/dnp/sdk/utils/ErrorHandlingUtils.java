@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.utils;
 
 import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadGatewayException;
@@ -43,10 +44,11 @@ public class ErrorHandlingUtils {
      * Helper Function For Creating HTTPCoded Style Exception
      * Deprecated WIll be removed in Edison 3
      * Use DNPError
+     *
      * @param errorCode Handler Error Code
      * @param exception Exception Encountered
-     * @param event Name Of the Event
-     * @param topic FQN
+     * @param event     Name Of the Event
+     * @param topic     FQN
      * @return HandlerException
      */
     @Deprecated
@@ -64,9 +66,10 @@ public class ErrorHandlingUtils {
      * Helper Function For Creating HTTPCoded Style Exception
      * Deprecated WIll be removed in Edison 3
      * Use DNPError
+     *
      * @param exception Exception Encountered
-     * @param event Name Of the Event
-     * @param topic FQN
+     * @param event     Name Of the Event
+     * @param topic     FQN
      * @return HandlerException
      */
     // TODO Backward Compatibility for Edison 2 need to remove this in Edison 3,
@@ -79,9 +82,10 @@ public class ErrorHandlingUtils {
 
     /**
      * Helper Function For Creating DNP Style Exception
+     *
      * @param exception DNP Exception Encountered defined in api-dnp-java
-     * @param event Name Of the Event
-     * @param topic FQN
+     * @param event     Name Of the Event
+     * @param topic     FQN
      * @return HandlerException
      */
     public HandlerException createDnpError(@Nonnull DnpException exception,
@@ -97,10 +101,11 @@ public class ErrorHandlingUtils {
      * Helper Function For Creating HTTPCoded Style Exception
      * Deprecated WIll be removed in Edison 3
      * Use DNPError
+     *
      * @param errorCode Handler Error Code
      * @param exception Exception Encountered
-     * @param event Name Of the Event
-     * @param topic FQN
+     * @param event     Name Of the Event
+     * @param topic     FQN
      * @return HandlerReturn
      */
     @Deprecated
@@ -126,9 +131,10 @@ public class ErrorHandlingUtils {
 
     /**
      * Helper Function For Creating DNP Style Exception
+     *
      * @param exception DNP Exception Encountered defined in api-dnp-java
-     * @param event Name Of the Event
-     * @param topic FQN
+     * @param event     Name Of the Event
+     * @param topic     FQN
      * @return HandlerReturn
      */
     public Try<HandlerReturn> createDnpErrorReturn(@Nonnull DnpException exception,
@@ -150,10 +156,11 @@ public class ErrorHandlingUtils {
      * Helper Function For Creating HTTPCoded Style Exception Without Stack Trace
      * Deprecated WIll be removed in Edison 3
      * Use DNPError
+     *
      * @param errorCode Handler Error Code
-     * @param message Error Message
-     * @param event Name Of the Event
-     * @param topic FQN
+     * @param message   Error Message
+     * @param event     Name Of the Event
+     * @param topic     FQN
      * @return HandlerReturn
      */
     @Deprecated
@@ -182,10 +189,11 @@ public class ErrorHandlingUtils {
      * Helper Function For Creating HTTPCoded Style Exception Without Stack Trace
      * Deprecated WIll be removed in Edison 3
      * Use DNPError
+     *
      * @param errorCode Handler Error Code
-     * @param message Error Message
-     * @param event Name Of the Event
-     * @param topic FQN
+     * @param message   Error Message
+     * @param event     Name Of the Event
+     * @param topic     FQN
      * @return HandlerReturn
      */
     @Deprecated
@@ -201,10 +209,10 @@ public class ErrorHandlingUtils {
     /**
      * Helper method to create failure response
      *
-     * @param exception Exception raised
-     * @param topic request topic
+     * @param exception  Exception raised
+     * @param topic      request topic
      * @param replyTopic replyTopic
-     * @param log ContextLogger
+     * @param log        ContextLogger
      * @return Pair of DeliveryOptions and Payload
      */
     public Pair<DeliveryOptions, String> createErrorMessage(Throwable exception, String topic, String replyTopic,
@@ -233,6 +241,8 @@ public class ErrorHandlingUtils {
                 .withErrCode(handlerException
                         .map(HandlerException::getErrorCode)
                         .orElse(InternalServerErrorException.class.getSimpleName()))
+                .withErrArgs(handlerException.map(HandlerException::getErrorArguments)
+                        .orElse(Maps.newHashMap()))
                 .withErrMsg(getErrorMessageFromException(handlerException, exception))
                 .withEventName(replyTopic)
                 .withContext(contextV1)
@@ -306,7 +316,7 @@ public class ErrorHandlingUtils {
                     .mapTry(ex -> (DnpException) ex)
                     .getOrElseGet(ex -> {
                         String msg = String.format("Unable to convert internal header to DnpException, "
-                                + "code=[%s] name=[%s] msg=[%s]",
+                                        + "code=[%s] name=[%s] msg=[%s]",
                                 header.getErrCode(), header.getExceptionName(), header.getErrMsg());
                         logger.error(msg, ex);
                         return new InternalServerErrorException(header.getErrMsg());

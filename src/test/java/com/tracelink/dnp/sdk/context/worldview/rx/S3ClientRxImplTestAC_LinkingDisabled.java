@@ -1,11 +1,12 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
+import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
+import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
-import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBaseAC;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
@@ -15,46 +16,36 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.micrometer.core.instrument.MeterRegistry;
-import io.reactivex.Single;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.Assert;
-import org.junit.BeforeClass;
 import org.junit.Ignore;
 import org.junit.Test;
 import org.mockito.Mockito;
-import org.powermock.api.mockito.PowerMockito;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 /**
  * Tests for the S3ClientImpl class with Access Controls enabled
  */
 @Ignore("Ignored until localstack can run on cluster - TLNK-18542")
-public class S3ClientRxImplTestAC_LinkingOffObjects extends S3ClientTestBaseAC {
+public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
 
-    static String appName = "s3ClientApp-Tester";
-    static String dataspace = "default";
+    private final String appName = "s3ClientApp-Tester";
+    private final String dataspace = "default";
+    private final String testKey = "testPutAndGetModeledObject_Linking";
 
-    private static S3ClientRxImpl clientUnderTest2;
-
-    /**
-     * Create the s3Client to be tested
-     */
-    @BeforeClass
-    public static void createS3ClientsUnderTest() throws Exception {
+    public S3ClientRx createS3ClientsUnderTest(boolean isLinkingOn, Set<String> linkingOffObjectTypes) {
         MeterRegistry registry = Mockito.mock(MeterRegistry.class);
         MicrometerMetricsOptions options = new MicrometerMetricsOptions(); //(MicrometerMetricsOptions.class);
         BackendRegistries.setupBackend(options);
 
         // init s3 metric registry
-        s3MetricRegistry = new S3MetricRegistry(S3ClientRxImplTestAC_LinkingOffObjects.class, appName);
+        s3MetricRegistry = new S3MetricRegistry(S3ClientRxImplTestAC_LinkingDisabled.class, appName);
 
         // load schemas
         List<String> schemas = new ArrayList<>();
@@ -74,19 +65,14 @@ public class S3ClientRxImplTestAC_LinkingOffObjects extends S3ClientTestBaseAC {
         EventHeaders eventHeadersMock = Mockito.mock(EventHeaders.class);
         Mockito.when(eventHeadersMock.appName()).thenReturn(appName);
         Mockito.when(eventHeadersMock.dataSpace()).thenReturn(dataspace);
-        Mockito.when(eventHeadersMock.ownerId()).thenReturn(client1_networkNodeId1);
+        Mockito.when(eventHeadersMock.ownerId()).thenReturn(ownerId);
 
-        boolean isLinkingOn = true;
-        Set<String> linkingOffObjectTypes = new HashSet<>();
-        linkingOffObjectTypes.add("dog-schema");
-
-        TLAuthzTokenClient tokenClientMock = Mockito.mock(TLAuthzTokenClient.class);
+        TLAuthzTokenClient tokenClientMock = null;
         WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn, linkingOffObjectTypes);
 
         DnpPolicyClientRxImpl dnpPolicyClientRxImplMock = Mockito.mock(DnpPolicyClientRxImpl.class);
 
-        // s3ClientRxUnderTest = new S3ClientRxFactory(dnpContextRxMock, moduleContext,Vertx.vertx()).createClient();
-        S3ClientRxImpl client = new S3ClientRxImpl(
+        return new S3ClientRxImpl(
                 Vertx.vertx(),
                 DnpHeaderDataAdapter.from(eventHeadersMock),
                 awsClientConfiguration,
@@ -97,40 +83,64 @@ public class S3ClientRxImplTestAC_LinkingOffObjects extends S3ClientTestBaseAC {
                 dnpPolicyClientRxImplMock,
                 wvAccessControls,
                 contextLogger);
+    }
 
-        Map<String, String> metadata = new HashMap<>();
-        metadata.put("schemaId", "dog-schema.json");
-        metadata.put("objectTypeSchemaVersion", "1");
-        metadata.put("ownerId", "tracelink");
-        metadata.put("objectType", "dog-schema");
-        metadata.put("partnerNodeId", client1_networkNodeId1);
 
-        clientUnderTest2 = PowerMockito.spy(client);
-        PowerMockito.doReturn(true)
-                .when((BaseS3Client) clientUnderTest2, "hasOwnerAccess", Mockito.anyString(), Mockito.any());
-        PowerMockito.doReturn(false)
-                .when((BaseS3Client) clientUnderTest2, "hasPartnerAccess", Mockito.anyString(), Mockito.any());
-        PowerMockito.doReturn(Single.just(metadata))
-                .when(clientUnderTest2, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
+    @Test
+    public void testPutAndGetModeledObject_LinkingOnTrue_hasNoAccess() {
+        S3ClientRx clientUnderTest = createS3ClientsUnderTest(true, Sets.newHashSet());
+        TestResult testResult = testPutAndGetModeledObject(clientUnderTest);
+        Assert.assertTrue(testResult.getEmpty());
+        Assert.assertNull(testResult.getException());
+
+        // need separate client since the client under test doesn't have access to the object
+        S3ClientRx cleanUpS3Client = createS3ClientsUnderTest(false, Sets.newHashSet());
+        cleanUpS3Client.deleteObject(S3TypeEnum.DYNAMIC, testKey)
+                .test().awaitCount(1).assertValue(true);
     }
 
     @Test
-    public void testPutAndGetModeledObject_hasNoAccess_LinkingOffObject() throws Exception {
-        String testKey = "testPutAndGetModeledObject_hasNoAccess_LinkingOffObject";
+    public void testPutAndGetModeledObject_LinkingOnFalse_hasAccess() {
+        S3ClientRx clientUnderTest = createS3ClientsUnderTest(false, Sets.newHashSet());
+        TestResult testResult = testPutAndGetModeledObject(clientUnderTest);
+        Assert.assertNotNull(testResult.getResult());
+        Assert.assertNull(testResult.getException());
+
+        clientUnderTest.deleteObject(S3TypeEnum.DYNAMIC, testKey)
+                .test().awaitCount(1).assertValue(true);
+
+    }
+
+    @Test
+    public void testPutAndGetModeledObject_LinkingOffObject_hasAccess() {
+        Set<String> linkingOffObjectTypes = new HashSet<>();
+        linkingOffObjectTypes.add("dog-schema.json");
+
+        S3ClientRx clientUnderTest = createS3ClientsUnderTest(true, linkingOffObjectTypes);
+        TestResult testResult = testPutAndGetModeledObject(clientUnderTest);
+        Assert.assertNotNull(testResult.getResult());
+        Assert.assertNull(testResult.getException());
+
+        clientUnderTest.deleteObject(S3TypeEnum.DYNAMIC, testKey)
+                .test().awaitCount(1).assertValue(true);
+    }
+
+    private TestResult testPutAndGetModeledObject(S3ClientRx clientUnderTest) {
 
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "dog-schema.json")
                 .put("objectTypeSchemaVersion", 1)
                 .put("objectType", "dog-schema")
                 .put("data", new JsonObject()
-                        .put("partnerNodeId", client1_networkNodeId1)
+                        .put("partnerNodeId", ownerId)
                         .put("name", "Snoopy")
                         .put("breed", "Shih-tzu"));
+
 
         // put the object
         final Object[] out1 = {null};
         final Throwable[] err1 = {null};
-        clientUnderTest2.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
+        clientUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
                 .doOnSuccess(response -> {
                     out1[0] = response;
                     Assert.assertNotNull(response);
@@ -147,7 +157,7 @@ public class S3ClientRxImplTestAC_LinkingOffObjects extends S3ClientTestBaseAC {
         final Object[] out2 = {null};
         final Throwable[] err2 = {null};
         final Boolean[] empty2 = {false};
-        clientUnderTest2.getModeledObject(S3TypeEnum.DYNAMIC, testKey)
+        clientUnderTest.getModeledObject(S3TypeEnum.DYNAMIC, testKey)
                 .doOnSuccess(response -> {
                     out2[0] = response;
                 })
@@ -160,7 +170,10 @@ public class S3ClientRxImplTestAC_LinkingOffObjects extends S3ClientTestBaseAC {
                     return isEmpty;
                 })
                 .test().awaitCount(1);
-        Assert.assertNotNull(out2[0]);          // expecting the result
-        Assert.assertNull(err2[0]);
+
+        return new TestResult(out2[0], err2[0], empty2[0]);
     }
+
+
+
 }

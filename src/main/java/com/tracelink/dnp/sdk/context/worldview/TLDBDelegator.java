@@ -59,7 +59,6 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -1351,7 +1350,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
     /**
      * Blends ReadResultEntrys that are found in the cache with ReadResultEntrys found in the TLDB to satisfy a
-     * ReadRequest.
+     * ReadRequest. Note that usage of this is now for Query use-case only.
      */
     static class ReadResultBlender {
         //the full list of requested primary keys
@@ -1363,22 +1362,12 @@ public class TLDBDelegator implements SchemaRepoObserver {
         //is original request keyOnly
         boolean isOriginalRequestKeyOnly;
 
-        //entries that were found in the cache
-        List<WorldviewReadResultEntryImpl> cachedEntries = new ArrayList<>();
         //entries that were found in the database
         List<ReadResultEntry> databaseEntries = new ArrayList<>();
 
         //the readResult returned from the DB, populated w/ReadResultEntry's that were not found in the cache
         WorldviewReadResultImpl dbReadResult;
 
-        /*
-         * Constructs a ReadResultBlender initialized with the ReadContext and the list of primaryKeys requested.
-         */
-        ReadResultBlender(com.tracelink.wv.common.model.context.ReadContext readContext,
-                          List<String> requestedPks) {
-            this.readContext = readContext;
-            this.requestedPks = requestedPks;
-        }
 
         /*
          * Constructs a ReadResultBlender initialized with the ReadContext and the Query
@@ -1391,30 +1380,6 @@ public class TLDBDelegator implements SchemaRepoObserver {
         }
 
         /**
-         * Sets the list of ReadResultEntrys found in the cache.
-         *
-         * @param cachedEntries the entries fetched from the cache
-         * @return returns this.
-         */
-        ReadResultBlender setCachedEntries(List<WorldviewReadResultEntryImpl> cachedEntries) {
-            this.cachedEntries = List.copyOf(cachedEntries);
-            return this;
-        }
-
-
-
-        /**
-         * Sets the list of ReadResultEntrys found in the database.
-         *
-         * @param dbEntries the entries fetched from the database
-         * @return returns this.
-         */
-        ReadResultBlender setDatabaseEntries(List<ReadResultEntry> dbEntries) {
-            this.databaseEntries = List.copyOf(dbEntries);
-            return this;
-        }
-
-        /**
          * Get the list of records found in the database.
          *
          * @return returns the list of entries.
@@ -1423,41 +1388,12 @@ public class TLDBDelegator implements SchemaRepoObserver {
             return databaseEntries;
         }
 
-        /**
-         * Returns a list of the primary keys of the ReadResultEntrys that were found in the cache.
-         *
-         * @return returns list of pks
-         */
-        List<String> getCachedPks() {
-            return this.cachedEntries.stream().map(entry -> entry.primaryKey().get()).collect(Collectors.toList());
-        }
-
-        /**
-         * Returns a List of the requested primary keys that were not found in the cache.
-         * This list determines what to query from TLDB.
-         * @return a List of the primary keys that were requested (requestedPks) but were not in the cache (cachedPks)
-         */
-        List<String> getUncachedPks() {
-            List<String> uncachedPks = (List<String>) CollectionUtils.subtract(requestedPks, getCachedPks());
-            return uncachedPks;
-        }
-
-        String getFirstUncachedPk() {
-            return getUncachedPks().stream().findFirst().orElse("");
-        }
-
         List<String> getRequestedPks() {
             return this.requestedPks;
         }
 
         void setRequestedPks(List<String> requestedPks) {
             this.requestedPks = requestedPks;
-        }
-
-
-        com.tracelink.wv.common.model.context.ReadContext getKeyOnlyReadContext() {
-            readContext.setKeyOnly(true);
-            return readContext;
         }
 
         com.tracelink.wv.common.model.context.ReadContext getReadContext() {
@@ -1474,29 +1410,6 @@ public class TLDBDelegator implements SchemaRepoObserver {
         ReadResultBlender setDbReadResult(WorldviewReadResultImpl readResult) {
             this.dbReadResult = readResult;
             return this;
-        }
-
-        /*
-         * When all records are found in the cache, we need to create a ReadResult impl
-         * to hold the ReadResultEntrys.
-         */
-        private static WorldviewReadResultImpl instantiateNewReadResult() {
-            return new WorldviewReadResultImpl();
-        }
-
-        /**
-         * A ReadResult created by combining the ReadResultEntrys found in the cache with those that were queried
-         * from the TLDB server.
-         *
-         * @return the ReadResult as an instance of WorldviewReadResultImpl
-         */
-        WorldviewReadResultImpl buildBlendedReadResult() {
-            WorldviewReadResultImpl readResult = (null != dbReadResult ? dbReadResult : instantiateNewReadResult());
-            readResult.documents().clear();
-            readResult.documents().addAll(databaseEntries);
-            readResult.documents().addAll(cachedEntries);
-
-            return readResult;
         }
     }
 

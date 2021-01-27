@@ -78,7 +78,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
         EventHeaders eventHeadersMock = Mockito.mock(EventHeaders.class);
         Mockito.when(eventHeadersMock.appName()).thenReturn(appName);
         Mockito.when(eventHeadersMock.dataSpace()).thenReturn(dataspace);
-        Mockito.when(eventHeadersMock.ownerId()).thenReturn(client1_networkNodeId1);
+        Mockito.when(eventHeadersMock.ownerId()).thenReturn(ownerId);
 
         Headers headersMock = Mockito.mock(Headers.class);
 
@@ -93,7 +93,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
         Mockito.when(dnpContextRxMock.policy()).thenReturn(dnpPolicyClientRxImplMock);
 
 
-        TLAuthzTokenClient tokenClientMock = Mockito.mock(TLAuthzTokenClient.class);
+        TLAuthzTokenClient tokenClientMock = mockOwnerMemberships(ownerId, appName);
         boolean isLinkingOn = true;
         Set<String> linkingOffObjectTypes = new HashSet<>();
 
@@ -117,22 +117,17 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
         metadata.put("schemaId", "user-schema.json");
         metadata.put("objectTypeSchemaVersion", "1");
         metadata.put("ownerId", "tracelink");
-        metadata.put("partnerNodeId", client1_networkNodeId1);
+        metadata.put("partnerNodeId", ownerId);
 
         clientUnderTest1 = PowerMockito.spy(client);
-        PowerMockito.doReturn(true)
-                .when((BaseS3Client) clientUnderTest1, "hasOwnerAccess", Mockito.anyString(), Mockito.any());
-        PowerMockito.doReturn(true)
-                .when((BaseS3Client) clientUnderTest1, "hasPartnerAccess", Mockito.anyString(), Mockito.any());
         PowerMockito.doReturn(Single.just(metadata))
                 .when(clientUnderTest1, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
 
         clientUnderTest2 = PowerMockito.spy(client);
         PowerMockito.doReturn(false)
-                .when((BaseS3Client) clientUnderTest2, "hasOwnerAccess", Mockito.anyString(), Mockito.any());
-        PowerMockito.doReturn(false)
-                .when((BaseS3Client) clientUnderTest2, "hasPartnerAccess", Mockito.anyString(), Mockito.any());
+                .when((BaseS3Client) clientUnderTest2, "hasApplicationAccess", Mockito.any(),
+                        Mockito.anySet(), Mockito.anyString(), Mockito.anyString(), Mockito.anyString());
         PowerMockito.doReturn(Single.just(metadata))
                 .when(clientUnderTest2, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
@@ -786,7 +781,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 .put("schemaId", "user-schema.json")
                 .put("objectTypeSchemaVersion", 1)
                 .put("data", new JsonObject()
-                        .put("partnerNodeId", client1_networkNodeId1)
+                        .put("partnerNodeId", ownerId)
                         .put("firstName", "Mickey")
                         .put("lastName", "Mouse")
                         .put("phone", "1234567890")

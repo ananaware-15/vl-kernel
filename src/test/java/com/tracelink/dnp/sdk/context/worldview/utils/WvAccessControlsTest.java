@@ -149,7 +149,7 @@ public class WvAccessControlsTest {
 
     @Test
     public void testPartnerUpdateProcessNetworkIdWhenEmptyAllowed() throws Exception {
-        assertFalse(testUpdateProcessNetworkIdWhenEmpty(ElasticsearchClientRxImplTest.mockPartnerMemberships(
+        assertTrue(testUpdateProcessNetworkIdWhenEmpty(ElasticsearchClientRxImplTest.mockPartnerMemberships(
                 ownerId, appName, partnerId, processNetworkId), processNetworkId));
     }
     @Test

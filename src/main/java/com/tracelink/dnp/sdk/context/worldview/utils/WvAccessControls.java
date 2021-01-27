@@ -19,20 +19,22 @@ import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PARTNE
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PROCESS_NETWORK_ID;
 
 public class WvAccessControls {
-    private final TLAuthzTokenClient tokenClient;
-    private final boolean isLinkingOn;
-    private final Set<String> linkingOffObjectTypes;
+    private TLAuthzTokenClient tokenClient;
+    private boolean isLinkingOn;
+    private Set<String> linkingOffObjectTypes;
     private final ContextLogger contextLogger;
-
+    private final boolean isAccessControlsDisabled;
 
     private WvAccessControls(TLAuthzTokenClient tokenClient,
                              boolean isLinkingOn,
                              Set<String> linkingOffObjectTypes,
-                             ContextLogger contextLogger) {
+                             ContextLogger contextLogger,
+                             boolean isAccessControlsDisabled) {
         this.tokenClient = tokenClient;
         this.isLinkingOn = isLinkingOn;
         this.linkingOffObjectTypes = linkingOffObjectTypes;
         this.contextLogger = contextLogger;
+        this.isAccessControlsDisabled = isAccessControlsDisabled;
     }
 
     /**
@@ -48,7 +50,26 @@ public class WvAccessControls {
                                           boolean isLinkingOn,
                                           Set<String> linkingOffObjectTypes,
                                           ContextLogger contextLogger) {
-        return new WvAccessControls(tokenClient, isLinkingOn, linkingOffObjectTypes, contextLogger);
+        return new WvAccessControls(tokenClient, isLinkingOn, linkingOffObjectTypes, contextLogger, false);
+    }
+
+    /**
+     * Create a new instance
+     *
+     * @param tokenClient              Instance of TLAuthzTokenClient
+     * @param isLinkingOn              is linking enabled at module level
+     * @param linkingOffObjectTypes    objects types for which linking is turned off
+     * @param contextLogger            context logger
+     * @param isAccessControlsDisabled is access control checks turned off
+     * @return WvAccessControls
+     */
+    public static WvAccessControls create(TLAuthzTokenClient tokenClient,
+                                          boolean isLinkingOn,
+                                          Set<String> linkingOffObjectTypes,
+                                          ContextLogger contextLogger,
+                                          boolean isAccessControlsDisabled) {
+        return new WvAccessControls(tokenClient, isLinkingOn, linkingOffObjectTypes,
+                contextLogger, isAccessControlsDisabled);
     }
 
     public TLAuthzTokenClient getTokenClient() {
@@ -61,6 +82,10 @@ public class WvAccessControls {
 
     public Set<String> getLinkingOffObjectTypes() {
         return linkingOffObjectTypes;
+    }
+
+    public boolean isAccessControlsDisabled() {
+        return isAccessControlsDisabled;
     }
 
     /**

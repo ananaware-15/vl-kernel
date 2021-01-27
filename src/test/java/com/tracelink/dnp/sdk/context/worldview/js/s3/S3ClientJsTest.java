@@ -49,6 +49,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -117,6 +118,30 @@ public class S3ClientJsTest extends JsTestBase {
         ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
         Mockito.verify(contextLogger, Mockito.times(1)).info(msgCaptor.capture());
         assertThat(msgCaptor.getAllValues().get(0), is("doesObjectExist: true"));
+    }
+
+    @Test
+    public void getTagsTest() {
+        Map<String, String> mockTags = new HashMap<>();
+        mockTags.put("test-tag-1", "test-tag-value-1");
+        mockTags.put("test-tag-2", "test-tag-value-2");
+        PowerMockito.when(s3Client.getTags(any(), anyString())).thenReturn(Maybe.just(mockTags));
+
+        String event = createEventWithData("getTags", myTestData);
+        jsEntity.asyncExecute(event)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    Map<String, Object> result = respToMap(resp);
+                    assertTrue(result.containsKey("result"));
+                    Map<String, String> tags = (Map<String, String>) result.get("result");
+                    assertEquals(mockTags.size(), tags.size());
+                    mockTags.forEach((mockKey, mockVal) -> {
+                        assertTrue(tags.containsKey(mockKey));
+                        assertEquals(mockVal, tags.get(mockKey));
+                    });
+                })
+                .test()
+                .assertNoErrors();
     }
 
     @Test
@@ -274,8 +299,8 @@ public class S3ClientJsTest extends JsTestBase {
         PowerMockito.when(s3Client.updateModeledObject(any(), anyString(), any(), any())).thenAnswer(inv -> {
             String key = inv.getArgument(1);
             return key.equals(eventKey)
-                   ? Single.just(putObjectResponse)
-                   : Single.error(new NotFoundException("Not found"));
+                    ? Single.just(putObjectResponse)
+                    : Single.error(new NotFoundException("Not found"));
         });
 
         String event = createEventWithData("updateModeledObject", myTestData);
@@ -303,8 +328,8 @@ public class S3ClientJsTest extends JsTestBase {
         PowerMockito.when(s3Client.updateUnmodeledObjectAsBytes(any(), anyString(), any(), any())).thenAnswer(inv -> {
             String key = inv.getArgument(1);
             return key.equals(eventKey)
-                   ? Single.just(putObjectResponse)
-                   : Single.error(new NotFoundException("Not found"));
+                    ? Single.just(putObjectResponse)
+                    : Single.error(new NotFoundException("Not found"));
         });
 
         JsS3Options s3Options = createS3Options();
@@ -340,8 +365,8 @@ public class S3ClientJsTest extends JsTestBase {
         PowerMockito.when(s3Client.updateUnmodeledObjectAsBytes(any(), anyString(), any(), any())).thenAnswer(inv -> {
             String key = inv.getArgument(1);
             return key.equals(eventKey)
-                   ? Single.just(putObjectResponse)
-                   : Single.error(new NotFoundException("Not found"));
+                    ? Single.just(putObjectResponse)
+                    : Single.error(new NotFoundException("Not found"));
         });
 
         String event = createEventWithData("updateString", myTestData.toString());
@@ -369,16 +394,16 @@ public class S3ClientJsTest extends JsTestBase {
         PowerMockito.when(s3Client.listObjects(any(), anyString(), any())).thenAnswer(inv -> {
             String key = inv.getArgument(1);
             return key.equals(eventKey)
-                   ? Maybe.just(response1)
-                   : Maybe.empty();
+                    ? Maybe.just(response1)
+                    : Maybe.empty();
         });
 
         ListObjectsV2Response response2 = createListObjectsV2Response();
         PowerMockito.when(s3Client.listNextBatchOfObjects(any(), anyString(), anyString(), any())).thenAnswer(inv -> {
             String token = inv.getArgument(2);
             return token.equals(response1.continuationToken())
-                   ? Maybe.just(response2)
-                   : Maybe.empty();
+                    ? Maybe.just(response2)
+                    : Maybe.empty();
         });
 
         JsS3Options s3Options = createS3Options();
@@ -485,7 +510,7 @@ public class S3ClientJsTest extends JsTestBase {
         PowerMockito.when(s3Client.createMultipartUpload(any(), anyString())).thenAnswer(inv -> {
             String key = inv.getArgument(1);
             return key.equals(eventKey) ? Single.just(createMultipartUploadResponse)
-                                        : Single.error(new RuntimeException("createMultipartUpload BadKey"));
+                    : Single.error(new RuntimeException("createMultipartUpload BadKey"));
         });
 
         String event = createEvent("createMultipartUpload");
@@ -527,7 +552,7 @@ public class S3ClientJsTest extends JsTestBase {
         PowerMockito.when(s3Client.uploadPart(any(), anyString(), any(ByteBuffer.class), anyInt(), anyString())).thenAnswer(inv -> {
             String key = inv.getArgument(1);
             return key.equals(eventKey) ? Single.just(completedPart)
-                                        : Single.error(new RuntimeException("uploadPart BadKey"));
+                    : Single.error(new RuntimeException("uploadPart BadKey"));
         });
 
         String event = createEvent("uploadPart",
@@ -564,7 +589,7 @@ public class S3ClientJsTest extends JsTestBase {
         PowerMockito.when(s3Client.completeMultipartUpload(any(), anyString(), any(List.class), anyString())).thenAnswer(inv -> {
             String key = inv.getArgument(1);
             return key.equals(eventKey) ? Single.just(completeResponse)
-                                        : Single.error(new RuntimeException("completeMultipartUpload BadKey"));
+                    : Single.error(new RuntimeException("completeMultipartUpload BadKey"));
         });
 
         JsCompletedPart completedPart1 = new JsCompletedPart()
@@ -613,7 +638,7 @@ public class S3ClientJsTest extends JsTestBase {
         PowerMockito.when(s3Client.abortMultipartUpload(any(), anyString(), anyString())).thenAnswer(inv -> {
             String key = inv.getArgument(1);
             return key.equals(eventKey) ? Single.just(abortMultipartUploadResponse)
-                                        : Single.error(new RuntimeException("abortMultipartUpload BadKey"));
+                    : Single.error(new RuntimeException("abortMultipartUpload BadKey"));
         });
 
         String event = createEvent("abortMultipartUpload",

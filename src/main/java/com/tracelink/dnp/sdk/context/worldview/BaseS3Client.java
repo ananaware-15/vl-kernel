@@ -28,10 +28,13 @@ import com.tracelink.dnp.sdk.utils.CaseUtils;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
+import com.tracelink.wv.utils.security.AccessControlHelper;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -45,6 +48,8 @@ import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
+import software.amazon.awssdk.services.s3.model.GetObjectTaggingRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectTaggingResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
@@ -110,6 +115,7 @@ public abstract class BaseS3Client {
 
     boolean isLinkingOn;
     Set<String> linkingOffObjectTypes;
+    boolean isAccessControlsDisabled;
     TLAuthzTokenClient tokenClient;
 
     // type of buckets supported
@@ -143,6 +149,7 @@ public abstract class BaseS3Client {
 
         this.isLinkingOn = wvAccessControls.isLinkingOn();
         this.linkingOffObjectTypes = wvAccessControls.getLinkingOffObjectTypes();
+        this.isAccessControlsDisabled = wvAccessControls.isAccessControlsDisabled();
         this.tokenClient = wvAccessControls.getTokenClient();
 
         this.presigner = S3Presigner.builder()
@@ -529,14 +536,16 @@ public abstract class BaseS3Client {
                 .flatMap(headObjectResponse -> {
                     return getObjectAsInputStreamInternal(sourceS3Type, sourceKeyRelative)
                             .map(objectResponseResponseInputStream -> {
-                                return Pair.of(objectResponseResponseInputStream, headObjectResponse.contentLength());
+                                return Pair.of(objectResponseResponseInputStream, headObjectResponse);
                             });
                 })
                 .flatMap(pair -> {
                     ResponseInputStream<GetObjectResponse> sourceObjectInputStream = pair.getLeft();
-                    long sourceObjectContentLength = pair.getRight();
+                    Map<String, String> metadata = removeSchemaPrefixFromMetadata(pair.getRight().metadata());
+                    long sourceObjectContentLength = pair.getRight().contentLength();
                     return putObjectAsInputStreamInternal(destinationS3Type, destinationKeyRelative,
-                            sourceObjectInputStream, sourceObjectContentLength, null)
+                            sourceObjectInputStream, sourceObjectContentLength,
+                            convertMetadataKeysToSnakeCase(metadata))
                             .map(putObjectResponse -> putObjectResponse);
                 }).toSingle();
     }
@@ -708,6 +717,35 @@ public abstract class BaseS3Client {
     }
 
     /**
+     * internal implementation of getTags
+     *
+     * @param s3TypeEnum  s3TypeEnum
+     * @param keyRelative keyRelative
+     * @return GetObjectTaggingResponse Maybe representing object's tags
+     */
+    protected Maybe<GetObjectTaggingResponse> getTagsInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
+        return getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative))
+                .toMaybe()
+                .flatMap(metadataFromS3 -> {
+                    // access control
+                    Map<String, String> metadataWithPrefix = convertMetadataKeysToCamelCase(metadataFromS3);
+                    Map<String, String> metadata = removeSchemaPrefixFromMetadata(metadataWithPrefix);
+
+                    // return empty if user does not have access
+                    if (!hasAccess(keyRelative, metadata)) {
+                        return Maybe.empty();
+                    }
+
+                    GetObjectTaggingRequest request = GetObjectTaggingRequest.builder()
+                            .bucket(getBucketByType(s3TypeEnum))
+                            .key(generateKey(s3TypeEnum, keyRelative))
+                            .build();
+
+                    return RxUtils.fromFuture(s3AsyncClient.getObjectTagging(request)).toMaybe();
+                });
+    }
+
+    /**
      * internal implementation of listObjects (should be used for internal calls)
      *
      * @param s3TypeEnum        s3TypeEnum
@@ -830,78 +868,96 @@ public abstract class BaseS3Client {
      * @param metadata    S3 metadata
      * @return true if has access, else false
      */
-    protected boolean hasAccess(String keyRelative, Map<String, String> metadata) {
+    protected boolean hasAccess(String keyRelative, Map<String, String> metadata) throws Exception {
+        if (isAccessControlsDisabled) {
+            return true;
+        }
+
         // metadata should not be null
         if (isNull(metadata)) {
             return false;
         }
         metadata = removeSchemaPrefixFromMetadata(metadata);
 
-        final String ownerId = metadata.getOrDefault(OWNER_ID, null);
-        final String partnerNodeId = metadata.getOrDefault(PARTNER_NODE_ID, null);
-        final String objectType = metadata.getOrDefault(OBJECT_TYPE, null);
+        final String dataOwnerId = metadata.getOrDefault(OWNER_ID, null);
+        final String dataPartnerNodeId = metadata.getOrDefault(PARTNER_NODE_ID, null);
+        final String dataSchemaId = metadata.getOrDefault(SCHEMA_ID, null);
+        final Integer dataObjectTypeSchemaVersion =
+                metadata.get(SCHEMA_VERSION) == null ? null : Integer.parseInt(metadata.get(SCHEMA_VERSION));
 
         // keyRelative, ownerId should not be empty
         if (isEmpty(keyRelative) || isEmpty(ownerId)) {
             return false;
         }
-
-        // check if the user has ownerAccess (this is needed regardless of whether linking is ON or OFF)
-        boolean result = hasOwnerAccess(keyRelative, ownerId);
-
-        // if linking is OFF, return ownerAccess result
-        if (!isLinkingOn) {
-            return result;
+        if (dataSchemaId == null) { // handle unmodeled object
+            return ownerId.equals(dataOwnerId);
         }
 
-        // if partnerNodeId does not exist, return ownerAccess result
-        if (isEmpty(partnerNodeId)) {
-            return result;
-        }
+        Schema schema = schemaValidator.getSchema(dataSchemaId, dataObjectTypeSchemaVersion);
 
-        // if the objectType belongs to objectTypes for which linking is turned off, skip checking for partnerAccess
-        if (!isEmpty(objectType) && !isNull(linkingOffObjectTypes) && linkingOffObjectTypes.contains(objectType)) {
-            return result;
+        boolean isLinkingEnabled = !isEmpty(dataSchemaId)
+                && isLinkingEnabled(dataSchemaId,
+                isLinkingOn,
+                linkingOffObjectTypes);
+
+        boolean result;
+
+        if (isLinkingEnabled) {
+
+            if (tokenClient != null) {
+                result = hasApplicationAccess(schema,
+                        tokenClient.getMembershipNetworkNodeId(ownerId, application),
+                        dataPartnerNodeId,
+                        ownerId,
+                        dataOwnerId);
+            } else {
+                result = false;
+            }
+
+            contextLogger.debug("Checking if the user has application access on key:{}, result:{}",
+                    keyRelative, result);
+
         } else {
-            // else, check for partnerAccess
-            result = result && hasPartnerAccess(keyRelative, partnerNodeId);
+            result = ownerId.equals(dataOwnerId);
         }
 
         return result;
     }
 
-    protected boolean hasOwnerAccess(String keyRelative, String ownerId) {
-        contextLogger.debug("Checking if the user has owner access on key:{}", keyRelative);
-        boolean result = false;
+    /**
+     * Check if user has application access to this record
+     *
+     * @param schema schema
+     * @param appMembershipNetworkIds network node ids for the this user application memberships
+     * @param dataPartnerNodeId partner node id from data
+     * @param requestOwnerId ownerId from request
+     * @param dataOwnerId ownerId from data
+     *
+     * @return true if has access, else false
+     */
+    protected boolean hasApplicationAccess(Schema schema,
+                                                Set<String> appMembershipNetworkIds,
+                                                String dataPartnerNodeId,
+                                                String requestOwnerId,
+                                                String dataOwnerId) {
 
-        if (isNull(tokenClient)) {
-            contextLogger.debug("tokenClient is null, hence returning false");
+        if (CollectionUtils.isEmpty(appMembershipNetworkIds)) {
             return false;
         }
 
-        if (!isEmpty(ownerId)) {
-            result = ownerId.equals(tokenClient.getNetworkNodeId());
+        if (!isEmpty(requestOwnerId)) {
+            if (AccessControlHelper.isOwner(requestOwnerId, appMembershipNetworkIds)) {
+                return requestOwnerId.equals(dataOwnerId);
+            } else {
+                // Check if partnerNodeId exists in the schema. If it doesn't exist we return false
+                // This is not supposed to happen when linking is on, otherwise it's a modeling error.
+                if (schema.getDataNode().findValue(PARTNER_NODE_ID) == null) {
+                    return false;
+                }
+                return requestOwnerId.equals(dataOwnerId) && appMembershipNetworkIds.contains(dataPartnerNodeId);
+            }
         }
-
-        contextLogger.debug("Checking if the user has owner access on key:{}, result:{}", keyRelative, result);
-        return result;
-    }
-
-    protected boolean hasPartnerAccess(String keyRelative, String partnerNodeId) {
-        contextLogger.debug("Checking if the user has partner access on key:{}", keyRelative);
-        boolean result = false;
-
-        if (isNull(tokenClient)) {
-            contextLogger.debug("tokenClient is null, hence returning false");
-            return false;
-        }
-
-        if (!isEmpty(ownerId) && !isEmpty(application)) {
-            result = tokenClient.getMembershipNetworkNodeId(ownerId, application).contains(partnerNodeId);
-        }
-
-        contextLogger.debug("Checking if the user has partner access on key:{}, result:{}", keyRelative, result);
-        return result;
+        return false;
     }
 
     /**
@@ -1052,5 +1108,21 @@ public abstract class BaseS3Client {
                         return true;
                     }
                 });
+    }
+
+    /**
+     * Check if linking is enabled. Linking is enabled if:
+     * 1. LinkingOn flag is true and linkingOffObject list is empty OR
+     * 2. LinkingOn flag is true and linkinOffObject list is not empty but the record's schema is NOT in the list
+     *
+     * @param objectType objectType of the record
+     * @param isLinkingOn flag for linking based access control
+     * @param linkingOffObjectTypes list of object types on which linking is not applied
+     * @return isLinkingEnabled
+     */
+    public static boolean isLinkingEnabled(String objectType, boolean isLinkingOn, Set<String> linkingOffObjectTypes) {
+        return isLinkingOn
+                && (CollectionUtils.isEmpty(linkingOffObjectTypes)
+                || (!CollectionUtils.isEmpty(linkingOffObjectTypes) && !linkingOffObjectTypes.contains(objectType)));
     }
 }

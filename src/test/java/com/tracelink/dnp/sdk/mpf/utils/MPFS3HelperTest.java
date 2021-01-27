@@ -16,7 +16,6 @@ import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
-import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
@@ -127,7 +126,6 @@ public class MPFS3HelperTest {
     private static S3ClientRx s3ClientRx;
     private static S3ClientRxFactory s3ClientRxFactory;
     private static Vertx vertx;
-    private static MPFContextReqsCarrier contextReqs;
 
     @BeforeClass
     public static void before() {
@@ -185,9 +183,6 @@ public class MPFS3HelperTest {
         TLAuthzTokenClient mockTokenClient = mock(TLAuthzTokenClient.class);
         when(mockFactory.getTokenClient(any())).thenReturn(Single.just(mockTokenClient));
 
-        contextReqs = new MPFContextReqsCarrier(mock(VaultKeyLoader.class), mock(TLOpaClient.class),
-                mock(TLPolicyLoader.class));
-
         contextMaybe = Maybe.fromSingle(Single.just(contextMock));
 
         vertx = mock(Vertx.class);
@@ -204,7 +199,7 @@ public class MPFS3HelperTest {
         kafkaMessageInternal.setMpfHeaderInternal(messageInternal.getMpfHeaderInternal());
         kafkaMessageInternal.setS3ObjectId("123456789-1591904768144");
         kafkaMessageInternal.setS3ObjectVersion("");
-        spiedMpfs3Helper.getMPFMessageFromS3(kafkaMessageInternal, contextReqs)
+        spiedMpfs3Helper.getMPFMessageFromS3(kafkaMessageInternal)
                 .flatMap(Single::just)
                 .doOnSuccess(s -> System.out.println("retrieve succeeded: messageInternal: " + Json.encode(s).get()))
                 .doOnError(e -> System.out.println("error encountered: " + e))
@@ -235,7 +230,7 @@ public class MPFS3HelperTest {
         kafkaMessageInternal.setMpfHeaderInternal(messageInternal.getMpfHeaderInternal());
         kafkaMessageInternal.setS3ObjectId("123456789-1591904768144");
         kafkaMessageInternal.setS3ObjectVersion("");
-        spiedMpfs3Helper.getMPFMessageFromS3(kafkaMessageInternal, contextReqs)
+        spiedMpfs3Helper.getMPFMessageFromS3(kafkaMessageInternal)
                 .flatMap(Single::just)
                 .doOnSuccess(s -> System.out.println("retrieve succeeded: messageInternal: " + Json.encode(s).get()))
                 .doOnError(e -> System.out.println("error encountered: " + e))
@@ -276,7 +271,7 @@ public class MPFS3HelperTest {
         kafkaMessageInternal.setMpfHeaderInternal(messageInternal.getMpfHeaderInternal());
         kafkaMessageInternal.setS3ObjectId("123456789-1591994540476");
         kafkaMessageInternal.setS3ObjectVersion("");
-        mpfs3Helper.getMPFMessageFromS3(kafkaMessageInternal, contextReqs)
+        mpfs3Helper.getMPFMessageFromS3(kafkaMessageInternal)
         .flatMap(Single::just)
         .doOnSuccess(s -> System.out.println("retrieve succeeded: messageInternal: " + Json.encode(s).get()))
         .doOnError(e -> System.out.println("error encountered: " + e))

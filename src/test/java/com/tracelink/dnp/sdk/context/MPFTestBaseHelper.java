@@ -8,7 +8,6 @@
 
 package com.tracelink.dnp.sdk.context;
 
-import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -111,7 +110,7 @@ public class MPFTestBaseHelper {
 
 
         TLMessagePipelineManager messagePipelineManager = mock(TLMessagePipelineManager.class);
-        when(messagePipelineManager.start(any(MPFContextReqsCarrier.class))).thenReturn(Completable.complete());
+        when(messagePipelineManager.start()).thenReturn(Completable.complete());
 
         mockStatic(MPFMessagePipelineManagerRegistry.class);
         MPFMessagePipelineManagerRegistry msgPipelineManagerRegistry = mock(MPFMessagePipelineManagerRegistry.class);
@@ -126,7 +125,7 @@ public class MPFTestBaseHelper {
     public static void mockTlMessagePipelineManagerStart() {
         final TLMessagePipelineManager tlMessagePipelineManager = Mockito.mock(TLMessagePipelineManager.class);
         Mockito.when(tlMessagePipelineManager.hasStarted()).thenReturn(true);
-        Mockito.when(tlMessagePipelineManager.start(any(MPFContextReqsCarrier.class))).thenReturn(Completable.complete());
+        Mockito.when(tlMessagePipelineManager.start()).thenReturn(Completable.complete());
         Try.run(() -> FieldUtils.writeDeclaredField(MPFMessagePipelineManagerRegistry.getInstance(),
                 "initialized", true, true))
                 .onFailure(Throwable::printStackTrace);

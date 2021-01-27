@@ -39,8 +39,7 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
     private final String dataspace = "default";
     private final String testKey = "testPutAndGetModeledObject_Linking";
 
-    public S3ClientRx createS3ClientsUnderTest(boolean isLinkingOn, Set<String> linkingOffObjectTypes)
-            throws Exception {
+    public S3ClientRx createS3ClientsUnderTest(boolean isLinkingOn, Set<String> linkingOffObjectTypes) {
         MeterRegistry registry = Mockito.mock(MeterRegistry.class);
         MicrometerMetricsOptions options = new MicrometerMetricsOptions(); //(MicrometerMetricsOptions.class);
         BackendRegistries.setupBackend(options);
@@ -124,8 +123,7 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
         Assert.assertTrue(clientUnderTest.deleteObject(S3TypeEnum.DYNAMIC, testKey).blockingGet());
     }
 
-    private TestResult testPutAndGetModeledObject(S3ClientRx clientUnderTest)
-            throws Exception {
+    private TestResult testPutAndGetModeledObject(S3ClientRx clientUnderTest) {
 
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "dog-schema.json")

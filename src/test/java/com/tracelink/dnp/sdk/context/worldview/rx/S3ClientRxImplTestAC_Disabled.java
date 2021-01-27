@@ -92,7 +92,7 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
     }
 
     @Test
-    public void testPutAndGetModeledObject_enabledAC_hasNoAccess () throws Exception {
+    public void testPutAndGetModeledObject_enabledAC_hasNoAccess() {
         S3ClientRx clientUnderTest = createS3ClientsUnderTest(false);
         TestResult testResult = testPutAndGetModeledObject(clientUnderTest);
         Assert.assertTrue(testResult.getEmpty());
@@ -103,7 +103,7 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
     }
 
     @Test
-    public void testPutAndGetModeledObject_disabledAC_hasAccess () throws Exception {
+    public void testPutAndGetModeledObject_disabledAC_hasAccess() {
         S3ClientRx clientUnderTest = createS3ClientsUnderTest(true);
         TestResult testResult = testPutAndGetModeledObject(clientUnderTest);
         Assert.assertNotNull(testResult.getResult());
@@ -113,7 +113,7 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
 
     }
 
-    public TestResult testPutAndGetModeledObject(S3ClientRx clientUnderTest) throws Exception {
+    public TestResult testPutAndGetModeledObject(S3ClientRx clientUnderTest) {
 
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "dog-schema.json")

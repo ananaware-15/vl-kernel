@@ -40,7 +40,7 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
     /**
      * Create the s3Client to be tested
      */
-    public S3ClientRx createS3ClientsUnderTest(boolean isAccessControlsDisabled) throws Exception {
+    public S3ClientRx createS3ClientsUnderTest(boolean isAccessControlsDisabled) {
         MeterRegistry registry = Mockito.mock(MeterRegistry.class);
         MicrometerMetricsOptions options = new MicrometerMetricsOptions(); //(MicrometerMetricsOptions.class);
         BackendRegistries.setupBackend(options);
@@ -72,7 +72,8 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
         boolean isLinkingOn = true;
 
         TLAuthzTokenClient tokenClientMock = null;
-        WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn, new HashSet<>(), isAccessControlsDisabled);
+        WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn,
+                new HashSet<>(), isAccessControlsDisabled);
 
         DnpPolicyClientRxImpl dnpPolicyClientRxImplMock = Mockito.mock(DnpPolicyClientRxImpl.class);
 
@@ -91,7 +92,7 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
     }
 
     @Test
-    public void testPutAndGetModeledObject_enabledAC_hasNoAccess () throws Exception {
+    public void testPutAndGetModeledObject_enabledAC_hasNoAccess() {
         S3ClientRx clientUnderTest = createS3ClientsUnderTest(false);
         TestResult testResult = testPutAndGetModeledObject(clientUnderTest);
         Assert.assertTrue(testResult.getEmpty());
@@ -102,7 +103,7 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
     }
 
     @Test
-    public void testPutAndGetModeledObject_disabledAC_hasAccess () throws Exception {
+    public void testPutAndGetModeledObject_disabledAC_hasAccess() {
         S3ClientRx clientUnderTest = createS3ClientsUnderTest(true);
         TestResult testResult = testPutAndGetModeledObject(clientUnderTest);
         Assert.assertNotNull(testResult.getResult());

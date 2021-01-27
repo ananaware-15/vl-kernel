@@ -87,7 +87,7 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
 
 
     @Test
-    public void testPutAndGetModeledObject_LinkingOnTrue_hasNoAccess() throws Exception {
+    public void testPutAndGetModeledObject_LinkingOnTrue_hasNoAccess() {
         S3ClientRx clientUnderTest = createS3ClientsUnderTest(true, Sets.newHashSet());
         TestResult testResult = testPutAndGetModeledObject(clientUnderTest);
         Assert.assertTrue(testResult.getEmpty());
@@ -99,7 +99,7 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
     }
 
     @Test
-    public void testPutAndGetModeledObject_LinkingOnFalse_hasAccess() throws Exception {
+    public void testPutAndGetModeledObject_LinkingOnFalse_hasAccess() {
         S3ClientRx clientUnderTest = createS3ClientsUnderTest(false, Sets.newHashSet());
         TestResult testResult = testPutAndGetModeledObject(clientUnderTest);
         Assert.assertNotNull(testResult.getResult());
@@ -110,7 +110,7 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
     }
 
     @Test
-    public void testPutAndGetModeledObject_LinkingOffObject_hasAccess() throws Exception {
+    public void testPutAndGetModeledObject_LinkingOffObject_hasAccess() {
         Set<String> linkingOffObjectTypes = new HashSet<>();
         linkingOffObjectTypes.add("dog-schema.json");
 

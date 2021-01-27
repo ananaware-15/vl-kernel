@@ -88,7 +88,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     protected Completable onStartup() {
         return Completable.defer(this::startAppHealthChecks)
                 .andThen(Observable.fromIterable(internalDelegates).flatMapCompletable(InternalDelegate::onStartup))
-                .andThen(Completable.defer(this::initializePolicyClient))
+                //.andThen(Completable.defer(this::initializePolicyClient))
                 .andThen(Completable.fromAction(() -> baseLogger.info("Application module onStartup complete")));
     }
 

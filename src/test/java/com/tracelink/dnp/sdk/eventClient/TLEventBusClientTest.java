@@ -4,8 +4,6 @@ import com.google.common.cache.Cache;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.transport.EventClient;
-import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.database.Database;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
@@ -30,7 +28,6 @@ import com.tracelink.dnp.sdk.database.worldview.WorldviewDatabaseImpl;
 import com.tracelink.dnp.sdk.eventClient.testClasses.BootVerticle;
 import com.tracelink.dnp.sdk.events.client.TLEventClient;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
-import com.tracelink.dnp.sdk.networkadminclient.SolutionIdCache;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -38,7 +35,6 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
-import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.functions.Function;
 import io.vertx.core.DeploymentOptions;
@@ -52,15 +48,13 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.spi.cluster.ignite.IgniteClusterManager;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.apache.curator.test.TestingServer;
-import org.junit.*;
+import org.junit.After;
+import org.junit.AfterClass;
+import org.junit.Before;
+import org.junit.BeforeClass;
+import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mockito;
-import org.powermock.api.mockito.PowerMockito;
-import org.powermock.core.classloader.annotations.PowerMockIgnore;
-import org.powermock.core.classloader.annotations.PrepareForTest;
-import org.powermock.modules.junit4.PowerMockRunner;
-import org.powermock.modules.junit4.PowerMockRunnerDelegate;
-import org.powermock.modules.junit4.rule.PowerMockRule;
 import org.powermock.reflect.Whitebox;
 import org.testcontainers.shaded.org.apache.commons.io.IOUtils;
 
@@ -89,10 +83,7 @@ import static org.powermock.api.mockito.PowerMockito.mock;
 
 //TODO FIX THIS
 @SuppressWarnings("deprecation")
-@RunWith(PowerMockRunner.class)
-@PowerMockRunnerDelegate(VertxUnitRunner.class)
-@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({SolutionIdCache.class})
+@RunWith(VertxUnitRunner.class)
 public class TLEventBusClientTest {
 
     private static final List<String> SYSTEM_PROPERTIES = Arrays.asList("local", "disableRouting", "skipVaultInit", "debugVaultInst");
@@ -114,13 +105,6 @@ public class TLEventBusClientTest {
         SYSTEM_PROPERTIES.forEach(prop -> System.setProperty(prop, "true"));
         Try.run(() -> zkServer = new TestingServer(2181, true));
         opaClient = mock(TLOpaClient.class);
-
-        PowerMockito.mockStatic(SolutionIdCache.class);
-        String solutionId = "xyz";
-        PowerMockito.when(SolutionIdCache.getSolutionId(any(), any(), any(), any(EventClient.class)))
-                .thenReturn(Maybe.just(solutionId));
-        PowerMockito.when(SolutionIdCache.getSolutionId(any(), any(), any(), any(EventClientRx.class)))
-                .thenReturn(Maybe.just(solutionId));
     }
 
     @AfterClass

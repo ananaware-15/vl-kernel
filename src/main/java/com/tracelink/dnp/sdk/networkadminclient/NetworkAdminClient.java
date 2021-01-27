@@ -2,34 +2,57 @@ package com.tracelink.dnp.sdk.networkadminclient;
 
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.pojos.networkadministration.getsolutionidresponsev1.NetworkAdministrationGetSolutionIdResponseV1;
+import com.tracelink.dnp.pojos.networkadministration.getsolutionidv1.NetworkAdministrationGetSolutionIdV1;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
+import org.apache.commons.lang3.tuple.Triple;
 
 public class NetworkAdminClient {
 
+    private static final String EVENT_NAME = "network-administration:get-solutionId:v1";
+
     /**
-     * TODO fill this in later
+     * Call the get-solution-id handler in NAA (RX).
      *
-     * @param appName       - App name
-     * @param eventClient   - Event client
-     * @return A Try containing the NetworkAdministrationGetSolutionIdResponseV1
+     * @param appName           - App Name
+     * @param ownerId           - Owner ID
+     * @param processNetworkId  - Process Network ID
+     * @param eventClient       - Non-RX Event Client
+     * @return The Solution ID
      */
-    public static Try<String> getSolutionId(String appName, EventClient eventClient) {
-        // TODO above should accept NetworkAdministrationGetSolutionIdV1
-        // TODO and return Try<NetworkAdministrationGetSolutionIdResponseV1>
-        return Try.success("hi");
+    public static Try<String> getSolutionId(String appName,
+                                            String ownerId,
+                                            String processNetworkId,
+                                            EventClient eventClient) {
+        return Try.success(generateRequest(appName, ownerId, processNetworkId))
+                  .flatMap(req -> eventClient.send(EVENT_NAME, req, NetworkAdministrationGetSolutionIdResponseV1.class))
+                  .map(NetworkAdministrationGetSolutionIdResponseV1::getSolutionId);
     }
 
     /**
-     * TODO fill this in later
+     * Call the get-solution-id handler in NAA (RX).
      *
-     * @param appName       - App name
-     * @param eventClientRx - Event client
-     * @return A Single containing the NetworkAdministrationGetSolutionIdResponseV1
+     * @param appName           - App Name
+     * @param ownerId           - Owner ID
+     * @param processNetworkId  - Process Network ID
+     * @param eventClientRx       - RX Event Client
+     * @return The Solution ID
      */
-    public static Single<String> getSolutionId(String appName, EventClientRx eventClientRx) {
-        // TODO above should accept NetworkAdministrationGetSolutionIdV1
-        // TODO and return Single<NetworkAdministrationGetSolutionIdResponseV1>
-        return Single.just("hi");
+    public static Single<String> getSolutionId(String appName,
+                                               String ownerId,
+                                               String processNetworkId,
+                                               EventClientRx eventClientRx) {
+        return Single.just(generateRequest(appName, ownerId, processNetworkId))
+                .flatMap(req -> eventClientRx.send(EVENT_NAME, req, NetworkAdministrationGetSolutionIdResponseV1.class))
+                .map(NetworkAdministrationGetSolutionIdResponseV1::getSolutionId);
+    }
+
+    private static NetworkAdministrationGetSolutionIdV1 generateRequest(String appName,
+                                                                        String ownerId,
+                                                                        String processNetworkId) {
+        return new NetworkAdministrationGetSolutionIdV1().withApplicationName(appName)
+                                                         .withOwnerId(ownerId)
+                                                         .withProcessNetworkId(processNetworkId);
     }
 }

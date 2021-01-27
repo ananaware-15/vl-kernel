@@ -6,6 +6,8 @@ import com.google.common.cache.CacheLoader;
 import com.google.common.cache.LoadingCache;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.pojos.networkadministration.getsolutionidresponsev1.NetworkAdministrationGetSolutionIdResponseV1;
+import com.tracelink.dnp.pojos.networkadministration.getsolutionidv1.NetworkAdministrationGetSolutionIdV1;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -45,7 +47,7 @@ public class SolutionIdCache {
         String cacheKey = generateCacheKey(appName, ownerId, processNetworkId);
         return Try.of(() -> INSTANCE.solutionIdCache.getIfPresent(cacheKey))
                   .flatMap(solutionId -> solutionId == null
-                              ? NetworkAdminClient.getSolutionId(appName, eventClient) // call out to NAA
+                              ? NetworkAdminClient.getSolutionId(appName, ownerId, processNetworkId, eventClient)
                                                   .onSuccess(id -> INSTANCE.solutionIdCache.put(cacheKey, id))
                               : Try.success(solutionId))
                   .toMaybe();
@@ -67,7 +69,8 @@ public class SolutionIdCache {
         String cacheKey = generateCacheKey(appName, ownerId, processNetworkId);
         return Maybe.just(cacheKey)
                     .map(INSTANCE.solutionIdCache::getIfPresent)
-                    .switchIfEmpty(NetworkAdminClient.getSolutionId(appName, eventClientRx)) // call out to NAA
+                    .switchIfEmpty(NetworkAdminClient.getSolutionId(appName, ownerId, processNetworkId, eventClientRx)
+                                                     .doOnSuccess(id -> INSTANCE.solutionIdCache.put(cacheKey, id)))
                     .toMaybe();
     }
 

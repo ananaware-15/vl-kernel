@@ -667,6 +667,8 @@
                         <param>schemas/types/workflow-manager:actionTransitionMessage:v1</param>
                         <param>schemas/events/workflow-manager:read-workflow-version:v1</param>
                         <param>schemas/events/workflow-manager:read-workflow-version-response:v1</param>
+                        <param>schemas/events/network-administration:get-solutionId:v1</param>
+                        <param>schemas/events/network-administration:get-solutionId-response:v1</param>
                     </schemas>
                 </configuration>
                 <executions>

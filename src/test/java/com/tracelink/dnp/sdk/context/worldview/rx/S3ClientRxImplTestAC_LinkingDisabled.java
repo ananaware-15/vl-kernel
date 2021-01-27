@@ -19,7 +19,6 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
-import org.apache.commons.lang3.tuple.Pair;
 import org.junit.Assert;
 import org.junit.Ignore;
 import org.junit.Test;
@@ -36,12 +35,11 @@ import java.util.Set;
 @Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
 
-    private String appName = "s3ClientApp-Tester";
-    private String dataspace = "default";
-    private String testKey = "testPutAndGetModeledObject_Linking";
+    private final String appName = "s3ClientApp-Tester";
+    private final String dataspace = "default";
+    private final String testKey = "testPutAndGetModeledObject_Linking";
 
-    public S3ClientRx createS3ClientsUnderTest(boolean isLinkingOn, Set<String> linkingOffObjectTypes)
-            throws Exception {
+    public S3ClientRx createS3ClientsUnderTest(boolean isLinkingOn, Set<String> linkingOffObjectTypes) {
         MeterRegistry registry = Mockito.mock(MeterRegistry.class);
         MicrometerMetricsOptions options = new MicrometerMetricsOptions(); //(MicrometerMetricsOptions.class);
         BackendRegistries.setupBackend(options);
@@ -124,8 +122,7 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
         Assert.assertTrue(clientUnderTest.deleteObject(S3TypeEnum.DYNAMIC, testKey).blockingGet());
     }
 
-    private TestResult testPutAndGetModeledObject(S3ClientRx clientUnderTest)
-            throws Exception {
+    private TestResult testPutAndGetModeledObject(S3ClientRx clientUnderTest) {
 
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "dog-schema.json")

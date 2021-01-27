@@ -6,7 +6,6 @@ import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
-import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBaseAC;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
@@ -20,17 +19,13 @@ import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.Assert;
-import org.junit.BeforeClass;
 import org.junit.Ignore;
 import org.junit.Test;
 import org.mockito.Mockito;
-import org.powermock.api.mockito.PowerMockito;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 
 /**
  * Tests for the S3ClientImpl class with Access Controls enabled
@@ -38,9 +33,9 @@ import java.util.Map;
 @Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
 
-    private String appName = "s3ClientApp-Tester";
-    private String dataspace = "default";
-    private String testKey = "testPutAndGetModeledObject_hasNoAccess_disabledAC";
+    private final String appName = "s3ClientApp-Tester";
+    private final String dataspace = "default";
+    private final String testKey = "testPutAndGetModeledObject_hasNoAccess_disabledAC";
 
     /**
      * Create the s3Client to be tested
@@ -117,7 +112,7 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
 
     }
 
-    public TestResult testPutAndGetModeledObject(S3ClientRx clientUnderTest) throws Exception {
+    public TestResult testPutAndGetModeledObject(S3ClientRx clientUnderTest) {
 
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "dog-schema.json")

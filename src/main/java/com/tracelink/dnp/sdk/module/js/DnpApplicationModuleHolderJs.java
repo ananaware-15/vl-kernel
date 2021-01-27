@@ -17,7 +17,7 @@ import org.apache.commons.lang3.StringUtils;
 import java.util.Set;
 
 public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
-    private final String applicationModuleName;
+    private final String appModuleName;
     private final JsModule jsModule;
     private final GraalContextPool graalContextPool;
     private final Set<String> dataObjects;
@@ -37,7 +37,7 @@ public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
                                         JsModuleScanRecord record) {
         var mod = record.getModuleAnnotation();
 
-        this.applicationModuleName = moduleContext.getModuleName();
+        this.appModuleName = moduleContext.getModuleName();
         this.graalContextPool = graalContextPool;
         this.jsModule = new JsModule(StringUtils.join(moduleContext.getDeployedAt(), "/", mod.getModuleFileName()));
         this.dataObjects = Try.of(() -> Iterables.concat(mod.getDataObjects().getTypes(),
@@ -80,17 +80,31 @@ public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
 
     @Override
     public Completable onStart(TLContext context) {
-        return getContext(context).flatMapCompletable(jsModule::onStart);
+        return getContext(context)
+                .flatMapCompletable(jsModule::onStart)
+                .doOnError(ex -> context.log().error("Error while executing onStart of " + appModuleName, ex))
+                .onErrorComplete();
+    }
+
+    @Override
+    public Completable onConfigChange(TLContext context) {
+        return getContext(context)
+                .flatMapCompletable(jsModule::onConfigChange)
+                .doOnError(ex -> context.log().error("Error while executing onConfigChange of " + appModuleName, ex))
+                .onErrorComplete();
     }
 
     @Override
     public Completable onFinish(TLContext context) {
-        return getContext(context).flatMapCompletable(jsModule::onFinish);
+        return getContext(context)
+                .flatMapCompletable(jsModule::onFinish)
+                .doOnError(ex -> context.log().error("Error while executing onFinish of " + appModuleName, ex))
+                .onErrorComplete();
     }
 
     @Override
     public String toString() {
-        return "Application Module: " + applicationModuleName;
+        return "Application Module: " + appModuleName;
     }
 
     private class JsModule extends JsEntity {
@@ -105,14 +119,18 @@ public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
         public Completable onStart(DnpContextJs dnpContextJs) {
             return asyncExecute(graalContextPool, dnpContextJs, "onStart", dnpContextJs)
                     .onErrorResumeNext(this::ignoreUnsupportedOperationException)
-                    .doOnError(ex -> dnpContextJs.log().error("Failed to start app module", ex))
+                    .ignoreElement();
+        }
+
+        public Completable onConfigChange(DnpContextJs dnpContextJs) {
+            return asyncExecute(graalContextPool, dnpContextJs, "onConfigChange", dnpContextJs)
+                    .onErrorResumeNext(this::ignoreUnsupportedOperationException)
                     .ignoreElement();
         }
 
         public Completable onFinish(DnpContextJs dnpContextJs) {
             return asyncExecute(graalContextPool, dnpContextJs, "onFinish", dnpContextJs)
                     .onErrorResumeNext(this::ignoreUnsupportedOperationException)
-                    .doOnError(ex -> dnpContextJs.log().error("Failed to finish app moodule", ex))
                     .ignoreElement();
         }
 

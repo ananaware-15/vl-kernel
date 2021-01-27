@@ -69,11 +69,11 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
     }
 
     @Override
-    protected void onConfigChange(Map<String, Object> configMap) {
+    protected Completable onConfigChange(Map<String, Object> configMap) {
         // Local config update needs to be done first
-        processConfigChange(configMap);
-        // Base config update will also call onConfigChange for all delegates
-        super.onConfigChange(configMap);
+        return Completable.fromAction(() -> processConfigChange(configMap))
+                // Base config update will also call onConfigChange for all delegates
+                .andThen(super.onConfigChange(configMap));
     }
 
     private void processConfigChange(Map<String, Object> configMap) {

@@ -83,7 +83,7 @@ public class DnpContextBuilderTest extends ContextTestHelper {
         TLDBDelegator delegator = PowerMockito.mock(TLDBDelegator.class);
         TLDBClientRxCacheAdapterImpl cacheAdapter = PowerMockito.mock(TLDBClientRxCacheAdapterImpl.class);
         PowerMockito.when(delegator.initDbInstance(ArgumentMatchers.any(ContextLogger.class))).thenReturn(Single.just(delegator));
-        PowerMockito.when(delegator.setCacheAdapter(any(TLDBClientRxCacheAdapterImpl.class))).thenReturn(delegator);
+        PowerMockito.when(delegator.setCacheAdapter(any(TLDBClientRxCacheAdapter.class))).thenReturn(delegator);
 
         TLDBDelegator.Builder builder1 = PowerMockito.spy(TLDBDelegator.builder());
         PowerMockito.when(builder1.build()).thenReturn(delegator);
@@ -108,7 +108,7 @@ public class DnpContextBuilderTest extends ContextTestHelper {
                 .assertComplete();
 
         //verify that the delegator was provided with a cacheAdapter
-        Mockito.verify(delegator, times(1)).setCacheAdapter(any(TLDBClientRxCacheAdapterImpl.class));
+        Mockito.verify(delegator, times(1)).setCacheAdapter(any(TLDBClientRxCacheAdapter.class));
         
     }
 

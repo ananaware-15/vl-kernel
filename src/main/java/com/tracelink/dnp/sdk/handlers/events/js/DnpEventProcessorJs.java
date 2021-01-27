@@ -72,9 +72,9 @@ public class DnpEventProcessorJs
     }
 
     @Override
-    protected void onConfigChange(Map<String, Object> configMap) {
-        super.onConfigChange(configMap);
-        handler.reloadGraalContextPool();
+    protected Completable onConfigChange(Map<String, Object> configMap) {
+        return super.onConfigChange(configMap)
+                .andThen(Completable.fromAction(handler::reloadGraalContextPool));
     }
     
     /**

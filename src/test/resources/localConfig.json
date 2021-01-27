@@ -13,7 +13,7 @@
     "deploymentId": "dep1",
     "moduleName": "module1",
     "provider": "tracelink",
-    "buildName": "build-number-1",
+    "buildName": "build1",
     "applicationName": "app1",
     "logging": {
       "logging": {

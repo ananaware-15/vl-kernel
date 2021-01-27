@@ -11,6 +11,9 @@ async function handleEvent(context, event) {
         case 'doesObjectExist':
             return await doesObjectExist(s3, event);
 
+        case 'getTags':
+            return await getTags(s3, event);
+
         case 'getModeledObject':
             return await getModeledObject(s3, event);
 
@@ -68,6 +71,9 @@ async function handleEvent(context, event) {
         case 'copyObject':
             return await copyObject(s3, event);
 
+        case 'copyPresignedUrlObject':
+            return await copyPresignedUrlObject(s3, event);
+
         default:
             throw new Error('Invalid event type: ' + event.type);
     }
@@ -76,6 +82,14 @@ async function handleEvent(context, event) {
 async function doesObjectExist(s3, event) {
     let result = await s3.doesObjectExist(event.s3Type, event.key);
     console.log('doesObjectExist: ' + result);
+    return {
+        'result': result
+    };
+}
+
+async function getTags(s3, event) {
+    let result = await s3.getTags(event.s3Type, event.key);
+    console.log('getTags: ' + result);
     return {
         'result': result
     };
@@ -326,6 +340,14 @@ async function generatePresignedUrl(s3, event) {
 
 async function copyObject(s3, event) {
     let good = await s3.copyObject(event.sourceS3Type, event.sourceKeyRelative,
+                                   event.destinationS3Type, event.destinationKeyRelative);
+    return {
+        'good': good
+    };
+}
+
+async function copyPresignedUrlObject(s3, event) {
+    let good = await s3.copyPresignedUrlObject(event.sourcePresignedUrl,
                                    event.destinationS3Type, event.destinationKeyRelative);
     return {
         'good': good

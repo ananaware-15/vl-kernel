@@ -56,11 +56,13 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mockito;
 import org.powermock.reflect.Whitebox;
+import org.testcontainers.shaded.org.apache.commons.io.IOUtils;
 
 import java.io.IOException;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.nio.charset.Charset;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.security.KeyPair;
@@ -122,31 +124,20 @@ public class TLEventBusClientTest {
     @Before
     public void setUp() throws MalformedURLException {
 
-        Map<String, Object> configMap = Map.of(
-                "initialInternalDataSpace", "default",
-                "initialOutboundDataSpace", "default",
-                "initialOwner", "tracelink"
-        );
+        JsonObject deployConfig = Try.of(() ->
+                IOUtils.toString(this.getClass().getResourceAsStream("/localConfig.json"), Charset.defaultCharset()))
+                .map((java.util.function.Function<String, JsonObject>) JsonObject::new).get();
 
         moduleContext = ModuleContext.builder()
-                .withDeploymentName("dep1")
-                .withProvider("tracelink")
-                .withModuleName("module-unit-test")
-                .withBuildName("build1")
-                .withAppName("app1")
-                .withConfigMap(configMap)
+                .withDeploymentName(deployConfig.getString("deploymentName"))
+                .withProvider(deployConfig.getString("provider"))
+                .withModuleName(deployConfig.getString("moduleName"))
+                .withBuildName(deployConfig.getString("buildName"))
+                .withAppName(deployConfig.getString("appName"))
+                .withApplicationId(deployConfig.getString("applicationId"))
+                .withConfigMap(deployConfig.getJsonObject(("moduleConfigMap")).getMap())
                 .build();
         ApplicationContext.init(moduleContext);
-
-        JsonObject deployConfig = new JsonObject()
-                .put("deploymentName", moduleContext.getDeploymentName())
-                .put("provider", moduleContext.getProvider())
-                .put("moduleName", moduleContext.getModuleName())
-                .put("buildName", moduleContext.getBuildName())
-                .put("appName", moduleContext.getAppName())
-                .put("jar", moduleContext.getJar())
-                .put("deployedAt", moduleContext.getDeployedAt())
-                .put("moduleConfigMap", moduleContext.getConfigMap());
 
         MicrometerMetricsOptions micrometerMetricsOptions =
                 new MicrometerMetricsOptions()

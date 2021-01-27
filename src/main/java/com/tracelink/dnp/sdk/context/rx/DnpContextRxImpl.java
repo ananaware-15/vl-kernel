@@ -51,6 +51,7 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.networkadminclient.SolutionIdCache;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
+import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
@@ -127,13 +128,17 @@ public class DnpContextRxImpl implements DnpContextRx {
     }
 
     private Maybe<SolutionClient> createSolutionClient(DnpContextBuilder builder) {
-        HeadersInternalRequestHeaderV2 header = builder.getHeader();
-        HeaderContextV2 headerContext = header.getContext();
-        return SolutionIdCache.getSolutionId(headerContext.getAppName(),
-                                             headerContext.getOwnerId(),
-                                             header.getProcessNetworkId(),
-                                             this.transportClient.events())
-                              .map(SolutionClientImpl::new);
+        if (PropertiesUtils.isLocal()) {
+            return Maybe.just(new SolutionClientImpl("localId"));
+        } else {
+            HeadersInternalRequestHeaderV2 header = builder.getHeader();
+            HeaderContextV2 headerContext = header.getContext();
+            return SolutionIdCache.getSolutionId(headerContext.getAppName(),
+                                                 headerContext.getOwnerId(),
+                                                 header.getProcessNetworkId(),
+                                                 this.transportClient.events())
+                                  .map(SolutionClientImpl::new);
+        }
     }
 
     private Maybe<WorldviewClientRx> createWorldviewClient(

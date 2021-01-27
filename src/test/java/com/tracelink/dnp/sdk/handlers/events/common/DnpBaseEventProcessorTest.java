@@ -84,11 +84,6 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
 
     @Test(timeout = TIMEOUT)
     public void testExtractHeadersAndBuildContextSuccess_NonRx() throws InterruptedException {
-        PowerMockito.mockStatic(SolutionIdCache.class);
-        String solutionId = "xyz";
-        PowerMockito.when(SolutionIdCache.getSolutionId(any(), any(), any(), any(EventClient.class)))
-                    .thenReturn(Maybe.just(solutionId));
-
         DnpEventProcessor processor = buildProcessor(new TLEventHandlerGood());
         assertThat(processor, is(not(nullValue())));
 
@@ -134,7 +129,7 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
                     assertThat(dnpContext.worldview(), is(not(nullValue())));
                     assertThat(dnpContext.metric(), is(not(nullValue())));
                     assertThat(dnpContext.solution(), is(not(nullValue())));
-                    assertThat(dnpContext.solution().id(), is(solutionId));
+                    assertThat(dnpContext.solution().id(), is(SOLUTION_ID));
                 })
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)
@@ -144,11 +139,6 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
 
     @Test(timeout = TIMEOUT)
     public void testExtractHeadersAndBuildContextSuccess_Rx() throws InterruptedException {
-        PowerMockito.mockStatic(SolutionIdCache.class);
-        String solutionId = "xyz";
-        PowerMockito.when(SolutionIdCache.getSolutionId(any(), any(), any(), any(EventClientRx.class)))
-                    .thenReturn(Maybe.just(solutionId));
-
         DnpEventProcessorRx processor = buildProcessor(new TLEventHandlerRxGood());
         assertThat(processor, is(not(nullValue())));
 
@@ -194,7 +184,7 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
                     assertThat(dnpContext.worldview(), is(not(nullValue())));
                     assertThat(dnpContext.metric(), is(not(nullValue())));
                     assertThat(dnpContext.solution(), is(not(nullValue())));
-                    assertThat(dnpContext.solution().id(), is(solutionId));
+                    assertThat(dnpContext.solution().id(), is(SOLUTION_ID));
                 })
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)

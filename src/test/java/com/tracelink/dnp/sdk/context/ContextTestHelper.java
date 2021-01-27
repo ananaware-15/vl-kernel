@@ -73,6 +73,8 @@ public class ContextTestHelper {
     protected ModuleContext moduleContext;
     protected MetricTestUtils metricTestUtils;
 
+    protected static final String SOLUTION_ID = "xyz";
+
     @Mock
     protected ContextLogger contextLogger;
 
@@ -250,11 +252,10 @@ public class ContextTestHelper {
 
     protected static void mockSolutionClient() {
         PowerMockito.mockStatic(SolutionIdCache.class);
-        String solutionId = "xyz";
         PowerMockito.when(SolutionIdCache.getSolutionId(any(), any(), any(), any(EventClient.class)))
-                .thenReturn(Maybe.just(solutionId));
+                .thenReturn(Maybe.just(SOLUTION_ID));
         PowerMockito.when(SolutionIdCache.getSolutionId(any(), any(), any(), any(EventClientRx.class)))
-                .thenReturn(Maybe.just(solutionId));
+                .thenReturn(Maybe.just(SOLUTION_ID));
     }
 
     protected DnpContextBuilder fillContextBuilder(DnpContextBuilder builder) {

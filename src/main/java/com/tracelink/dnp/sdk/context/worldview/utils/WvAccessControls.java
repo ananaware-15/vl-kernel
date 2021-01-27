@@ -64,6 +64,4 @@ public class WvAccessControls {
     public boolean isAccessControlsDisabled() {
         return isAccessControlsDisabled;
     }
-
-
 }

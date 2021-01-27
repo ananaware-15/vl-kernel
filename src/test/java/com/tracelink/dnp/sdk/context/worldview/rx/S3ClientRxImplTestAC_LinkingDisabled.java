@@ -95,7 +95,8 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
 
         // need separate client since the client under test doesn't have access to the object
         S3ClientRx cleanUpS3Client = createS3ClientsUnderTest(false, Sets.newHashSet());
-        Assert.assertTrue(cleanUpS3Client.deleteObject(S3TypeEnum.DYNAMIC, testKey).blockingGet());
+        cleanUpS3Client.deleteObject(S3TypeEnum.DYNAMIC, testKey)
+                .test().awaitCount(1).assertValue(true);
     }
 
     @Test
@@ -105,7 +106,8 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
         Assert.assertNotNull(testResult.getResult());
         Assert.assertNull(testResult.getException());
 
-        Assert.assertTrue(clientUnderTest.deleteObject(S3TypeEnum.DYNAMIC, testKey).blockingGet());
+        clientUnderTest.deleteObject(S3TypeEnum.DYNAMIC, testKey)
+                .test().awaitCount(1).assertValue(true);
 
     }
 
@@ -119,7 +121,8 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
         Assert.assertNotNull(testResult.getResult());
         Assert.assertNull(testResult.getException());
 
-        Assert.assertTrue(clientUnderTest.deleteObject(S3TypeEnum.DYNAMIC, testKey).blockingGet());
+        clientUnderTest.deleteObject(S3TypeEnum.DYNAMIC, testKey)
+                .test().awaitCount(1).assertValue(true);
     }
 
     private TestResult testPutAndGetModeledObject(S3ClientRx clientUnderTest) {

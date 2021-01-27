@@ -2,16 +2,17 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
+import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
 import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultEntryImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
+import com.tracelink.wvcache.rx.datacache.DataCacheRxLoader;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import io.reactivex.functions.Function;
 import io.vertx.core.json.Json;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -19,6 +20,8 @@ import org.apache.commons.lang3.StringUtils;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_DELETE_ERROR;
 import static com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_DELETE_HIT;
@@ -54,112 +57,43 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
     }
 
     @Override
+    public TLDBDataCacheConfig getTldbDataCacheConfig() {
+        return tldbDataCacheConfig;
+    }
+
+    @Override
     public boolean isDataCacheEnabled() {
         return cacheEnabled && tldbDataCacheConfig.isEnableTLDBDataCache();
     }
 
-    /**
-     * Reads the requested records from the cache deserializing each and returning
-     * as of Maybe List&lt;WorldviewReadResultEntryImpl&gt;.
-     * Returns Maybe.empty() if no records are found in the cache.
-     * Returns Maybe.error if an exception is thrown.
-     *
-     * @param ids a Set of effective primary keys to fetch from the cache.
-     * @return a Maybe containing the deserialized items found in the Cache
-     */
     @Override
-    public Maybe<List<WorldviewReadResultEntryImpl>> getFromCache(Set<String> ids) {
-        if (!isDataCacheEnabled()) {
-            return Maybe.empty();
-        }
-        return memcachedClient.get(ids)
-        .toMaybe()
-        .onErrorResumeNext(t -> {
-            if (t instanceof com.tracelink.dnp.api.exceptions.NotFoundException) {
-                return Maybe.empty();
-            } else {
-                return Maybe.error(t);
-            }
-        })
-        .map(Map::values)
-        .toObservable()
-        .flatMapIterable(item -> item)
-        .map(this::toReadResultEntry)
-        .toList()
-        .map(l -> {
-            metricIncrement(CACHE_GET_HIT,l.size());
-            return l;
-        })
-        .map(l -> {
-            metricIncrement(CACHE_GET_MISS,ids.size() - l.size());
-            return l;
-        })
-        .filter(l -> l.size() > 0)
-        .switchIfEmpty(Maybe.empty());
+    public Single<ReadResult> getWithLoader(String id,
+                                            TLDBDataLoader loader,
+                                            ContextLogger logger) {
+        return getWithLoader(Set.of(id),loader,logger);
     }
 
-
-    /**
-     * If cacheEnabled && readResult has at least 1 document, this method extracts the ReadResultEntrys from
-     * the supplied readResult, serializes, and puts them into the cache. The primaryKey is the key to the cache.
-     *
-     * @param readResult the readResult containing the ReadResultEntrys you want to put into the cache
-     * @return the supplied readResult
-     */
     @Override
-    public Single<WorldviewReadResultImpl> putToCache(WorldviewReadResultImpl readResult) {
-        if (!isDataCacheEnabled() || readResult.documents() == null || readResult.documents().size() == 0) {
-            return Single.just(readResult);
-        }
-
-        return Single.just(readResult)
-            .toObservable()
-            .flatMapIterable(WorldviewReadResultImpl::documents)
-            .map(i -> (WorldviewReadResultEntryImpl) i)
-            .flatMapMaybe(entry -> putToCache(entry)
-                    .toMaybe()
-                    .doOnError(t -> metricIncrement(CACHE_PUT_ERROR,1))
-                    .onErrorResumeNext(Maybe.empty()))
-            .map(l -> {
-                metricIncrement(CACHE_PUT,1);
-                return l;
-            })
-            .toList()
-            .map(l -> readResult);
+    public Single<ReadResult> getWithLoader(Set<String> ids,
+                                            TLDBDataLoader loader,
+                                            ContextLogger logger) {
+        return ((MemcachedClientRxImpl) memcachedClient)
+                .getWithLoader(ids, loader, logger)
+                .map(rmap -> rmap.values().stream().map(this::toReadResultEntry).collect(Collectors.toList()))
+                .flatMap(list -> {
+                    ReadResult rr = loader.getReadResult() != null ? loader.getReadResult() : newReadResult();
+                    rr.documents().clear();
+                    rr.documents().addAll(list);
+                    return Single.just(rr);
+                });
     }
-
-    /**
-     * If cacheEnabled && readResultEntries has at least 1 document, this method serializes, and puts them into
-     * the cache. The primaryKey is the key to the cache.
-     *
-     * @param readResultEntries the ReadResultEntrys to put into the cache
-     * @return the supplied readResultEntries
-     */
-    @Override
-    public Single<List<ReadResultEntry>> putToCache(List<ReadResultEntry> readResultEntries) {
-        if (!isDataCacheEnabled() || CollectionUtils.isEmpty(readResultEntries)) {
-            return Single.just(readResultEntries);
-        }
-
-        return Observable.fromIterable(readResultEntries)
-                     .flatMapMaybe(entry -> putToCache(entry)
-                             .toMaybe()
-                             .doOnError(t -> metricIncrement(CACHE_PUT_ERROR,1))
-                             .onErrorResumeNext(Maybe.empty()))
-                     .map(l -> {
-                         metricIncrement(CACHE_PUT,1);
-                         return l;
-                     })
-                     .toList()
-                     .map(l -> readResultEntries);
-    }
-
+    
     /*
-     * Returns a Maybe<boolean> that, when subscribed to, will try to write the WorldviewReadResultEntryImpl into the
-     * cache. If the call raises an exception, increment the error metric.
+     * When all records are found in the cache, we need to create a ReadResult impl
+     * to hold the ReadResultEntrys.
      */
-    private Single<Boolean> putToCache(ReadResultEntry worldviewReadResultEntry) {
-        return memcachedClient.set(worldviewReadResultEntry.primaryKey().get(), Json.encode(worldviewReadResultEntry));
+    private static WorldviewReadResultImpl newReadResult() {
+        return new WorldviewReadResultImpl();
     }
 
     private void metricIncrement(TLDBCacheMetricRegistry.TLDBCacheMetricsEnum metric, Integer incrementBy) {
@@ -175,11 +109,7 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
      * converts a json string to the corresponding WorldviewReadResultEntryImpl
      */
     private WorldviewReadResultEntryImpl toReadResultEntry(String json) {
-        String jsonToDeserialize = json;
-        if (tldbDataCacheConfig.isCacheTestMode()) {
-            jsonToDeserialize = flagAsCacheData(json);
-        }
-        return Json.decodeValue(jsonToDeserialize, WorldviewReadResultEntryImpl.class);
+        return Json.decodeValue(json, WorldviewReadResultEntryImpl.class);
     }
 
 
@@ -209,8 +139,7 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
                                    return result;
                                });
     }
-
-
+    
     /**
      * {@inheritDoc}
      */
@@ -219,17 +148,6 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
             return Single.just(CacheInvalidator.Result.EMPTY);
         }
         return cacheInvalidator.invalidateOne(memcachedClient, effectiveKey);
-    }
-
-    /*
-     * if running in cacheTestMode, adds marker indicating that json was sourced from cache (not db).
-     * Currently, changes first digit in lastUpdatedDateTime from a 1, to a 2.
-     */
-    private String flagAsCacheData(String json) {
-        if (tldbDataCacheConfig.isEnableTLDBDataCache() && tldbDataCacheConfig.isCacheTestMode()) {
-            return json.replaceFirst("lastUpdatedDateTime[\\\\][\"][:]1", "lastUpdatedDateTime\\\\\":2");
-        }
-        return json;
     }
 
     public static class Builder {

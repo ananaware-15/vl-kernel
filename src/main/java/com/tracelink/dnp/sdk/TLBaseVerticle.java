@@ -20,6 +20,7 @@ import com.tracelink.redisclient.utils.RedisEnvironment;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.plugins.RxJavaPlugins;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.RxHelper;
 import io.vertx.reactivex.core.AbstractVerticle;
@@ -145,8 +146,11 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
             TLThreadHelper.setThreadPoolExecutorService(threadPool);
 
             var vertxEventLoopScheduler = RxHelper.scheduler(vertx.getDelegate());
+            var workerEx = vertx.getDelegate().createSharedWorkerExecutor("event-processor-worker");
+            var processorScheduler = RxHelper.blockingScheduler(workerEx);
             RxJavaPlugins.setComputationSchedulerHandler(scheduler -> vertxEventLoopScheduler);
-            RxJavaPlugins.setIoSchedulerHandler(scheduler -> TLThreadHelper.getThreadPoolScheduler());
+            RxJavaPlugins.setIoSchedulerHandler(scheduler -> Schedulers.from(threadPool));
+            RxJavaPlugins.setNewThreadSchedulerHandler(scheduler -> processorScheduler);
         }
         setupMessageThreadPoolIfNecessary();
     }

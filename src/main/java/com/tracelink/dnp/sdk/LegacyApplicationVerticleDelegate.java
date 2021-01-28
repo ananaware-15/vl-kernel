@@ -248,11 +248,11 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
     }
 
     private Completable startModule(ApplicationModule module) {
-        return RxUtils.rxBlocking(() -> module.onStart(startupContext), TLBaseVerticle.threadPool);
+        return RxUtils.rxBlocking(() -> module.onStart(startupContext), parent.threadPool);
     }
 
     private Completable stopModule(ApplicationModule module) {
-        return RxUtils.rxBlocking(() -> module.onFinish(startupContext), TLBaseVerticle.threadPool);
+        return RxUtils.rxBlocking(() -> module.onFinish(startupContext), parent.threadPool);
     }
 
     /**

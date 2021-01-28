@@ -91,14 +91,12 @@ public class TLThreadHelper {
         return CompletableFuture.supplyAsync(task, threadPoolExecutorService);
     }
 
-    public static Scheduler threadPoolScheduler(int poolSize, int queueSize) {
-        return Schedulers.from(newThreadPoolExecutor(poolSize, queueSize, null));
-    }
-
-    public static Scheduler threadPoolScheduler(int poolSize, int queueSize, String threadPoolPrefixName) {
-        return Schedulers.from(newThreadPoolExecutor(poolSize, queueSize, threadPoolPrefixName));
-    }
-
+    /**
+     * @param poolSize             the thread pool size
+     * @param queueSize            the thread pool queue size
+     * @param threadPoolPrefixName the prefix name of the thread pool
+     * @return a new ExecutorService.
+     */
     public static ExecutorService newThreadPoolExecutor(int poolSize, int queueSize, String threadPoolPrefixName) {
         return new ThreadPoolExecutor(poolSize,
                 poolSize,

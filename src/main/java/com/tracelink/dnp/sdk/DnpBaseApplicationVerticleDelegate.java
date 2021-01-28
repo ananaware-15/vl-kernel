@@ -450,7 +450,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .withVertx(getVertex())
                 .withModuleConfig(configMapAsJsonObject)
                 .withModuleContext(parent.moduleContext)
-                .withThreadPool(TLBaseVerticle.threadPool)
+                .withThreadPool(parent.threadPool)
                 .withLicensePlate(defaultLogger.getLicensePlate())
                 .withVaultKeyLoader(parent.vaultKeyLoader)
                 .withOpaClient(parent.getOpaClient())

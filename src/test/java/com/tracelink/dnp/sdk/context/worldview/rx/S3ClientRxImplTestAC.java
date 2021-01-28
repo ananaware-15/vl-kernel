@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
-import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
@@ -12,6 +11,7 @@ import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBaseAC;
+import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
@@ -38,9 +38,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 /**
  * Tests for the S3ClientImpl class with Access Controls enabled
@@ -97,7 +94,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
         Mockito.when(dnpContextRxMock.policy()).thenReturn(dnpPolicyClientRxImplMock);
 
 
-        TLAuthzTokenClient tokenClientMock = mockOwnerMemberships(ownerId, appName, null);
+        TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null);
         boolean isLinkingOn = true;
         Set<String> linkingOffObjectTypes = new HashSet<>();
 
@@ -138,7 +135,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
         metadata.put("schemaId", "user-schema.json");
         metadata.put("objectTypeSchemaVersion", "1");
         metadata.put("ownerId", "tracelink");
-        metadata.put("partnerNodeId", client1_networkNodeId1);
+        metadata.put("partnerNodeId", ownerId);
 
         clientUnderTest1 = PowerMockito.spy(client1);
         PowerMockito.doReturn(Single.just(metadata))
@@ -799,7 +796,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 .put("schemaId", "user-schema.json")
                 .put("objectTypeSchemaVersion", 1)
                 .put("data", new JsonObject()
-                        .put("partnerNodeId", client1_networkNodeId1)
+                        .put("partnerNodeId", ownerId)
                         .put("firstName", "Mickey")
                         .put("lastName", "Mouse")
                         .put("phone", "1234567890")
@@ -812,16 +809,6 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                                 .put("zip", 12345)
                         )
                 );
-    }
-
-    public static TLAuthzTokenClient mockOwnerMemberships(String appOwnerId, String appName, String processNetworkId) {
-        TLAuthzTokenClient tokenClient = mock(TLAuthzTokenClient.class);
-        when(tokenClient.getMembershipNetworkNodeId(appOwnerId, appName)).thenReturn(Sets.newHashSet(appOwnerId));
-        if (processNetworkId != null) {
-            when(tokenClient.getProcessNetworkMembershipNetworkNodeIds(processNetworkId)).thenReturn(Sets.newHashSet(processNetworkId));
-        }
-        when(tokenClient.getNetworkNodeId()).thenReturn(appOwnerId);
-        return tokenClient;
     }
 
 }

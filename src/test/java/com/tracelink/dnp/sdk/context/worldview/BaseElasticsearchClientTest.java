@@ -131,7 +131,7 @@ public class BaseElasticsearchClientTest {
         String ownerId = "prometheus";
         Mockito.when(eventHeaders.ownerId()).thenReturn(ownerId);
         ownerWvAccessControlsMock = WvAccessControls.create(
-                ElasticsearchClientRxImplTest.mockOwnerMemberships(ownerId, appName, null),
+                WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null),
                 true,
                 Sets.newHashSet(),
                 contextLogger

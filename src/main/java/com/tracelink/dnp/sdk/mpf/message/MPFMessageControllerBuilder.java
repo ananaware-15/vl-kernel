@@ -11,6 +11,7 @@ package com.tracelink.dnp.sdk.mpf.message;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
+import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.DnpActivityProcessor;
@@ -30,6 +31,7 @@ import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
+import java.util.HashMap;
 import java.util.concurrent.ConcurrentHashMap;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
@@ -48,6 +50,7 @@ public class MPFMessageControllerBuilder {
     private ModuleContext moduleContext;
     private Vertx vertx;
     private JsonObject moduleConfig;
+    private MPFContextReqsCarrier contextReqs;
 
     public MPFMessageControllerBuilder() {
 
@@ -70,6 +73,11 @@ public class MPFMessageControllerBuilder {
 
     public MPFMessageControllerBuilder withVertx(Vertx vertx) {
         this.vertx = vertx;
+        return this;
+    }
+
+    public MPFMessageControllerBuilder withContextReqs(MPFContextReqsCarrier contextReqs) {
+        this.contextReqs = contextReqs;
         return this;
     }
 
@@ -152,6 +160,9 @@ public class MPFMessageControllerBuilder {
                         moduleContext))
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
+                .withVaultKeyLoader(contextReqs.getVaultKeyLoader())
+                .withOpaClient(contextReqs.getTlOpaClient())
+                .withPolicyLoader(contextReqs.getTlPolicyLoader())
                 // TODO(TLNK-22453) use MemcachedClientDelegateMap from TLApplicationVerticle
                 //  to support memcache client
                 .withMemcachedClientDelegateMap(new ConcurrentHashMap<>())

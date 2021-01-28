@@ -337,7 +337,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         // If no message handlers found by the scan, then no need to start message pipeline manager
         return CollectionUtils.isEmpty(scannerResults.getMessageHandlers())
                 ? Completable.complete()
-                : messagePipelineManager.start()
+                : messagePipelineManager.start(new MPFContextReqsCarrier(parent.getVaultKeyLoader(),
+                        parent.getOpaClient(), parent.getPolicyLoader()))
                         .doOnError(err -> defaultLogger.error("Fail to start message pipeline manager", err))
                         .doOnComplete(() -> defaultLogger.info("Successfully start the message pipeline"));
     }

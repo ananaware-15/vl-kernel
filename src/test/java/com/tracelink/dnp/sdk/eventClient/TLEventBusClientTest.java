@@ -9,7 +9,6 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.pojos.networkadministration.getsolutionidresponsev1.NetworkAdministrationGetSolutionIdResponseV1;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.FooBarResponseSchema;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.FooBarSchema;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloResponseSchema;
@@ -150,9 +149,6 @@ public class TLEventBusClientTest {
         vertx = Vertx.rxClusteredVertx(vertxOptions).blockingGet();
         contextLogger =
                 Utils.createLogger("", "", "", TLEventBusClientTest.class, null, null);
-
-        vertx.eventBus().localConsumer("network-administration:get-solutionId:v1", message ->
-                message.reply(new NetworkAdministrationGetSolutionIdResponseV1().withSolutionId("sup")));
 
         WorldviewClientsCache.getInstance().init(vertx);
         mockTLDBClientCache();

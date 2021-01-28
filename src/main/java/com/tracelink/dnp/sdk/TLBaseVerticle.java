@@ -96,7 +96,6 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         vertxContext = vertx.getOrCreateContext();
         config = vertxContext.config();
         loadLocalConfig();
-        setupThreadPool();
 
         ModuleContext moduleContextFromConfig = ModuleContext.fromConfig(config);
         moduleContext = ModuleContext.builder(moduleContextFromConfig)
@@ -105,6 +104,8 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         if (config.size() > 0) {
             ApplicationContext.init(moduleContext);
         }
+
+        setupThreadPool();
 
         baseLogger = Utils.createStartUpLogger(this.getClass(), moduleContext);
         baseLogger.info("Starting module: " + moduleContext.getModuleName());

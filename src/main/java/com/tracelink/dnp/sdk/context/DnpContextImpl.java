@@ -122,7 +122,9 @@ public class DnpContextImpl implements DnpContext {
                                              headerContext.getOwnerId(),
                                              header.getProcessNetworkId(),
                                              this.transportClient.events())
+                              .doOnError(ex -> logger.error("Failed to retrieve Solution ID from NAA", ex))
                               .map(SolutionClientImpl::new);
+
     }
 
     private Maybe<WorldviewClient> createWorldviewClient(

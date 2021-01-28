@@ -6,16 +6,12 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
-import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
-import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
-import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -26,9 +22,6 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 
-import org.jetbrains.annotations.NotNull;
-
-import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
@@ -103,7 +96,7 @@ public class MPFS3HelperImpl implements MPFS3Helper {
     private Single<S3ClientRxBuilder> createS3ClientBuilder(MPFKafkaMessageInternal mpfKafkaMessageInternal,
                                                             MPFContextReqsCarrier contextReqs) {
         mpfKafkaMessageInternal.getDnpMessageHeaderInternal().setOwnerId(PROMETHEUS_OWNER);
-        contextLogger.info("Y00000000-Creating Authztoken client");
+
         return TLAuthzTokenFactory.getInstance().getTokenClient(
                 DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                         .withLogger(contextLogger)
@@ -114,23 +107,21 @@ public class MPFS3HelperImpl implements MPFS3Helper {
                         .withVaultKeyLoader(contextReqs.getVaultKeyLoader())
                         .withOpaClient(contextReqs.getTlOpaClient())
                         .withPolicyLoader(contextReqs.getTlPolicyLoader()))
-                .flatMap(tokenClient -> {
-                            contextLogger.info("Y00000000-Creating s3 client builder");
-                            return Single.just(new S3ClientRxBuilder().withVertx(vertx)
-                                    .withModuleContext(moduleContext)
-                                    .withDnpHeaderData(DnpHeaderDataAdapter
-                                            .from(mpfKafkaMessageInternal.getDnpMessageHeaderInternal()))
-                                    .withContextLogger(contextLogger)
-                                    // TODO(TLNK-22453): create a policyClient once MPF Authz support is available
-                                    .withPolicyClientRx(getPolicyClient())
-                                    .withWvAccessControls(WvAccessControls.create(
-                                            tokenClient,
-                                            moduleContext.isLinking(),
-                                            moduleContext.getLinkingOff()
-                                            )
-                                    )
-                            );
-                        }
+                .flatMap(tokenClient -> Single.just(new S3ClientRxBuilder().withVertx(vertx)
+                                .withModuleContext(moduleContext)
+                                .withDnpHeaderData(DnpHeaderDataAdapter
+                                        .from(mpfKafkaMessageInternal.getDnpMessageHeaderInternal()))
+                                .withContextLogger(contextLogger)
+                                // TODO(TLNK-22453): create a policyClient once MPF Authz support is available
+                                .withPolicyClientRx(getPolicyClient())
+                                .withWvAccessControls(WvAccessControls.create(
+                                        tokenClient,
+                                        moduleContext.isLinking(),
+                                        moduleContext.getLinkingOff(),
+                                        true
+                                        )
+                                )
+                        )
                 );
     }
 
@@ -152,8 +143,8 @@ public class MPFS3HelperImpl implements MPFS3Helper {
                 .withPolicyClientRx(getPolicyClient())
                 .withWvAccessControls(WvAccessControls.create(null,
                         moduleContext.isLinking(),
-                        moduleContext.getLinkingOff()));
-
+                        moduleContext.getLinkingOff(),
+                        true));
 
         S3ClientRx s3Client = new S3ClientRxFactory(bldr).createClient();
         MPFKafkaMessageInternal kafkaMessageInternal =

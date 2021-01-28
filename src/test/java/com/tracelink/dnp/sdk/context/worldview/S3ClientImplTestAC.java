@@ -87,7 +87,7 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
         Mockito.when(dnpPolicyClientImplMock.verify("policy that returns false")).thenReturn(Try.success(false));
         Mockito.when(dnpContextMock.policy()).thenReturn(dnpPolicyClientImplMock);
 
-        TLAuthzTokenClient tokenClientMock = Mockito.mock(TLAuthzTokenClient.class);
+        TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null);
         boolean isLinkingOn = true;
         Set<String> linkingOffObjectTypes = new HashSet<>();
 
@@ -101,7 +101,7 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
         metadata.put("schemaId", "user-schema.json");
         metadata.put("objectTypeSchemaVersion", "1");
         metadata.put("ownerId", "tracelink");
-        metadata.put("partnerNodeId", client1_networkNodeId1);
+        metadata.put("partnerNodeId", ownerId);
 
         S3ClientImpl client = new S3ClientImpl(
                 Vertx.vertx(),
@@ -186,7 +186,7 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
                 .put("schemaId", "user-schema.json")
                 .put("objectTypeSchemaVersion", 1)
                 .put("data", new JsonObject()
-                        .put("partnerNodeId", client1_networkNodeId1)
+                        .put("partnerNodeId", ownerId)
                         .put("firstName", "Mickey")
                         .put("lastName", "Mouse")
                         .put("phone", "1234567890")

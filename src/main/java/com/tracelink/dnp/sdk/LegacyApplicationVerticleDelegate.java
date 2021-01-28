@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
+import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.api.ApplicationModule;
 import com.tracelink.dnp.api.TLEventHandler;
 import com.tracelink.dnp.api.TLEventHandlerReactive;
@@ -20,6 +21,8 @@ import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.events.impl.EventHandlerData;
 import com.tracelink.dnp.sdk.events.impl.EventHandlerData.EventHandlerDataBuilder;
+import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
+import com.tracelink.dnp.sdk.health.check.HealthCheck;
 import com.tracelink.dnp.sdk.models.ApplicationModuleData;
 import com.tracelink.dnp.sdk.models.ApplicationModuleData.ApplicationModuleDataBuilder;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
@@ -31,6 +34,11 @@ import com.tracelink.dnp.utils.RxUtils;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.vertx.circuitbreaker.CircuitBreakerOptions;
+import io.vertx.core.Handler;
+import io.vertx.core.Promise;
+import io.vertx.core.json.JsonObject;
+import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
 import org.apache.commons.lang3.BooleanUtils;
 
@@ -137,7 +145,16 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                                         .doOnError(ex ->
                                                 defaultLogger.error("Failed to start Legacy application module", ex)
                                         )
-                                        .onErrorComplete())
+                                        .andThen(Completable.defer(() -> createAndRegisterModuleHealthCheck(
+                                                parent.moduleContext)
+                                                .doOnError(ex ->
+                                                        defaultLogger
+                                                                .error("Failed to create or start health check on "
+                                                                + getType() + " "
+                                                                        + parent.moduleContext.getModuleName(), ex))
+                                                .doOnComplete(() -> defaultLogger
+                                                        .info("Successfully started health check on "
+                                                        + getType() + " " + parent.moduleContext.getModuleName())))))
                                 .collect(Collectors.toList());
                         return Completable.merge(appStarters)
                                 .andThen(Completable.defer(parent.getPolicyLoader()::initializePolicyMapFromOpa)
@@ -149,6 +166,24 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                     .ignoreElement()
                     .doOnComplete(() -> defaultLogger.info("No Legacy application modules found to start"));
         }
+    }
+
+    private Completable createAndRegisterModuleHealthCheck(ModuleContext moduleContext) {
+
+        CircuitBreakerOptions circuitBreakerOptions = new CircuitBreakerOptions();
+        circuitBreakerOptions.setMaxFailures(moduleContext.getModuleHealthcheck().getMaxFailures());
+        circuitBreakerOptions.setTimeout(moduleContext.getModuleHealthcheck().getTimeout());
+
+        return Completable.fromRunnable(() -> {
+            HealthCheck.HealthCheckConfigs<?> configs = new HealthCheck.HealthCheckConfigs<>()
+                    .withName(moduleContext.getModuleName())
+                    .withId(moduleContext.moduleHash())
+                    .withMillisecondsFrequency(moduleContext.getModuleHealthcheck().getMilliSecondFrequency())
+                    .withCircuitBreakerOptions(circuitBreakerOptions)
+                    .withVertx(VertxUtils.getInstance().getVertx().map(Vertx::getDelegate).orElseThrow());
+            LegacyModuleHealthCheck moduleHealthCheck = new LegacyModuleHealthCheck(configs, moduleContext);
+            ApplicationHealthCheck.register(moduleHealthCheck);
+        });
     }
 
     private Single<Context> initialSecretClientRx(Context ctx) {
@@ -392,5 +427,42 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                 .map(b -> b.withClazz(clazz))
                 .flatMap(applicationModuleDataBuilder -> Single.fromCallable(applicationModuleDataBuilder::build))
                 .doOnSuccess(appModuleHolders::add);
+    }
+
+    class LegacyModuleHealthCheck extends HealthCheck<Void> {
+        protected final ModuleContext moduleContext;
+
+        /**
+         * @param configs the configurations for this HealthCheck.
+         */
+        public LegacyModuleHealthCheck(HealthCheckConfigs<?> configs,
+                                 ModuleContext moduleContext) {
+            super(configs);
+            this.moduleContext = moduleContext;
+        }
+
+        /**
+         * Gets the health check status.
+         * @return Json Object containing the health check status information.
+         */
+        @Override
+        public JsonObject getHealthCheckStatus() {
+            JsonObject healthStatus = super.getHealthCheckStatus();
+
+            healthStatus.put("manifestId", this.moduleContext.getManifestId());
+            healthStatus.put("appversionId", this.moduleContext.getAppversionId());
+            healthStatus.put("appName", this.moduleContext.getAppName());
+            healthStatus.put("applicationId", this.moduleContext.getApplicationId());
+            healthStatus.put("moduleName", this.moduleContext.getModuleName());
+            healthStatus.put("moduleType", this.moduleContext.getModuleType());
+
+            return healthStatus;
+        }
+
+        @Override
+        protected Handler<Promise<Void>> getCheckCommand() {
+            return voidPromise -> Completable.complete()
+                    .subscribe();
+        }
     }
 }

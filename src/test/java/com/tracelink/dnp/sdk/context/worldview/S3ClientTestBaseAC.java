@@ -7,12 +7,10 @@ import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
-import com.tracelink.wv.common.util.Guid;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.vertx.core.json.JsonObject;
 import org.junit.BeforeClass;
 import org.junit.ClassRule;
-import org.junit.Ignore;
 import org.junit.Rule;
 import org.junit.rules.TestName;
 import org.testcontainers.containers.localstack.LocalStackContainer;
@@ -31,7 +29,6 @@ import static org.testcontainers.containers.localstack.LocalStackContainer.Servi
  * Sets up the LocalStack (stand-in for AWS s3) and the 2 AWS s3 clients that get
  * used by s3ClientImpl and s3ClientRxImpl.
  */
-@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 public class S3ClientTestBaseAC {
     @ClassRule
     public static LocalStackContainer localstack = new LocalStackContainer()
@@ -49,7 +46,7 @@ public class S3ClientTestBaseAC {
     protected static S3Client awsS3Client; //synchronous s3Client is used by s3ClientRxImpl in few cases
     protected static S3AsyncClient awsAsyncS3Client;
 
-    protected static final String client1_networkNodeId1 = Guid.type1();
+    protected static final String ownerId = "tracelink";
 
     @BeforeClass
     public static void before() {
@@ -105,5 +102,28 @@ public class S3ClientTestBaseAC {
      */
     public String getTestName() {
         return testName.getMethodName();
+    }
+
+    protected class TestResult {
+        private Object result;
+        private Throwable exception;
+        private Boolean isEmpty;
+
+        public TestResult(Object result, Throwable exception, Boolean isEmpty) {
+            this.result = result;
+            this.exception = exception;
+            this.isEmpty = isEmpty;
+        }
+        public Object getResult() {
+            return result;
+        }
+
+        public Throwable getException() {
+            return exception;
+        }
+
+        public Boolean getEmpty() {
+            return isEmpty;
+        }
     }
 }

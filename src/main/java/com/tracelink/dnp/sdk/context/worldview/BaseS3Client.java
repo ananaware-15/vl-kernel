@@ -28,10 +28,13 @@ import com.tracelink.dnp.sdk.utils.CaseUtils;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
+import com.tracelink.wv.utils.security.AccessControlHelper;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -45,6 +48,8 @@ import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
+import software.amazon.awssdk.services.s3.model.GetObjectTaggingRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectTaggingResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
@@ -76,8 +81,9 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static java.util.Objects.isNull;
-import static org.apache.commons.lang3.StringUtils.isEmpty;
 import static org.apache.commons.lang3.StringUtils.join;
+import static org.apache.commons.lang3.StringUtils.isNotEmpty;
+import static org.apache.commons.lang3.StringUtils.isEmpty;
 
 /**
  * Class to hold common functionalities between rx and non-rx client
@@ -105,6 +111,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
     boolean isLinkingOn;
     Set<String> linkingOffObjectTypes;
+    boolean isAccessControlsDisabled;
     TLAuthzTokenClient tokenClient;
 
     // type of buckets supported
@@ -133,6 +140,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
         this.isLinkingOn = wvAccessControls.isLinkingOn();
         this.linkingOffObjectTypes = wvAccessControls.getLinkingOffObjectTypes();
+        this.isAccessControlsDisabled = wvAccessControls.isAccessControlsDisabled();
         this.tokenClient = wvAccessControls.getTokenClient();
 
         this.presigner = S3Presigner.builder()
@@ -519,14 +527,16 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .flatMap(headObjectResponse -> {
                     return getObjectAsInputStreamInternal(sourceS3Type, sourceKeyRelative)
                             .map(objectResponseResponseInputStream -> {
-                                return Pair.of(objectResponseResponseInputStream, headObjectResponse.contentLength());
+                                return Pair.of(objectResponseResponseInputStream, headObjectResponse);
                             });
                 })
                 .flatMap(pair -> {
                     ResponseInputStream<GetObjectResponse> sourceObjectInputStream = pair.getLeft();
-                    long sourceObjectContentLength = pair.getRight();
+                    Map<String, String> metadata = removeSchemaPrefixFromMetadata(pair.getRight().metadata());
+                    long sourceObjectContentLength = pair.getRight().contentLength();
                     return putObjectAsInputStreamInternal(destinationS3Type, destinationKeyRelative,
-                            sourceObjectInputStream, sourceObjectContentLength, null)
+                            sourceObjectInputStream, sourceObjectContentLength,
+                            convertMetadataKeysToSnakeCase(metadata))
                             .map(putObjectResponse -> putObjectResponse);
                 }).toSingle();
     }
@@ -698,6 +708,35 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     }
 
     /**
+     * internal implementation of getTags
+     *
+     * @param s3TypeEnum  s3TypeEnum
+     * @param keyRelative keyRelative
+     * @return GetObjectTaggingResponse Maybe representing object's tags
+     */
+    protected Maybe<GetObjectTaggingResponse> getTagsInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
+        return getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative))
+                .toMaybe()
+                .flatMap(metadataFromS3 -> {
+                    // access control
+                    Map<String, String> metadataWithPrefix = convertMetadataKeysToCamelCase(metadataFromS3);
+                    Map<String, String> metadata = removeSchemaPrefixFromMetadata(metadataWithPrefix);
+
+                    // return empty if user does not have access
+                    if (!hasAccess(keyRelative, metadata)) {
+                        return Maybe.empty();
+                    }
+
+                    GetObjectTaggingRequest request = GetObjectTaggingRequest.builder()
+                            .bucket(getBucketByType(s3TypeEnum))
+                            .key(generateKey(s3TypeEnum, keyRelative))
+                            .build();
+
+                    return RxUtils.fromFuture(s3AsyncClient.getObjectTagging(request)).toMaybe();
+                });
+    }
+
+    /**
      * internal implementation of listObjects (should be used for internal calls)
      *
      * @param s3TypeEnum        s3TypeEnum
@@ -831,10 +870,11 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     }
 
     protected boolean hasAccess(String keyRelative, Map<String, String> metadata, boolean isUpdate) throws Exception {
+        metadata = removeSchemaPrefixFromMetadata(metadata);
         return wvAccessControls.hasAccess(keyRelative, convertMetadataForAccessControl(metadata),
                 dnpHeaderData, isUpdate, schemaValidator);
     }
-    
+
     /**
      * Convert metadata keys from snake_case to camelCase
      *

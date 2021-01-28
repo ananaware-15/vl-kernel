@@ -403,7 +403,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                     + "is missing to query the object type %s", schemaId));
         }
 
-        if (AccessControlHelper.isOwner(processNetworkId, processNetworkMembershipNetworkNodeIds)) {
+        if (AccessControlHelper.isOwner(ownerId, processNetworkMembershipNetworkNodeIds)) {
             queryStringSB.append(injectProcessNetworkAccessControl(schemaId))
                     .append(injectOwnerAccessControl());
         } else {

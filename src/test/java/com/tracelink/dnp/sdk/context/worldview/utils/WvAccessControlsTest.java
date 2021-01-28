@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImplTest;
@@ -72,7 +73,7 @@ public class WvAccessControlsTest {
         accessControlField.put(SCHEMA_VERSION, 1);
 
         WvAccessControls wvAccessControls = WvAccessControls
-                .create(ElasticsearchClientRxImplTest.mockOwnerMemberships(membershipOwnerId, appName, null),
+                .create(WorldviewClientTestUtil.mockOwnerMemberships(membershipOwnerId, appName, null),
                         isLinkingOn,
                         Sets.newHashSet(),
                         contextLogger);
@@ -102,7 +103,7 @@ public class WvAccessControlsTest {
         accessControlField.put(SCHEMA_VERSION, 1);
 
         WvAccessControls wvAccessControls = WvAccessControls
-                .create(ElasticsearchClientRxImplTest.mockOwnerMemberships(ownerId, appName, authorizedProcessNetworkId),
+                .create(WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, authorizedProcessNetworkId),
                         true,
                         Sets.newHashSet(),
                         contextLogger);
@@ -134,7 +135,7 @@ public class WvAccessControlsTest {
         accessControlField.put(SCHEMA_VERSION, 1);
 
         WvAccessControls wvAccessControls = WvAccessControls
-                .create(ElasticsearchClientRxImplTest.mockOwnerMemberships(ownerId, appName, unauthorizedProcessNetworkId),
+                .create(WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, unauthorizedProcessNetworkId),
                         true,
                         Sets.newHashSet(),
                         contextLogger);
@@ -149,12 +150,12 @@ public class WvAccessControlsTest {
 
     @Test
     public void testPartnerUpdateProcessNetworkIdWhenEmptyAllowed() throws Exception {
-        assertFalse(testUpdateProcessNetworkIdWhenEmpty(ElasticsearchClientRxImplTest.mockPartnerMemberships(
+        assertTrue(testUpdateProcessNetworkIdWhenEmpty(WorldviewClientTestUtil.mockPartnerMemberships(
                 ownerId, appName, partnerId, processNetworkId), processNetworkId));
     }
     @Test
     public void testAppOwnerUpdateProcessNetworkIdWhenEmptyAllowed() throws Exception {
-        assertTrue(testUpdateProcessNetworkIdWhenEmpty(ElasticsearchClientRxImplTest.mockOwnerMemberships(ownerId, appName, processNetworkId), processNetworkId));
+        assertTrue(testUpdateProcessNetworkIdWhenEmpty(WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, processNetworkId), processNetworkId));
     }
 
     public boolean testUpdateProcessNetworkIdWhenEmpty(TLAuthzTokenClient tlAuthzTokenClient, String processNetworkId) throws Exception {
@@ -187,12 +188,12 @@ public class WvAccessControlsTest {
 
     @Test
     public void testPartnerUpdatePartnerNodeIdWhenEmptyNotAllowed() throws Exception {
-        assertFalse(testUpdatePartnerNodeIdWhenEmpty(ElasticsearchClientRxImplTest.mockPartnerMemberships(ownerId,
+        assertFalse(testUpdatePartnerNodeIdWhenEmpty(WorldviewClientTestUtil.mockPartnerMemberships(ownerId,
                 appName, partnerId, null)));
     }
     @Test
     public void testAppOwnerUpdatePartnerNodeIdWhenEmptyAllowed() throws Exception {
-        assertTrue(testUpdatePartnerNodeIdWhenEmpty(ElasticsearchClientRxImplTest.mockOwnerMemberships(ownerId,
+        assertTrue(testUpdatePartnerNodeIdWhenEmpty(WorldviewClientTestUtil.mockOwnerMemberships(ownerId,
                 appName, null)));
     }
 
@@ -260,7 +261,7 @@ public class WvAccessControlsTest {
         accessControlField.put(SCHEMA_VERSION, 1);
 
         WvAccessControls wvAccessControls = WvAccessControls
-                .create(ElasticsearchClientRxImplTest.mockPartnerMemberships(ownerId, appName, membershipPartnerNodeId, processNetworkId),
+                .create(WorldviewClientTestUtil.mockPartnerMemberships(ownerId, appName, membershipPartnerNodeId, processNetworkId),
                         isLinkingOn,
                         linkingOffObjectTypes,
                         contextLogger);
@@ -301,7 +302,7 @@ public class WvAccessControlsTest {
         accessControlField.put(SCHEMA_VERSION, 1);
 
         WvAccessControls wvAccessControls = WvAccessControls
-                .create(ElasticsearchClientRxImplTest.mockPartnerMemberships(ownerId, appName,
+                .create(WorldviewClientTestUtil.mockPartnerMemberships(ownerId, appName,
                         partnerId, processNetworkId),
                         true,
                         Sets.newHashSet(),

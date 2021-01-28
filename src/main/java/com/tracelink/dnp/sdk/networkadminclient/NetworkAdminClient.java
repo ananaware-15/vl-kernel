@@ -6,7 +6,6 @@ import com.tracelink.dnp.pojos.networkadministration.getsolutionidresponsev1.Net
 import com.tracelink.dnp.pojos.networkadministration.getsolutionidv1.NetworkAdministrationGetSolutionIdV1;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
-import org.apache.commons.lang3.tuple.Triple;
 
 public class NetworkAdminClient {
 

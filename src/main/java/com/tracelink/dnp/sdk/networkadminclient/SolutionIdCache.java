@@ -1,13 +1,11 @@
 package com.tracelink.dnp.sdk.networkadminclient;
 
-import com.google.common.cache.Cache;
-import com.google.common.cache.CacheBuilder;
-import com.google.common.cache.CacheLoader;
-import com.google.common.cache.LoadingCache;
+import com.google.common.cache.*;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.pojos.networkadministration.getsolutionidresponsev1.NetworkAdministrationGetSolutionIdResponseV1;
 import com.tracelink.dnp.pojos.networkadministration.getsolutionidv1.NetworkAdministrationGetSolutionIdV1;
+import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -18,6 +16,7 @@ public class SolutionIdCache {
 
     private static final SolutionIdCache INSTANCE = new SolutionIdCache();
     private static final String DELIMITER = ".";
+    private static final String DUMMY_LOCAL_SOLUTION_ID = "localId";
     private static final long MAX_SIZE = 500;
     private static final long TIME_TO_LIVE = 10;
 
@@ -44,13 +43,17 @@ public class SolutionIdCache {
                                               String ownerId,
                                               String processNetworkId,
                                               EventClient eventClient) {
-        String cacheKey = generateCacheKey(appName, ownerId, processNetworkId);
-        return Try.of(() -> INSTANCE.solutionIdCache.getIfPresent(cacheKey))
-                  .flatMap(solutionId -> solutionId == null
+        if (PropertiesUtils.isLocal()) {
+            return Maybe.just(DUMMY_LOCAL_SOLUTION_ID);
+        } else {
+            String cacheKey = generateCacheKey(appName, ownerId, processNetworkId);
+            return Try.of(() -> INSTANCE.solutionIdCache.getIfPresent(cacheKey))
+                      .flatMap(solutionId -> solutionId == null
                               ? NetworkAdminClient.getSolutionId(appName, ownerId, processNetworkId, eventClient)
                                                   .onSuccess(id -> INSTANCE.solutionIdCache.put(cacheKey, id))
                               : Try.success(solutionId))
-                  .toMaybe();
+                      .toMaybe();
+        }
     }
 
     /**
@@ -66,12 +69,29 @@ public class SolutionIdCache {
                                               String ownerId,
                                               String processNetworkId,
                                               EventClientRx eventClientRx) {
-        String cacheKey = generateCacheKey(appName, ownerId, processNetworkId);
-        return Maybe.just(cacheKey)
-                    .map(INSTANCE.solutionIdCache::getIfPresent)
+        if (PropertiesUtils.isLocal()) {
+            return Maybe.just(DUMMY_LOCAL_SOLUTION_ID);
+        } else {
+            String cacheKey = generateCacheKey(appName, ownerId, processNetworkId);
+            return Maybe.just(cacheKey)
+                    .flatMap(key -> Maybe.fromCallable(() -> INSTANCE.solutionIdCache.getIfPresent(key)))
+                    //.map(key -> INSTANCE.solutionIdCache.getIfPresent(key))
                     .switchIfEmpty(NetworkAdminClient.getSolutionId(appName, ownerId, processNetworkId, eventClientRx)
                                                      .doOnSuccess(id -> INSTANCE.solutionIdCache.put(cacheKey, id)))
                     .toMaybe();
+        }
+    }
+
+    static CacheStats getStats() {
+        return INSTANCE.solutionIdCache.stats();
+    }
+
+    static long getSize() {
+        return INSTANCE.solutionIdCache.size();
+    }
+
+    static void clear() {
+        INSTANCE.solutionIdCache.invalidateAll();
     }
 
     private static String generateCacheKey(String appName, String ownerId, String processNetworkId) {

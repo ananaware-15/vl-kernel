@@ -116,17 +116,13 @@ public class DnpContextImpl implements DnpContext {
     }
 
     private Maybe<SolutionClient> createSolutionClient(DnpContextBuilder builder) {
-        if (PropertiesUtils.isLocal()) {
-            return Maybe.just(new SolutionClientImpl("localId"));
-        } else {
-            HeadersInternalRequestHeaderV2 header = builder.getHeader();
-            HeaderContextV2 headerContext = header.getContext();
-            return SolutionIdCache.getSolutionId(headerContext.getAppName(),
-                                                 headerContext.getOwnerId(),
-                                                 header.getProcessNetworkId(),
-                                                 this.transportClient.events())
-                                  .map(SolutionClientImpl::new);
-        }
+        HeadersInternalRequestHeaderV2 header = builder.getHeader();
+        HeaderContextV2 headerContext = header.getContext();
+        return SolutionIdCache.getSolutionId(headerContext.getAppName(),
+                                             headerContext.getOwnerId(),
+                                             header.getProcessNetworkId(),
+                                             this.transportClient.events())
+                              .map(SolutionClientImpl::new);
     }
 
     private Maybe<WorldviewClient> createWorldviewClient(

@@ -28,6 +28,7 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
+import com.tracelink.dnp.sdk.networkadminclient.NetworkAdminClient;
 import com.tracelink.dnp.sdk.networkadminclient.SolutionIdCache;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
@@ -40,6 +41,7 @@ import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Maybe;
+import io.reactivex.Single;
 import io.vertx.core.Handler;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
@@ -65,7 +67,7 @@ import static org.powermock.api.mockito.PowerMockito.mock;
 
 @PrepareForTest({DnpContextImpl.class, DnpContextRxImpl.class, BackendRegistries.class, DefaultMetricRegistry.class,
         MPFConfigRetrieverRegistry.class, ProducerRegistry.class, KafkaProducer.class,
-        MPFMessagePipelineManagerRegistry.class, SMClientRxFactory.class, SolutionIdCache.class})
+        MPFMessagePipelineManagerRegistry.class, SMClientRxFactory.class, NetworkAdminClient.class})
 public class ContextTestHelper {
 
     protected JsonObject defaultConfig;
@@ -251,11 +253,16 @@ public class ContextTestHelper {
     }
 
     protected static void mockSolutionClient() {
-        PowerMockito.mockStatic(SolutionIdCache.class);
+        /*PowerMockito.mockStatic(SolutionIdCache.class);
         PowerMockito.when(SolutionIdCache.getSolutionId(any(), any(), any(), any(EventClient.class)))
-                .thenReturn(Maybe.just(SOLUTION_ID));
+                    .thenReturn(Maybe.just(SOLUTION_ID));
         PowerMockito.when(SolutionIdCache.getSolutionId(any(), any(), any(), any(EventClientRx.class)))
-                .thenReturn(Maybe.just(SOLUTION_ID));
+                    .thenReturn(Maybe.just(SOLUTION_ID));*/
+        PowerMockito.mockStatic(NetworkAdminClient.class);
+        PowerMockito.when(NetworkAdminClient.getSolutionId(any(), any(), any(), any(EventClient.class)))
+                    .thenReturn(Try.success(SOLUTION_ID));
+        PowerMockito.when(NetworkAdminClient.getSolutionId(any(), any(), any(), any(EventClientRx.class)))
+                    .thenReturn(Single.just(SOLUTION_ID));
     }
 
     protected DnpContextBuilder fillContextBuilder(DnpContextBuilder builder) {

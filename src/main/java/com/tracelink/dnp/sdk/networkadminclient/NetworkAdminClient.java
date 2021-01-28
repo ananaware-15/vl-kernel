@@ -36,7 +36,7 @@ public class NetworkAdminClient {
      * @param appName           - App Name
      * @param ownerId           - Owner ID
      * @param processNetworkId  - Process Network ID
-     * @param eventClientRx       - RX Event Client
+     * @param eventClientRx     - RX Event Client
      * @return The Solution ID
      */
     public static Single<String> getSolutionId(String appName,

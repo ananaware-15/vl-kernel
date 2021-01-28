@@ -62,6 +62,35 @@ public class S3ClientJs {
         return jsJava.toPromiseBoolean(result);
     }
 
+
+    /**
+     * Gets tags of an object from S3.
+     *
+     * @param s3Type      - S3 compartment type
+     * @param keyRelative - Message specific suffix string to be appended to keyPrefix
+     * @return An object containing tags of the S3 object; empty if the object is not found.
+     */
+    @JsFunction(description = "Gets tags of an object from S3",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "s3Type",
+                            description = "S3 compartment type"),
+                    @JsParameter(type = String.class,
+                            name = "keyRelative",
+                            description = "Message specific suffix string to be appended to keyPrefix")
+            },
+            returnType = @JsReturnType(type = GenericTLObject.class,
+                    description = "An object containing the tags of the object in S3;"
+                            + " empty if object is not found"))
+    @HostAccess.Export
+    public Value getTags(String s3Type, String keyRelative) {
+        S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
+        var result = delegate.getTags(s3TypeEnum, keyRelative)
+                .defaultIfEmpty(Maps.newHashMap())
+                .flatMapSingle(resp -> Single.fromCallable(() -> resp));
+        return jsJava.toPromiseJson(result);
+    }
+
     /**
      * Gets an object from S3.
      *
@@ -961,8 +990,8 @@ public class S3ClientJs {
                             name = "destinationKeyRelative",
                             description = "Destination key relative"),
             },
-            returnType = @JsReturnType(type = JsAbortMultipartUploadResponse.class,
-                    description = "The S3 equivalent of CopyObjectResponse"))
+            returnType = @JsReturnType(type = JsPutObjectResponse.class,
+                    description = "The S3 equivalent of PutObjectResponse"))
     @HostAccess.Export
     public Value copyObject(String sourceS3Type, String sourceKeyRelative,
                             String destinationS3Type, String destinationKeyRelative) {
@@ -972,7 +1001,44 @@ public class S3ClientJs {
 
         var result = delegate.copyObject(sourceS3TypeEnum, sourceKeyRelative,
                 destinationS3TypeEnum, destinationKeyRelative)
-                .map(JsS3CopyObjectResponse::fromAwsResponse);
+                .map(JsPutObjectResponse::fromAwsResponse);
+
+        return jsJava.toPromiseJson(result);
+    }
+
+
+    /**
+     * Copy an object from a presigned URL source to a destination s3Type and keyRelative.
+     *
+     * @param sourcePresignedUrl     Source key relative
+     * @param destinationS3Type      Destination S3 type
+     * @param destinationKeyRelative Destination key relative
+     * @return {@code Single<String>} representing the response
+     */
+    @JsFunction(description = "Copy an object from a source s3Type and keyRelative to a "
+            + "destination s3Type and keyRelative.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "sourcePresignedUrl",
+                            description = "Presigned URL of source object"),
+                    @JsParameter(type = JsS3Type.class,
+                            name = "destinationS3Type",
+                            description = "Destination S3 type"),
+                    @JsParameter(type = String.class,
+                            name = "destinationKeyRelative",
+                            description = "Destination key relative"),
+            },
+            returnType = @JsReturnType(type = JsPutObjectResponse.class,
+                    description = "The S3 equivalent of CopyObjectResponse"))
+    @HostAccess.Export
+    public Value copyPresignedUrlObject(String sourcePresignedUrl,
+                            String destinationS3Type, String destinationKeyRelative) {
+
+        S3TypeEnum destinationS3TypeEnum = JsS3Type.convert(destinationS3Type);
+
+        var result = delegate.copyPresignedURLObject(sourcePresignedUrl,
+                destinationS3TypeEnum, destinationKeyRelative)
+                .map(JsPutObjectResponse::fromAwsResponse);
 
         return jsJava.toPromiseJson(result);
     }

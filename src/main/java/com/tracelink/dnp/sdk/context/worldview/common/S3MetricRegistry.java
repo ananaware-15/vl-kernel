@@ -16,6 +16,7 @@ public class S3MetricRegistry {
         GET_MODELED_OBJECT,
         GET_UNMODELED_OBJECT_AS_BYTES,
         GET_METADATA,
+        GET_TAGS,
         PUT_MODELED_OBJECT,
         PUT_UNMODELED_OBJECT_AS_BYTES,
         UPDATE_MODELED_OBJECT,
@@ -31,7 +32,8 @@ public class S3MetricRegistry {
         COMPLETE_MULTIPART_UPLOAD,
         ABORT_MULTIPART_UPLOAD,
         GENERATE_PRESIGNED_URL,
-        COPY_OBJECT
+        COPY_OBJECT,
+        COPY_PRESIGNED_URL_OBJECT
     }
 
     private Class cls;

@@ -77,7 +77,7 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
                                 .withOpaClient(parent.getOpaClient())
                                 .withModuleConfig(config)
                                 .withModuleContext(parent.moduleContext)
-                                .withThreadPool(TLBaseVerticle.threadPool)
+                                .withThreadPool(parent.threadPool)
                                 .withLicensePlate(defaultLogger.getLicensePlate())
                                 .withVaultKeyLoader(parent.vaultKeyLoader)
                                 .withPolicyLoader(parent.getPolicyLoader())
@@ -95,7 +95,7 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
                                 .withVertx(getVertex())
                                 .withModuleConfig(config)
                                 .withModuleContext(parent.moduleContext)
-                                .withThreadPool(TLBaseVerticle.messageHandlersThreadPool)
+                                .withThreadPool(parent.messageHandlersThreadPool)
                                 .withLicensePlate(defaultLogger.getLicensePlate())
                                 .buildNonRx());
     }

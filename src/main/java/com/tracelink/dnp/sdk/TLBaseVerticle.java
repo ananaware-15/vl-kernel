@@ -44,9 +44,9 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     public static final String LOCAL_CONFIG_NAME = "localConfig.json";
 
-    protected static ExecutorService threadPool;
+    protected ExecutorService threadPool;
     // A thread pool to handle non-reactive message handlers
-    protected static ExecutorService messageHandlersThreadPool;
+    protected ExecutorService messageHandlersThreadPool;
     private int threadPoolSize;
     private int msgThreadPoolSize;
     protected String namespace;
@@ -142,7 +142,9 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     private synchronized void setupThreadPool() {
         if (threadPool == null || threadPool.isShutdown()) {
             threadPoolSize = EnvironmentUtils.getThreadPoolSize();
-            threadPool = Executors.newFixedThreadPool(threadPoolSize);
+            threadPool = TLThreadHelper.newThreadPoolExecutor(threadPoolSize,
+                    threadPoolSize,
+                    moduleContext.getModuleName() + moduleContext.getBuildName());
             TLThreadHelper.setThreadPoolExecutorService(threadPool);
 
             var vertxEventLoopScheduler = RxHelper.scheduler(vertx.getDelegate());

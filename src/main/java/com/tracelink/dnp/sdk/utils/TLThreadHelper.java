@@ -1,10 +1,19 @@
 package com.tracelink.dnp.sdk.utils;
 
+import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Scheduler;
 import io.reactivex.schedulers.Schedulers;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.reflect.FieldUtils;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingDeque;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.RejectedExecutionHandler;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
@@ -24,7 +33,7 @@ public class TLThreadHelper {
     public static synchronized Scheduler getThreadPoolScheduler() {
         if (threadPoolScheduler == null) {
             throw new IllegalStateException(
-                        "TLThreadHelper must be configured with a thread pool scheduler " + "prior to use");
+                    "TLThreadHelper must be configured with a thread pool scheduler " + "prior to use");
         }
         return threadPoolScheduler;
     }
@@ -80,5 +89,53 @@ public class TLThreadHelper {
 
     public static <V> CompletableFuture<V> submit(Supplier<V> task) {
         return CompletableFuture.supplyAsync(task, threadPoolExecutorService);
+    }
+
+    public static Scheduler threadPoolScheduler(int poolSize, int queueSize) {
+        return Schedulers.from(newThreadPoolExecutor(poolSize, queueSize, null));
+    }
+
+    public static Scheduler threadPoolScheduler(int poolSize, int queueSize, String threadPoolPrefixName) {
+        return Schedulers.from(newThreadPoolExecutor(poolSize, queueSize, threadPoolPrefixName));
+    }
+
+    public static ExecutorService newThreadPoolExecutor(int poolSize, int queueSize, String threadPoolPrefixName) {
+        return new ThreadPoolExecutor(poolSize,
+                poolSize,
+                0L,
+                TimeUnit.MILLISECONDS,
+                new LinkedBlockingDeque<>(queueSize),
+                createThreadFactory(threadPoolPrefixName),
+                new WaitForCapacityPolicy());
+    }
+
+    private static ThreadFactory createThreadFactory(String threadPoolPrefixName) {
+        if (StringUtils.isEmpty(threadPoolPrefixName)) {
+            return Executors.defaultThreadFactory();
+        }
+        return Try.of(() -> {
+                    String threadFactoryNamePrefixFieldName = "namePrefix";
+                    ThreadFactory threadFactory = Executors.defaultThreadFactory();
+                    String originalFieldValue = FieldUtils.readField(threadFactory,
+                            threadFactoryNamePrefixFieldName,
+                            true)
+                            .toString();
+                    String newFieldValue = originalFieldValue.replace("pool", threadPoolPrefixName);
+                    FieldUtils.writeDeclaredField(threadFactory, threadFactoryNamePrefixFieldName, newFieldValue, true);
+                    return threadFactory;
+                }
+        ).orElse(Executors.defaultThreadFactory());
+    }
+
+    private static class WaitForCapacityPolicy implements RejectedExecutionHandler {
+
+        @Override
+        public void rejectedExecution(Runnable runnable, ThreadPoolExecutor threadPoolExecutor) {
+            try {
+                threadPoolExecutor.getQueue().put(runnable);
+            } catch (InterruptedException e) {
+                throw new RejectedExecutionException("Task " + runnable.toString() + " rejected from " + e.toString());
+            }
+        }
     }
 }

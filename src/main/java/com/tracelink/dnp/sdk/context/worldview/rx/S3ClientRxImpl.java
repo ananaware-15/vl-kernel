@@ -10,13 +10,14 @@ import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToPutR
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
-import com.tracelink.dnp.utils.RxUtils;
+import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
@@ -99,9 +100,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             SchemaValidator schemaValidator,
             PolicyClientRx policyClientRx,
             WvAccessControls wvAccessControls,
-            ContextLogger contextLogger) {
+            ContextLogger contextLogger,
+            ModuleContext moduleContext) {
         super(vertx, headers, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
-                s3MetricRegistry, wvAccessControls);
+                s3MetricRegistry, wvAccessControls, moduleContext);
         this.policyClientRx = policyClientRx;
     }
 
@@ -135,7 +137,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 builder.getSchemaValidator(),
                 builder.getPolicyClientRx(),
                 builder.getWvAccessControls(),
-                builder.getContextLogger());
+                builder.getContextLogger(),
+                builder.getModuleContext());
     }
 
     /**
@@ -240,7 +243,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
                 s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes());
 
-        Maybe<JsonObject> action = Maybe.fromFuture(completableFuture)
+        Maybe<JsonObject> action = ScheduledRxUtils.maybeFromFutue(null, completableFuture)
                 .flatMap(getObjectResponse -> {
                     // access control
                     Map<String, String> metadata =
@@ -291,7 +294,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
                 s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes());
 
-        Maybe<byte[]> action = Maybe.fromFuture(completableFuture)
+        Maybe<byte[]> action = ScheduledRxUtils.maybeFromFutue(null, completableFuture)
                 .flatMap(getObjectResponse -> {
                     // access control
                     Map<String, String> metadata =
@@ -860,7 +863,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         .key(generateKey(s3TypeEnum, keyRelative))
                         .build());
 
-        Single<CreateMultipartUploadResponse> action = RxUtils.fromFuture(response);
+        Single<CreateMultipartUploadResponse> action = ScheduledRxUtils.singleFromFuture(null, response);
 
         return wrapInMetricsSingle(action, S3MetricRegistry.S3MetricsEnum.CREATE_MULTIPART_UPLOAD);
     }
@@ -890,7 +893,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 .eTag(response.eTag())
                                 .build());
 
-        Single<CompletedPart> action = RxUtils.fromFuture(part);
+        Single<CompletedPart> action = ScheduledRxUtils.singleFromFuture(null, part);
 
         return wrapInMetricsSingle(action, S3MetricRegistry.S3MetricsEnum.UPLOAD_PART);
     }
@@ -918,7 +921,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         CompletableFuture<CompleteMultipartUploadResponse> response =
                 s3AsyncClient.completeMultipartUpload(completeMultipartUploadRequest);
 
-        Single<CompleteMultipartUploadResponse> action = RxUtils.fromFuture(response);
+        Single<CompleteMultipartUploadResponse> action = ScheduledRxUtils.singleFromFuture(null, response);
 
         return wrapInMetricsSingle(action, S3MetricRegistry.S3MetricsEnum.COMPLETE_MULTIPART_UPLOAD);
     }
@@ -944,7 +947,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         CompletableFuture<AbortMultipartUploadResponse> response =
                 s3AsyncClient.abortMultipartUpload(abortMultipartUploadRequest);
 
-        Single<AbortMultipartUploadResponse> action = RxUtils.fromFuture(response);
+        Single<AbortMultipartUploadResponse> action = ScheduledRxUtils.singleFromFuture(null, response);
 
         return wrapInMetricsSingle(action, S3MetricRegistry.S3MetricsEnum.ABORT_MULTIPART_UPLOAD);
     }
@@ -990,7 +993,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
         CompletableFuture<PutObjectResponse> response =
                 s3AsyncClient.putObject(request, AsyncRequestBody.fromBytes(bytes));
-        return RxUtils.fromFuture(response);
+        return ScheduledRxUtils.singleFromFuture(null, response);
     }
 
 
@@ -1050,7 +1053,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 .build();
 
                         CompletableFuture<DeleteObjectResponse> completableFuture = s3AsyncClient.deleteObject(request);
-                        return RxUtils.fromFuture(completableFuture)
+                        return ScheduledRxUtils.singleFromFuture(null, completableFuture)
                                 .map(deleteObjectResponse -> true);
                     } else {
                         return Single.error(keyRelativeNotFoundException(keyRelative));

@@ -110,7 +110,8 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 schemaValidator,
                 dnpPolicyClientRxImplMock,
                 wvAccessControls,
-                contextLogger);
+                contextLogger,
+                moduleContext);
 
 
         Map<String, String> metadata = new HashMap<>();

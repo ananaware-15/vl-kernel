@@ -47,7 +47,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         super(parent);
         ProducerRegistry.getInstance().init(getVertex());
         MPFConfigRetrieverRegistry.getInstance().init(getVertex());
-        MPFMessagePipelineManagerRegistry.getInstance().init(parent.moduleContext, parent.baseLogger, getVertex());
+        MPFMessagePipelineManagerRegistry.getInstance().init(parent.moduleContext, parent.baseLogger,
+                getVertex());
         messagePipelineManager = MPFMessagePipelineManagerRegistry.getInstance().getTlMessagePipelineManager();
     }
 
@@ -333,15 +334,13 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
     @Override
     Completable startMessagePipelineManager(ModuleContext moduleContext, TLAppScannerResults scannerResults) {
-
-        if (CollectionUtils.isEmpty(scannerResults.getMessageHandlers())) {
-            // No message handler scanned, no need to start message pipeline manager
-            return Completable.complete();
-        } else {
-            return messagePipelineManager.start()
-                    .doOnError(err -> defaultLogger.error("Fail to start message pipeline manager", err))
-                    .doOnComplete(() -> defaultLogger.info("Successfully start the message pipeline"));
-        }
+        // If no message handlers found by the scan, then no need to start message pipeline manager
+        return CollectionUtils.isEmpty(scannerResults.getMessageHandlers())
+                ? Completable.complete()
+                : messagePipelineManager.start(new MPFContextReqsCarrier(parent.getVaultKeyLoader(),
+                        parent.getOpaClient(), parent.getPolicyLoader()))
+                        .doOnError(err -> defaultLogger.error("Fail to start message pipeline manager", err))
+                        .doOnComplete(() -> defaultLogger.info("Successfully start the message pipeline"));
     }
 
     @Override

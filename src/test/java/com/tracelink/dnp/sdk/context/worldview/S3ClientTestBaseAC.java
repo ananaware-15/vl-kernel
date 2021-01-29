@@ -7,6 +7,8 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.utils.SchedulerHolder;
+import com.tracelink.dnp.sdk.utils.Schedulers;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.wv.common.util.Guid;
@@ -17,6 +19,9 @@ import org.junit.ClassRule;
 import org.junit.Ignore;
 import org.junit.Rule;
 import org.junit.rules.TestName;
+import org.mockito.BDDMockito;
+import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.testcontainers.containers.localstack.LocalStackContainer;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
@@ -26,8 +31,11 @@ import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
 
 import static java.lang.String.format;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.testcontainers.containers.localstack.LocalStackContainer.Service.S3;
 
 /**
@@ -35,6 +43,7 @@ import static org.testcontainers.containers.localstack.LocalStackContainer.Servi
  * Sets up the LocalStack (stand-in for AWS s3) and the 2 AWS s3 clients that get
  * used by s3ClientImpl and s3ClientRxImpl.
  */
+@PrepareForTest({Schedulers.class, SchedulerHolder.class})
 public class S3ClientTestBaseAC {
     @ClassRule
     public static LocalStackContainer localstack = new LocalStackContainer()
@@ -96,6 +105,15 @@ public class S3ClientTestBaseAC {
         contextLogger = Utils.createStartUpLogger(S3ClientImplTest.class, moduleContext);
         //create the AwsClientConfiguration
         awsClientConfiguration = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
+
+        SchedulerHolder holder = PowerMockito.mock(SchedulerHolder.class);
+        PowerMockito.when(holder.computation()).thenReturn(io.reactivex.schedulers.Schedulers.trampoline());
+        PowerMockito.when(holder.io()).thenReturn(io.reactivex.schedulers.Schedulers.trampoline());
+        PowerMockito.when(holder.newThread()).thenReturn(io.reactivex.schedulers.Schedulers.trampoline());
+
+        mockStatic(Schedulers.class);
+        BDDMockito.given(Schedulers.get(anyString())).willReturn(holder);
+        BDDMockito.given(Schedulers.get(any(ModuleContext.class))).willReturn(holder);
     }
 
     @Rule

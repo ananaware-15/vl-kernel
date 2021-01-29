@@ -9,7 +9,8 @@ import io.reactivex.Single;
 
 public class NetworkAdminClient {
 
-    private static final String EVENT_NAME = "network-administration:get-solutionId:v1";
+    private static final String APP_NAME = "network-administration";
+    private static final String EVENT_NAME = APP_NAME + ":get-solutionId:v1";
 
     /**
      * Call the get-solution-id handler in NAA (RX).
@@ -25,7 +26,8 @@ public class NetworkAdminClient {
                                             String processNetworkId,
                                             EventClient eventClient) {
         return Try.success(generateRequest(appName, ownerId, processNetworkId))
-                  .flatMap(req -> eventClient.send(EVENT_NAME, req, NetworkAdministrationGetSolutionIdResponseV1.class))
+                  .flatMap(req -> eventClient.send(EVENT_NAME, APP_NAME, req,
+                                                   NetworkAdministrationGetSolutionIdResponseV1.class))
                   .map(NetworkAdministrationGetSolutionIdResponseV1::getSolutionId);
     }
 
@@ -43,7 +45,8 @@ public class NetworkAdminClient {
                                                String processNetworkId,
                                                EventClientRx eventClientRx) {
         return Single.just(generateRequest(appName, ownerId, processNetworkId))
-                .flatMap(req -> eventClientRx.send(EVENT_NAME, req, NetworkAdministrationGetSolutionIdResponseV1.class))
+                .flatMap(req -> eventClientRx.send(EVENT_NAME, APP_NAME, req,
+                                                   NetworkAdministrationGetSolutionIdResponseV1.class))
                 .map(NetworkAdministrationGetSolutionIdResponseV1::getSolutionId);
     }
 

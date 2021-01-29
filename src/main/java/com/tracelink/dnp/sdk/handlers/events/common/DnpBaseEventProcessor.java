@@ -36,6 +36,7 @@ import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
+import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
@@ -222,13 +223,15 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     protected abstract Try<TLHandler> getAnnotationInformation();
 
     private ContextLogger createLogger(String licensePlate) {
+        LogLicensePlate logLicensePlate = new LogLicensePlate(licensePlate);
         return Utils.createLogger("default", "startup", "prometheus",
-                this.getClass(), licensePlate, moduleContext);
+                this.getClass(), logLicensePlate.generateChildLicensePlate(), moduleContext);
     }
 
     private ContextLogger createLogger(HeadersInternalRequestHeaderV2 headers) {
+        LogLicensePlate logLicensePlate = new LogLicensePlate(headers.getLicensePlate());
         return Utils.createLogger(headers.getDataspace(), headers.getEventName(),
-                headers.getContext().getOwnerId(), getLoggerName(), headers.getLicensePlate(),
+                headers.getContext().getOwnerId(), getLoggerName(), logLicensePlate.generateChildLicensePlate(),
                 moduleContext);
     }
 

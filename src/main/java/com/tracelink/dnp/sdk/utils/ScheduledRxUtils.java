@@ -33,7 +33,7 @@ public class ScheduledRxUtils {
             }
         });
 
-        return cs.observeOn(Schedulers.get(moduleContext).io()).doOnSuccess(ScheduledRxUtils::logMe);
+        return cs.observeOn(Schedulers.get(moduleContext).io());
     }
 
     /**
@@ -56,7 +56,7 @@ public class ScheduledRxUtils {
             }
         });
 
-        return ms.observeOn(Schedulers.get(moduleContext).io()).doOnSuccess(ScheduledRxUtils::logMe);
+        return ms.observeOn(Schedulers.get(moduleContext).io());
     }
 
     /**
@@ -77,10 +77,5 @@ public class ScheduledRxUtils {
         });
 
         return cs.observeOn(Schedulers.get(moduleContext).io());
-    }
-
-    // TEMP - Remove after testing
-    private static <T> void logMe(T any) {
-        System.out.printf("[%s] ***** ScheduledRxUtils, the Future is Now", Thread.currentThread().getName());
     }
 }

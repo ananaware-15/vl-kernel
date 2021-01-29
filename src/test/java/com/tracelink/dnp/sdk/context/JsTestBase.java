@@ -191,11 +191,11 @@ public class JsTestBase extends ContextTestHelper {
     }
 
     protected JsTestEntity createEntity(DnpContextJs dnpContext) {
-        return new JsTestEntity(sourceCodeLocation, contextPool, dnpContext);
+        return new JsTestEntity(sourceCodeLocation, contextPool, dnpContext, moduleContext);
     }
 
     protected JsTestEntity createEntity(DnpContextJs dnpContext, String funcName) {
-        return new JsTestEntity(sourceCodeLocation, contextPool, dnpContext, funcName);
+        return new JsTestEntity(sourceCodeLocation, contextPool, dnpContext, funcName, moduleContext);
     }
 
     protected HeadersInternalRequestHeaderV2 createRequestHeader() {
@@ -228,6 +228,9 @@ public class JsTestBase extends ContextTestHelper {
         return ModuleContext.builder().withApplicationId(uuid()).withAppName("test")
                 .withModuleName("mod")
                 .withManifestId("manid")
+                .withBuildName("build1")
+                .withModuleType("js")
+                .withModuleName("modname")
                 .withDeployedAt(".")
                 .build();
     }

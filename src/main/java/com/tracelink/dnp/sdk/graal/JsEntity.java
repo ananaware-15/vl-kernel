@@ -16,6 +16,7 @@ public class JsEntity {
      * Construct new JsEntity.
      *
      * @param sourceCodeLocation the location of java script source code.
+     * @param moduleContext moduleContext
      */
     public JsEntity(String sourceCodeLocation, ModuleContext moduleContext) {
         this.sourceCodeLocation = sourceCodeLocation;

@@ -24,7 +24,7 @@ public class JsJava {
      * Initialize the JsJava.
      *
      * @param context - GraalVM context
-     * @para moduleContext - Context of the module
+     * @param moduleContext - Context of the module
      */
     public void init(GraalContext context, ModuleContext moduleContext) {
         this.createPromiseFunction = context.getBindings(JsUtils.LANG).getMember("_tlAwaitExecutor");

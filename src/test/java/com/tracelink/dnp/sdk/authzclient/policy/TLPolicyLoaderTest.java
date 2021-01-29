@@ -8,6 +8,7 @@ import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.pojos.authorizationmanager.getpoliciesforapplicationresponsev1.AuthorizationManagerGetPoliciesForApplicationResponseV1;
 import com.tracelink.dnp.pojos.authorizationmanager.getpoliciesforapplicationv1.AuthorizationManagerGetPoliciesForApplicationV1;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -22,6 +23,7 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.mockito.ArgumentMatchers.any;
@@ -34,6 +36,8 @@ public class TLPolicyLoaderTest {
 
     @Mock
     private ContextLogger policyLogger;
+
+    private ModuleContext moduleContext;
 
     @Mock
     private ContextLogger contextLogger;
@@ -62,6 +66,15 @@ public class TLPolicyLoaderTest {
         tlOpaClient = PowerMockito.mock(TLOpaClient.class);
 
         events = PowerMockito.mock(Events.class);
+
+        moduleContext = ModuleContext.builder().withApplicationId(uuid()).withAppName("test")
+                .withModuleName("mod")
+                .withManifestId("manid")
+                .withBuildName("build1")
+                .withModuleType("java")
+                .withModuleName("modname")
+                .withDeployedAt(".")
+                .build();
 
         Clients clients = PowerMockito.mock(Clients.class);
         when(clients.events()).thenReturn(events);
@@ -96,7 +109,7 @@ public class TLPolicyLoaderTest {
                 .thenReturn(Single.just(policyResponse));
 
         TLPolicyLoader policyLoader = TLPolicyLoader.create(
-                vertx, opaClientPort, applicationId, policyLoaderIntervalMs, policyLogger, appName, tlOpaClient);
+                vertx, opaClientPort, applicationId, policyLoaderIntervalMs, policyLogger, appName, tlOpaClient, moduleContext);
 
         policyLoader.startPolicyLoading(context)
                 .test()
@@ -129,7 +142,7 @@ public class TLPolicyLoaderTest {
                 .thenReturn(Single.error(errorResponse));
 
         TLPolicyLoader policyLoader = TLPolicyLoader.create(
-                vertx, opaClientPort, applicationId, policyLoaderIntervalMs, policyLogger, appName, tlOpaClient);
+                vertx, opaClientPort, applicationId, policyLoaderIntervalMs, policyLogger, appName, tlOpaClient, moduleContext);
 
         policyLoader.startPolicyLoading(context)
                 .test()

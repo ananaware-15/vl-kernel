@@ -44,6 +44,12 @@ public class SQSSubscriberIml implements SQSSubscriber, Runnable {
     private ModuleContext moduleContext;
 
 
+    /**
+     * CConstructor for SQSSubscriberIml class
+     * @param sqsClient sqsClient
+     * @param contextLogger logger instance
+     * @param moduleContext moduleContext
+     */
     public SQSSubscriberIml(SQSClient sqsClient, ContextLogger contextLogger, ModuleContext moduleContext) {
         this.sqsClient = sqsClient;
         this.contextLogger = contextLogger;

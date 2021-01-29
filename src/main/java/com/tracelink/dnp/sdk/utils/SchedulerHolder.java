@@ -20,6 +20,12 @@ public class SchedulerHolder {
     public SchedulerHolder() {
     }
 
+    /**
+     * Initializes a schedulerHolder class
+     * @param vertx Vertx instance
+     * @param moduleContext moduleContext
+     * @param threadPoolSize thread pool size
+     */
     public void init(Vertx vertx, ModuleContext moduleContext, Integer threadPoolSize) {
 
         var threadPool = TLThreadHelper.newThreadPoolExecutor(threadPoolSize,

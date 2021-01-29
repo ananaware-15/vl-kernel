@@ -42,6 +42,9 @@ public class JsJavaTest extends JsTestBase {
         ModuleContext moduleContext = ModuleContext.builder()
                 .withApplicationId(uuid())
                 .withAppName("test")
+                .withModuleName("modName")
+                .withBuildName("buildName")
+                .withModuleType("js")
                 .withDeployedAt(".")
                 .build();
         ContextLogger logger = Utils.createStartUpLogger(this.getClass(), moduleContext);
@@ -63,7 +66,7 @@ public class JsJavaTest extends JsTestBase {
 
         JsJava jsJava = new JsJava();
         GraalContext context = contextPool1.borrowContext().get();
-        jsJava.init(context);
+        jsJava.init(context, moduleContext);
 
         String expectedValue = "Hello";
         ByteBuffer byteBuffer = ByteBuffer.wrap(expectedValue.getBytes());

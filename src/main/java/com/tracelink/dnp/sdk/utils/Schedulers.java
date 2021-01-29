@@ -17,6 +17,10 @@ public class Schedulers {
         schedulers = Maps.newConcurrentMap();
     }
 
+    /**
+     *  Returns a Schedulers Instance
+     * @return Schedulers Instance
+     */
     private static Schedulers getInstance() {
         if (INSTANCE == null) {
             INSTANCE = new Schedulers();
@@ -29,24 +33,28 @@ public class Schedulers {
         return getInstance().getInternal(moduleContext);
     }
 
-    public static void put(Vertx vertx, ModuleContext moduleContext, Integer threadPoolSize) {
-        getInstance().putInternal(vertx, moduleContext, threadPoolSize);
-    }
-
     public static SchedulerHolder get(String key) {
         return getInstance().getInternal(key);
+    }
+
+    public static void put(Vertx vertx, ModuleContext moduleContext, Integer threadPoolSize) {
+        getInstance().putInternal(vertx, moduleContext, threadPoolSize);
     }
 
     public static void put(String key, SchedulerHolder holder) {
         getInstance().putInternal(key, holder);
     }
 
-    public SchedulerHolder getInternal(ModuleContext moduleContext) {
+    private SchedulerHolder getInternal(ModuleContext moduleContext) {
         var key = format("%s-%s", moduleContext.getModuleName(), moduleContext.getBuildName());
         return this.schedulers.get(key);
     }
 
-    public void putInternal(Vertx vertx, ModuleContext moduleContext, Integer threadPoolSize) {
+    private SchedulerHolder getInternal(String key) {
+        return this.schedulers.get(key);
+    }
+
+    private void putInternal(Vertx vertx, ModuleContext moduleContext, Integer threadPoolSize) {
         var holder = new SchedulerHolder();
         holder.init(vertx.getDelegate(), moduleContext, threadPoolSize);
         var key = format("%s-%s", moduleContext.getModuleName(), moduleContext.getBuildName());
@@ -54,11 +62,7 @@ public class Schedulers {
         this.schedulers.put(key, holder);
     }
 
-    public SchedulerHolder getInternal(String key) {
-        return this.schedulers.get(key);
-    }
-
-    public void putInternal(String key, SchedulerHolder holder) {
+    private void putInternal(String key, SchedulerHolder holder) {
         this.schedulers.put(key, holder);
     }
 }

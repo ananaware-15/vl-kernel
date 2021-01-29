@@ -39,7 +39,8 @@ public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
 
         this.appModuleName = moduleContext.getModuleName();
         this.graalContextPool = graalContextPool;
-        this.jsModule = new JsModule(StringUtils.join(moduleContext.getDeployedAt(), "/", mod.getModuleFileName()), moduleContext);
+        this.jsModule = new JsModule(StringUtils.join(moduleContext.getDeployedAt(), "/",
+                mod.getModuleFileName()), moduleContext);
         this.dataObjects = Try.of(() -> Iterables.concat(mod.getDataObjects().getTypes(),
                 mod.getDataObjects().getRelationships()))
                 .map(ImmutableSet::copyOf)

@@ -2,22 +2,39 @@ package com.tracelink.dnp.sdk.annotations;
 
 import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.annotations.testCases.testRec.TestEventHandler2;
 import com.tracelink.dnp.sdk.annotations.testCases.testRec.inner.TestEventHandler3;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
+import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
+import com.tracelink.dnp.sdk.utils.Schedulers;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
+import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.AfterClass;
 import org.junit.Assert;
+import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
+import static com.tracelink.dnp.sdk.utils.TestUtils.setupThreading;
 import static org.powermock.api.mockito.PowerMockito.mock;
 
+@RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
+@PrepareForTest({Schedulers.class})
 public class AnnotationProcessorTest {
 
     ModuleContext moduleContext;
@@ -36,6 +53,12 @@ public class AnnotationProcessorTest {
         System.out.println("*************************************************************");
         System.out.println("**** End Test " + AnnotationProcessorTest.class.getSimpleName());
         System.out.println("*************************************************************");
+    }
+
+    @Before
+    public void beforeEach() {
+        TLApplicationVerticle vertical = new TLApplicationVerticle();
+        setupThreading(vertical);
     }
 
     @Test

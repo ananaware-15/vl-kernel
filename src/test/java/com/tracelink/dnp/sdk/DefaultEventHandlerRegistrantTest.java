@@ -42,6 +42,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.utils.TestUtils.setupThreading;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.fail;
@@ -106,7 +107,7 @@ public class DefaultEventHandlerRegistrantTest {
         Whitebox.setInternalState(vertical, "vaultKeyLoader", PowerMockito.mock(VaultKeyLoader.class));
         Whitebox.setInternalState(vertical, "opaClient", PowerMockito.mock(TLOpaClient.class));
         Whitebox.setInternalState(vertical, "policyLoader", PowerMockito.mock(TLPolicyLoader.class));
-        Whitebox.invokeMethod(vertical, "setupThreadPool");
+        setupThreading(vertical);
 
         // Setup DnpAppVert with one data object
         var delegateDnp = new DnpApplicationVerticleDelegate(vertical);

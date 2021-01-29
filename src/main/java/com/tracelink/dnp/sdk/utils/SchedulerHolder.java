@@ -54,4 +54,16 @@ public class SchedulerHolder {
     public Scheduler computation() {
         return vertxEventLoopScheduler;
     }
+
+    public void setWorkerScheduler(Scheduler workerScheduler) {
+        this.workerScheduler = workerScheduler;
+    }
+
+    public void setIoScheduler(Scheduler ioScheduler) {
+        this.ioScheduler = ioScheduler;
+    }
+
+    public void setVertxEventLoopScheduler(Scheduler vertxEventLoopScheduler) {
+        this.vertxEventLoopScheduler = vertxEventLoopScheduler;
+    }
 }

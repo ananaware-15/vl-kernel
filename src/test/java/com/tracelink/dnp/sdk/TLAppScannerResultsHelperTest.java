@@ -98,7 +98,7 @@ public class TLAppScannerResultsHelperTest {
     }
 
     private AnnotationProcessor createAnnotationProcessor() {
-        return new AnnotationProcessor(this.getClass().getClassLoader());
+        return new AnnotationProcessor(this.getClass().getClassLoader(), createModuleContext());
     }
 
     private String getBasePackageName() {

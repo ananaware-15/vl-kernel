@@ -37,10 +37,10 @@ public class TLAppScannerTest {
     @Test
     public void testLegacy() {
         String subPackage = "legacy";
-
+        var moduleContext = createModuleContext(subPackage);
         TLAppScanner scanner = new TLAppScanner(Vertx.vertx(),
-                createModuleContext(subPackage),
-                createAnnotationProcessor(),
+                moduleContext,
+                createAnnotationProcessor(moduleContext),
                 getBasePackageName(subPackage),
                 logger);
 
@@ -62,10 +62,10 @@ public class TLAppScannerTest {
     @Test
     public void testDnp() {
         String subPackage = "dnp";
-
+        var moduleContext = createModuleContext(subPackage);
         TLAppScanner scanner = new TLAppScanner(Vertx.vertx(),
-                createModuleContext(subPackage),
-                createAnnotationProcessor(),
+                moduleContext,
+                createAnnotationProcessor(moduleContext),
                 getBasePackageName(subPackage),
                 logger);
 
@@ -87,10 +87,10 @@ public class TLAppScannerTest {
     @Test
     public void testDnpRX() {
         String subPackage = "dnprx";
-
+        var moduleContext = createModuleContext(subPackage);
         TLAppScanner scanner = new TLAppScanner(Vertx.vertx(),
-                createModuleContext(subPackage),
-                createAnnotationProcessor(),
+                moduleContext,
+                createAnnotationProcessor(moduleContext),
                 getBasePackageName(subPackage),
                 logger);
 
@@ -112,10 +112,10 @@ public class TLAppScannerTest {
     @Test
     public void testJs() {
         String subPackage = "js";
-
+        var moduleContext = createModuleContext(subPackage);
         TLAppScanner scanner = new TLAppScanner(Vertx.vertx(),
-                createModuleContext(subPackage),
-                createAnnotationProcessor(),
+                moduleContext,
+                createAnnotationProcessor(moduleContext),
                 getBasePackageName(subPackage),
                 logger);
 
@@ -146,8 +146,8 @@ public class TLAppScannerTest {
         return ModuleContext.builder().withDeployedAt(dir).build();
     }
 
-    private AnnotationProcessor createAnnotationProcessor() {
-        return new AnnotationProcessor(this.getClass().getClassLoader());
+    private AnnotationProcessor createAnnotationProcessor(ModuleContext moduleContext) {
+        return new AnnotationProcessor(this.getClass().getClassLoader(), moduleContext);
     }
 
     private String getBasePackageName(String subPackage) {

@@ -1,8 +1,10 @@
 package com.tracelink.dnp.sdk.annotations;
 
 import com.tracelink.dnp.api.annotation.TLHandler;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.annotations.testCases.testRec.TestEventHandler2;
 import com.tracelink.dnp.sdk.annotations.testCases.testRec.inner.TestEventHandler3;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -14,7 +16,12 @@ import org.junit.Test;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
+import static org.powermock.api.mockito.PowerMockito.mock;
+
 public class AnnotationProcessorTest {
+
+    ModuleContext moduleContext;
+    ContextLogger logger =  mock(ContextLogger.class);
 
     @BeforeClass
     public static void before() {
@@ -33,10 +40,11 @@ public class AnnotationProcessorTest {
 
     @Test
     public void testHello() {
-        AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
+        moduleContext = mock(ModuleContext.class);
+        AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader(), moduleContext);
         Single<List<Class<?>>> annotatedClasses = annotationProcessor
-                .findAnnotatedClasses(Vertx.vertx(), null, "com.tracelink.dnp.sdk.annotations.testCases.test1",
-                        TLHandler.class);
+                .findAnnotatedClasses(null, "com.tracelink.dnp.sdk.annotations.testCases.test1",
+                        TLHandler.class, logger);
 
         annotatedClasses
                 .test()
@@ -48,10 +56,11 @@ public class AnnotationProcessorTest {
 
     @Test
     public void testHelloRecursive() {
-        AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
+        moduleContext = mock(ModuleContext.class);
+        AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader(), moduleContext);
         Single<List<Class<?>>> annotatedClasses = annotationProcessor
-                .findAnnotatedClasses(Vertx.vertx(),null, "com.tracelink.dnp.sdk.annotations.testCases.testRec",
-                        TLHandler.class);
+                .findAnnotatedClasses(null, "com.tracelink.dnp.sdk.annotations.testCases.testRec",
+                        TLHandler.class, logger);
 
         annotatedClasses
                 .test()

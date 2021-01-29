@@ -179,7 +179,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             this.internalDelegates.add(new DnpApplicationVerticleDelegate(this));
         }
 
-        AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
+        AnnotationProcessor annotationProcessor =
+                new AnnotationProcessor(this.getClass().getClassLoader(), moduleContext);
         annotationProcessor.setDeployedAt(moduleContext.getDeployedAt());
 
         TLAppScanner appScanner =

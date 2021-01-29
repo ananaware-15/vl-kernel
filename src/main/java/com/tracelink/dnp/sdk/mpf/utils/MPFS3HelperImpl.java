@@ -27,7 +27,6 @@ import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_SYSTEM_NAME;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.PROMETHEUS_OWNER;
 
 /**
  * Mpf s3 helper class handles retrieving and storing mpf messages to and from s3.
@@ -95,8 +94,6 @@ public class MPFS3HelperImpl implements MPFS3Helper {
      */
     private Single<S3ClientRxBuilder> createS3ClientBuilder(MPFKafkaMessageInternal mpfKafkaMessageInternal,
                                                             MPFContextReqsCarrier contextReqs) {
-        mpfKafkaMessageInternal.getDnpMessageHeaderInternal().setOwnerId(PROMETHEUS_OWNER);
-
         return TLAuthzTokenFactory.getInstance().getTokenClient(
                 DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                         .withLogger(contextLogger)

@@ -4,6 +4,11 @@ import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 
+/**
+ * Object to transport several clients available at the verticle level down to where MPF can use them.
+ *
+ * @author itopping
+ */
 public class MPFContextReqsCarrier {
     private VaultKeyLoader vaultKeyLoader;
     private TLOpaClient tlOpaClient;
@@ -12,9 +17,9 @@ public class MPFContextReqsCarrier {
     /**
      * Instantiates a new MPF context carrier.
      *
-     * @param vaultKeyLoader the vault key loader
-     * @param tlOpaClient    the tl opa client
-     * @param tlPolicyLoader the tl policy loader
+     * @param vaultKeyLoader The vault key loader
+     * @param tlOpaClient    The TL opa client
+     * @param tlPolicyLoader The TL policy loader
      */
     public MPFContextReqsCarrier(VaultKeyLoader vaultKeyLoader,
                                  TLOpaClient tlOpaClient,
@@ -43,7 +48,7 @@ public class MPFContextReqsCarrier {
     }
 
     /**
-     * Gets tl opa client.
+     * Gets TL opa client.
      *
      * @return the tl opa client
      */
@@ -52,7 +57,7 @@ public class MPFContextReqsCarrier {
     }
 
     /**
-     * Sets tl opa client.
+     * Sets TL opa client.
      *
      * @param tlOpaClient the tl opa client
      */
@@ -61,7 +66,7 @@ public class MPFContextReqsCarrier {
     }
 
     /**
-     * Gets tl policy loader.
+     * Gets TL policy loader.
      *
      * @return the tl policy loader
      */
@@ -70,7 +75,7 @@ public class MPFContextReqsCarrier {
     }
 
     /**
-     * Sets tl policy loader.
+     * Sets TL policy loader.
      *
      * @param tlPolicyLoader the tl policy loader
      */

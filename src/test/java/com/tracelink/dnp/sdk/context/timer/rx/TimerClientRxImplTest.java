@@ -2,13 +2,8 @@ package com.tracelink.dnp.sdk.context.timer.rx;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.timer.rx.TimerClientRx;
-import com.tracelink.dnp.api.context.transport.EventClient;
-import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
-import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
-import com.tracelink.dnp.sdk.networkadminclient.SolutionIdCache;
-import io.reactivex.Maybe;
 import io.vertx.core.Handler;
 import org.junit.Before;
 import org.junit.Test;
@@ -18,7 +13,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
-import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 

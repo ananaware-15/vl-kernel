@@ -40,9 +40,13 @@ import org.powermock.reflect.Whitebox;
 import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.mockTLDBClientRxInit;
-import static com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.*;
+import static com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerRxGood;
 import static com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.buildProcessor;
-import static org.hamcrest.Matchers.*;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.instanceOf;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertThat;
 
 @SuppressWarnings({"rawtypes"})

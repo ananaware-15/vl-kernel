@@ -127,14 +127,18 @@ public class DnpContextRxImpl implements DnpContextRx {
                 });
     }
 
-    private Maybe<SolutionClient> createSolutionClient(DnpContextBuilder builder) {
+    private Maybe<SolutionClientImpl> createSolutionClient(DnpContextBuilder builder) {
         HeadersInternalRequestHeaderV2 header = builder.getHeader();
         HeaderContextV2 headerContext = header.getContext();
         return SolutionIdCache.getSolutionId(headerContext.getAppName(),
                                              headerContext.getOwnerId(),
                                              header.getProcessNetworkId(),
                                              this.transportClient.events())
-                              .map(SolutionClientImpl::new);
+                               .map(SolutionClientImpl::new)
+                               .onErrorReturn(ex -> { // fail safe
+                                   logger.error("Failed to retrieve Solution ID from NAA", ex);
+                                   return new SolutionClientImpl("");
+                               });
     }
 
     private Maybe<WorldviewClientRx> createWorldviewClient(

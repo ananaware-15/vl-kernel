@@ -45,7 +45,6 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     public static final String LOCAL_CONFIG_NAME = "localConfig.json";
 
-    protected ExecutorService threadPool;
     // A thread pool to handle non-reactive message handlers
     protected ExecutorService messageHandlersThreadPool;
     private int threadPoolSize;
@@ -155,7 +154,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
             messageHandlersThreadPool = Executors.newFixedThreadPool(msgThreadPoolSize);
         } else {
             // Use the event handler thread pool by default
-            messageHandlersThreadPool = threadPool;
+            messageHandlersThreadPool = TLThreadHelper.getThreadPoolExecutorService();
         }
     }
 

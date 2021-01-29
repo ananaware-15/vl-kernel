@@ -28,6 +28,7 @@ import com.tracelink.dnp.sdk.models.ApplicationModuleData.ApplicationModuleDataB
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
+import com.tracelink.dnp.sdk.utils.TLThreadHelper;
 import com.tracelink.dnp.sdk.utils.VerticleHelper;
 import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.utils.RxUtils;
@@ -248,11 +249,11 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
     }
 
     private Completable startModule(ApplicationModule module) {
-        return RxUtils.rxBlocking(() -> module.onStart(startupContext), parent.threadPool);
+        return RxUtils.rxBlocking(() -> module.onStart(startupContext), TLThreadHelper.getThreadPoolExecutorService());
     }
 
     private Completable stopModule(ApplicationModule module) {
-        return RxUtils.rxBlocking(() -> module.onFinish(startupContext), parent.threadPool);
+        return RxUtils.rxBlocking(() -> module.onFinish(startupContext), TLThreadHelper.getThreadPoolExecutorService());
     }
 
     /**

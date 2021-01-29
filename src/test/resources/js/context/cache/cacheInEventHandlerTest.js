@@ -173,7 +173,7 @@ function testCreateCacheWithParameters(context, event) {
     console.log('***** Hello from handleEvent: ' + event.message);
 
     let size = 1.00;
-    let duration = 6.00;
+    let duration = 10.00;
     let durationUnit = 'SECONDS';
 
     let cache = context.instanceCache().createCache(size, duration, durationUnit);
@@ -185,10 +185,11 @@ function testCreateCacheWithParameters(context, event) {
     let firstSize = cache.size();
     sleep(duration);
 
+    cache.put('hellov2', 'v2');
+
     let secondValue = cache.get('hello');
     let secondSize = cache.size();
 
-    cache.put('hellov2', 'v2');
     cache.put('hellov3', 'v3');
 
     let thirdValue = cache.get('hellov3');

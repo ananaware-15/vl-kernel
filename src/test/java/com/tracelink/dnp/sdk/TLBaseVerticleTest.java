@@ -11,6 +11,7 @@ package com.tracelink.dnp.sdk;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
+import com.tracelink.dnp.sdk.utils.TLThreadHelper;
 import com.tracelink.dnp.sdk.utils.Utils;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
@@ -43,6 +44,7 @@ public class TLBaseVerticleTest {
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
+
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
@@ -83,8 +85,8 @@ public class TLBaseVerticleTest {
         JsonObject config = new JsonObject(noThreadPoolConfig);
         Whitebox.setInternalState(baseVerticle, "config", config);
         Whitebox.invokeMethod(baseVerticle, "setupThreadPool");
-        Assert.assertEquals(baseVerticle.threadPool, baseVerticle.messageHandlersThreadPool);
-        Assert.assertNotNull(baseVerticle.threadPool);
+        Assert.assertEquals(TLThreadHelper.getThreadPoolExecutorService(), baseVerticle.messageHandlersThreadPool);
+        Assert.assertNotNull(TLThreadHelper.getThreadPoolExecutorService());
     }
 
     @Test
@@ -116,8 +118,8 @@ public class TLBaseVerticleTest {
         JsonObject config = new JsonObject(eventThreadPoolConfig);
         Whitebox.setInternalState(baseVerticle, "config", config);
         Whitebox.invokeMethod(baseVerticle, "setupThreadPool");
-        Assert.assertEquals(baseVerticle.threadPool, baseVerticle.messageHandlersThreadPool);
-        Assert.assertNotNull(baseVerticle.threadPool);
+        Assert.assertEquals(TLThreadHelper.getThreadPoolExecutorService(), baseVerticle.messageHandlersThreadPool);
+        Assert.assertNotNull(TLThreadHelper.getThreadPoolExecutorService());
     }
 
     @Test
@@ -149,8 +151,8 @@ public class TLBaseVerticleTest {
         JsonObject config = new JsonObject(inValidEventThreadPoolConfig);
         Whitebox.setInternalState(baseVerticle, "config", config);
         Whitebox.invokeMethod(baseVerticle, "setupThreadPool");
-        Assert.assertEquals(baseVerticle.threadPool, baseVerticle.messageHandlersThreadPool);
-        Assert.assertNotNull(baseVerticle.threadPool);
+        Assert.assertEquals(TLThreadHelper.getThreadPoolExecutorService(), baseVerticle.messageHandlersThreadPool);
+        Assert.assertNotNull(TLThreadHelper.getThreadPoolExecutorService());
     }
 
     @Test
@@ -183,8 +185,8 @@ public class TLBaseVerticleTest {
         JsonObject config = new JsonObject(messageThreadPoolConfig);
         Whitebox.setInternalState(baseVerticle, "config", config);
         Whitebox.invokeMethod(baseVerticle, "setupThreadPool");
-        Assert.assertNotSame(baseVerticle.threadPool, baseVerticle.messageHandlersThreadPool);
-        Assert.assertNotNull(baseVerticle.threadPool);
+        Assert.assertNotSame(TLThreadHelper.getThreadPoolExecutorService(), baseVerticle.messageHandlersThreadPool);
+        Assert.assertNotNull(TLThreadHelper.getThreadPoolExecutorService());
         Assert.assertNotNull(baseVerticle.messageHandlersThreadPool);
     }
 

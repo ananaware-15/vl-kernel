@@ -27,8 +27,6 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.reactivex.Single;
-import io.reactivex.plugins.RxJavaPlugins;
-import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.Handler;
 import io.vertx.core.file.FileSystem;
 import io.vertx.reactivex.core.Vertx;
@@ -128,8 +126,6 @@ public class JsTestBase extends ContextTestHelper {
     @Before
     public void beforeEach() throws Exception {
         super.beforeEach();
-        RxJavaPlugins.setIoSchedulerHandler(scheduler -> Schedulers.trampoline());
-
         contextLogger = PowerMockito.mock(ContextLogger.class);
 
         PrefixLookupManager prefixLookupManager = PowerMockito.mock(PrefixLookupManager.class);
@@ -229,7 +225,6 @@ public class JsTestBase extends ContextTestHelper {
                 .withModuleName("mod")
                 .withManifestId("manid")
                 .withBuildName("build1")
-                .withModuleType("js")
                 .withModuleName("modname")
                 .withDeployedAt(".")
                 .build();

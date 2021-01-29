@@ -44,7 +44,6 @@ public class JsJavaTest extends JsTestBase {
                 .withAppName("test")
                 .withModuleName("modName")
                 .withBuildName("buildName")
-                .withModuleType("js")
                 .withDeployedAt(".")
                 .build();
         ContextLogger logger = Utils.createStartUpLogger(this.getClass(), moduleContext);

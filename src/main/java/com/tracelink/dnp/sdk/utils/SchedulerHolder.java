@@ -6,9 +6,6 @@ import io.reactivex.plugins.RxJavaPlugins;
 import io.vertx.core.Vertx;
 import io.vertx.reactivex.RxHelper;
 
-import java.util.HashMap;
-import java.util.Map;
-
 import static java.lang.String.format;
 
 public class SchedulerHolder {

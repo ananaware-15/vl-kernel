@@ -7,9 +7,11 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
+import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TLThreadHelper;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -119,6 +121,21 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         }
 
         ModuleConfigMonitor.register(moduleContext, this::onConfigChange);
+
+        com.tracelink.dnp.adminutils.MessageClient.publishFactUnsafe = (header, messageType, payload) -> {
+            var logger = Utils.createLogger(
+                    header.getDataspace(),
+                    header.getEventName(),
+                    header.getContext().getOwnerId(),
+                    this.getClass().getName(),
+                    header.getLicensePlate(),
+                    moduleContext
+            );
+            var client = new MessageClientRxImpl(logger, header, moduleContext, vertx);
+            return client.publishFactBaseUnsafe(messageType, payload);
+        };
+
+        com.tracelink.dnp.adminutils.EventUtils.createFromMethod = EventUtils::createFromMethod;
 
         if (isLocal && disableRouting) {
             return postBuildLookupMgrStage();

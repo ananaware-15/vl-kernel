@@ -44,7 +44,7 @@ public class ScheduledRxUtils {
      * @param <T>           - The input/output type
      * @return Maybe object
      */
-    public static <T> Maybe<T> maybeFromFutue(ModuleContext moduleContext, CompletionStage<T> future) {
+    public static <T> Maybe<T> maybeFromFuture(ModuleContext moduleContext, CompletionStage<T> future) {
         MaybeSubject<T> ms = MaybeSubject.create();
         future.whenComplete((variable, error) -> {
             if (error != null) {

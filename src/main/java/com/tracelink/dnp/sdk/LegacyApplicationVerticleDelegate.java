@@ -338,7 +338,6 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                 .withEventHandlerData(handlerData)
                 .withModuleConfigMap(initialSettings.getModuleConfigMap())
                 .withModuleContext(parent.moduleContext)
-                .withThreadPool(parent.threadPool)
                 .withLicensePlate(defaultLogger.getLicensePlate())
                 .withVaultKeyLoader(parent.getVaultKeyLoader())
                 .withOpaClient(parent.getOpaClient())

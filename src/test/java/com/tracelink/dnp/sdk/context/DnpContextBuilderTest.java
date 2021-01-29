@@ -218,7 +218,6 @@ public class DnpContextBuilderTest extends ContextTestHelper {
         return builder.withLicensePlate("12345")
                 .withModuleConfig(defaultConfig)
                 .withModuleContext(moduleContext)
-                .withThreadPool(threadPool)
                 .withVertx(vertx)
                 .withVaultKeyLoader(vaultKeyLoader)
                 .withOpaClient(opaClient)

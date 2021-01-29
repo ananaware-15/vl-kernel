@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.graal;
 
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -9,14 +10,16 @@ import org.graalvm.polyglot.Source;
 public class JsEntity {
     private final String sourceCodeLocation;
     private Source sourceCode;
+    private ModuleContext moduleContext;
 
     /**
      * Construct new JsEntity.
      *
      * @param sourceCodeLocation the location of java script source code.
      */
-    public JsEntity(String sourceCodeLocation) {
+    public JsEntity(String sourceCodeLocation, ModuleContext moduleContext) {
         this.sourceCodeLocation = sourceCodeLocation;
+        this.moduleContext = moduleContext;
         reloadSourceFile();
     }
 
@@ -62,7 +65,8 @@ public class JsEntity {
                                        DnpContextJs dnpContextJs,
                                        String funcName,
                                        Object... funcArgs) {
-        return JsExecutor.asyncExecute(this.sourceCode, graalContextPool, dnpContextJs, funcName, funcArgs);
+        return JsExecutor.asyncExecute(this.sourceCode, graalContextPool, moduleContext,
+                dnpContextJs, funcName, funcArgs);
     }
 
     private void setSourceCode(Source sourceCode) {

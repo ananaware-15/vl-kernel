@@ -41,6 +41,7 @@ import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.sdk.utils.Schedulers;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -55,7 +56,6 @@ import io.reactivex.MaybeSource;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
 import io.reactivex.functions.Function;
-import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.eventbus.ReplyException;
 import io.vertx.core.json.Json;
@@ -93,7 +93,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         PARSE_CONTEXT = JsonPath.using(jpConfig);
     }
 
-    protected final ExecutorService threadPool;
     protected final Vertx vertx;
     protected JsonObject moduleConfig;
     protected ModuleContext moduleContext;
@@ -122,7 +121,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
     protected DnpBaseEventProcessor(DnpEventProcessorBuilder builder) {
         this.vertx = builder.getVertx();
-        this.threadPool = builder.getThreadPool();
         this.moduleConfig = JsonObject.of(builder.getConfig().getMap());
         this.prefix = builder.getPrefix();
         this.moduleContext = builder.getModuleContext();
@@ -271,7 +269,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                     var timerStart = Timer.start();
                                     return processEvent(request, topic, replyTopic)
                                             .doOnComplete(() -> timerStart.stop(processEventTimer));
-                                }).subscribeOn(Schedulers.newThread());
+                                }).subscribeOn(Schedulers.get(moduleContext).newThread());
                             })
                             .subscribe(() -> handleOnComplete(messageConsumer),
                                     ex -> logExceptionForConsumer(ex, messageConsumer));
@@ -448,7 +446,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                                               String topic) {
 
         return Single.just(input)
-                .observeOn(Schedulers.io())
+                .observeOn(Schedulers.get(moduleContext).io())
                 .doOnSuccess(in -> logRequest(in.context().log(), topic, request))
                 .flatMap(in -> handleEvent(in, request, topic))
                 .doOnSuccess(req -> {

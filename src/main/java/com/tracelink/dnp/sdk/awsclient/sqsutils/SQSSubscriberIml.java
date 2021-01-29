@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.configuration.SQSSubscriberConfiguration;
 import com.tracelink.dnp.api.context.SQSClient;
 import com.tracelink.dnp.api.context.SQSSubscriber;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.utils.TLThreadHelper;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.disposables.Disposable;
@@ -40,11 +41,13 @@ public class SQSSubscriberIml implements SQSSubscriber, Runnable {
     private int numberOfMessages;
     private Disposable poller;
     private ContextLogger contextLogger;
+    private ModuleContext moduleContext;
 
 
-    public SQSSubscriberIml(SQSClient sqsClient, ContextLogger contextLogger) {
+    public SQSSubscriberIml(SQSClient sqsClient, ContextLogger contextLogger, ModuleContext moduleContext) {
         this.sqsClient = sqsClient;
         this.contextLogger = contextLogger;
+        this.moduleContext = moduleContext;
     }
 
     /**
@@ -128,6 +131,7 @@ public class SQSSubscriberIml implements SQSSubscriber, Runnable {
                     this.metrics,
                     this.processFunction,
                     this.errorCounter,
+                    this.moduleContext,
                     this.contextLogger)
                              .subscribe();
         }

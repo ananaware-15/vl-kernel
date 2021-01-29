@@ -77,7 +77,6 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
                                 .withOpaClient(parent.getOpaClient())
                                 .withModuleConfig(config)
                                 .withModuleContext(parent.moduleContext)
-                                .withThreadPool(parent.threadPool)
                                 .withLicensePlate(defaultLogger.getLicensePlate())
                                 .withVaultKeyLoader(parent.vaultKeyLoader)
                                 .withPolicyLoader(parent.getPolicyLoader())

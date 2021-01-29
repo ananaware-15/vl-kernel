@@ -51,7 +51,7 @@ public class JsTransitionActionHandler extends JsEntity {
                                      TransitionEventHandlerInfo transitionHandlerInfo,
                                      Function<String, GraalContextPool> poolSupplier,
                                      FileMonitor fileMonitor) {
-        super(sourceCodeLocation);
+        super(sourceCodeLocation, moduleContext);
         this.name = StringUtils.joinWith(":", transitionHandlerInfo.getFromState(), transitionHandlerInfo.toString(),
                 transitionHandlerInfo.getObjectType());
         this.transitionHandlerInfo = transitionHandlerInfo;

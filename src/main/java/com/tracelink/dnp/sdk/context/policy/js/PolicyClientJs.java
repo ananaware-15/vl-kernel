@@ -57,7 +57,7 @@ public class PolicyClientJs {
     }
 
     private Value createPromise(Single<Boolean> result) {
-        JsPromise executor = new JsPromiseBoolean(result);
+        JsPromise executor = new JsPromiseBoolean(result, jsJava.getModuleContext());
         return jsJava.createPromise(executor);
     }
 }

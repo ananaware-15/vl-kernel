@@ -39,7 +39,7 @@ public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
 
         this.appModuleName = moduleContext.getModuleName();
         this.graalContextPool = graalContextPool;
-        this.jsModule = new JsModule(StringUtils.join(moduleContext.getDeployedAt(), "/", mod.getModuleFileName()));
+        this.jsModule = new JsModule(StringUtils.join(moduleContext.getDeployedAt(), "/", mod.getModuleFileName()), moduleContext);
         this.dataObjects = Try.of(() -> Iterables.concat(mod.getDataObjects().getTypes(),
                 mod.getDataObjects().getRelationships()))
                 .map(ImmutableSet::copyOf)
@@ -111,9 +111,10 @@ public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
 
         /**
          * @param sourceCodeLocation the location of java script source code.
+         * @param moduleContext module context
          */
-        public JsModule(String sourceCodeLocation) {
-            super(sourceCodeLocation);
+        public JsModule(String sourceCodeLocation, ModuleContext moduleContext) {
+            super(sourceCodeLocation, moduleContext);
         }
 
         public Completable onStart(DnpContextJs dnpContextJs) {

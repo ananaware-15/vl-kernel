@@ -54,7 +54,7 @@ class MessageHandlerJs<T> extends JsEntity {
     public MessageHandlerJs(ModuleContext moduleContext,
                             MessageHandler handlerInfo,
                             Function<String, GraalContextPool> poolSupplier) {
-        super(StringUtils.joinWith("/", moduleContext.getDeployedAt(), handlerInfo.getHandler()));
+        super(StringUtils.joinWith("/", moduleContext.getDeployedAt(), handlerInfo.getHandler()), moduleContext);
         this.poolSupplier = poolSupplier;
         this.name = createName(handlerInfo);
         this.graalContextPool = poolSupplier.apply(createName(handlerInfo));

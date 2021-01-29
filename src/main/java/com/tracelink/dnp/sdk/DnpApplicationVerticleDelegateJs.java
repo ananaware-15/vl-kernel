@@ -151,7 +151,6 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                         .withOpaClient(parent.getOpaClient())
                         .withModuleConfig(config)
                         .withModuleContext(parent.moduleContext)
-                        .withThreadPool(parent.threadPool)
                         .withVaultKeyLoader(parent.getVaultKeyLoader())
                         .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
                         .withLicensePlate(defaultLogger.getLicensePlate())

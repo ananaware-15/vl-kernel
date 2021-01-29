@@ -11,6 +11,7 @@ import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.sdk.utils.Schedulers;
 import com.tracelink.dnp.sdk.utils.TLThreadHelper;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
@@ -20,7 +21,6 @@ import com.tracelink.redisclient.utils.RedisEnvironment;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.plugins.RxJavaPlugins;
-import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.RxHelper;
 import io.vertx.reactivex.core.AbstractVerticle;
@@ -31,6 +31,7 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.nio.charset.Charset;
 import java.nio.file.Paths;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.concurrent.ExecutorService;
@@ -44,7 +45,6 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     public static final String LOCAL_CONFIG_NAME = "localConfig.json";
 
-    protected ExecutorService threadPool;
     // A thread pool to handle non-reactive message handlers
     protected ExecutorService messageHandlersThreadPool;
     private int threadPoolSize;
@@ -141,20 +141,8 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     }
 
     private synchronized void setupThreadPool() {
-        if (threadPool == null || threadPool.isShutdown()) {
-            threadPoolSize = EnvironmentUtils.getThreadPoolSize();
-            threadPool = TLThreadHelper.newThreadPoolExecutor(threadPoolSize,
-                    threadPoolSize,
-                    moduleContext.getModuleName() + moduleContext.getBuildName());
-            TLThreadHelper.setThreadPoolExecutorService(threadPool);
-
-            var vertxEventLoopScheduler = RxHelper.scheduler(vertx.getDelegate());
-            var workerEx = vertx.getDelegate().createSharedWorkerExecutor("event-processor-worker");
-            var processorScheduler = RxHelper.blockingScheduler(workerEx);
-            RxJavaPlugins.setComputationSchedulerHandler(scheduler -> vertxEventLoopScheduler);
-            RxJavaPlugins.setIoSchedulerHandler(scheduler -> Schedulers.from(threadPool));
-            RxJavaPlugins.setNewThreadSchedulerHandler(scheduler -> processorScheduler);
-        }
+        threadPoolSize = EnvironmentUtils.getThreadPoolSize();
+        Schedulers.put(vertx, moduleContext, threadPoolSize);
         setupMessageThreadPoolIfNecessary();
     }
 
@@ -166,7 +154,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
             messageHandlersThreadPool = Executors.newFixedThreadPool(msgThreadPoolSize);
         } else {
             // Use the event handler thread pool by default
-            messageHandlersThreadPool = threadPool;
+            messageHandlersThreadPool = TLThreadHelper.getThreadPoolExecutorService();
         }
     }
 

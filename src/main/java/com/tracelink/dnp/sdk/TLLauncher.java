@@ -31,7 +31,6 @@ public class TLLauncher extends Launcher {
      *
      * @param args - CLI args
      */
-
     public static void main(String[] args) {
         RxDogTag.install();
         System.setProperty("vertx.logger-delegate-factory-class-name",

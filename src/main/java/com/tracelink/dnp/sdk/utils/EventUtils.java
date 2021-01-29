@@ -335,7 +335,7 @@ public class EventUtils {
                 new TLEventClient(this.builder, PrefixLookupRegistry.getPrefixLookupManager(), headers, contextLogger))
                 .onSuccess(builder::withEvents);
 
-        TLAwsRegistry.getClient(contextLogger)
+        TLAwsRegistry.getClient(contextLogger, this.builder.getModuleContext())
                 .onSuccess(builder::withAWSClient);
 
         String appName = headers.getContext().getAppName();
@@ -395,7 +395,7 @@ public class EventUtils {
                 headers, contextLogger))
                 .onSuccess(builder::withEvents);
 
-        TLAwsRegistry.getClient(contextLogger)
+        TLAwsRegistry.getClient(contextLogger, this.builder.getModuleContext())
                 .onSuccess(builder::withAWSClient);
 
         if (EnvironmentUtils.isWvEnabled()) {
@@ -421,7 +421,7 @@ public class EventUtils {
                 new TLEventClient(this.builder, PrefixLookupRegistry.getPrefixLookupManager(), headers, contextLogger))
                 .onSuccess(builder::withEvents);
 
-        TLAwsRegistry.getClient(contextLogger)
+        TLAwsRegistry.getClient(contextLogger, this.builder.getModuleContext())
                 .onSuccess(builder::withAWSClient);
 
         return createTLAuthzClient(headers, contextLogger)

@@ -140,7 +140,7 @@ public class JsEntityTest extends JsTestBase {
     }
 
     private JsEntity createJsEntity(String scriptName) {
-        return new JsEntity(scriptLocationBase + scriptName);
+        return new JsEntity(scriptLocationBase + scriptName, moduleContext);
     }
 
     private Value createEvent(String message) {

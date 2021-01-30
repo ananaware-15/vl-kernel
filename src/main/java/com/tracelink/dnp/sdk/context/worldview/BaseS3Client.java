@@ -11,6 +11,7 @@ import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
@@ -25,7 +26,7 @@ import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.sdk.models.s3.StaticS3;
 import com.tracelink.dnp.sdk.models.s3.TransferS3;
 import com.tracelink.dnp.sdk.utils.CaseUtils;
-import com.tracelink.dnp.utils.RxUtils;
+import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.Schema;
@@ -33,8 +34,6 @@ import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.security.AccessControlHelper;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
-import io.reactivex.schedulers.Schedulers;
-import io.reactivex.subjects.SingleSubject;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
@@ -48,10 +47,10 @@ import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
-import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
-import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectTaggingRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectTaggingResponse;
+import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
+import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
@@ -74,20 +73,18 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static java.util.Objects.isNull;
-import static org.apache.commons.lang3.StringUtils.join;
-import static org.apache.commons.lang3.StringUtils.isNotEmpty;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
+import static org.apache.commons.lang3.StringUtils.isNotEmpty;
+import static org.apache.commons.lang3.StringUtils.join;
 
 /**
  * Class to hold common functionalities between rx and non-rx client
@@ -117,6 +114,7 @@ public abstract class BaseS3Client {
     protected final S3AsyncClient s3AsyncClient;
     protected final Vertx vertx;
     protected final WvAccessControls wvAccessControls;
+    protected final ModuleContext moduleContext;
 
     boolean isLinkingOn;
     Set<String> linkingOffObjectTypes;
@@ -139,7 +137,8 @@ public abstract class BaseS3Client {
                            ContextLogger contextLogger,
                            SchemaValidator schemaValidator,
                            S3MetricRegistry s3MetricRegistry,
-                           WvAccessControls wvAccessControls) {
+                           WvAccessControls wvAccessControls,
+                           ModuleContext moduleContext) {
         this.vertx = vertx;
         this.ownerId = dnpHeaderData.getOwnerId();
         this.dataspace = dnpHeaderData.getDataSpace();
@@ -151,6 +150,7 @@ public abstract class BaseS3Client {
         this.schemaValidator = schemaValidator;
         this.s3MetricRegistry = s3MetricRegistry;
         this.wvAccessControls = wvAccessControls;
+        this.moduleContext = moduleContext;
 
         this.isLinkingOn = wvAccessControls.isLinkingOn();
         this.linkingOffObjectTypes = wvAccessControls.getLinkingOffObjectTypes();
@@ -673,7 +673,8 @@ public abstract class BaseS3Client {
                     .range("bytes=-1")
                     .build();
 
-            return RxUtils.fromFuture(s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))
+            return ScheduledRxUtils.singleFromFuture(moduleContext,
+                    s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))
                     .flatMap(response -> Single.just(true))
                     .onErrorResumeNext(ex -> {
                         if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
@@ -699,7 +700,8 @@ public abstract class BaseS3Client {
                     .range("bytes=-1")
                     .build();
 
-            return RxUtils.fromFuture(s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))
+            return ScheduledRxUtils.singleFromFuture(moduleContext,
+                    s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))
                     .map(response -> response.response().metadata())
                     .onErrorResumeNext(ex -> Single.error(ex))
                     .doOnError(error ->
@@ -746,7 +748,8 @@ public abstract class BaseS3Client {
                             .key(generateKey(s3TypeEnum, keyRelative))
                             .build();
 
-                    return RxUtils.fromFuture(s3AsyncClient.getObjectTagging(request)).toMaybe();
+                    return ScheduledRxUtils.singleFromFuture(moduleContext, s3AsyncClient.getObjectTagging(request))
+                            .toMaybe();
                 });
     }
 
@@ -779,7 +782,8 @@ public abstract class BaseS3Client {
         // response from s3
         CompletableFuture<ListObjectsV2Response> responseFromS3Future =
                 s3AsyncClient.listObjectsV2(requestBuilder.build());
-        Single<ListObjectsV2Response> responseFromS3 = RxUtils.fromFuture(responseFromS3Future);
+        Single<ListObjectsV2Response> responseFromS3 =
+                ScheduledRxUtils.singleFromFuture(moduleContext, responseFromS3Future);
 
         return responseFromS3.flatMap(resp -> responseFromS3.map(ListObjectsV2Response::contents)
                 .flattenAsObservable(items -> items)

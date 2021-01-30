@@ -97,7 +97,7 @@ public class TLPolicyLoader {
         return currentPolicies
                 .values()
                 .stream()
-                .filter(pName -> pName.endsWith(policyName))
+                .filter(pName -> StringUtils.endsWithAny(pName,policyName, policyName + ".rego"))
                 .collect(Collectors.toList());
     }
 

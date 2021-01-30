@@ -14,7 +14,6 @@ import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.configuration.BusinessContextConfiguration;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.EventHeaders;
-import com.tracelink.dnp.api.context.RxPolicyClient;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
@@ -585,13 +584,9 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject>
         JsonObject payload = JsonObject.mapFrom(request).orElse(new JsonObject());
         if (handlerEnforcement) {
             String policyName = input.handlerContext().eventHeaders().appName().replace("-", ".");
-//            return input.handlerContext().client()
-//                    .authzClient().rxPolicyClient().verify(policyName,
-//                            input.handlerContext(),payload)
-            RxPolicyClient policyClient = input.handlerContext().client().authzClient().rxPolicyClient();
-            return policyClient.verify(policyName, input.handlerContext(), payload)
-                    .flatMap(oldRes -> policyClient.verify(policyName + ".rego", input.handlerContext(), payload)
-                            .map(res -> res || oldRes))
+            return input.handlerContext().client()
+                    .authzClient().rxPolicyClient().verify(policyName,
+                            input.handlerContext(),payload)
                     .doOnError(err -> defaultLogger.error("policy validation could not be performed", err));
         } else {
             return Single.just(true);

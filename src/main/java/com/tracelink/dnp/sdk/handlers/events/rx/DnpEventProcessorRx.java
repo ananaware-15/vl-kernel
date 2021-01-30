@@ -123,10 +123,7 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
         if (handlerEnforcement) {
             String policyName = getPolicyName(input);
             return getContext(input.context())
-                    //.flatMap(ctx -> ctx.policy().verify(policyName, payload)
-                    .flatMap(ctx -> ctx.policy().verify(policyName, payload)
-                            .flatMap(oldResp -> ctx.policy().verify(policyName + ".rego", payload)
-                                    .map(res -> res || oldResp)))
+                    .flatMap(ctx -> ctx.policy().verify(policyName,payload))
                     .doOnError(ex ->
                             input.context().log().error("Policy verify failed [" + policyName + "]", ex));
         } else {

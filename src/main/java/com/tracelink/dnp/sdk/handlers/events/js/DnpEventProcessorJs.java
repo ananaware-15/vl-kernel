@@ -155,10 +155,7 @@ public class DnpEventProcessorJs
         if (handlerEnforcement) {
             String policyName = getPolicyName(input);
             return getContext(input.context())
-                    //.flatMap(ctx -> ctx.policy().nativeClient().verify(policyName, payload))
-                    .flatMap(ctx -> ctx.policy().nativeClient().verify(policyName, payload)
-                            .flatMap(oldResp -> ctx.policy().nativeClient().verify(policyName + ".rego", payload)
-                                    .map(res -> res || oldResp)))
+                    .flatMap(ctx -> ctx.policy().nativeClient().verify(policyName, payload))
                     .doOnError(ex ->
                             input.context().log().error("Policy verify failed [" + policyName + "]", ex));
         } else {

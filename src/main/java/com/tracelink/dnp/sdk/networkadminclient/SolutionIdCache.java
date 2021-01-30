@@ -74,7 +74,6 @@ public class SolutionIdCache {
             String cacheKey = generateCacheKey(appName, ownerId, processNetworkId);
             return Maybe.just(cacheKey)
                     .flatMap(key -> Maybe.fromCallable(() -> INSTANCE.solutionIdCache.getIfPresent(key)))
-                    //.map(key -> INSTANCE.solutionIdCache.getIfPresent(key))
                     .switchIfEmpty(NetworkAdminClient.getSolutionId(appName, ownerId, processNetworkId, eventClientRx)
                                                      .doOnSuccess(id -> INSTANCE.solutionIdCache.put(cacheKey, id)))
                     .toMaybe();

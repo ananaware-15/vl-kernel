@@ -73,7 +73,7 @@ public class DefaultEventHandlerRegistrantTest {
         PowerMockito.mockStatic(SolutionIdCache.class);
         String solutionId = "xyz";
         PowerMockito.when(SolutionIdCache.getSolutionId(any(), any(), any(), any(EventClientRx.class)))
-                .thenReturn(Maybe.just(solutionId));
+                    .thenReturn(Maybe.just(solutionId));
     }
 
     @AfterClass

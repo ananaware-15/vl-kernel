@@ -19,26 +19,37 @@ import com.tracelink.dnp.pojos.common.conditionresponsev1.Data;
 import com.tracelink.dnp.pojos.common.transitionresponsev1.CommonTransitionResponseV1;
 import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.Transition;
 import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.WorkflowManagerReadWorkflowVersionResponseV1;
+import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxNegativeTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
+import com.tracelink.dnp.sdk.utils.Schedulers;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.Guid;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.vertx.core.Context;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
+import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
 import java.util.Collections;
 
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.generateRandomDnpUsers;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.randomDnpUser;
+import static com.tracelink.dnp.sdk.utils.TestUtils.setupThreading;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
@@ -60,6 +71,10 @@ import static org.mockito.Mockito.when;
 /**
  * This class includes all negative unit tests for TLDBClientRxImpl.java
  */
+@RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
+@PrepareForTest({Schedulers.class})
 public class TLDBClientRxNegativeTest {
 
     private ContextLogger logger = DnpLoggerFactory.builder().createLogger("TLDBClientRxImplTest");
@@ -106,6 +121,11 @@ public class TLDBClientRxNegativeTest {
         ConfigurationClient mockedConfigurationClient = mock(ConfigurationClient.class);
         when(mockedConfigurationClient.getValue(anyString(), any(), any())).thenReturn(true);
         when(dnpContext.configuration()).thenReturn(mockedConfigurationClient);
+        TLApplicationVerticle vertical = new TLApplicationVerticle();
+        Context context = PowerMockito.mock(Context.class);
+        io.vertx.core.Vertx vertx = io.vertx.core.Vertx.vertx();
+        vertical.init(vertx, context);
+        setupThreading(vertical);
     }
 
     @After

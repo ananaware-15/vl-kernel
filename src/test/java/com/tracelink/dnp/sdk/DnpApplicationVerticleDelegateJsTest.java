@@ -35,10 +35,12 @@ import com.tracelink.dnp.sdk.handlers.messages.js.DnpNotificationProcessorJs;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
+import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextImpl;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
+import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
@@ -191,6 +193,7 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
         parentVerticle.baseLogger = Utils.createStartUpLogger(TLApplicationVerticle.class, moduleContext);
         parentVerticle.config = new JsonObject();
         parentVerticle.vaultKeyLoader = mock(VaultKeyLoader.class);
+        parentVerticle.setMessageRegistries(new MPFMessagePipelineManagerRegistry(), new TLMessageHandlerRegistry());
         opaClient = PowerMockito.mock(TLOpaClient.class);
         Whitebox.invokeMethod(parentVerticle, "setupThreadPool");
 

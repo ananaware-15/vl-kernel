@@ -16,6 +16,8 @@ import com.tracelink.dnp.sdk.handlers.events.generic.DnpEventProcessorGeneric;
 import com.tracelink.dnp.sdk.handlers.events.generic.GenericEventHandlerRx;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.networkadminclient.SolutionIdCache;
+import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
+import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -116,6 +118,8 @@ public class DefaultEventHandlerRegistrantTest {
         Whitebox.setInternalState(vertical, "vaultKeyLoader", PowerMockito.mock(VaultKeyLoader.class));
         Whitebox.setInternalState(vertical, "opaClient", PowerMockito.mock(TLOpaClient.class));
         Whitebox.setInternalState(vertical, "policyLoader", PowerMockito.mock(TLPolicyLoader.class));
+        Whitebox.setInternalState(vertical, "pipelineManagerRegistry", new MPFMessagePipelineManagerRegistry());
+        Whitebox.setInternalState(vertical, "messageHandlerRegistry", new TLMessageHandlerRegistry());
         Whitebox.invokeMethod(vertical, "setupThreadPool");
 
         // Setup DnpAppVert with one data object

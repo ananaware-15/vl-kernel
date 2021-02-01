@@ -60,6 +60,7 @@ import com.tracelink.dnp.sdk.mpf.message.MPFMessageController;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
+import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.EventUtils;
@@ -165,8 +166,9 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
         ProducerRegistry.class, MPFConfigRetrieverRegistry.class, WorldviewClientRxImpl.class,
         TLDBDelegatorsCache.class, ClassLoader.class, TLAuthzTokenFactory.class,
         TLAuthzClient.class, EventUtils.class, DnpContextRxImpl.class, TimerClientRxImpl.class,
-        TransportClientRxImpl.class, KafkaProducer.class, KafkaConsumer.class, Producer.class, PrefixLookupRegistry.class, VaultKeyLoader.class,
-        TLOpaClient.class, TLPolicyLoader.class, SolutionIdCache.class})
+        TransportClientRxImpl.class, KafkaProducer.class, KafkaConsumer.class, Producer.class,
+        PrefixLookupRegistry.class,  VaultKeyLoader.class, TLOpaClient.class, TLPolicyLoader.class,
+        TLDecidersRepo.class, SolutionIdCache.class})
 public class MPFConsumerTest extends MPFTestBaseHelper {
 
     private static final String PREFIX = "prefix";
@@ -179,7 +181,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
 
     private static ProducerRegistry producerRegistry;
     private static PrefixLookupManager prefixLookupManager;
-    private static TLDecidersRepo decidersRepo;
+    private static TLMessageHandlerRegistry handlerRegistry;
     private static WorldviewClientRxImpl worldviewClientRxImpl;
     private static WorldviewClientRxImpl.WALRxClientBuilder walRxClientBuilder;
     private static TLDBDelegatorsCache tldbDelegatorCache;
@@ -287,7 +289,6 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         moduleContext = ModuleContext.builder(configModuleContext)
                 .withModuleClassLoader(classLoader).build();
 
-        decidersRepo = TLDecidersRepo.getInstance();
         ExecutorService threadPool = Executors.newFixedThreadPool(1);
 
         JsonObject moduleConfig = new JsonObject(moduleContext.getConfigMap());
@@ -300,9 +301,10 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
                 new MPFConsumerTest.DeciderTestProcessor(vertx, threadPool, moduleConfig,
                         moduleContext, LICENSE_PLATE, PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DEFAULT_DECIDER_NOTATION);
 
-        decidersRepo.addDecider(dnpBaseDeciderProcessor1);
-        decidersRepo.addDecider(dnpBaseDeciderProcessor2);
-        decidersRepo.addDeciderMessageService(DECIDER_MESSAGE_SERVICE, DECIDER_MESSAGE_TYPE);
+        handlerRegistry = new TLMessageHandlerRegistry();
+        handlerRegistry.getDeciderHandlers().addDecider(dnpBaseDeciderProcessor1);
+        handlerRegistry.getDeciderHandlers().addDecider(dnpBaseDeciderProcessor2);
+        handlerRegistry.getDeciderHandlers().addDeciderMessageService(DECIDER_MESSAGE_SERVICE, DECIDER_MESSAGE_TYPE);
 
         contextLogger = mock(ContextLogger.class);
         doNothing().when(contextLogger).info(anyString(), any(Object.class));
@@ -417,7 +419,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
                 .withMaxMessageProcessingTimeInMins(MAX_MESSAGE_PROCESSING_TIME_IN_MINS)
                 .withTopicsToPoll(topicsToPoll);
 
-        mpfConsumer = new MPFConsumer(vertx, moduleContext, contextLogger, consumerConfig, contextReqs);
+        mpfConsumer = new MPFConsumer(vertx, moduleContext, handlerRegistry, contextLogger, consumerConfig,
+                contextReqs);
         spiedMpfConsumer = spy(mpfConsumer);
     }
 
@@ -540,8 +543,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, atLeastOnce()).resume();
         verify(kafkaConsumer, atLeastOnce()).pause();
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
-        verify(mpfs3HelperImpl, atLeastOnce())
-                .getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
+        verify(mpfs3HelperImpl, atLeastOnce()).getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
                         any(MPFContextReqsCarrier.class));
         verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(MessageInternal.class));
         verify(kafkaProducer, times(1)).rxInitTransactions();

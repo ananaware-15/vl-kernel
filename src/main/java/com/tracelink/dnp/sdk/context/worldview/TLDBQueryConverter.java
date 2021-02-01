@@ -21,6 +21,7 @@ import com.tracelink.wv.common.model.query.terms.ClosedOpen;
 import com.tracelink.wv.common.model.query.terms.Open;
 import com.tracelink.wv.common.model.query.terms.OpenClosed;
 import com.tracelink.wv.common.model.query.terms.OrderByBuilder;
+import io.reactivex.Single;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -55,9 +56,12 @@ public class TLDBQueryConverter implements QueryBuilder {
 
     private Try<com.tracelink.wv.common.model.query.Query> toWorldviewQuery(Query query) {
         return Try.ofNullable(query)
-                .filter(q -> q.getMaximumResults() > 0)
-                .mapException(ex -> new IllegalArgumentException("Invalid maximum result: " + query.getMaximumResults()
-                        + ", it must be greater than 0"))
+                .map(q -> {
+                    if (q.getMaximumResults() <= 0) {
+                        q.setMaximumResults(Query.DEFAULT_MAXIMUM_RESULTS);
+                    }
+                    return q;
+                })
                 .map(Query::getPredicates)
                 .flatMap(this::toWorldviewPredicates)
                 .flatMap(

@@ -124,7 +124,9 @@ public class DnpContextRxImpl implements DnpContextRx {
     }
 
     private Maybe<SolutionClientRxImpl> createSolutionClient(DnpContextBuilder builder) {
-        return Maybe.fromCallable(() -> new SolutionClientRxImpl(builder.getHeader(), this.transportClient.events()));
+        return Maybe.fromCallable(() -> new SolutionClientRxImpl(builder.getHeader(),
+                                                                 this.transportClient.events(),
+                                                                 this.logger));
     }
 
     private Maybe<WorldviewClientRx> createWorldviewClient(

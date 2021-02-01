@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.networkadminclient;
 
 import com.google.common.cache.CacheStats;
 import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.pojos.networkadministration.getsolutionidresponsev1.NetworkAdministrationGetSolutionIdResponseV1;
@@ -39,9 +40,12 @@ public class SolutionIdCacheTest {
 
     @Test
     public void testGetSolutionId() {
+        ContextLogger mockedContextLogger = new MockedContextLogger();
+
         // Test Non-RX logic
         EventClient mockedEventClient = new MockedEventClient();
-        Single.fromCallable(() -> SolutionIdCache.getSolutionId(APP_NAME_1, OWNER_ID, PROCESS_NETWORK_ID, mockedEventClient)
+        Single.fromCallable(() -> SolutionIdCache.getSolutionId(APP_NAME_1, OWNER_ID, PROCESS_NETWORK_ID,
+                                                                mockedEventClient, mockedContextLogger)
                     .onSuccess(id -> { // retrieved item not yet in cache
                         assertThat(id, is(SOLUTION_ID));
                         CacheStats cacheStats = SolutionIdCache.getStats();
@@ -49,7 +53,8 @@ public class SolutionIdCacheTest {
                         assertThat(cacheStats.missCount(), is(1L));
                         assertThat(SolutionIdCache.getSize(), is(1L));
                     })
-                    .onSuccess(id -> SolutionIdCache.getSolutionId(APP_NAME_1, OWNER_ID, PROCESS_NETWORK_ID, mockedEventClient))
+                    .onSuccess(id -> SolutionIdCache.getSolutionId(APP_NAME_1, OWNER_ID, PROCESS_NETWORK_ID,
+                                                                   mockedEventClient, mockedContextLogger))
                     .onSuccess(id -> { // retrieved item that was just loaded to cache
                         assertThat(id, is(SOLUTION_ID));
                         CacheStats cacheStats = SolutionIdCache.getStats();
@@ -57,7 +62,8 @@ public class SolutionIdCacheTest {
                         assertThat(cacheStats.missCount(), is(1L));
                         assertThat(SolutionIdCache.getSize(), is(1L));
                     })
-                    .onSuccess(id -> SolutionIdCache.getSolutionId(APP_NAME_2, OWNER_ID, PROCESS_NETWORK_ID, mockedEventClient))
+                    .onSuccess(id -> SolutionIdCache.getSolutionId(APP_NAME_2, OWNER_ID, PROCESS_NETWORK_ID,
+                                                                   mockedEventClient, mockedContextLogger))
                     .onSuccess(id -> { // retrieved another item not yet in cache
                         assertThat(id, is(SOLUTION_ID));
                         CacheStats cacheStats = SolutionIdCache.getStats();
@@ -70,7 +76,8 @@ public class SolutionIdCacheTest {
 
         // Test RX logic
         EventClientRx mockedEventClientRx = new MockedEventClientRx();
-        SolutionIdCache.getSolutionId(APP_NAME_3, OWNER_ID, PROCESS_NETWORK_ID, mockedEventClientRx)
+        SolutionIdCache.getSolutionId(APP_NAME_3, OWNER_ID, PROCESS_NETWORK_ID,
+                                      mockedEventClientRx, mockedContextLogger)
                        .doOnSuccess(id -> { // retrieved item not yet in cache
                            assertThat(id, is(SOLUTION_ID));
                            CacheStats cacheStats = SolutionIdCache.getStats();
@@ -81,7 +88,8 @@ public class SolutionIdCacheTest {
                        .test()
                        .assertNoErrors();
 
-        SolutionIdCache.getSolutionId(APP_NAME_3, OWNER_ID, PROCESS_NETWORK_ID, mockedEventClientRx)
+        SolutionIdCache.getSolutionId(APP_NAME_3, OWNER_ID, PROCESS_NETWORK_ID,
+                                      mockedEventClientRx, mockedContextLogger)
                        .doOnSuccess(id -> { // retrieved item that was just loaded to cache
                            assertThat(id, is(SOLUTION_ID));
                            CacheStats cacheStats = SolutionIdCache.getStats();
@@ -92,7 +100,8 @@ public class SolutionIdCacheTest {
                        .test()
                        .assertNoErrors();
 
-        SolutionIdCache.getSolutionId(APP_NAME_4, OWNER_ID, PROCESS_NETWORK_ID, mockedEventClientRx)
+        SolutionIdCache.getSolutionId(APP_NAME_4, OWNER_ID, PROCESS_NETWORK_ID,
+                                      mockedEventClientRx, mockedContextLogger)
                        .doOnSuccess(id -> { // retrieved another item not yet in cache
                            assertThat(id, is(SOLUTION_ID));
                            CacheStats cacheStats = SolutionIdCache.getStats();
@@ -179,6 +188,184 @@ public class SolutionIdCacheTest {
         @Override
         public Single<TLObject> sendTransition(TLObject data) {
             return Single.just(MOCKED_RESPONSE);
+        }
+    }
+
+    static class MockedContextLogger implements ContextLogger {
+
+        @Override
+        public String getName() {
+            return null;
+        }
+
+        @Override
+        public String getLicensePlate() {
+            return null;
+        }
+
+        @Override
+        public void addContextParam(String key, String value) {
+
+        }
+
+        @Override
+        public void removeContextParam(String key) {
+
+        }
+
+        @Override
+        public ContextLogger createChildLogger() {
+            return null;
+        }
+
+        @Override
+        public boolean isTraceEnabled() {
+            return false;
+        }
+
+        @Override
+        public void trace(String msg) {
+
+        }
+
+        @Override
+        public void trace(String format, Object arg) {
+
+        }
+
+        @Override
+        public void trace(String format, Object arg1, Object arg2) {
+
+        }
+
+        @Override
+        public void trace(String format, Object... arguments) {
+
+        }
+
+        @Override
+        public void trace(String msg, Throwable t) {
+
+        }
+
+        @Override
+        public boolean isDebugEnabled() {
+            return false;
+        }
+
+        @Override
+        public void debug(String msg) {
+
+        }
+
+        @Override
+        public void debug(String format, Object arg) {
+
+        }
+
+        @Override
+        public void debug(String format, Object arg1, Object arg2) {
+
+        }
+
+        @Override
+        public void debug(String format, Object... arguments) {
+
+        }
+
+        @Override
+        public void debug(String msg, Throwable t) {
+
+        }
+
+        @Override
+        public boolean isInfoEnabled() {
+            return false;
+        }
+
+        @Override
+        public void info(String msg) {
+
+        }
+
+        @Override
+        public void info(String format, Object arg) {
+
+        }
+
+        @Override
+        public void info(String format, Object arg1, Object arg2) {
+
+        }
+
+        @Override
+        public void info(String format, Object... arguments) {
+
+        }
+
+        @Override
+        public void info(String msg, Throwable t) {
+
+        }
+
+        @Override
+        public boolean isWarnEnabled() {
+            return false;
+        }
+
+        @Override
+        public void warn(String msg) {
+
+        }
+
+        @Override
+        public void warn(String format, Object arg) {
+
+        }
+
+        @Override
+        public void warn(String format, Object... arguments) {
+
+        }
+
+        @Override
+        public void warn(String format, Object arg1, Object arg2) {
+
+        }
+
+        @Override
+        public void warn(String msg, Throwable t) {
+
+        }
+
+        @Override
+        public boolean isErrorEnabled() {
+            return false;
+        }
+
+        @Override
+        public void error(String msg) {
+
+        }
+
+        @Override
+        public void error(String format, Object arg) {
+
+        }
+
+        @Override
+        public void error(String format, Object arg1, Object arg2) {
+
+        }
+
+        @Override
+        public void error(String format, Object... arguments) {
+
+        }
+
+        @Override
+        public void error(String msg, Throwable t) {
+
         }
     }
 }

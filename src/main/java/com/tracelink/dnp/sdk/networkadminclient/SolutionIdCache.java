@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.networkadminclient;
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 import com.google.common.cache.CacheStats;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -40,9 +41,10 @@ public class SolutionIdCache {
      * @return The Solution ID
      */
     public static Try<String> getSolutionId(String appName,
-                                              String ownerId,
-                                              String processNetworkId,
-                                              EventClient eventClient) {
+                                            String ownerId,
+                                            String processNetworkId,
+                                            EventClient eventClient,
+                                            ContextLogger logger) {
         if (PropertiesUtils.isLocal()) {
             return Try.success(DUMMY_LOCAL_SOLUTION_ID);
         } else {
@@ -51,7 +53,8 @@ public class SolutionIdCache {
                       .flatMap(solutionId -> solutionId == null
                               ? NetworkAdminClient.getSolutionId(appName, ownerId, processNetworkId, eventClient)
                                                   .onSuccess(id -> INSTANCE.solutionIdCache.put(cacheKey, id))
-                              : Try.success(solutionId));
+                              : Try.success(solutionId))
+                      .onFailure(ex -> logger.error("Failed to retrieve Solution ID", ex));
         }
     }
 
@@ -65,9 +68,10 @@ public class SolutionIdCache {
      * @return The Solution ID
      */
     public static Single<String> getSolutionId(String appName,
-                                              String ownerId,
-                                              String processNetworkId,
-                                              EventClientRx eventClientRx) {
+                                               String ownerId,
+                                               String processNetworkId,
+                                               EventClientRx eventClientRx,
+                                               ContextLogger logger) {
         if (PropertiesUtils.isLocal()) {
             return Single.just(DUMMY_LOCAL_SOLUTION_ID);
         } else {
@@ -75,7 +79,8 @@ public class SolutionIdCache {
             return Maybe.just(cacheKey)
                     .flatMap(key -> Maybe.fromCallable(() -> INSTANCE.solutionIdCache.getIfPresent(key)))
                     .switchIfEmpty(NetworkAdminClient.getSolutionId(appName, ownerId, processNetworkId, eventClientRx)
-                                                     .doOnSuccess(id -> INSTANCE.solutionIdCache.put(cacheKey, id)));
+                                                     .doOnSuccess(id -> INSTANCE.solutionIdCache.put(cacheKey, id)))
+                    .doOnError(ex -> logger.error("Failed to retrieve Solution ID", ex));
         }
     }
 

@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.solution.rx;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.rx.SolutionClientRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
@@ -10,17 +11,21 @@ import org.graalvm.polyglot.HostAccess;
 
 public class SolutionClientRxImpl implements SolutionClientRx {
 
-    private EventClientRx eventClientRx; // TODO change to be final
-    private String processNetworkId;
-    private String appName;
-    private String ownerId;
+    private final String PROCESS_NETWORK_ID;
+    private final String APP_NAME;
+    private final String OWNER_ID;
+    private final EventClientRx EVENT_CLIENT_RX;
+    private final ContextLogger LOGGER;
 
-    public SolutionClientRxImpl(HeadersInternalRequestHeaderV2 header, EventClientRx eventClientRx) {
-        this.processNetworkId = header.getProcessNetworkId();
+    public SolutionClientRxImpl(HeadersInternalRequestHeaderV2 header,
+                                EventClientRx eventClientRx,
+                                ContextLogger logger) {
+        this.PROCESS_NETWORK_ID = header.getProcessNetworkId();
         HeaderContextV2 headerContext = header.getContext();
-        this.appName = headerContext.getAppName();
-        this.ownerId = headerContext.getOwnerId();
-        this.eventClientRx = eventClientRx;
+        this.APP_NAME = headerContext.getAppName();
+        this.OWNER_ID = headerContext.getOwnerId();
+        this.EVENT_CLIENT_RX = eventClientRx;
+        this.LOGGER = logger;
     }
 
     /**
@@ -31,6 +36,6 @@ public class SolutionClientRxImpl implements SolutionClientRx {
     @Override
     @HostAccess.Export
     public Single<String> id() {
-        return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClientRx);
+        return SolutionIdCache.getSolutionId(APP_NAME, OWNER_ID, PROCESS_NETWORK_ID, EVENT_CLIENT_RX, LOGGER);
     }
 }

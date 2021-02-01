@@ -573,7 +573,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
     public void testBuildMPFMessageController() {
         PowerMockito.mockStatic(SolutionIdCache.class);
         String solutionId = "xyz";
-        PowerMockito.when(SolutionIdCache.getSolutionId(any(), any(), any(), any(EventClientRx.class)))
+        PowerMockito.when(SolutionIdCache.getSolutionId(any(), any(), any(), any(EventClientRx.class),
+                                                        any(ContextLogger.class)))
                     .thenReturn(Single.just(solutionId));
 
         ContextTestHelper.mockAWSClientRx();

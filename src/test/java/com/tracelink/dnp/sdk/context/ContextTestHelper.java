@@ -253,9 +253,11 @@ public class ContextTestHelper {
 
     protected static void mockSolutionClient() {
         PowerMockito.mockStatic(SolutionIdCache.class);
-        PowerMockito.when(SolutionIdCache.getSolutionId(any(), any(), any(), any(EventClient.class)))
+        PowerMockito.when(SolutionIdCache.getSolutionId(any(), any(), any(), any(EventClient.class),
+                                                        any(ContextLogger.class)))
                     .thenReturn(Try.success(SOLUTION_ID));
-        PowerMockito.when(SolutionIdCache.getSolutionId(any(), any(), any(), any(EventClientRx.class)))
+        PowerMockito.when(SolutionIdCache.getSolutionId(any(), any(), any(), any(EventClientRx.class),
+                                                        any(ContextLogger.class)))
                     .thenReturn(Single.just(SOLUTION_ID));
     }
 

@@ -17,6 +17,7 @@ import com.tracelink.dnp.api.messages.TLStartProcessingMessage;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
+import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLNotificationHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
@@ -25,6 +26,7 @@ import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -39,8 +41,6 @@ import java.util.concurrent.ExecutorService;
  * The class for BaseNotificationProcessor that has common methods for both rx and non-rx NotificationProcessor
  */
 public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcessor {
-
-    protected TLNotificationHandlersRepo notificationHandlersRepo;
     protected ContextLogger defaultLogger;
 
     protected final Vertx vertx;
@@ -54,7 +54,6 @@ public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcess
                                            ModuleContext moduleContext,
                                            String licensePlate) {
 
-        this.notificationHandlersRepo = TLNotificationHandlersRepo.getInstance();
         this.vertx = vertx;
         this.threadPool = threadPool;
         this.moduleConfig = moduleConfig;
@@ -66,25 +65,30 @@ public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcess
      * Register notification processor
      *
      * @param context - TLContext
+     * @param messageHandlerRegistry Registry of all the app's message handlers
      * @return Completable
      */
     @Override
-    public Completable register(TLContext context) {
-        return Completable.fromRunnable(() -> notificationHandlersRepo.addNotificationHandler(this))
-                .andThen(Completable.fromRunnable(() ->
-                        notificationHandlersRepo.addNotificationMessageService(messageService, messageType)));
+    public Completable register(TLContext context, TLMessageHandlerRegistry messageHandlerRegistry) {
+        return Completable
+                .fromRunnable(() -> messageHandlerRegistry.getNotificationHandlers().addNotificationHandler(this))
+                .andThen(Completable.fromRunnable(() -> {
+                    messageHandlerRegistry.getNotificationHandlers()
+                            .addNotificationMessageService(messageService, messageType);
+                }));
     }
 
     /**
      * Un-Register notification processor
      *
      * @param context - TLContext
+     * @param messageHandlerRegistry Registry of all the app's message handlers
      * @return Completable
      */
     @Override
-    public Completable unregister(TLContext context) {
+    public Completable unregister(TLContext context, TLMessageHandlerRegistry messageHandlerRegistry) {
         return Completable.fromRunnable(() ->
-                notificationHandlersRepo.removeNotificationHandler(this)
+                messageHandlerRegistry.getNotificationHandlers().removeNotificationHandler(this)
         );
     }
 

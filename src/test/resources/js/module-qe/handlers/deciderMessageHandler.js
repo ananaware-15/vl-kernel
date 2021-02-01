@@ -22,7 +22,7 @@ function handleMessage(context, mpfContext, tlObject) {
     } else {
         response = {
                 "deciderMessage": {
-                    "type": "END_PROCESSING",
+                    "type":"END_PROCESSING",
                     "messageService": "app-name:decider-service:v1",
                     "messageType": mpfContext.inputMessageType,
                     "payload": {

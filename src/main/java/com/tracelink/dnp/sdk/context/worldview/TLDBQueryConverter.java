@@ -55,6 +55,9 @@ public class TLDBQueryConverter implements QueryBuilder {
 
     private Try<com.tracelink.wv.common.model.query.Query> toWorldviewQuery(Query query) {
         return Try.ofNullable(query)
+                .filter(q -> q.getMaximumResults() > 0)
+                .mapException(ex -> new IllegalArgumentException("Invalid maximum result: " + query.getMaximumResults()
+                        + ", it must be greater than 0"))
                 .map(Query::getPredicates)
                 .flatMap(this::toWorldviewPredicates)
                 .flatMap(

@@ -52,6 +52,7 @@ import java.util.TreeMap;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.MOCKING_MULTIPLE_READ_RESULT;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.randomKey;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -617,7 +618,8 @@ public class TLDBDelegatorTest {
         TLDBDelegator delegator = TLDBDelegator.builder().build();
         TLDBDelegator.ReadContextPack contextPack = new TLDBDelegator.ReadContextPack();
         // create context pack
-        ReadContext readContext = ReadContext.builder().setKeyOnly(true).build();
+        ReadContext readContext = ReadContext.builder().setKeyOnly(true).setLuceneFieldsOnly(true).build();
+        contextPack.setUserId(Guid.type1());
         contextPack.setOwnerId(Guid.type1());
         contextPack.setRequesterMemberships(Sets.newHashSet(Guid.type1(), Guid.type1()));
         contextPack.setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class));
@@ -625,10 +627,16 @@ public class TLDBDelegatorTest {
         // gen internal context
         com.tracelink.wv.common.model.context.ReadContext internalContext =
                 Whitebox.invokeMethod(delegator, "genInternalReadContext", contextPack);
+        assertEquals(contextPack.getUserId(), internalContext.getUserId().get());
         assertEquals(contextPack.getOwnerId(), internalContext.getOwnerId().get());
         assertEquals(contextPack.getRequesterMemberships(), internalContext.getRequesterMemberships());
         assertEquals(contextPack.getContextLogger(), internalContext.getLogger());
         assertEquals(contextPack.getReadContext().isKeyOnly(), internalContext.isKeyOnly());
+        assertEquals(contextPack.getReadContext().isLuceneFieldsOnly(), internalContext.isLuceneFieldsOnly());
+        // test if keyOnly and luceneFieldsOnly are false by default
+        ReadContext defaultReadContext = ReadContext.builder().build();
+        assertFalse(defaultReadContext.isKeyOnly());
+        assertFalse(defaultReadContext.isLuceneFieldsOnly());
     }
 
     @Test
@@ -637,6 +645,7 @@ public class TLDBDelegatorTest {
         TLDBDelegator.WriteContextPack contextPack = new TLDBDelegator.WriteContextPack();
         // create context pack
         WriteContext writeContext = WriteContext.builder().setSkipVerChk(true).build();
+        contextPack.setUserId(Guid.type1());
         contextPack.setOwnerId(Guid.type1());
         contextPack.setRequesterMemberships(Sets.newHashSet(Guid.type1(), Guid.type1()));
         contextPack.setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class));
@@ -644,6 +653,7 @@ public class TLDBDelegatorTest {
         // gen internal context
         com.tracelink.wv.common.model.context.WriteContext internalContext =
                 Whitebox.invokeMethod(delegator, "genInternalWriteContext", contextPack);
+        assertEquals(contextPack.getUserId(), internalContext.getUserId().get());
         assertEquals(contextPack.getOwnerId(), internalContext.getOwnerId().get());
         assertEquals(contextPack.getRequesterMemberships(), internalContext.getRequesterMemberships());
         assertEquals(contextPack.getContextLogger(), internalContext.getLogger());

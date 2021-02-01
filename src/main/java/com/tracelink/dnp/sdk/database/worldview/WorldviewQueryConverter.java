@@ -56,6 +56,12 @@ public class WorldviewQueryConverter implements QueryBuilder {
 
     private Try<com.tracelink.wv.common.model.query.Query> toWorldviewQuery(Query query) {
         return Try.ofNullable(query)
+                .map(q -> {
+                    if (q.getMaximumResults() <= 0) {
+                        q.setMaximumResults(Query.DEFAULT_MAXIMUM_RESULTS);
+                    }
+                    return q;
+                })
                 .map(Query::getPredicates)
                 .flatMap(this::toWorldviewPredicates)
                 .flatMap(

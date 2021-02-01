@@ -58,8 +58,8 @@ public class TLMessagePipeline {
      */
     public TLMessagePipeline(Vertx vertx, ModuleContext moduleContext,
                              MessagePipeline config, String deadletterQueueTopicName,
-                             TLMessageHandlerRegistry messageHandlerRegistry, ContextLogger contextLogger
-            , MPFContextReqsCarrier contextReqs) {
+                             TLMessageHandlerRegistry messageHandlerRegistry, ContextLogger contextLogger,
+                             MPFContextReqsCarrier contextReqs) {
         this.vertx = vertx;
         this.moduleContext = moduleContext;
         this.config = config;

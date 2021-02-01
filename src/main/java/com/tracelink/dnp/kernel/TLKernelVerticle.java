@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.config.TLConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
+import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.health.liveness.LivenessStatus;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
@@ -74,8 +75,9 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private static String bucket_name = "";
     private final String currentDir = System.getProperty("user.dir");
     private static final String JS_ARTIFACT_BUCKET = "jsArtifactBucket";
-    private static final String DEFAULT_JS_BUCKET = StringUtils.join(EnvironmentUtils.getValue("cluster",
-            "devkubvir"), "-", EnvironmentUtils.getNamespace(), "-dnp" + "-static");
+    private static final String DEFAULT_JS_BUCKET = StringUtils.join(
+            EnvironmentUtils.getValue("CLUSTER", "devkubvir"), "-",
+            EnvironmentUtils.getNamespace(), "-dnp-static");
     private final Map<String, Pair<String, String>> deploymentIds = Maps.newHashMap();
     private static DeploymentConfig deploymentConfig;
     private static ContextLogger kernelLogger;
@@ -153,6 +155,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         router.get("/alive").handler(this::getAlive);
 
+        router.get("/ready").handler(this::getReady);
+
         HttpServer server = vertx.createHttpServer();
         server.requestHandler(router)
                 .rxListen(Integer.parseInt(System.getProperty("port", "9000")))
@@ -188,6 +192,11 @@ public class TLKernelVerticle extends TLBaseVerticle {
         } else {
             return Completable.complete();
         }
+    }
+
+    private void getReady(RoutingContext routingContext) {
+        String healthCheckStatus = ApplicationHealthCheck.getHealthCheckStatus();
+        routingContext.response().setStatusCode(200).end(healthCheckStatus);
     }
 
     private void getAlive(RoutingContext routingContext) {
@@ -261,8 +270,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .map(this::getModuleContextList)
                 .orElse(Lists.newArrayList());
 
-        moduleContextList.forEach(ctx -> ModuleConfigMonitor.notify(ctx, getModuleConfigMap(ctx)));
-
         List<String> artifactList = moduleContextList
                 .stream()
                 .map(this::getArtifactNameUnique)
@@ -304,8 +311,12 @@ public class TLKernelVerticle extends TLBaseVerticle {
                         succ.size()))
                 .doOnError(err -> kernelLogger.error("Error while deploying verticle:", err));
 
+        var configNotifyWork = Observable.fromIterable(moduleContextList)
+                .flatMapCompletable(ctx -> ModuleConfigMonitor.notify(ctx, getModuleConfigMap(ctx)));
+
         return undeployWork.flatMap(x -> deployWork)
-                .doOnSuccess(id -> kernelLogger.info("onConfigChange : Finished applying config changes"));
+                .flatMap(x -> configNotifyWork.toSingle(() -> x))
+                .doOnSuccess(ids -> kernelLogger.info("onConfigChange : Finished applying config changes"));
     }
 
     private Single<List<Pair<String, String>>> processConfig(JsonObject config) {

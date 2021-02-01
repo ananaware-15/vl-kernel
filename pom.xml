@@ -6,7 +6,7 @@
 
     <groupId>com.tracelink</groupId>
     <artifactId>vl-kernel</artifactId>
-    <version>2.8.0-SNAPSHOT</version>
+    <version>2.15.0-SNAPSHOT</version>
 
     <properties>
         <vertx.version>4.0.0-milestone5</vertx.version>
@@ -52,7 +52,7 @@
         <docker.helmclient>/usr/local/bin</docker.helmclient>
         <docker.verticle.file>${shadedServerJarName}-fat.jar</docker.verticle.file>
         <docker.container.port>8080</docker.container.port>
-        <lib-dnp-javasdk.version>2.9.0-integration-TLNK-26358-workaround-SNAPSHOT</lib-dnp-javasdk.version>
+        <lib-dnp-javasdk.version>2.15.0-integration-TLNK-26358-workaround-SNAPSHOT</lib-dnp-javasdk.version>
     </properties>
 
     <reporting>
@@ -189,6 +189,7 @@
                                     <run>useradd -d /home/tlkernel -m -s /bin/bash tlkernel</run>
                                     <run>chown tlkernel ${docker.verticle.home}</run>
                                     <run>chown tlkernel ${docker.helmclient}</run>
+                                    <run>chown tlkernel /usr/local</run>
                                 </runCmds>
                                 <user>tlkernel</user>
                                 <cmd>${docker.cmd}</cmd>

@@ -136,8 +136,8 @@ public class DnpContextRxImpl implements DnpContextRx {
                                              this.transportClient.events())
                                .map(SolutionClientImpl::new)
                                .onErrorReturn(ex -> { // fail safe
-                                   logger.error("Failed to retrieve Solution ID; constructing SolutionClient" +
-                                                "with empty ID", ex);
+                                   logger.error("Failed to retrieve Solution ID; constructing SolutionClient"
+                                           + "with empty ID", ex);
                                    return new SolutionClientImpl("");
                                });
     }

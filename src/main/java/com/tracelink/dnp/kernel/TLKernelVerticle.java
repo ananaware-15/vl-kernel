@@ -87,7 +87,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
     private MPFMessagePipelineManagerRegistry pipelineManagerRegistry;
     private TLMessageHandlerRegistry messageHandlerRegistry;
-    TLLoaderManager loaderManager = new TLLoaderManager();
+    private TLLoaderManager loaderManager = new TLLoaderManager();
 
 
     private static Maybe<DeploymentData> expandJarToTmpDir(DeploymentData dd) {
@@ -525,7 +525,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .map(verticle -> (TLApplicationVerticle) verticle)
                 .doOnSuccess(verticle -> verticle.setMessageRegistries(pipelineManagerRegistry,
                         messageHandlerRegistry))
-//                .doOnSuccess(verticle -> verticle.setRegistry(mpfRegistry))
                 .flatMap(verticle -> vertx.rxDeployVerticle(verticle, dd.deploymentOptions()))
                 .doOnError(err -> baseLogger.error("Error While Deploying Verticle: ", err))
                 .retryWhen((Flowable<Throwable> flowable) -> flowable.take(3).delay(2000, TimeUnit.MILLISECONDS));

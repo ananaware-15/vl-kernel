@@ -60,16 +60,14 @@ public class TLLoaderManager {
         return holder;
     }
 
-    void release(ClassLoaderHolder holder) {
-        synchronized (this) {
-            if (--holder.refCount == 0) {
-                classLoaders.remove(holder.group);
-                if (holder.loader instanceof Closeable) {
-                    try {
-                        ((Closeable) holder.loader).close();
-                    } catch (IOException e) {
-                        // log.debug("Issue when closing isolation group loader", e);
-                    }
+    synchronized void release(ClassLoaderHolder holder) {
+        if (--holder.refCount == 0) {
+            classLoaders.remove(holder.group);
+            if (holder.loader instanceof Closeable) {
+                try {
+                    ((Closeable) holder.loader).close();
+                } catch (IOException e) {
+                    // log.debug("Issue when closing isolation group loader", e);
                 }
             }
         }

@@ -44,10 +44,10 @@ public class NetworkAdminClient {
                                                String ownerId,
                                                String processNetworkId,
                                                EventClientRx eventClientRx) {
-        return Single.just(generateRequest(appName, ownerId, processNetworkId))
-                .flatMap(req -> eventClientRx.send(EVENT_NAME, APP_NAME, req,
-                                                   NetworkAdministrationGetSolutionIdResponseV1.class))
-                .map(NetworkAdministrationGetSolutionIdResponseV1::getSolutionId);
+        return Single.fromCallable(() -> generateRequest(appName, ownerId, processNetworkId))
+                     .flatMap(req -> eventClientRx.send(EVENT_NAME, APP_NAME, req,
+                                                        NetworkAdministrationGetSolutionIdResponseV1.class))
+                     .map(NetworkAdministrationGetSolutionIdResponseV1::getSolutionId);
     }
 
     private static NetworkAdministrationGetSolutionIdV1 generateRequest(String appName,

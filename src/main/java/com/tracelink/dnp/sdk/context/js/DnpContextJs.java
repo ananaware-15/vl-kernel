@@ -4,7 +4,7 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.solution.rx.SolutionClientRx;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
@@ -133,7 +133,7 @@ public class DnpContextJs implements TLContext {
     }
 
     @HostAccess.Export
-    public SolutionClient solution() {
+    public SolutionClientRx solution() {
         return dnpContextRx.solution();
     }
 

@@ -31,6 +31,6 @@ public class SolutionClientRxImpl implements SolutionClientRx {
     @Override
     @HostAccess.Export
     public Single<String> id() {
-        return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClientRx).toSingle();
+        return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClientRx);
     }
 }

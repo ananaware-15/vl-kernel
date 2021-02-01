@@ -8,6 +8,7 @@ import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Maybe;
+import io.reactivex.Single;
 
 import java.util.concurrent.TimeUnit;
 
@@ -63,19 +64,18 @@ public class SolutionIdCache {
      * @param eventClientRx     - RX Event Client
      * @return The Solution ID
      */
-    public static Maybe<String> getSolutionId(String appName,
+    public static Single<String> getSolutionId(String appName,
                                               String ownerId,
                                               String processNetworkId,
                                               EventClientRx eventClientRx) {
         if (PropertiesUtils.isLocal()) {
-            return Maybe.just(DUMMY_LOCAL_SOLUTION_ID);
+            return Single.just(DUMMY_LOCAL_SOLUTION_ID);
         } else {
             String cacheKey = generateCacheKey(appName, ownerId, processNetworkId);
             return Maybe.just(cacheKey)
                     .flatMap(key -> Maybe.fromCallable(() -> INSTANCE.solutionIdCache.getIfPresent(key)))
                     .switchIfEmpty(NetworkAdminClient.getSolutionId(appName, ownerId, processNetworkId, eventClientRx)
-                                                     .doOnSuccess(id -> INSTANCE.solutionIdCache.put(cacheKey, id)))
-                    .toMaybe();
+                                                     .doOnSuccess(id -> INSTANCE.solutionIdCache.put(cacheKey, id)));
         }
     }
 

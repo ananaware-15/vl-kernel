@@ -78,7 +78,6 @@ public class JsTransitionActionHandler extends JsEntity {
             public String toState() {
                 return transitionHandlerInfo.getToState();
             }
-
             @Override
             public String objectType() {
                 return transitionHandlerInfo.getObjectType();
@@ -86,6 +85,11 @@ public class JsTransitionActionHandler extends JsEntity {
 
             @Override
             public String[] uses() {
+                return new String[0];
+            }
+
+            @Override
+            public String[] enforcementPoints() {
                 return new String[0];
             }
         };

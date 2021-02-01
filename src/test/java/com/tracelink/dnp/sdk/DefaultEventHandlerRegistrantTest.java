@@ -23,6 +23,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.reactivex.Maybe;
+import io.reactivex.Single;
 import io.vertx.core.Context;
 import io.vertx.micrometer.backends.BackendRegistries;
 import org.apache.commons.collections4.ListUtils;
@@ -73,7 +74,7 @@ public class DefaultEventHandlerRegistrantTest {
         PowerMockito.mockStatic(SolutionIdCache.class);
         String solutionId = "xyz";
         PowerMockito.when(SolutionIdCache.getSolutionId(any(), any(), any(), any(EventClientRx.class)))
-                    .thenReturn(Maybe.just(solutionId));
+                    .thenReturn(Single.just(solutionId));
     }
 
     @AfterClass

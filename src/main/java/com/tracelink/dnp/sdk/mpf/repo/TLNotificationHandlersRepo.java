@@ -8,16 +8,11 @@
 
 package com.tracelink.dnp.sdk.mpf.repo;
 
-import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseNotificationProcessor;
 
 import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
-
-import io.vertx.reactivex.core.Vertx;
-
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_NOTIFICATION_HANDLER_REPOSITORY_KEY;
 
 /**
  * The singleton class to store all the notification message handler processor

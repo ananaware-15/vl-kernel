@@ -12,10 +12,6 @@ import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseDeciderProcessor;
 
 import java.util.Optional;
 
-import io.vertx.reactivex.core.Vertx;
-
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_DECIDER_HANDLER_REPOSITORY_KEY;
-
 /**
  * The singleton class to store all the decider message handler processor
  */

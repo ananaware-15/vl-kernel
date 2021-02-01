@@ -134,7 +134,7 @@ public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcess
 
     }
 
-    private Single<MPFIntermidateMessage> preProcess(MPFIntermidateMessage mpfIntermidateMessage) {
+    protected Single<MPFIntermidateMessage> preProcess(MPFIntermidateMessage mpfIntermidateMessage) {
         return MessageUtils.decodePayload(mpfIntermidateMessage, moduleContext).map(decodedPayload -> {
             mpfIntermidateMessage.setPayload(decodedPayload);
             return mpfIntermidateMessage;

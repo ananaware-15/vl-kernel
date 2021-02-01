@@ -12,10 +12,6 @@ import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseActivityProcessor;
 
 import java.util.Optional;
 
-import io.vertx.reactivex.core.Vertx;
-
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_ACTIVITY_HANDLER_REPOSITORY_KEY;
-
 /**
  * The singleton class to store all the activity message handler processor
  */

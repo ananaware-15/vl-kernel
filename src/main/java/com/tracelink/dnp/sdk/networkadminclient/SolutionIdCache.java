@@ -38,6 +38,7 @@ public class SolutionIdCache {
      * @param ownerId           - Owner ID
      * @param processNetworkId  - Process Network ID
      * @param eventClient       - Non-RX Event Client
+     * @param logger            - Context logger
      * @return The Solution ID
      */
     public static Try<String> getSolutionId(String appName,
@@ -65,6 +66,7 @@ public class SolutionIdCache {
      * @param ownerId           - Owner ID
      * @param processNetworkId  - Process Network ID
      * @param eventClientRx     - RX Event Client
+     * @param logger            - Context logger
      * @return The Solution ID
      */
     public static Single<String> getSolutionId(String appName,

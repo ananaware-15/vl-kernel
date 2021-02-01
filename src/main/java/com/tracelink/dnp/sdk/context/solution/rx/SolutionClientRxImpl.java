@@ -17,6 +17,13 @@ public class SolutionClientRxImpl implements SolutionClientRx {
     private final EventClientRx eventClientRx;
     private final ContextLogger logger;
 
+    /**
+     * Construct a SolutionClientRxImpl.
+     *
+     * @param header        - Internal request header
+     * @param eventClientRx - Event client (RX)
+     * @param logger        - Context logger
+     */
     public SolutionClientRxImpl(HeadersInternalRequestHeaderV2 header,
                                 EventClientRx eventClientRx,
                                 ContextLogger logger) {

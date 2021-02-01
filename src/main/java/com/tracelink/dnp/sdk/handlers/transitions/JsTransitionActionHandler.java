@@ -78,6 +78,7 @@ public class JsTransitionActionHandler extends JsEntity {
             public String toState() {
                 return transitionHandlerInfo.getToState();
             }
+
             @Override
             public String objectType() {
                 return transitionHandlerInfo.getObjectType();

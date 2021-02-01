@@ -27,7 +27,7 @@ import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.events.impl.EventHandlerData;
 import com.tracelink.dnp.sdk.events.impl.IntermediateRequest;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
-import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
+import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
@@ -86,6 +86,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.when;
@@ -133,7 +134,7 @@ public class TLEventProcessorTest {
     @Before
     public void setUp() throws Exception {
         PowerMockito.mockStatic(ApplicationHealthCheck.class);
-        PowerMockito.when(ApplicationHealthCheck.isHealthy()).thenReturn(true);
+        PowerMockito.when(ApplicationHealthCheck.isHealthy(anyInt())).thenReturn(true);
         contextLogger = PowerMockito.mock(ContextLogger.class);
 
         processEventSuccess = PowerMockito.mock(Counter.class);
@@ -1093,7 +1094,7 @@ public class TLEventProcessorTest {
 
     @Test
     public void testHandlerFullPipeServiceUnavailable() throws InterruptedException {
-        PowerMockito.when(ApplicationHealthCheck.isHealthy()).thenReturn(false);
+        PowerMockito.when(ApplicationHealthCheck.isHealthy(anyInt())).thenReturn(false);
         Vertx vertx = Vertx.vertx();
         WorldviewClientsCache.getInstance().init(vertx);
         TLEventHandlerGood goodHandler = new TLEventHandlerGood();

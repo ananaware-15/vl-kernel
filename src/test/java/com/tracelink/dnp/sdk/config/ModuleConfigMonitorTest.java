@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.config;
 
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import io.reactivex.Completable;
 import org.junit.Before;
 import org.junit.Test;
 
@@ -11,7 +12,6 @@ import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
-
 
 public class ModuleConfigMonitorTest {
 
@@ -35,14 +35,19 @@ public class ModuleConfigMonitorTest {
 
         // Notify config change for module 1, should invoke handler twice
         Map<String, Object> config = Map.of(configNameKey, moduleName1);
-        ModuleConfigMonitor.notify(moduleContext1, config);
+        ModuleConfigMonitor.notify(moduleContext1, config)
+                .test()
+                .assertNoErrors();
+
         assertThat(notifyCount.get(), is(2));
     }
 
-    private void onConfigChange(Map<String, Object> configMap) {
-        assertTrue(configMap.containsKey(configNameKey));
-        assertThat(configMap.get(configNameKey), is(moduleName1));
-        notifyCount.incrementAndGet();
+    private Completable onConfigChange(Map<String, Object> configMap) {
+        return Completable.fromAction(() -> {
+            assertTrue(configMap.containsKey(configNameKey));
+            assertThat(configMap.get(configNameKey), is(moduleName1));
+            notifyCount.incrementAndGet();
+        });
     }
 
     private ModuleContext generateModuleContext(String name) {

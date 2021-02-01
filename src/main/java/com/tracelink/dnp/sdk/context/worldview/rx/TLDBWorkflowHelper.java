@@ -36,7 +36,6 @@ import software.amazon.awssdk.utils.StringUtils;
 
 public class TLDBWorkflowHelper {
     private static final String KEY = "id";
-    private static final String DATA = "data";
     private static final String SCHEMA_ID = "schemaId";
     private static final String SCHEMA_CONNECTOR = "#";
     private static final String TRANSITION_MESSAGE = "workflow-manager:workflow-transition:v1";
@@ -77,9 +76,7 @@ public class TLDBWorkflowHelper {
                 .toSingle()
                 .flatMapCompletable(newObject -> {
                     Completable result = Completable.complete();
-                    if (newObject.containsKey(DATA)
-                            && newObject.getJsonObject(DATA)
-                            .containsKey(JsonAttributes.WORKFLOW_BASE_STATE)) {
+                    if (newObject.containsKey(JsonAttributes.WORKFLOW_BASE_STATE)) {
                         result = isValidTransition(json, context, newObject, condition, tldb);
                     }
                     return result;
@@ -109,8 +106,8 @@ public class TLDBWorkflowHelper {
                 })
                 .flatMapCompletable(existingObject -> {
                     Completable result = Completable.complete();
-                    if (!newObject.getJsonObject(DATA).getString(JsonAttributes.WORKFLOW_BASE_STATE)
-                            .equals(existingObject.getJsonObject(DATA).getString(JsonAttributes.WORKFLOW_BASE_STATE))) {
+                    if (!newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE)
+                            .equals(existingObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))) {
                         result = validateTransition(dnpContextRx, newObject, existingObject)
                                 .andThen(Completable.defer(() ->
                                         invokeConditionHandler(json, dnpContextRx, newObject, existingObject,
@@ -127,15 +124,12 @@ public class TLDBWorkflowHelper {
                     return response.getData().getTransitions().stream()
                             .filter(transition ->
                                     (StringUtils.equals(
-                                            newObject.getJsonObject(DATA).getString(JsonAttributes.WORKFLOW_BASE_STATE),
+                                            newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE),
                                             transition.getToState()))
                                             && StringUtils.equals(
-                                            existingObject.getJsonObject(DATA)
-                                                    .getString(JsonAttributes.WORKFLOW_BASE_STATE),
+                                            existingObject.getString(JsonAttributes.WORKFLOW_BASE_STATE),
                                             transition.getFromState())
                             ).findAny();
-                    //TODO When base schema for objects is updated to have the correct state fields, this will
-                    //TODO need to be updated to use them.
                 }).flatMapCompletable(matchingTransition -> {
                     if (matchingTransition.isPresent()) {
                         return Completable.complete();
@@ -150,7 +144,7 @@ public class TLDBWorkflowHelper {
                                                                                                 JsonObject newObject) {
         WorkflowManagerReadWorkflowVersionV1 request = new WorkflowManagerReadWorkflowVersionV1()
                 .withData(new com.tracelink.dnp.pojos.workflowmanager.readworkflowversionv1.Data()
-                        .withObjectType(newObject.getString(JsonAttributes.OBJECT_TYPE))
+                        .withObjectType(getObjectTypeFromHeader(newObject))
                         .withOwnerId(context.headers().event().ownerId()));
         context.log().info("Workflow TLDBClientRxImpl Initializing workflow state for new object");
         //TODO Cache response to prevent strain on subsequent inserts
@@ -186,12 +180,11 @@ public class TLDBWorkflowHelper {
                         .withObjectType(newObject.getString(JsonAttributes.OBJECT_TYPE))
                         .withPayloadRef(json)
                         .withToState(new WorkflowState()
-                                //TODO: extract the state from inner data in 'getConditionState', handle exceptions
-                                .withBaseState(getConditionState(newObject, JsonAttributes.WORKFLOW_BASE_STATE))
-                                .withSubState(getConditionState(newObject, JsonAttributes.WORKFLOW_SUB_STATE)))
+                                .withBaseState(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))
+                                .withSubState(newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE)))
                         .withFromState(new WorkflowState()
-                                .withBaseState(getConditionState(existingObject, JsonAttributes.WORKFLOW_BASE_STATE))
-                                .withSubState(getConditionState(existingObject, JsonAttributes.WORKFLOW_SUB_STATE))));
+                                .withBaseState(existingObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))
+                                .withSubState(existingObject.getString(JsonAttributes.WORKFLOW_SUB_STATE))));
         Single<Boolean> result = Single.just(true);
         if (!condition.getData().getFromState().equals(condition.getData().getToState())) {
             context.log().debug("Workflow TLDBClientRxImpl invoking the condition handler");
@@ -355,20 +348,16 @@ public class TLDBWorkflowHelper {
                 .flatMap(response -> {
                     Optional<Transition> beginTransition = response.getData().getTransitions().stream()
                             .filter(transition -> StringUtils.equals(BEGIN_STATE, transition.getFromState())).findAny();
-                    //TODO When base schema for objects is updated to have the correct state fields, this will
-                    //TODO need to be updated to use them.
                     if (beginTransition.isPresent()) {
                         Transition transition = beginTransition.get();
                         if (StringUtils
-                                .isEmpty(newObject.getJsonObject(DATA).getString(JsonAttributes.WORKFLOW_BASE_STATE))
+                                .isEmpty(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))
                                 || StringUtils
-                                .equals(newObject.getJsonObject(DATA).getString(JsonAttributes.WORKFLOW_BASE_STATE),
+                                .equals(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE),
                                         transition.getToState())) {
                             condition.getData().getToState().setBaseState(transition.getToState());
-                            JsonObject data = newObject.getJsonObject(DATA);
-                            data.put(JsonAttributes.WORKFLOW_BASE_STATE,
+                            newObject.put(JsonAttributes.WORKFLOW_BASE_STATE,
                                     condition.getData().getToState().getBaseState());
-                            newObject.put(DATA, data);
                         } else {
                             return Single.error(new ValidationException("Invalid BaseState for Transition"));
                         }
@@ -397,7 +386,7 @@ public class TLDBWorkflowHelper {
                         .withFromState(new WorkflowState().withBaseState(BEGIN_STATE)));
         WorkflowManagerReadWorkflowVersionV1 request = new WorkflowManagerReadWorkflowVersionV1()
                 .withData(new com.tracelink.dnp.pojos.workflowmanager.readworkflowversionv1.Data()
-                        .withObjectType(newObject.getString(JsonAttributes.OBJECT_TYPE))
+                        .withObjectType(getObjectTypeFromHeader(newObject))
                         .withOwnerId(context.headers().event().ownerId()));
         context.log().debug(
                 "Workflow TLDBClientRxImpl Initializing workflow state for new object");
@@ -438,22 +427,30 @@ public class TLDBWorkflowHelper {
                 .getString(KEY);
     }
 
-    private static String getConditionState(JsonObject jsonObject, String key) {
-        return jsonObject.getJsonObject("data").getString(key);
-    }
-
     /**
      * If an object doesn't exist, the system needs to be able to parse a Begin state.
-     * TODO Update this reference to the base object schema once that change is live
      *
      * @return begin state json
      */
     private static String getBeginStateJson() {
         return "{\n"
-                + "    \"data\": {\n"
-                + "        \"testBaseState\": \"Begin\",\n"
-                + "        \"testSubState\": \"Begin\"\n"
-                + "    }\n"
+                + "    \"currentBaseState\": \"Begin\",\n"
+                + "    \"currentSubState\": \"Begin\"\n"
                 + "}";
+    }
+
+    /**
+     * When requesting workflow version, the version is not included on the object type.
+     *
+     * @param newObject Object being saved
+     * @return objectType without version
+     */
+    private static String getObjectTypeFromHeader(JsonObject newObject) {
+        String objectType = newObject.getString(JsonAttributes.OBJECT_TYPE);
+        String[] parsedObjectType = objectType.split(":");
+        if (parsedObjectType.length > 1) {
+            objectType = String.join(":", parsedObjectType[0], parsedObjectType[1]);
+        }
+        return objectType;
     }
 }

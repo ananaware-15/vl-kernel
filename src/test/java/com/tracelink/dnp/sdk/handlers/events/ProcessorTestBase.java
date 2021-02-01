@@ -10,7 +10,7 @@ import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
-import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
+import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
@@ -31,6 +31,7 @@ import java.util.Map;
 
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.powermock.api.mockito.PowerMockito.mock;
 
 @SuppressWarnings({"unchecked"})
@@ -70,7 +71,7 @@ public class ProcessorTestBase extends ContextTestHelper {
     public void beforeEach() throws Exception {
         super.beforeEach();
         PowerMockito.mockStatic(ApplicationHealthCheck.class);
-        PowerMockito.when(ApplicationHealthCheck.isHealthy()).thenReturn(true);
+        PowerMockito.when(ApplicationHealthCheck.isHealthy(anyInt())).thenReturn(true);
         io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject();
         jsonObject.put("deploymentName", "dep1");
         jsonObject.put("provider", "tracelink");

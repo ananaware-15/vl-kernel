@@ -72,9 +72,9 @@ public class DnpEventProcessorJs
     }
 
     @Override
-    protected void onConfigChange(Map<String, Object> configMap) {
-        super.onConfigChange(configMap);
-        handler.reloadGraalContextPool();
+    protected Completable onConfigChange(Map<String, Object> configMap) {
+        return super.onConfigChange(configMap)
+                .andThen(Completable.fromAction(handler::reloadGraalContextPool));
     }
     
     /**
@@ -143,7 +143,10 @@ public class DnpEventProcessorJs
     }
 
     private Single<DnpContextJs> getContext(TLContext context) {
-        return Single.fromCallable(() -> (DnpContextJs) context)
+        return Try.ofNullable(context)
+                .mapException(ex -> new IllegalArgumentException("Context cannot be null"))
+                .mapTry(DnpContextJs.class::cast)
+                .toSingle()
                 .doOnError(ex -> context.log().error("Failed to convert TLContext to DnpContextJs", ex));
     }
 
@@ -227,16 +230,14 @@ public class DnpEventProcessorJs
         }
 
         public CompletableSource preRegister(DnpContextJs dnpContextJs) {
-            return execute(graalContextPool, dnpContextJs, "preRegister", dnpContextJs)
-                    .recoverWith(this::ignoreUnsupportedOperationException)
-                    .toMaybe()
+            return asyncExecute(graalContextPool, dnpContextJs, "preRegister", dnpContextJs)
+                    .onErrorResumeNext(this::ignoreUnsupportedOperationException)
                     .ignoreElement();
         }
 
         public CompletableSource preDestroy(DnpContextJs dnpContextJs) {
-            return execute(graalContextPool, dnpContextJs, "preDestroy", dnpContextJs)
-                    .recoverWith(this::ignoreUnsupportedOperationException)
-                    .toMaybe()
+            return asyncExecute(graalContextPool, dnpContextJs, "preDestroy", dnpContextJs)
+                    .onErrorResumeNext(this::ignoreUnsupportedOperationException)
                     .ignoreElement();
         }
 
@@ -249,8 +250,8 @@ public class DnpEventProcessorJs
                     .map(val -> JacksonCodec.decodeValue(val, getResponseType()));
         }
 
-        private Try<String> ignoreUnsupportedOperationException(Throwable throwable) {
-            return throwable instanceof UnsupportedOperationException ? Try.success(null) : Try.failure(throwable);
+        private Single<String> ignoreUnsupportedOperationException(Throwable throwable) {
+            return throwable instanceof UnsupportedOperationException ? Single.just("") : Single.error(throwable);
         }
 
         @SuppressWarnings({"rawtypes", "unchecked"})

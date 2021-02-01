@@ -111,7 +111,10 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
     }
 
     private Single<DnpContextRx> getContext(TLContext context) {
-        return Single.fromCallable(() -> (DnpContextRx) context)
+        return Try.ofNullable(context)
+                .mapException(ex -> new IllegalArgumentException("Context cannot be null"))
+                .mapTry(DnpContextRx.class::cast)
+                .toSingle()
                 .doOnError(ex -> context.log().error("Failed to convert TLContext to DnpContextRx", ex));
     }
 

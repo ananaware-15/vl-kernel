@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
+import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.Launcher;
@@ -75,7 +76,7 @@ public class TLLauncher extends Launcher {
                 content = new FileInputStream(clusterIgnitePath);
             }
 
-            System.out.printf("Ignite FIle URL: %s \n\t Ignite File Content: %s", url,
+            System.out.printf("Ignite File URL: %s \n\t Ignite File Content: %s", url,
                     IOUtils.toString(content, "UTF-8"));
 
             this.clusterManager = new IgniteClusterManager(url);
@@ -90,28 +91,44 @@ public class TLLauncher extends Launcher {
 
     @Override
     public void afterStartingVertx(Vertx vertx) {
-        if (!new PropertiesUtils().isLocal()) {
+        PropertiesUtils propertiesUtils = new PropertiesUtils();
+
+        if (!propertiesUtils.isLocal() || propertiesUtils.isLocalIgnite()) {
             UUID localNodeId = UUID.fromString(clusterManager.getNodeId());
             String nodeInfo = clusterManager.getNodeInfo().toString();
             vertx.setPeriodic(2000L, aLong -> {
+
                 boolean active = Try.success(true)
                         .map(() -> clusterManager.getIgniteInstance().cluster().pingNode(localNodeId))
                         .orElse(false);
+
                 if (!active) {
-                    if (shutdownInitiated.getAndSet(true)) {
-                        //if shutdownInitiated is true no need to invoke System.exit(1). Here just close the vertex.
-                        vertx.close();
-                    } else {
-                        //if shutdownInitiated is false invoke System.exit(1);
-                        System.out.printf("%s with nodeId %s has left the cluster and is not active any more. "
-                                        + "Thread [%s] Initiating Vertx shutdown...\n",
-                                nodeInfo, localNodeId, Thread.currentThread().getName());
-                        vertx.close(closeResult -> {
-                            System.out.println("Exiting the system");
-                            System.exit(1);
-                        });
-                    }
+                    shutdown(vertx, nodeInfo, localNodeId);
                 }
+            });
+        }
+    }
+
+    private void shutdown(Vertx vertx, String nodeInfo, UUID localNodeId) {
+        // Note: Once vertx is shutdown it will not accept further connections and
+        // kubernetes will automatically kill the pod if liveness probe is configured.
+        LivenessManager.getInstance()
+                .setAliveStatusFalse("clusterManager ping failed");
+
+        System.out.printf("Liveness failed with reason: %s\n",
+                LivenessManager.getInstance().getLivenessStatus().getReasonCode());
+
+        if (shutdownInitiated.getAndSet(true)) {
+            //if shutdownInitiated is true just close vertex.
+            vertx.close();
+        } else {
+            System.out.printf(
+                    "%s with nodeId %s has left the cluster and is not active any more. "
+                            + "Thread [%s] Initiating Vertx shutdown...\n",
+                    nodeInfo, localNodeId, Thread.currentThread().getName());
+            vertx.close(closeResult -> {
+                System.out.println("Vertx shutdown");
+                System.exit(1);
             });
         }
     }

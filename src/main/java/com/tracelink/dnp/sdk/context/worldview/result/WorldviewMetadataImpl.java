@@ -13,6 +13,8 @@ public class WorldviewMetadataImpl implements Metadata {
     private String indexTarget;
     private long dbTxId;
 
+    public WorldviewMetadataImpl() {}
+
     /**
      * Construct the document metadata with worldview document metadata
      * @param metadata document metadata

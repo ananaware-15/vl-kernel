@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk;
 
-import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
@@ -12,15 +11,15 @@ import com.tracelink.dnp.sdk.authzclient.opa.OpaConfigurationConstants;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
-import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
-import com.tracelink.dnp.sdk.healthcheck.TldbHealthCheck;
+import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
+import com.tracelink.dnp.sdk.health.check.TldbHealthCheck;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
-import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -32,13 +31,14 @@ import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
-import java.nio.file.Files;
-import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -46,7 +46,7 @@ import java.util.stream.Collectors;
 
 public class TLApplicationVerticle extends TLBaseVerticle {
     private LegacyApplicationVerticleDelegate legacyDelegate;
-    private final List<InternalDelegate> internalDelegates = Lists.newArrayList();
+    private final List<InternalDelegate> internalDelegates = Collections.synchronizedList(new ArrayList<>());
     protected VaultKeyLoader vaultKeyLoader = null;
     private TLOpaClient opaClient;
     private TLPolicyLoader policyLoader;
@@ -85,10 +85,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      */
     @Override
     protected Completable onStartup() {
-
-        return Observable.fromIterable(internalDelegates).flatMapCompletable(InternalDelegate::onStartup)
+        return Completable.defer(this::startAppHealthChecks)
+                .andThen(Observable.fromIterable(internalDelegates).flatMapCompletable(InternalDelegate::onStartup))
                 .andThen(Completable.defer(this::initializePolicyClient))
-                .andThen(Completable.defer(this::startHealthChecks))
                 .andThen(Completable.fromAction(() -> baseLogger.info("Application module onStartup complete")));
     }
 
@@ -138,9 +137,13 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     @Override
-    protected void onConfigChange(Map<String, Object> configMap) {
-        super.onConfigChange(configMap);
-        internalDelegates.forEach(delegate -> delegate.onConfigChange(configMap));
+    protected Completable onConfigChange(Map<String, Object> configMap) {
+        Completable configWork = Single.just(internalDelegates)
+                .flatMapCompletable(delegates -> Observable.fromIterable(delegates)
+                        .flatMapCompletable(delegate -> delegate.onConfigChange(configMap))
+                        .onErrorComplete());
+
+        return super.onConfigChange(configMap).andThen(configWork);
     }
 
     protected String getBasePackageForEvents() {
@@ -162,17 +165,17 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             baseLogger.info("Routing is enabled, prefix is: " + moduleContext.getPrefix());
         }
 
+        // Legacy and DnpRx delegates needed for all module types
         legacyDelegate = new LegacyApplicationVerticleDelegate(this);
         this.internalDelegates.add(legacyDelegate);
-        this.internalDelegates.add(new DnpApplicationVerticleDelegate(this));
         this.internalDelegates.add(new DnpApplicationVerticleDelegateRx(this));
 
-        if (Files.exists(Paths.get(JsUtils.JS_DIRECTORY))) {
+        if (moduleContext.getModuleType() == ModuleType.JAVASCRIPT) {
+            // DnpJs delegate only needed for JavaScript modules
             this.internalDelegates.add(new DnpApplicationVerticleDelegateJs(this));
         } else {
-            baseLogger.debug(
-                    "The directory {} does not exist. Therefore no JavaScript modules or handlers will be loaded.",
-                    JsUtils.JS_DIRECTORY);
+            // Dnp delegate only needed for Java modules
+            this.internalDelegates.add(new DnpApplicationVerticleDelegate(this));
         }
 
         AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
@@ -197,11 +200,11 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                                 .toSingleDefault(pairList));
 
         return initializeDelegates
-                .flatMap(list -> Single.merge(list.stream()
-                        .map(this::registerDelegateConsumers)
-                        .collect(Collectors.toList()))
-                        .toList())
-                .ignoreElement()
+                .flatMapCompletable(list -> Observable.fromIterable(list)
+                        .flatMapCompletable(pair -> Single.just(pair)
+                                .observeOn(Schedulers.io())
+                                .flatMap(this::registerDelegateConsumers)
+                                .ignoreElement()))
                 .andThen(Completable.defer(this::registerDefaultEventHandlers));
     }
 
@@ -276,7 +279,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         }
     }
 
-    private Completable startHealthChecks() {
+    private Completable startAppHealthChecks() {
         ApplicationHealthCheck.init(getVertx(), 1000L);
         if (EnvironmentUtils.isWvEnabled() && !PropertiesUtils.isLocal()) {
             ApplicationHealthCheck.register(new TldbHealthCheck(getVertx(), baseLogger));
@@ -295,9 +298,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         final TLApplicationVerticle parent;
         final ContextLogger defaultLogger;
         InitialSettings initialSettings;
-        List<TLApplicationModuleHolder> appModuleHolders = Lists.newArrayList();
-        List<TLEventProcessor> eventProcessors = Lists.newArrayList();
-        List<TLMessageProcessor> messageProcessors = Lists.newArrayList();
+        List<TLApplicationModuleHolder> appModuleHolders = Collections.synchronizedList(new ArrayList<>());
+        List<TLEventProcessor> eventProcessors = Collections.synchronizedList(new ArrayList<>());
+        List<TLMessageProcessor> messageProcessors = Collections.synchronizedList(new ArrayList<>());
 
         InternalDelegate(TLApplicationVerticle parent) {
             LogLicensePlate logLicensePlate = new LogLicensePlate(parent.baseLogger.getLicensePlate());
@@ -328,7 +331,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     .doOnError(ex -> defaultLogger.error("Error While generating initial settings for module", ex));
         }
 
-        protected void onConfigChange(Map<String, Object> configMap) {
+        protected Completable onConfigChange(Map<String, Object> configMap) {
+            return Completable.complete();
         }
 
         Single<InternalDelegate> loadSchemasToCacheRepo(ModuleContext moduleContext,

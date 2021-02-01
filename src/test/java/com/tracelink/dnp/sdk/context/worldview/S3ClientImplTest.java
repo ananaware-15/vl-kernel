@@ -655,6 +655,16 @@ public class S3ClientImplTest extends S3ClientTestBase {
         } catch (Exception e) {
             Assert.fail();
         }
+
+        // list objects with empty keyRelative
+        try {
+            ListObjectsV2Response response =
+                    s3ClientUnderTest.listObjects(S3TypeEnum.DYNAMIC, "", s3Options).get();
+            Assert.assertNotNull(response);
+            Assert.assertEquals(response.contents().size(), 10);
+        } catch (Exception e) {
+            Assert.fail();
+        }
     }
 
     @Test

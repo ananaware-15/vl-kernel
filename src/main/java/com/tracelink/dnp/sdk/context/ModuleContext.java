@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.utils.functional.Try;
@@ -30,9 +31,13 @@ public class ModuleContext {
     private final String jsFile;
     private final String deployedAt;
     private final String aws;
+    private final ModuleHealthCheckConfig moduleHealthcheck;
     private final List<ModuleVerticleConfig> configs;
     private final Map<String, Object> configMap;
+
+    @JsonIgnore
     private final ClassLoader moduleClassLoader;
+
     // for access control
     private boolean linking = false;
     private Set<String> linkingOff = new HashSet<>();
@@ -66,6 +71,12 @@ public class ModuleContext {
         this.aws = moduleContextBuilder.aws;
         this.configs = Optional.ofNullable(moduleContextBuilder.configs).orElse(Lists.newArrayList());
         this.configMap = configMap;
+
+        // Get module healthcheck configuration from module configmap.
+        this.moduleHealthcheck = Try.ofNullable(configMap.get("moduleHealthcheck"))
+                .flatMap(obj -> Json.convertValue(obj, ModuleHealthCheckConfig.class))
+                .getOrElseGet(ex -> new ModuleHealthCheckConfig());
+
         this.moduleClassLoader = moduleContextBuilder.moduleClassLoader;
     }
 
@@ -191,6 +202,10 @@ public class ModuleContext {
     public Map<String, Object> getConfigMap() {
         return configMap;
     }
+
+    public ModuleHealthCheckConfig getModuleHealthcheck() {
+        return moduleHealthcheck;
+    }
     
     public ClassLoader getModuleClassLoader() {
         return moduleClassLoader;
@@ -236,18 +251,12 @@ public class ModuleContext {
      */
     public int moduleHash() {
         return new HashCodeBuilder(17, 37)
-                .append(deploymentName)
-                .append(provider)
                 .append(moduleName)
                 .append(moduleType)
-                .append(buildName)
                 .append(appName)
                 .append(applicationId)
                 .append(manifestId)
                 .append(appversionId)
-                .append(jar)
-                .append(jsFile)
-                .append(deployedAt)
                 .toHashCode();
     }
 

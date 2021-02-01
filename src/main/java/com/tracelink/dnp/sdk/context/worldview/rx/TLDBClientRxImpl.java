@@ -23,6 +23,7 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.reactivex.Single;
 
 import org.apache.commons.lang3.tuple.Pair;
@@ -251,11 +252,29 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     }
 
     @Override
+    protected String getUserId() {
+        return Optional.ofNullable(dnpContext)
+                .map(DnpContextRx::headers)
+                .map(Headers::event)
+                .map(EventHeaders::userId)
+                .orElse(null);
+    }
+
+    @Override
     protected String getOwnerId() {
         return Optional.ofNullable(dnpContext)
                 .map(DnpContextRx::headers)
                 .map(Headers::event)
                 .map(EventHeaders::ownerId)
+                .orElse(null);
+    }
+
+    @Override
+    protected String getProcessNetworkId() {
+        return Optional.ofNullable(dnpContext)
+                .map(DnpContextRx::headers)
+                .map(Headers::event)
+                .map(EventHeaders::processNetworkId)
                 .orElse(null);
     }
 

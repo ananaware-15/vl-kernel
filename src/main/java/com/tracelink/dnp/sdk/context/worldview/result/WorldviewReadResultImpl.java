@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview.result;
 
 
 import com.fasterxml.jackson.annotation.JsonGetter;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.tracelink.dnp.api.context.worldview.tldb.result.Facet;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
@@ -13,11 +14,17 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 public class WorldviewReadResultImpl implements ReadResult {
-
+    @JsonDeserialize(contentAs = WorldviewReadResultEntryImpl.class)
     private List<ReadResultEntry> documents;
+    @JsonDeserialize(contentAs = WorldviewFacetImpl.class)
     private List<Facet> facets;
     private String pagingInfo;
     private long dbTxId;
+
+    public WorldviewReadResultImpl() {
+        documents = new ArrayList<>();
+        facets = new ArrayList<>();
+    }
 
     /**
      * Constructor.

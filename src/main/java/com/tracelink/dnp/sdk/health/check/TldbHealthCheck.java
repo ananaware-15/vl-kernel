@@ -1,10 +1,11 @@
-package com.tracelink.dnp.sdk.healthcheck;
+package com.tracelink.dnp.sdk.health.check;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import io.vertx.core.Vertx;
 import io.vertx.core.http.RequestOptions;
 
 public class TldbHealthCheck extends HttpHealthCheck {
+    public static final String NAME = "TldbHealthCheck";
 
     /**
      * @param vertx  the core vertex.
@@ -12,7 +13,7 @@ public class TldbHealthCheck extends HttpHealthCheck {
      */
     public TldbHealthCheck(Vertx vertx, ContextLogger logger) {
         super(new HttpHealthCheckConfigs()
-                .withName("TldbHealthCheck")
+                .withName(NAME)
                 .withVertx(vertx)
                 .withRequestOptions(new RequestOptions().setHost("localhost").setPort(8888).setURI("/health-check"))
                 .withMillisecondsFrequency(60000L)

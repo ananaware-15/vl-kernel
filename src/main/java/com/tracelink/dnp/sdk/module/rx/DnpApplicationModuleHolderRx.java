@@ -7,6 +7,7 @@ import com.tracelink.dnp.sdk.module.common.JavaApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
+import io.reactivex.Single;
 
 public class DnpApplicationModuleHolderRx extends JavaApplicationModuleHolder implements TLApplicationModuleHolder {
     private final DnpApplicationModuleRx applicationModule;
@@ -21,42 +22,57 @@ public class DnpApplicationModuleHolderRx extends JavaApplicationModuleHolder im
         this.applicationModule = applicationModule;
     }
 
-    private Try<DnpContextRx> getContext(TLContext context) {
-        return Try.of(() -> (DnpContextRx) context)
-                .onFailure(ex -> context.log()
+    private Single<DnpContextRx> getContext(TLContext context) {
+        return Try.ofNullable(context)
+                .mapException(ex -> new IllegalArgumentException("Context cannot be null"))
+                .mapTry(DnpContextRx.class::cast)
+                .toSingle()
+                .doOnError(ex -> context.log()
                         .error("Failed to convert TLContext to " + DnpContextRx.class.getName(), ex));
     }
 
     @Override
     public Completable onStart(TLContext context) {
         return getContext(context)
-                .toSingle()
                 .flatMapCompletable(context1 -> Completable.fromAction(() -> applicationModule.onStart(context1))
                         .doOnError(err -> context.log()
-                                .error("Error while executing onStart method of DnpApplicationModuleRx", err))
+                                .error("Error while executing onStart of " + appModuleName, err))
                         .onErrorComplete()
                         .andThen(Completable.defer(() -> applicationModule.start(context1)))
                         .doOnError(err -> context.log()
-                                .error("Error while executing start method of DnpApplicationModuleRx", err))
+                                .error("Error while executing start of " + appModuleName, err))
                         .onErrorComplete());
+    }
+
+    @Override
+    public Completable onConfigChange(TLContext context) {
+        return getContext(context)
+                .flatMapCompletable(applicationModule::configChange)
+                .doOnError(ex -> context.log().error("Error while executing configChange of " + appModuleName, ex))
+                .onErrorComplete();
     }
 
     @Override
     public Completable onFinish(TLContext context) {
         return getContext(context)
-                .toSingle()
                 .flatMapCompletable(context1 -> Completable.fromAction(() -> applicationModule.onFinish(context1))
                         .doOnError(err -> context.log()
-                                .error("Error while executing onStart method of DnpApplicationModuleRx", err))
+                                .error("Error while executing onFinish of " + appModuleName, err))
                         .onErrorComplete()
                         .andThen(Completable.defer(() -> applicationModule.finish(context1)))
                         .doOnError(err -> context.log()
-                                .error("Error while executing start method of DnpApplicationModuleRx", err))
+                                .error("Error while executing finish of " + appModuleName, err))
                         .onErrorComplete());
     }
 
     @Override
     public String toString() {
-        return "Application Module: " + applicationModule.getClass().getName();
+        return "Application Module: " + appModuleName;
+    }
+
+    @Override
+    public Completable doHealthCheck(TLContext context) {
+        return getContext(context)
+                .flatMapCompletable(c -> applicationModule.healthCheck(c));
     }
 }

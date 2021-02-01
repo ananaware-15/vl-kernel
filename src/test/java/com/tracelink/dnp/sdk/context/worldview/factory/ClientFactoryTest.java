@@ -150,7 +150,7 @@ public class ClientFactoryTest {
         String dnpUserMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUser.mapping.json");
         String dnpHikeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHike.mapping.json");
         String schemaIdTypeConflictMapping = ResourceUtils
-                .loadResource("/elasticsearch/mappings/schemaIdTypeConflict.mapping.json");
+                .loadResource("/elasticsearch/additional_mappings/schemaIdTypeConflict.mapping.json");
         List<String> mappings = List.of(dnpUserMapping, dnpHikeMapping, schemaIdTypeConflictMapping);
         PowerMockito.doReturn(mappings).when(clientFactoryMock, "getElasticsearchMapping");
 

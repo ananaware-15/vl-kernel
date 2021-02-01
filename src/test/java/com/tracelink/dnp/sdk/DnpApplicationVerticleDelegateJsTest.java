@@ -26,13 +26,14 @@ import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.transport.EventClientImplTest;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
-import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.handlers.messages.js.DnpActivityProcessorJs;
 import com.tracelink.dnp.sdk.handlers.messages.js.DnpDeciderProcessorJs;
 import com.tracelink.dnp.sdk.handlers.messages.js.DnpNotificationProcessorJs;
-import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
+import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextImpl;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
@@ -62,6 +63,7 @@ import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
@@ -88,6 +90,7 @@ import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
@@ -126,6 +129,7 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
         super.beforeEach();
 
         tldbDelegator = prepareMockTLDBClient();
+        Mockito.when(tldbDelegator.setCacheAdapter(any(TLDBClientRxCacheAdapter.class))).thenReturn(tldbDelegator);
 
         PrefixLookupManager prefixLookupManager = PowerMockito.mock(PrefixLookupManager.class);
         PowerMockito.when(prefixLookupManager.getPrefix(anyString(), anyString(), anyString()))
@@ -218,6 +222,7 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                 new TLAppScanner(coreVertx, moduleContext, annotationProcessor, getBasePackage(), contextLogger);
 
         AtomicReference<DnpContextJs> dnpContextJsSpy = new AtomicReference<>();
+        AtomicReference<ContextLogger> loggerSpy = new AtomicReference<>();
         appScanner.performScan()
                 .flatMapCompletable(results -> jsVerticleDelegate.registerHandlersAndAppModules(moduleContext, results))
                 .andThen(Completable.fromRunnable(() -> {
@@ -225,6 +230,9 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                     // so that we can spy on the methods being called on it
                     dnpContextJsSpy.set(Mockito.spy((DnpContextJs) jsVerticleDelegate.startupContext));
                     jsVerticleDelegate.startupContext = dnpContextJsSpy.get();
+
+                    loggerSpy.set(Mockito.spy(jsVerticleDelegate.defaultLogger));
+                    Whitebox.setInternalState(jsVerticleDelegate, "defaultLogger", loggerSpy.get());
                 }))
                 .test()
                 .assertNoErrors()
@@ -252,6 +260,21 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
         // module-qe onStartup function invokes context.transport(), so to verify onStartup was called we check
         // the context.
         Mockito.verify(dnpContextJsSpy.get(), Mockito.times(1)).transport();
+
+        // Test onConfigChange
+        Map<String, Object> config = Map.of(
+                "key1", "value1",
+                "key2", true
+        );
+        jsVerticleDelegate.onConfigChange(config)
+                .doOnError(err -> fail(err.getMessage()))
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS);
+
+        // module-qe onConfigChange function logs a special message
+        ArgumentCaptor<String> infoLog = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(loggerSpy.get(), Mockito.times(1)).info(infoLog.capture());
+        assertThat(infoLog.getValue(), is("***** New config for module1 key1=" + config.get("key1")));
     }
 
     @Test
@@ -264,6 +287,7 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
 
         AtomicReference<DnpContextJs> dnpContextJsSpy = new AtomicReference<>();
         appScanner.performScan()
+                .map(result -> result.withProxyHandlers(Collections.emptyList()))
                 .flatMapCompletable(results -> jsVerticleDelegate.registerHandlersAndAppModules(moduleContext, results))
                 .andThen(Completable.fromRunnable(() -> {
                     //wrapping the startupContext of the jsVerticleDelegate into a Spy
@@ -275,7 +299,7 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                 .awaitDone(5, TimeUnit.SECONDS);
 
         // the /src/test/resources/js/module-qe directory is a module with 2 handlers
-        assertEquals(3, jsVerticleDelegate.eventProcessors.size());
+        assertEquals(2, jsVerticleDelegate.eventProcessors.size());
 
         jsVerticleDelegate.rxUnRegisterConsumers()
                 .doOnError(err -> fail(err.getMessage()))
@@ -666,7 +690,7 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                 .awaitDone(25, TimeUnit.SECONDS);
 
         PowerMockito.mockStatic(ApplicationHealthCheck.class);
-        PowerMockito.when(ApplicationHealthCheck.isHealthy()).thenReturn(true);
+        PowerMockito.when(ApplicationHealthCheck.isHealthy(anyInt())).thenReturn(true);
 
         PrefixLookupManager prefixLookupManager = PowerMockito.mock(PrefixLookupManager.class);
         PowerMockito.when(prefixLookupManager.getPrefix(anyString(), anyString(), anyString()))

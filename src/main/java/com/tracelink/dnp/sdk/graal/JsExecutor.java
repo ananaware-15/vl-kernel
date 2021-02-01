@@ -39,107 +39,6 @@ public class JsExecutor {
 
     /**
      * Initializes the DnpContextJs with a graal context from the graalContextPool and then executes a java script
-     * function of the source code of this entity synchronously.
-     * When the execution is done the graal context is returned to the pool.
-     *
-     * @param sourceCode       the javaScript source code to be executed.
-     * @param graalContextPool the GraalContextPool from where a graal context will be borrowed to initialize the
-     *                         dnpContextJs. Once the execution is done the graal context will be returned to the pool.
-     * @param dnpContextJs     the DnpContextJs that will be used to evaluate java script function and its arguments.
-     *                         Before executing the DnpContextJs will be initialized with a graal context
-     *                         from graalContextPool.
-     * @param funcName         the java script function name to be executed.
-     * @param funcArgs         the java script args of the function to be executed.
-     * @return returns a Try with JSON String value of the execution result.
-     */
-    public static Try<String> execute(Source sourceCode,
-                                      GraalContextPool graalContextPool,
-                                      DnpContextJs dnpContextJs,
-                                      String funcName,
-                                      Object... funcArgs) {
-        return Try.of(() -> asyncExecute(sourceCode, graalContextPool, dnpContextJs, funcName, funcArgs).blockingGet())
-                .mapException(ex -> (ex instanceof UnsupportedOperationException || Objects.isNull(ex.getCause()))
-                                    ? ex
-                                    : ex.getCause());
-    }
-
-    /**
-     * Executes a java script function of the source code synchronously.
-     * When the execution is done the graal context is returned to the pool.
-     *
-     * @param sourceCode       the javaScript source code to be executed.
-     * @param graalContextPool the GraalContextPool from where a graal context will be borrowed to initialize the
-     *                         dnpContextJs. Once the execution is done the graal context will be returned to the pool.
-     * @param funcName         the java script function name to be executed.
-     * @param funcArgs         the java script args of the function to be executed.
-     * @return returns a Try with JSON String value of the execution result.
-     */
-    public static Try<String> execute(Source sourceCode,
-                                      GraalContextPool graalContextPool,
-                                      String funcName,
-                                      Object... funcArgs) {
-        return Try.of(() -> asyncExecute(sourceCode, graalContextPool, funcName, funcArgs).blockingGet())
-                .mapException(ex -> (ex instanceof UnsupportedOperationException || Objects.isNull(ex.getCause()))
-                                    ? ex
-                                    : ex.getCause());
-    }
-
-    /**
-     * Executes a java script function of the source code of this entity synchronously.
-     *
-     * @param sourceCode the javaScript source code to be executed.
-     * @param context    the graal context that will be used to evaluate java script junction and its arguments.
-     * @param funcName   the java script function name to be executed.
-     * @param funcArgs   the java script args of the function to be executed.
-     * @return returns a Try with graal Value of the execution result.
-     */
-    private static Try<Value> execute(Source sourceCode, GraalContext context, String funcName, Object... funcArgs) {
-        return Try.of(() -> {
-            context.eval(sourceCode);//this is evaluated the first time then it is used from cache.
-            Value jsBinding = context.getBindings(JsUtils.LANG);
-            Optional<Value> jsFunction = Optional.ofNullable(jsBinding.getMember(funcName));
-            if (jsFunction.isEmpty()) {
-                jsFunction = Optional.ofNullable(jsBinding.getMember("exports")).map(val -> val.getMember(funcName));
-            }
-
-            if (jsFunction.isPresent()) {
-                return jsFunction.get().execute(funcArgs);
-            } else {
-                throw new UnsupportedOperationException("Unable to find JavaScript function: " + funcName);
-            }
-        }).recoverWith(ex -> {
-            Throwable throwable = ex;
-            if (ex instanceof PolyglotException) {
-                // If this is a JavaScript Error the exception message will be "ErrorName: Message"
-                List<String> exParts = Try.ofNullable(ex.getMessage())
-                        .filter(msg -> msg.contains(":"))
-                        .map(msg -> {
-                            int idx = msg.indexOf(":");
-                            String name = msg.substring(0, idx).trim();
-                            String message = msg.substring(idx + 1).trim();
-                            return Lists.newArrayList(name, message);
-                        })
-                        .getOrElseGet(ex1 -> new ArrayList<>());
-
-                if (CollectionUtils.isNotEmpty(exParts)) {
-                    Try.ofNullable(ex.getStackTrace())
-                            .filter(trace -> trace.length > 0)
-                            .map(trace -> trace[0])
-                            .map(StackTraceElement::toString)
-                            .onSuccess(str -> exParts.add("at " + str));
-
-                    throwable = getJsError(exParts)
-                            .map(JsError::toThrowable)
-                            .getOrElseGet(ex1 -> ex);
-                }
-            }
-
-            return Try.failure(throwable);
-        });
-    }
-
-    /**
-     * Initializes the DnpContextJs with a graal context from the graalContextPool and then executes a java script
      * function of the source code of this entity asynchronously.
      * When the execution is done the graal context is returned to the pool.
      * Note that the function must be asynchronous and return a Promise.
@@ -161,9 +60,9 @@ public class JsExecutor {
                                               Object... funcArgs) {
         return graalContextPool.borrowContext()
                 .onFailure(ex -> graalContextPool.logInfo(dnpContextJs.log()))
-                .map(dnpContextJs::init)
                 .toSingle()
                 .observeOn(Schedulers.io())
+                .map(dnpContextJs::init)
                 .flatMap(jsctx -> asyncExecute(sourceCode, jsctx.getContext(), funcName, funcArgs))
                 .doFinally(() -> graalContextPool.returnContext(dnpContextJs.getContext()));
     }
@@ -259,6 +158,60 @@ public class JsExecutor {
     }
 
     /**
+     * Executes a java script function of the source code of this entity synchronously.
+     *
+     * @param sourceCode the javaScript source code to be executed.
+     * @param context    the graal context that will be used to evaluate java script junction and its arguments.
+     * @param funcName   the java script function name to be executed.
+     * @param funcArgs   the java script args of the function to be executed.
+     * @return returns a Try with graal Value of the execution result.
+     */
+    private static Try<Value> execute(Source sourceCode, GraalContext context, String funcName, Object... funcArgs) {
+        return Try.of(() -> {
+            context.eval(sourceCode);//this is evaluated the first time then it is used from cache.
+            Value jsBinding = context.getBindings(JsUtils.LANG);
+            Optional<Value> jsFunction = Optional.ofNullable(jsBinding.getMember(funcName));
+            if (jsFunction.isEmpty()) {
+                jsFunction = Optional.ofNullable(jsBinding.getMember("exports")).map(val -> val.getMember(funcName));
+            }
+
+            if (jsFunction.isPresent()) {
+                return jsFunction.get().execute(funcArgs);
+            } else {
+                throw new UnsupportedOperationException("Unable to find JavaScript function: " + funcName);
+            }
+        }).recoverWith(ex -> {
+            Throwable throwable = ex;
+            if (ex instanceof PolyglotException) {
+                // If this is a JavaScript Error the exception message will be "ErrorName: Message"
+                List<String> exParts = Try.ofNullable(ex.getMessage())
+                        .filter(msg -> msg.contains(":"))
+                        .map(msg -> {
+                            int idx = msg.indexOf(":");
+                            String name = msg.substring(0, idx).trim();
+                            String message = msg.substring(idx + 1).trim();
+                            return Lists.newArrayList(name, message);
+                        })
+                        .getOrElseGet(ex1 -> new ArrayList<>());
+
+                if (CollectionUtils.isNotEmpty(exParts)) {
+                    Try.ofNullable(ex.getStackTrace())
+                            .filter(trace -> trace.length > 0)
+                            .map(trace -> trace[0])
+                            .map(StackTraceElement::toString)
+                            .onSuccess(str -> exParts.add("at " + str));
+
+                    throwable = getJsError(exParts)
+                            .map(JsError::toThrowable)
+                            .getOrElseGet(ex1 -> ex);
+                }
+            }
+
+            return Try.failure(throwable);
+        });
+    }
+
+    /**
      * Get JavaScript return object and convert to JSON string.
      *
      * @param arg Value returned by JavaScript event handler
@@ -279,7 +232,8 @@ public class JsExecutor {
                 .filter(MapUtils::isNotEmpty)
                 .flatMap(Json::encode)
                 .recoverWith(ex -> ex instanceof NoSuchElementException
-                                   ? Try.failure(new UnsupportedOperationException("No data returned"))
+                                   ? Try.failure(new UnsupportedOperationException(
+                                           "No data returned, is the handler missing a return statement?"))
                                    : Try.failure(ex));
     }
 

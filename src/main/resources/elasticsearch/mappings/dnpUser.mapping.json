@@ -166,12 +166,36 @@
         },
         "hobbies": {
           "type": "nested",
-          "enabled": true,
           "properties": {
             "name": {
               "type": "text",
               "index": false,
               "store": false
+            },
+            "location": {
+              "type": "text",
+              "index": true,
+              "store": true
+            },
+            "tag": {
+              "type": "text",
+              "index": true,
+              "store": true
+            },
+            "organization": {
+              "type": "nested",
+              "properties": {
+                "name": {
+                  "type": "text",
+                  "index": true,
+                  "store": true
+                },
+                "founded": {
+                  "type": "integer",
+                  "index": true,
+                  "store": true
+                }
+              }
             }
           }
         }

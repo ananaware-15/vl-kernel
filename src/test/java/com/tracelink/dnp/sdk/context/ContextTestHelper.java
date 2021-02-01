@@ -37,6 +37,7 @@ import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Maybe;
+import io.vertx.core.Handler;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
@@ -48,10 +49,14 @@ import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 
 import java.util.Map;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.powermock.api.mockito.PowerMockito.mock;
 
@@ -217,6 +222,26 @@ public class ContextTestHelper {
                         any(DnpContextBuilder.class),
                         any(TransportClientRx.class),
                         any(ConfigurationClient.class)));
+    }
+
+    protected void mockVertxTimer(long timerId) {
+        PowerMockito.when(vertx.setTimer(anyLong(), any())).thenAnswer(inv -> {
+            Handler<Long> handler = inv.getArgument(1);
+            handler.handle(timerId);
+            return timerId;
+        });
+    }
+
+    protected void mockVertxTimerForTimedPeriodicTask(long timerId, long periodicId) {
+        PowerMockito.when(vertx.setTimer(anyLong(), any())).thenAnswer(inv -> {
+            ScheduledExecutorService executorService = Executors.newSingleThreadScheduledExecutor();
+            Handler<Long> handler = inv.getArgument(1);
+            // Schedule the mocked setPeriodic() execution to mimic the Vertx timer
+            executorService.schedule(() -> handler.handle(periodicId),
+                                     inv.getArgument(0),
+                                     TimeUnit.MILLISECONDS);
+            return timerId;
+        });
     }
 
     protected DnpContextBuilder fillContextBuilder(DnpContextBuilder builder) {

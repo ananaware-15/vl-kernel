@@ -20,10 +20,11 @@ import com.tracelink.dnp.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.DefaultClients;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.events.client.TLEventClient;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
-import com.tracelink.dnp.sdk.healthcheck.ApplicationHealthCheck;
+import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
@@ -462,12 +463,13 @@ public class EventUtils {
 
     /**
      * @param input the input message.
+     * @param moduleContext the module context.
      * @param <T>   the input message type.
      * @return the input message if the application health check is healthy.
      *         Otherwise throws a ServiceUnavailableException.
      */
-    public <T> Try<T> verifyHealthCheck(T input) {
-        return ApplicationHealthCheck.isHealthy()
+    public <T> Try<T> verifyHealthCheck(T input, ModuleContext moduleContext) {
+        return ApplicationHealthCheck.isHealthy(moduleContext.moduleHash())
                ? Try.success(input)
                : Try.failure(new ServiceTemporaryUnavailableException(
                 "The service is unavailable at this time. Please try again later"));

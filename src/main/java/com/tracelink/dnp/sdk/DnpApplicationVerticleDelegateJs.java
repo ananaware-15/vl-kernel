@@ -69,11 +69,11 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
     }
 
     @Override
-    protected void onConfigChange(Map<String, Object> configMap) {
+    protected Completable onConfigChange(Map<String, Object> configMap) {
         // Local config update needs to be done first
-        processConfigChange(configMap);
-        // Base config update will also call onConfigChange for all delegates
-        super.onConfigChange(configMap);
+        return Completable.fromAction(() -> processConfigChange(configMap))
+                // Base config update will also call onConfigChange for all delegates
+                .andThen(super.onConfigChange(configMap));
     }
 
     private void processConfigChange(Map<String, Object> configMap) {
@@ -118,7 +118,8 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
         return Single.just(scanRecord)
                 .map(JsModuleScanRecord.class::cast)
                 .map(record -> new DnpApplicationModuleHolderJs(parent.moduleContext,
-                        createGraalContextPool(parent.moduleContext.getModuleName()),
+                        createGraalContextPool(
+                                StringUtils.remove(record.getModuleAnnotation().getModuleFileName(), ".js")),
                         record));
     }
 
@@ -282,7 +283,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
 
     @Override
     protected Single<Map<TransitionKey, Object>> buildConditionMap(ModuleContext moduleContext,
-                                                                 List<ScanRecord> conditionHandlers) {
+                                                                   List<ScanRecord> conditionHandlers) {
         return Single.just(conditionHandlers).flatMap(
                 conditions -> Observable.fromIterable(conditions).map(JsConditionEventScanRecord.class::cast)
                         .flatMapSingle(conditionInfo -> registerJsConditionHandler(moduleContext,
@@ -310,7 +311,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
 
     @Override
     protected Single<Map<TransitionKey, Object>> buildTransitionMap(ModuleContext moduleContext,
-                                                                  List<ScanRecord> transitionRecords) {
+                                                                    List<ScanRecord> transitionRecords) {
         return Single.just(transitionRecords).flatMap(
                 transitions -> Observable.fromIterable(transitions).map(JsTransitionEventScanRecord.class::cast)
                         .flatMapSingle(transitionInfo -> registerJsTransitionHandler(moduleContext,
@@ -326,7 +327,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
      * @return Completable of operation
      */
     private Single<Pair<TransitionKey, Object>> registerJsTransitionHandler(ModuleContext moduleContext,
-                                                    TransitionEventHandlerInfo transitionInfo) {
+                                                                            TransitionEventHandlerInfo transitionInfo) {
         String location = StringUtils
                 .joinWith("/", moduleContext.getDeployedAt(), transitionInfo.getHandler());
         return Single.just(transitionInfo)

@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.database.worldview;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
@@ -9,6 +10,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
@@ -42,6 +44,7 @@ import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+import org.mockito.Mockito;
 import org.powermock.reflect.Whitebox;
 
 import java.util.Collections;
@@ -51,6 +54,7 @@ import java.util.Set;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.buildSimpleDnpUserNameEQQuery;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.generateRandomDnpUsers;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.randomDnpUser;
+import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.MOCKING_READ_RESULT;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.assertTargetDeleteBatchResult;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.assertTargetDeleteResult;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.assertTargetReadResult;
@@ -94,9 +98,13 @@ public class TLDBClientRxPositiveTest {
     private TLDBClientRx clientRx;
     private TLDatabaseRx internalTLDB = spy(new TLDatabaseRxPositiveTestImp());
     private DnpContextRx dnpContext = spy(DnpContextRx.class);
+    private MemcachedClientRx memcachedClient = Mockito.mock(MemcachedClientRx.class);
 
     @Before
-    public void before() {
+    public void before() throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        String readResultAsJson = mapper.writeValueAsString(MOCKING_READ_RESULT);
+        when(memcachedClient.get(any(String.class))).thenReturn(Single.just(readResultAsJson));
 
         dbConfig = DbConfig.builder()
                 .setAppName(APP_NAME)
@@ -213,7 +221,7 @@ public class TLDBClientRxPositiveTest {
     @Test
     public void getOnePositiveTest() {
         ReadResult readResult = clientRx.getOne(randomKey(), mockReadContext()).blockingGet();
-        assertTargetReadResult(readResult, TLDatabaseRxPositiveTestImp.MOCKING_READ_RESULT);
+        assertTargetReadResult(readResult, MOCKING_READ_RESULT);
     }
 
     @Test
@@ -287,7 +295,7 @@ public class TLDBClientRxPositiveTest {
         when(dnpContext.transport().events()
                 .send(anyString(), anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1.class))).thenReturn(Single.just(response));
         // Write one record, retrieve PK for get request. The dataVersion is 0.
-        WriteResult writeResult = clientRx.insertOne(json, mockContext).blockingGet();
+        WriteResult writeResult = clientRx.insertOne(TLDBTestUtils.getRegularJson(), mockContext).blockingGet();
         String key = writeResult.documents().get(0).primaryKey();
 
         try {
@@ -301,14 +309,14 @@ public class TLDBClientRxPositiveTest {
     @Test
     public void getOneLatestPositiveTest() {
         ReadResult readLatestResult = clientRx.getOneLatest(randomKey(), mockReadContext()).blockingGet();
-        assertTargetReadResult(readLatestResult, TLDatabaseRxPositiveTestImp.MOCKING_READ_RESULT);
+        assertTargetReadResult(readLatestResult, MOCKING_READ_RESULT);
     }
 
     @Test
     public void getByIdPositiveTest() {
         clientRx.getById(randomKey(), Sets.newHashSet(Guid.type1()), mockReadContext())
                 .test()
-                .assertValue(res -> assertTargetReadResult(res, TLDatabaseRxPositiveTestImp.MOCKING_READ_RESULT));
+                .assertValue(res -> assertTargetReadResult(res, MOCKING_READ_RESULT));
     }
 
     @Test
@@ -322,7 +330,7 @@ public class TLDBClientRxPositiveTest {
     public void getByIdLatestPositiveTest() {
         clientRx.getByIdLatest(randomKey(), Sets.newHashSet(Guid.type1()), mockReadContext())
                 .test()
-                .assertValue(res -> assertTargetReadResult(res, TLDatabaseRxPositiveTestImp.MOCKING_READ_RESULT));
+                .assertValue(res -> assertTargetReadResult(res, MOCKING_READ_RESULT));
     }
 
     @Test
@@ -442,6 +450,21 @@ public class TLDBClientRxPositiveTest {
     }
 
     @Test
+    public void dnpContextUserIdTest() throws Exception {
+        // client without dnp context
+        TLDBClientRxImpl client1 = new TLDBClientRxImpl(delegator);
+        assertNull(Whitebox.invokeMethod(client1, "getUserId"));
+
+        // mock owner id
+        String userId = Guid.type1();
+        DnpContextRx dnpContextRx = mockUserId(userId);
+        // client with dnp context
+        TLDBClientRxImpl client2 = new TLDBClientRxImpl(delegator);
+        client2.setContext(dnpContextRx);
+        assertEquals(userId, Whitebox.invokeMethod(client2, "getUserId"));
+    }
+
+    @Test
     public void dnpContextOwnerIdTest() throws Exception {
         // client without dnp context
         TLDBClientRxImpl client1 = new TLDBClientRxImpl(delegator);
@@ -455,6 +478,22 @@ public class TLDBClientRxPositiveTest {
         TLDBClientRxImpl client2 = new TLDBClientRxImpl(delegator);
         client2.setContext(dnpContextRx);
         assertEquals(ownerId, Whitebox.invokeMethod(client2, "getOwnerId"));
+    }
+
+    @Test
+    public void dnpContextProcessNetworkIdTest() throws Exception {
+        // client without dnp context
+        TLDBClientRxImpl client1 = new TLDBClientRxImpl(delegator);
+        assertNull(Whitebox.invokeMethod(client1, "getProcessNetworkId"));
+
+        // mock owner id
+        String processNetworkId = Guid.type1();
+        String appName = RandomStringUtils.randomAlphabetic(5);
+        DnpContextRx dnpContextRx = mockProcessNetworkId(processNetworkId, appName);
+        // client with dnp context
+        TLDBClientRxImpl client2 = new TLDBClientRxImpl(delegator);
+        client2.setContext(dnpContextRx);
+        assertEquals(processNetworkId, Whitebox.invokeMethod(client2, "getProcessNetworkId"));
     }
 
     @Test
@@ -498,9 +537,30 @@ public class TLDBClientRxPositiveTest {
         assertNull(Whitebox.invokeMethod(client, "getLinkingOff"));
     }
 
+    private DnpContextRx mockUserId(String userId) {
+        EventHeaders eventHeaders = mock(EventHeaders.class);
+        when(eventHeaders.userId()).thenReturn(userId);
+        Headers headers = mock(Headers.class);
+        when(headers.event()).thenReturn(eventHeaders);
+        DnpContextRx dnpContextRx = mock(DnpContextRx.class);
+        when(dnpContextRx.headers()).thenReturn(headers);
+        return dnpContextRx;
+    }
+
     private DnpContextRx mockOwnerId(String ownerId, String appName) {
         EventHeaders eventHeaders = mock(EventHeaders.class);
         when(eventHeaders.ownerId()).thenReturn(ownerId);
+        when(eventHeaders.appName()).thenReturn(appName);
+        Headers headers = mock(Headers.class);
+        when(headers.event()).thenReturn(eventHeaders);
+        DnpContextRx dnpContextRx = mock(DnpContextRx.class);
+        when(dnpContextRx.headers()).thenReturn(headers);
+        return dnpContextRx;
+    }
+
+    private DnpContextRx mockProcessNetworkId(String processNetworkId, String appName) {
+        EventHeaders eventHeaders = mock(EventHeaders.class);
+        when(eventHeaders.processNetworkId()).thenReturn(processNetworkId);
         when(eventHeaders.appName()).thenReturn(appName);
         Headers headers = mock(Headers.class);
         when(headers.event()).thenReturn(eventHeaders);

@@ -3,10 +3,10 @@
   "dataspace": "default",
   "ownerId": "123456789",
   "id": "123",
-  "schemaId": "dnpHike",
+  "schemaId": "dnpNoSchema",
   "objectTypeSchemaVersion": 1,
   "dataVersion": 0,
-  "dnpHike": {
+  "dnpNoSchema": {
     "name": {
       "local": "Preikestolen",
       "translations":[

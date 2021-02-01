@@ -8,6 +8,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.cache.js.InstanceCacheClientJS;
 import com.tracelink.dnp.sdk.context.configuration.js.ConfigurationClientJs;
 import com.tracelink.dnp.sdk.context.localization.js.LocalizationHelperJs;
 import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
@@ -28,6 +29,7 @@ public class DnpContextJs implements TLContext {
     private final JsJava jsJava;
     private final ConfigurationClientJs configuration;
     private final Headers headers;
+    private final InstanceCacheClientJS instanceCacheClient;
     private final ContextLogger logger;
     private final PolicyClientJs policyClient;
     private final TransportClientJs transportClient;
@@ -46,6 +48,7 @@ public class DnpContextJs implements TLContext {
         this.jsJava = new JsJava();
         this.configuration = new ConfigurationClientJs(delegate.configuration());
         this.headers = delegate.headers();
+        this.instanceCacheClient = new InstanceCacheClientJS(delegate.instanceCache());
         this.logger = new ContextLoggerJs(delegate.log());
         this.policyClient = new PolicyClientJs(delegate.policy(), jsJava);
         this.transportClient = new TransportClientJs(delegate.transport(), jsJava);
@@ -85,6 +88,11 @@ public class DnpContextJs implements TLContext {
     @HostAccess.Export
     public Headers headers() {
         return headers;
+    }
+
+    @HostAccess.Export
+    public InstanceCacheClientJS instanceCache() {
+        return instanceCacheClient;
     }
 
     @JsFunction(description = "Create a new LocalizationHelper to aid in providing localized strings for a UI",

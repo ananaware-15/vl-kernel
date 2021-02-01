@@ -88,7 +88,7 @@ public class JsTestBase extends ContextTestHelper {
 
     @SuppressWarnings({"FieldCanBeLocal", "unused"})
     private static MetricTestUtils metricTestUtils;
-    private final String sourceCodeLocation;
+    protected final String sourceCodeLocation;
 
     public JsTestBase() {
         this("");
@@ -225,7 +225,11 @@ public class JsTestBase extends ContextTestHelper {
     }
 
     protected ModuleContext buildModuleContext() {
-        return ModuleContext.builder().withApplicationId(uuid()).withAppName("test").withDeployedAt(".").build();
+        return ModuleContext.builder().withApplicationId(uuid()).withAppName("test")
+                .withModuleName("mod")
+                .withManifestId("manid")
+                .withDeployedAt(".")
+                .build();
     }
 
     protected static GraalContextPool createGraalContextPool() {

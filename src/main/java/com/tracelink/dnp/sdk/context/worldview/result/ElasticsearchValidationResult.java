@@ -16,6 +16,24 @@ public class ElasticsearchValidationResult {
         return inputToValidate;
     }
 
+    /**
+     * Return the shortened version of the input in one line
+     *
+     * @param summaryLength the length of the summary
+     * @return summary string
+     */
+    public String getInputToValidateSummary(int summaryLength) {
+        inputToValidate = inputToValidate
+                .replace("\n", " ")
+                .replace("\t", "");
+
+        if (summaryLength >= inputToValidate.length()) {
+            return inputToValidate;
+        } else {
+            return inputToValidate.substring(0, summaryLength) + "...";
+        }
+    }
+
     public Try<JsonObject> getResult() {
         return result;
     }

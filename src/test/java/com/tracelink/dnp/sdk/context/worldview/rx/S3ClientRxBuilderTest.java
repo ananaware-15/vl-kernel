@@ -27,6 +27,7 @@ import io.vertx.reactivex.core.Vertx;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.BeforeClass;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.mockito.Mock;
 import org.mockito.Mockito;
@@ -43,7 +44,7 @@ import static org.mockito.Mockito.when;
 /**
  * Tests for the S3ClientRxImpl class
  */
-//@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
+@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 public class S3ClientRxBuilderTest  {
     static S3ClientRx s3ClientRxUnderTest;
     static S3ClientRxBuilder s3ClientRxBuilderUnderTest;
@@ -164,6 +165,7 @@ public class S3ClientRxBuilderTest  {
             Assert.assertNotNull(impl);
             Assert.assertTrue("builder didn't return S3ClientRxImpl instance", impl instanceof S3ClientRxImpl);
         } catch (Exception e) {
+            e.printStackTrace();
             Assert.fail("Unexpected exception thrown " + e.getMessage());
         }
     }

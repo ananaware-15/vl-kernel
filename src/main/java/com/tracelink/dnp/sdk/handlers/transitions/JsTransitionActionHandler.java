@@ -17,6 +17,7 @@ import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.models.js.TransitionEventHandlerInfo;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 
+import io.reactivex.Completable;
 import org.apache.commons.lang3.StringUtils;
 
 import java.lang.annotation.Annotation;
@@ -122,8 +123,8 @@ public class JsTransitionActionHandler extends JsEntity {
      *
      * @param configMap Configuration
      */
-    private void onConfigChange(Map<String, Object> configMap) {
-        graalContextPool = poolSupplier.apply(name);
+    private Completable onConfigChange(Map<String, Object> configMap) {
+        return Completable.fromAction(() -> graalContextPool = poolSupplier.apply(name));
     }
 
     /**
@@ -134,7 +135,7 @@ public class JsTransitionActionHandler extends JsEntity {
      * @return true if the transition succeeds
      */
     public Single<Boolean> triggerTransition(DnpContextJs context, CommonTransitionV1 transition) {
-        return execute(graalContextPool, context, "triggerTransition", context,
-                JsUtils.wrapAnyObjectForJavaScript(transition)).toSingle().map(Boolean::valueOf);
+        return asyncExecute(graalContextPool, context, "triggerTransition", context,
+                JsUtils.wrapAnyObjectForJavaScript(transition)).map(Boolean::valueOf);
     }
 }

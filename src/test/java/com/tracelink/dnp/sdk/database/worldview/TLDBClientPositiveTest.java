@@ -1,37 +1,51 @@
 package com.tracelink.dnp.sdk.database.worldview;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.worldview.MemcachedClient;
 import com.tracelink.dnp.api.context.worldview.TLDBClient;
+import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
 import com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
+import com.tracelink.wv.common.model.misc.Metadata;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
+import com.tracelink.wv.client.result.ReadResultEntry;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
+import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultEntryImpl;
 import com.tracelink.dnp.sdk.database.worldview.util.MockDnpContext;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.Guid;
+import io.reactivex.Single;
+import io.reactivex.functions.BiFunction;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.RandomStringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+import org.mockito.Mockito;
 import org.powermock.reflect.Whitebox;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.buildSimpleDnpUserNameEQQuery;
@@ -71,15 +85,17 @@ public class TLDBClientPositiveTest {
     private TLDBDelegator delegator;
     private TLDBClient client;
     private TLDatabaseRx internalTLDB = new TLDatabaseRxPositiveTestImp();
+    private MemcachedClientRx memcachedClient = Mockito.mock(MemcachedClientRx.class);
 
     @Before
-    public void before() {
+    public void before() throws JsonProcessingException {
 
         dbConfig = DbConfig.builder()
                 .setAppName(APP_NAME)
                 .setDataspace(DATASPACE)
                 .setDbName(DB_NAME)
                 .build();
+
 
         delegator = TLDBDelegator.builder()
                 .withVertx(vertx)
@@ -91,6 +107,8 @@ public class TLDBClientPositiveTest {
         Whitebox.setInternalState(delegator, "internalDatabase", internalTLDB);
 
         client = new TLDBClientImpl(delegator);
+
+
     }
 
     @After
@@ -118,8 +136,27 @@ public class TLDBClientPositiveTest {
         assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
     }
 
+    private ReadResultEntry getOneReadResultEntry() {
+        Metadata.Builder metadataBldr = new Metadata.Builder();
+        Metadata metadata =
+                metadataBldr.setDataVersion(1)
+                            .setKey("abc123-pk")
+                            .setSchemaId("wv:user-schema:v1")
+                            .setSchemaVersion(1)
+                            .setDbTxId(8)
+                            .build();
+        ReadResultEntry readResultEntry = new ReadResultEntry("abc123-pk", "{ \"field1\": \"value1\"}", metadata);
+
+        return readResultEntry;
+    }
+
     @Test
-    public void getOnePositiveTest() {
+    public void getOneFromCacheTest() {
+        client.getOne(randomKey(), mockReadContext()).get();
+    }
+
+    @Test
+    public void getOnePositiveTest() throws Exception {
         ReadResult readResult = client.getOne(randomKey(), mockReadContext()).get();
         assertTargetReadResult(readResult, TLDatabaseRxPositiveTestImp.MOCKING_READ_RESULT);
     }
@@ -297,6 +334,21 @@ public class TLDBClientPositiveTest {
     }
 
     @Test
+    public void dnpContextUserIdTest() throws Exception {
+        // client without dnp context
+        TLDBClientImpl client1 = new TLDBClientImpl(delegator);
+        assertNull(Whitebox.invokeMethod(client1, "getUserId"));
+
+        // mock owner id
+        String userId = Guid.type1();
+        DnpContext dnpContext = mockUserId(userId);
+        // client with dnp context
+        TLDBClientImpl client2 = new TLDBClientImpl(delegator);
+        client2.setContext(dnpContext);
+        assertEquals(userId, Whitebox.invokeMethod(client2, "getUserId"));
+    }
+
+    @Test
     public void dnpContextOwnerIdTest() throws Exception {
         // client without dnp context
         TLDBClientImpl client1 = new TLDBClientImpl(delegator);
@@ -310,6 +362,22 @@ public class TLDBClientPositiveTest {
         TLDBClientImpl client2 = new TLDBClientImpl(delegator);
         client2.setContext(dnpContext);
         assertEquals(ownerId, Whitebox.invokeMethod(client2, "getOwnerId"));
+    }
+
+    @Test
+    public void dnpContextProcessNetworkIdTest() throws Exception {
+        // client without dnp context
+        TLDBClientImpl client1 = new TLDBClientImpl(delegator);
+        assertNull(Whitebox.invokeMethod(client1, "getProcessNetworkId"));
+
+        // mock owner id
+        String processNetworkId = Guid.type1();
+        String appName = RandomStringUtils.randomAlphabetic(5);
+        DnpContext dnpContext = mockProcessNetworkId(processNetworkId, appName);
+        // client with dnp context
+        TLDBClientImpl client2 = new TLDBClientImpl(delegator);
+        client2.setContext(dnpContext);
+        assertEquals(processNetworkId, Whitebox.invokeMethod(client2, "getProcessNetworkId"));
     }
 
     @Test
@@ -353,9 +421,30 @@ public class TLDBClientPositiveTest {
         assertNull(Whitebox.invokeMethod(client, "getLinkingOff"));
     }
 
+    private DnpContext mockUserId(String userId) {
+        EventHeaders eventHeaders = mock(EventHeaders.class);
+        when(eventHeaders.userId()).thenReturn(userId);
+        Headers headers = mock(Headers.class);
+        when(headers.event()).thenReturn(eventHeaders);
+        DnpContext dnpContext = mock(DnpContext.class);
+        when(dnpContext.headers()).thenReturn(headers);
+        return dnpContext;
+    }
+
     private DnpContext mockOwnerId(String ownerId, String appName) {
         EventHeaders eventHeaders = mock(EventHeaders.class);
         when(eventHeaders.ownerId()).thenReturn(ownerId);
+        when(eventHeaders.appName()).thenReturn(appName);
+        Headers headers = mock(Headers.class);
+        when(headers.event()).thenReturn(eventHeaders);
+        DnpContext dnpContext = mock(DnpContext.class);
+        when(dnpContext.headers()).thenReturn(headers);
+        return dnpContext;
+    }
+
+    private DnpContext mockProcessNetworkId(String processNetworkId, String appName) {
+        EventHeaders eventHeaders = mock(EventHeaders.class);
+        when(eventHeaders.processNetworkId()).thenReturn(processNetworkId);
         when(eventHeaders.appName()).thenReturn(appName);
         Headers headers = mock(Headers.class);
         when(headers.event()).thenReturn(eventHeaders);

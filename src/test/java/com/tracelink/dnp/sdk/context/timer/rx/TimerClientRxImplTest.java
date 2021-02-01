@@ -16,6 +16,8 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.util.concurrent.atomic.AtomicLong;
+
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -47,17 +49,13 @@ public class TimerClientRxImplTest extends ContextTestHelper {
             return PERIODIC_ID;
         });
 
-        PowerMockito.when(vertx.setTimer(anyLong(), any())).thenAnswer(inv -> {
-            Handler<Long> handler = inv.getArgument(1);
-            handler.handle(TIMER_ID);
-            return TIMER_ID;
-        });
-
         PowerMockito.when(vertx.cancelTimer(anyLong())).thenReturn(true);
     }
 
     @Test
     public void schedulePeriodicTaskTest() {
+        mockVertxTimer(TIMER_ID);
+
         final String msg = "Hello";
         long id = timerClient.schedulePeriodicTask(100, ctx -> ctx.log().info(msg));
         assertThat(id, is(PERIODIC_ID));
@@ -68,7 +66,25 @@ public class TimerClientRxImplTest extends ContextTestHelper {
     }
 
     @Test
+    public void scheduleTimedPeriodicTaskTest() throws Throwable {
+        mockVertxTimerForTimedPeriodicTask(TIMER_ID, PERIODIC_ID);
+
+        final String msg = "Hi";
+        AtomicLong id = timerClient.schedulePeriodicTask(500, 100, ctx -> ctx.log().info(msg));
+        ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
+        assertThat(id.get(), is(TIMER_ID)); // value is initially one-time timer ID which schedules periodic timer
+        Mockito.verify(childLogger, Mockito.times(0)).info(msgCaptor.capture());
+
+        Thread.sleep(7000);  // sleep 7 seconds to ensure periodic timer is triggered
+        assertThat(id.get(), is(PERIODIC_ID));
+        Mockito.verify(childLogger, Mockito.times(2)).info(msgCaptor.capture());
+        assertThat(msgCaptor.getValue(), is(msg));
+    }
+
+    @Test
     public void timerTest() {
+        mockVertxTimer(TIMER_ID);
+
         final String msg = "Hello";
         long id = timerClient.timer(100, ctx -> ctx.log().info(msg));
         assertThat(id, is(TIMER_ID));

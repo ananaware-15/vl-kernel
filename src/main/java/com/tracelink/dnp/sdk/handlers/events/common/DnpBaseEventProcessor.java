@@ -151,14 +151,16 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         ModuleConfigMonitor.register(moduleContext, this::onConfigChange);
     }
 
-    protected void onConfigChange(Map<String, Object> configMap) {
-        defaultLogger.info("{} onConfigChange : new  : {}", getLoggerName(), Json.encode(configMap));
-        defaultLogger.info("{} onConfigChange : prev : {}", getLoggerName(), moduleConfig.toString());
+    protected Completable onConfigChange(Map<String, Object> configMap) {
+        return Completable.fromAction(() -> {
+            defaultLogger.info("{} onConfigChange : new  : {}", getLoggerName(), Json.encode(configMap));
+            defaultLogger.info("{} onConfigChange : prev : {}", getLoggerName(), moduleConfig.toString());
 
-        this.moduleConfig = JsonObject.of(configMap);
-        this.moduleContext = ModuleContext.builder(this.moduleContext).withConfigMap(configMap).build();
-        this.businessContextCfg = parseBusinessContextConfiguration(moduleConfig);
-        this.handlerEnforcement = isEnableHandlerEnforcement();
+            this.moduleConfig = JsonObject.of(configMap);
+            this.moduleContext = ModuleContext.builder(this.moduleContext).withConfigMap(configMap).build();
+            this.businessContextCfg = parseBusinessContextConfiguration(moduleConfig);
+            this.handlerEnforcement = isEnableHandlerEnforcement();
+        });
     }
 
     private BusinessContextConfiguration parseBusinessContextConfiguration(JsonObject config) {
@@ -312,7 +314,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                 ? extends MaybeSource<? extends DnpIntermediateRequest<String>>>) e ->
                                 failedExtraction(request, topic, e)
                 )
-                .flatMap(req -> eventUtils.verifyHealthCheck(req)
+                .flatMap(req -> eventUtils.verifyHealthCheck(req, moduleContext)
                         .mapException(ex -> exceptionUtils.createDnpError(
                                 (DnpException) ex, req.event(), topic))
                         .toMaybe())

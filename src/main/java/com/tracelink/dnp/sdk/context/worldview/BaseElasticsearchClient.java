@@ -27,18 +27,12 @@ import java.util.stream.Collectors;
 /**
  * Class to hold common functionalities between rx and non-rx client
  */
-public abstract class BaseElasticsearchClient {
-
-    protected final ContextLogger contextLogger;
-    protected final DnpHeaderData dnpHeaderData;
-    protected final SchemaValidator schemaValidator;
+public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
     protected BaseElasticsearchClient(ContextLogger contextLogger,
                                       DnpHeaderData dnpHeaderData,
                                       SchemaValidator schemaValidator) {
-        this.contextLogger = contextLogger;
-        this.dnpHeaderData = dnpHeaderData;
-        this.schemaValidator = schemaValidator;
+        super(contextLogger, dnpHeaderData, schemaValidator);
     }
 
     /**
@@ -57,12 +51,12 @@ public abstract class BaseElasticsearchClient {
         }
         return new IndexRequest(indexName)
                 .source(doc)
-                .id(String.format("%s%s", doc.get("schemaId"), doc.get("id")))
+                .id(String.format("%s%s", doc.get(SCHEMA_ID), doc.get("id")))
                 .opType(opType);
     }
 
     protected UpdateRequest toUpdateRequest(String indexName, Map<String, Object> doc) {
-        String docId = String.format("%s%s", doc.get("schemaId"), doc.get("id"));
+        String docId = String.format("%s%s", doc.get(SCHEMA_ID), doc.get("id"));
         return new UpdateRequest(indexName, docId).doc(doc);
     }
 
@@ -72,17 +66,17 @@ public abstract class BaseElasticsearchClient {
             if (jsonObject.isFailure()) {
                 return new ElasticsearchValidationResult(doc, jsonObject);
             }
-            if (!jsonObject.get().containsKey("schemaId")) {
-                throw new NoSuchFieldException("field schemaId not found");
+            if (!jsonObject.get().containsKey(SCHEMA_ID)) {
+                throw new NoSuchFieldException("field " + SCHEMA_ID + " not found");
             }
-            if (!jsonObject.get().containsKey("objectTypeSchemaVersion")) {
-                throw new NoSuchFieldException("field objectTypeSchemaVersion not found");
+            if (!jsonObject.get().containsKey(SCHEMA_VERSION)) {
+                throw new NoSuchFieldException("field " + SCHEMA_VERSION + " not found");
             }
             if (opType == DocWriteRequest.OpType.UPDATE && !jsonObject.get().containsKey("id")) {
                 throw new NoSuchFieldException("field id not found, required for elasticsearch update operation");
             }
-            Schema schema = schemaValidator.getSchema(jsonObject.get().getString("schemaId"),
-                    jsonObject.get().getInteger("objectTypeSchemaVersion"));
+            Schema schema = schemaValidator.getSchema(jsonObject.get().getString(SCHEMA_ID),
+                    jsonObject.get().getInteger(SCHEMA_VERSION));
             schemaValidator.validateData(schema, JsonUtils.fromString(doc)).get();
             return new ElasticsearchValidationResult(doc, jsonObject);
         } catch (Throwable t) {
@@ -95,11 +89,11 @@ public abstract class BaseElasticsearchClient {
             Try<JsonObject> jsonObject = JsonObject.fromJson(doc);
             Map<String, Object> mapItem = jsonObject.get().getMap();
 
-            int payloadSchemaVersion = Integer.parseInt(mapItem.get("objectTypeSchemaVersion").toString());
-            String payloadDocId = String.format("%s%s", mapItem.get("schemaId"), mapItem.get("id"));
+            int payloadSchemaVersion = Integer.parseInt(mapItem.get(SCHEMA_VERSION).toString());
+            String payloadDocId = String.format("%s%s", mapItem.get(SCHEMA_ID), mapItem.get("id"));
 
             if (payloadSchemaVersion < currentSchemaVersion) {
-                throw new BadRequestException("Invalid objectTypeSchemaVersion=" + payloadSchemaVersion
+                throw new BadRequestException("Invalid " + SCHEMA_VERSION + "=" + payloadSchemaVersion
                         + " : cannot update to a lower version of the schema "
                         + "for doc id: " + payloadDocId + " schema version: " + currentSchemaVersion);
             }

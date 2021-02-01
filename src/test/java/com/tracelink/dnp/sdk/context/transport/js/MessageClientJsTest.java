@@ -12,8 +12,11 @@ import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Single;
+import io.reactivex.plugins.RxJavaPlugins;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
+import org.graalvm.polyglot.proxy.ProxyObject;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -26,6 +29,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
 import java.util.Map;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
@@ -135,8 +139,10 @@ public class MessageClientJsTest extends JsTestBase {
 
     @Test(timeout = TIMEOUT)
     public void testStartMessageProcessingSuccess() {
+        RxJavaPlugins.setIoSchedulerHandler(scheduler -> Schedulers.from(Executors.newFixedThreadPool(5)));
         String type = "startMessageProcessing";
-        Hello hello = new Hello();
+        Map<String, Object> hello = Map.of("data",
+                ProxyObject.fromMap(Map.of("productCode", "productCode", "long", 1L)));
 
         MPFKafkaMessageInternal kafkaMessageInternal = createMockDeciderMPFKafkaMessageInternal();
         when(mpfs3Helper.saveMPFMessageToS3(any(MessageInternal.class)))
@@ -156,6 +162,7 @@ public class MessageClientJsTest extends JsTestBase {
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors();
     }
 
@@ -193,7 +200,7 @@ public class MessageClientJsTest extends JsTestBase {
         return asyncExecute(type, FACT_MESSAGE_TYPE, hello, "");
     }
 
-    private Single<String> asyncExecute(String type, String messageType, Hello hello, String messageService) {
+    private Single<String> asyncExecute(String type, String messageType, Object hello, String messageService) {
         Map<String, Object> eventMap = Map.of(
                 "type", type,
                 "messageType", messageType,

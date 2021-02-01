@@ -7,6 +7,7 @@ import com.tracelink.dnp.pojos.authorizationmanager.getpoliciesforapplicationres
 import com.tracelink.dnp.pojos.authorizationmanager.getpoliciesforapplicationv1.AuthorizationManagerGetPoliciesForApplicationV1;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.utils.OpaUtils;
+import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.utils.functional.Try;
 import io.jsonwebtoken.lang.Assert;
 import io.reactivex.Completable;
@@ -25,8 +26,8 @@ import java.util.stream.Collectors;
 
 public class TLPolicyLoader {
     
-    private TLOpaClient opaClient = null;
-    private Vertx vertx = null;
+    private TLOpaClient opaClient;
+    private Vertx vertx;
     private final String applicationId;
     private final Map<String, String> currentPolicies = new HashMap<>();
     private final Map<String, Integer> policyDataVersionMap = new HashMap<>();
@@ -106,21 +107,24 @@ public class TLPolicyLoader {
      * @return completable
      */
     public Completable startPolicyLoading(Context context) {
-        vertx.setPeriodic(loadingInterval, ar -> periodicPolling(context));
-        periodicPolling(context);
-        return Completable.complete();
+        vertx.setPeriodic(loadingInterval, ar -> periodicPolling(context).subscribe());
+        return periodicPolling(context);
     }
 
     /**
      * performs querying authorization for application policies, parsing result , fetching policies and building
      * operations based on the status of the policy
      */
-    private void periodicPolling(Context context) {
-        getAllPolicies(applicationId, context)
+    private Completable periodicPolling(Context context) {
+        return getAllPolicies(applicationId, context)
                 .flatMapCompletable(this::buildResult)
-                .subscribe(
-                        () -> defaultLogger.trace("Successfully polled authorization-manager for policies"),
-                        err -> defaultLogger.error("Error in polling for policy updates", err));
+                .doOnComplete(() -> defaultLogger.trace("Successfully polled authorization-manager for policies"))
+                .doOnError(
+                        err -> {
+                            defaultLogger.error("Error in polling for policy updates", err);
+                            LivenessManager.getInstance()
+                                    .setAliveStatusFalse("authorization-manager periodicPolling failed");
+                        });
     }
 
     private Single<AuthorizationManagerGetPoliciesForApplicationResponseV1> getAllPolicies(
@@ -160,8 +164,6 @@ public class TLPolicyLoader {
         }
         return Completable.complete();
     }
-
-
 
     private Map<String, Pair<Integer,OpaOperation>> buildPolicyOperationMap(Policy policy) {
         int policyVersion = policy.getDataVersion();
@@ -254,7 +256,6 @@ public class TLPolicyLoader {
                 })
                 .doOnError(err -> defaultLogger.error("Error in deleting policy:  " + packageName + err));
     }
-
 
     /**
      *

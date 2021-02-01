@@ -1,4 +1,4 @@
-package com.tracelink.dnp.sdk.healthcheck;
+package com.tracelink.dnp.sdk.health.check;
 
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -8,6 +8,7 @@ import io.vertx.circuitbreaker.CircuitBreakerOptions;
 import io.vertx.core.Handler;
 import io.vertx.core.Promise;
 import io.vertx.core.Vertx;
+import io.vertx.core.json.JsonObject;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -15,15 +16,18 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.net.InetAddress;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 public abstract class HealthCheck<T> {
     private static final long DEFAULT_FREQUENCY = 5000L;
     protected final String name;
     protected final Vertx vertx;
     private final AtomicInteger failsCounter;
+    private final AtomicReference<String> failureReason = new AtomicReference<>();
     private final Long millisecondsFrequency;
     private Long taskId;
     private CircuitBreaker circuitBreaker;
+    protected Integer id;
 
     /**
      * @param configs the configurations for this HealthCheck.
@@ -36,12 +40,12 @@ public abstract class HealthCheck<T> {
             throw new IllegalArgumentException("vertx cannot be null");
         }
         this.name = configs.name;
+        this.id = ObjectUtils.defaultIfNull(configs.id, configs.name.hashCode());
         this.vertx = configs.vertx;
         String appName = ApplicationContext.getAppName().orElse("");
         String hostName = Try.of(InetAddress::getLocalHost).map(InetAddress::getHostName).orElse("");
         this.failsCounter = DefaultMetricRegistry.instance()
-                .gauge(this.getClass(),
-                        "health_check." + configs.name + ".failures",
+                .gauge(this.getClass(), configs.getName() + ".failures",
                         new AtomicInteger(),
                         AtomicInteger::doubleValue,
                         Pair.of("appName", appName),
@@ -57,6 +61,27 @@ public abstract class HealthCheck<T> {
      */
     public boolean isHealthy() {
         return this.failsCounter.get() == 0;
+    }
+
+    /**
+     * @return the failure reason if the HealthCheck is not healthy. null otherwise.
+     */
+    public String getFailureReason() {
+        return failureReason.get();
+    }
+
+    /**
+     * Gets the health check status.
+     * @return Json Object containing the health check status information.
+     */
+    public JsonObject getHealthCheckStatus() {
+        JsonObject healthStatus = new JsonObject();
+        healthStatus.put("id", this.id);
+        healthStatus.put("healthCheckName", this.name);
+        healthStatus.put("isHealthy", this.isHealthy());
+        healthStatus.put("failureReason", this.getFailureReason());
+
+        return healthStatus;
     }
 
     /**
@@ -111,9 +136,11 @@ public abstract class HealthCheck<T> {
         promisedResult.future().onComplete(event -> {
             if (event.failed()) {
                 failsCounter.incrementAndGet();
+                this.failureReason.set(event.cause().getLocalizedMessage());
             } else {
-                //resetting the counter on success
+                //resetting the counter and failure reason on success
                 failsCounter.set(0);
+                this.failureReason.set(null);
             }
         });
     }
@@ -128,6 +155,7 @@ public abstract class HealthCheck<T> {
         private Vertx vertx;
         private CircuitBreakerOptions circuitBreakerOptions;
         private Long millisecondsFrequency;
+        private Integer id;
 
         public String getName() {
             return name;
@@ -162,6 +190,15 @@ public abstract class HealthCheck<T> {
 
         public C withMillisecondsFrequency(Long millisecondsFrequency) {
             this.millisecondsFrequency = millisecondsFrequency;
+            return self();
+        }
+
+        public Integer getId() {
+            return id;
+        }
+
+        public C withId(Integer id) {
+            this.id = id;
             return self();
         }
 

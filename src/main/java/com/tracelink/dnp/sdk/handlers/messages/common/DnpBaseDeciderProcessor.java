@@ -126,7 +126,7 @@ public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
                 .flatMap(deciderMessageReturn -> postProcess(mpfIntermidateMessage, deciderMessageReturn));
     }
 
-    private Single<MPFIntermidateMessage> preProcess(MPFIntermidateMessage mpfIntermidateMessage) {
+    protected Single<MPFIntermidateMessage> preProcess(MPFIntermidateMessage mpfIntermidateMessage) {
         return MessageUtils.decodePayload(mpfIntermidateMessage, moduleContext).map(decodedPayload -> {
             mpfIntermidateMessage.setPayload(decodedPayload);
             return mpfIntermidateMessage;

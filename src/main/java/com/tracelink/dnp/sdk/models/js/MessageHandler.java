@@ -102,6 +102,11 @@ public class MessageHandler {
             public String[] policies() {
                 return new String[0];
             }
+
+            @Override
+            public String[] enforcementPoints() {
+                return new String[0];
+            }
         };
     }
 }

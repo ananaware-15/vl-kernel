@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.database.worldview;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
@@ -118,6 +117,7 @@ public class TLDBClientRxPositiveTest {
                 .withDbName(dbConfig.getDbName())
                 .withAppName(dbConfig.getAppName())
                 .withDataspace(dbConfig.getDataspace())
+                .withContextLogger(logger)
                 .build();
         Whitebox.setInternalState(delegator, "internalDatabase", internalTLDB);
 
@@ -295,7 +295,7 @@ public class TLDBClientRxPositiveTest {
         when(dnpContext.transport().events()
                 .send(anyString(), anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1.class))).thenReturn(Single.just(response));
         // Write one record, retrieve PK for get request. The dataVersion is 0.
-        WriteResult writeResult = clientRx.insertOne(json, mockContext).blockingGet();
+        WriteResult writeResult = clientRx.insertOne(TLDBTestUtils.getRegularJson(), mockContext).blockingGet();
         String key = writeResult.documents().get(0).primaryKey();
 
         try {
@@ -450,6 +450,21 @@ public class TLDBClientRxPositiveTest {
     }
 
     @Test
+    public void dnpContextUserIdTest() throws Exception {
+        // client without dnp context
+        TLDBClientRxImpl client1 = new TLDBClientRxImpl(delegator);
+        assertNull(Whitebox.invokeMethod(client1, "getUserId"));
+
+        // mock owner id
+        String userId = Guid.type1();
+        DnpContextRx dnpContextRx = mockUserId(userId);
+        // client with dnp context
+        TLDBClientRxImpl client2 = new TLDBClientRxImpl(delegator);
+        client2.setContext(dnpContextRx);
+        assertEquals(userId, Whitebox.invokeMethod(client2, "getUserId"));
+    }
+
+    @Test
     public void dnpContextOwnerIdTest() throws Exception {
         // client without dnp context
         TLDBClientRxImpl client1 = new TLDBClientRxImpl(delegator);
@@ -463,6 +478,22 @@ public class TLDBClientRxPositiveTest {
         TLDBClientRxImpl client2 = new TLDBClientRxImpl(delegator);
         client2.setContext(dnpContextRx);
         assertEquals(ownerId, Whitebox.invokeMethod(client2, "getOwnerId"));
+    }
+
+    @Test
+    public void dnpContextProcessNetworkIdTest() throws Exception {
+        // client without dnp context
+        TLDBClientRxImpl client1 = new TLDBClientRxImpl(delegator);
+        assertNull(Whitebox.invokeMethod(client1, "getProcessNetworkId"));
+
+        // mock owner id
+        String processNetworkId = Guid.type1();
+        String appName = RandomStringUtils.randomAlphabetic(5);
+        DnpContextRx dnpContextRx = mockProcessNetworkId(processNetworkId, appName);
+        // client with dnp context
+        TLDBClientRxImpl client2 = new TLDBClientRxImpl(delegator);
+        client2.setContext(dnpContextRx);
+        assertEquals(processNetworkId, Whitebox.invokeMethod(client2, "getProcessNetworkId"));
     }
 
     @Test
@@ -506,9 +537,30 @@ public class TLDBClientRxPositiveTest {
         assertNull(Whitebox.invokeMethod(client, "getLinkingOff"));
     }
 
+    private DnpContextRx mockUserId(String userId) {
+        EventHeaders eventHeaders = mock(EventHeaders.class);
+        when(eventHeaders.userId()).thenReturn(userId);
+        Headers headers = mock(Headers.class);
+        when(headers.event()).thenReturn(eventHeaders);
+        DnpContextRx dnpContextRx = mock(DnpContextRx.class);
+        when(dnpContextRx.headers()).thenReturn(headers);
+        return dnpContextRx;
+    }
+
     private DnpContextRx mockOwnerId(String ownerId, String appName) {
         EventHeaders eventHeaders = mock(EventHeaders.class);
         when(eventHeaders.ownerId()).thenReturn(ownerId);
+        when(eventHeaders.appName()).thenReturn(appName);
+        Headers headers = mock(Headers.class);
+        when(headers.event()).thenReturn(eventHeaders);
+        DnpContextRx dnpContextRx = mock(DnpContextRx.class);
+        when(dnpContextRx.headers()).thenReturn(headers);
+        return dnpContextRx;
+    }
+
+    private DnpContextRx mockProcessNetworkId(String processNetworkId, String appName) {
+        EventHeaders eventHeaders = mock(EventHeaders.class);
+        when(eventHeaders.processNetworkId()).thenReturn(processNetworkId);
         when(eventHeaders.appName()).thenReturn(appName);
         Headers headers = mock(Headers.class);
         when(headers.event()).thenReturn(eventHeaders);

@@ -11,8 +11,8 @@ package com.tracelink.dnp.sdk.mpf.consume;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
-import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
+import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -22,24 +22,32 @@ import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFMessageController;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
-import com.tracelink.dnp.sdk.mpf.repo.TLActivityHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlersRepo;
-import com.tracelink.dnp.sdk.mpf.repo.TLNotificationHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
-import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.config.TLKafkaConsumerConfig;
 import com.tracelink.kafka.client.config.TLKafkaProducerConfig;
 import com.tracelink.kafka.client.util.AWSKafkaUtil;
+
+import org.apache.commons.lang3.StringUtils;
+import org.apache.kafka.clients.consumer.OffsetAndMetadata;
+import org.apache.kafka.common.TopicPartition;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
 
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -49,17 +57,6 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
-
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
-import java.util.concurrent.CountDownLatch;
-
-import org.apache.commons.lang3.StringUtils;
-import org.apache.kafka.clients.consumer.OffsetAndMetadata;
-import org.apache.kafka.common.TopicPartition;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 
@@ -84,6 +81,7 @@ public class MPFConsumer {
     private String transactionalId;
     private Observable<KafkaConsumerRecord> consumerRecordObservable;
     private String errorMessageType;
+    private MPFContextReqsCarrier contextReqs;
 
     /**
      * Constructor for MPFConsumer
@@ -93,9 +91,10 @@ public class MPFConsumer {
      * @param messageHandlerRegistry Registry of all the app's message handlers
      * @param contextLogger          context logger
      * @param config                 MPFConsumerConfig
+     * @param contextReqs    Required objects to create a context
      */
     public MPFConsumer(Vertx vertx, ModuleContext moduleContext, TLMessageHandlerRegistry messageHandlerRegistry,
-                       ContextLogger contextLogger, MPFConsumerConfig config) {
+                       ContextLogger contextLogger, MPFConsumerConfig config, MPFContextReqsCarrier contextReqs) {
         this.vertx = vertx;
         this.moduleContext = moduleContext;
         this.messageHandlerRegistry = messageHandlerRegistry;
@@ -105,6 +104,7 @@ public class MPFConsumer {
         this.mpfConfigRetriever = MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever();
         this.mpfs3Helper = new MPFS3HelperImpl(contextLogger, moduleContext, vertx);
         this.errorMessageType = MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName());
+        this.contextReqs = contextReqs;
     }
 
     /**
@@ -273,12 +273,11 @@ public class MPFConsumer {
 
 
     private Single<MessageWrapper> retrieveS3Object(MessageWrapper messageErrorWrapper) {
-
         contextLogger.info("retrieving message from s3 with object id: "
                 + messageErrorWrapper.inputKafkaMessage.getS3ObjectId());
         String errMsg = "Fail to retrieve/decode MPFKafkaMessageInternal";
 
-        return mpfs3Helper.getMPFMessageFromS3(messageErrorWrapper.inputKafkaMessage)
+        return mpfs3Helper.getMPFMessageFromS3(messageErrorWrapper.inputKafkaMessage, contextReqs)
                 .map(messageInternal -> messageErrorWrapper.withInputMessageInternal(messageInternal))
                 .onErrorResumeNext(err -> Single.just(messageErrorWrapper.withThrowable(MPFErrorHandlingUtil
                         .createMPFInternalServerError(errMsg, err))));
@@ -498,6 +497,7 @@ public class MPFConsumer {
                 .withMPFMessageInternal(messageInternal)
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
+                .withContextReqs(contextReqs)
                 .build();
     }
 

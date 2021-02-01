@@ -21,7 +21,6 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.util.json.JsonUtils;
-import io.micrometer.core.instrument.Timer;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -41,7 +40,6 @@ import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadRequest;
 import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CompletedMultipartUpload;
 import software.amazon.awssdk.services.s3.model.CompletedPart;
-import software.amazon.awssdk.services.s3.model.CopyObjectResponse;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadRequest;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
@@ -53,6 +51,7 @@ import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
+import software.amazon.awssdk.services.s3.model.Tag;
 import software.amazon.awssdk.services.s3.model.UploadPartRequest;
 
 import java.io.InputStream;
@@ -66,6 +65,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.stream.Collectors;
 
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 
@@ -358,6 +358,35 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         });
 
         return wrapInMetricsMaybe(action, S3MetricRegistry.S3MetricsEnum.GET_METADATA);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public Maybe<Map<String, String>> getTags(S3TypeEnum s3TypeEnum, String keyRelative) {
+        contextLogger.debug("Invoked getTags on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
+                s3TypeEnum, keyRelative);
+
+        // handle empty relativeKey
+        if (isEmpty(keyRelative)) {
+            return Maybe.error(emptyKeyRelativeException());
+        }
+
+        Maybe<Map<String, String>> action = getTagsInternal(s3TypeEnum, keyRelative)
+                .map(getObjectTaggingResponse ->
+                        getObjectTaggingResponse.tagSet().stream().collect(Collectors.toMap(Tag::key, Tag::value)))
+                .onErrorResumeNext(ex -> {
+                    contextLogger.debug(
+                            String.format("Error when getting tags for key relative %s", keyRelative), ex);
+                    if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
+                        return Maybe.empty();
+                    } else {
+                        return Maybe.error(ex);
+                    }
+                });
+
+        return wrapInMetricsMaybe(action, S3MetricRegistry.S3MetricsEnum.GET_TAGS);
     }
 
     /**
@@ -741,12 +770,13 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * {@inheritDoc}
      */
     @Override
-    public Single<CopyObjectResponse> copyObject(S3TypeEnum sourceS3Type, String sourceKeyRelative,
-                                                 S3TypeEnum destinationS3Type, String destinationKeyRelative) {
-        contextLogger.debug("Invoked copyObject on S3ClientRx, sourceS3Type:{}, sourceKeyRelative:{}, sourceS3Type:{},"
-                + " sourceKeyRelative:{} ", sourceS3Type, sourceKeyRelative, destinationS3Type, destinationKeyRelative);
+    public Single<PutObjectResponse> copyObject(S3TypeEnum sourceS3Type, String sourceKeyRelative,
+                                                S3TypeEnum destinationS3Type, String destinationKeyRelative) {
+        contextLogger.debug("Invoked copyObject on S3ClientRx, sourceS3Type:{}, sourceKeyRelative:{}, "
+                        + " destinationS3Type:{}, destinationKeyRelative:{} ",
+                sourceS3Type, sourceKeyRelative, destinationS3Type, destinationKeyRelative);
 
-        Single<CopyObjectResponse> action = hasAccess(sourceS3Type, sourceKeyRelative)
+        Single<PutObjectResponse> action = hasAccess(sourceS3Type, sourceKeyRelative)
                 .filter(access -> access)
                 .switchIfEmpty(Single.error(
                         accessDeniedException("User does not have access to copy the source object")))
@@ -754,6 +784,21 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         destinationS3Type, destinationKeyRelative));
 
         return wrapInMetricsSingle(action, S3MetricRegistry.S3MetricsEnum.COPY_OBJECT);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public Single<PutObjectResponse> copyPresignedURLObject(String sourcePresignedUrl, S3TypeEnum destinationS3Type,
+                                                            String destinationKeyRelative) {
+        contextLogger.debug("Invoked copyPresignedURLObject on S3ClientRx, sourcePresignedUrl:{}, destinationS3Type:{},"
+                + " destinationKeyRelative:{} ", sourcePresignedUrl, destinationS3Type, destinationKeyRelative);
+
+        Single<PutObjectResponse> action = copyPresignedUrlObjectInternal(sourcePresignedUrl,
+                destinationS3Type, destinationKeyRelative);
+
+        return wrapInMetricsSingle(action, S3MetricRegistry.S3MetricsEnum.COPY_PRESIGNED_URL_OBJECT);
     }
 
     private Single<String> getPresignedUrlWithAuthzCheck(S3TypeEnum s3TypeEnum, String keyRelative,

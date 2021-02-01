@@ -11,6 +11,7 @@ package com.tracelink.dnp.sdk.mpf.consume;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.AppMessageInfo;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.MessagePipeline;
+import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -39,6 +40,7 @@ public class TLMessagePipelineManager {
     private ModuleContext moduleContext;
     private ContextLogger contextLogger;
     private Vertx vertx;
+    private MPFContextReqsCarrier contextReqs;
     private volatile boolean started = false;
     private static final long CONFIG_CHECK_INTERVAL = 5000;
 
@@ -66,10 +68,12 @@ public class TLMessagePipelineManager {
     /**
      * The method to start TLMessagePipelineManager
      *
+     * @param contextReqs - Required objects to create a context
      * @return Completable
      */
-    public synchronized Completable start() {
+    public synchronized Completable start(MPFContextReqsCarrier contextReqs) {
         if (!hasStarted()) {
+            this.contextReqs = contextReqs;
             return getMessagePipelineConfigs()
                     .doOnSuccess(messagePipelineList -> contextLogger.debug("messagePipelineList size is {}",
                             messagePipelineList.size()))
@@ -106,7 +110,7 @@ public class TLMessagePipelineManager {
 
     private TLMessagePipeline createMessagePipeline(MessagePipeline messagePipeline, String deadletterQueueTopicName) {
         return new TLMessagePipeline(vertx, moduleContext, messagePipeline, deadletterQueueTopicName,
-                messageHandlerRegistry, contextLogger);
+                messageHandlerRegistry, contextLogger, contextReqs);
     }
 
     private Completable startAndStoreMessagePipeline(TLMessagePipeline tlMessagePipeline) {

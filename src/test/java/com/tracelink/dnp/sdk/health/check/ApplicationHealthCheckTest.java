@@ -5,14 +5,14 @@ import io.vertx.core.Handler;
 import io.vertx.core.Promise;
 import io.vertx.core.Vertx;
 import io.vertx.core.VertxOptions;
+import io.vertx.core.json.JsonObject;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
-import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.junit.Test;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 public class ApplicationHealthCheckTest {
@@ -35,12 +35,20 @@ public class ApplicationHealthCheckTest {
 
         //the ApplicationHealthCheck is not initialized yet so it should return false
         assertFalse(ApplicationHealthCheck.isHealthy());
-        assertNotNull(ApplicationHealthCheck.getFailureReason());
+
+        JsonObject expectedBeforeInitHealthStatus = getHealthStatusesDefault(false);
+
+        String actualBeforeInitHealthStatus = ApplicationHealthCheck.getHealthCheckStatus();
+        assertEquals(expectedBeforeInitHealthStatus.toString(), actualBeforeInitHealthStatus);
 
         ApplicationHealthCheck.init(vertx, updateFrequency + 1);
         //the ApplicationHealthCheck is initialized and no health checks are registered therefore it should be healthy
         assertTrue(ApplicationHealthCheck.isHealthy());
-        assertTrue(StringUtils.isEmpty(ApplicationHealthCheck.getFailureReason()));
+
+        JsonObject expectedAfterInitHealthStatus = getHealthStatusesDefault(true);
+
+        String actualAfterInitHealthStatus = ApplicationHealthCheck.getHealthCheckStatus();
+        assertEquals(expectedAfterInitHealthStatus.toString(), actualAfterInitHealthStatus);
 
         HealthCheck<?> badHealthCheck = createHealthCheck(vertx, false, "badHealthCheck");
         ApplicationHealthCheck.register(badHealthCheck);
@@ -48,26 +56,82 @@ public class ApplicationHealthCheckTest {
         Try.run(() -> Thread.sleep(updateFrequency + 100));
         //the ApplicationHealthCheck should not be healthy because of the badHealthCheck
         assertFalse(ApplicationHealthCheck.isHealthy());
-        assertTrue(ApplicationHealthCheck.getFailureReason().contains(failureReason));
         assertFalse(ApplicationHealthCheck.isHealthy(badHealthCheck.id));
+
+        JsonObject expectedBadHealthCheckHealthStatus = getHealthStatusesDefault(false);
+
+        // Add bad health check status to application statuses
+        addHealthCheckStatus(expectedBadHealthCheckHealthStatus, badHealthCheck);
+
+        String actualBadHealthCheckHealthStatusAll = ApplicationHealthCheck.getHealthCheckStatus();
+        assertEquals(expectedBadHealthCheckHealthStatus.toString(), actualBadHealthCheckHealthStatusAll);
+
+        String actualBadHealthCheckHealthStatusSingle = ApplicationHealthCheck.getHealthCheckStatus(badHealthCheck.id);
+        assertEquals(expectedBadHealthCheckHealthStatus.toString(), actualBadHealthCheckHealthStatusSingle);
 
         HealthCheck<?> goodHealthCheck = createHealthCheck(vertx, true, TldbHealthCheck.NAME);
         ApplicationHealthCheck.register(goodHealthCheck);
+
+        // Add good health check status to application statuses
+        addHealthCheckStatus(expectedBadHealthCheckHealthStatus, goodHealthCheck);
 
         Try.run(() -> Thread.sleep(updateFrequency + 100));
         //the ApplicationHealthCheck should still not be healthy
         //because the aggregation results of the badHealthCheck and goodHealthCheck still bad.
         assertFalse(ApplicationHealthCheck.isHealthy());
-        assertTrue(ApplicationHealthCheck.getFailureReason().contains(failureReason));
         assertTrue(ApplicationHealthCheck.isHealthy(goodHealthCheck.id));
 
+        String actualBadAndGoodHealthCheckHealthStatusAll = ApplicationHealthCheck.getHealthCheckStatus();
+        assertEquals(expectedBadHealthCheckHealthStatus.toString(), actualBadAndGoodHealthCheckHealthStatusAll);
+
+        JsonObject expectedUnhealthyApplicationHealthCheckWithGoodHealthCheck = getHealthStatusesDefault(false);
+        addHealthCheckStatus(expectedUnhealthyApplicationHealthCheckWithGoodHealthCheck, goodHealthCheck);
+
+        String actualBadAndGoodHealthCheckHealthStatusSingle = ApplicationHealthCheck
+                .getHealthCheckStatus(goodHealthCheck.id);
+        assertEquals(expectedUnhealthyApplicationHealthCheckWithGoodHealthCheck.toString(),
+                actualBadAndGoodHealthCheckHealthStatusSingle);
+
         ApplicationHealthCheck.unregister(badHealthCheck);
+
+        JsonObject expectedApplicationHealthyStatus = getHealthStatusesDefault(true);
+        addHealthCheckStatus(expectedApplicationHealthyStatus, goodHealthCheck);
+
         Try.run(() -> Thread.sleep(updateFrequency + 100));
         //the ApplicationHealthCheck should be healthy because the badHealthCheck has been unregistered
         assertTrue(ApplicationHealthCheck.isHealthy());
-        assertTrue(StringUtils.isEmpty(ApplicationHealthCheck.getFailureReason()));
+
+        String actualApplicationHealthyStatusAll = ApplicationHealthCheck.getHealthCheckStatus();
+        assertEquals(expectedApplicationHealthyStatus.toString(), actualApplicationHealthyStatusAll);
+
+        String actualApplicationHealthyStatusSingle = ApplicationHealthCheck
+                .getHealthCheckStatus(goodHealthCheck.id);
+        assertEquals(expectedApplicationHealthyStatus.toString(),
+                actualApplicationHealthyStatusSingle);
+
+        getHealthCheckStatusOfNotFound();
 
         vertx.close();
+    }
+
+    private void getHealthCheckStatusOfNotFound() {
+        Integer notFoundId = -1;
+
+        JsonObject expectedApplicationHealthyStatusWithNotFoundHealthCheck = getHealthStatusesDefault(true);
+        JsonObject notFound = new JsonObject();
+        notFound.put("id", notFoundId);
+        notFound.put("isHealthy", null);
+        notFound.put("failureReason", "HealthCheck with id not found.");
+
+        JsonObject healthCheckStatuses = expectedApplicationHealthyStatusWithNotFoundHealthCheck
+                .getJsonObject("healthCheckStatuses");
+
+        healthCheckStatuses.put(notFoundId.toString(), notFound);
+
+        String actualApplicationHealthyStatusWithNotFoundHealthCheck = ApplicationHealthCheck
+                .getHealthCheckStatus(notFoundId);
+        assertEquals(expectedApplicationHealthyStatusWithNotFoundHealthCheck.toString(),
+                actualApplicationHealthyStatusWithNotFoundHealthCheck);
     }
 
     private HealthCheck<?> createHealthCheck(Vertx vertx, boolean goodOne, String name) {
@@ -83,5 +147,27 @@ public class ApplicationHealthCheckTest {
                 return isGood ? Promise::complete : event -> event.fail(new Exception(failureReason));
             }
         };
+    }
+
+    private JsonObject getHealthStatusesDefault(boolean appIsHealthy) {
+        JsonObject healthStatus = new JsonObject();
+        JsonObject healthCheckStatuses = new JsonObject();
+
+        healthStatus.put("appIsHealthy", appIsHealthy);
+        healthStatus.put("healthCheckStatuses", healthCheckStatuses);
+
+        return healthStatus;
+    }
+
+    private void addHealthCheckStatus(JsonObject healthStatus, HealthCheck<?> healthCheck) {
+        JsonObject healthCheckStatus = new JsonObject();
+        healthCheckStatus.put("id", healthCheck.id);
+        healthCheckStatus.put("healthCheckName", healthCheck.name);
+        healthCheckStatus.put("isHealthy", healthCheck.isHealthy());
+        healthCheckStatus.put("failureReason", healthCheck.getFailureReason());
+
+        JsonObject healthCheckStatuses = healthStatus.getJsonObject("healthCheckStatuses");
+
+        healthCheckStatuses.put(healthCheck.id.toString(), healthCheckStatus);
     }
 }

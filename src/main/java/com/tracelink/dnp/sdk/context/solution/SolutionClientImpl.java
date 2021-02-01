@@ -11,21 +11,21 @@ import org.graalvm.polyglot.HostAccess;
 
 public class SolutionClientImpl implements SolutionClient {
 
-    private final String PROCESS_NETWORK_ID;
-    private final String APP_NAME;
-    private final String OWNER_ID;
-    private final EventClient EVENT_CLIENT;
-    private final ContextLogger LOGGER;
+    private final String processNetworkId;
+    private final String appName;
+    private final String ownerId;
+    private final EventClient eventClient;
+    private final ContextLogger logger;
 
     public SolutionClientImpl(HeadersInternalRequestHeaderV2 header,
                               EventClient eventClient,
                               ContextLogger logger) {
-        this.PROCESS_NETWORK_ID = header.getProcessNetworkId();
+        this.processNetworkId = header.getProcessNetworkId();
         HeaderContextV2 headerContext = header.getContext();
-        this.APP_NAME = headerContext.getAppName();
-        this.OWNER_ID = headerContext.getOwnerId();
-        this.EVENT_CLIENT = eventClient;
-        this.LOGGER = logger;
+        this.appName = headerContext.getAppName();
+        this.ownerId = headerContext.getOwnerId();
+        this.eventClient = eventClient;
+        this.logger = logger;
     }
 
     /**
@@ -36,6 +36,6 @@ public class SolutionClientImpl implements SolutionClient {
     @Override
     @HostAccess.Export
     public Try<String> id() {
-        return SolutionIdCache.getSolutionId(APP_NAME, OWNER_ID, PROCESS_NETWORK_ID, EVENT_CLIENT, LOGGER);
+        return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClient, logger);
     }
 }

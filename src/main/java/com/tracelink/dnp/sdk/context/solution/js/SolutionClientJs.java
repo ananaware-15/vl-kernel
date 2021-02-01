@@ -9,12 +9,12 @@ import org.graalvm.polyglot.Value;
 
 public class SolutionClientJs {
 
-    private final SolutionClientRx DELEGATE;
-    private final JsJava JS_JAVA;
+    private final SolutionClientRx delegate;
+    private final JsJava jsJava;
 
     public SolutionClientJs(SolutionClientRx delegate, JsJava jsJava) {
-        this.DELEGATE = delegate;
-        this.JS_JAVA = jsJava;
+        this.delegate = delegate;
+        this.jsJava = jsJava;
     }
 
     /**
@@ -24,7 +24,7 @@ public class SolutionClientJs {
      */
     @HostAccess.Export
     public Value id() {
-        JsPromise executor = new JsPromiseString(DELEGATE.id());
-        return JS_JAVA.createPromise(executor);
+        JsPromise executor = new JsPromiseString(delegate.id());
+        return jsJava.createPromise(executor);
     }
 }

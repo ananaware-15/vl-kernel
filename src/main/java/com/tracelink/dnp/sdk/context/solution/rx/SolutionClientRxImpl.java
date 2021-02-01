@@ -11,21 +11,21 @@ import org.graalvm.polyglot.HostAccess;
 
 public class SolutionClientRxImpl implements SolutionClientRx {
 
-    private final String PROCESS_NETWORK_ID;
-    private final String APP_NAME;
-    private final String OWNER_ID;
-    private final EventClientRx EVENT_CLIENT_RX;
-    private final ContextLogger LOGGER;
+    private final String processNetworkId;
+    private final String appName;
+    private final String ownerId;
+    private final EventClientRx eventClientRx;
+    private final ContextLogger logger;
 
     public SolutionClientRxImpl(HeadersInternalRequestHeaderV2 header,
                                 EventClientRx eventClientRx,
                                 ContextLogger logger) {
-        this.PROCESS_NETWORK_ID = header.getProcessNetworkId();
+        this.processNetworkId = header.getProcessNetworkId();
         HeaderContextV2 headerContext = header.getContext();
-        this.APP_NAME = headerContext.getAppName();
-        this.OWNER_ID = headerContext.getOwnerId();
-        this.EVENT_CLIENT_RX = eventClientRx;
-        this.LOGGER = logger;
+        this.appName = headerContext.getAppName();
+        this.ownerId = headerContext.getOwnerId();
+        this.eventClientRx = eventClientRx;
+        this.logger = logger;
     }
 
     /**
@@ -36,6 +36,6 @@ public class SolutionClientRxImpl implements SolutionClientRx {
     @Override
     @HostAccess.Export
     public Single<String> id() {
-        return SolutionIdCache.getSolutionId(APP_NAME, OWNER_ID, PROCESS_NETWORK_ID, EVENT_CLIENT_RX, LOGGER);
+        return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClientRx, logger);
     }
 }

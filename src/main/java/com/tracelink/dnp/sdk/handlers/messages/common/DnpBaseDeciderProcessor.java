@@ -20,6 +20,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
+import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
@@ -27,6 +28,7 @@ import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -40,8 +42,6 @@ import java.util.concurrent.ExecutorService;
  * The class for BaseDeciderProcessor that has common methods for both rx and non-rx DeciderProcessor
  */
 public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
-
-    protected TLDecidersRepo decidersRepo;
     protected ContextLogger defaultLogger;
 
     protected final Vertx vertx;
@@ -55,7 +55,6 @@ public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
                                       ModuleContext moduleContext,
                                       String licensePlate) {
 
-        this.decidersRepo = TLDecidersRepo.getInstance();
         this.vertx = vertx;
         this.threadPool = threadPool;
         this.moduleConfig = moduleConfig;
@@ -67,24 +66,28 @@ public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
      * Register decider processor
      *
      * @param context - TLContext
+     * @param messageHandlerRegistry Registry of all the app's message handlers
      * @return Completable
      */
     @Override
-    public Completable register(TLContext context) {
-        return Completable.fromRunnable(() -> decidersRepo.addDecider(this))
+    public Completable register(TLContext context, TLMessageHandlerRegistry messageHandlerRegistry) {
+        return Completable.fromRunnable(() -> messageHandlerRegistry.getDeciderHandlers().addDecider(this))
                 .andThen(Completable.fromRunnable(() ->
-                        decidersRepo.addDeciderMessageService(messageService, messageType)));
+                        messageHandlerRegistry.getDeciderHandlers()
+                                .addDeciderMessageService(messageService, messageType)
+                ));
     }
 
     /**
      * Un-Register decider processor
      *
      * @param context - TLContext
+     * @param messageHandlerRegistry Registry of all the app's message handlers
      * @return Completable
      */
     @Override
-    public Completable unregister(TLContext context) {
-        return Completable.fromRunnable(() -> decidersRepo.removeDecider(this));
+    public Completable unregister(TLContext context, TLMessageHandlerRegistry messageHandlerRegistry) {
+        return Completable.fromRunnable(() -> messageHandlerRegistry.getDeciderHandlers().removeDecider(this));
     }
 
     /**

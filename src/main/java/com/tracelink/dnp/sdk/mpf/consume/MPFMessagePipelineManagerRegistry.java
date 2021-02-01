@@ -10,6 +10,8 @@ package com.tracelink.dnp.sdk.mpf.consume;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
+
 import io.vertx.reactivex.core.Vertx;
 
 /**
@@ -19,15 +21,6 @@ import io.vertx.reactivex.core.Vertx;
 public class MPFMessagePipelineManagerRegistry {
     private TLMessagePipelineManager tlMessagePipelineManager;
     private volatile boolean initialized = false;
-
-    /**
-     * Get registry instance.
-     *
-     * @return Global registry instance
-     */
-    public static MPFMessagePipelineManagerRegistry getInstance() {
-        return MPFMessagePipelineManagerRegistryInner.INSTANCE;
-    }
 
     /**
      * To get the message pipeline manager.
@@ -44,18 +37,17 @@ public class MPFMessagePipelineManagerRegistry {
     /**
      * Method to initialize MPFMessagePipelineManagerRegistry.
      *
-     * @param moduleContext - moduleContext
-     * @param contextLogger - logger
-     * @param vertx         - vertx
+     * @param moduleContext          moduleContext
+     * @param contextLogger          logger
+     * @param vertx                  vertx
+     * @param messageHandlerRegistry Registry of all the message handlers for the app
      */
-    public synchronized void init(ModuleContext moduleContext, ContextLogger contextLogger, Vertx vertx) {
+    public synchronized void init(ModuleContext moduleContext, ContextLogger contextLogger, Vertx vertx,
+                                  TLMessageHandlerRegistry messageHandlerRegistry) {
         if (!initialized) {
-            tlMessagePipelineManager = new TLMessagePipelineManager(moduleContext, contextLogger, vertx);
+            tlMessagePipelineManager = new TLMessagePipelineManager(moduleContext, contextLogger, vertx,
+                    messageHandlerRegistry);
             initialized = true;
         }
-    }
-
-    private static class MPFMessagePipelineManagerRegistryInner {
-        private static final MPFMessagePipelineManagerRegistry INSTANCE = new MPFMessagePipelineManagerRegistry();
     }
 }

@@ -41,32 +41,32 @@ public class SolutionIdCacheTest {
     public void testGetSolutionId() {
         // Test Non-RX logic
         EventClient mockedEventClient = new MockedEventClient();
-        SolutionIdCache.getSolutionId(APP_NAME_1, OWNER_ID, PROCESS_NETWORK_ID, mockedEventClient)
-                       .doOnSuccess(id -> { // retrieved item not yet in cache
-                           assertThat(id, is(SOLUTION_ID));
-                           CacheStats cacheStats = SolutionIdCache.getStats();
-                           assertThat(cacheStats.hitCount(), is(0L));
-                           assertThat(cacheStats.missCount(), is(1L));
-                           assertThat(SolutionIdCache.getSize(), is(1L));
-                       })
-                       .doOnSuccess(id -> SolutionIdCache.getSolutionId(APP_NAME_1, OWNER_ID, PROCESS_NETWORK_ID, mockedEventClient))
-                       .doOnSuccess(id -> { // retrieved item that was just loaded to cache
-                           assertThat(id, is(SOLUTION_ID));
-                           CacheStats cacheStats = SolutionIdCache.getStats();
-                           assertThat(cacheStats.hitCount(), is(1L));
-                           assertThat(cacheStats.missCount(), is(1L));
-                           assertThat(SolutionIdCache.getSize(), is(1L));
-                       })
-                      .doOnSuccess(id -> SolutionIdCache.getSolutionId(APP_NAME_2, OWNER_ID, PROCESS_NETWORK_ID, mockedEventClient))
-                      .doOnSuccess(id -> { // retrieved another item not yet in cache
-                          assertThat(id, is(SOLUTION_ID));
-                          CacheStats cacheStats = SolutionIdCache.getStats();
-                          assertThat(cacheStats.hitCount(), is(1L));
-                          assertThat(cacheStats.missCount(), is(2L));
-                          assertThat(SolutionIdCache.getSize(), is(2L));
-                      })
-                      .test()
-                      .assertNoErrors();
+        Single.fromCallable(() -> SolutionIdCache.getSolutionId(APP_NAME_1, OWNER_ID, PROCESS_NETWORK_ID, mockedEventClient))
+                .doOnSuccess(id -> { // retrieved item not yet in cache
+                    assertThat(id, is(SOLUTION_ID));
+                    CacheStats cacheStats = SolutionIdCache.getStats();
+                    assertThat(cacheStats.hitCount(), is(0L));
+                    assertThat(cacheStats.missCount(), is(1L));
+                    assertThat(SolutionIdCache.getSize(), is(1L));
+                })
+                .doOnSuccess(id -> SolutionIdCache.getSolutionId(APP_NAME_1, OWNER_ID, PROCESS_NETWORK_ID, mockedEventClient))
+                .doOnSuccess(id -> { // retrieved item that was just loaded to cache
+                    assertThat(id, is(SOLUTION_ID));
+                    CacheStats cacheStats = SolutionIdCache.getStats();
+                    assertThat(cacheStats.hitCount(), is(1L));
+                    assertThat(cacheStats.missCount(), is(1L));
+                    assertThat(SolutionIdCache.getSize(), is(1L));
+                })
+                .doOnSuccess(id -> SolutionIdCache.getSolutionId(APP_NAME_2, OWNER_ID, PROCESS_NETWORK_ID, mockedEventClient))
+                .doOnSuccess(id -> { // retrieved another item not yet in cache
+                    assertThat(id, is(SOLUTION_ID));
+                    CacheStats cacheStats = SolutionIdCache.getStats();
+                    assertThat(cacheStats.hitCount(), is(1L));
+                    assertThat(cacheStats.missCount(), is(2L));
+                    assertThat(SolutionIdCache.getSize(), is(2L));
+                })
+                .test()
+                .assertNoErrors();
 
         // Test RX logic
         EventClientRx mockedEventClientRx = new MockedEventClientRx();

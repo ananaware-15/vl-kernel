@@ -116,19 +116,7 @@ public class DnpContextImpl implements DnpContext {
     }
 
     private Maybe<SolutionClientImpl> createSolutionClient(DnpContextBuilder builder) {
-        HeadersInternalRequestHeaderV2 header = builder.getHeader();
-        HeaderContextV2 headerContext = header.getContext();
-        return SolutionIdCache.getSolutionId(headerContext.getAppName(),
-                                             headerContext.getOwnerId(),
-                                             header.getProcessNetworkId(),
-                                             this.transportClient.events())
-                              .map(SolutionClientImpl::new)
-                              .onErrorReturn(ex -> { // fail safe
-                                  logger.error("Failed to retrieve Solution ID; constructing SolutionClient"
-                                          + "with empty ID", ex);
-                                  return new SolutionClientImpl("");
-                              });
-
+        return Maybe.fromCallable(() -> new SolutionClientImpl(builder.getHeader(), this.transportClient.events()));
     }
 
     private Maybe<WorldviewClient> createWorldviewClient(

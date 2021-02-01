@@ -38,20 +38,19 @@ public class SolutionIdCache {
      * @param eventClient       - Non-RX Event Client
      * @return The Solution ID
      */
-    public static Maybe<String> getSolutionId(String appName,
+    public static Try<String> getSolutionId(String appName,
                                               String ownerId,
                                               String processNetworkId,
                                               EventClient eventClient) {
         if (PropertiesUtils.isLocal()) {
-            return Maybe.just(DUMMY_LOCAL_SOLUTION_ID);
+            return Try.success(DUMMY_LOCAL_SOLUTION_ID);
         } else {
             String cacheKey = generateCacheKey(appName, ownerId, processNetworkId);
             return Try.of(() -> INSTANCE.solutionIdCache.getIfPresent(cacheKey))
                       .flatMap(solutionId -> solutionId == null
                               ? NetworkAdminClient.getSolutionId(appName, ownerId, processNetworkId, eventClient)
                                                   .onSuccess(id -> INSTANCE.solutionIdCache.put(cacheKey, id))
-                              : Try.success(solutionId))
-                      .toMaybe();
+                              : Try.success(solutionId));
         }
     }
 

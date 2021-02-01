@@ -10,7 +10,7 @@ import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
-import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.solution.rx.SolutionClientRx;
 import com.tracelink.dnp.api.context.timer.rx.TimerClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
@@ -18,8 +18,6 @@ import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
-import com.tracelink.dnp.pojos.headers.HeaderContextV2;
-import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -29,7 +27,7 @@ import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.js.rx.JavaScriptClientRxImpl;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
-import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
+import com.tracelink.dnp.sdk.context.solution.rx.SolutionClientRxImpl;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
@@ -48,10 +46,8 @@ import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
-import com.tracelink.dnp.sdk.networkadminclient.SolutionIdCache;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
-import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
@@ -80,7 +76,7 @@ public class DnpContextRxImpl implements DnpContextRx {
     private WorldviewClientRx worldviewClient;
     private final MetricClient metricClient;
     private final JavaScriptClientRx javaScriptClient;
-    private SolutionClient solutionClient;
+    private SolutionClientRx solutionClient;
 
     /**
      * Construct new DnpContextRxImpl.
@@ -127,19 +123,8 @@ public class DnpContextRxImpl implements DnpContextRx {
                 });
     }
 
-    private Maybe<SolutionClientImpl> createSolutionClient(DnpContextBuilder builder) {
-        HeadersInternalRequestHeaderV2 header = builder.getHeader();
-        HeaderContextV2 headerContext = header.getContext();
-        return SolutionIdCache.getSolutionId(headerContext.getAppName(),
-                                             headerContext.getOwnerId(),
-                                             header.getProcessNetworkId(),
-                                             this.transportClient.events())
-                               .map(SolutionClientImpl::new)
-                               .onErrorReturn(ex -> { // fail safe
-                                   logger.error("Failed to retrieve Solution ID; constructing SolutionClient"
-                                           + "with empty ID", ex);
-                                   return new SolutionClientImpl("");
-                               });
+    private Maybe<SolutionClientRxImpl> createSolutionClient(DnpContextBuilder builder) {
+        return Maybe.fromCallable(() -> new SolutionClientRxImpl(builder.getHeader(), this.transportClient.events()));
     }
 
     private Maybe<WorldviewClientRx> createWorldviewClient(
@@ -312,7 +297,7 @@ public class DnpContextRxImpl implements DnpContextRx {
     }
 
     @Override
-    public SolutionClient solution() {
+    public SolutionClientRx solution() {
         return solutionClient;
     }
 

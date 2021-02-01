@@ -23,7 +23,7 @@ function handleMessage(context, mpfContext, tlObject) {
         response = {
                 "startProcessingMessages": [
                     {
-                        "type": "END_PROCESSING",
+                        "type": "START_PROCESSING",
                         "messageService": "app-name:fact-service:v1",
                         "messageType": mpfContext.inputMessageType,
                         "payload": {

@@ -887,6 +887,10 @@ public abstract class BaseS3Client {
                 .map(Integer::parseInt)
                 .orElse(null);
 
+        // TODO: Remove this logic once data have been migrated to contain ownerId
+        if (isEmpty(dataOwnerId)) {
+            return true;
+        }
         // keyRelative, ownerId should not be empty
         if (isEmpty(keyRelative) || isEmpty(ownerId)) {
             return false;

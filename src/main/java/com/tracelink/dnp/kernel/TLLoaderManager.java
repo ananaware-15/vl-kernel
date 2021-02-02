@@ -20,10 +20,19 @@ public class TLLoaderManager {
         final String group;
         final ClassLoader loader;
         int refCount;
+        String deploymentId;
 
         ClassLoaderHolder(String group, ClassLoader loader) {
             this.group = group;
             this.loader = loader;
+        }
+
+        public String getDeploymentId() {
+            return deploymentId;
+        }
+
+        public void setDeploymentId(String deploymentId) {
+            this.deploymentId = deploymentId;
         }
     }
 
@@ -100,5 +109,25 @@ public class TLLoaderManager {
             cl = VerticleManager.class.getClassLoader();
         }
         return cl;
+    }
+
+    /**
+     * Remove isolating classloader when the verticle is undeployed
+     * @param depId - DeploymentId
+     */
+    public void removeByDeploymentId(String depId) {
+        classLoaders.entrySet().stream()
+                .filter(entry -> entry.getValue().getDeploymentId().equalsIgnoreCase(depId))
+                .findAny()
+                .ifPresent(entry -> {
+                    classLoaders.remove(entry.getValue().group);
+                    if (entry.getValue().loader instanceof Closeable) {
+                        try {
+                            ((Closeable) entry.getValue().loader).close();
+                        } catch (IOException e) {
+                            // log.debug("Issue when closing isolation group loader", e);
+                        }
+                    }
+                });
     }
 }

@@ -295,7 +295,10 @@ public class TLKernelVerticle extends TLBaseVerticle {
         var undeployWork = Observable.fromIterable(undeployList)
                 .map(key -> Pair.of(key, deploymentIds.get(key).getLeft()))
                 .flatMapSingle(pair -> vertx.rxUndeploy(pair.getRight()).toSingle(pair::getLeft))
-                .doOnNext(deploymentIds::remove)
+                .doOnNext(depId -> {
+                    loaderManager.removeByDeploymentId(depId);
+                    deploymentIds.remove(depId);
+                })
                 .toList()
                 .doOnSuccess(succ -> kernelLogger.info("Undeployed all verticles from the list: size: {}",
                         succ.size()))
@@ -520,21 +523,15 @@ public class TLKernelVerticle extends TLBaseVerticle {
         } catch (Exception e) {
             return Single.error(e);
         }
-        Single<String> deployment = fromFuture(p.future())
+        return fromFuture(p.future())
                 .map(c -> c.call())
                 .map(verticle -> (TLApplicationVerticle) verticle)
                 .doOnSuccess(verticle -> verticle.setMessageRegistries(pipelineManagerRegistry,
                         messageHandlerRegistry))
                 .flatMap(verticle -> vertx.rxDeployVerticle(verticle, dd.deploymentOptions()))
+                .doOnSuccess(holder::setDeploymentId)
                 .doOnError(err -> baseLogger.error("Error While Deploying Verticle: ", err))
                 .retryWhen((Flowable<Throwable> flowable) -> flowable.take(3).delay(2000, TimeUnit.MILLISECONDS));
-
-        return deployment.doOnEvent((data, err) -> {
-            if (holder != null) {
-                loaderManager.release(holder);
-            }
-        });
-
     }
 
     /**

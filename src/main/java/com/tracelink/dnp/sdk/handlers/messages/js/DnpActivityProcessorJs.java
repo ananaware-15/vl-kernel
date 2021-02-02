@@ -67,6 +67,11 @@ public class DnpActivityProcessorJs extends DnpBaseActivityProcessor {
     }
 
     @Override
+    protected Single<MPFIntermidateMessage> preProcess(MPFIntermidateMessage mpfIntermidateMessage) {
+        return makePayloadForJsHandler(mpfIntermidateMessage);
+    }
+
+    @Override
     protected Single<TLActivityMessageReturnSuccess> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         return getHandlerArguments(mpfIntermidateMessage, DnpContextJs.class)
                 .flatMap(handlerArgs -> messageHandler.processMessage(

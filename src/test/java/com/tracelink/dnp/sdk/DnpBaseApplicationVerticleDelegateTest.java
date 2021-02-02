@@ -2,6 +2,8 @@ package com.tracelink.dnp.sdk;
 
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
+import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.vertx.core.Context;
@@ -27,6 +29,7 @@ public class DnpBaseApplicationVerticleDelegateTest {
         TLApplicationVerticle parentVerticle = new TLApplicationVerticle();
         parentVerticle.init(Vertx.vertx(), Mockito.mock(Context.class));
         parentVerticle.baseLogger = Utils.createStartUpLogger(TLApplicationVerticle.class, mc);
+        parentVerticle.setMessageRegistries(new MPFMessagePipelineManagerRegistry(), new TLMessageHandlerRegistry());
         DnpBaseApplicationVerticleDelegate delegate = new DnpApplicationVerticleDelegate(parentVerticle);
         HeadersInternalRequestHeaderV2 headers = delegate.createStartupHeaders(mc, config);
         assertEquals("testApp", headers.getContext().getAppName());

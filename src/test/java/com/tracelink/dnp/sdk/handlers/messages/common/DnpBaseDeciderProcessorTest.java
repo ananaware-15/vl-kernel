@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
+import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -36,7 +37,7 @@ import org.mockito.Mockito;
  */
 public class DnpBaseDeciderProcessorTest {
 
-    public TLDecidersRepo decidersRepo;
+    public TLMessageHandlerRegistry handlerRegistry;
     public Vertx vertx;
     public ExecutorService threadPool;
     public com.tracelink.dnp.utils.parser.JsonObject moduleConfig;
@@ -59,8 +60,8 @@ public class DnpBaseDeciderProcessorTest {
 
     @Before
     public void init() {
-        decidersRepo = TLDecidersRepo.getInstance();
         vertx = Vertx.vertx();
+        handlerRegistry = new TLMessageHandlerRegistry();
         threadPool = Executors.newFixedThreadPool(1);
         moduleContext = ConfigUtilsForTest.getGeneralModuleContext();
         moduleConfig = new JsonObject(moduleContext.getConfigMap());
@@ -107,12 +108,12 @@ public class DnpBaseDeciderProcessorTest {
                         moduleContext, licensePlate, "d2");
 
         Assert.assertEquals(dnpBaseDeciderProcessor1.getPrefix(), moduleContext.getPrefix());
-        dnpBaseDeciderProcessor1.register(tlContext).test();
-        dnpBaseDeciderProcessor2.register(tlContext).test();
+        dnpBaseDeciderProcessor1.register(tlContext, handlerRegistry).test();
+        dnpBaseDeciderProcessor2.register(tlContext, handlerRegistry).test();
 
-        Assert.assertEquals(2, TLDecidersRepo.getInstance().getSize());
-        dnpBaseDeciderProcessor1.unregister(tlContext).test();
-        Assert.assertEquals(1, TLDecidersRepo.getInstance().getSize());
+        Assert.assertEquals(2, handlerRegistry.getDeciderHandlers().getSize());
+        dnpBaseDeciderProcessor1.unregister(tlContext, handlerRegistry).test();
+        Assert.assertEquals(1, handlerRegistry.getDeciderHandlers().getSize());
     }
 
     @Test

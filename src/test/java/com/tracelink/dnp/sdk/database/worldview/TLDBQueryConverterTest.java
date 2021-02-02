@@ -10,6 +10,7 @@ import com.tracelink.wv.common.model.query.terms.In;
 import com.tracelink.wv.common.model.query.terms.NotEquals;
 import com.tracelink.wv.common.model.query.terms.RangeTerm;
 import io.vertx.core.json.Json;
+import org.junit.Ignore;
 import org.junit.Test;
 
 import java.nio.ByteBuffer;
@@ -121,6 +122,32 @@ public class TLDBQueryConverterTest {
         assertTrue(decodedSortFieldMap.containsKey(indexName));
         // ASCENDING is map to true internally
         assertTrue(decodedSortFieldMap.get(indexName));
+    }
+
+    @Test
+    @Ignore
+    public void maximumResultTest() {
+        Term term = Filters.notEqual(SCHEMA_ID, INDEX_NAME, INDEX_VALUE);
+        Query query = Filters.query(term);
+        query.setMaximumResults(0);
+        Try<QueryWithScope> queryWithScopeTry = toWorldviewQueryWithScope(query);
+        assertTrue(queryWithScopeTry.isFailure());
+        queryWithScopeTry
+                .onFailure(e -> {
+                    assertTrue(e instanceof IllegalArgumentException);
+                    assertEquals("Invalid maximum result: " + query.getMaximumResults()
+                            + ", it must be greater than 0", e.getMessage());
+                });
+
+        query.setMaximumResults(-100);
+        queryWithScopeTry = toWorldviewQueryWithScope(query);
+        assertTrue(queryWithScopeTry.isFailure());
+        queryWithScopeTry
+                .onFailure(e -> {
+                    assertTrue(e instanceof IllegalArgumentException);
+                    assertEquals("Invalid maximum result: " + query.getMaximumResults()
+                            + ", it must be greater than 0", e.getMessage());
+                });
     }
 
     private QueryWithScope convertToWVQueryWithScope(Term term) {

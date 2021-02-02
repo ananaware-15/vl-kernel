@@ -6,17 +6,14 @@
  *
  */
 
-package com.tracelink.dnp.sdk.handlers.messages;
+package com.tracelink.dnp.sdk.handlers.messages.common;
 
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
-import com.tracelink.dnp.api.messages.TLNotificationMessageReturn;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseDeciderProcessor;
-import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseDeciderProcessorTest;
-import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseNotificationProcessor;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
+import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLNotificationHandlersRepo;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.utils.functional.Try;
@@ -40,7 +37,6 @@ import java.util.concurrent.Executors;
  */
 public class DnpBaseNotificationProcessorTest {
 
-    public TLNotificationHandlersRepo notificationHandlersRepo;
     public Vertx vertx;
     public ExecutorService threadPool;
     public com.tracelink.dnp.utils.parser.JsonObject moduleConfig;
@@ -63,7 +59,6 @@ public class DnpBaseNotificationProcessorTest {
 
     @Before
     public void init() {
-        notificationHandlersRepo = TLNotificationHandlersRepo.getInstance();
         vertx = Vertx.vertx();
         threadPool = Executors.newFixedThreadPool(1);
         moduleContext = ConfigUtilsForTest.getGeneralModuleContext();
@@ -102,6 +97,7 @@ public class DnpBaseNotificationProcessorTest {
     public void registerUnregisterTest() {
 
         TLContext tlContext = Mockito.mock(TLContext.class);
+        TLMessageHandlerRegistry registry = new TLMessageHandlerRegistry();
 
         DnpBaseNotificationProcessor dnpBaseNotificationProcessor1 =
                 new DnpBaseNotificationProcessorTest.NotificationTestProcessor(vertx, threadPool, moduleConfig,
@@ -111,12 +107,12 @@ public class DnpBaseNotificationProcessorTest {
                         moduleContext, licensePlate, "n2");
 
         Assert.assertEquals(dnpBaseNotificationProcessor1.getPrefix(), moduleContext.getPrefix());
-        dnpBaseNotificationProcessor1.register(tlContext).test();
-        dnpBaseNotificationProcessor2.register(tlContext).test();
+        dnpBaseNotificationProcessor1.register(tlContext, registry).test();
+        dnpBaseNotificationProcessor2.register(tlContext, registry).test();
 
-        Assert.assertEquals(2, TLNotificationHandlersRepo.getInstance().getSize());
-        dnpBaseNotificationProcessor1.unregister(tlContext).test();
-        Assert.assertEquals(1, TLNotificationHandlersRepo.getInstance().getSize());
+        Assert.assertEquals(2, registry.getNotificationHandlers().getSize());
+        dnpBaseNotificationProcessor1.unregister(tlContext, registry).test();
+        Assert.assertEquals(1, registry.getNotificationHandlers().getSize());
     }
 
     @Test

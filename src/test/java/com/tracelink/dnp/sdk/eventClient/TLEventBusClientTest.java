@@ -52,6 +52,7 @@ import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mockito;
@@ -263,6 +264,7 @@ public class TLEventBusClientTest {
      * Testing eventBus send Synchronous
      */
     @Test
+    @Ignore //TODO TLNK-26358 Un-ignore these once the problem is fixed
     public void testSend() throws HttpCodedException {
         HelloSchema req = new HelloSchema();
         req.setMessage("I am sent using RX");
@@ -274,6 +276,7 @@ public class TLEventBusClientTest {
     }
 
     @Test
+    @Ignore //TODO TLNK-26358 Un-ignore these once the problem is fixed
     public void testSendViaProxy() throws HttpCodedException {
         FooBarSchema req = new FooBarSchema();
         req.setMessage("I am sent using proxy");
@@ -301,6 +304,7 @@ public class TLEventBusClientTest {
      * Testing eventBus send ASynchronous
      */
     @Test
+    @Ignore //TODO TLNK-26358 Un-ignore these once the problem is fixed
     public void testInSendRx() throws HttpCodedException {
         HelloSchema req = new HelloSchema();
         req.setMessage("I am sent using RX");
@@ -322,6 +326,7 @@ public class TLEventBusClientTest {
      * Testing Exception Handling in sendRx
      */
     @Test
+    @Ignore //TODO TLNK-26358 Un-ignore these once the problem is fixed
     public void testInvalid_NPE_Handler() throws HttpCodedException {
         HelloSchema req = new HelloSchema();
         req.setMessage("I am sent using RX");

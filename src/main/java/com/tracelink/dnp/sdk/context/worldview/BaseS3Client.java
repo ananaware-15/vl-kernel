@@ -89,14 +89,6 @@ import static org.apache.commons.lang3.StringUtils.isEmpty;
  * Class to hold common functionalities between rx and non-rx client
  */
 public abstract class BaseS3Client extends BaseWorldviewClient {
-
-    protected static final String OWNER_ID = "ownerId";
-    protected static final String PARTNER_NODE_ID = "partnerNodeId";
-    protected static final String SCHEMA_ID = "schemaId";
-    protected static final String SCHEMA_VERSION = "objectTypeSchemaVersion";
-    protected static final String OBJECT_TYPE = "objectType";
-    protected static final String DATA_NODE = "data";
-
     protected Map<String, S3BucketConfiguration> bucketMap;
     protected Map<Class<? extends IS3Category>, List<String>> s3TypeToBucketMap;
     protected String defaultBucketName;
@@ -656,7 +648,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             GetObjectRequest request = GetObjectRequest.builder()
                     .bucket(bucket)
                     .key(fullKey)
-                    .range("bytes=-1")
+                    //.range("bytes=-1")
                     .build();
 
             return Single.fromFuture(s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))
@@ -682,7 +674,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             GetObjectRequest request = GetObjectRequest.builder()
                     .bucket(bucket)
                     .key(fullKey)
-                    .range("bytes=-1")
+                    //.range("bytes=-1")
                     .build();
 
             return RxUtils.fromFuture(s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))
@@ -825,13 +817,13 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected int getSchemaVersionFromJsonObject(JsonObject jsonObject) throws BadRequestException {
         // check if null
         if (jsonObject == null || !jsonObject.containsKey(SCHEMA_VERSION)) {
-            throw new BadRequestException("jsonObject or objectTypeSchemaVersion in jsonObject is null");
+            throw new BadRequestException("jsonObject or schemaVersion in jsonObject is null");
         }
 
         // check if schemaVersion and is blank
         Integer schemaVersion = MapUtils.getInteger(jsonObject.getMap(), SCHEMA_VERSION);
         if (schemaVersion == null) {
-            throw new BadRequestException("objectTypeSchemaVersion is blank");
+            throw new BadRequestException("schemaVersion is blank");
         }
         return schemaVersion;
     }

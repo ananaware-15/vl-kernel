@@ -1,6 +1,8 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
+import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
@@ -22,6 +24,8 @@ import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
 
 import static java.lang.String.format;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.testcontainers.containers.localstack.LocalStackContainer.Service.S3;
 
 /**

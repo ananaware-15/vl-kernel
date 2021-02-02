@@ -110,5 +110,4 @@ public class S3ClientTestBase {
     public String getTestName() {
         return testName.getMethodName();
     }
-
 }

@@ -67,6 +67,11 @@ public class DnpNotificationProcessorJs extends DnpBaseNotificationProcessor {
     }
 
     @Override
+    protected Single<MPFIntermidateMessage> preProcess(MPFIntermidateMessage mpfIntermidateMessage) {
+        return makePayloadForJsHandler(mpfIntermidateMessage);
+    }
+
+    @Override
     protected Single<TLNotificationMessageReturnSuccess> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         return getHandlerArguments(mpfIntermidateMessage, DnpContextJs.class)
                 .flatMap(handlerArgs -> messageHandler.processMessage(

@@ -38,7 +38,7 @@ import java.util.Set;
 /**
  * Tests for the S3ClientImpl class with Access Controls enabled
  */
-@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
+//@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 public class S3ClientImplTestAC extends S3ClientTestBaseAC {
 
     static String appName = "s3ClientApp-Tester";

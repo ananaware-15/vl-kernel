@@ -1028,7 +1028,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     String bucket = getBucketByType(s3TypeEnum);
                     String fullKey = generateKey(s3TypeEnum, keyRelative);
                     return getObjectMetadata(bucket, fullKey)
-                            .map(metadata -> Pair.of(keyRelative, metadata))
+                            .map(metadata -> Pair.of(keyRelative, convertMetadataKeysToCamelCase(metadata)))
                             .filter(pair -> pair.getRight() != null)
                             .map(pair -> {
                                 String key = pair.getLeft();

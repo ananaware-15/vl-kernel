@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.policy.PolicyClient;
+import com.tracelink.dnp.api.context.transport.MessageClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
@@ -19,6 +20,7 @@ import java.util.Set;
 public class S3ClientBuilder extends BaseS3ClientBuilder<S3ClientBuilder> {
     private static final Set<String> REQUIRED_FIELDS = Sets.newHashSet("policyClient");
     private PolicyClient policyClient;
+    private MessageClient messageClient;
 
     /**
      * Constructor. Vertx, ModuleContext, Headers, ContextLogger, and WvAccessControls are required
@@ -50,11 +52,19 @@ public class S3ClientBuilder extends BaseS3ClientBuilder<S3ClientBuilder> {
         return this;
     }
 
+    public S3ClientBuilder withMessageClient(MessageClient messageClient) {
+        this.messageClient = messageClient;
+        return this;
+    }
+
     //getters
     public PolicyClient getPolicyClient() {
         return policyClient;
     }
 
+    public MessageClient getMessageClient() {
+        return messageClient;
+    }
 
     /**
      * Builds an S3Client instance by passing this builder object to the

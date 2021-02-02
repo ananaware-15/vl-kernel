@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.policy.PolicyClient;
+import com.tracelink.dnp.api.context.transport.MessageClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
@@ -72,6 +73,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
      * @param metricRegistry   S3 Metric Registry
      * @param schemaValidator  SchemaValidator instance to validate modeled objects against the provided schema
      * @param policyClient     The PolicyClient to use for checking authz
+     * @param messageClient    The messageClient to use when publishing fact messages
      * @param wvAccessControls The access control parameters
      * @param contextLogger    context logger {@link ContextLogger}
      */
@@ -84,10 +86,11 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
             S3MetricRegistry metricRegistry,
             SchemaValidator schemaValidator,
             PolicyClient policyClient,
+            MessageClient messageClient,
             WvAccessControls wvAccessControls,
             ContextLogger contextLogger) {
         super(vertx, headers, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator, metricRegistry,
-                wvAccessControls);
+                messageClient, wvAccessControls);
         this.policyClient = policyClient;
     }
 
@@ -120,6 +123,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                 builder.getS3MetricRegistry(),
                 builder.getSchemaValidator(),
                 builder.getPolicyClient(),
+                builder.getMessageClient(),
                 builder.getWvAccessControls(),
                 builder.getContextLogger());
     }

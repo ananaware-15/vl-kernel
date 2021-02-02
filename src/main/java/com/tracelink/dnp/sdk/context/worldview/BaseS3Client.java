@@ -3,6 +3,8 @@ package com.tracelink.dnp.sdk.context.worldview;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.transport.MessageClient;
+import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetRequest;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToPutRequest;
@@ -25,12 +27,19 @@ import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.sdk.models.s3.StaticS3;
 import com.tracelink.dnp.sdk.models.s3.TransferS3;
 import com.tracelink.dnp.sdk.utils.CaseUtils;
+import com.tracelink.dnp.sdk.utils.ProcessChainUtils;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.factgen.FactGenerator;
+import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
+import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
+import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChain;
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.security.AccessControlHelper;
+import com.tracelink.wv.utils.util.json.JsonAttributes;
+import com.tracelink.wv.utils.util.json.JsonUtils;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -39,6 +48,7 @@ import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
 import software.amazon.awssdk.core.sync.RequestBody;
@@ -46,10 +56,10 @@ import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
-import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
-import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectTaggingRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectTaggingResponse;
+import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
+import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
@@ -69,6 +79,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -81,9 +92,9 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static java.util.Objects.isNull;
-import static org.apache.commons.lang3.StringUtils.join;
-import static org.apache.commons.lang3.StringUtils.isNotEmpty;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
+import static org.apache.commons.lang3.StringUtils.isNotEmpty;
+import static org.apache.commons.lang3.StringUtils.join;
 
 /**
  * Class to hold common functionalities between rx and non-rx client
@@ -95,6 +106,7 @@ public abstract class BaseS3Client {
     protected static final String SCHEMA_ID = "schemaId";
     protected static final String SCHEMA_VERSION = "objectTypeSchemaVersion";
     protected static final String OBJECT_TYPE = "objectType";
+    protected static final String DATAMESH_FACT_MESSAGE_TYPE = "datamesh-pipeline-manager:datamesh-fact-messageType";
 
     protected Map<String, S3BucketConfiguration> bucketMap;
     protected Map<Class<? extends IS3Category>, List<String>> s3TypeToBucketMap;
@@ -113,6 +125,10 @@ public abstract class BaseS3Client {
     protected final S3AsyncClient s3AsyncClient;
     protected final Vertx vertx;
     protected final WvAccessControls wvAccessControls;
+
+    protected final MessageClient messageClient;
+    protected final MessageClientRx messageClientRx;
+    protected final WriteRequestProcessorChain writeRequestProcessorChain;
 
     boolean isLinkingOn;
     Set<String> linkingOffObjectTypes;
@@ -135,6 +151,8 @@ public abstract class BaseS3Client {
                            ContextLogger contextLogger,
                            SchemaValidator schemaValidator,
                            S3MetricRegistry s3MetricRegistry,
+                           MessageClient messageClient,
+                           MessageClientRx messageClientRx,
                            WvAccessControls wvAccessControls) {
         this.vertx = vertx;
         this.ownerId = dnpHeaderData.getOwnerId();
@@ -147,11 +165,15 @@ public abstract class BaseS3Client {
         this.schemaValidator = schemaValidator;
         this.s3MetricRegistry = s3MetricRegistry;
         this.wvAccessControls = wvAccessControls;
+        this.messageClient = messageClient;
+        this.messageClientRx = messageClientRx;
 
         this.isLinkingOn = wvAccessControls.isLinkingOn();
         this.linkingOffObjectTypes = wvAccessControls.getLinkingOffObjectTypes();
         this.isAccessControlsDisabled = wvAccessControls.isAccessControlsDisabled();
         this.tokenClient = wvAccessControls.getTokenClient();
+
+        this.writeRequestProcessorChain = new WriteRequestProcessorChain(contextLogger);
 
         this.presigner = S3Presigner.builder()
                 .credentialsProvider(clientConfig.getCredentialsProvider())
@@ -161,6 +183,22 @@ public abstract class BaseS3Client {
         Try.run(this::initialize)
                 .onFailure(e -> contextLogger.error("Failed to initialize s3 instance", e))
                 .orElseThrow(e -> new RuntimeException("Failed to initialize S3", e));
+    }
+
+    protected BaseS3Client(Vertx vertx, DnpHeaderData dnpHeaderData, S3Client s3Client, S3AsyncClient s3AsyncClient,
+                           AwsClientConfiguration clientConfig, ContextLogger contextLogger,
+                           SchemaValidator schemaValidator, S3MetricRegistry s3MetricRegistry,
+                           MessageClient messageClient, WvAccessControls wvAccessControls) {
+        this(vertx, dnpHeaderData, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
+                s3MetricRegistry, messageClient, null, wvAccessControls);
+    }
+
+    protected BaseS3Client(Vertx vertx, DnpHeaderData dnpHeaderData, S3Client s3Client, S3AsyncClient s3AsyncClient,
+                           AwsClientConfiguration clientConfig, ContextLogger contextLogger,
+                           SchemaValidator schemaValidator, S3MetricRegistry s3MetricRegistry,
+                           MessageClientRx messageClientRx, WvAccessControls wvAccessControls) {
+        this(vertx, dnpHeaderData, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
+                s3MetricRegistry, null, messageClientRx, wvAccessControls);
     }
 
     private void initialize() throws WvConfigException {
@@ -747,6 +785,27 @@ public abstract class BaseS3Client {
     }
 
     /**
+     * internal implementation to get object as bytes
+     *
+     * @param s3TypeEnum  s3TypeEnum
+     * @param keyRelative keyRelative
+     * @return GetObjectResponse
+     */
+    protected Single<ResponseBytes<GetObjectResponse>> getObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
+        String bucket = getBucketByType(s3TypeEnum);
+        String fullKey = generateKey(s3TypeEnum, keyRelative);
+        GetObjectRequest request = GetObjectRequest.builder()
+                .bucket(bucket)
+                .key(fullKey)
+                .build();
+
+        CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
+                s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes());
+
+        return Single.fromFuture(completableFuture);
+    }
+
+    /**
      * internal implementation of listObjects (should be used for internal calls)
      *
      * @param s3TypeEnum        s3TypeEnum
@@ -929,26 +988,25 @@ public abstract class BaseS3Client {
     /**
      * Check if user has application access to this record
      *
-     * @param schema schema
+     * @param schema                  schema
      * @param appMembershipNetworkIds network node ids for the this user application memberships
-     * @param dataPartnerNodeId partner node id from data
-     * @param requestOwnerId ownerId from request
-     * @param dataOwnerId ownerId from data
-     *
+     * @param dataPartnerNodeId       partner node id from data
+     * @param requestOwnerId          ownerId from request
+     * @param dataOwnerId             ownerId from data
      * @return true if has access, else false
      */
     protected boolean hasApplicationAccess(Schema schema,
-                                                Set<String> appMembershipNetworkIds,
-                                                String dataPartnerNodeId,
-                                                String requestOwnerId,
-                                                String dataOwnerId) {
+                                           Set<String> appMembershipNetworkIds,
+                                           String dataPartnerNodeId,
+                                           String requestOwnerId,
+                                           String dataOwnerId) {
 
         if (CollectionUtils.isEmpty(appMembershipNetworkIds)) {
             return false;
         }
 
         if (isNotEmpty(requestOwnerId)) {
-            if (AccessControlHelper.isAppOwner(requestOwnerId, appMembershipNetworkIds)) {
+            if (AccessControlHelper.isOwner(requestOwnerId, appMembershipNetworkIds)) {
                 return requestOwnerId.equals(dataOwnerId);
             } else {
                 // Check if partnerNodeId exists in the schema. If it doesn't exist we return false
@@ -1070,6 +1128,103 @@ public abstract class BaseS3Client {
         }
     }
 
+    /**
+     * Internal method to validate if a modeled json object is valid
+     *
+     * @param jsonObject  jsonObject
+     * @param keyRelative keyRelative
+     * @return a boolean value indicating if the json object is valid
+     */
+    protected Try<Boolean> validateJsonObject(JsonObject jsonObject, String keyRelative) {
+        String schemaId;
+        int schemaVersion;
+        try {
+            schemaId = getSchemaIdFromJsonObject(jsonObject);
+            schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
+            Schema schema = schemaValidator.getSchema(schemaId, schemaVersion);
+            if (schema == null) {
+                return Try.failure(schemaNotFoundException(schemaId, schemaVersion));
+            }
+            schemaValidator.validateData(schema, JsonUtils.fromString(jsonObject.toString())).get();
+            return Try.success(true);
+        } catch (Exception e) {
+            contextLogger.error(
+                    String.format("Schema validation failed for key:%s", keyRelative), e);
+            return Try.failure(e);
+        }
+    }
+
+    protected Map<String, String> extractMetadataFromJsonObject(JsonObject jsonObject) {
+        Map<String, String> metadata = new HashMap<>();
+        jsonObject.getMap().keySet().forEach(key -> {
+            if (key.equals(JsonAttributes.DATA)) {
+                // try to search for partnerNodeId in "data" element
+                String dataStr = jsonObject.getMap().get(JsonAttributes.DATA).toString();
+                if (!(StringUtils.isEmpty(dataStr) && StringUtils.isBlank(dataStr))) {
+                    String partnerNodeId =
+                            JsonObject.fromJson(dataStr).get()
+                                    .getString(PARTNER_NODE_ID);
+                    // if found, add it to metadata
+                    if (!(StringUtils.isEmpty(partnerNodeId)
+                            && StringUtils.isBlank(partnerNodeId))) {
+                        metadata.put(PARTNER_NODE_ID, partnerNodeId);
+                    }
+                }
+            } else {
+                // add to metadata
+                // prefix with "schema-" to differentiate from system-defined metadata
+                metadata.put("schema-" + key,
+                        String.valueOf(jsonObject.getMap().get(key)));
+            }
+        });
+        return metadata;
+    }
+
+    /**
+     * is delta calculation is needed
+     *
+     * @return if true if delta calculation is needed, else return false
+     */
+    protected boolean isDeltaCalculationNeeded(JsonObject jsonObject) {
+        // todo: use ProcessChainUtils.isDeltaCalculationNeeded() once available
+        return true;
+    }
+
+    /**
+     * Internal implementation to handle pipeline request to process -
+     * - custom schema validation
+     * - custom business rules validation
+     * - generating fact message
+     *
+     * @param objectFromRequest objectFromRequest
+     * @param objectFromStore   objectFromStore
+     * @param action            action
+     * @return PipelineRequestContextPack
+     * @throws Exception
+     */
+    protected Single<PipelineRequestContextPack> processPipelineRequest(
+            JsonObject objectFromRequest, JsonObject objectFromStore, FactGenerator.Action action) throws Exception {
+
+        // build the Pipeline Context
+        PipelineRequestContextPack pack = new PipelineRequestContextPack();
+        PipelineRequestContext context = PipelineRequestContext.builder()
+                .setObjectId(ProcessChainUtils.extractId(objectFromRequest).get())
+                .setBusinessObjectName(ProcessChainUtils.extractObjectType(objectFromRequest).get())
+                .setBusinessObjectVersion(
+                        ProcessChainUtils.extractDataVersion(objectFromRequest).get())
+                .setOnBehalfOfApplication("onBehalfOfApplication")
+                .setPayloadFromRequest(
+                        ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromRequest))
+                .setPayloadFromStore(ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromRequest))
+                .setAction(action)
+                .setReasonForChange("")
+                .build();
+        pack.setPipelineRequestContextList(Arrays.asList(context));
+
+        WriteRequestProcessorChain writeRequestProcessorChain = new WriteRequestProcessorChain(contextLogger);
+        return writeRequestProcessorChain.handle(pack);
+    }
+
     /*
         Exceptions
      */
@@ -1117,12 +1272,13 @@ public abstract class BaseS3Client {
      * 1. LinkingOn flag is true and linkingOffObject list is empty OR
      * 2. LinkingOn flag is true and linkinOffObject list is not empty but the record's schema is NOT in the list
      *
-     * @param objectType objectType of the record
-     * @param isLinkingOn flag for linking based access control
+     * @param objectType            objectType of the record
+     * @param isLinkingOn           flag for linking based access control
      * @param linkingOffObjectTypes list of object types on which linking is not applied
      * @return isLinkingEnabled
      */
-    public static boolean isLinkingEnabled(String objectType, boolean isLinkingOn, Set<String> linkingOffObjectTypes) {
+    public static boolean isLinkingEnabled(String objectType, boolean isLinkingOn, Set<
+            String> linkingOffObjectTypes) {
         return isLinkingOn
                 && (CollectionUtils.isEmpty(linkingOffObjectTypes)
                 || (!CollectionUtils.isEmpty(linkingOffObjectTypes) && !linkingOffObjectTypes.contains(objectType)));

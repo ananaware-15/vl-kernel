@@ -23,16 +23,17 @@ public abstract class BaseS3ClientBuilder<T extends BaseS3ClientBuilder<T>> exte
     private S3MetricRegistry s3MetricRegistry;
     private S3Client s3Client;
     private S3AsyncClient s3AsyncClient;
-    private static final Set<String> REQUIRED_FIELDS = Sets.newHashSet("s3MetricRegistry", "s3Client", "s3AsyncClient");
+    private static final Set<String> REQUIRED_FIELDS = Sets.newHashSet(
+            "s3MetricRegistry", "s3Client", "s3AsyncClient", "messageClient", "messageClientRx");
 
     /**
      * Construct an S3Client builder.
      * These fields are minimally required to create a valid builder instance.
      *
-     * @param vertx the vertx
-     * @param moduleContext the moduleContext
-     * @param dnpHeaderData the dnpHeaderData
-     * @param contextLogger the contextLogger
+     * @param vertx            the vertx
+     * @param moduleContext    the moduleContext
+     * @param dnpHeaderData    the dnpHeaderData
+     * @param contextLogger    the contextLogger
      * @param wvAccessControls the wvAccessControls
      */
     protected BaseS3ClientBuilder(Vertx vertx,

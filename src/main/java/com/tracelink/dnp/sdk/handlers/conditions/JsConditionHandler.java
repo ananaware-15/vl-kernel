@@ -66,7 +66,7 @@ public class JsConditionHandler extends JsEntity {
 
             @Override
             public Class<? extends Annotation> annotationType() {
-                return null;
+                return TLConditionHandler.class;
             }
 
             @Override
@@ -91,7 +91,7 @@ public class JsConditionHandler extends JsEntity {
 
             @Override
             public String[] enforcementPoints() {
-                return new String[0];
+                return conditionHandlerInfo.getEnforcementPoints();
             }
         };
     }

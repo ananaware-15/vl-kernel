@@ -14,7 +14,7 @@ public class Utils {
 
     public static final String STARTUP_DATASPACE = "default";
     public static final String STARTUP_EVENTNAME = "startup";
-    public static final String STARTUP_OWNERID = "prometheus";
+    public static final String PROMETHEUS_OWNER_ID = "00000000-0000-0000-0000-000000000000";
 
     /**
      * Create context logger.
@@ -107,7 +107,7 @@ public class Utils {
                                                     ModuleContext moduleContext) {
         String dataspace = STARTUP_DATASPACE;
         String eventName = STARTUP_EVENTNAME;
-        String ownerId = STARTUP_OWNERID;
+        String ownerId = PROMETHEUS_OWNER_ID;
 
         return Try.ofNullable(moduleContext)
                 .map(ModuleContext::getConfigMap)

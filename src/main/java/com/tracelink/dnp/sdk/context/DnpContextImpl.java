@@ -203,8 +203,7 @@ public class DnpContextImpl implements DnpContext {
                 .withPolicyClient(dnpContext.policy())
                 .withWvAccessControls(WvAccessControls.create(tokenClient,
                         moduleContext.isLinking(),
-                        moduleContext.getLinkingOff()))
-        ;
+                        moduleContext.getLinkingOff(), true));
         return new S3ClientFactory(bldr).createClient();
     }
 

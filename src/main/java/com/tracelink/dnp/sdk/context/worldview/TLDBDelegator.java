@@ -14,6 +14,7 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.api.exceptions.LowerSchemaVersionException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.NotUniqueException;
 import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
@@ -626,8 +627,11 @@ public class TLDBDelegator implements SchemaRepoObserver {
             case NOT_UNIQUE:
                 dnpException = new NotUniqueException(code.name(), ex);
                 break;
-            case SCHEMA_VAL_ERR_CLIENT:
+            case SCHEMA_VALIDATION_ERROR:
                 dnpException = new SchemaValidationException(code.name(), ex);
+                break;
+            case LOWER_SCHEMA_VERSION_ERROR:
+                dnpException = new LowerSchemaVersionException(code.name(), ex);
                 break;
             case NOT_FOUND:
                 dnpException = new NotFoundException(code.name(), ex);
@@ -1115,24 +1119,29 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private com.tracelink.wv.common.model.context.WriteContext genInternalWriteContext(WriteContextPack contextPack) {
         com.tracelink.wv.common.model.context.WriteContext writeContext =
                 new com.tracelink.wv.common.model.context.WriteContext(contextPack.getContextLogger());
+        writeContext.setUserId(contextPack.getUserId());
         writeContext.setOwnerId(contextPack.getOwnerId());
+        writeContext.setProcessNetworkId(contextPack.getProcessNetworkId());
         writeContext.setRequesterMemberships(contextPack.getRequesterMemberships());
         writeContext.setLinking(contextPack.isLinking());
         writeContext.setLinkingOff(contextPack.getLinkingOff());
         writeContext.setSkipVerChk(contextPack.getWriteContext().isSkipVerChk());
-//        writeContext.setSkipDerivedFieldWithRelationshipLookup(
-//                contextPack.getWriteContext().isSkipDerivedFieldWithRelationshipLookup());
+        writeContext.setSkipDerivedFieldWithRelationshipLookup(
+                contextPack.getWriteContext().isSkipDerivedFieldWithRelationshipLookup());
         return writeContext;
     }
 
     private com.tracelink.wv.common.model.context.ReadContext genInternalReadContext(ReadContextPack contextPack) {
         com.tracelink.wv.common.model.context.ReadContext readContext =
                 new com.tracelink.wv.common.model.context.ReadContext(contextPack.getContextLogger());
+        readContext.setUserId(contextPack.getUserId());
         readContext.setOwnerId(contextPack.getOwnerId());
+        readContext.setProcessNetworkId(contextPack.getProcessNetworkId());
         readContext.setRequesterMemberships(contextPack.getRequesterMemberships());
         readContext.setLinking(contextPack.isLinking());
         readContext.setLinkingOff(contextPack.getLinkingOff());
         readContext.setKeyOnly(contextPack.getReadContext().isKeyOnly());
+        readContext.setLuceneFieldsOnly(contextPack.getReadContext().isLuceneFieldsOnly());
         return readContext;
     }
 
@@ -1186,15 +1195,9 @@ public class TLDBDelegator implements SchemaRepoObserver {
         }
     }
 
-    public static class WriteContextPack {
+    public static class WriteContextPack extends ContextPackBase<WriteContextPack> {
 
         private WriteContext writeContext;
-        private ContextLogger contextLogger;
-        private String ownerId;
-        private Set<String> requesterMemberships;
-        private boolean linking;
-        private Set<String> linkingOff;
-
 
         public WriteContext getWriteContext() {
             return writeContext;
@@ -1205,60 +1208,15 @@ public class TLDBDelegator implements SchemaRepoObserver {
             return this;
         }
 
-        public ContextLogger getContextLogger() {
-            return contextLogger;
-        }
-
-        public WriteContextPack setContextLogger(ContextLogger contextLogger) {
-            this.contextLogger = contextLogger;
-            return this;
-        }
-
-        public String getOwnerId() {
-            return ownerId;
-        }
-
-        public WriteContextPack setOwnerId(String ownerId) {
-            this.ownerId = ownerId;
-            return this;
-        }
-
-        public Set<String> getRequesterMemberships() {
-            return requesterMemberships;
-        }
-
-        public WriteContextPack setRequesterMemberships(Set<String> requesterMemberships) {
-            this.requesterMemberships = requesterMemberships;
-            return this;
-        }
-
-        public boolean isLinking() {
-            return linking;
-        }
-
-        public WriteContextPack setLinking(boolean linking) {
-            this.linking = linking;
-            return this;
-        }
-
-        public Set<String> getLinkingOff() {
-            return linkingOff;
-        }
-
-        public WriteContextPack setLinkingOff(Set<String> linkingOff) {
-            this.linkingOff = linkingOff;
+        @Override
+        protected WriteContextPack toChild() {
             return this;
         }
     }
 
-    public static class ReadContextPack {
+    public static class ReadContextPack extends ContextPackBase<ReadContextPack> {
 
         private ReadContext readContext;
-        private ContextLogger contextLogger;
-        private String ownerId;
-        private Set<String> requesterMemberships;
-        private boolean linking;
-        private Set<String> linkingOff;
 
         public ReadContext getReadContext() {
             return readContext;
@@ -1269,49 +1227,86 @@ public class TLDBDelegator implements SchemaRepoObserver {
             return this;
         }
 
+        @Override
+        protected ReadContextPack toChild() {
+            return this;
+        }
+    }
+
+    abstract static class ContextPackBase<T> {
+
+        protected ContextLogger contextLogger;
+        protected String userId;
+        protected String ownerId;
+        protected String processNetworkId;
+        protected Set<String> requesterMemberships;
+        protected boolean linking;
+        protected Set<String> linkingOff;
+
+        protected abstract T toChild();
+
         public ContextLogger getContextLogger() {
             return contextLogger;
         }
 
-        public ReadContextPack setContextLogger(ContextLogger contextLogger) {
+        public T setContextLogger(ContextLogger contextLogger) {
             this.contextLogger = contextLogger;
-            return this;
+            return toChild();
+        }
+
+        public String getUserId() {
+            return userId;
+        }
+
+        public T setUserId(String userId) {
+            this.userId = userId;
+            return toChild();
         }
 
         public String getOwnerId() {
             return ownerId;
         }
 
-        public ReadContextPack setOwnerId(String ownerId) {
+        public T setOwnerId(String ownerId) {
             this.ownerId = ownerId;
-            return this;
+            return toChild();
+        }
+
+
+        public String getProcessNetworkId() {
+            return processNetworkId;
+        }
+
+        public T setProcessNetworkId(String processNetworkId) {
+            this.processNetworkId = processNetworkId;
+            return toChild();
         }
 
         public Set<String> getRequesterMemberships() {
             return requesterMemberships;
         }
 
-        public ReadContextPack setRequesterMemberships(Set<String> requesterMemberships) {
+        public T setRequesterMemberships(Set<String> requesterMemberships) {
             this.requesterMemberships = requesterMemberships;
-            return this;
+            return toChild();
         }
 
         public boolean isLinking() {
             return linking;
         }
 
-        public ReadContextPack setLinking(boolean linking) {
+        public T setLinking(boolean linking) {
             this.linking = linking;
-            return this;
+            return toChild();
         }
 
         public Set<String> getLinkingOff() {
             return linkingOff;
         }
 
-        public ReadContextPack setLinkingOff(Set<String> linkingOff) {
+        public T setLinkingOff(Set<String> linkingOff) {
             this.linkingOff = linkingOff;
-            return this;
+            return toChild();
         }
     }
 

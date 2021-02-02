@@ -120,12 +120,10 @@ public class MessageUtils {
     public static HeadersInternalRequestHeaderV2 getHeadersFromMessage(DNPMessageHeaderInternal
                                                                                dnpMessageHeaderInternal,
                                                                        ModuleContext moduleContext) {
-
         HeaderContextV2 contextV2 = new HeaderContextV2();
         contextV2.setAppName(moduleContext.getAppName());
         contextV2.setOwnerId(dnpMessageHeaderInternal.getOwnerId());
-        // TODO remove below line once the default AuthzToken issue fixed
-        contextV2.setAuthzToken("Authz");
+        contextV2.setAuthzToken(dnpMessageHeaderInternal.getAuthzToken());
 
         LogLicensePlate logLicensePlate = new LogLicensePlate(dnpMessageHeaderInternal.getLicensePlate());
 
@@ -150,7 +148,8 @@ public class MessageUtils {
         DNPMessageHeaderInternal dnpMessageHeaderInternal = new DNPMessageHeaderInternal();
         HeaderContextV2 contextV2 = headerV2.getContext();
 
-        //TODO Networkobject id and authz token?
+        //TODO Networkobject id?
+        dnpMessageHeaderInternal.setAuthzToken(contextV2.getAuthzToken());
         dnpMessageHeaderInternal.setOwnerId(contextV2.getOwnerId());
         dnpMessageHeaderInternal.setAppName(contextV2.getAppName());
         dnpMessageHeaderInternal.setLicensePlate(headerV2.getLicensePlate());

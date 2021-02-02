@@ -18,6 +18,11 @@ import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.health.check.TldbHealthCheck;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
+import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
+import com.tracelink.dnp.sdk.mpf.repo.TLActivityHandlersRepo;
+import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
+import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
+import com.tracelink.dnp.sdk.mpf.repo.TLNotificationHandlersRepo;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -29,11 +34,13 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
+
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
+
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -53,6 +60,15 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private TLPolicyLoader policyLoader;
     private final Map<WVCacheConfigurationSettings, MemcachedClientDelegate>
             memcachedClientDelegateMap = Maps.newConcurrentMap();
+
+    private MPFMessagePipelineManagerRegistry pipelineManagerRegistry = new MPFMessagePipelineManagerRegistry();
+    private TLMessageHandlerRegistry messageHandlerRegistry = new TLMessageHandlerRegistry();
+
+    public void setMessageRegistries(MPFMessagePipelineManagerRegistry pipelineManagerRegis,
+                                     TLMessageHandlerRegistry messageHandlerRegis) {
+        pipelineManagerRegistry = pipelineManagerRegis;
+        messageHandlerRegistry = messageHandlerRegis;
+    }
 
     @Override
     protected String getVerticleName() {
@@ -77,6 +93,24 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     public Map<WVCacheConfigurationSettings, MemcachedClientDelegate> getMemcachedClientDelegateMap() {
         return memcachedClientDelegateMap;
+    }
+
+    /**
+     * Getter for pipelineManagerRegistry.
+     *
+     * @return Value of pipelineManagerRegistry
+     */
+    public MPFMessagePipelineManagerRegistry getPipelineManagerRegistry() {
+        return pipelineManagerRegistry;
+    }
+
+    /**
+     * Getter for messageHandlerRegistry.
+     *
+     * @return Value of messageHandlerRegistry
+     */
+    public TLMessageHandlerRegistry getMessageHandlerRegistry() {
+        return messageHandlerRegistry;
     }
 
     /**

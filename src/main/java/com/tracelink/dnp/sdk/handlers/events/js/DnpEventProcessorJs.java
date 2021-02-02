@@ -214,6 +214,11 @@ public class DnpEventProcessorJs
                 public String[] policies() {
                     return new String[0];
                 }
+
+                @Override
+                public String[] enforcementPoints() {
+                    return new String[0];
+                }
             };
         }
 

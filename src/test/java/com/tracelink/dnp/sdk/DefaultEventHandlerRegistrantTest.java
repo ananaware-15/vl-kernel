@@ -14,6 +14,8 @@ import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.generic.DnpEventProcessorGeneric;
 import com.tracelink.dnp.sdk.handlers.events.generic.GenericEventHandlerRx;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
+import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
+import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.Schedulers;
@@ -93,7 +95,7 @@ public class DefaultEventHandlerRegistrantTest {
     }
 
     @Test
-    public void testRegisterHandlers() throws Exception {
+    public void testRegisterHandlers() {
         io.vertx.core.Vertx vertx = io.vertx.core.Vertx.vertx();
         Context context = PowerMockito.mock(Context.class);
 
@@ -108,6 +110,8 @@ public class DefaultEventHandlerRegistrantTest {
         Whitebox.setInternalState(vertical, "vaultKeyLoader", PowerMockito.mock(VaultKeyLoader.class));
         Whitebox.setInternalState(vertical, "opaClient", PowerMockito.mock(TLOpaClient.class));
         Whitebox.setInternalState(vertical, "policyLoader", PowerMockito.mock(TLPolicyLoader.class));
+        Whitebox.setInternalState(vertical, "pipelineManagerRegistry", new MPFMessagePipelineManagerRegistry());
+        Whitebox.setInternalState(vertical, "messageHandlerRegistry", new TLMessageHandlerRegistry());
         setupThreading(vertical);
 
         // Setup DnpAppVert with one data object

@@ -1,0 +1,14 @@
+handlersInformation:
+  eventHandlers:
+    - input: 'demo:hello-world:v1'
+      output: 'demo:hello-world-response:v1'
+      handler: /handlers/handler1.js
+
+  messageHandlers:
+
+  conditionEventHandlers:
+
+  transitionEventHandlers:
+
+moduleInformation:
+  moduleFileName: mod.js

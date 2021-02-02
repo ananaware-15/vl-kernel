@@ -88,6 +88,11 @@ public class JsConditionHandler extends JsEntity {
             public String[] uses() {
                 return new String[0];
             }
+
+            @Override
+            public String[] enforcementPoints() {
+                return new String[0];
+            }
         };
     }
 

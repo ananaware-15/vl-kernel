@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.utils;
 
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import io.reactivex.Scheduler;
-import io.reactivex.plugins.RxJavaPlugins;
 import io.vertx.core.Vertx;
 import io.vertx.reactivex.RxHelper;
 
@@ -25,22 +24,21 @@ public class SchedulerHolder {
      */
     public void init(Vertx vertx, ModuleContext moduleContext, Integer threadPoolSize) {
 
+        // Setup IO scheduler
         var threadPool = TLThreadHelper.newThreadPoolExecutor(threadPoolSize,
                 threadPoolSize,
                 moduleContext.getModuleName() + moduleContext.getBuildName());
 
         TLThreadHelper.setThreadPoolExecutorService(threadPool);
+        ioScheduler = io.reactivex.schedulers.Schedulers.from(threadPool);
 
+        // Setup worker scheduler
         var workerName = format("worker-%s-%s", moduleContext.getModuleName(), moduleContext.getBuildName());
         var workerEx = vertx.createSharedWorkerExecutor(workerName);
         workerScheduler = RxHelper.blockingScheduler(workerEx);
-        ioScheduler = io.reactivex.schedulers.Schedulers.from(threadPool);
 
-        RxJavaPlugins.setIoSchedulerHandler(scheduler -> ioScheduler);
-        RxJavaPlugins.setNewThreadSchedulerHandler(scheduler -> workerScheduler);
-
+        // Setup event loop scheduler
         vertxEventLoopScheduler = RxHelper.scheduler(vertx);
-        RxJavaPlugins.setComputationSchedulerHandler(scheduler -> vertxEventLoopScheduler);
     }
 
     public Scheduler newThread() {

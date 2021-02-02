@@ -104,7 +104,7 @@ public class TLThreadHelper {
                 TimeUnit.MILLISECONDS,
                 new LinkedBlockingDeque<>(queueSize),
                 createThreadFactory(threadPoolPrefixName),
-                new WaitForCapacityPolicy());
+                new WaitForCapacityPolicy(threadPoolPrefixName));
     }
 
     private static ThreadFactory createThreadFactory(String threadPoolPrefixName) {
@@ -128,12 +128,17 @@ public class TLThreadHelper {
     private static class WaitForCapacityPolicy implements RejectedExecutionHandler {
 
         private static final long TIMEOUT_MS = 5000;
+        private final String prefixName;
+
+        WaitForCapacityPolicy(String prefixName) {
+            this.prefixName = prefixName;
+        }
 
         @Override
         public void rejectedExecution(Runnable runnable, ThreadPoolExecutor threadPoolExecutor) {
             try {
                 if (!threadPoolExecutor.getQueue().offer(runnable, TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
-                    throw new InterruptedException("Timeout waiting for thread pool queue (" + TIMEOUT_MS + " ms)");
+                    throw new InterruptedException("Timeout waiting for thread pool queue [" + prefixName + "]");
                 }
             } catch (InterruptedException e) {
                 throw new RejectedExecutionException("Task " + runnable.toString() + " rejected", e);

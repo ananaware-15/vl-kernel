@@ -192,14 +192,13 @@ public class TLDBDelegator implements SchemaRepoObserver {
         return Single.just(dataWrapper)
                      .flatMap(dw -> cacheAdapter.invalidateByKeys(dw.getKeysForUpdate())
                                                 .toList()
-                                                .flatMap(result -> Single.just(dw))
-                     )
+                                                .flatMap(result -> Single.just(dw)))
                      .flatMap(dw -> insertOneWithDbOnly(db,params)
                                      .flatMap(wr -> Single.just(dw.setWriteResult(wr))))
                      .flatMap(dw -> cacheAdapter.invalidateByKeys(dw.getKeysForUpdate())
                                                 .toList()
-                                                .flatMap(result -> Single.just(dw.getWriteResult()))
-                     );
+                                                .flatMap(result -> Single.just(dw.getWriteResult())))
+                     .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }
 
     private Single<WriteResult> insertOneWithDbOnly(
@@ -228,8 +227,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                           .flatMap(wr -> Single.just(dw.setWriteResult(wr))))
                   .flatMap(dw -> cacheAdapter.invalidateByKeys(dw.getKeysForUpdate())
                                             .toList()
-                                            .flatMap(result -> Single.just(dw.getWriteResult()))
-                  );
+                                            .flatMap(result -> Single.just(dw.getWriteResult())))
+                  .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }
 
     private Single<WriteResult> saveOneWithDbOnly(
@@ -257,8 +256,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                             .flatMap(dr -> Single.just(dw.setDeleteResult(dr))))
                      .flatMap(dw -> cacheAdapter.invalidateByKeys(dw.getKeysForUpdate())
                                                 .toList()
-                                                .flatMap(result -> Single.just(dw.getDeleteResult()))
-                     );
+                                                .flatMap(result -> Single.just(dw.getDeleteResult())))
+                     .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }
 
     private Single<DeleteResult> deleteOneWithDbOnly(
@@ -301,7 +300,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
                              defaultLogger.debug("DataLoader fetched {} from db", rr.documents().size());
                              return rr;
                          })
-                         .flatMap(rr -> Single.just(toDocumentsAsJson(rr.documents())));
+                         .flatMap(rr -> Single.just(toDocumentsAsJson(rr.documents())))
+                         .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
             }
         };
     }
@@ -312,7 +312,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
         return cacheAdapter.getWithLoader(params.getLeft(),
                                           loader,
-                                          defaultLogger);
+                                          defaultLogger)
+                           .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }
 
     /*
@@ -368,7 +369,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
         return cacheAdapter.getWithLoader(Set.copyOf(params.getLeft()),
                                           loader,
-                                          defaultLogger);
+                                          defaultLogger)
+                           .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }
 
     /*
@@ -404,7 +406,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
                      .flatMap(dw -> cacheAdapter.invalidateByKeys(dw.getKeysForUpdate())
                                                 .toList()
                                                 .flatMap(result -> Single.just(dw.getWriteResult()))
-                     );
+                     )
+                     .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }
 
     private Single<WriteResult> insertManyWithDbOnly(
@@ -434,7 +437,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
                      .flatMap(dw -> cacheAdapter.invalidateByKeys(dw.getKeysForUpdate())
                                                 .toList()
                                                 .flatMap(result -> Single.just(dw.getWriteResult()))
-                     );
+                     )
+                     .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }
 
     private Single<WriteResult> saveManyWithDbOnly(
@@ -469,7 +473,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
                      .flatMap(dw -> cacheAdapter.invalidateByKeys(dw.getKeysForUpdate())
                            .toList()
                            .flatMap(result -> Single.just(dw.getDeleteResult()))
-        );
+                     )
+                     .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }
 
     private Single<DeleteResult> deleteManyWithDbOnly(
@@ -504,7 +509,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
               .flatMap(dw -> cacheAdapter.invalidateByKeys(dw.getKeysForUpdate())
                                          .toList()
                                          .flatMap(result -> Single.just(dw.getBatchWriteResult()))
-              );
+              )
+              .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }
 
 
@@ -576,7 +582,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
                      //now that we have the keys, get records from cache (or loader if key not found in cache)
                      .flatMap(blender -> cacheAdapter.getWithLoader(Set.copyOf(blender.getRequestedPks()),
                                                                     loader,
-                                                                    defaultLogger));
+                                                                    defaultLogger))
+                     .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }
 
     private Single<WriteResult> insertSchemaWithDb(

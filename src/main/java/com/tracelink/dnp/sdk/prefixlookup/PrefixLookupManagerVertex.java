@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.prefixlookup;
 import com.tracelink.dnp.adminutils.PrefixLookup;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.redisclient.api.TLRedisClient;
 import com.tracelink.redisclient.exception.TLRedisClientException;
@@ -92,7 +93,8 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager, PrefixLoo
         String key = StringUtils.joinWith(DELIMITER, appName, owner, eventName);
         return getPrefix(key)
                 .onErrorResumeNext(throwable ->
-                        getPrefix(StringUtils.joinWith(DELIMITER, appName, Utils.PROMETHEUS_OWNER_ID, eventName)))
+                        getPrefix(StringUtils.joinWith(DELIMITER, appName,
+                                GlobalConstants.PROMETHEUS_OWNER_ID, eventName)))
                 .doOnError(throwable -> contextLogger.debug("Could not find a prefix for key {}", key));
     }
 
@@ -145,13 +147,13 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager, PrefixLoo
                 })
                 .onErrorResumeNext(err -> {
                     // If the owner is already "00000000-0000-0000-0000-000000000000", stop for the further lookup
-                    if (owner.equalsIgnoreCase(Utils.PROMETHEUS_OWNER_ID)) {
+                    if (owner.equalsIgnoreCase(GlobalConstants.PROMETHEUS_OWNER_ID)) {
                         contextLogger.warn("Could not find a prefix for owner {}", owner);
                         return Single.error(err);
                     }
                     // If no prefix found, will lookup by using "00000000-0000-0000-0000-000000000000" as the owner
-                    return getMsgHandlerPrefix(appName, Utils.PROMETHEUS_OWNER_ID, messageService, messageType,
-                            isDecider);
+                    return getMsgHandlerPrefix(appName, GlobalConstants.PROMETHEUS_OWNER_ID, messageService,
+                            messageType, isDecider);
                 })
                 .doOnError(throwable -> contextLogger.debug("Could not find a prefix for key {}", key));
     }

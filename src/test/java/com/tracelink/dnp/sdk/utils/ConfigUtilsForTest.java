@@ -51,7 +51,7 @@ public class ConfigUtilsForTest {
         cofigMap.put("s3bucket", "default-s3bucket");
         cofigMap.put("initialOutboundDataSpace", "default");
         cofigMap.put("initialInternalDataSpace", "default");
-        cofigMap.put("initialOwner", Utils.PROMETHEUS_OWNER_ID);
+        cofigMap.put("initialOwner", GlobalConstants.PROMETHEUS_OWNER_ID);
         cofigMap.put("moduleName", "module1");
         cofigMap.put("provider", "tracelink");
         cofigMap.put("buildName", "build-number-1");

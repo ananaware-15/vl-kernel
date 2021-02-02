@@ -9,12 +9,13 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.json.JsonObject;
 
 import java.util.Objects;
+import java.util.UUID;
+
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.PROMETHEUS_OWNER_ID;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.STARTUP_DATASPACE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.STARTUP_EVENTNAME;
 
 public class Utils {
-
-    public static final String STARTUP_DATASPACE = "default";
-    public static final String STARTUP_EVENTNAME = "startup";
-    public static final String PROMETHEUS_OWNER_ID = "00000000-0000-0000-0000-000000000000";
 
     /**
      * Create context logger.

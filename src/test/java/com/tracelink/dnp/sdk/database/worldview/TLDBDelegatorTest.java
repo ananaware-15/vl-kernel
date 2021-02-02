@@ -26,6 +26,7 @@ import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.wv.client.api.TLDBWriteBatch;
@@ -151,7 +152,7 @@ public class TLDBDelegatorTest {
         TLDBDelegator.ReadContextPack readContextPack = new TLDBDelegator.ReadContextPack()
                 .setReadContext(mockReadContext())
                 .setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class))
-                .setOwnerId(Utils.PROMETHEUS_OWNER_ID)
+                .setOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID)
                 .setRequesterMemberships(Set.of())
                 .setLinking(false)
                 .setLinkingOff(Set.of());
@@ -186,7 +187,7 @@ public class TLDBDelegatorTest {
         TLDBDelegator.ReadContextPack readContextPack = new TLDBDelegator.ReadContextPack()
                 .setReadContext(mockReadContext())
                 .setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class))
-                .setOwnerId(Utils.PROMETHEUS_OWNER_ID)
+                .setOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID)
                 .setRequesterMemberships(Set.of())
                 .setLinking(false)
                 .setLinkingOff(Set.of());
@@ -224,7 +225,7 @@ public class TLDBDelegatorTest {
         TLDBDelegator.ReadContextPack readContextPack = new TLDBDelegator.ReadContextPack()
                 .setReadContext(mockReadContext())
                 .setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class))
-                .setOwnerId(Utils.PROMETHEUS_OWNER_ID)
+                .setOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID)
                 .setRequesterMemberships(Set.of())
                 .setLinking(false)
                 .setLinkingOff(Set.of());
@@ -277,7 +278,7 @@ public class TLDBDelegatorTest {
         TLDBDelegator.ReadContextPack readContextPack = new TLDBDelegator.ReadContextPack()
                 .setReadContext(mockReadContext())
                 .setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class))
-                .setOwnerId(Utils.PROMETHEUS_OWNER_ID)
+                .setOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID)
                 .setRequesterMemberships(Set.of())
                 .setLinking(false)
                 .setLinkingOff(Set.of());
@@ -321,7 +322,7 @@ public class TLDBDelegatorTest {
         TLDBDelegator.ReadContextPack readContextPack = new TLDBDelegator.ReadContextPack()
                 .setReadContext(mockReadContext())
                 .setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class))
-                .setOwnerId(Utils.PROMETHEUS_OWNER_ID)
+                .setOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID)
                 .setRequesterMemberships(Set.of())
                 .setLinking(false)
                 .setLinkingOff(Set.of());
@@ -379,7 +380,7 @@ public class TLDBDelegatorTest {
         TLDBDelegator.ReadContextPack readContextPack = new TLDBDelegator.ReadContextPack()
                 .setReadContext(mockReadContext())
                 .setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class))
-                .setOwnerId(Utils.PROMETHEUS_OWNER_ID)
+                .setOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID)
                 .setRequesterMemberships(Set.of())
                 .setLinking(false)
                 .setLinkingOff(Set.of());
@@ -450,7 +451,7 @@ public class TLDBDelegatorTest {
         TLDBDelegator.ReadContextPack readContextPack = new TLDBDelegator.ReadContextPack()
                 .setReadContext(mockReadContext())
                 .setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class))
-                .setOwnerId(Utils.PROMETHEUS_OWNER_ID)
+                .setOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID)
                 .setRequesterMemberships(Set.of())
                 .setLinking(false)
                 .setLinkingOff(Set.of());
@@ -519,7 +520,7 @@ public class TLDBDelegatorTest {
         TLDBDelegator.ReadContextPack readContextPack = new TLDBDelegator.ReadContextPack()
                 .setReadContext(mockReadContextKeyOnly())
                 .setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class))
-                .setOwnerId(Utils.PROMETHEUS_OWNER_ID)
+                .setOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID)
                 .setRequesterMemberships(Set.of())
                 .setLinking(false)
                 .setLinkingOff(Set.of());

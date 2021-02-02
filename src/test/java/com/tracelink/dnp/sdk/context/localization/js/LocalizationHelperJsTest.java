@@ -7,6 +7,7 @@ import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
@@ -136,7 +137,7 @@ public class LocalizationHelperJsTest extends JsTestBase {
                 .withApplicationId(uuid())
                 .withDeployedAt(JsUtils.getJarResourceFullPath("js/context/localization"))
                 .withDeploymentName("testDep")
-                .withProvider(Utils.PROMETHEUS_OWNER_ID)
+                .withProvider(GlobalConstants.PROMETHEUS_OWNER_ID)
                 .withModuleName(moduleName)
                 .withBuildName("testBuild")
                 .withAppName(appName)

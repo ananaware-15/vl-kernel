@@ -19,6 +19,7 @@ import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryInternal;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.Utils;
 import io.vertx.kafka.client.producer.RecordMetadata;
 
@@ -45,7 +46,7 @@ public class MPFBaseUtil {
     public static final String MOCK_S3_BUCKET = "platinum-olymtest01-dnp-dynamic";
     public static final String MOCK_SEED_FILE_PATH = "seeddata/applicationmanagerdep-seed.json";
     public static final String MOCK_INITIAL_OUTBOUND_DATASPACE = "default";
-    public static final String MOCK_INITIAL_OWNER = Utils.PROMETHEUS_OWNER_ID;
+    public static final String MOCK_INITIAL_OWNER = GlobalConstants.PROMETHEUS_OWNER_ID;
 
     public static final String FACT_MESSAGE_TYPE = APP_NAME + ":fact:v1";
     public static final String DECIDER_MESSAGE_TYPE = APP_NAME + ":decider:v1";

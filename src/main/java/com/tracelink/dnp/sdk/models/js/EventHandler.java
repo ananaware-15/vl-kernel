@@ -4,6 +4,7 @@ public class EventHandler {
     private String input;
     private String output;
     private String handler;
+    private String[] enforcementPoints = new String[0];
 
     EventHandler() {
     }
@@ -30,5 +31,13 @@ public class EventHandler {
 
     public void setHandler(String handler) {
         this.handler = handler;
+    }
+
+    public String[] getEnforcementPoints() {
+        return enforcementPoints;
+    }
+
+    public void setEnforcementPoints(String[] enforcementPoints) {
+        this.enforcementPoints = enforcementPoints;
     }
 }

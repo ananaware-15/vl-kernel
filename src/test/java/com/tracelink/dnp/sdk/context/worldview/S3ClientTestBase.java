@@ -1,6 +1,8 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
+import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
@@ -23,6 +25,8 @@ import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
 
 import static java.lang.String.format;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.testcontainers.containers.localstack.LocalStackContainer.Service.S3;
 
 /**
@@ -30,8 +34,6 @@ import static org.testcontainers.containers.localstack.LocalStackContainer.Servi
  * Sets up the LocalStack (stand-in for AWS s3) and the 2 AWS s3 clients that get
  * used by s3ClientImpl and s3ClientRxImpl.
  */
-
-@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 public class S3ClientTestBase {
     @ClassRule
     public static LocalStackContainer localstack = new LocalStackContainer()
@@ -82,6 +84,7 @@ public class S3ClientTestBase {
         awsAsyncS3Client.createBucket((b) -> b.bucket("devkubvir-devtest03-dnp-archive"));
         awsAsyncS3Client.createBucket((b) -> b.bucket("devkubvir-devtest03-dnp-static"));
         awsAsyncS3Client.createBucket((b) -> b.bucket("devkubvir-devtest03-dnp-transfer"));
+        awsAsyncS3Client.createBucket((b) -> b.bucket("devkubvir-devtest03-dnp-quarantine"));
 
         //load the s3 config
         String s3config = ResourceUtils.loadResource("/unittest-s3-config.json");
@@ -106,5 +109,12 @@ public class S3ClientTestBase {
      */
     public String getTestName() {
         return testName.getMethodName();
+    }
+
+    public static TLAuthzTokenClient mockOwnerMemberships(String appOwnerId, String appName) {
+        TLAuthzTokenClient tokenClient = mock(TLAuthzTokenClient.class);
+        when(tokenClient.getMembershipNetworkNodeId(appOwnerId, appName)).thenReturn(Sets.newHashSet(appOwnerId));
+        when(tokenClient.getNetworkNodeId()).thenReturn(appOwnerId);
+        return tokenClient;
     }
 }

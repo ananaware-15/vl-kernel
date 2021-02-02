@@ -76,6 +76,24 @@ public class MessageClientBase {
     }
 
     /**
+     * The general method to publish a Fact, which can be used by both rx and nonRx message client. This version accepts
+     * an arbitrary string with no payload validation, and is only intended for use in special cases like the Opus
+     * jumpbox. You should probably use the safe version instead.
+     *
+     * @param messageType - message type
+     * @param payload     - payload
+     * @return - Completable
+     */
+    public Completable publishFactBaseUnsafe(String messageType, String payload) {
+        if (StringUtils.isEmpty(messageType) || payload == null) {
+            throw new IllegalArgumentException("messageType or payload is empty");
+        }
+        return NotificationMessageUtils.createFactMessageInternalUnsafe(
+                MessageUtils.createDNPMessageHeader(header), messageType, payload)
+                .flatMapCompletable(this::sendKafkaMessage);
+    }
+
+    /**
      * The general method to start a message processing, which can be used by both rx and nonRx message client
      *
      * @param messageType    - message type

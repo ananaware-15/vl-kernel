@@ -11,6 +11,7 @@ import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
+import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -120,7 +121,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         MessageInternal messageInternal = createMockDeciderMessageInternal();
         when(mpfs3HelperImpl.saveMPFMessageToS3(any(MessageInternal.class)))
                 .thenReturn(Single.just(kafkaMessageInternal));
-        when(mpfs3HelperImpl.getMPFMessageFromS3(any(MPFKafkaMessageInternal.class)))
+        when(mpfs3HelperImpl.getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
+                any(MPFContextReqsCarrier.class)))
                 .thenReturn(Single.just(messageInternal));
 
         mockStatic(MPFS3HelperImpl.class);

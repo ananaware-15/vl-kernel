@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.database.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.api.exceptions.LowerSchemaVersionException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.NotUniqueException;
 import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
@@ -338,8 +339,11 @@ public class WorldviewDatabaseImpl implements Database, SchemaRepoObserver {
             case NOT_UNIQUE:
                 dnpException = new NotUniqueException(code.name(), ex);
                 break;
-            case SCHEMA_VAL_ERR_CLIENT:
+            case SCHEMA_VALIDATION_ERROR:
                 dnpException = new SchemaValidationException(code.name(), ex);
+                break;
+            case LOWER_SCHEMA_VERSION_ERROR:
+                dnpException = new LowerSchemaVersionException(code.name(), ex);
                 break;
             case NOT_FOUND:
                 dnpException = new NotFoundException(code.name(), ex);

@@ -67,6 +67,11 @@ public class DnpDeciderProcessorJs extends DnpBaseDeciderProcessor {
     }
 
     @Override
+    protected Single<MPFIntermidateMessage> preProcess(MPFIntermidateMessage mpfIntermidateMessage) {
+        return makePayloadForJsHandler(mpfIntermidateMessage);
+    }
+
+    @Override
     protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         return getHandlerArguments(mpfIntermidateMessage, DnpContextJs.class)
                 .flatMap(handlerArgs -> messageHandler.processMessage(

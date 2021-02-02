@@ -646,9 +646,9 @@
                 <version>2.8.0</version>
                 <configuration>
                     <sourceDirectory>${basedir}</sourceDirectory>
+                    <environment>olymtest03</environment>
                     <schemas>
                         <param>schemas/types/system:tldbQueryScope:v1</param>
-
                         <param>schemas/events/authorization-manager:get-policies-for-application:v1</param>
                         <param>schemas/events/authorization-manager:get-policies-for-application-response:v1</param>
                         <param>schemas/events/workflow-manager:read-workflow-version:v1</param>

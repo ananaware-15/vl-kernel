@@ -15,6 +15,7 @@ import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -32,32 +33,33 @@ import java.util.concurrent.ConcurrentHashMap;
  * and update the message pipeline if there is any configuration change
  */
 public class TLMessagePipelineManager {
-
     private Map<String, TLMessagePipeline> messagePipelines = new ConcurrentHashMap<>();
     private String deadletterQueueTopicName = "";
+    private TLMessageHandlerRegistry messageHandlerRegistry;
     private MPFConfigRetriever mpfConfigRetriever;
     private ModuleContext moduleContext;
     private ContextLogger contextLogger;
     private Vertx vertx;
     private MPFContextReqsCarrier contextReqs;
     private volatile boolean started = false;
+    private static final long CONFIG_CHECK_INTERVAL = 5000;
 
     /**
      * The constructor for TLMessagePipelineManager
      *
-     * @param moduleContext - module context
-     * @param contextLogger - context logger
-     * @param vertx         - vertx
+     * @param moduleContext          module context
+     * @param contextLogger          context logger
+     * @param vertx                  vertx
+     * @param messageHandlerRegistry Registry of all the message handlers for the app
      */
-    public TLMessagePipelineManager(ModuleContext moduleContext, ContextLogger contextLogger,
-                                    Vertx vertx) {
+    public TLMessagePipelineManager(ModuleContext moduleContext, ContextLogger contextLogger, Vertx vertx,
+                                    TLMessageHandlerRegistry messageHandlerRegistry) {
         this.moduleContext = moduleContext;
         this.contextLogger = contextLogger;
         this.vertx = vertx;
         this.mpfConfigRetriever = MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever();
+        this.messageHandlerRegistry = messageHandlerRegistry;
     }
-
-    private static final long CONFIG_CHECK_INTERVAL = 5000;
 
     public boolean hasStarted() {
         return started;
@@ -108,7 +110,7 @@ public class TLMessagePipelineManager {
 
     private TLMessagePipeline createMessagePipeline(MessagePipeline messagePipeline, String deadletterQueueTopicName) {
         return new TLMessagePipeline(vertx, moduleContext, messagePipeline, deadletterQueueTopicName,
-                contextLogger, contextReqs);
+                messageHandlerRegistry, contextLogger, contextReqs);
     }
 
     private Completable startAndStoreMessagePipeline(TLMessagePipeline tlMessagePipeline) {

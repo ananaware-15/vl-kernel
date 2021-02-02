@@ -419,7 +419,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject>
     }
 
     private ContextLogger createLogger(String licensePlate) {
-        return Utils.createLogger("default", "startup", "prometheus",
+        return Utils.createLogger(Utils.STARTUP_EVENTNAME, Utils.STARTUP_DATASPACE, Utils.PROMETHEUS_OWNER_ID,
                 TLEventProcessor.class, licensePlate, moduleContext);
     }
 

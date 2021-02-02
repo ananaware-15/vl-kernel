@@ -222,7 +222,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     protected abstract Try<TLHandler> getAnnotationInformation();
 
     private ContextLogger createLogger(String licensePlate) {
-        return Utils.createLogger("default", "startup", "prometheus",
+        return Utils.createLogger(Utils.STARTUP_EVENTNAME, Utils.STARTUP_DATASPACE, Utils.PROMETHEUS_OWNER_ID,
                 this.getClass(), licensePlate, moduleContext);
     }
 

@@ -110,7 +110,7 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
      * @return ContextLogger
      */
     private ContextLogger createStartupLogger(String licensePlate) {
-        return Utils.createLogger("default", "startup", "prometheus",
+        return Utils.createLogger(Utils.STARTUP_EVENTNAME, Utils.STARTUP_DATASPACE, Utils.PROMETHEUS_OWNER_ID,
                 this.getClass(), licensePlate, moduleContext);
     }
 

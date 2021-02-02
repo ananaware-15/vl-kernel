@@ -32,7 +32,7 @@ public class ConfigUtilsForTest {
                 "    \"s3bucket\": \"default-s3bucket\",\n" +
                 "    \"initialOutboundDataSpace\":\"default\",\n" +
                 "    \"initialInternalDataSpace\": \"default\",\n" +
-                "    \"initialOwner\": \"prometheus\",\n" +
+                "    \"initialOwner\": \"00000000-0000-0000-0000-000000000000\",\n" +
                 "    \"deploymentId\": \"dep1\",\n" +
                 "    \"moduleName\": \"module1\",\n" +
                 "    \"provider\": \"tracelink\",\n" +
@@ -51,7 +51,7 @@ public class ConfigUtilsForTest {
         cofigMap.put("s3bucket", "default-s3bucket");
         cofigMap.put("initialOutboundDataSpace", "default");
         cofigMap.put("initialInternalDataSpace", "default");
-        cofigMap.put("initialOwner", "prometheus");
+        cofigMap.put("initialOwner", Utils.PROMETHEUS_OWNER_ID);
         cofigMap.put("moduleName", "module1");
         cofigMap.put("provider", "tracelink");
         cofigMap.put("buildName", "build-number-1");

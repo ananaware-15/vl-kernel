@@ -716,7 +716,7 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                 .withApplicationId(uuid())
                 .withDeployedAt(JsUtils.getJarResourceFullPath("js/module-qe"))
                 .withDeploymentName("testDep")
-                .withProvider("prometheus")
+                .withProvider(Utils.PROMETHEUS_OWNER_ID)
                 .withModuleName(moduleName)
                 .withBuildName("testBuild")
                 .withAppName(appName)

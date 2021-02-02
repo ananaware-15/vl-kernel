@@ -104,7 +104,7 @@ public class MPFS3HelperTest {
     private static final String MOCK_S3_BUCKET = "platinum-olymtest01-dnp-dynamic";
     private static final String MOCK_SEED_FILE_PATH = "seeddata/applicationmanagerdep-seed.json";
     private static final String MOCK_INITIAL_OUTBOUND_DATASPACE = "default";
-    private static final String MOCK_INITIAL_OWNER = "prometheus";
+    private static final String MOCK_INITIAL_OWNER = Utils.PROMETHEUS_OWNER_ID;
 
     public static final String MESSAGE_SERVICE = "application-manager:messageService1";
     public static final String MESSAGE_TYPE = "application-manager:messageType1:v1";

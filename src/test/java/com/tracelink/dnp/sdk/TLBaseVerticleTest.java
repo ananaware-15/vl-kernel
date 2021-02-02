@@ -73,7 +73,7 @@ public class TLBaseVerticleTest {
                 "    \"s3bucket\": \"default-s3bucket\",\n" +
                 "    \"initialOutboundDataSpace\":\"default\",\n" +
                 "    \"initialInternalDataSpace\": \"default\",\n" +
-                "    \"initialOwner\": \"prometheus\",\n" +
+                "    \"initialOwner\": \"00000000-0000-0000-0000-00000000000\",\n" +
                 "    \"deploymentId\": \"dep1\",\n" +
                 "    \"moduleName\": \"module1\",\n" +
                 "    \"provider\": \"tracelink\",\n" +
@@ -108,7 +108,7 @@ public class TLBaseVerticleTest {
                 "    \"s3bucket\": \"default-s3bucket\",\n" +
                 "    \"initialOutboundDataSpace\":\"default\",\n" +
                 "    \"initialInternalDataSpace\": \"default\",\n" +
-                "    \"initialOwner\": \"prometheus\",\n" +
+                "    \"initialOwner\": \"00000000-0000-0000-0000-00000000000\",\n" +
                 "    \"deploymentId\": \"dep1\",\n" +
                 "    \"moduleName\": \"module1\",\n" +
                 "    \"provider\": \"tracelink\",\n" +
@@ -143,7 +143,7 @@ public class TLBaseVerticleTest {
                 "    \"s3bucket\": \"default-s3bucket\",\n" +
                 "    \"initialOutboundDataSpace\":\"default\",\n" +
                 "    \"initialInternalDataSpace\": \"default\",\n" +
-                "    \"initialOwner\": \"prometheus\",\n" +
+                "    \"initialOwner\": \"00000000-0000-0000-0000-00000000000\",\n" +
                 "    \"deploymentId\": \"dep1\",\n" +
                 "    \"moduleName\": \"module1\",\n" +
                 "    \"provider\": \"tracelink\",\n" +
@@ -178,7 +178,7 @@ public class TLBaseVerticleTest {
                 "    \"s3bucket\": \"default-s3bucket\",\n" +
                 "    \"initialOutboundDataSpace\":\"default\",\n" +
                 "    \"initialInternalDataSpace\": \"default\",\n" +
-                "    \"initialOwner\": \"prometheus\",\n" +
+                "    \"initialOwner\": \"00000000-0000-0000-0000-00000000000\",\n" +
                 "    \"deploymentId\": \"dep1\",\n" +
                 "    \"moduleName\": \"module1\",\n" +
                 "    \"provider\": \"tracelink\",\n" +

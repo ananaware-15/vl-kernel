@@ -292,13 +292,13 @@ public class TLDBDelegator implements SchemaRepoObserver {
             ReadResult readResult;
             @Override
             public Single<Map<String, String>> load(Set<String> keys) {
-                defaultLogger.debug("DataLoader: getting " + keys.size() + " records from db");
+                defaultLogger.debug("DataLoader: getting {} records from db", keys.size());
                 return db.getMany(toEffectiveKeys(List.copyOf(keys)),
                                   ContextUtils.getChildReadContext(readContext))
                          .map(WorldviewReadResultImpl::new)
                          .map(rr -> readResult = rr)
                          .map(rr -> {
-                             defaultLogger.debug("DataLoader fetched " + rr.documents().size() + " from db");
+                             defaultLogger.debug("DataLoader fetched {} from db", rr.documents().size());
                              return rr;
                          })
                          .flatMap(rr -> Single.just(toDocumentsAsJson(rr.documents())));

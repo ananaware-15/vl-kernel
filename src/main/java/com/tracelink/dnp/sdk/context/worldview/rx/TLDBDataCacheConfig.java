@@ -9,7 +9,7 @@ import com.tracelink.wvcache.rx.datacache.DataCacheConfig;
 public class TLDBDataCacheConfig implements DataCacheConfig {
     private boolean cacheTestMode = false;
     private boolean enableTLDBDataCache = true;
-    private Integer tldbDataCacheTTL = null;
+    private Integer tldbDataCacheTTL = 86400;
 
     private TLDBDataCacheConfig(Builder builder) {
         enableTLDBDataCache = builder.enableTLDBDataCache;

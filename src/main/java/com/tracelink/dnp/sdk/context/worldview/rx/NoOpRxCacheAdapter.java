@@ -28,7 +28,7 @@ public class NoOpRxCacheAdapter implements TLDBClientRxCacheAdapter {
 
     @Override
     public TLDBDataCacheConfig getTldbDataCacheConfig() {
-        return null;
+        return TLDBDataCacheConfig.builder().withEnableTLDBDataCache(false).build();
     }
 
     public Single<ReadResult> getWithLoader(String id,

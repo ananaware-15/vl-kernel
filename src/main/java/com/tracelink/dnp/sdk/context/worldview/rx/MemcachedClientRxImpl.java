@@ -24,8 +24,7 @@ public class MemcachedClientRxImpl implements MemcachedClientRx {
      * @param memcachedClientDelegate the memcachedClientDelegate
      * @param logger the logger
      */
-    private MemcachedClientRxImpl(MemcachedClientDelegate memcachedClientDelegate,
-                                 ContextLogger logger) {
+    private MemcachedClientRxImpl(MemcachedClientDelegate memcachedClientDelegate, ContextLogger logger) {
         this.memcachedClientDelegate = memcachedClientDelegate;
         this.logger = logger;
     }
@@ -42,9 +41,7 @@ public class MemcachedClientRxImpl implements MemcachedClientRx {
     }
 
 
-    public Single<Map<String,String>> getWithLoader(Set<String> keys,
-                                               DataLoader loader,
-                                        ContextLogger logger) {
+    public Single<Map<String,String>> getWithLoader(Set<String> keys, DataLoader loader, ContextLogger logger) {
         return memcachedClientDelegate.getWithLoad(keys, loader, logger);
     }
 

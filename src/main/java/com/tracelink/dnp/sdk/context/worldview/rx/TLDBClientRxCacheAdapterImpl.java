@@ -70,7 +70,7 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
     public Single<ReadResult> getWithLoader(String id,
                                             TLDBDataLoader loader,
                                             ContextLogger logger) {
-        return getWithLoader(Set.of(id),loader,logger);
+        return getWithLoader(Set.of(id), loader, logger);
     }
 
     @Override

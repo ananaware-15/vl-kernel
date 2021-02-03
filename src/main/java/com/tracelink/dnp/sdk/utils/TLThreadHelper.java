@@ -16,6 +16,7 @@ import java.util.concurrent.LinkedBlockingDeque;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.RejectedExecutionHandler;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -98,23 +99,19 @@ public class TLThreadHelper {
     /**
      * Create a new named executor service with a fixed size thread pool.
      *
-     * @param vertx                - Current Vertx instance
      * @param poolSize             - Thread pool size
      * @param queueSize            - Thread pool queue size
      * @param threadPoolPrefixName - Prefix name of the thread pool
      * @return a new ExecutorService.
      */
-    public static ExecutorService newThreadPoolExecutor(Vertx vertx,
-                                                        int poolSize,
-                                                        int queueSize,
-                                                        String threadPoolPrefixName) {
+    public static ExecutorService newThreadPoolExecutor(int poolSize, int queueSize, String threadPoolPrefixName) {
         return new ThreadPoolExecutor(poolSize,
                 poolSize,
                 0L,
                 TimeUnit.MILLISECONDS,
                 new LinkedBlockingDeque<>(queueSize),
                 createThreadFactory(threadPoolPrefixName),
-                new WaitForCapacityPolicy(vertx, threadPoolPrefixName));
+                new WaitForCapacityPolicy(threadPoolPrefixName));
     }
 
     private static ThreadFactory createThreadFactory(String threadPoolPrefixName) {
@@ -140,15 +137,16 @@ public class TLThreadHelper {
         private final BlockingQueue<RejectedExecution> backupQueue = new LinkedBlockingQueue<>();
         private final String prefixName;
 
-        WaitForCapacityPolicy(Vertx vertx, String prefixName) {
+        WaitForCapacityPolicy(String prefixName) {
             this.prefixName = prefixName;
 
-            vertx.setPeriodic(500, id -> {
+            ScheduledExecutorService scheduledThreadPool = Executors.newScheduledThreadPool(1);
+            scheduledThreadPool.scheduleAtFixedRate(() -> {
                 RejectedExecution execution = backupQueue.poll();
                 if (Objects.nonNull(execution)) {
                     rejectedExecution(execution.runnable, execution.threadPoolExecutor);
                 }
-            });
+            }, 500, 500, TimeUnit.MILLISECONDS);
         }
 
         @Override

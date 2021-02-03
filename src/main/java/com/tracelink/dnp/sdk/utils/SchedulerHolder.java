@@ -25,8 +25,8 @@ public class SchedulerHolder {
     public void init(Vertx vertx, ModuleContext moduleContext, Integer threadPoolSize) {
 
         // Setup IO scheduler
-        String prefix = moduleContext.getModuleName() + moduleContext.getBuildName();
-        var threadPool = TLThreadHelper.newThreadPoolExecutor(vertx, threadPoolSize, threadPoolSize, prefix);
+        String prefix = format("%s-%s", moduleContext.getModuleName(), moduleContext.getBuildName());
+        var threadPool = TLThreadHelper.newThreadPoolExecutor(threadPoolSize, threadPoolSize, prefix);
 
         TLThreadHelper.setThreadPoolExecutorService(threadPool);
         ioScheduler = io.reactivex.schedulers.Schedulers.from(threadPool);

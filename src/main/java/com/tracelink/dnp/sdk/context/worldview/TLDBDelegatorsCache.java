@@ -5,16 +5,21 @@ import com.google.common.cache.CacheBuilder;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.cache.TLCache;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
+import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
+import com.tracelink.dnp.sdk.utils.RetryWithDelay;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import io.reactivex.Flowable;
 import io.reactivex.Maybe;
+import io.reactivex.functions.BiFunction;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static java.util.Optional.ofNullable;
 
@@ -64,6 +69,7 @@ public class TLDBDelegatorsCache implements TLCache {
      * @return Try of the client
      */
     public Maybe<TLDBDelegator> getClient(Vertx vertx, DbConfig dbConfig) {
+
         return ofNullable(tldbClients.getIfPresent(dbConfig))
                 .orElse(Maybe.empty())
                 .switchIfEmpty(Maybe.defer(() -> {
@@ -75,10 +81,15 @@ public class TLDBDelegatorsCache implements TLCache {
                             .withContextLogger(LOG)
                             .build()
                             .initDbInstance(LOG)
-                            .retryWhen(e -> e.zipWith(Flowable.range(1, MAX_NUM_RETRIES), this::onRetry)
-                                    .doOnEach(not -> LOG.error("Failed to init TLDB", not.getError()))
-                                    .delay(5, TimeUnit.SECONDS)
-                                    .flatMap(pair -> Flowable.just(pair.getRight())))
+
+//                                AtomicInteger counter = new AtomicInteger();
+//                                return errors
+//                                        .takeWhile(e -> counter.getAndIncrement() != 30)
+//                                        .flatMap(e -> {
+//                                            LOG.error("Failed to init TLDB", e);
+//                                            return Flowable.timer(5, TimeUnit.SECONDS);
+//                                        });
+//                            })
                             .toMaybe()
                             .cache();
                     tldbClients.put(dbConfig, delegator);

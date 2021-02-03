@@ -16,6 +16,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.repo.TLActivityHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
+import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -38,7 +39,7 @@ import java.util.concurrent.Executors;
  */
 public class DnpBaseActivityProcessorTest {
 
-    public TLActivityHandlersRepo activityHandlersRepo;
+    public TLMessageHandlerRegistry handlerRegistry;
     public Vertx vertx;
     public ExecutorService threadPool;
     public com.tracelink.dnp.utils.parser.JsonObject moduleConfig;
@@ -61,8 +62,8 @@ public class DnpBaseActivityProcessorTest {
 
     @Before
     public void init() {
-        activityHandlersRepo = TLActivityHandlersRepo.getInstance();
         vertx = Vertx.vertx();
+        handlerRegistry = new TLMessageHandlerRegistry();
         threadPool = Executors.newFixedThreadPool(1);
         moduleContext = ConfigUtilsForTest.getGeneralModuleContext();
         moduleConfig = new JsonObject(moduleContext.getConfigMap());
@@ -109,12 +110,12 @@ public class DnpBaseActivityProcessorTest {
                         moduleContext, licensePlate, "a2");
 
         Assert.assertEquals(dnpBaseActivityProcessor1.getPrefix(), moduleContext.getPrefix());
-        dnpBaseActivityProcessor1.register(tlContext).test();
-        dnpBaseActivityProcessor2.register(tlContext).test();
+        dnpBaseActivityProcessor1.register(tlContext, handlerRegistry).test();
+        dnpBaseActivityProcessor2.register(tlContext, handlerRegistry).test();
 
-        Assert.assertEquals(2, TLActivityHandlersRepo.getInstance().getSize());
-        dnpBaseActivityProcessor1.unregister(tlContext).test();
-        Assert.assertEquals(1, TLActivityHandlersRepo.getInstance().getSize());
+        Assert.assertEquals(2, handlerRegistry.getActivityHandlers().getSize());
+        dnpBaseActivityProcessor1.unregister(tlContext, handlerRegistry).test();
+        Assert.assertEquals(1, handlerRegistry.getActivityHandlers().getSize());
     }
 
     @Test

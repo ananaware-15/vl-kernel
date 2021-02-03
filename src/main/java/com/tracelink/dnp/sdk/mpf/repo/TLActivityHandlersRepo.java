@@ -14,23 +14,16 @@ import java.util.Optional;
 
 /**
  * The singleton class to store all the activity message handler processor
- *
  */
 public class TLActivityHandlersRepo extends TLMessageHandlersRepo {
 
-    private TLActivityHandlersRepo(){}
-
-    private static class TLActivityHandlersRepoHelper {
-        private static final TLActivityHandlersRepo INSTANCE = new TLActivityHandlersRepo();
-    }
-
-    public static TLActivityHandlersRepo getInstance() {
-        return TLActivityHandlersRepoHelper.INSTANCE;
+    public TLActivityHandlersRepo() {
     }
 
     /**
      * Add an activity message processor
-     * @param activityHandlerProcessor  - activity message processor
+     *
+     * @param activityHandlerProcessor - activity message processor
      */
     public void addActivityHandler(DnpBaseActivityProcessor activityHandlerProcessor) {
         super.addMessageHandler(activityHandlerProcessor);
@@ -38,7 +31,8 @@ public class TLActivityHandlersRepo extends TLMessageHandlersRepo {
 
     /**
      * Remove an activity message processor
-     * @param activityHandlerProcessor  - activity message processor
+     *
+     * @param activityHandlerProcessor - activity message processor
      */
     public void removeActivityHandler(DnpBaseActivityProcessor activityHandlerProcessor) {
         super.removeMessageHandler(activityHandlerProcessor);
@@ -46,18 +40,20 @@ public class TLActivityHandlersRepo extends TLMessageHandlersRepo {
 
     /**
      * Get an activity message processor based on its FQN
-     * @param activityHandlerFQN        - activity message handler FQN
+     *
+     * @param activityHandlerFQN - activity message handler FQN
      * @return Optional of DnpBaseActivityProcessor
      */
     public Optional<DnpBaseActivityProcessor> getActivityHandler(String activityHandlerFQN) {
         return super.getMessageHandler(activityHandlerFQN)
-                .map(messageProcessor -> (DnpBaseActivityProcessor)messageProcessor);
+                .map(messageProcessor -> (DnpBaseActivityProcessor) messageProcessor);
     }
 
     /**
      * The method to add/update an activity message service with its messages types
-     * @param messageService    - message service FQN
-     * @param messageType       - message type FQN
+     *
+     * @param messageService - message service FQN
+     * @param messageType    - message type FQN
      */
     public void addActivityMessageService(String messageService, String messageType) {
         super.addMessageService(messageService, messageType);

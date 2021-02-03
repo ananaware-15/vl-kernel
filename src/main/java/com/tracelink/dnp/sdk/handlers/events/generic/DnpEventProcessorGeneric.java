@@ -60,6 +60,11 @@ public class DnpEventProcessorGeneric extends DnpEventProcessorRx<GenericTLObjec
             public String[] policies() {
                 return new String[0];
             }
+
+            @Override
+            public String[] enforcementPoints() {
+                return new String[0];
+            }
         };
 
         return Try.success(handler);

@@ -111,10 +111,6 @@ public class TLAppScannerTest {
     }
 
     @Test
-    public void testMe() {
-        System.out.println(new UUID( 0 , 0 ).toString());
-    }
-    @Test
     public void testJs() {
         String subPackage = "js";
 

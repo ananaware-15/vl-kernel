@@ -12,6 +12,12 @@ public class RetryWithDelay implements Function<Flowable<? extends Throwable>, F
     private final int retryDelaySeconds;
     private int retryCount;
 
+    /**
+     * Construct new RetryWithDelay.
+     *
+     * @param maxRetries        - Max number of retries
+     * @param retryDelaySeconds - Retry delay seconds
+     */
     public RetryWithDelay(final int maxRetries, final int retryDelaySeconds) {
         this.maxRetries = maxRetries;
         this.retryDelaySeconds = retryDelaySeconds;

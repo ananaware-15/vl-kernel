@@ -3,15 +3,20 @@ package com.tracelink.dnp.sdk.utils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Scheduler;
 import io.reactivex.schedulers.Schedulers;
+import io.vertx.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.reflect.FieldUtils;
 
+import java.util.Objects;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingDeque;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.RejectedExecutionHandler;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -92,9 +97,11 @@ public class TLThreadHelper {
     }
 
     /**
-     * @param poolSize             the thread pool size
-     * @param queueSize            the thread pool queue size
-     * @param threadPoolPrefixName the prefix name of the thread pool
+     * Create a new named executor service with a fixed size thread pool.
+     *
+     * @param poolSize             - Thread pool size
+     * @param queueSize            - Thread pool queue size
+     * @param threadPoolPrefixName - Prefix name of the thread pool
      * @return a new ExecutorService.
      */
     public static ExecutorService newThreadPoolExecutor(int poolSize, int queueSize, String threadPoolPrefixName) {
@@ -127,21 +134,37 @@ public class TLThreadHelper {
 
     private static class WaitForCapacityPolicy implements RejectedExecutionHandler {
 
-        private static final long TIMEOUT_MS = 5000;
+        private final BlockingQueue<RejectedExecution> backupQueue = new LinkedBlockingQueue<>();
         private final String prefixName;
 
         WaitForCapacityPolicy(String prefixName) {
             this.prefixName = prefixName;
+
+            ScheduledExecutorService scheduledThreadPool = Executors.newScheduledThreadPool(1);
+            scheduledThreadPool.scheduleAtFixedRate(() -> {
+                RejectedExecution execution = backupQueue.poll();
+                if (Objects.nonNull(execution)) {
+                    rejectedExecution(execution.runnable, execution.threadPoolExecutor);
+                }
+            }, 500, 500, TimeUnit.MILLISECONDS);
         }
 
         @Override
         public void rejectedExecution(Runnable runnable, ThreadPoolExecutor threadPoolExecutor) {
-            try {
-                if (!threadPoolExecutor.getQueue().offer(runnable, TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
-                    throw new InterruptedException("Timeout waiting for thread pool queue [" + prefixName + "]");
+            if (!threadPoolExecutor.getQueue().offer(runnable)) {
+                if (!backupQueue.offer(new RejectedExecution(runnable, threadPoolExecutor))) {
+                    throw new RejectedExecutionException("Pool [" + prefixName + "] rejected task [" + runnable + "]");
                 }
-            } catch (InterruptedException e) {
-                throw new RejectedExecutionException("Task " + runnable.toString() + " rejected", e);
+            }
+        }
+
+        private static class RejectedExecution {
+            private final Runnable runnable;
+            private final ThreadPoolExecutor threadPoolExecutor;
+
+            RejectedExecution(Runnable runnable, ThreadPoolExecutor threadPoolExecutor) {
+                this.runnable = runnable;
+                this.threadPoolExecutor = threadPoolExecutor;
             }
         }
     }

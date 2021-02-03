@@ -66,7 +66,7 @@ public class JsTransitionActionHandler extends JsEntity {
 
             @Override
             public Class<? extends Annotation> annotationType() {
-                return null;
+                return TLTransitionEventHandler.class;
             }
 
             @Override
@@ -91,7 +91,7 @@ public class JsTransitionActionHandler extends JsEntity {
 
             @Override
             public String[] enforcementPoints() {
-                return new String[0];
+                return transitionHandlerInfo.getEnforcementPoints();
             }
         };
     }

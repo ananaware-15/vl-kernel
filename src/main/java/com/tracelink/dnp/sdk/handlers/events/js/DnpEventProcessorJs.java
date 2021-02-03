@@ -187,7 +187,7 @@ public class DnpEventProcessorJs
             this.annotationData = new TLHandler() {
                 @Override
                 public Class<? extends Annotation> annotationType() {
-                    return null;
+                    return TLHandler.class;
                 }
 
                 @Override
@@ -217,7 +217,7 @@ public class DnpEventProcessorJs
 
                 @Override
                 public String[] enforcementPoints() {
-                    return new String[0];
+                    return handlerInfo.getEnforcementPoints();
                 }
             };
         }

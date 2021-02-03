@@ -10,6 +10,7 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.NoOpRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapterImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapterTest;
@@ -125,7 +126,7 @@ public class DnpContextBuilderTest extends ContextTestHelper {
         TLDBDelegator delegator = PowerMockito.mock(TLDBDelegator.class);
         TLDBClientRxCacheAdapter cacheAdapter = PowerMockito.mock(TLDBClientRxCacheAdapter.class);
         PowerMockito.when(delegator.initDbInstance(ArgumentMatchers.any(ContextLogger.class))).thenReturn(Single.just(delegator));
-        PowerMockito.when(delegator.setCacheAdapter(any(TLDBClientRxCacheAdapterImpl.class))).thenReturn(delegator);
+        PowerMockito.when(delegator.setCacheAdapter(any(NoOpRxCacheAdapter.class))).thenReturn(delegator);
         TLDBDelegator.Builder builder1 = PowerMockito.spy(TLDBDelegator.builder());
         PowerMockito.when(builder1.build()).thenReturn(delegator);
         PowerMockito.mockStatic(TLDBDelegator.class);
@@ -149,7 +150,7 @@ public class DnpContextBuilderTest extends ContextTestHelper {
                 .assertComplete();
 
         //verify that the delegator was provided with a cacheAdapter
-        Mockito.verify(delegator, times(1)).setCacheAdapter(any(TLDBClientRxCacheAdapterImpl.class));
+        Mockito.verify(delegator, times(1)).setCacheAdapter(any(NoOpRxCacheAdapter.class));
     }
 
     @Test

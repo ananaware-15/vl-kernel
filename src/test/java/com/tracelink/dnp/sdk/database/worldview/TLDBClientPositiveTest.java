@@ -365,6 +365,22 @@ public class TLDBClientPositiveTest {
     }
 
     @Test
+    public void dnpContextContextualOwnerIdTest() throws Exception {
+        // client without dnp context
+        TLDBClientImpl client1 = new TLDBClientImpl(delegator);
+        assertNull(Whitebox.invokeMethod(client1, "getContextualOwnerId"));
+
+        // mock owner id
+        String ownerId = Guid.type1();
+        String appName = RandomStringUtils.randomAlphabetic(5);
+        DnpContext dnpContext = mockContextualOwnerId(ownerId);
+        // client with dnp context
+        TLDBClientImpl client2 = new TLDBClientImpl(delegator);
+        client2.setContext(dnpContext);
+        assertEquals(ownerId, Whitebox.invokeMethod(client2, "getContextualOwnerId"));
+    }
+
+    @Test
     public void dnpContextProcessNetworkIdTest() throws Exception {
         // client without dnp context
         TLDBClientImpl client1 = new TLDBClientImpl(delegator);
@@ -435,6 +451,16 @@ public class TLDBClientPositiveTest {
         EventHeaders eventHeaders = mock(EventHeaders.class);
         when(eventHeaders.ownerId()).thenReturn(ownerId);
         when(eventHeaders.appName()).thenReturn(appName);
+        Headers headers = mock(Headers.class);
+        when(headers.event()).thenReturn(eventHeaders);
+        DnpContext dnpContext = mock(DnpContext.class);
+        when(dnpContext.headers()).thenReturn(headers);
+        return dnpContext;
+    }
+
+    private DnpContext mockContextualOwnerId(String contextualOwnerId) {
+        EventHeaders eventHeaders = mock(EventHeaders.class);
+        when(eventHeaders.contextualOwner()).thenReturn(contextualOwnerId);
         Headers headers = mock(Headers.class);
         when(headers.event()).thenReturn(eventHeaders);
         DnpContext dnpContext = mock(DnpContext.class);

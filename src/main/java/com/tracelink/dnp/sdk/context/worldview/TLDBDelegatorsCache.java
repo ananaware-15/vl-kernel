@@ -8,8 +8,10 @@ import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.common.model.tcp.DbConfig;
+import io.reactivex.Flowable;
 import io.reactivex.Maybe;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -19,6 +21,7 @@ import static java.util.Optional.ofNullable;
 public class TLDBDelegatorsCache implements TLCache {
 
     private static final ContextLogger LOG = DnpLoggerFactory.builder().createLogger(TLDBDelegatorsCache.class);
+    private static final int MAX_NUM_RETRIES = 3;
 
     /**
      * The pair has dbName as left part, appName as right part.
@@ -72,6 +75,10 @@ public class TLDBDelegatorsCache implements TLCache {
                             .withContextLogger(LOG)
                             .build()
                             .initDbInstance(LOG)
+                            .retryWhen(e -> e.zipWith(Flowable.range(1, MAX_NUM_RETRIES), this::onRetry)
+                                    .doOnEach(not -> LOG.error("Failed to init TLDB", not.getError()))
+                                    .delay(5, TimeUnit.SECONDS)
+                                    .flatMap(pair -> Flowable.just(pair.getRight())))
                             .toMaybe()
                             .cache();
                     tldbClients.put(dbConfig, delegator);
@@ -131,5 +138,12 @@ public class TLDBDelegatorsCache implements TLCache {
      */
     public Try<Boolean> containsClient(DbConfig dbConfig) {
         return Try.ofNullable(tldbClients.getIfPresent(dbConfig) == null ? Boolean.FALSE : Boolean.TRUE);
+    }
+
+    private Pair<Throwable, Integer> onRetry(Throwable ex, int retryCount) {
+        if (retryCount >= MAX_NUM_RETRIES) {
+            throw new RuntimeException("Too many retries, max: " + MAX_NUM_RETRIES, ex);
+        }
+        return Pair.of(ex, retryCount);
     }
 }

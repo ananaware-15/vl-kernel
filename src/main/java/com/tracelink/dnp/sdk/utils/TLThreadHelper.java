@@ -152,6 +152,8 @@ public class TLThreadHelper {
         @Override
         public void rejectedExecution(Runnable runnable, ThreadPoolExecutor threadPoolExecutor) {
             if (!threadPoolExecutor.getQueue().offer(runnable)) {
+                System.err.printf("[%s] Pool [%s] full, queuing task [%s] to backup queue\n",
+                        Thread.currentThread().getName(), prefixName, runnable.toString());
                 if (!backupQueue.offer(new RejectedExecution(runnable, threadPoolExecutor))) {
                     throw new RejectedExecutionException("Pool [" + prefixName + "] rejected task [" + runnable + "]");
                 }

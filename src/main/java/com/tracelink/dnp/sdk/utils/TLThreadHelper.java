@@ -3,13 +3,17 @@ package com.tracelink.dnp.sdk.utils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Scheduler;
 import io.reactivex.schedulers.Schedulers;
+import io.vertx.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.reflect.FieldUtils;
 
+import java.util.Objects;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingDeque;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.RejectedExecutionHandler;
 import java.util.concurrent.ThreadFactory;
@@ -92,19 +96,25 @@ public class TLThreadHelper {
     }
 
     /**
-     * @param poolSize             the thread pool size
-     * @param queueSize            the thread pool queue size
-     * @param threadPoolPrefixName the prefix name of the thread pool
+     * Create a new named executor service with a fixed size thread pool.
+     *
+     * @param vertx                - Current Vertx instance
+     * @param poolSize             - Thread pool size
+     * @param queueSize            - Thread pool queue size
+     * @param threadPoolPrefixName - Prefix name of the thread pool
      * @return a new ExecutorService.
      */
-    public static ExecutorService newThreadPoolExecutor(int poolSize, int queueSize, String threadPoolPrefixName) {
+    public static ExecutorService newThreadPoolExecutor(Vertx vertx,
+                                                        int poolSize,
+                                                        int queueSize,
+                                                        String threadPoolPrefixName) {
         return new ThreadPoolExecutor(poolSize,
                 poolSize,
                 0L,
                 TimeUnit.MILLISECONDS,
                 new LinkedBlockingDeque<>(queueSize),
                 createThreadFactory(threadPoolPrefixName),
-                new WaitForCapacityPolicy(threadPoolPrefixName));
+                new WaitForCapacityPolicy(vertx, threadPoolPrefixName));
     }
 
     private static ThreadFactory createThreadFactory(String threadPoolPrefixName) {
@@ -127,21 +137,36 @@ public class TLThreadHelper {
 
     private static class WaitForCapacityPolicy implements RejectedExecutionHandler {
 
-        private static final long TIMEOUT_MS = 5000;
+        private final BlockingQueue<RejectedExecution> backupQueue = new LinkedBlockingQueue<>();
         private final String prefixName;
 
-        WaitForCapacityPolicy(String prefixName) {
+        WaitForCapacityPolicy(Vertx vertx, String prefixName) {
             this.prefixName = prefixName;
+
+            vertx.setPeriodic(500, id -> {
+                RejectedExecution execution = backupQueue.poll();
+                if (Objects.nonNull(execution)) {
+                    rejectedExecution(execution.runnable, execution.threadPoolExecutor);
+                }
+            });
         }
 
         @Override
         public void rejectedExecution(Runnable runnable, ThreadPoolExecutor threadPoolExecutor) {
-            try {
-                if (!threadPoolExecutor.getQueue().offer(runnable, TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
-                    throw new InterruptedException("Timeout waiting for thread pool queue [" + prefixName + "]");
+            if (!threadPoolExecutor.getQueue().offer(runnable)) {
+                if (!backupQueue.offer(new RejectedExecution(runnable, threadPoolExecutor))) {
+                    throw new RejectedExecutionException("Pool [" + prefixName + "] rejected task [" + runnable + "]");
                 }
-            } catch (InterruptedException e) {
-                throw new RejectedExecutionException("Task " + runnable.toString() + " rejected", e);
+            }
+        }
+
+        private static class RejectedExecution {
+            private final Runnable runnable;
+            private final ThreadPoolExecutor threadPoolExecutor;
+
+            RejectedExecution(Runnable runnable, ThreadPoolExecutor threadPoolExecutor) {
+                this.runnable = runnable;
+                this.threadPoolExecutor = threadPoolExecutor;
             }
         }
     }

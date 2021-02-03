@@ -21,7 +21,7 @@ import static java.util.Optional.ofNullable;
 public class TLDBDelegatorsCache implements TLCache {
 
     private static final ContextLogger LOG = DnpLoggerFactory.builder().createLogger(TLDBDelegatorsCache.class);
-    private static final int MAX_NUM_RETRIES = 3;
+    private static final int MAX_NUM_RETRIES = 30;
 
     /**
      * The pair has dbName as left part, appName as right part.

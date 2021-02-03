@@ -270,7 +270,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-client</artifactId>
-            <version>5.6.0-integration-TLNK-28696-perf-vertx-SNAPSHOT</version>
+            <version>5.7.0-integration-TLNK-28696-perf-vertx-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.github.java-json-tools</groupId>

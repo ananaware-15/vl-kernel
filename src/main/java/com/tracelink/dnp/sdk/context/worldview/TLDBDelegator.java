@@ -1124,6 +1124,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 new com.tracelink.wv.common.model.context.WriteContext(contextPack.getContextLogger());
         writeContext.setUserId(contextPack.getUserId());
         writeContext.setOwnerId(contextPack.getOwnerId());
+        writeContext.setContextualOwnerId(contextPack.getContextualOwnerId());
         writeContext.setProcessNetworkId(contextPack.getProcessNetworkId());
         writeContext.setRequesterMemberships(contextPack.getRequesterMemberships());
         writeContext.setLinking(contextPack.isLinking());
@@ -1139,6 +1140,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 new com.tracelink.wv.common.model.context.ReadContext(contextPack.getContextLogger());
         readContext.setUserId(contextPack.getUserId());
         readContext.setOwnerId(contextPack.getOwnerId());
+        readContext.setContextualOwnerId(contextPack.getContextualOwnerId());
         readContext.setProcessNetworkId(contextPack.getProcessNetworkId());
         readContext.setRequesterMemberships(contextPack.getRequesterMemberships());
         readContext.setLinking(contextPack.isLinking());
@@ -1241,6 +1243,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         protected ContextLogger contextLogger;
         protected String userId;
         protected String ownerId;
+        protected String contextualOwnerId;
         protected String processNetworkId;
         protected Set<String> requesterMemberships;
         protected boolean linking;
@@ -1275,6 +1278,14 @@ public class TLDBDelegator implements SchemaRepoObserver {
             return toChild();
         }
 
+        public String getContextualOwnerId() {
+            return contextualOwnerId;
+        }
+
+        public T setContextualOwnerId(String contextualOwnerId) {
+            this.contextualOwnerId = contextualOwnerId;
+            return toChild();
+        }
 
         public String getProcessNetworkId() {
             return processNetworkId;

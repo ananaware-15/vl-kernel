@@ -10,6 +10,7 @@ package com.tracelink.dnp.sdk;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.Utils;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
@@ -24,6 +25,7 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.reflect.Whitebox;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.LOGGER_OWNER_ID;
 import static java.lang.String.format;
 
 /**
@@ -53,7 +55,7 @@ public class TLBaseVerticleTest {
     @Before
     public void init() {
         vertx = Vertx.vertx();
-        baselogger = Utils.createLogger("default", "startup", "promethus", this.getClass(), null);
+        baselogger = Utils.createLogger(GlobalConstants.STARTUP_EVENTNAME, GlobalConstants.STARTUP_DATASPACE, LOGGER_OWNER_ID, this.getClass(), null);
     }
 
     @Test
@@ -73,7 +75,7 @@ public class TLBaseVerticleTest {
                 "    \"s3bucket\": \"default-s3bucket\",\n" +
                 "    \"initialOutboundDataSpace\":\"default\",\n" +
                 "    \"initialInternalDataSpace\": \"default\",\n" +
-                "    \"initialOwner\": \"prometheus\",\n" +
+                "    \"initialOwner\": \"00000000-0000-0000-0000-00000000000\",\n" +
                 "    \"deploymentId\": \"dep1\",\n" +
                 "    \"moduleName\": \"module1\",\n" +
                 "    \"provider\": \"tracelink\",\n" +
@@ -108,7 +110,7 @@ public class TLBaseVerticleTest {
                 "    \"s3bucket\": \"default-s3bucket\",\n" +
                 "    \"initialOutboundDataSpace\":\"default\",\n" +
                 "    \"initialInternalDataSpace\": \"default\",\n" +
-                "    \"initialOwner\": \"prometheus\",\n" +
+                "    \"initialOwner\": \"00000000-0000-0000-0000-00000000000\",\n" +
                 "    \"deploymentId\": \"dep1\",\n" +
                 "    \"moduleName\": \"module1\",\n" +
                 "    \"provider\": \"tracelink\",\n" +
@@ -143,7 +145,7 @@ public class TLBaseVerticleTest {
                 "    \"s3bucket\": \"default-s3bucket\",\n" +
                 "    \"initialOutboundDataSpace\":\"default\",\n" +
                 "    \"initialInternalDataSpace\": \"default\",\n" +
-                "    \"initialOwner\": \"prometheus\",\n" +
+                "    \"initialOwner\": \"00000000-0000-0000-0000-00000000000\",\n" +
                 "    \"deploymentId\": \"dep1\",\n" +
                 "    \"moduleName\": \"module1\",\n" +
                 "    \"provider\": \"tracelink\",\n" +
@@ -178,7 +180,7 @@ public class TLBaseVerticleTest {
                 "    \"s3bucket\": \"default-s3bucket\",\n" +
                 "    \"initialOutboundDataSpace\":\"default\",\n" +
                 "    \"initialInternalDataSpace\": \"default\",\n" +
-                "    \"initialOwner\": \"prometheus\",\n" +
+                "    \"initialOwner\": \"00000000-0000-0000-0000-00000000000\",\n" +
                 "    \"deploymentId\": \"dep1\",\n" +
                 "    \"moduleName\": \"module1\",\n" +
                 "    \"provider\": \"tracelink\",\n" +

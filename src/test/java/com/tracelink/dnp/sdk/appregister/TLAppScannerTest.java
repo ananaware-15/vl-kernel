@@ -16,6 +16,7 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.nio.file.Path;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 import static org.hamcrest.Matchers.is;
@@ -109,6 +110,10 @@ public class TLAppScannerTest {
                 .assertNoErrors();
     }
 
+    @Test
+    public void testMe() {
+        System.out.println(new UUID( 0 , 0 ).toString());
+    }
     @Test
     public void testJs() {
         String subPackage = "js";

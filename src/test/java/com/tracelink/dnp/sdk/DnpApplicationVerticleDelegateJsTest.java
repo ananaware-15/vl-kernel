@@ -44,6 +44,7 @@ import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -716,7 +717,7 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                 .withApplicationId(uuid())
                 .withDeployedAt(JsUtils.getJarResourceFullPath("js/module-qe"))
                 .withDeploymentName("testDep")
-                .withProvider("prometheus")
+                .withProvider(GlobalConstants.PROMETHEUS_OWNER_ID)
                 .withModuleName(moduleName)
                 .withBuildName("testBuild")
                 .withAppName(appName)

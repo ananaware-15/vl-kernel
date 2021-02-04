@@ -88,7 +88,8 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
                 schemaValidator,
                 dnpPolicyClientRxImplMock,
                 wvAccessControls,
-                contextLogger);
+                contextLogger,
+                moduleContext);
 
     }
 

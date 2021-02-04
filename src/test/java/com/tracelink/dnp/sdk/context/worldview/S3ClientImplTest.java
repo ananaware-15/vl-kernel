@@ -124,7 +124,8 @@ public class S3ClientImplTest extends S3ClientTestBase {
                 schemaValidator,
                 dnpPolicyClientImplMock,
                 wvAccessControls,
-                contextLogger);
+                contextLogger,
+                moduleContext);
 
         s3ClientUnderTest = PowerMockito.spy(s3Client);
 

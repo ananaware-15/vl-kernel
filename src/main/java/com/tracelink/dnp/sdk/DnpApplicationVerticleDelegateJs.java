@@ -151,7 +151,6 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                         .withOpaClient(parent.getOpaClient())
                         .withModuleConfig(config)
                         .withModuleContext(parent.moduleContext)
-                        .withThreadPool(TLBaseVerticle.threadPool)
                         .withVaultKeyLoader(parent.getVaultKeyLoader())
                         .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
                         .withLicensePlate(defaultLogger.getLicensePlate())
@@ -170,7 +169,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                         .withFileMonitor(fileMonitor)
                         .withVertx(getVertex())
                         .withModuleConfig(config)
-                        .withThreadPool(TLBaseVerticle.messageHandlersThreadPool)
+                        .withThreadPool(parent.messageHandlersThreadPool)
                         .withModuleContext(parent.moduleContext)
                         .withLicensePlate(defaultLogger.getLicensePlate())
                         .buildJs());

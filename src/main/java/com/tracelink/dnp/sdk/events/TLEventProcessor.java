@@ -46,6 +46,7 @@ import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.sdk.utils.Schedulers;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.RxUtils;
@@ -105,7 +106,6 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject>
     String prefix;
     private PropertiesUtils propertiesUtils = new PropertiesUtils();
     private final WorldviewClientsCache wvClients;
-    protected final ExecutorService threadPool;
     private ModuleContext moduleContext;
     private Map<String, Object> moduleConfigMap;
     private EventUtils eventUtils;
@@ -146,7 +146,6 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject>
                 .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
 
         this.vertx = builder.getVertx();
-        this.threadPool = builder.getThreadPool();
         this.moduleContext = builder.getModuleContext();
         this.className = getClass().getSimpleName();
         this.wvClients = WorldviewClientsCache.getInstance();
@@ -234,7 +233,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject>
             handlerClass = handler.getClass();
         }
         AnnotationProcessor annotationProcessor = new AnnotationProcessor(
-                this.getClass().getClassLoader());
+                this.getClass().getClassLoader(), moduleContext);
         return annotationProcessor.getAnnotation(handlerClass, TLHandler.class);
     }
 
@@ -642,7 +641,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject>
             IntermediateRequest<String> input, T request, String topic) {
         // TODO Fix Error Returned From Blocking Handler, When wrapped in RX-Utils they by default result in a
         //  completion error
-        return RxUtils.rxBlocking(() -> handleNonRxEvent(input, request, topic), threadPool);
+        return Single.fromCallable(() -> handleNonRxEvent(input, request, topic))
+                .subscribeOn(Schedulers.get(moduleContext).io());
     }
 
     /**

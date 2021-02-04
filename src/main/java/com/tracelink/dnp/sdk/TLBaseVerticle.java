@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.sdk.utils.Schedulers;
 import com.tracelink.dnp.sdk.utils.TLThreadHelper;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
@@ -32,6 +33,7 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.nio.charset.Charset;
 import java.nio.file.Paths;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.concurrent.ExecutorService;
@@ -45,9 +47,8 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     public static final String LOCAL_CONFIG_NAME = "localConfig.json";
 
-    protected static ExecutorService threadPool;
     // A thread pool to handle non-reactive message handlers
-    protected static ExecutorService messageHandlersThreadPool;
+    protected ExecutorService messageHandlersThreadPool;
     private int threadPoolSize;
     private int msgThreadPoolSize;
     protected String namespace;
@@ -97,7 +98,6 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         vertxContext = vertx.getOrCreateContext();
         config = vertxContext.config();
         loadLocalConfig();
-        setupThreadPool();
 
         ModuleContext moduleContextFromConfig = ModuleContext.fromConfig(config);
         moduleContext = ModuleContext.builder(moduleContextFromConfig)
@@ -106,6 +106,8 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         if (config.size() > 0) {
             ApplicationContext.init(moduleContext);
         }
+
+        setupThreadPool();
 
         baseLogger = Utils.createStartUpLogger(this.getClass(), moduleContext);
         baseLogger.info("Starting module: " + moduleContext.getModuleName());
@@ -156,15 +158,8 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     }
 
     private synchronized void setupThreadPool() {
-        if (threadPool == null || threadPool.isShutdown()) {
-            threadPoolSize = EnvironmentUtils.getThreadPoolSize();
-            threadPool = Executors.newFixedThreadPool(threadPoolSize);
-            TLThreadHelper.setThreadPoolExecutorService(threadPool);
-
-            var vertxEventLoopScheduler = RxHelper.scheduler(vertx.getDelegate());
-            RxJavaPlugins.setComputationSchedulerHandler(scheduler -> vertxEventLoopScheduler);
-            RxJavaPlugins.setIoSchedulerHandler(scheduler -> TLThreadHelper.getThreadPoolScheduler());
-        }
+        threadPoolSize = EnvironmentUtils.getThreadPoolSize();
+        Schedulers.put(vertx, moduleContext, threadPoolSize);
         setupMessageThreadPoolIfNecessary();
     }
 
@@ -176,7 +171,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
             messageHandlersThreadPool = Executors.newFixedThreadPool(msgThreadPoolSize);
         } else {
             // Use the event handler thread pool by default
-            messageHandlersThreadPool = threadPool;
+            messageHandlersThreadPool = TLThreadHelper.getThreadPoolExecutorService();
         }
     }
 

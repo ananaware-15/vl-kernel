@@ -37,7 +37,7 @@ public abstract class JsPromiseBase<T> implements JsPromise {
     public void then(Value onResolve, Value onReject) {
         logger.info("JsPromise: Evaluating {}", this.getClass().getSimpleName());
         source.doOnEvent((val, ex) -> logger.info("JsPromise: OnEvent val=[{}] ex=[{}]", val, ex))
-                .observeOn(Schedulers.get(moduleContext).io())
+//                .observeOn(Schedulers.get(moduleContext).io())
                 .doOnSuccess(val -> logger.info("JsPromise: Success! [{}]", val))
                 .doOnError(ex -> logger.error("JsPromise: Failed!", ex))
                 .toObservable()

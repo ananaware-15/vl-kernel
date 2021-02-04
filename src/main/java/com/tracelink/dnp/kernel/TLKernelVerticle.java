@@ -6,6 +6,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.kernel.configs.ApplicationConfig;
 import com.tracelink.dnp.kernel.configs.DeployConfigUtil;
 import com.tracelink.dnp.kernel.configs.DeploymentConfig;
+import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.TLBaseVerticle;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.config.TLConfigRetriever;
@@ -15,6 +16,8 @@ import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.health.liveness.LivenessStatus;
+import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
+import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.TLThreadHelper;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -26,11 +29,19 @@ import io.reactivex.Flowable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.plugins.RxJavaPlugins;
 import io.reactivex.schedulers.Schedulers;
 import io.reactivex.subjects.PublishSubject;
+import io.reactivex.subjects.SingleSubject;
 import io.vertx.config.ConfigChange;
 import io.vertx.core.DeploymentOptions;
+import io.vertx.core.Future;
+import io.vertx.core.Promise;
+import io.vertx.core.Verticle;
+import io.vertx.core.impl.JavaVerticleFactory;
+import io.vertx.core.impl.VerticleManager;
 import io.vertx.core.json.JsonObject;
+import io.vertx.reactivex.RxHelper;
 import io.vertx.reactivex.core.http.HttpServer;
 import io.vertx.reactivex.ext.healthchecks.HealthCheckHandler;
 import io.vertx.reactivex.ext.healthchecks.HealthChecks;
@@ -55,6 +66,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
@@ -75,6 +87,10 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private Router router;
     private PublishSubject<ConfigChange> configChangePublisher;
 
+    private MPFMessagePipelineManagerRegistry pipelineManagerRegistry;
+    private TLMessageHandlerRegistry messageHandlerRegistry;
+    private TLLoaderManager loaderManager = new TLLoaderManager();
+
 
     private static Maybe<DeploymentData> expandJarToTmpDir(DeploymentData dd) {
         return ResourceUtils.expandJarToTempDirectory(dd.jarPath())
@@ -86,8 +102,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
     private static Maybe<DeploymentData> createTemplateVerticle(DeploymentData dd) {
         return ResourceUtils.createTemplateVerticle(dd.expandArtifactToTempDirectory())
-                    .map(dd::setTemplateVerticle)
-                    .toMaybe();
+                .map(dd::setTemplateVerticle)
+                .toMaybe();
     }
 
     protected String getVerticleName() {
@@ -109,7 +125,11 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         DeployConfigUtil.setLogger(kernelLogger);
 
+        setupRxSchedulers();
+
         setupConfigChange();
+
+        initMessageRegistries();
 
         // Initialize WV clients cache
         WorldviewClientsCache.getInstance().init(vertx);
@@ -225,9 +245,32 @@ public class TLKernelVerticle extends TLBaseVerticle {
         return Completable.complete();
     }
 
+    private void setupRxSchedulers() {
+        int threadPoolSize = EnvironmentUtils.getThreadPoolSize();
+
+        // Setup IO scheduler
+        var ioPool = TLThreadHelper.newThreadPoolExecutor(threadPoolSize, threadPoolSize, "kernel-io");
+        var ioScheduler = Schedulers.from(ioPool);
+        RxJavaPlugins.setIoSchedulerHandler(scheduler -> ioScheduler);
+
+        // Setup worker scheduler
+        var workerPool = TLThreadHelper.newThreadPoolExecutor(threadPoolSize, threadPoolSize, "kernel-worker");
+        var workerScheduler = Schedulers.from(workerPool);
+        RxJavaPlugins.setNewThreadSchedulerHandler(scheduler -> workerScheduler);
+
+        // Setup event loop scheduler
+        var vertxEventLoopScheduler = RxHelper.scheduler(vertx.getDelegate());
+        RxJavaPlugins.setComputationSchedulerHandler(scheduler -> vertxEventLoopScheduler);
+    }
+
     private void setupConfigChange() {
         configChangePublisher = PublishSubject.create();
         configChangePublisher.concatMapSingle(this::handleConfigChange).subscribe();
+    }
+
+    private void initMessageRegistries() {
+        pipelineManagerRegistry = new MPFMessagePipelineManagerRegistry();
+        messageHandlerRegistry = new TLMessageHandlerRegistry();
     }
 
     private void onConfigChange(ConfigChange configChange) {
@@ -274,7 +317,11 @@ public class TLKernelVerticle extends TLBaseVerticle {
         var undeployWork = Observable.fromIterable(undeployList)
                 .map(key -> Pair.of(key, deploymentIds.get(key).getLeft()))
                 .flatMapSingle(pair -> vertx.rxUndeploy(pair.getRight()).toSingle(pair::getLeft))
-                .doOnNext(deploymentIds::remove)
+                .doOnNext(depName -> {
+                    var depId = deploymentIds.get(depName).getKey();
+                    loaderManager.removeByDeploymentId(depId);
+                    deploymentIds.remove(depName);
+                })
                 .toList()
                 .doOnSuccess(succ -> kernelLogger.info("Undeployed all verticles from the list: size: {}",
                         succ.size()))
@@ -375,8 +422,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private DeploymentData createDeploymentOptions(String isoGroup, DeploymentData deploymentData) {
         Path paths = deploymentData.expandArtifactToTempDirectory();
         JsonObject jsonDepOptions = new JsonObject();
-        jsonDepOptions.put("isolationGroup", isoGroup);
-        jsonDepOptions.put("extraClasspath", Collections.singletonList(paths.toString()));
+        deploymentData.setIsoGroup(isoGroup);
+        deploymentData.setExtraClasspath(Collections.singletonList(paths.toString()));
         var depOptions = new DeploymentOptions(jsonDepOptions)
                 .setConfig(createDeploymentOptionsConfig(deploymentData));
         return deploymentData.setDeploymentOptions(depOptions);
@@ -447,7 +494,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
      * <p>This method download jar from a given bucket.
      * </p>
      *
-     * @param artifact download jar from bucket
+     * @param artifact      download jar from bucket
      * @param moduleContext ModuleContext
      * @return Returns completable object
      * @since 1.0
@@ -486,10 +533,60 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .map(resp -> outputFile);
     }
 
+
     private Single<String> vertxDeployVerticle(DeploymentData dd) {
-        return vertx.rxDeployVerticle(dd.javaDeploymentName(), dd.deploymentOptions())
+        var jvf = new JavaVerticleFactory();
+        jvf.init(vertx.getDelegate());
+        TLLoaderManager.ClassLoaderHolder holder = loaderManager.getClassLoader(dd);
+        ClassLoader loader = holder != null ? holder.loader : getCurrentClassLoader();
+
+        final Promise<Callable<Verticle>> p = Promise.promise();
+        try {
+            jvf.createVerticle(dd.javaDeploymentName(), loader, p);
+        } catch (Exception e) {
+            return Single.error(e);
+        }
+        return fromFuture(p.future())
+                .map(c -> c.call())
+                .map(verticle -> (TLApplicationVerticle) verticle)
+                .doOnSuccess(verticle -> verticle.setMessageRegistries(pipelineManagerRegistry,
+                        messageHandlerRegistry))
+                .flatMap(verticle -> vertx.rxDeployVerticle(verticle, dd.deploymentOptions()))
+                .doOnSuccess(holder::setDeploymentId)
                 .doOnError(err -> baseLogger.error("Error While Deploying Verticle: ", err))
                 .retryWhen((Flowable<Throwable> flowable) -> flowable.take(3).delay(2000, TimeUnit.MILLISECONDS));
+    }
+
+    /**
+     * Returns current class loader if exists, gets it if not.
+     *
+     * @return Current class loader.
+     */
+    public static ClassLoader getCurrentClassLoader() {
+        ClassLoader cl = Thread.currentThread().getContextClassLoader();
+        if (cl == null) {
+            cl = VerticleManager.class.getClassLoader();
+        }
+        return cl;
+    }
+
+    /**
+     * Converts a future to a single
+     *
+     * @param future Future to convert
+     * @param <T>    Type of the future
+     * @return Single of same type as future
+     */
+    private static <T> Single<T> fromFuture(Future<T> future) {
+        SingleSubject<T> cs = SingleSubject.create();
+        future.onComplete(result -> {
+            if (result.failed() == true) {
+                cs.onError(result.cause());
+            } else {
+                cs.onSuccess(result.result());
+            }
+        });
+        return cs;
     }
 
     private String getArtifactName(ModuleContext moduleContext) {
@@ -511,10 +608,22 @@ public class TLKernelVerticle extends TLBaseVerticle {
         private Path expandArtifactToTempDirectory;
         private String templateVerticle;
         private String artifactLocation;
+        private String isoGroup;
+        private List<String> extraClasspath;
         private ModuleContext moduleContext;
 
         public ModuleContext moduleContext() {
             return moduleContext;
+        }
+
+        public DeploymentData setIsoGroup(String isoGroup) {
+            this.isoGroup = isoGroup;
+            return this;
+        }
+
+        public DeploymentData setExtraClasspath(List<String> extraClasspath) {
+            this.extraClasspath = extraClasspath;
+            return this;
         }
 
         public DeploymentData setModuleContext(ModuleContext moduleContext) {
@@ -544,6 +653,14 @@ public class TLKernelVerticle extends TLBaseVerticle {
         public DeploymentData setExpandedPath(Path expandArtifactToTempDirectory) {
             this.expandArtifactToTempDirectory = expandArtifactToTempDirectory;
             return this;
+        }
+
+        public String isoGroup() {
+            return isoGroup;
+        }
+
+        public List<String> extraClasspath() {
+            return extraClasspath;
         }
 
         public Path expandArtifactToTempDirectory() {

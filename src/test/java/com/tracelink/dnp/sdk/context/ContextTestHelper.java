@@ -237,7 +237,7 @@ public class ContextTestHelper {
         TLDBDelegator tldbDelegator = PowerMockito.mock(TLDBDelegator.class);
 
         TLDBDelegatorsCache tldbDelegatorsCache = PowerMockito.mock(TLDBDelegatorsCache.class);
-        PowerMockito.when(tldbDelegatorsCache.getClient(any(Vertx.class), any(DbConfig.class)))
+        PowerMockito.when(tldbDelegatorsCache.getClient(any(Vertx.class), any(ModuleContext.class), any(DbConfig.class)))
                 .thenReturn(Maybe.just(tldbDelegator));
 
         PowerMockito.mockStatic(TLDBDelegatorsCache.class);

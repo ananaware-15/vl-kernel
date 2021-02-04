@@ -26,6 +26,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.DnpDeciderProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
@@ -107,9 +108,15 @@ public class DnpDeciderProcessorNonRxTest extends MPFTestBaseHelper {
 
         Vertx vertx = mock(Vertx.class);
         ExecutorService threadPool = Executors.newFixedThreadPool(1);
-        JsonObject moduleCofig = mock(JsonObject.class);
-        dnpDeciderProcessor = new DnpDeciderProcessor(vertx, threadPool,
-                moduleCofig, moduleContext, deciderMessageHandler, "lp");
+        JsonObject moduleConfig = mock(JsonObject.class);
+        DnpMessageProcessorBuilder messageProcessorBuilder = new DnpMessageProcessorBuilder()
+                .withVertx(vertx)
+                .withThreadPool(threadPool)
+                .withModuleConfig(moduleConfig)
+                .withModuleContext(moduleContext)
+                .withMessageHandler(deciderMessageHandler)
+                .withLicensePlate("lp");
+        dnpDeciderProcessor = new DnpDeciderProcessor(messageProcessorBuilder);
         dnpDeciderProcessor = spy(dnpDeciderProcessor);
     }
 

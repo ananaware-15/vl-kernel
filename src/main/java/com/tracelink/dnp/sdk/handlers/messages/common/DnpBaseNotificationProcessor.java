@@ -48,17 +48,13 @@ public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcess
     protected final JsonObject moduleConfig;
     protected final ModuleContext moduleContext;
 
-    protected DnpBaseNotificationProcessor(Vertx vertx,
-                                           ExecutorService threadPool,
-                                           JsonObject moduleConfig,
-                                           ModuleContext moduleContext,
-                                           String licensePlate) {
-
-        this.vertx = vertx;
-        this.threadPool = threadPool;
-        this.moduleConfig = moduleConfig;
-        this.moduleContext = moduleContext;
-        this.defaultLogger = createStartupLogger(licensePlate);
+    protected DnpBaseNotificationProcessor(DnpMessageProcessorBuilder builder) {
+        super(builder);
+        this.vertx = builder.getVertx();
+        this.threadPool = builder.getThreadPool();
+        this.moduleConfig = builder.getConfig();
+        this.moduleContext =  builder.getModuleContext();
+        this.defaultLogger = createStartupLogger(builder.getLicensePlate());
     }
 
     /**

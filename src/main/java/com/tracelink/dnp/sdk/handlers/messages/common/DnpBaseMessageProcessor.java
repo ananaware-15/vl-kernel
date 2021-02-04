@@ -2,27 +2,51 @@ package com.tracelink.dnp.sdk.handlers.messages.common;
 
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
+import com.tracelink.dnp.api.context.headers.MessageHeaders;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.FileMonitor;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
+import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 
+import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 
+import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Triple;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PAYLOAD_KEY;
 
 import java.util.Optional;
+import java.util.concurrent.ExecutorService;
 
 
 abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     protected String messageService;
     protected String messageType;
+
+    protected ContextLogger defaultLogger;
+
+    protected final Vertx vertx;
+    protected final ExecutorService threadPool;
+    protected final JsonObject moduleConfig;
+    protected final ModuleContext moduleContext;
+
+    DnpBaseMessageProcessor(DnpMessageProcessorBuilder builder) {
+        this.vertx = builder.getVertx();
+        this.threadPool = builder.getThreadPool();
+        this.moduleConfig = builder.getConfig();
+        this.moduleContext = builder.getModuleContext();
+        this.defaultLogger = createStartupLogger(builder.getLicensePlate());
+    }
+
 
     protected final void initMessageServiceAndType() {
         getAnnotationInformation()
@@ -57,6 +81,10 @@ abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     protected Single<MPFIntermidateMessage> makePayloadForJsHandler(MPFIntermidateMessage mpfIntermidateMessage) {
         GenericTLObject payloadObject = new GenericTLObject()
                 .with(PAYLOAD_KEY, mpfIntermidateMessage.getMessageInternal().getPayload());
+       /* String appName = Optional.ofNullable(mpfIntermidateMessage.getContext().blockingGet().headers().message())
+                .map(MessageHeaders::appName).orElse("??");
+        JsonSchemaManager.getInstance(moduleContext).validateJson(vertx, appName,
+                mpfIntermidateMessage.getMessageInternal().getPayload(), "topicName", this.defaultLogger); */
         mpfIntermidateMessage.setPayload(payloadObject);
         return Single.just(mpfIntermidateMessage);
     }
@@ -85,4 +113,9 @@ abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
      * @return Try of TLMessageHandler
      */
     protected abstract Try<TLMessageHandler> getAnnotationInformation();
+
+    private ContextLogger createStartupLogger(String licensePlate) {
+        return Utils.createLogger("default", "startup", "prometheus",
+            this.getClass(), licensePlate, moduleContext);
+    }
 }

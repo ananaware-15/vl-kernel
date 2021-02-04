@@ -18,6 +18,7 @@ import com.tracelink.dnp.api.messages.TLActivityMessageReturn;
 import com.tracelink.dnp.sdk.handlers.messages.DnpActivityProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.DnpActivityProcessorTest;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseActivityProcessorTest;
+import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import io.reactivex.Single;
 import org.junit.After;
@@ -73,8 +74,14 @@ public class DnpActivityProcessorRxTest extends DnpBaseActivityProcessorTest {
 
     @Test
     public void createDnpActivityProcessorTest() {
-        DnpActivityProcessorRx activityProcessorRXTest = new DnpActivityProcessorRx(vertx, threadPool, moduleConfig,
-                moduleContext, new ActivityRx1(), licensePlate);
+        DnpMessageProcessorBuilder messageProcessorBuilder = new DnpMessageProcessorBuilder()
+                .withVertx(vertx)
+                .withThreadPool(threadPool)
+                .withModuleConfig(moduleConfig)
+                .withModuleContext(moduleContext)
+                .withMessageHandler(new ActivityRx1())
+                .withLicensePlate(licensePlate);
+        DnpActivityProcessorRx activityProcessorRXTest = new DnpActivityProcessorRx(messageProcessorBuilder);
 
         Assert.assertEquals(activityProcessorRXTest.getName(), PROCESSOR_MSG_SERVICE + ":" + PROCESSOR_MSG_TYPE);
     }

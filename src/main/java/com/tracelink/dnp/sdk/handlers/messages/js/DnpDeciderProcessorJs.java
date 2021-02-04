@@ -17,6 +17,7 @@ import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.FileMonitor;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseDeciderProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.models.js.MessageHandler;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
@@ -37,27 +38,15 @@ public class DnpDeciderProcessorJs extends DnpBaseDeciderProcessor {
     /**
      * The constructor method for DnpDeciderProcessorJs
      *
-     * @param vertx         - vertx
-     * @param threadPool    - thread pool to execute non-reactive message handlers
-     * @param moduleConfig  - module configs
-     * @param moduleContext - module context
-     * @param licensePlate  - license plate
-     * @param handlerInfo   -  handler info
-     * @param poolSupplier  - pool Supplier
-     * @param fileMonitor   - file monitor
+     * @param builder       - builder
      */
-    public DnpDeciderProcessorJs(Vertx vertx,
-                                 ExecutorService threadPool,
-                                 JsonObject moduleConfig,
-                                 ModuleContext moduleContext,
-                                 String licensePlate,
-                                 MessageHandler handlerInfo,
-                                 Function<String, GraalContextPool> poolSupplier,
-                                 FileMonitor fileMonitor) {
+    public DnpDeciderProcessorJs(DnpMessageProcessorBuilder builder) {
 
-        super(vertx, threadPool, moduleConfig, moduleContext, licensePlate);
-        this.messageHandler = new MessageHandlerJs<>(moduleContext, handlerInfo, poolSupplier);
-        setFileMonitorSource(fileMonitor, messageHandler.getSourceCodeLocation(), messageHandler::reloadSourceFile);
+        super(builder);
+        this.messageHandler = new MessageHandlerJs<>(moduleContext, builder.getJsMessageHandlerInfo(),
+                builder.getJsContextPoolSupplier());
+        setFileMonitorSource(builder.getFileMonitor(), messageHandler.getSourceCodeLocation(),
+                messageHandler::reloadSourceFile);
         initMessageServiceAndType();
     }
 

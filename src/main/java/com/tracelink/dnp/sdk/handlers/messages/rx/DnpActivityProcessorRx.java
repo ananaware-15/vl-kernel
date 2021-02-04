@@ -18,6 +18,7 @@ import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseActivityProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.utils.ActivityMessageUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -37,22 +38,12 @@ public class DnpActivityProcessorRx extends DnpBaseActivityProcessor {
     /**
      * The constructor method for DnpActivityProcessorRx
      *
-     * @param vertx                  - vertx
-     * @param threadPool             - thread pool to execute non-reactive message handlers
-     * @param moduleConfig           - module configs
-     * @param moduleContext          - module context
-     * @param activityMessageHandler - activity message handler
-     * @param licensePlate           - license plate
+     * @param builder                  - DnpMessageProcessorBuilder
      */
-    public DnpActivityProcessorRx(Vertx vertx,
-                                  ExecutorService threadPool,
-                                  JsonObject moduleConfig,
-                                  ModuleContext moduleContext,
-                                  TLActivityMessageHandlerRx activityMessageHandler,
-                                  String licensePlate) {
+    public DnpActivityProcessorRx(DnpMessageProcessorBuilder builder) {
 
-        super(vertx, threadPool, moduleConfig, moduleContext, licensePlate);
-        this.activityMessageHandler = activityMessageHandler;
+        super(builder);
+        this.activityMessageHandler = builder.getActivityMessageHandlerRx();
         initMessageServiceAndType();
     }
 

@@ -74,8 +74,8 @@ public class DnpBaseDeciderProcessorTest {
     static class DeciderTestProcessor extends DnpBaseDeciderProcessor {
 
         String name;
-        protected DeciderTestProcessor(Vertx vertx, ExecutorService threadPool, JsonObject moduleConfig, ModuleContext moduleContext, String licensePlate, String name) {
-            super(vertx, threadPool, moduleConfig, moduleContext, licensePlate);
+        protected DeciderTestProcessor(DnpMessageProcessorBuilder builder, String name) {
+            super(builder);
             this.name = name;
         }
 
@@ -99,13 +99,16 @@ public class DnpBaseDeciderProcessorTest {
     public void registerUnregisterTest() {
 
         TLContext tlContext = Mockito.mock(TLContext.class);
-
+        DnpMessageProcessorBuilder builder = new DnpMessageProcessorBuilder()
+            .withVertx(vertx)
+            .withThreadPool(threadPool)
+            .withModuleConfig(moduleConfig)
+            .withModuleContext(moduleContext)
+            .withLicensePlate(licensePlate);
         DnpBaseDeciderProcessor dnpBaseDeciderProcessor1 =
-                new DeciderTestProcessor(vertx, threadPool, moduleConfig,
-                        moduleContext, licensePlate, "d1");
+                new DeciderTestProcessor(builder, "d1");
         DnpBaseDeciderProcessor dnpBaseDeciderProcessor2 =
-                new DeciderTestProcessor(vertx, threadPool, moduleConfig,
-                        moduleContext, licensePlate, "d2");
+                new DeciderTestProcessor(builder, "d2");
 
         Assert.assertEquals(dnpBaseDeciderProcessor1.getPrefix(), moduleContext.getPrefix());
         dnpBaseDeciderProcessor1.register(tlContext, handlerRegistry).test();
@@ -118,17 +121,24 @@ public class DnpBaseDeciderProcessorTest {
 
     @Test
     public void prefixFQNTest() {
-
+        DnpMessageProcessorBuilder messageProcessorBuilder = new DnpMessageProcessorBuilder()
+                .withVertx(vertx)
+                .withThreadPool(threadPool)
+                .withModuleConfig(moduleConfig)
+                .withModuleContext(moduleContext)
+                .withLicensePlate(licensePlate);
         DnpBaseDeciderProcessor dnpBaseDeciderProcessor1 =
-                new DeciderTestProcessor(vertx, threadPool, moduleConfig,
-                        moduleContext, licensePlate, "d1");
+                new DeciderTestProcessor(messageProcessorBuilder, "d1");
 
         String prefix = dnpBaseDeciderProcessor1.getPrefix();
         String fqn = dnpBaseDeciderProcessor1.getFQN();
         String name = dnpBaseDeciderProcessor1.getName();
-        System.setProperty("disableRouting", "false");
+/*//        System.setProperty("disableRouting", "false");
+//        System.out.println("Prefix = " + dnpBaseDeciderProcessor1.getName() + dnpBaseDeciderProcessor1.getPrefix());
         Assert.assertEquals(prefix, moduleContext.getPrefix());
-        Assert.assertEquals(fqn, moduleContext.getPrefix() +  name);
+//        System.out.println("DisableRouting = " + PropertiesUtils.disableRouting());
+//        System.out.println("FQN = " + fqn);
+        Assert.assertEquals(fqn, moduleContext.getPrefix() +  name);*/
 
         System.setProperty("disableRouting", "true");
 

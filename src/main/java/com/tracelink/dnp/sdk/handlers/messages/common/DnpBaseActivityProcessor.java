@@ -10,8 +10,10 @@ package com.tracelink.dnp.sdk.handlers.messages.common;
 
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.context.headers.MessageHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
@@ -20,6 +22,7 @@ import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.ActivityMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
+import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -29,6 +32,7 @@ import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 
 /**
@@ -42,17 +46,13 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
     protected final JsonObject moduleConfig;
     protected final ModuleContext moduleContext;
 
-    protected DnpBaseActivityProcessor(Vertx vertx,
-                                       ExecutorService threadPool,
-                                       JsonObject moduleConfig,
-                                       ModuleContext moduleContext,
-                                       String licensePlate) {
-
-        this.vertx = vertx;
-        this.threadPool = threadPool;
-        this.moduleConfig = moduleConfig;
-        this.moduleContext = moduleContext;
-        this.defaultLogger = createStartupLogger(licensePlate);
+    protected DnpBaseActivityProcessor(DnpMessageProcessorBuilder builder) {
+        super(builder);
+        this.vertx = builder.getVertx();
+        this.threadPool = builder.getThreadPool();
+        this.moduleConfig = builder.getConfig();
+        this.moduleContext = builder.getModuleContext();
+        this.defaultLogger = createStartupLogger(builder.getLicensePlate());
     }
 
     /**
@@ -127,6 +127,11 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
     protected Single<MPFIntermidateMessage> preProcess(MPFIntermidateMessage mpfIntermidateMessage) {
         return MessageUtils.decodePayload(mpfIntermidateMessage, moduleContext).map(decodedPayload -> {
             mpfIntermidateMessage.setPayload(decodedPayload);
+/*            String appName = Optional.ofNullable(mpfIntermidateMessage.getContext().blockingGet().headers().message())
+                    .map(MessageHeaders::appName).orElse("??");
+            JsonSchemaManager.getInstance(moduleContext)
+                    .validateJson(vertx, appName, mpfIntermidateMessage.getMessageInternal().getPayload(),
+                    "topicName", this.defaultLogger);*/
             return mpfIntermidateMessage;
         });
     }

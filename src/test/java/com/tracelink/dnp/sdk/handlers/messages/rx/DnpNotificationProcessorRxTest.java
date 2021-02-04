@@ -14,6 +14,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturn;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseNotificationProcessorTest;
+import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import io.reactivex.Single;
 import org.junit.AfterClass;
@@ -67,8 +68,14 @@ public class DnpNotificationProcessorRxTest extends DnpBaseNotificationProcessor
 
     @Test
     public void createDnpNotificationRxProcessorTest() {
-        DnpNotificationProcessorRx notificationProcessorTestRx = new DnpNotificationProcessorRx(vertx, threadPool, moduleConfig,
-                moduleContext, new NotificationRx1(), licensePlate);
+        DnpMessageProcessorBuilder messageProcessorBuilder = new DnpMessageProcessorBuilder()
+                .withVertx(vertx)
+                .withThreadPool(threadPool)
+                .withModuleConfig(moduleConfig)
+                .withModuleContext(moduleContext)
+                .withMessageHandler(new NotificationRx1())
+                .withLicensePlate(licensePlate);
+        DnpNotificationProcessorRx notificationProcessorTestRx = new DnpNotificationProcessorRx(messageProcessorBuilder);
 
         Assert.assertEquals(notificationProcessorTestRx.getName(), PROCESSOR_MSG_SERVICE + ":" + PROCESSOR_MSG_TYPE);
     }

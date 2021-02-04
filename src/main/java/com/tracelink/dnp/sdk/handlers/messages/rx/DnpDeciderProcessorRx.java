@@ -18,6 +18,7 @@ import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseDeciderProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -38,22 +39,12 @@ public class DnpDeciderProcessorRx extends DnpBaseDeciderProcessor {
     /**
      * The constructor method for DnpDeciderProcessorRx
      *
-     * @param vertx                 - vertx
-     * @param threadPool            - thread pool to execute non-reactive message handlers
-     * @param moduleConfig          - module configs
-     * @param moduleContext         - module context
-     * @param deciderMessageHandler - decider handler
-     * @param licensePlate          - license plate
+     * @param builder   - DnpMessageProcessorBuilder
      */
-    public DnpDeciderProcessorRx(Vertx vertx,
-                                 ExecutorService threadPool,
-                                 JsonObject moduleConfig,
-                                 ModuleContext moduleContext,
-                                 TLDeciderMessageHandlerRx deciderMessageHandler,
-                                 String licensePlate) {
+    public DnpDeciderProcessorRx(DnpMessageProcessorBuilder builder) {
 
-        super(vertx, threadPool, moduleConfig, moduleContext, licensePlate);
-        this.deciderMessageHandler = deciderMessageHandler;
+        super(builder);
+        this.deciderMessageHandler = builder.getDeciderMessageHandlerRx();
         initMessageServiceAndType();
     }
 

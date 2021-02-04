@@ -27,6 +27,7 @@ import com.tracelink.dnp.api.messages.TLMessageErrorType;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.rx.DnpActivityProcessorRx;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
@@ -111,8 +112,14 @@ public class DnpActivityProcessorRxTest extends MPFTestBaseHelper {
         Vertx vertx = mock(Vertx.class);
         ExecutorService threadPool = Executors.newFixedThreadPool(1);
         JsonObject moduleConfig = mock(JsonObject.class);
-        dnpActivityProcessorRx = new DnpActivityProcessorRx(vertx, threadPool,
-                moduleConfig, moduleContext, activityMessageHandlerRx, "lp");
+        DnpMessageProcessorBuilder messageProcessorBuilder = new DnpMessageProcessorBuilder()
+                .withVertx(vertx)
+                .withThreadPool(threadPool)
+                .withModuleConfig(moduleConfig)
+                .withModuleContext(moduleContext)
+                .withMessageHandler(activityMessageHandlerRx)
+                .withLicensePlate("lp");
+        dnpActivityProcessorRx = new DnpActivityProcessorRx(messageProcessorBuilder);
         dnpActivityProcessorRx = spy(dnpActivityProcessorRx);
     }
 

@@ -33,8 +33,8 @@ public class SchedulerHolder {
 
         // Setup worker scheduler
         var workerName = format("worker-%s-%s", moduleContext.getModuleName(), moduleContext.getBuildName());
-//        var workerEx = vertx.createSharedWorkerExecutor(workerName);
-        workerScheduler = io.reactivex.schedulers.Schedulers.from(TLThreadHelper.newThreadPoolExecutor(threadPoolSize, threadPoolSize, workerName));
+        workerScheduler = io.reactivex.schedulers.Schedulers.from(
+                TLThreadHelper.newThreadPoolExecutor(threadPoolSize, threadPoolSize, workerName));
 
         // Setup event loop scheduler
         vertxEventLoopScheduler = RxHelper.scheduler(vertx);

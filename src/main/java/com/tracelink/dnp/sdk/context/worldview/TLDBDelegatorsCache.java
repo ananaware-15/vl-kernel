@@ -65,8 +65,9 @@ public class TLDBDelegatorsCache implements TLCache {
 
     /**
      * Get the WvClient for specific dbName and appName
-     * @param vertx     the vertx instance
-     * @param dbConfig contains information such as dbName, dsName, and appName
+     * @param vertx         - Vertx instance
+     * @param moduleContext - Module context
+     * @param dbConfig      - Contains information such as dbName, dsName, and appName
      * @return Try of the client
      */
     public Maybe<TLDBDelegator> getClient(Vertx vertx, ModuleContext moduleContext, DbConfig dbConfig) {
@@ -83,15 +84,6 @@ public class TLDBDelegatorsCache implements TLCache {
                             .withModuleContext(moduleContext)
                             .build()
                             .initDbInstance(LOG)
-
-//                                AtomicInteger counter = new AtomicInteger();
-//                                return errors
-//                                        .takeWhile(e -> counter.getAndIncrement() != 30)
-//                                        .flatMap(e -> {
-//                                            LOG.error("Failed to init TLDB", e);
-//                                            return Flowable.timer(5, TimeUnit.SECONDS);
-//                                        });
-//                            })
                             .toMaybe()
                             .cache();
                     tldbClients.put(dbConfig, delegator);

@@ -45,7 +45,7 @@ public class SQSSubscriberIml implements SQSSubscriber, Runnable {
 
 
     /**
-     * CConstructor for SQSSubscriberIml class
+     * Constructor for SQSSubscriberIml class
      * @param sqsClient sqsClient
      * @param contextLogger logger instance
      * @param moduleContext moduleContext

@@ -24,6 +24,10 @@ public class TestUtils {
 
     public static void setupThreading(TLApplicationVerticle vertical) {
         Whitebox.setInternalState(vertical, "messageHandlersThreadPool", Executors.newFixedThreadPool(5));
+        setupThreading();
+    }
+
+    public static void setupThreading() {
         var holder = new SchedulerHolder();
         holder.setIoScheduler(io.reactivex.schedulers.Schedulers.trampoline());
         holder.setWorkerScheduler(io.reactivex.schedulers.Schedulers.trampoline());

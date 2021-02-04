@@ -8,10 +8,9 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
-import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
-import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
+import com.tracelink.dnp.sdk.database.worldview.util.TLDBProcessorChainRxBase;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
@@ -19,6 +18,7 @@ import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.client.result.WorldviewBatchWriteResult;
 import com.tracelink.wv.client.result.WriteResult;
 import com.tracelink.wv.common.model.tcp.DbConfig;
+import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.After;
@@ -30,6 +30,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.generateRandomDnpUsers;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -49,7 +50,7 @@ public class TLDBContextTest {
 
     private DbConfig dbConfig;
     private TLDBDelegator delegator;
-    private TLDBClientRx clientRx;
+    private TLDBProcessorChainRxBase clientRx;
     private DnpContextRx dnpContext = spy(DnpContextRx.class);
     private TLDatabaseRx tlDatabaseRx = mock(TLDatabaseRx.class);
     private TLDatabaseRx db = new TLDatabaseRxPositiveTestImp();
@@ -71,7 +72,8 @@ public class TLDBContextTest {
                 .withContextLogger(logger)
                 .build();
 
-        clientRx = new TLDBClientRxImpl(delegator);
+        clientRx = new TLDBProcessorChainRxBase(delegator);
+        clientRx = spy(clientRx);
         Whitebox.setInternalState(delegator, "internalDatabase", tlDatabaseRx);
 
         Whitebox.setInternalState(clientRx, "dnpContext", dnpContext);
@@ -84,6 +86,11 @@ public class TLDBContextTest {
         ConfigurationClient mockedConfigurationClient = mock(ConfigurationClient.class);
         when(mockedConfigurationClient.getValue(anyString(), any(), any())).thenReturn(true);
         when(dnpContext.configuration()).thenReturn(mockedConfigurationClient);
+
+        doReturn(Single.just(new PipelineRequestContextPack()))
+                .when(clientRx)
+                .requestProcessorChain(anyMap(), anyString(), any(TLDBDelegator.WriteContextPack.class),
+                        any(DnpContextRx.class), any(TLDBDelegator.class));
     }
 
     @After

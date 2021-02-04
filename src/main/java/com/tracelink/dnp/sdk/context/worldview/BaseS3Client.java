@@ -952,7 +952,7 @@ public abstract class BaseS3Client {
         }
 
         if (isNotEmpty(requestOwnerId)) {
-            if (AccessControlHelper.isAppOwner(requestOwnerId, appMembershipNetworkIds)) {
+            if (AccessControlHelper.isOwner(requestOwnerId, appMembershipNetworkIds)) {
                 return requestOwnerId.equals(dataOwnerId);
             } else {
                 // Check if partnerNodeId exists in the schema. If it doesn't exist we return false

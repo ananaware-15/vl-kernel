@@ -66,6 +66,7 @@ public class JsExecutor {
                 .map(dnpContextJs::init)
                 .flatMap(jsctx -> asyncExecute(sourceCode, jsctx.getContext(), funcName, funcArgs))
                 .doOnEvent((val, ex) -> {
+                    dnpContextJs.log().info("JsExecutor: Returning context to pool");
                     var ctx = dnpContextJs.getContext();
                     if (Objects.nonNull(ctx)) {
                         graalContextPool.returnContext(ctx);

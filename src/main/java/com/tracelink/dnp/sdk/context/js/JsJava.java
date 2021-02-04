@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.js;
 
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.parser.Json;
@@ -17,16 +18,23 @@ public class JsJava {
     private Value createPromiseFunction;
     private Value toArrayBufferFunction;
     private GraalContext context;
+    private ModuleContext moduleContext;
 
     /**
      * Initialize the JsJava.
      *
      * @param context - GraalVM context
+     * @param moduleContext - Context of the module
      */
-    public void init(GraalContext context) {
+    public void init(GraalContext context, ModuleContext moduleContext) {
         this.createPromiseFunction = context.getBindings(JsUtils.LANG).getMember("_tlAwaitExecutor");
         this.toArrayBufferFunction = context.getBindings(JsUtils.LANG).getMember("_byteBufferToArrayBuffer");
         this.context = context;
+        this.moduleContext = moduleContext;
+    }
+
+    public ModuleContext getModuleContext() {
+        return this.moduleContext;
     }
 
     private void verifyContextInitialization() {
@@ -54,7 +62,7 @@ public class JsJava {
      */
     public Value toPromiseArrayBuffer(Single<ByteBuffer> result) {
         Single<Value> encodedResult = result.map(this::toArrayBuffer);
-        JsPromiseValue executor = new JsPromiseValue(encodedResult);
+        JsPromiseValue executor = new JsPromiseValue(encodedResult, moduleContext);
         return this.createPromise(executor);
     }
 
@@ -67,7 +75,7 @@ public class JsJava {
      */
     public <T> Value toPromiseList(Single<List<T>> result) {
         Single<Value> encodedResult = result.map(Value::asValue);
-        JsPromiseValue executor = new JsPromiseValue(encodedResult);
+        JsPromiseValue executor = new JsPromiseValue(encodedResult, moduleContext);
         return this.createPromise(executor);
     }
 
@@ -80,7 +88,7 @@ public class JsJava {
      */
     public <T> Value toPromiseJson(Single<T> result) {
         Single<String> encodedResult = result.flatMap(r -> Json.encode(r).toSingle());
-        JsPromiseJson executor = new JsPromiseJson(encodedResult);
+        JsPromiseJson executor = new JsPromiseJson(encodedResult, moduleContext);
         return this.createPromise(executor);
     }
 
@@ -91,7 +99,7 @@ public class JsJava {
      * @return Encoded javascript promise
      */
     public Value toPromiseString(Single<String> result) {
-        JsPromiseString executor = new JsPromiseString(result);
+        JsPromiseString executor = new JsPromiseString(result, moduleContext);
         return this.createPromise(executor);
     }
 
@@ -102,7 +110,7 @@ public class JsJava {
      * @return Encoded javascript promise
      */
     public Value toPromiseBoolean(Single<Boolean> result) {
-        JsPromiseBoolean executor = new JsPromiseBoolean(result);
+        JsPromiseBoolean executor = new JsPromiseBoolean(result, moduleContext);
         return this.createPromise(executor);
     }
 
@@ -123,7 +131,7 @@ public class JsJava {
      * @return Encoded javascript promise
      */
     public Value toCompletable(Completable result) {
-        JsPromise executor = new JsCompletable(result);
+        JsPromise executor = new JsCompletable(result, moduleContext);
         return this.createPromise((executor));
     }
 }

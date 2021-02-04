@@ -17,7 +17,9 @@ import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
 import com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.wv.common.model.misc.Metadata;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.wv.client.result.ReadResultEntry;
@@ -41,7 +43,13 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mockito;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
 import java.util.List;
@@ -71,6 +79,10 @@ import static org.mockito.Mockito.when;
 /**
  * This class includes all positive unit tests for TLDBClientImpl.java
  */
+@RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
+@PrepareForTest({com.tracelink.dnp.sdk.utils.Schedulers.class})
 public class TLDBClientPositiveTest {
 
     private ContextLogger logger = DnpLoggerFactory.builder().createLogger("TLDBclientImplTest");
@@ -103,12 +115,13 @@ public class TLDBClientPositiveTest {
                 .withAppName(dbConfig.getAppName())
                 .withDataspace(dbConfig.getDataspace())
                 .withContextLogger(logger)
+                .withModuleContext(ModuleContext.builder().build())
                 .build();
         Whitebox.setInternalState(delegator, "internalDatabase", internalTLDB);
 
         client = new TLDBClientImpl(delegator);
 
-
+        TestUtils.setupThreading();
     }
 
     @After

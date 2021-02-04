@@ -182,7 +182,7 @@ public class DnpContextImpl implements DnpContext {
         String dbName = String.format("%s-%s-db", appName, dataspace);
 
         return TLDBDelegatorsCache.getInstance()
-                                  .getClient(vertx, DbConfig.builder()
+                                  .getClient(vertx, moduleContext, DbConfig.builder()
                         .setDbName(dbName)
                         .setAppName(appName)
                         .setDataspace(dataspace)

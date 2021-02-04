@@ -1,8 +1,9 @@
 package com.tracelink.dnp.sdk.context.js;
 
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.utils.JsUtils;
+import com.tracelink.dnp.sdk.utils.Schedulers;
 import io.reactivex.Single;
-import io.reactivex.schedulers.Schedulers;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
 
@@ -12,15 +13,17 @@ public abstract class JsPromiseBase<T> implements JsPromise {
 
     public static final String SIG = uuid();
     private final Single<T> source;
+    private final ModuleContext moduleContext;
 
-    public JsPromiseBase(Single<T> source) {
+    public JsPromiseBase(Single<T> source, ModuleContext moduleContext) {
         this.source = source;
+        this.moduleContext = moduleContext;
     }
 
     @Override
     @HostAccess.Export
     public void then(Value onResolve, Value onReject) {
-        source.observeOn(Schedulers.io())
+        source.observeOn(Schedulers.get(moduleContext).io())
                 .toObservable()
                 .blockingSubscribe(resp -> tryResolve(resp, onResolve, onReject),
                         ex -> onReject.execute(exToValue(ex)));

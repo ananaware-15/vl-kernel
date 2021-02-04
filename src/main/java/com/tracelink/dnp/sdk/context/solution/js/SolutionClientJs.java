@@ -24,7 +24,7 @@ public class SolutionClientJs {
      */
     @HostAccess.Export
     public Value id() {
-        JsPromise executor = new JsPromiseString(delegate.id());
+        JsPromise executor = new JsPromiseString(delegate.id(), jsJava.getModuleContext());
         return jsJava.createPromise(executor);
     }
 }

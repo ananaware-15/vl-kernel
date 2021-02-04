@@ -19,7 +19,6 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
-import com.tracelink.dnp.sdk.database.worldview.util.TLDBProcessorChainBase;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBProcessorChainRxBase;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
@@ -127,7 +126,7 @@ public class TLDBProcessChainRxTest {
         doAnswer(invocationOnMock -> {
             contextPack.getAndSet((invocationOnMock.getArgument(0)));
             return Single.just(invocationOnMock.getArgument(0));
-        }).when(clientRx).publishFactMessage(any(PipelineRequestContextPack.class), any(MessageClientRx.class));
+        }).when(clientRx).publishFactMessage(any(PipelineRequestContextPack.class));
 
         registry = mock(MeterRegistry.class);
         MicrometerMetricsOptions options = new MicrometerMetricsOptions();

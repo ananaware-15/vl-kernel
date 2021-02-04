@@ -1,13 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.context.transport.EventClient;
-import com.tracelink.dnp.api.context.transport.MessageClient;
-import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
-import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
@@ -19,7 +13,6 @@ import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
-import com.tracelink.dnp.sdk.context.worldview.js.tldb.TLDBWriteBatch;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.exception.WvClientException;
@@ -42,7 +35,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Base for shared functionalities for tldb client delegators.
@@ -64,6 +56,12 @@ public abstract class TLDBClientBase {
     protected abstract boolean isLinking();
 
     protected abstract Set<String> getLinkingOff();
+
+    protected abstract Single<Pair<Map<Pair<String, String>, TLCustomizationCache.Customization>, List<String>>>
+                                getCustomization(String solutionId, Set<String> schemaIds, ContextLogger contextLogger);
+
+    protected abstract Single<PipelineRequestContextPack> sendFactMessageRequest(
+                                                                PipelineRequestContextPack pipelineRequestContextPack);
 
     protected TLCustomizationCache tlCustomizationCache;
     protected WriteRequestProcessorChain writeRequestProcessorChain;
@@ -97,57 +95,12 @@ public abstract class TLDBClientBase {
     protected Single<Map<FactGenerator.Action, List<String>>> getDataMapWithActonType(FactGenerator.Action type,
                                                                                       List<String> jsons) {
 
-
         Map<FactGenerator.Action, List<String>> dataMap = new HashedMap<>();
         return Single.just(dataMap)
                 .map(m -> {
                     m.put(type, jsons);
                     return dataMap;
                 });
-    }
-
-    /**
-     * Non-Rx implementation
-     * This function will do the following:
-     * 1. prepare PipelineRequestContext based on each request data
-     * 2. get saved data from TLDB and set to PipelineRequestContext if needed
-     * 3. get customization from MDM and set to PipelineRequestContext
-     * 4. use PipelineRequestContext to do business rule validation and fact message generation
-     *    through writeRequestProcessorChain
-     * 5. publish fact message
-     * 6. mark metrics
-     * @param dataMap - data map with Action type as key, and list of json data as value
-     * @param solutionId - solutionId
-     * @param packContext - WriteContextPack
-     * @param dnpContext - dnpContext
-     * @param dbRx - TLDBDelegator
-     * @return - pipelineRequestContextPack
-     */
-    protected Single<PipelineRequestContextPack> requestProcessorChain(Map<FactGenerator.Action, List<String>> dataMap,
-                                                                       String solutionId,
-                                                                       TLDBDelegator.WriteContextPack packContext,
-                                                                       DnpContext dnpContext,
-                                                                       TLDBDelegator dbRx) {
-
-        Map<String, List<PipelineRequestContext>> contextMap = new HashedMap<>();
-        Map<String, PipelineRequestContext> primaryKeyMap = new HashedMap<>();
-        ContextLogger contextLogger = packContext.getWriteContext().getContextLogger();
-
-        return prepareToGetCustomization(dataMap, contextMap, primaryKeyMap, packContext)
-                .flatMap(ctx -> getStoredDataFromDB(contextLogger, primaryKeyMap, ctx, dbRx))
-                .flatMap(ctx -> getAndProcessCustomization(solutionId, contextMap, packContext, ctx,
-                        dnpContext.transport().events(), dbRx))
-                .flatMap(ctx -> handleCustomizationThroughProcessorChain(contextLogger, ctx))
-                .flatMap(ctx -> publishFactMessage(ctx, dnpContext.transport().messages()))
-                .map(ctx -> {
-                    markPassToMetric(dataMap);
-                    return ctx;
-                })
-                .onErrorResumeNext(e -> {
-                    markFailureToMetric(dataMap);
-                    return handleProcessorChainException(e);
-                });
-
     }
 
     /**
@@ -163,14 +116,12 @@ public abstract class TLDBClientBase {
      * @param dataMap - data map with Action type as key, and list of json data as value
      * @param solutionId - solutionId
      * @param packContext - WriteContextPack
-     * @param dnpContextRx - dnpContextRx
      * @param dbRx - TLDBDelegator
      * @return - pipelineRequestContextPack
      */
     protected Single<PipelineRequestContextPack> requestProcessorChain(Map<FactGenerator.Action, List<String>> dataMap,
                                                                        String solutionId,
                                                                        TLDBDelegator.WriteContextPack packContext,
-                                                                       DnpContextRx dnpContextRx,
                                                                        TLDBDelegator dbRx) {
 
         Map<String, List<PipelineRequestContext>> contextMap = new HashedMap<>();
@@ -179,10 +130,9 @@ public abstract class TLDBClientBase {
 
         return prepareToGetCustomization(dataMap, contextMap, primaryKeyMap, packContext)
                 .flatMap(ctx -> getStoredDataFromDB(contextLogger, primaryKeyMap, ctx, dbRx))
-                .flatMap(ctx -> getAndProcessCustomization(solutionId, contextMap, packContext, ctx,
-                        dnpContextRx.transport().events(), dbRx))
+                .flatMap(ctx -> getAndProcessCustomization(solutionId, contextMap, packContext, ctx, dbRx))
                 .flatMap(ctx -> handleCustomizationThroughProcessorChain(contextLogger, ctx))
-                .flatMap(ctx -> publishFactMessage(ctx, dnpContextRx.transport().messages()))
+                .flatMap(this::publishFactMessage)
                 .map(ctx -> {
                     markPassToMetric(dataMap);
                     return ctx;
@@ -358,85 +308,18 @@ public abstract class TLDBClientBase {
                 });
     }
 
-    protected Single<PipelineRequestContextPack> publishFactMessage(
-            PipelineRequestContextPack pipelineRequestContextPack,
-            MessageClient messageClient) {
-        return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_PUBLISH_FACT_MESSAGE_TIME).get()
-                .record(() -> Single.just(pipelineRequestContextPack)
-                        .flatMap(pack -> {
-                            for (PipelineRequestContext context : pack.getPipelineRequestContextList()) {
-                                messageClient.publishFact(ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE,
-                                        context.getDataMeshFactMessage());
-                            }
-                            return Single.just(pack);
-                        }));
-    }
-
-    protected Single<PipelineRequestContextPack> publishFactMessage(
-            PipelineRequestContextPack pipelineRequestContextPack,
-            MessageClientRx messageClientRx) {
-        return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_PUBLISH_FACT_MESSAGE_TIME).get()
-                .record(() -> Single.just(pipelineRequestContextPack)
-                        .flatMap(pack -> {
-                            for (PipelineRequestContext context : pack.getPipelineRequestContextList()) {
-                                messageClientRx.publishFact(ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE,
-                                        context.getDataMeshFactMessage());
-                            }
-                            return Single.just(pack);
-                        }));
-    }
-
-    protected Single<PipelineRequestContextPack> handleCustomizationThroughProcessorChain(
-            ContextLogger logger,
-            PipelineRequestContextPack contextPack) {
-
-        return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum
-                .TOTAL_HANDLE_CUSTOMIZATION_THROUGH_PROCESSOR_CHAIN_TIME)
-                .get()
-                .record(() -> Single.just(contextPack)
-                        .flatMap(p -> {
-                            int size = contextPack.getPipelineRequestContextList().size();
-                            logger.debug("TLDBDelegator CustomizationProcessor: there are {} requests to process.",
-                                    size);
-                            if (size != 0) {
-                                return writeRequestProcessorChain.handle(p);
-                            }
-                            return Single.just(p);
-                        }));
-    }
-
     protected Single<PipelineRequestContextPack> getAndProcessCustomization(
             String solutionId,
             Map<String, List<PipelineRequestContext>> contextMap,
             TLDBDelegator.WriteContextPack packContext,
             PipelineRequestContextPack pipelineRequestContextPack,
-            EventClient eventClient,
             TLDBDelegator dbRx) {
 
         ContextLogger contextLogger = packContext.getWriteContext().getContextLogger();
         return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_AND_PROCESS_CUSTOMIZATION_TIME)
                 .get()
                 .record(() ->
-                        tlCustomizationCache.getCustomization(solutionId, contextMap.keySet(), eventClient,
-                                contextLogger)
-                                .flatMap(customizationPair -> processCustomization(customizationPair, solutionId,
-                                        contextMap, packContext, pipelineRequestContextPack, dbRx)));
-    }
-
-    protected Single<PipelineRequestContextPack> getAndProcessCustomization(
-            String solutionId,
-            Map<String, List<PipelineRequestContext>> contextMap,
-            TLDBDelegator.WriteContextPack packContext,
-            PipelineRequestContextPack pipelineRequestContextPack,
-            EventClientRx eventClientRx,
-            TLDBDelegator dbRx) {
-
-        ContextLogger contextLogger = packContext.getWriteContext().getContextLogger();
-        return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_AND_PROCESS_CUSTOMIZATION_TIME)
-                .get()
-                .record(() ->
-                        tlCustomizationCache.getCustomization(solutionId, contextMap.keySet(), eventClientRx,
-                                contextLogger)
+                        getCustomization(solutionId, contextMap.keySet(), contextLogger)
                                 .flatMap(customizationPair -> processCustomization(customizationPair, solutionId,
                                         contextMap, packContext, pipelineRequestContextPack, dbRx)));
     }
@@ -502,6 +385,32 @@ public abstract class TLDBClientBase {
                     }
                     return Single.just(pipelineRequestContextPack);
                 });
+    }
+
+    protected Single<PipelineRequestContextPack> handleCustomizationThroughProcessorChain(
+            ContextLogger logger,
+            PipelineRequestContextPack contextPack) {
+
+        return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum
+                .TOTAL_HANDLE_CUSTOMIZATION_THROUGH_PROCESSOR_CHAIN_TIME)
+                .get()
+                .record(() -> Single.just(contextPack)
+                        .flatMap(p -> {
+                            int size = contextPack.getPipelineRequestContextList().size();
+                            logger.debug("TLDBDelegator CustomizationProcessor: there are {} requests to process.",
+                                    size);
+                            if (size != 0) {
+                                return writeRequestProcessorChain.handle(p);
+                            }
+                            return Single.just(p);
+                        }));
+    }
+
+    protected Single<PipelineRequestContextPack> publishFactMessage(
+            PipelineRequestContextPack pipelineRequestContextPack) {
+        return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_PUBLISH_FACT_MESSAGE_TIME).get()
+                .record(() -> Single.just(pipelineRequestContextPack)
+                        .flatMap(this::sendFactMessageRequest));
     }
 
     protected void markPassToMetric(Map<FactGenerator.Action, List<String>> dataMap) {

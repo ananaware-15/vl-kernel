@@ -139,7 +139,7 @@ public class TLDBClientRxPositiveTest {
         doReturn(Single.just(new PipelineRequestContextPack()))
                 .when(clientRx)
                 .requestProcessorChain(anyMap(), anyString(), any(TLDBDelegator.WriteContextPack.class),
-                        any(DnpContextRx.class), any(TLDBDelegator.class));
+                        any(TLDBDelegator.class));
     }
 
     @After

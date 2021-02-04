@@ -30,7 +30,6 @@ public class TLDBProcessorChainRxBase extends TLDBClientRxImpl {
     public Single<PipelineRequestContextPack> requestProcessorChain(Map<FactGenerator.Action, List<String>> dataMap,
                                                                     String solutionId,
                                                                     TLDBDelegator.WriteContextPack packContext,
-                                                                    DnpContextRx dnpContext,
                                                                     TLDBDelegator dbRx) {
 
         Map<String, List<PipelineRequestContext>> contextMap = new HashedMap<>();
@@ -39,10 +38,9 @@ public class TLDBProcessorChainRxBase extends TLDBClientRxImpl {
 
         return prepareToGetCustomization(dataMap, contextMap, primaryKeyMap, packContext)
                 .flatMap(ctx -> getStoredDataFromDB(contextLogger, primaryKeyMap, ctx, dbRx))
-                .flatMap(ctx -> getAndProcessCustomization(solutionId, contextMap, packContext, ctx,
-                        dnpContext.transport().events(), dbRx))
+                .flatMap(ctx -> getAndProcessCustomization(solutionId, contextMap, packContext, ctx, dbRx))
                 .flatMap(ctx -> handleCustomizationThroughProcessorChain(contextLogger, ctx))
-                .flatMap(ctx -> publishFactMessage(ctx, dnpContext.transport().messages()))
+                .flatMap(this::publishFactMessage)
                 .map(ctx -> {
                     markPassToMetric(dataMap);
                     return ctx;
@@ -56,15 +54,7 @@ public class TLDBProcessorChainRxBase extends TLDBClientRxImpl {
 
     @Override
     public Single<PipelineRequestContextPack> publishFactMessage(
-            PipelineRequestContextPack pipelineRequestContextPack,
-            MessageClientRx messageClientrx) {
-        return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_PUBLISH_FACT_MESSAGE_TIME).get()
-                .record(() -> Single.just(pipelineRequestContextPack)
-                        .flatMap(pack -> {
-                            for (PipelineRequestContext context : pack.getPipelineRequestContextList()) {
-                                // do nothing
-                            }
-                            return Single.just(pack);
-                        }));
+            PipelineRequestContextPack pipelineRequestContextPack) {
+        return Single.just(pipelineRequestContextPack);
     }
 }

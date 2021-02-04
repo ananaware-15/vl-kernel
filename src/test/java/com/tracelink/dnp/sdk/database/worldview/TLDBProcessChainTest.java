@@ -126,7 +126,7 @@ public class TLDBProcessChainTest {
         doAnswer(invocationOnMock -> {
             contextPack.getAndSet((invocationOnMock.getArgument(0)));
             return Single.just(invocationOnMock.getArgument(0));
-        }).when(client).publishFactMessage(any(PipelineRequestContextPack.class), any(MessageClient.class));
+        }).when(client).publishFactMessage(any(PipelineRequestContextPack.class));
 
         registry = mock(MeterRegistry.class);
         MicrometerMetricsOptions options = new MicrometerMetricsOptions();

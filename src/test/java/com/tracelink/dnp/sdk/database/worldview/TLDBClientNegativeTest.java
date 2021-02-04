@@ -6,9 +6,9 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
-import com.tracelink.dnp.sdk.context.worldview.TLDBClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBProcessorChainBase;
+import com.tracelink.dnp.sdk.database.worldview.util.TLDBProcessorChainRxBase;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxNegativeTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.wv.client.api.TLDatabaseRx;
@@ -82,7 +82,7 @@ public class TLDBClientNegativeTest {
         doReturn(Single.just(new PipelineRequestContextPack()))
                 .when(client)
                 .requestProcessorChain(anyMap(), anyString(), any(TLDBDelegator.WriteContextPack.class),
-                        any(DnpContext.class), any(TLDBDelegator.class));
+                        any(TLDBDelegator.class));
     }
 
     @After

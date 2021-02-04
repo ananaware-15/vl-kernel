@@ -20,15 +20,21 @@ public class TLAwsRegistry {
     /**
      * Get client if not exist create a new one
      * @param contextLogger Logger to use with registry
+     * @param moduleContext module context
      * @return TLAWsclient
      */
-    public static Try<TLAwsClient> getClient(ContextLogger contextLogger) {
+    public static Try<TLAwsClient> getClient(ContextLogger contextLogger, ModuleContext moduleContext) {
         if (awsConfig == null) {
             registerAwsConfig(contextLogger)
                     .onSuccess(config -> awsConfig = config);
         }
 
-        return Try.of(() -> TLAwsClient.builder().withAwsConfig(awsConfig).withContextLogger(contextLogger).build())
+        return Try.of(() ->
+                TLAwsClient.builder()
+                        .withAwsConfig(awsConfig)
+                        .withContextLogger(contextLogger)
+                        .withModuleContext(moduleContext)
+                        .build())
                 .onSuccess(tlAwsClient -> contextLogger.debug("Instantiated TLAwsClient"))
                 .onFailure(ex -> contextLogger.error("Failed to instantiate TLAwsClient", ex));
     }

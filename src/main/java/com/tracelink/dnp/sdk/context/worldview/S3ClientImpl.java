@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.policy.PolicyClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
@@ -85,9 +86,10 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
             SchemaValidator schemaValidator,
             PolicyClient policyClient,
             WvAccessControls wvAccessControls,
-            ContextLogger contextLogger) {
+            ContextLogger contextLogger,
+            ModuleContext moduleContext) {
         super(vertx, headers, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator, metricRegistry,
-                wvAccessControls);
+                wvAccessControls, moduleContext);
         this.policyClient = policyClient;
     }
 
@@ -121,7 +123,8 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                 builder.getSchemaValidator(),
                 builder.getPolicyClient(),
                 builder.getWvAccessControls(),
-                builder.getContextLogger());
+                builder.getContextLogger(),
+                builder.getModuleContext());
     }
 
     /**

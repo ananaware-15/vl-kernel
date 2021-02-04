@@ -9,7 +9,9 @@
 package com.tracelink.dnp.sdk;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
+import com.tracelink.dnp.sdk.utils.TLThreadHelper;
 import com.tracelink.dnp.sdk.utils.Utils;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
@@ -24,8 +26,6 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.reflect.Whitebox;
 
-import static java.lang.String.format;
-
 /**
  * The test class for TLBaseVerticle
  */
@@ -35,18 +35,20 @@ public class TLBaseVerticleTest {
 
     Vertx vertx;
     ContextLogger baselogger;
+    ModuleContext moduleContext;
 
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(format("**** Begin Test %s", TLBaseVerticleTest.class.getSimpleName()));
+        System.out.println("**** Begin Test " + TLBaseVerticleTest.class.getSimpleName());
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
+
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(format("**** End Test %s", TLBaseVerticleTest.class.getSimpleName()));
+        System.out.println("**** End Test " + TLBaseVerticleTest.class.getSimpleName());
         System.out.println("*************************************************************");
     }
 
@@ -54,14 +56,12 @@ public class TLBaseVerticleTest {
     public void init() {
         vertx = Vertx.vertx();
         baselogger = Utils.createLogger("default", "startup", "promethus", this.getClass(), null);
+        moduleContext = ModuleContext.builder().withModuleName("TLBaseVerticleTest").withBuildName("1").build();
     }
 
     @Test
     public void testThreadPoolSettings() throws Exception{
-
-        TLBaseVerticle baseVerticle = new TLApplicationVerticle();
-        Whitebox.setInternalState(baseVerticle, "vertx", vertx);
-        Whitebox.setInternalState(baseVerticle, "baseLogger", baselogger);
+        TLBaseVerticle baseVerticle = createVerticle();
 
         String noThreadPoolConfig = "{\n" +
                 "  \"deploymentName\": \"dep1\",\n" +
@@ -85,15 +85,13 @@ public class TLBaseVerticleTest {
         JsonObject config = new JsonObject(noThreadPoolConfig);
         Whitebox.setInternalState(baseVerticle, "config", config);
         Whitebox.invokeMethod(baseVerticle, "setupThreadPool");
-        Assert.assertEquals(baseVerticle.threadPool, baseVerticle.messageHandlersThreadPool);
-        Assert.assertTrue(baseVerticle.threadPool != null);
+        Assert.assertEquals(TLThreadHelper.getThreadPoolExecutorService(), baseVerticle.messageHandlersThreadPool);
+        Assert.assertNotNull(TLThreadHelper.getThreadPoolExecutorService());
     }
 
     @Test
     public void messageThreadPoolTest2() throws Exception{
-        TLBaseVerticle baseVerticle = new TLApplicationVerticle();
-        Whitebox.setInternalState(baseVerticle, "vertx", vertx);
-        Whitebox.setInternalState(baseVerticle, "baseLogger", baselogger);
+        TLBaseVerticle baseVerticle = createVerticle();
 
         PowerMockito.mockStatic(EnvironmentUtils.class);
         PowerMockito.when(EnvironmentUtils.getThreadPoolSize()).thenReturn(10);
@@ -120,15 +118,13 @@ public class TLBaseVerticleTest {
         JsonObject config = new JsonObject(eventThreadPoolConfig);
         Whitebox.setInternalState(baseVerticle, "config", config);
         Whitebox.invokeMethod(baseVerticle, "setupThreadPool");
-        Assert.assertEquals(baseVerticle.threadPool, baseVerticle.messageHandlersThreadPool);
-        Assert.assertTrue(baseVerticle.threadPool != null);
+        Assert.assertEquals(TLThreadHelper.getThreadPoolExecutorService(), baseVerticle.messageHandlersThreadPool);
+        Assert.assertNotNull(TLThreadHelper.getThreadPoolExecutorService());
     }
 
     @Test
     public void messageThreadPoolTest3() throws Exception{
-        TLBaseVerticle baseVerticle = new TLApplicationVerticle();
-        Whitebox.setInternalState(baseVerticle, "vertx", vertx);
-        Whitebox.setInternalState(baseVerticle, "baseLogger", baselogger);
+        TLBaseVerticle baseVerticle = createVerticle();
 
         PowerMockito.mockStatic(EnvironmentUtils.class);
         PowerMockito.when(EnvironmentUtils.getThreadPoolSize()).thenReturn(10);
@@ -155,15 +151,13 @@ public class TLBaseVerticleTest {
         JsonObject config = new JsonObject(inValidEventThreadPoolConfig);
         Whitebox.setInternalState(baseVerticle, "config", config);
         Whitebox.invokeMethod(baseVerticle, "setupThreadPool");
-        Assert.assertEquals(baseVerticle.threadPool, baseVerticle.messageHandlersThreadPool);
-        Assert.assertTrue(baseVerticle.threadPool != null);
+        Assert.assertEquals(TLThreadHelper.getThreadPoolExecutorService(), baseVerticle.messageHandlersThreadPool);
+        Assert.assertNotNull(TLThreadHelper.getThreadPoolExecutorService());
     }
 
     @Test
     public void messageThreadPoolTest4() throws Exception{
-        TLBaseVerticle baseVerticle = new TLApplicationVerticle();
-        Whitebox.setInternalState(baseVerticle, "vertx", vertx);
-        Whitebox.setInternalState(baseVerticle, "baseLogger", baselogger);
+        TLBaseVerticle baseVerticle = createVerticle();
 
         PowerMockito.mockStatic(EnvironmentUtils.class);
         PowerMockito.when(EnvironmentUtils.getThreadPoolSize()).thenReturn(20);
@@ -191,8 +185,16 @@ public class TLBaseVerticleTest {
         JsonObject config = new JsonObject(messageThreadPoolConfig);
         Whitebox.setInternalState(baseVerticle, "config", config);
         Whitebox.invokeMethod(baseVerticle, "setupThreadPool");
-        Assert.assertTrue(baseVerticle.threadPool != baseVerticle.messageHandlersThreadPool);
-        Assert.assertTrue(baseVerticle.threadPool != null);
-        Assert.assertTrue(baseVerticle.messageHandlersThreadPool != null);
+        Assert.assertNotSame(TLThreadHelper.getThreadPoolExecutorService(), baseVerticle.messageHandlersThreadPool);
+        Assert.assertNotNull(TLThreadHelper.getThreadPoolExecutorService());
+        Assert.assertNotNull(baseVerticle.messageHandlersThreadPool);
+    }
+
+    private TLBaseVerticle createVerticle() {
+        TLBaseVerticle baseVerticle = new TLApplicationVerticle();
+        Whitebox.setInternalState(baseVerticle, "vertx", vertx);
+        Whitebox.setInternalState(baseVerticle, "baseLogger", baselogger);
+        Whitebox.setInternalState(baseVerticle, "moduleContext", moduleContext);
+        return baseVerticle;
     }
 }

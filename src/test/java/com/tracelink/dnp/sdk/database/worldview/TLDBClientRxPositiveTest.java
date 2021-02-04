@@ -28,12 +28,14 @@ import com.tracelink.dnp.pojos.common.transitionresponsev1.CommonTransitionRespo
 import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.Transition;
 import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.WorkflowManagerReadWorkflowVersionResponseV1;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.database.worldview.util.MockDnpContextRx;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.Guid;
@@ -44,7 +46,13 @@ import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mockito;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
 import java.util.Collections;
@@ -83,6 +91,10 @@ import static org.mockito.Mockito.when;
 /**
  * This class includes all positive unit tests for TLDBClientRxImpl.java
  */
+@RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
+@PrepareForTest({com.tracelink.dnp.sdk.utils.Schedulers.class})
 public class TLDBClientRxPositiveTest {
 
     private ContextLogger logger = DnpLoggerFactory.builder().createLogger("TLDBClientRxImplTest");
@@ -118,6 +130,7 @@ public class TLDBClientRxPositiveTest {
                 .withAppName(dbConfig.getAppName())
                 .withDataspace(dbConfig.getDataspace())
                 .withContextLogger(logger)
+                .withModuleContext(ModuleContext.builder().build())
                 .build();
         Whitebox.setInternalState(delegator, "internalDatabase", internalTLDB);
 
@@ -132,6 +145,8 @@ public class TLDBClientRxPositiveTest {
         ConfigurationClient mockedConfigurationClient = mock(ConfigurationClient.class);
         when(mockedConfigurationClient.getValue(anyString(), any(), any())).thenReturn(true);
         when(dnpContext.configuration()).thenReturn(mockedConfigurationClient);
+
+        TestUtils.setupThreading();
     }
 
     @After
@@ -481,6 +496,22 @@ public class TLDBClientRxPositiveTest {
     }
 
     @Test
+    public void dnpContextContextualOwnerIdTest() throws Exception {
+        // client without dnp context
+        TLDBClientRxImpl client1 = new TLDBClientRxImpl(delegator);
+        assertNull(Whitebox.invokeMethod(client1, "getContextualOwnerId"));
+
+        // mock owner id
+        String ownerId = Guid.type1();
+        String appName = RandomStringUtils.randomAlphabetic(5);
+        DnpContextRx dnpContextRx = mockContextualOwnerId(ownerId);
+        // client with dnp context
+        TLDBClientRxImpl client2 = new TLDBClientRxImpl(delegator);
+        client2.setContext(dnpContextRx);
+        assertEquals(ownerId, Whitebox.invokeMethod(client2, "getContextualOwnerId"));
+    }
+
+    @Test
     public void dnpContextProcessNetworkIdTest() throws Exception {
         // client without dnp context
         TLDBClientRxImpl client1 = new TLDBClientRxImpl(delegator);
@@ -551,6 +582,16 @@ public class TLDBClientRxPositiveTest {
         EventHeaders eventHeaders = mock(EventHeaders.class);
         when(eventHeaders.ownerId()).thenReturn(ownerId);
         when(eventHeaders.appName()).thenReturn(appName);
+        Headers headers = mock(Headers.class);
+        when(headers.event()).thenReturn(eventHeaders);
+        DnpContextRx dnpContextRx = mock(DnpContextRx.class);
+        when(dnpContextRx.headers()).thenReturn(headers);
+        return dnpContextRx;
+    }
+
+    private DnpContextRx mockContextualOwnerId(String contextualOwnerId) {
+        EventHeaders eventHeaders = mock(EventHeaders.class);
+        when(eventHeaders.contextualOwner()).thenReturn(contextualOwnerId);
         Headers headers = mock(Headers.class);
         when(headers.event()).thenReturn(eventHeaders);
         DnpContextRx dnpContextRx = mock(DnpContextRx.class);

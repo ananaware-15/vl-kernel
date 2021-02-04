@@ -7,13 +7,14 @@ import com.tracelink.dnp.pojos.authorizationmanager.getpoliciesforapplicationres
 import com.tracelink.dnp.pojos.authorizationmanager.getpoliciesforapplicationv1.AuthorizationManagerGetPoliciesForApplicationV1;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.utils.OpaUtils;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
+import com.tracelink.dnp.sdk.utils.Schedulers;
 import com.tracelink.dnp.utils.functional.Try;
 import io.jsonwebtoken.lang.Assert;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
@@ -38,6 +39,7 @@ public class TLPolicyLoader {
     private static final String GET_ALL_POLICY_ADDR = "authorization-manager:get-policies-for-application:v1";
     private static final String NAME_DELIMITER = ".";
     private static final String AUTHORIZATION_MANAGER_APP_NAME = "authorization-manager";
+    private final ModuleContext moduleContext;
     
     private enum OpaOperation {
         CREATE,
@@ -51,7 +53,7 @@ public class TLPolicyLoader {
         INACTIVE
     }
 
-    private TLPolicyLoader(Vertx ver, String appId, Long interval,
+    private TLPolicyLoader(Vertx ver, String appId, Long interval, ModuleContext moduleContext,
                            ContextLogger logger, String appName, TLOpaClient opa) {
         defaultLogger = logger;
         vertx = ver;
@@ -59,6 +61,7 @@ public class TLPolicyLoader {
         applicationId = appId;
         loadingInterval = interval;
         applicationName = appName;
+        this.moduleContext = moduleContext;
     }
 
     public Map<String, String> getCurrentPolicies() {
@@ -79,11 +82,12 @@ public class TLPolicyLoader {
      * @param defaultLogger default logger
      * @param appName application name
      * @param tlOpaClient opa client
+     * @param moduleContext module context
      * @return policyLoader instance
      */
     public static TLPolicyLoader create(Vertx vertx, Integer opaClientPort, String appId, Long delay, 
-            ContextLogger defaultLogger, String appName, TLOpaClient tlOpaClient) {
-        return new TLPolicyLoader(vertx, appId, delay, defaultLogger, appName, tlOpaClient);
+            ContextLogger defaultLogger, String appName, TLOpaClient tlOpaClient, ModuleContext moduleContext) {
+        return new TLPolicyLoader(vertx, appId, delay, moduleContext, defaultLogger, appName, tlOpaClient);
     }
 
     /**
@@ -208,7 +212,7 @@ public class TLPolicyLoader {
         }
 
         return Observable.fromIterable(opaOperationMap.entrySet())
-                .observeOn(Schedulers.io())
+                .observeOn(Schedulers.get(moduleContext).io())
                 .flatMapSingle(entry -> {
                     var id = entry.getKey();
                     var value = entry.getValue();

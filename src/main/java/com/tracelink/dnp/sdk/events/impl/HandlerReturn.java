@@ -56,7 +56,8 @@ public class HandlerReturn {
         this.handlerName = handlerName;
         this.errors = errors;
         this.responseMsg = StringUtils.defaultString(responseMsg);
-        this.errorCode = exception.getClass().getSimpleName();
+        // TODO Replace this with this.errorCode = exception.getClass().getSimpleName();
+        this.errorCode = StringUtils.EMPTY;
         // TODO Replace this.exceptionName = StringUtils.join(exception.getClass().getPackageName(), ".",
         //                exception.getClass().getSimpleName());, once Error Templates are ready to be uploaded to RM
         this.exceptionName = exception.getClass().getSimpleName();

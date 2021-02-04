@@ -24,6 +24,7 @@ import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.sdk.utils.Schedulers;
 import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.sdk.utils.VerticleHelper;
@@ -35,7 +36,6 @@ import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
 
@@ -44,6 +44,7 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -210,7 +211,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             this.internalDelegates.add(new DnpApplicationVerticleDelegate(this));
         }
 
-        AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
+        AnnotationProcessor annotationProcessor =
+                new AnnotationProcessor(this.getClass().getClassLoader(), moduleContext);
         annotationProcessor.setDeployedAt(moduleContext.getDeployedAt());
 
         TLAppScanner appScanner =
@@ -234,7 +236,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         return initializeDelegates
                 .flatMapCompletable(list -> Observable.fromIterable(list)
                         .flatMapCompletable(pair -> Single.just(pair)
-                                .observeOn(Schedulers.io())
+                                .observeOn(Schedulers.get(moduleContext).io())
                                 .flatMap(this::registerDelegateConsumers)
                                 .ignoreElement()))
                 .andThen(Completable.defer(this::registerDefaultEventHandlers));
@@ -270,7 +272,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         this.policyLoader = TLPolicyLoader.create(vertx,
                 OpaConfigurationConstants.OPA_CLIENT_PORT, moduleContext.getApplicationId(),
                 legacyDelegate.initialSettings.getPolicyLoaderIntervalMs(),
-                policyLogger, moduleContext.getAppName(), opaClient);
+                policyLogger, moduleContext.getAppName(), opaClient, moduleContext);
 
         return Completable.complete();
     }

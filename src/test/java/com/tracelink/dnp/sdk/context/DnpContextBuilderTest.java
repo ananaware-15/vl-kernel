@@ -13,7 +13,6 @@ import com.tracelink.dnp.sdk.context.worldview.WorldviewClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.NoOpRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapterImpl;
-import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapterTest;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.models.HelloRequest;
@@ -91,7 +90,8 @@ public class DnpContextBuilderTest extends ContextTestHelper {
         PowerMockito.mockStatic(TLDBDelegator.class);
         PowerMockito.when(TLDBDelegator.builder()).thenReturn(builder1);
 
-        Mockito.when(tldbDelegatorsCache.getClient(any(Vertx.class), any(DbConfig.class))).thenReturn(Maybe.just(delegator));
+        Mockito.when(tldbDelegatorsCache.getClient(any(Vertx.class), any(ModuleContext.class), any(DbConfig.class)))
+                .thenReturn(Maybe.just(delegator));
 
         DnpContextBuilder builder = fillContextBuilder(DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
 
@@ -132,7 +132,8 @@ public class DnpContextBuilderTest extends ContextTestHelper {
         PowerMockito.mockStatic(TLDBDelegator.class);
         PowerMockito.when(TLDBDelegator.builder()).thenReturn(builder1);
 
-        Mockito.when(tldbDelegatorsCache.getClient(any(Vertx.class), any(DbConfig.class))).thenReturn(Maybe.just(delegator));
+        Mockito.when(tldbDelegatorsCache.getClient(any(Vertx.class), any(ModuleContext.class), any(DbConfig.class)))
+                .thenReturn(Maybe.just(delegator));
 
         DnpContextBuilder builder = fillContextBuilder(DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.NON_RX));
 
@@ -219,7 +220,6 @@ public class DnpContextBuilderTest extends ContextTestHelper {
         return builder.withLicensePlate("12345")
                 .withModuleConfig(defaultConfig)
                 .withModuleContext(moduleContext)
-                .withThreadPool(threadPool)
                 .withVertx(vertx)
                 .withVaultKeyLoader(vaultKeyLoader)
                 .withOpaClient(opaClient)

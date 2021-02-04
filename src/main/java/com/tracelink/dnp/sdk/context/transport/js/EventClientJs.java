@@ -49,7 +49,7 @@ public class EventClientJs {
     }
 
     private Value createPromise(Single<String> sendResult) {
-        JsPromise executor = new JsPromiseJson(sendResult);
+        JsPromise executor = new JsPromiseJson(sendResult, jsJava.getModuleContext());
         return jsJava.createPromise((executor));
     }
 }

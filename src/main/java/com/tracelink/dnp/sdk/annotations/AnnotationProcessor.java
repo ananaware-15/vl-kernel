@@ -1,6 +1,9 @@
 package com.tracelink.dnp.sdk.annotations;
 
 import com.google.common.collect.Lists;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.utils.Schedulers;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
@@ -30,14 +33,17 @@ public class  AnnotationProcessor {
     private String deployedAt;
     private String basePackageName = "";
     private final ClassLoader classLoader;
+    private final ModuleContext moduleContext;
 
     /**
      * The classloader must be correct for processing in Vert.x
      * for the isolation group.
      * @param classLoader Vert.x class loader
+     * @param moduleContext module context
      */
-    public AnnotationProcessor(ClassLoader classLoader) {
+    public AnnotationProcessor(ClassLoader classLoader, ModuleContext moduleContext) {
         this.classLoader = classLoader;
+        this.moduleContext = moduleContext;
     }
 
     public ClassLoader getClassLoader() {
@@ -46,22 +52,23 @@ public class  AnnotationProcessor {
 
     /***
      * Scan the classpath from a source package name recursively looking for classes that contain the annotation
-     * @param vertx The vertx module Object
      *
      * @param jarName the name of the jar if any.
      * @param packageName - Name of package to scan
      * @param annotationClass - Annotation to scan for
+     * @param logger - logger
      * @return Single of List of classes with matching annotation
      */
-    public Single<List<Class<?>>> findAnnotatedClasses(Vertx vertx,
-                                                       String jarName,
+    public Single<List<Class<?>>> findAnnotatedClasses(String jarName,
                                                        String packageName,
-                                                       Class<? extends Annotation> annotationClass) {
-        return vertx.<List<Class<?>>>rxExecuteBlocking(promise -> {
-            Try.of(() -> getClassesRecursive(packageName, c -> c.getAnnotation(annotationClass) != null, jarName))
-                        .onSuccess((Consumer<List<Class<?>>>) promise::complete)
-                        .onFailure(promise::fail);
-        }).toSingle(Lists.newArrayList());
+                                                       Class<? extends Annotation> annotationClass,
+                                                       ContextLogger logger) {
+        return Single.fromCallable(
+                () -> {
+                    logger.info("SCANNING: ");
+                    return getClassesRecursive(packageName, c -> c.getAnnotation(annotationClass) != null, jarName);
+                }
+        ).subscribeOn(Schedulers.get(moduleContext).io());
     }
 
     /**

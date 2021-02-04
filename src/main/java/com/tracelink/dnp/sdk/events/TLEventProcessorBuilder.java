@@ -22,7 +22,6 @@ public class TLEventProcessorBuilder {
 
     private Vertx vertx;
     private EventHandlerData eventHandlerData;
-    private ExecutorService threadPool;
     private Map<String, Object> moduleConfiguration;
     private String licensePlate;
     private ModuleContext moduleContext;
@@ -50,11 +49,6 @@ public class TLEventProcessorBuilder {
 
     public TLEventProcessorBuilder withEventHandlerData(EventHandlerData eventHandlerData) {
         this.eventHandlerData = eventHandlerData;
-        return this;
-    }
-
-    public TLEventProcessorBuilder withThreadPool(ExecutorService threadPool) {
-        this.threadPool = threadPool;
         return this;
     }
 
@@ -94,10 +88,6 @@ public class TLEventProcessorBuilder {
             return Try.failure(new IllegalArgumentException("Cannot start without reference to vertx"));
         }
 
-        if (threadPool == null) {
-            return Try.failure(new IllegalArgumentException("Cannot start without reference to thread pool"));
-        }
-
         if (moduleConfiguration == null) {
             moduleConfiguration = Maps.newHashMap();
         }
@@ -120,7 +110,6 @@ public class TLEventProcessorBuilder {
 
         DnpEventProcessorBuilder builder = new DnpEventProcessorBuilder()
                 .withVertx(vertx)
-                .withThreadPool(threadPool)
                 .withLicensePlate(licensePlate)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)

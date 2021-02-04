@@ -8,6 +8,7 @@ import com.tracelink.dnp.api.annotation.TLTransitionEventHandler;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.utils.Schedulers;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
@@ -70,8 +71,8 @@ class JavaAnnotationScanner implements DnpScanner {
     }
 
     private Single<List<Class<?>>> findAnnotatedClasses(Class<? extends Annotation> annotationClass) {
-        return annotationProcessor.findAnnotatedClasses(vertx, moduleContext.getJar(),
-                basePackageName, annotationClass)
+        return annotationProcessor.findAnnotatedClasses(moduleContext.getJar(),
+                basePackageName, annotationClass, logger)
                 .doOnError(ex -> logger.error("Failed to load " + annotationClass.getSimpleName() + " classes", ex));
     }
 

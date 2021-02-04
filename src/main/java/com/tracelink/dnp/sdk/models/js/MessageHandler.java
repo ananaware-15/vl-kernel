@@ -17,6 +17,7 @@ public class MessageHandler {
     private String messageService;
     private String handler;
     private String handlerType;
+    private String[] enforcementPoints = new String[0];
     private List<Transition> transitions = Lists.newArrayList();
 
     MessageHandler() {
@@ -65,6 +66,14 @@ public class MessageHandler {
         return SUPPORTED_HANDLER_TYPES.get(this.handlerType);
     }
 
+    public String[] getEnforcementPoints() {
+        return enforcementPoints;
+    }
+
+    public void setEnforcementPoints(String[] enforcementPoints) {
+        this.enforcementPoints = enforcementPoints;
+    }
+
     public List<Transition> getTransitions() {
         return transitions;
     }
@@ -105,7 +114,7 @@ public class MessageHandler {
 
             @Override
             public String[] enforcementPoints() {
-                return new String[0];
+                return enforcementPoints;
             }
         };
     }

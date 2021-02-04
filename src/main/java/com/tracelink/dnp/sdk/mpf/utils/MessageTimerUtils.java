@@ -39,7 +39,8 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                                                      String timerName, String messageType,
                                                                      TLObject payload,
                                                                      long msUntilExecute, long timerRecurInterval) {
-        return MPFErrorHandlingUtil.validatePublishFactRequest(messageType, payload)
+        return MPFErrorHandlingUtil
+                .validateSubmitMessageTimerRequest(messageType, timerName, payload, msUntilExecute)
                 .andThen(MessageTimerUtils.generateMPFHeaderForFact(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE))
                 .map(mpfHeaderInternal -> {
                     MessageInternal messageInternal = new MessageInternal();
@@ -54,9 +55,10 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                             .withRunAtTime(System.currentTimeMillis() + msUntilExecute)
                                             .withIsRecurring(timerRecurInterval > 0)
                                             .withTimerRecurringInterval(timerRecurInterval)
-                                            //TODO Add in AuthZ token
+                                            .withAuthZToken(header.getContext().getAuthzToken())
                                             .withLicensePlate(header.getLicensePlate())
                                             .withLocalizationCode(header.getLocalizationCode())
+                                            .withApplicationId(header.getContext().getAppName())
                                     )
                             ).orElseThrow(IllegalArgumentException::new));
                     messageInternal.setMpfHeaderInternal(mpfHeaderInternal);

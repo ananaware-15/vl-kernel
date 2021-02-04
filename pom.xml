@@ -660,6 +660,12 @@
                         <param>schemas/events/authorization-manager:get-policies-for-application-response:v1</param>
                         <param>schemas/events/workflow-manager:read-workflow-version:v1</param>
                         <param>schemas/events/workflow-manager:read-workflow-version-response:v1</param>
+                        <param>schemas/events/workflow-manager:get-next-workflow-state-transitions:v2</param>
+                        <param>schemas/events/workflow-manager:get-next-workflow-state-transitions-response:v1</param>
+                        <param>schemas/events/workflow-manager:get-transition-conditions:v1</param>
+                        <param>schemas/events/workflow-manager:get-transition-conditions-response:v1</param>
+                        <param>schemas/events/workflow-manager:get-transition-actions:v0</param>
+                        <param>schemas/events/workflow-manager:get-transition-actions-response:v0</param>
 
                         <param>schemas/events/application-manager:fetch-message-services-response:v1</param>
                         <param>schemas/events/application-manager:fetch-message-types-response:v1</param>

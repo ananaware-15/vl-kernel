@@ -18,6 +18,18 @@ import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
 import com.tracelink.dnp.pojos.common.transitionresponsev1.CommonTransitionResponseV1;
 import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
 import com.tracelink.dnp.pojos.workflowmanager.actiontransitionmessagev1.WorkflowManagerActionTransitionMessageV1;
+import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsresponsev1.NextTransition;
+import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsresponsev1.WorkflowManagerGetNextWorkflowStateTransitionsResponseV1;
+import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsv2.GetNextWorkflowStateTransitionRequestData;
+import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsv2.WorkflowManagerGetNextWorkflowStateTransitionsV2;
+import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev0.WorkflowManagerGetTransitionActionsResponseV0;
+import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsv0.ActionGetTransitionActionsRequestData;
+import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsv0.WorkflowManagerGetTransitionActionsV0;
+import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1.WorkflowManagerGetTransitionConditionsResponseV1;
+import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv1.GetTransitionConditionsData;
+import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv1.TransitionFromStateTypeDefinition;
+import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv1.TransitionToStateTypeDefinition;
+import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv1.WorkflowManagerGetTransitionConditionsV1;
 import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.Transition;
 import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.WorkflowManagerReadWorkflowVersionResponseV1;
 import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionv1.WorkflowManagerReadWorkflowVersionV1;
@@ -29,6 +41,7 @@ import org.jetbrains.annotations.NotNull;
 
 import java.time.Instant;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -44,6 +57,11 @@ public class TLDBWorkflowHelper {
     private static final String BEGIN_STATE = "Begin";
     private static final String READ_WORKFLOW_EVENT = "workflow-manager:read-workflow-version:v1";
     private static final String WORKFLOW_MANAGER_APP_NAME = "workflow-manager";
+    private static final String GET_NEXT_STATE = "workflow-manager:get-next-workflow-state-transitions:v2";
+    private static final String NO_WORKFLOW_VERSION_FOUND_IN_CACHE = "No Workflow Version found in cache";
+    private static final String GET_CONDITION_JS = "workflow-manager:get-transition-conditions:v1";
+    private static final String GET_TRANSITION_JS = "workflow-manager:get-transition-actions:v0";
+
 
     /**
      * Determine if workflows needs to be processed, and handle the conditions if applicable.
@@ -93,7 +111,7 @@ public class TLDBWorkflowHelper {
      * @param tldb      Database for existing object read
      * @return Completable indicating if the transition is valid
      */
-    private static Completable isValidTransition(String json, DnpContextRx dnpContextRx, JsonObject newObject,
+    protected static Completable isValidTransition(String json, DnpContextRx dnpContextRx, JsonObject newObject,
                                                  CommonConditionV1 condition, TLDBClientRxImpl tldb) {
         ReadContext readContext = ReadContext.builder().build();
         return tldb.readObject(getPrimaryKey(newObject), readContext)
@@ -107,36 +125,40 @@ public class TLDBWorkflowHelper {
                 .flatMapCompletable(existingObject -> {
                     Completable result = Completable.complete();
                     if (!newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE)
-                            .equals(existingObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))) {
+                            .equals(existingObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))
+                            || isSubStateChanged(newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE),
+                            existingObject.getString(JsonAttributes.WORKFLOW_SUB_STATE))) {
                         result = validateTransition(dnpContextRx, newObject, existingObject)
                                 .andThen(Completable.defer(() ->
-                                        invokeConditionHandler(json, dnpContextRx, newObject, existingObject,
-                                                condition)));
+                                        invokeConditionHandler(json, dnpContextRx, newObject, existingObject, condition)
+                                            .andThen(executeConditionJavaScript(newObject, existingObject,
+                                                dnpContextRx))));
                     }
                     return result;
                 });
     }
 
+    private static boolean isSubStateChanged(String newSubState, String existingSubState) {
+        return existingSubState == null
+            ? newSubState != null
+            : newSubState == null || !StringUtils.equals(newSubState, existingSubState);
+    }
+
     private static Completable validateTransition(DnpContextRx dnpContextRx, JsonObject newObject,
                                                   JsonObject existingObject) {
-        return getWorkflowVersionResponse(dnpContextRx, newObject)
-                .map(response -> {
-                    return response.getData().getTransitions().stream()
-                            .filter(transition ->
-                                    (StringUtils.equals(
-                                            newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE),
-                                            transition.getToState()))
-                                            && StringUtils.equals(
-                                            existingObject.getString(JsonAttributes.WORKFLOW_BASE_STATE),
-                                            transition.getFromState())
-                            ).findAny();
-                }).flatMapCompletable(matchingTransition -> {
-                    if (matchingTransition.isPresent()) {
-                        return Completable.complete();
-                    } else {
-                        return Completable.error(new ValidationException("Invalid BaseState for Transition"));
-                    }
-                });
+        return getNextStateInWorkflow(dnpContextRx, createGetNextStateRequest(existingObject))
+                .map(response -> response.getData().getTransitions().stream()
+                        .filter(transition ->
+                            StringUtils.equals(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE),
+                                transition.getBaseState()) && !isSubStateChanged(newObject
+                                    .getString(JsonAttributes.WORKFLOW_SUB_STATE), transition.getSubState())
+                        ).findAny()).flatMapCompletable(matchingTransition -> {
+                            if (matchingTransition.isPresent()) {
+                                return Completable.complete();
+                            } else {
+                                return Completable.error(new ValidationException("Invalid Transition"));
+                            }
+                        });
     }
 
     private static Single<WorkflowManagerReadWorkflowVersionResponseV1> getWorkflowVersionResponse(
@@ -186,7 +208,8 @@ public class TLDBWorkflowHelper {
                                 .withBaseState(existingObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))
                                 .withSubState(existingObject.getString(JsonAttributes.WORKFLOW_SUB_STATE))));
         Single<Boolean> result = Single.just(true);
-        if (!condition.getData().getFromState().equals(condition.getData().getToState())) {
+        if (!condition.getData().getFromState().getBaseState()
+                .equals(condition.getData().getToState().getBaseState())) {
             context.log().debug("Workflow TLDBClientRxImpl invoking the condition handler");
             result = context.transport().events().sendCondition(condition)
                     .map(response -> ((CommonConditionResponseV1)response).getData().getIsConditionSuccess());
@@ -225,6 +248,7 @@ public class TLDBWorkflowHelper {
                                                                       DnpContextRx context,
                                                                       WriteResult result) {
         return invokeTransitionMessage(condition, context)
+                .andThen(executeTransitionActionJavaScript(condition, context))
                 .andThen(invokeTransitionHandler(condition, context, result));
     }
 
@@ -243,12 +267,18 @@ public class TLDBWorkflowHelper {
                         .withTransitionPayload(condition.getData().getPayloadRef())
                         .withTransitionFromState(new com.tracelink.dnp.pojos.workflowmanager
                                 .actiontransitionmessagev1.TransitionFromStateTypeDefinition()
-                                .withBaseStateName(condition.getData().getFromState().getBaseState())
-                                .withSubStateName(condition.getData().getFromState().getSubState()))
+                                .withBaseStateName(condition.getData().getFromState().getBaseState()))
                         .withTransitionToState(new com.tracelink.dnp.pojos.workflowmanager
                                 .actiontransitionmessagev1.TransitionToStateTypeDefinition()
-                                .withBaseStateName(condition.getData().getToState().getBaseState())
-                                .withSubStateName(condition.getData().getToState().getSubState())));
+                                .withBaseStateName(condition.getData().getToState().getBaseState())));
+        if (StringUtils.isNotBlank(condition.getData().getFromState().getSubState())) {
+            transitionMessage.getData().getTransitionFromState()
+                .setSubStateName(condition.getData().getFromState().getSubState());
+        }
+        if (StringUtils.isNotBlank(condition.getData().getToState().getSubState())) {
+            transitionMessage.getData().getTransitionToState()
+                .setSubStateName(condition.getData().getToState().getSubState());
+        }
 
         context.log().info("Workflow TLDBClientRxImpl invoking the transition message notification");
         return context.transport().messages().publishFact(TRANSITION_MESSAGE, transitionMessage);
@@ -272,11 +302,17 @@ public class TLDBWorkflowHelper {
                         .withObjectType(condition.getData().getObjectType())
                         .withPayloadRef(condition.getData().getPayloadRef())
                         .withFromState(new com.tracelink.dnp.pojos.common.transitionv1.WorkflowState()
-                                .withBaseState(condition.getData().getFromState().getBaseState())
-                                .withSubState(condition.getData().getFromState().getSubState()))
+                                .withBaseState(condition.getData().getFromState().getBaseState()))
                         .withToState(new com.tracelink.dnp.pojos.common.transitionv1.WorkflowState()
-                                .withBaseState(condition.getData().getToState().getBaseState())
-                                .withSubState(condition.getData().getToState().getSubState())));
+                                .withBaseState(condition.getData().getToState().getBaseState())));
+        if (StringUtils.isNotBlank(condition.getData().getFromState().getSubState())) {
+            transition.getData().getFromState()
+                .setSubState(condition.getData().getFromState().getSubState());
+        }
+        if (StringUtils.isNotBlank(condition.getData().getToState().getSubState())) {
+            transition.getData().getToState()
+                .setSubState(condition.getData().getToState().getSubState());
+        }
         context.log().debug("Workflow TLDBClientRxImpl invoking the transition handler");
         return context.transport().events().sendTransition(transition)
                 .flatMap(response -> {
@@ -344,26 +380,67 @@ public class TLDBWorkflowHelper {
                                                           JsonObject newObject,
                                                           DnpContextRx context,
                                                           CommonConditionV1 condition) {
-        return getBeginTransition(json, context, condition, newObject)
+        return getFirstStateInWorkflow(context, json, newObject, condition)
                 .flatMap(response -> {
-                    Optional<Transition> beginTransition = response.getData().getTransitions().stream()
-                            .filter(transition -> StringUtils.equals(BEGIN_STATE, transition.getFromState())).findAny();
-                    if (beginTransition.isPresent()) {
-                        Transition transition = beginTransition.get();
-                        if (StringUtils
-                                .isEmpty(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))
-                                || StringUtils
-                                .equals(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE),
-                                        transition.getToState())) {
-                            condition.getData().getToState().setBaseState(transition.getToState());
+                    if (response.getData() != null) {
+                        NextTransition transition = response.getData().getTransitions().get(0);
+                        context.log().debug("NextStateBaseState: " + transition.getBaseState());
+                        context.log().debug("NextStateSubState: " + transition.getSubState());
+                        //TODO: Test to make sure substate is null for base workflow
+                        if (StringUtils.isEmpty(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))
+                                || (StringUtils.equals(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE),
+                                transition.getBaseState())
+                                && !isSubStateChanged(newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE),
+                                transition.getSubState()))) {
+                            condition.getData().getToState().setBaseState(transition.getBaseState());
+                            condition.getData().getToState().setSubState(transition.getSubState());
                             newObject.put(JsonAttributes.WORKFLOW_BASE_STATE,
                                     condition.getData().getToState().getBaseState());
+                            newObject.put(JsonAttributes.WORKFLOW_SUB_STATE,
+                                    condition.getData().getToState().getSubState());
                         } else {
                             return Single.error(new ValidationException("Invalid BaseState for Transition"));
                         }
                     }
                     return Single.just(newObject.encode().get());
                 });
+    }
+
+    private static Single<WorkflowManagerGetNextWorkflowStateTransitionsResponseV1> getFirstStateInWorkflow(
+            DnpContextRx context, String json, JsonObject jsonObject, CommonConditionV1 condition) {
+
+        condition.withId(jsonObject.getString(KEY))
+                .withData(new Data()
+                .withObjectType(jsonObject.getString(JsonAttributes.OBJECT_TYPE))
+                .withPayloadRef(json)
+                .withFromState(new WorkflowState().withBaseState(BEGIN_STATE)));
+
+        WorkflowManagerGetNextWorkflowStateTransitionsV2 request =
+                new WorkflowManagerGetNextWorkflowStateTransitionsV2();
+        request.setData(new GetNextWorkflowStateTransitionRequestData()
+                .withCompanyId("05e29290-e2ee-11ea-a1b1-0242ac11000c")
+                //.withCompanyId("cf7cc7d9-8538-4fd8-b287-42c01efe0d46")
+                .withObjectType(jsonObject.getString(JsonAttributes.OBJECT_TYPE))
+                .withBaseState(BEGIN_STATE));
+
+        return getNextStateInWorkflow(context, request);
+    }
+
+    private static Single<WorkflowManagerGetNextWorkflowStateTransitionsResponseV1> getNextStateInWorkflow(
+            DnpContextRx context, WorkflowManagerGetNextWorkflowStateTransitionsV2 request) {
+        return context.transport().events()
+            .send(GET_NEXT_STATE, WORKFLOW_MANAGER_APP_NAME, request,
+                    WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class)
+            .onErrorResumeNext(ex -> {
+                if (ex.getMessage().contains(NO_WORKFLOW_VERSION_FOUND_IN_CACHE)) {
+                    context.log().warn("No workflow exists for object: " + request.getData().getObjectType(), ex);
+                    return Single.just(new WorkflowManagerGetNextWorkflowStateTransitionsResponseV1());
+                } else {
+                    context.log().error("Error occurred while trying to retrieve next valid states: "
+                            + request.getData().getObjectType(), ex);
+                    return Single.error(ex);
+                }
+            });
     }
 
     /**
@@ -434,8 +511,7 @@ public class TLDBWorkflowHelper {
      */
     private static String getBeginStateJson() {
         return "{\n"
-                + "    \"currentBaseState\": \"Begin\",\n"
-                + "    \"currentSubState\": \"Begin\"\n"
+                + "    \"currentBaseState\": \"Begin\"\n"
                 + "}";
     }
 
@@ -452,5 +528,117 @@ public class TLDBWorkflowHelper {
             objectType = String.join(":", parsedObjectType[0], parsedObjectType[1]);
         }
         return objectType;
+    }
+
+    private static WorkflowManagerGetNextWorkflowStateTransitionsV2 createGetNextStateRequest(JsonObject jsonObject) {
+        WorkflowManagerGetNextWorkflowStateTransitionsV2 request =
+                new WorkflowManagerGetNextWorkflowStateTransitionsV2();
+        request.setData(new GetNextWorkflowStateTransitionRequestData()
+                .withCompanyId("05e29290-e2ee-11ea-a1b1-0242ac11000c")
+                //.withCompanyId("cf7cc7d9-8538-4fd8-b287-42c01efe0d46")
+                .withObjectType(jsonObject.getString(JsonAttributes.OBJECT_TYPE)));
+        if (StringUtils.isNotBlank(jsonObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))) {
+            request.getData().setBaseState(jsonObject.getString(JsonAttributes.WORKFLOW_BASE_STATE));
+        }
+        if (StringUtils.isNotBlank(jsonObject.getString(JsonAttributes.WORKFLOW_SUB_STATE))) {
+            request.getData().setSubState(jsonObject.getString(JsonAttributes.WORKFLOW_SUB_STATE));
+        }
+        return request;
+    }
+
+    /**
+     * Executes the condition java script snippet for custom transition.
+     *
+     * @return completable
+     */
+    private static Completable executeConditionJavaScript(JsonObject newObject,
+                                                          JsonObject existingObject,
+                                                          DnpContextRx context) {
+        context.log().debug("TLDBWorkflowHelper: Starting Custom Transition Condition JS Execution.");
+        return isSubStateChanged(newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE),
+            existingObject.getString(JsonAttributes.WORKFLOW_SUB_STATE))
+            ? getConditionJavascriptSnippet(newObject, existingObject, context)
+                .flatMapCompletable(response -> Completable.merge(response.getData()
+                    .getCustomTransitionConditionSnippets().stream().map(snippet -> Completable
+                        .fromSingle(context.javaScript().execute(snippet.getCodeSnippet(), "evaluateCondition",
+                            snippet.getArguments()))).collect(Collectors.toList())))
+            : Completable.complete();
+    }
+
+    /**
+     * Executes the transition action java script snippet for custom transition.
+     *
+     * @return completable
+     */
+    private static Completable executeTransitionActionJavaScript(CommonConditionV1 condition, DnpContextRx context) {
+        context.log().debug("TLDBWorkflowHelper: Starting Custom Transition Action JS Execution.");
+        return isSubStateChanged(condition.getData().getFromState().getSubState(),
+            condition.getData().getToState().getSubState())
+            ? getTransitionJavascriptSnippet(condition, context)
+            .flatMapCompletable(response -> Completable.merge(response.getData()
+                .getCustomTransitionActionSnippets().stream().map(snippet -> Completable
+                    .fromSingle(context.javaScript().execute(snippet.getCodeSnippet(), "triggerTransition",
+                        snippet.getArguments()))).collect(Collectors.toList())))
+            : Completable.complete();
+    }
+
+    private static Single<WorkflowManagerGetTransitionConditionsResponseV1> getConditionJavascriptSnippet(
+            JsonObject newObject, JsonObject existingObject, DnpContextRx context) {
+        WorkflowManagerGetTransitionConditionsV1 request = new WorkflowManagerGetTransitionConditionsV1()
+                .withData(new GetTransitionConditionsData()
+                .withCompanyId("05e29290-e2ee-11ea-a1b1-0242ac11000c")
+                //.withCompanyId("cf7cc7d9-8538-4fd8-b287-42c01efe0d46")
+                .withObjectTypeFqn(newObject.getString(JsonAttributes.OBJECT_TYPE))
+                .withFromState(new TransitionFromStateTypeDefinition()
+                    .withBaseStateName(existingObject.getString(JsonAttributes.WORKFLOW_BASE_STATE)))
+                .withToState(new TransitionToStateTypeDefinition()
+                    .withBaseStateName(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))));
+        if (StringUtils.isNotBlank(existingObject.getString(JsonAttributes.WORKFLOW_SUB_STATE))) {
+            request.getData().getFromState()
+                .setSubStateName(existingObject.getString(JsonAttributes.WORKFLOW_SUB_STATE));
+        }
+        if (StringUtils.isNotBlank(newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE))) {
+            request.getData().getToState().setSubStateName(newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE));
+        }
+
+        context.log().debug("TLDBWorkflowHelper: Retrieving Condition JS Snippets.");
+        return context.transport().events()
+            .send(GET_CONDITION_JS, WORKFLOW_MANAGER_APP_NAME,
+                request, WorkflowManagerGetTransitionConditionsResponseV1.class)
+            .onErrorResumeNext(ex -> {
+                context.log().error("Unable to retrieve condition js snippet", ex);
+                return Single.error(ex);
+            });
+    }
+
+    private static Single<WorkflowManagerGetTransitionActionsResponseV0> getTransitionJavascriptSnippet(
+            CommonConditionV1 condition, DnpContextRx context) {
+        WorkflowManagerGetTransitionActionsV0 request = new WorkflowManagerGetTransitionActionsV0()
+                .withData(new ActionGetTransitionActionsRequestData()
+                .withCompanyId("05e29290-e2ee-11ea-a1b1-0242ac11000c")
+                //.withCompanyId("cf7cc7d9-8538-4fd8-b287-42c01efe0d46")
+                .withObjectTypeFqn(condition.getData().getObjectType())
+                .withFromState(new com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsv0
+                        .TransitionFromStateTypeDefinition()
+                    .withBaseStateName(condition.getData().getFromState().getBaseState()))
+                .withToState(
+                    new com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsv0.TransitionToStateTypeDefinition()
+                    .withBaseStateName(condition.getData().getToState().getBaseState())));
+        if (StringUtils.isNotBlank(condition.getData().getFromState().getSubState())) {
+            request.getData().getFromState()
+                .setSubStateName(condition.getData().getFromState().getSubState());
+        }
+        if (StringUtils.isNotBlank(condition.getData().getToState().getSubState())) {
+            request.getData().getToState().setSubStateName(condition.getData().getToState().getSubState());
+        }
+
+        context.log().debug("TLDBWorkflowHelper: Retrieving Transition JS Snippets.");
+        return context.transport().events()
+            .send(GET_TRANSITION_JS, WORKFLOW_MANAGER_APP_NAME,
+                request, WorkflowManagerGetTransitionActionsResponseV0.class)
+            .onErrorResumeNext(ex -> {
+                context.log().error("Unable to retrieve condition js snippet", ex);
+                return Single.error(ex);
+            });
     }
 }

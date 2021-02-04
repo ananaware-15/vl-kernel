@@ -21,6 +21,7 @@ import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemaRepoObserver;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
@@ -34,6 +35,7 @@ import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.utils.ContextUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.utils.RetryWithDelay;
+import com.tracelink.dnp.sdk.utils.Schedulers;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.admin.TLDBAdminClientRxImpl;
 import com.tracelink.wv.client.api.TLDBAdminClientRx;
@@ -52,7 +54,6 @@ import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.WorldviewDatabaseUtils;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
-import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang.StringUtils;
@@ -76,6 +77,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private final String appName;
     private final String dbName;
     private final String dataspace;
+    private final ModuleContext moduleContext;
     private final Vertx vertx;
     private final ContextLogger defaultLogger;
     private TLDatabaseRx internalDatabase;
@@ -93,6 +95,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         appName = builder.appName;
         dbName = builder.dbName;
         dataspace = builder.dataspace;
+        moduleContext = builder.moduleContext;
         vertx = builder.vertx;
         defaultLogger = builder.defaultLogger;
         cacheAdapter = builder.cacheAdapter == null ? DEFAULT_CACHE_ADAPTER : builder.cacheAdapter;
@@ -156,7 +159,6 @@ public class TLDBDelegator implements SchemaRepoObserver {
                     new com.tracelink.wv.common.model.context.WriteContext(logger.createChildLogger());
             return worldviewClientRx.createDbRx(dbConfig, writeContext)
 //                    .retryWhen(new RetryWithDelay(30, 5))
-                    .subscribeOn(Schedulers.single())
                     .doOnSuccess(db -> {
                         internalDatabase = db;
                         SchemasRepo.getInstance(vertx, logger).addListener(this);
@@ -710,7 +712,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
     }
 
     private <T, V, U> Single<V> chainAsync(T subject, U params, CheckedAsyncFunction<T, U, V> fx) {
-        return fx.accept(subject, params).observeOn(Schedulers.io());
+        return fx.accept(subject, params).observeOn(Schedulers.get(moduleContext).io());
     }
 
     /**
@@ -1157,6 +1159,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         private Vertx vertx;
         private TLDBClientRxCacheAdapter cacheAdapter;
         private ContextLogger defaultLogger;
+        private ModuleContext moduleContext;
 
         public Builder() {}
 
@@ -1187,6 +1190,11 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
         public Builder withCacheAdapter(TLDBClientRxCacheAdapter val) {
             cacheAdapter = val;
+            return this;
+        }
+
+        public Builder withModuleContext(ModuleContext val) {
+            moduleContext = val;
             return this;
         }
 

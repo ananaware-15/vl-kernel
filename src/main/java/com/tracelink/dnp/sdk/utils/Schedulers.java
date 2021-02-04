@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.utils;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import io.reactivex.Scheduler;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.Map;
@@ -15,6 +16,10 @@ public class Schedulers {
 
     private Schedulers() {
         schedulers = Maps.newConcurrentMap();
+    }
+
+    public static Scheduler single() {
+        return io.reactivex.schedulers.Schedulers.single();
     }
 
     /**

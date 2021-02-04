@@ -4,6 +4,7 @@ import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.cache.TLCache;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
@@ -68,7 +69,7 @@ public class TLDBDelegatorsCache implements TLCache {
      * @param dbConfig contains information such as dbName, dsName, and appName
      * @return Try of the client
      */
-    public Maybe<TLDBDelegator> getClient(Vertx vertx, DbConfig dbConfig) {
+    public Maybe<TLDBDelegator> getClient(Vertx vertx, ModuleContext moduleContext, DbConfig dbConfig) {
 
         return ofNullable(tldbClients.getIfPresent(dbConfig))
                 .orElse(Maybe.empty())
@@ -79,6 +80,7 @@ public class TLDBDelegatorsCache implements TLCache {
                             .withAppName(dbConfig.getAppName())
                             .withDataspace(dbConfig.getDataspace())
                             .withContextLogger(LOG)
+                            .withModuleContext(moduleContext)
                             .build()
                             .initDbInstance(LOG)
 

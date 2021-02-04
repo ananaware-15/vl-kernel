@@ -109,9 +109,9 @@ public class TLThreadHelper {
                 poolSize,
                 0L,
                 TimeUnit.MILLISECONDS,
-                new LinkedBlockingDeque<>(queueSize),
+                new LinkedBlockingQueue<>(queueSize * 10),
                 createThreadFactory(threadPoolPrefixName),
-                new WaitForCapacityPolicy(threadPoolPrefixName));
+                new ThreadPoolExecutor.AbortPolicy());
     }
 
     private static ThreadFactory createThreadFactory(String threadPoolPrefixName) {
@@ -130,44 +130,5 @@ public class TLThreadHelper {
                     return threadFactory;
                 }
         ).orElse(Executors.defaultThreadFactory());
-    }
-
-    private static class WaitForCapacityPolicy implements RejectedExecutionHandler {
-
-        private final BlockingQueue<RejectedExecution> backupQueue = new LinkedBlockingQueue<>();
-        private final String prefixName;
-
-        WaitForCapacityPolicy(String prefixName) {
-            this.prefixName = prefixName;
-
-            ScheduledExecutorService scheduledThreadPool = Executors.newScheduledThreadPool(1);
-            scheduledThreadPool.scheduleAtFixedRate(() -> {
-                RejectedExecution execution = backupQueue.poll();
-                if (Objects.nonNull(execution)) {
-                    rejectedExecution(execution.runnable, execution.threadPoolExecutor);
-                }
-            }, 500, 500, TimeUnit.MILLISECONDS);
-        }
-
-        @Override
-        public void rejectedExecution(Runnable runnable, ThreadPoolExecutor threadPoolExecutor) {
-            if (!threadPoolExecutor.getQueue().offer(runnable)) {
-                System.err.printf("[%s] Pool [%s] full, queuing task [%s] to backup queue\n",
-                        Thread.currentThread().getName(), prefixName, runnable.toString());
-                if (!backupQueue.offer(new RejectedExecution(runnable, threadPoolExecutor))) {
-                    throw new RejectedExecutionException("Pool [" + prefixName + "] rejected task [" + runnable + "]");
-                }
-            }
-        }
-
-        private static class RejectedExecution {
-            private final Runnable runnable;
-            private final ThreadPoolExecutor threadPoolExecutor;
-
-            RejectedExecution(Runnable runnable, ThreadPoolExecutor threadPoolExecutor) {
-                this.runnable = runnable;
-                this.threadPoolExecutor = threadPoolExecutor;
-            }
-        }
     }
 }

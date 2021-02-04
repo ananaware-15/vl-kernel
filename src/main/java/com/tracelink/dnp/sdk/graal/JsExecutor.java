@@ -10,7 +10,6 @@ import com.tracelink.dnp.sdk.context.js.JsError;
 import com.tracelink.dnp.sdk.context.js.JsPromiseBase;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.JsUtils;
-import com.tracelink.dnp.sdk.utils.Schedulers;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -64,10 +63,14 @@ public class JsExecutor {
         return graalContextPool.borrowContext()
                 .onFailure(ex -> graalContextPool.logInfo(dnpContextJs.log()))
                 .toSingle()
-                .observeOn(Schedulers.get(moduleContext).io())
                 .map(dnpContextJs::init)
                 .flatMap(jsctx -> asyncExecute(sourceCode, jsctx.getContext(), funcName, funcArgs))
-                .doFinally(() -> graalContextPool.returnContext(dnpContextJs.getContext()));
+                .doOnEvent((val, ex) -> {
+                    var ctx = dnpContextJs.getContext();
+                    if (Objects.nonNull(ctx)) {
+                        graalContextPool.returnContext(ctx);
+                    }
+                });
     }
 
     /**
@@ -92,9 +95,8 @@ public class JsExecutor {
         return graalContextPool.borrowContext()
                 .peek(graalContextHolder::set)
                 .toSingle()
-                .observeOn(Schedulers.get(moduleContext).io())
                 .flatMap(graalCtx -> asyncExecute(sourceCode, graalCtx, funcName, funcArgs))
-                .doFinally(() -> {
+                .doOnEvent((val, ex) -> {
                     if (Objects.nonNull(graalContextHolder.get())) {
                         graalContextPool.returnContext(graalContextHolder.get());
                     }

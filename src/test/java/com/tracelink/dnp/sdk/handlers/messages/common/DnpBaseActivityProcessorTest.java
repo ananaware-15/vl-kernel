@@ -10,12 +10,9 @@ package com.tracelink.dnp.sdk.handlers.messages.common;
 
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
-import com.tracelink.dnp.api.messages.TLActivityMessageReturn;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
-import com.tracelink.dnp.sdk.mpf.repo.TLActivityHandlersRepo;
-import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.utils.functional.Try;
@@ -133,12 +130,13 @@ public class DnpBaseActivityProcessorTest {
         DnpBaseActivityProcessor dnpBaseActivityProcessor1 =
                 new DnpBaseActivityProcessorTest.ActivityTestProcessor(messageProcessorBuilder, "a1");
 
+        System.setProperty("disableRouting", "false");
         String prefix = dnpBaseActivityProcessor1.getPrefix();
         String fqn = dnpBaseActivityProcessor1.getFQN();
         String name = dnpBaseActivityProcessor1.getName();
 
         Assert.assertEquals(prefix, moduleContext.getPrefix());
-        //Assert.assertEquals(fqn, moduleContext.getPrefix() +  name);
+        Assert.assertEquals(fqn, moduleContext.getPrefix() +  name);
 
         System.setProperty("disableRouting", "true");
 

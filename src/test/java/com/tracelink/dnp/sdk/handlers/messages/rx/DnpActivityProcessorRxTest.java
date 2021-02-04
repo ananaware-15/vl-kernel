@@ -9,22 +9,16 @@
 package com.tracelink.dnp.sdk.handlers.messages.rx;
 
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
-import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.handlers.messages.TLActivityMessageHandler;
 import com.tracelink.dnp.api.handlers.messages.rx.TLActivityMessageHandlerRx;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturn;
-import com.tracelink.dnp.sdk.handlers.messages.DnpActivityProcessor;
-import com.tracelink.dnp.sdk.handlers.messages.DnpActivityProcessorTest;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseActivityProcessorTest;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import io.reactivex.Single;
-import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Assert;
-import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 

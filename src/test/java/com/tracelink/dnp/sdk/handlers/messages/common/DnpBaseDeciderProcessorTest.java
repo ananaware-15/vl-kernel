@@ -128,17 +128,14 @@ public class DnpBaseDeciderProcessorTest {
                 .withModuleContext(moduleContext)
                 .withLicensePlate(licensePlate);
         DnpBaseDeciderProcessor dnpBaseDeciderProcessor1 =
-                new DeciderTestProcessor(messageProcessorBuilder, "d1");
+            new DeciderTestProcessor(messageProcessorBuilder, "d1");
 
+        System.setProperty("disableRouting", "false");
         String prefix = dnpBaseDeciderProcessor1.getPrefix();
         String fqn = dnpBaseDeciderProcessor1.getFQN();
         String name = dnpBaseDeciderProcessor1.getName();
-/*//        System.setProperty("disableRouting", "false");
-//        System.out.println("Prefix = " + dnpBaseDeciderProcessor1.getName() + dnpBaseDeciderProcessor1.getPrefix());
         Assert.assertEquals(prefix, moduleContext.getPrefix());
-//        System.out.println("DisableRouting = " + PropertiesUtils.disableRouting());
-//        System.out.println("FQN = " + fqn);
-        Assert.assertEquals(fqn, moduleContext.getPrefix() +  name);*/
+        Assert.assertEquals(fqn, moduleContext.getPrefix() +  name);
 
         System.setProperty("disableRouting", "true");
 

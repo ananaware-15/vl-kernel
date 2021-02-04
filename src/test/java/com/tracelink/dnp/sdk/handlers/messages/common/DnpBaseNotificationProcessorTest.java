@@ -14,7 +14,6 @@ import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
-import com.tracelink.dnp.sdk.mpf.repo.TLNotificationHandlersRepo;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -129,12 +128,13 @@ public class DnpBaseNotificationProcessorTest {
         DnpBaseNotificationProcessor dnpBaseNotificationProcessor1 =
                 new DnpBaseNotificationProcessorTest.NotificationTestProcessor(messageProcessorBuilder, "n1");
 
+        System.setProperty("disableRouting", "false");
         String prefix = dnpBaseNotificationProcessor1.getPrefix();
         String fqn = dnpBaseNotificationProcessor1.getFQN();
         String name = dnpBaseNotificationProcessor1.getName();
 
         Assert.assertEquals(prefix, moduleContext.getPrefix());
-        //Assert.assertEquals(fqn, moduleContext.getPrefix() +  name);
+        Assert.assertEquals(fqn, moduleContext.getPrefix() +  name);
 
         System.setProperty("disableRouting", "true");
 

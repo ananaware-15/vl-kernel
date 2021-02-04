@@ -29,6 +29,7 @@ import io.reactivex.Flowable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.plugins.RxJavaPlugins;
 import io.reactivex.schedulers.Schedulers;
 import io.reactivex.subjects.PublishSubject;
 import io.reactivex.subjects.SingleSubject;
@@ -40,6 +41,7 @@ import io.vertx.core.Verticle;
 import io.vertx.core.impl.JavaVerticleFactory;
 import io.vertx.core.impl.VerticleManager;
 import io.vertx.core.json.JsonObject;
+import io.vertx.reactivex.RxHelper;
 import io.vertx.reactivex.core.http.HttpServer;
 import io.vertx.reactivex.ext.healthchecks.HealthCheckHandler;
 import io.vertx.reactivex.ext.healthchecks.HealthChecks;
@@ -122,6 +124,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
         }
 
         DeployConfigUtil.setLogger(kernelLogger);
+
+        setupRxSchedulers();
 
         setupConfigChange();
 
@@ -239,6 +243,24 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         }
         return Completable.complete();
+    }
+
+    private void setupRxSchedulers() {
+        int threadPoolSize = EnvironmentUtils.getThreadPoolSize();
+
+        // Setup IO scheduler
+        var ioPool = TLThreadHelper.newThreadPoolExecutor(threadPoolSize, threadPoolSize, "kernel-io");
+        var ioScheduler = Schedulers.from(ioPool);
+        RxJavaPlugins.setIoSchedulerHandler(scheduler -> ioScheduler);
+
+        // Setup worker scheduler
+        var workerPool = TLThreadHelper.newThreadPoolExecutor(threadPoolSize, threadPoolSize, "kernel-worker");
+        var workerScheduler = Schedulers.from(workerPool);
+        RxJavaPlugins.setNewThreadSchedulerHandler(scheduler -> workerScheduler);
+
+        // Setup event loop scheduler
+        var vertxEventLoopScheduler = RxHelper.scheduler(vertx.getDelegate());
+        RxJavaPlugins.setComputationSchedulerHandler(scheduler -> vertxEventLoopScheduler);
     }
 
     private void setupConfigChange() {

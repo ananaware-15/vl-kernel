@@ -58,7 +58,6 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                             .withAuthZToken(header.getContext().getAuthzToken())
                                             .withLicensePlate(header.getLicensePlate())
                                             .withLocalizationCode(header.getLocalizationCode())
-                                            .withApplicationId(header.getContext().getAppName())
                                     )
                             ).orElseThrow(IllegalArgumentException::new));
                     messageInternal.setMpfHeaderInternal(mpfHeaderInternal);

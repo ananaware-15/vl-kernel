@@ -23,10 +23,11 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 public class TLPolicyLoader {
-    
+
     private TLOpaClient opaClient;
     private Vertx vertx;
     private final String applicationId;
@@ -40,7 +41,7 @@ public class TLPolicyLoader {
     private static final String NAME_DELIMITER = ".";
     private static final String AUTHORIZATION_MANAGER_APP_NAME = "authorization-manager";
     private final ModuleContext moduleContext;
-    
+
     private enum OpaOperation {
         CREATE,
         UPDATE,
@@ -75,23 +76,26 @@ public class TLPolicyLoader {
 
     /**
      * init policyLoader by setting context
-     * @param vertx - The vertx
+     *
+     * @param vertx         - The vertx
      * @param opaClientPort - The port number of opa web client
-     * @param appId - current application id for which policies to be loaded from auth-manager
-     * @param delay time interval between polling calls to authorization-manager for policy updates
+     * @param appId         - current application id for which policies to be loaded from auth-manager
+     * @param delay         time interval between polling calls to authorization-manager for policy updates
      * @param defaultLogger default logger
-     * @param appName application name
-     * @param tlOpaClient opa client
+     * @param appName       application name
+     * @param tlOpaClient   opa client
      * @param moduleContext module context
      * @return policyLoader instance
      */
-    public static TLPolicyLoader create(Vertx vertx, Integer opaClientPort, String appId, Long delay, 
-            ContextLogger defaultLogger, String appName, TLOpaClient tlOpaClient, ModuleContext moduleContext) {
+    public static TLPolicyLoader create(Vertx vertx, Integer opaClientPort, String appId, Long delay,
+                                        ContextLogger defaultLogger, String appName,
+                                        TLOpaClient tlOpaClient, ModuleContext moduleContext) {
         return new TLPolicyLoader(vertx, appId, delay, moduleContext, defaultLogger, appName, tlOpaClient);
     }
 
     /**
      * Get list of policy that end with specific name
+     *
      * @param policyName specific policy name
      * @return list of policy that end with specific name
      */
@@ -101,12 +105,13 @@ public class TLPolicyLoader {
         return currentPolicies
                 .values()
                 .stream()
-                .filter(pName -> StringUtils.endsWithAny(pName,policyName, policyName + ".rego"))
+                .filter(pName -> StringUtils.endsWithAny(pName, policyName, policyName + ".rego"))
                 .collect(Collectors.toList());
     }
 
     /**
      * invokes the periodic polling and loading of policies for application.
+     *
      * @param context context
      * @return completable
      */
@@ -151,7 +156,7 @@ public class TLPolicyLoader {
         defaultLogger.debug("buildResult(): total policies" + getPolicyResponse.getPolicies().size());
         List<Policy> policies = getPolicyResponse.getPolicies();
         if (!policies.isEmpty()) {
-            Map<String, Pair<Integer,OpaOperation>> opMap = policies.stream()
+            Map<String, Pair<Integer, OpaOperation>> opMap = policies.stream()
                     .flatMap(policy -> {
                         Try.ofNullable(policy.getPolicy())
                                 .onSuccess(p -> {
@@ -169,43 +174,42 @@ public class TLPolicyLoader {
         return Completable.complete();
     }
 
-    private Map<String, Pair<Integer,OpaOperation>> buildPolicyOperationMap(Policy policy) {
+    private Map<String, Pair<Integer, OpaOperation>> buildPolicyOperationMap(Policy policy) {
         int policyVersion = policy.getDataVersion();
         String policyStatus = policy.getPolicy().getStatus().value();
         String policyId = policy.getId();
-        var opMap = new HashMap<String, Pair<Integer,OpaOperation>>();
+        var opMap = new HashMap<String, Pair<Integer, OpaOperation>>();
         defaultLogger.debug(" buildPolicyOperationMap processing policy: " + policyId);
         if (policyStatus.equalsIgnoreCase(Status.ACTIVE.toString()) && policyDataVersionMap.containsKey(policyId)
-                &&  policyVersion > policyDataVersionMap.get(policyId)) {
+                && policyVersion > policyDataVersionMap.get(policyId)) {
 
-            opMap.put(policy.getId(), Pair.of(policyVersion,OpaOperation.UPDATE));
+            opMap.put(policy.getId(), Pair.of(policyVersion, OpaOperation.UPDATE));
             policyDataVersionMap.remove(policyId);
         } else if (policyStatus.equalsIgnoreCase(Status.ACTIVE.toString()) && policyDataVersionMap.containsKey(policyId)
                 && policyVersion == policyDataVersionMap.get(policyId)) {
 
-            opMap.put(policy.getId(), Pair.of(policyVersion,OpaOperation.IGNORE));
+            opMap.put(policy.getId(), Pair.of(policyVersion, OpaOperation.IGNORE));
         } else if (policyStatus.equalsIgnoreCase(Status.INACTIVE.toString())
                 && policyDataVersionMap.containsKey(policyId)) {
 
-            opMap.put(policy.getId(), Pair.of(policyVersion,OpaOperation.DELETE));
+            opMap.put(policy.getId(), Pair.of(policyVersion, OpaOperation.DELETE));
         } else if (policyStatus.equalsIgnoreCase(Status.INACTIVE.toString())
                 && !policyDataVersionMap.containsKey(policy.getId())) {
 
-            opMap.put(policy.getId(), Pair.of(policyVersion,OpaOperation.IGNORE));
+            opMap.put(policy.getId(), Pair.of(policyVersion, OpaOperation.IGNORE));
         } else {
-            opMap.put(policy.getId(), Pair.of(policyVersion,OpaOperation.CREATE));
+            opMap.put(policy.getId(), Pair.of(policyVersion, OpaOperation.CREATE));
         }
         return opMap;
     }
 
     /**
-     *
-     * @param policies currently loaded policies map
+     * @param policies        currently loaded policies map
      * @param opaOperationMap Map of operation to be performed on loaded policies.
      * @return Completable
      */
-    private Completable updateOpa(Map<String, Policy> policies, 
-            Map<String,Pair<Integer,OpaOperation>> opaOperationMap) {
+    private Completable updateOpa(Map<String, Policy> policies,
+                                  Map<String, Pair<Integer, OpaOperation>> opaOperationMap) {
 
         if (opaOperationMap.size() == 0) {
             defaultLogger.debug("No policies to update");
@@ -231,6 +235,7 @@ public class TLPolicyLoader {
 
     /**
      * Create if doesn't exist in OPA or update the existing with new content.
+     *
      * @param policy policy object
      */
     private Single<JsonObject> createUpdatePolicy(Policy policy) {
@@ -247,6 +252,7 @@ public class TLPolicyLoader {
 
     /**
      * Delete the policy from OPA.
+     *
      * @param policy policy object
      */
     private Single<JsonObject> deletePolicy(Policy policy) {
@@ -262,12 +268,11 @@ public class TLPolicyLoader {
     }
 
     /**
-     *
      * @return completable
      */
     public Completable initializePolicyMapFromOpa() {
         defaultLogger.debug("Initial size of currentPolicyMap: {}", currentPolicies.size());
-
+        AtomicInteger retryCount = new AtomicInteger();
         if (StringUtils.equalsIgnoreCase(applicationName, AUTHORIZATION_MANAGER_APP_NAME)
                 && currentPolicies.size() == 0) {
             defaultLogger.debug("Going to fetch policies from OPA");
@@ -279,7 +284,22 @@ public class TLPolicyLoader {
                         defaultLogger.debug("loaded policies from OPA: " + resp.size());
                         addCurrentPolicies(resp);
                     })
-                    .ignoreElement();
+                    .repeatUntil(() -> {
+                        if (currentPolicies.size() == 0 && retryCount.incrementAndGet() < 40) {
+                            //this will wait 1 second for attempts 1-10, 2 second for attempts 11-20 and so on.
+                            long waitSeconds = retryCount.get() / 5;
+                            defaultLogger.warn("Retry loading policies from OPA."
+                                    + " Attempt number {} will start in {} second(s)", retryCount.get(), waitSeconds);
+                            Thread.sleep(waitSeconds * 1000);
+                            return false;
+                        }
+                        if (currentPolicies.size() == 0) {
+                            defaultLogger.error("Retry loading policies from OPA attempted {} times "
+                                    + "without being able to retrieve any policies", retryCount.get());
+                        }
+                        return true;
+                    })
+                    .ignoreElements();
         } else {
             defaultLogger.debug("currentPolicies map size is not zero, or app is not authorization manager");
             return Completable.complete();

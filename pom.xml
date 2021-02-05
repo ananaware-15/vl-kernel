@@ -270,7 +270,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-client</artifactId>
-            <version>5.7.0</version>
+            <version>5.8.0-integration-mainline-tldb-skip-snippet-field-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.github.java-json-tools</groupId>

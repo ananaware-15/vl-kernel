@@ -68,20 +68,22 @@ public class JsEntity {
                                        String funcName,
                                        Object... funcArgs) {
         return Single.just(dnpContextJs)
-                .doOnSuccess(ctx -> out("JsEntity: Before observeOn for " + funcName))
+                .doOnSuccess(ctx -> ctx.log().debug("JsEntity: Before observeOn for {}", funcName))
                 .observeOn(Schedulers.get(moduleContext).js())
-                .doOnSuccess(ctx -> out("JsEntity: After observeOn for " + funcName))
+                .doOnSuccess(ctx -> ctx.log().debug("JsEntity: After observeOn for {}", funcName))
                 .flatMap(ctx -> JsExecutor.asyncExecute(this.sourceCode, graalContextPool, moduleContext,
                         dnpContextJs, funcName, funcArgs))
-                .doOnSuccess(ctx -> out("JsEntity: After flatMap for " + funcName))
-                .doOnError(ex -> out("JsEntity: After flatMap for " + funcName + ": " + ex.getMessage()));
+                .doOnEvent((val, ex) -> {
+                    String msg = "JsEntity: After flatMap for " + funcName;
+                    if (java.util.Objects.isNull(ex)) {
+                        dnpContextJs.log().debug(msg);
+                    } else {
+                        dnpContextJs.log().debug(msg, ex);
+                    }
+                });
     }
 
     private void setSourceCode(Source sourceCode) {
         this.sourceCode = sourceCode;
-    }
-
-    private void out(String msg) {
-        System.out.printf("[%s] %d %s\n", Thread.currentThread().getName(), System.currentTimeMillis(), msg);
     }
 }

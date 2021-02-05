@@ -28,7 +28,7 @@ public class EventClientJs {
     public Value send(String eventName, JsonObject data) {
         String json = data.encode();
         Single<String> sendResult = delegate.send(eventName, json);
-        return jsJava.toPromiseString(sendResult);
+        return jsJava.toPromiseJsonFromString(sendResult);
     }
 
     /**
@@ -43,6 +43,6 @@ public class EventClientJs {
     public Value send(String eventName, String appName, JsonObject data) {
         String json = data.encode();
         Single<String> sendResult = delegate.send(eventName, appName, json);
-        return jsJava.toPromiseString(sendResult);
+        return jsJava.toPromiseJsonFromString(sendResult);
     }
 }

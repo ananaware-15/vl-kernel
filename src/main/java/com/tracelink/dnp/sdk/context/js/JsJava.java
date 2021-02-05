@@ -102,6 +102,17 @@ public class JsJava {
      * @param result - Rx API result
      * @return Encoded javascript promise
      */
+    public Value toPromiseJsonFromString(Single<String> result) {
+        JsPromise executor = new JsPromiseJson(result, logger);
+        return this.createPromise((executor));
+    }
+
+    /**
+     * Converts {@code Single<String>} result to Value.
+     *
+     * @param result - Rx API result
+     * @return Encoded javascript promise
+     */
     public Value toPromiseString(Single<String> result) {
         JsPromiseString executor = new JsPromiseString(result, logger);
         return this.createPromise(executor);

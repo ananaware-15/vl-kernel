@@ -711,12 +711,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
     }
 
     private <T, V, U> Single<V> chainAsync(T subject, U params, CheckedAsyncFunction<T, U, V> fx) {
-        defaultLogger.info("TLDBDelegator Sending to TLDB : {}", params);
-        return fx.accept(subject, params)
-                .doOnSuccess(val -> defaultLogger.info("TLDBDelegator Back from TLDB : {}", val))
-//                .observeOn(Schedulers.get(moduleContext).io())
-                .observeOn(io.reactivex.schedulers.Schedulers.io())
-                .doOnSuccess(val -> defaultLogger.info("TLDBDelegator Swapped threads : {}", val));
+        return fx.accept(subject, params).observeOn(Schedulers.get(moduleContext).ioReturn());
     }
 
     /**

@@ -711,7 +711,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
     }
 
     private <T, V, U> Single<V> chainAsync(T subject, U params, CheckedAsyncFunction<T, U, V> fx) {
-        return fx.accept(subject, params).observeOn(Schedulers.get(moduleContext).ioReturn());
+        return fx.accept(subject, params).observeOn(Schedulers.get(moduleContext).io());
     }
 
     /**

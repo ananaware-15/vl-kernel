@@ -61,15 +61,17 @@ public class JsExecutor {
                                               String funcName,
                                               Object... funcArgs) {
         return graalContextPool.borrowContext()
-                .onSuccess(ctx -> dnpContextJs.log().info("JsExecutor: Allocated context for {}", funcName))
+                .onSuccess(ctx -> dnpContextJs.log().debug("JsExecutor allocated context from pool {} for {}",
+                        graalContextPool.getName(), funcName))
                 .onFailure(ex -> graalContextPool.logInfo(dnpContextJs.log()))
                 .toSingle()
                 .map(dnpContextJs::init)
                 .flatMap(jsctx -> asyncExecute(sourceCode, jsctx.getContext(), funcName, funcArgs))
                 .doOnEvent((val, ex) -> {
-                    dnpContextJs.log().info("JsExecutor: Returning context to pool for {}", funcName);
                     var ctx = dnpContextJs.getContext();
                     if (Objects.nonNull(ctx)) {
+                        dnpContextJs.log().debug("JsExecutor returning context to pool {} for {}",
+                                graalContextPool.getName(), funcName);
                         graalContextPool.returnContext(ctx);
                     }
                 });

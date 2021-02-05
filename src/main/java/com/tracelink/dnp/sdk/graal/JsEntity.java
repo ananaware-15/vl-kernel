@@ -68,12 +68,19 @@ public class JsEntity {
                                        String funcName,
                                        Object... funcArgs) {
         return Single.just(dnpContextJs)
+                .doOnSuccess(ctx -> out("JsEntity: Before observeOn"))
                 .observeOn(Schedulers.get(moduleContext).js())
+                .doOnSuccess(ctx -> out("JsEntity: After observeOn"))
                 .flatMap(ctx -> JsExecutor.asyncExecute(this.sourceCode, graalContextPool, moduleContext,
-                        dnpContextJs, funcName, funcArgs));
+                        dnpContextJs, funcName, funcArgs))
+                .doOnSuccess(ctx -> out("JsEntity: After flatMap"));
     }
 
     private void setSourceCode(Source sourceCode) {
         this.sourceCode = sourceCode;
+    }
+
+    private void out(String msg) {
+        System.out.printf("[%s] %d %s\n", Thread.currentThread().getName(), System.currentTimeMillis(), msg);
     }
 }

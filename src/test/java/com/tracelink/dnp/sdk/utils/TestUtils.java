@@ -30,6 +30,7 @@ public class TestUtils {
     public static void setupThreading() {
         var holder = new SchedulerHolder();
         holder.setIoScheduler(io.reactivex.schedulers.Schedulers.trampoline());
+        holder.setIoReturnScheduler(io.reactivex.schedulers.Schedulers.trampoline());
         holder.setWorkerScheduler(io.reactivex.schedulers.Schedulers.trampoline());
         holder.setVertxEventLoopScheduler(io.reactivex.schedulers.Schedulers.trampoline());
 

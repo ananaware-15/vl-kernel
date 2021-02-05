@@ -66,7 +66,7 @@ public class JsJava {
      */
     public Value toPromiseArrayBuffer(Single<ByteBuffer> result) {
         Single<Value> encodedResult = result.map(this::toArrayBuffer);
-        JsPromiseValue executor = new JsPromiseValue(encodedResult, moduleContext, logger);
+        JsPromiseValue executor = new JsPromiseValue(encodedResult, logger);
         return this.createPromise(executor);
     }
 
@@ -79,7 +79,7 @@ public class JsJava {
      */
     public <T> Value toPromiseList(Single<List<T>> result) {
         Single<Value> encodedResult = result.map(Value::asValue);
-        JsPromiseValue executor = new JsPromiseValue(encodedResult, moduleContext, logger);
+        JsPromiseValue executor = new JsPromiseValue(encodedResult, logger);
         return this.createPromise(executor);
     }
 
@@ -92,7 +92,7 @@ public class JsJava {
      */
     public <T> Value toPromiseJson(Single<T> result) {
         Single<String> encodedResult = result.flatMap(r -> Json.encode(r).toSingle());
-        JsPromiseJson executor = new JsPromiseJson(encodedResult, moduleContext, logger);
+        JsPromiseJson executor = new JsPromiseJson(encodedResult, logger);
         return this.createPromise(executor);
     }
 
@@ -103,7 +103,7 @@ public class JsJava {
      * @return Encoded javascript promise
      */
     public Value toPromiseString(Single<String> result) {
-        JsPromiseString executor = new JsPromiseString(result, moduleContext, logger);
+        JsPromiseString executor = new JsPromiseString(result, logger);
         return this.createPromise(executor);
     }
 
@@ -114,7 +114,7 @@ public class JsJava {
      * @return Encoded javascript promise
      */
     public Value toPromiseBoolean(Single<Boolean> result) {
-        JsPromiseBoolean executor = new JsPromiseBoolean(result, moduleContext, logger);
+        JsPromiseBoolean executor = new JsPromiseBoolean(result, logger);
         return this.createPromise(executor);
     }
 
@@ -136,7 +136,7 @@ public class JsJava {
      * @return Encoded javascript promise
      */
     public Value toCompletable(Completable result) {
-        JsPromise executor = new JsCompletable(result, moduleContext);
+        JsPromise executor = new JsCompletable(result, logger);
         return this.createPromise((executor));
     }
 }

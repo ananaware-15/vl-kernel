@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxBuilder;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import io.vertx.reactivex.core.Vertx;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -53,6 +54,8 @@ public class S3ClientRxFactory extends ClientFactory {
         software.amazon.awssdk.services.s3.S3Client awsS3Client =
                 (software.amazon.awssdk.services.s3.S3Client) coreClients.get(S3Client.class);
         S3AsyncClient awsS3AsyncClient = (S3AsyncClient) coreClients.get(S3AsyncClient.class);
+
+        TLCustomizationCache.getInstance().init(this.awsHub.getSchemaValidator());
         
         return s3ClientRxBuilder.withS3MetricRegistry(s3MetricRegistry)
                                 .withSchemaValidator(this.awsHub.getSchemaValidator())

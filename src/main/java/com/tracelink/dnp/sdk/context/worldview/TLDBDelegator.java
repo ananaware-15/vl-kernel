@@ -1127,6 +1127,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         writeContext.setSkipVerChk(contextPack.getWriteContext().isSkipVerChk());
         writeContext.setSkipDerivedFieldWithRelationshipLookup(
                 contextPack.getWriteContext().isSkipDerivedFieldWithRelationshipLookup());
+        writeContext.setExtendedSchemaMap(contextPack.getExtendedSchemaMap());
         return writeContext;
     }
 
@@ -1197,6 +1198,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
     public static class WriteContextPack extends ContextPackBase<WriteContextPack> {
 
         private WriteContext writeContext;
+        private Map<String, Pair<String, Integer>> extendedSchemaMap;
 
         public WriteContext getWriteContext() {
             return writeContext;
@@ -1205,6 +1207,14 @@ public class TLDBDelegator implements SchemaRepoObserver {
         public WriteContextPack setWriteContext(WriteContext writeContext) {
             this.writeContext = writeContext;
             return this;
+        }
+
+        public Map<String, Pair<String, Integer>> getExtendedSchemaMap() {
+            return extendedSchemaMap;
+        }
+
+        public void setExtendedSchemaMap(Map<String, Pair<String, Integer>> extendedSchemaMap) {
+            this.extendedSchemaMap = extendedSchemaMap;
         }
 
         @Override

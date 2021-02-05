@@ -714,7 +714,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
         defaultLogger.info("TLDBDelegator Sending to TLDB : {}", params);
         return fx.accept(subject, params)
                 .doOnSuccess(val -> defaultLogger.info("TLDBDelegator Back from TLDB : {}", val))
-                .observeOn(Schedulers.get(moduleContext).io())
+//                .observeOn(Schedulers.get(moduleContext).io())
+                .observeOn(io.reactivex.schedulers.Schedulers.io())
                 .doOnSuccess(val -> defaultLogger.info("TLDBDelegator Swapped threads : {}", val));
     }
 

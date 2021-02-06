@@ -71,7 +71,7 @@ public class DnpContextJs implements TLContext {
                 .internal(true)
                 .buildLiteral();
         context.uncachedEval(consoleSource);
-        this.jsJava.init(context, moduleContext);
+        this.jsJava.init(context, moduleContext, dnpContextRx.log());
         this.context = context;
         return this;
     }

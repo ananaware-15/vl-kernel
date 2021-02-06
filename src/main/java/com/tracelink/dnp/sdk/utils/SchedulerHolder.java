@@ -11,6 +11,7 @@ public class SchedulerHolder {
 
     protected Scheduler workerScheduler;
     protected Scheduler ioScheduler;
+    protected Scheduler jsScheduler;
     protected Scheduler vertxEventLoopScheduler;
 
     public SchedulerHolder() {
@@ -25,11 +26,16 @@ public class SchedulerHolder {
     public void init(Vertx vertx, ModuleContext moduleContext, Integer threadPoolSize) {
 
         // Setup IO scheduler
-        String prefix = format("%s-%s", moduleContext.getModuleName(), moduleContext.getBuildName());
+        String prefix = format("%s-%s-io", moduleContext.getModuleName(), moduleContext.getBuildName());
         var threadPool = TLThreadHelper.newThreadPoolExecutor(threadPoolSize, threadPoolSize, prefix);
 
         TLThreadHelper.setThreadPoolExecutorService(threadPool);
         ioScheduler = io.reactivex.schedulers.Schedulers.from(threadPool);
+
+        String jsPrefix = format("%s-%s-js", moduleContext.getModuleName(), moduleContext.getBuildName());
+        var jsThreadPool = TLThreadHelper.newThreadPoolExecutor(threadPoolSize, threadPoolSize, jsPrefix);
+
+        jsScheduler = io.reactivex.schedulers.Schedulers.from(jsThreadPool);
 
         // Setup worker scheduler
         var workerName = format("worker-%s-%s", moduleContext.getModuleName(), moduleContext.getBuildName());
@@ -48,6 +54,10 @@ public class SchedulerHolder {
         return ioScheduler;
     }
 
+    public Scheduler js() {
+        return jsScheduler;
+    }
+
     public Scheduler computation() {
         return vertxEventLoopScheduler;
     }
@@ -58,6 +68,10 @@ public class SchedulerHolder {
 
     public void setIoScheduler(Scheduler ioScheduler) {
         this.ioScheduler = ioScheduler;
+    }
+
+    public void setJsScheduler(Scheduler ioReturn) {
+        this.jsScheduler = ioReturn;
     }
 
     public void setVertxEventLoopScheduler(Scheduler vertxEventLoopScheduler) {

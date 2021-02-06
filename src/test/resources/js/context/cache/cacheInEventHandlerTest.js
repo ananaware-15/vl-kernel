@@ -5,10 +5,10 @@
  * @param {*} event - Event data
  */
 function testBasicCacheOperations(context, event) {
-    console.log('***** Handling event on topic: ' + context.headers().event().eventTopic());
-    console.log('***** Hello from handleEvent: ' + event.message);
+    console.log('** Handling event on topic: ' + context.headers().event().eventTopic());
+    console.log('** Hello from handleEvent: ' + event.message);
     context.instanceCache().createCache();
-    console.log('%%%%%%% created cacheClient');
+    console.log('** created cacheClient');
 
     var cache = context.instanceCache().getCache();
     console.log('size of the cache: ' + cache.size())
@@ -63,10 +63,10 @@ function testBasicCacheOperations(context, event) {
  * @param {*} event - Event data
  */
 function testBatchCacheOperations(context, event) {
-    console.log('***** Handling event on topic: ' + context.headers().event().eventTopic());
-    console.log('***** Hello from handleEvent: ' + event.message);
+    console.log('** Handling event on topic: ' + context.headers().event().eventTopic());
+    console.log('** Hello from handleEvent: ' + event.message);
     context.instanceCache().createCache();
-    console.log('%%%%%%% created cacheClient');
+    console.log('** created cacheClient');
 
     var cache = context.instanceCache().getCache();
     console.log('size of the cache: ' + cache.size());
@@ -114,8 +114,8 @@ function testBatchCacheOperations(context, event) {
  * @param {*} event - Event data
  */
 function testCreateCacheWithLoadFunction(context, event) {
-    console.log('***** Handling event on topic: ' + context.headers().event().eventTopic());
-    console.log('***** Hello from handleEvent: ' + event.message);
+    console.log('** Handling event on topic: ' + context.headers().event().eventTopic());
+    console.log('** Hello from handleEvent: ' + event.message);
     let duration = 6.00;
     context.instanceCache().createCache((param) => {
         let a = 1;
@@ -123,7 +123,7 @@ function testCreateCacheWithLoadFunction(context, event) {
         return a + ' ' + param + ' Do Some Expensive operation';
     });
 
-    console.log('%%%%%%% created cacheClient');
+    console.log('** created cacheClient');
 
     let cache = context.instanceCache().getCache();
     console.log('size of the cache: ' + cache.size());
@@ -169,8 +169,8 @@ function testCreateCacheWithLoadFunction(context, event) {
  * @param {*} event - Event data
  */
 function testCreateCacheWithParameters(context, event) {
-    console.log('***** Handling event on topic: ' + context.headers().event().eventTopic());
-    console.log('***** Hello from handleEvent: ' + event.message);
+    console.log('** Handling event on topic: ' + context.headers().event().eventTopic());
+    console.log('** Hello from handleEvent: ' + event.message);
 
     let size = 1.00;
     let duration = 6.00;
@@ -228,11 +228,11 @@ function testCreateCacheWithParameters(context, event) {
  * @param {*} event - Event data
  */
 function testCreateCacheWithLoadFunctionAndParameters(context, event) {
-    console.log('***** Handling event on topic: ' + context.headers().event().eventTopic());
-    console.log('***** Hello from handleEvent: ' + event.message);
+    console.log('** Handling event on topic: ' + context.headers().event().eventTopic());
+    console.log('** Hello from handleEvent: ' + event.message);
 
     let size = 2.00;
-    let duration = 6.00;
+    let duration = 2.00;
     let durationUnit = 'SECONDS';
     context.instanceCache().createCache(size, duration, durationUnit, (param) => {
         let a = 1;
@@ -240,7 +240,7 @@ function testCreateCacheWithLoadFunctionAndParameters(context, event) {
         return a + ' ' + param + ' Do Some Expensive operation';
     });
 
-    console.log('%%%%%%% created cacheClient');
+    console.log('** created cacheClient');
 
     let cache = context.instanceCache().getCache();
     console.log('size of the cache: ' + cache.size());
@@ -309,10 +309,10 @@ function testCreateCacheWithLoadFunctionAndParameters(context, event) {
  * @param {*} event - Event data
  */
 function testCacheOperationsWithComplexType(context, event) {
-     console.log('***** Handling event on topic: ' + context.headers().event().eventTopic());
-     console.log('***** Hello from handleEvent: ' + event.message);
+     console.log('** Handling event on topic: ' + context.headers().event().eventTopic());
+     console.log('** Hello from handleEvent: ' + event.message);
      context.instanceCache().createCache();
-     console.log('%%%%%%% created cacheClient');
+     console.log('** created cacheClient');
 
      var cache = context.instanceCache().getCache();
      console.log('size of the cache: ' + cache.size());

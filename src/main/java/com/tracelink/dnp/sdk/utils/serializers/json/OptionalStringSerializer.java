@@ -23,6 +23,8 @@ public class OptionalStringSerializer extends JsonSerializer<Optional<String>> {
     ) throws IOException {
         if (optionalString.isPresent()) {
             jsonGenerator.writeString(optionalString.get());
+        } else {
+            jsonGenerator.writeNull();
         }
     }
 }

@@ -752,19 +752,20 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      */
     @Override
     public Single<String> generatePresignedUrl(S3PresignedRequest request) {
-        Single<String> action = verifyPolicy(PRESIGN_URL_POLICYNAME)
-                .filter(isVerified -> isVerified)
-                .switchIfEmpty(Single.error(
-                        accessDeniedException("Failed to verify the '" + PRESIGN_URL_POLICYNAME
-                                + "' policy for the user")))
-                .flatMap(isVerified -> {
-                    if (request instanceof S3PresignedToGetRequest) {
-                        return presignedUrlToGetInternal((S3PresignedToGetRequest) request);
-                    } else if (request instanceof S3PresignedToPutRequest) {
-                        return presignedUrlToPutInternal((S3PresignedToPutRequest) request);
-                    }
-                    return Single.error(new BadRequestException("Invalid S3PresignedRequest"));
-                });
+        Single<String> action;
+
+        if (request instanceof S3PresignedToGetRequest) {
+            action = hasAccess(request.getS3Type(), request.getKeyRelative())
+                    .filter(access -> access)
+                    .switchIfEmpty(Single.error(
+                            accessDeniedException("User does not have access to the object "
+                                    + "to create GET presigned URL")))
+                    .flatMap(access -> presignedUrlToGetInternal((S3PresignedToGetRequest) request));
+        } else if (request instanceof S3PresignedToPutRequest) {
+            action = presignedUrlToPutInternal((S3PresignedToPutRequest) request);
+        } else {
+            action = Single.error(new BadRequestException("Invalid S3PresignedRequest"));
+        }
 
         return wrapInMetricsSingle(action, S3MetricRegistry.S3MetricsEnum.GENERATE_PRESIGNED_URL);
     }

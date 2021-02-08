@@ -265,7 +265,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                             .observeOn(RxHelper.scheduler(vertx.getDelegate()),
                                     false, EnvironmentUtils.getEventProcessorBufferSize())
                             .doOnNext(s -> messageConsumer.pause())
-                            .doOnNext(s -> defaultLogger.info("*** Hello from message consumer"))
                             .flatMapCompletable(request -> {
                                 messageConsumer.resume();
                                 return Completable.defer(() -> {

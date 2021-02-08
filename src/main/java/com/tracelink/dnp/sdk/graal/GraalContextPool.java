@@ -12,6 +12,13 @@ import java.util.stream.Collectors;
 public interface GraalContextPool {
 
     /**
+     * Get the pool name.
+     *
+     * @return Pool name
+     */
+    String getName();
+
+    /**
      * Borrow a context from the pool.
      *
      * @return Pooled context

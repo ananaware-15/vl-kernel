@@ -8,12 +8,19 @@ import java.time.Instant;
 import java.util.Optional;
 
 abstract class ContextPoolBase implements GraalContextPool {
+    private final String name;
     final ContextLogger logger;
 
     private long lastLogTime = 0;
 
-    ContextPoolBase(ContextLogger logger) {
+    ContextPoolBase(String name, ContextLogger logger) {
+        this.name = name;
         this.logger = logger;
+    }
+
+    @Override
+    public String getName() {
+        return name;
     }
 
     @Override

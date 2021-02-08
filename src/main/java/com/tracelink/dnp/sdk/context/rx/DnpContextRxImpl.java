@@ -220,7 +220,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                 .withPolicyClientRx(dnpContextRx.policy())
                 .withWvAccessControls(WvAccessControls.create(tokenClient,
                         moduleContext.isLinking(),
-                        moduleContext.getLinkingOff()));
+                        moduleContext.getLinkingOff(), true));
 
         return new S3ClientRxFactory(bldr).createClient();
     }

@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.solution.rx.SolutionClientRx;
 import com.tracelink.dnp.sdk.context.js.JsJava;
 import com.tracelink.dnp.sdk.context.js.JsPromise;
 import com.tracelink.dnp.sdk.context.js.JsPromiseString;
+import io.reactivex.Single;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
 
@@ -24,7 +25,7 @@ public class SolutionClientJs {
      */
     @HostAccess.Export
     public Value id() {
-        JsPromise executor = new JsPromiseString(delegate.id(), jsJava.getModuleContext());
-        return jsJava.createPromise(executor);
+        Single<String> result = delegate.id();
+        return jsJava.toPromiseJsonFromString(result);
     }
 }

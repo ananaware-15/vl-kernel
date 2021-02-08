@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -30,7 +31,6 @@ import com.tracelink.dnp.sdk.models.s3.StaticS3;
 import com.tracelink.dnp.sdk.models.s3.TransferS3;
 import com.tracelink.dnp.sdk.utils.CaseUtils;
 import com.tracelink.dnp.sdk.utils.ProcessChainUtils;
-import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -65,8 +65,6 @@ import software.amazon.awssdk.services.s3.model.GetObjectTaggingRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectTaggingResponse;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
-import software.amazon.awssdk.services.s3.model.GetObjectTaggingRequest;
-import software.amazon.awssdk.services.s3.model.GetObjectTaggingResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
@@ -178,7 +176,6 @@ public abstract class BaseS3Client {
         this.messageClient = messageClient;
         this.messageClientRx = messageClientRx;
         this.moduleContext = moduleContext;
-        this.moduleContext.
 
         this.isLinkingOn = wvAccessControls.isLinkingOn();
         this.linkingOffObjectTypes = wvAccessControls.getLinkingOffObjectTypes();
@@ -202,18 +199,20 @@ public abstract class BaseS3Client {
                            AwsClientConfiguration clientConfig, ContextLogger contextLogger,
                            SchemaValidator schemaValidator, S3MetricRegistry s3MetricRegistry,
                            MessageClient messageClient, boolean isFactGenerationDisabled,
-                           WvAccessControls wvAccessControls) {
+                           WvAccessControls wvAccessControls, ModuleContext moduleContext) {
         this(vertx, dnpHeaderData, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
-                s3MetricRegistry, messageClient, null, isFactGenerationDisabled, wvAccessControls);
+                s3MetricRegistry, messageClient, null, isFactGenerationDisabled, wvAccessControls,
+                moduleContext);
     }
 
     protected BaseS3Client(Vertx vertx, DnpHeaderData dnpHeaderData, S3Client s3Client, S3AsyncClient s3AsyncClient,
                            AwsClientConfiguration clientConfig, ContextLogger contextLogger,
                            SchemaValidator schemaValidator, S3MetricRegistry s3MetricRegistry,
                            MessageClientRx messageClientRx, boolean isFactGenerationDisabled,
-                           WvAccessControls wvAccessControls) {
+                           WvAccessControls wvAccessControls, ModuleContext moduleContext) {
         this(vertx, dnpHeaderData, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
-                s3MetricRegistry, null, messageClientRx, isFactGenerationDisabled, wvAccessControls);
+                s3MetricRegistry, null, messageClientRx, isFactGenerationDisabled, wvAccessControls,
+                moduleContext);
     }
 
     private void initialize() throws WvConfigException {

@@ -37,7 +37,6 @@ public class S3ClientRxBuilder extends BaseS3ClientBuilder<S3ClientRxBuilder> {
 
     /**
      * Set the policyClientRx to use on this builder
-     *
      * @param policyClientRx the policy client to use
      * @return S3ClientRxBuilder
      */

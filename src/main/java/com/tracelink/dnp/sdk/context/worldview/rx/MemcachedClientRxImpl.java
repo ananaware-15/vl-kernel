@@ -2,10 +2,13 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
+import com.tracelink.wvcache.rx.datacache.DataCacheRxLoader;
+import com.tracelink.wvcache.rx.datacache.DataLoader;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -21,8 +24,7 @@ public class MemcachedClientRxImpl implements MemcachedClientRx {
      * @param memcachedClientDelegate the memcachedClientDelegate
      * @param logger the logger
      */
-    private MemcachedClientRxImpl(MemcachedClientDelegate memcachedClientDelegate,
-                                 ContextLogger logger) {
+    private MemcachedClientRxImpl(MemcachedClientDelegate memcachedClientDelegate, ContextLogger logger) {
         this.memcachedClientDelegate = memcachedClientDelegate;
         this.logger = logger;
     }
@@ -38,11 +40,16 @@ public class MemcachedClientRxImpl implements MemcachedClientRx {
         return new MemcachedClientRxImpl(delegate, logger);
     }
 
+
+    public Single<Map<String,String>> getWithLoader(Set<String> keys, DataLoader loader, ContextLogger logger) {
+        return memcachedClientDelegate.getWithLoad(keys, loader, logger);
+    }
+
     @Override
     public Single<String> get(String key) {
         return memcachedClientDelegate.get(key, logger);
     }
-
+    
     @Override
     public Single<Map<String, String>> get(Set<String> keys) {
         return memcachedClientDelegate.get(keys, logger);

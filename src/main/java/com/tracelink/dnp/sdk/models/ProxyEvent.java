@@ -8,6 +8,7 @@ public class ProxyEvent {
     private String targetEvent;
     private String targetAppName;
     private String[] policies = new String[0];
+    private String[] enforcementPoints = new String[0];
 
     public String getInput() {
         return input;
@@ -47,6 +48,14 @@ public class ProxyEvent {
 
     public void setPolicies(String[] policies) {
         this.policies = policies;
+    }
+
+    public String[] getEnforcementPoints() {
+        return enforcementPoints;
+    }
+
+    public void setEnforcementPoints(String[] enforcementPoints) {
+        this.enforcementPoints = enforcementPoints;
     }
 
     @Override

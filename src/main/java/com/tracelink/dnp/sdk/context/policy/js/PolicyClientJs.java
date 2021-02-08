@@ -2,8 +2,6 @@ package com.tracelink.dnp.sdk.context.policy.js;
 
 import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
 import com.tracelink.dnp.sdk.context.js.JsJava;
-import com.tracelink.dnp.sdk.context.js.JsPromise;
-import com.tracelink.dnp.sdk.context.js.JsPromiseBoolean;
 import io.reactivex.Single;
 import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
@@ -28,7 +26,7 @@ public class PolicyClientJs {
     @HostAccess.Export
     public Value verify(String policyName) {
         Single<Boolean> result = delegate.verify(policyName);
-        return createPromise(result);
+        return jsJava.toPromiseBoolean(result);
     }
 
     /**
@@ -40,11 +38,11 @@ public class PolicyClientJs {
      */
     @HostAccess.Export
     public Value verify(String policyName, JsonObject jsonObject) {
-        com.tracelink.dnp.utils.parser.JsonObject tlJsonObject = new
-                com.tracelink.dnp.utils.parser.JsonObject(jsonObject.getMap());
+        com.tracelink.dnp.utils.parser.JsonObject tlJsonObject =
+                com.tracelink.dnp.utils.parser.JsonObject.of(jsonObject.getMap());
 
         Single<Boolean> result = delegate.verify(policyName, tlJsonObject);
-        return createPromise(result);
+        return jsJava.toPromiseBoolean(result);
     }
 
     /**
@@ -54,10 +52,5 @@ public class PolicyClientJs {
      */
     public PolicyClientRx nativeClient() {
         return delegate;
-    }
-
-    private Value createPromise(Single<Boolean> result) {
-        JsPromise executor = new JsPromiseBoolean(result);
-        return jsJava.createPromise(executor);
     }
 }

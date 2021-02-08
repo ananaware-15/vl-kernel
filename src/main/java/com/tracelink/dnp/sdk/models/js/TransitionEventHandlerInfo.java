@@ -6,6 +6,7 @@ public class TransitionEventHandlerInfo {
     private String toState;
     private String handler;
     private String objectType;
+    private String[] enforcementPoints = new String[0];
 
     TransitionEventHandlerInfo() {
     }
@@ -40,5 +41,13 @@ public class TransitionEventHandlerInfo {
 
     public void setObjectType(String objectType) {
         this.objectType = objectType;
+    }
+
+    public String[] getEnforcementPoints() {
+        return enforcementPoints;
+    }
+
+    public void setEnforcementPoints(String[] enforcementPoints) {
+        this.enforcementPoints = enforcementPoints;
     }
 }

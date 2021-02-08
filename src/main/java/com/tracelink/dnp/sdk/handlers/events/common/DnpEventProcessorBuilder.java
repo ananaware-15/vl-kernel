@@ -35,7 +35,6 @@ import static java.util.Objects.isNull;
 public class DnpEventProcessorBuilder {
 
     private Vertx vertx;
-    private ExecutorService threadPool;
     private JsonObject config;
     private String licensePlate;
     private DnpEventHandler eventHandler;
@@ -88,11 +87,6 @@ public class DnpEventProcessorBuilder {
 
     public DnpEventProcessorBuilder withVertx(Vertx vertx) {
         this.vertx = vertx;
-        return this;
-    }
-
-    public DnpEventProcessorBuilder withThreadPool(ExecutorService threadPool) {
-        this.threadPool = threadPool;
         return this;
     }
 
@@ -159,10 +153,6 @@ public class DnpEventProcessorBuilder {
 
     public Vertx getVertx() {
         return vertx;
-    }
-
-    public ExecutorService getThreadPool() {
-        return threadPool;
     }
 
     public JsonObject getConfig() {
@@ -297,15 +287,12 @@ public class DnpEventProcessorBuilder {
     private Try<Void> preflightCheck(String prefix) {
         this.prefix = prefix;
         return Try.run(() -> {
-            if (!ObjectUtils.allNotNull(vertx, threadPool, config, licensePlate, moduleContext, vaultKeyLoader)
+            if (!ObjectUtils.allNotNull(vertx, config, licensePlate, moduleContext, vaultKeyLoader)
                     || (isNull(eventHandler) && isNull(eventHandlerRx) && isNull(jsHandlerInfo))) {
 
                 List<String> missing = Lists.newArrayList();
                 if (isNull(vertx)) {
                     missing.add("vertx");
-                }
-                if (isNull(threadPool)) {
-                    missing.add("threadPool");
                 }
                 if (isNull(config)) {
                     missing.add("config");

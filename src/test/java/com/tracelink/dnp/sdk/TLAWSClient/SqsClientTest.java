@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.SQSClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.awsclient.sqsutils.SQSSubscriberIml;
 import com.tracelink.dnp.sdk.awsclient.sqsutils.SqsRequestQueuePollingTask;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.reactivex.core.Vertx;
@@ -24,6 +25,7 @@ import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static java.lang.String.format;
 import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
@@ -44,6 +46,7 @@ public class SqsClientTest {
     private static SQSSubscriberIml.SQSSubscriberMetrics metrics;
     private static ConcurrentHashMap<String, Integer> errorCounter;
     private static SQSClient sqsClient;
+    private static ModuleContext moduleContext;
     private static ContextLogger contextLogger;
 
 
@@ -61,6 +64,15 @@ public class SqsClientTest {
                           .waitTimeSeconds(10)
                           .maxNumberOfMessages(10)
                           .build();
+
+        moduleContext = ModuleContext.builder().withApplicationId(uuid()).withAppName("test")
+                .withModuleName("mod")
+                .withManifestId("manid")
+                .withBuildName("build1")
+                .withModuleType("java")
+                .withModuleName("modname")
+                .withDeployedAt(".")
+                .build();
         errorCounter = new ConcurrentHashMap<String, Integer>();
 
 
@@ -95,7 +107,8 @@ public class SqsClientTest {
                 .thenReturn(listOfMessages);
 
 
-        SqsRequestQueuePollingTask.pollAndProcess(request, sqsClient, 0, metrics, function, errorCounter, contextLogger)
+        SqsRequestQueuePollingTask.pollAndProcess(request, sqsClient, 0, metrics, function, errorCounter, moduleContext,
+                contextLogger)
                 .doOnComplete(() -> assertEquals( metrics.msgPolled.get(), NO_OF_MESSAGES))
                 .doOnComplete(() -> assertEquals( metrics.msgDeleted.get(), NO_OF_MESSAGES))
                 .blockingGet();
@@ -119,7 +132,8 @@ public class SqsClientTest {
                 .thenThrow(new RuntimeException("No connection to AWS"));
 
 
-        SqsRequestQueuePollingTask.pollAndProcess(request, sqsClient, 0, metrics, function, errorCounter, contextLogger)
+        SqsRequestQueuePollingTask.pollAndProcess(request, sqsClient, 0, metrics, function, errorCounter,
+                moduleContext, contextLogger)
                 .doOnComplete(() -> assertEquals( metrics.msgPolled.get(), 0))
                 .test()
                 .assertNoErrors();
@@ -134,7 +148,8 @@ public class SqsClientTest {
                 .thenReturn(listOfMessages);
 
 
-        SqsRequestQueuePollingTask.pollAndProcess(request, sqsClient, 0, metrics, function, errorCounter, contextLogger)
+        SqsRequestQueuePollingTask.pollAndProcess(request, sqsClient, 0, metrics, function, errorCounter, moduleContext,
+                contextLogger)
                 .doOnComplete(() -> assertEquals( metrics.msgPolled.get(), 0))
                 .test()
                 .assertNoErrors();
@@ -159,7 +174,8 @@ public class SqsClientTest {
         when(function.apply(any()))
                 .thenReturn(Try.failure(new RuntimeException("Faild to process msg")));
 
-        SqsRequestQueuePollingTask.pollAndProcess(request, sqsClient, 1, metrics, function, errorCounter, contextLogger)
+        SqsRequestQueuePollingTask.pollAndProcess(request, sqsClient, 1, metrics, function, errorCounter, moduleContext,
+                contextLogger)
                 .doOnComplete(() -> assertEquals( metrics.msgPolled.get(), NO_OF_MESSAGES))
                 .doOnComplete(() -> assertEquals( metrics.msgDeleted.get(), NO_OF_MESSAGES))
                 .blockingGet();

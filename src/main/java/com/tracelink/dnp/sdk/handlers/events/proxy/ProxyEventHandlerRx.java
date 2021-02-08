@@ -34,6 +34,10 @@ public class ProxyEventHandlerRx extends DnpEventHandlerRx<GenericTLObject, Gene
         return proxyEvent.getPolicies();
     }
 
+    public String[] getEnforcementPoints() {
+        return proxyEvent.getEnforcementPoints();
+    }
+
     @Override
     public Single<GenericTLObject> processEvent(DnpContextRx context, GenericTLObject event) {
         return context.transport().events()

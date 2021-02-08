@@ -49,7 +49,7 @@ public class StandardContextPool extends ContextPoolBase implements GraalContext
                                Map<String, Object> configMap,
                                String deployedAt,
                                ContextLogger logger) {
-        super(logger);
+        super(name, logger);
 
         int maxTotal = getInteger(configMap, "jsContextMaxTotal", DEFAULT_MAX_TOTAL);
 

@@ -76,17 +76,20 @@ public class TLOpaClient {
      * @return calculated document
      */
     public Single<String> getDataWithInput(String dataPath, String input) {
-        String newDataPath = StringUtils.endsWith(dataPath, ".rego.allow")
-                             ? StringUtils.removeEnd(dataPath, ".rego.allow") + ".allow"
-                             : dataPath;
         return Try.of(() -> httpClient
                 .post(portNumber, OpaConfigurationConstants.BASE_URL,
                         VERSION_PREFIX + DATA_OPERATION + "/"
-                                + newDataPath.replaceAll("\\.", "/"))
+                                + removeRegoWordFromDocumentDataPath(dataPath).replaceAll("\\.", "/"))
                 .as(BodyCodec.string())
                 .rxSendBuffer(Buffer.buffer(input))
                 .map(HttpResponse::body))
                 .getOrElseGet(Single::error);
+    }
+
+    static String removeRegoWordFromDocumentDataPath(String documentDataPath) {
+        return StringUtils.endsWith(documentDataPath, ".rego.allow")
+               ? StringUtils.removeEnd(documentDataPath, ".rego.allow") + ".allow"
+               : documentDataPath;
     }
 
     private boolean checkOkSuccess(HttpResponse<JsonObject> response) {

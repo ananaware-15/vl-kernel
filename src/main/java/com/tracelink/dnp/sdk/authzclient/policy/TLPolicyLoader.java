@@ -100,8 +100,8 @@ public class TLPolicyLoader {
      * @return list of policy that end with specific name
      */
     public List<String> searchPolicyEndWith(String policyName) {
-        //TODO: this mapping might change during the future impl of policyLoader
-        // but there should be a function that supports "searchPolicyEndWith" feature
+        //TODO: when all the apps are transitioned to policy bundle pulling by their opa container all policies will
+        // end with .rego . At that time the check for endsWith will check only the policy name.
         return currentPolicies
                 .values()
                 .stream()

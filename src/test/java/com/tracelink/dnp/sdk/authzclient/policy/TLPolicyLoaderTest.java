@@ -12,6 +12,8 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.tuple.Pair;
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -21,18 +23,24 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
-import static org.mockito.Mockito.when;
-import static org.powermock.api.mockito.PowerMockito.mock;
+import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.when;
+import static org.powermock.api.mockito.PowerMockito.mock;
 
 @RunWith(PowerMockRunner.class)
 @PrepareForTest({Context.class, Events.class, ContextLogger.class, TLOpaClient.class, LivenessManager.class})
 public class TLPolicyLoaderTest {
     private Vertx vertx;
+    private TLPolicyLoader policyLoader;
+
+    @Mock
+    private LivenessManager livenessManager;
 
     @Mock
     private ContextLogger policyLogger;
@@ -82,23 +90,35 @@ public class TLPolicyLoaderTest {
         context = PowerMockito.mock(Context.class);
         when(context.log()).thenReturn(contextLogger);
         when(context.client()).thenReturn(clients);
+
+        livenessManager = mock(LivenessManager.class);
+        PowerMockito.mockStatic(LivenessManager.class);
+        PowerMockito.when(LivenessManager.getInstance()).thenReturn(livenessManager);
+
+        this.policyLoader = createTLPolicyLoader();
     }
 
-    @Test
-    public void periodicPolling_Successful_NoPoliciesResult() throws HttpCodedException {
+    @After
+    public void destroy() {
+        vertx.close();
+        policyLoader = null;
+    }
+
+    private TLPolicyLoader createTLPolicyLoader() {
         int opaClientPort = 1000;
         String applicationId = "123";
         Long policyLoaderIntervalMs = 1L; // Poll often
         String appName = "my-app";
 
-        LivenessManager livenessManager = mock(LivenessManager.class);
+        return TLPolicyLoader.create(vertx, opaClientPort, applicationId, policyLoaderIntervalMs,
+                policyLogger, appName, tlOpaClient, moduleContext);
+    }
 
-        PowerMockito.mockStatic(LivenessManager.class);
-        PowerMockito.when(LivenessManager.getInstance()).thenReturn(livenessManager);
-
+    @Test
+    public void periodicPolling_Successful_NoPoliciesResult() throws HttpCodedException {
         AuthorizationManagerGetPoliciesForApplicationResponseV1 policyResponse =
                 new AuthorizationManagerGetPoliciesForApplicationResponseV1()
-                .withPolicies(List.of());
+                        .withPolicies(List.of());
 
         PowerMockito.when(events
                 .sendRx(eq(GET_ALL_POLICY_ADDR),
@@ -108,28 +128,16 @@ public class TLPolicyLoaderTest {
                         eq(AuthorizationManagerGetPoliciesForApplicationResponseV1.class)))
                 .thenReturn(Single.just(policyResponse));
 
-        TLPolicyLoader policyLoader = TLPolicyLoader.create(
-                vertx, opaClientPort, applicationId, policyLoaderIntervalMs, policyLogger, appName, tlOpaClient, moduleContext);
-
         policyLoader.startPolicyLoading(context)
                 .test()
                 .assertComplete()
-                .awaitDone(10, TimeUnit.SECONDS);;
+                .awaitDone(10, TimeUnit.SECONDS);
     }
 
     @Test
     public void periodicPolling_Failed() throws HttpCodedException {
-        int opaClientPort = 1000;
-        String applicationId = "123";
-        Long policyLoaderIntervalMs = 30000L;
-        String appName = "my-app";
-
-        LivenessManager livenessManager = mock(LivenessManager.class);
         PowerMockito.doNothing().when(livenessManager)
                 .setAliveStatusFalse("authorization-manager periodicPolling failed");
-
-        PowerMockito.mockStatic(LivenessManager.class);
-        PowerMockito.when(LivenessManager.getInstance()).thenReturn(livenessManager);
 
         Exception errorResponse = new Exception("authorization-manager error response");
 
@@ -141,12 +149,27 @@ public class TLPolicyLoaderTest {
                         eq(AuthorizationManagerGetPoliciesForApplicationResponseV1.class)))
                 .thenReturn(Single.error(errorResponse));
 
-        TLPolicyLoader policyLoader = TLPolicyLoader.create(
-                vertx, opaClientPort, applicationId, policyLoaderIntervalMs, policyLogger, appName, tlOpaClient, moduleContext);
-
         policyLoader.startPolicyLoading(context)
                 .test()
                 .assertErrorMessage(errorResponse.getMessage())
-                .awaitDone(10, TimeUnit.SECONDS);;
+                .awaitDone(10, TimeUnit.SECONDS);
     }
+
+    @Test
+    public void testSearchPolicyEndWith() {
+        Pair<String, String> oldPolicy = Pair.of(uuid(), "system.authorization.manager");
+        Pair<String, String> newPolicy = Pair.of(uuid(), "system.environment.manager.rego");
+        policyLoader.addCurrentPolicies(Map.of(oldPolicy.getLeft(), oldPolicy.getRight(),
+                newPolicy.getLeft(), newPolicy.getRight()));
+
+        //verify policy with old name structure can be found
+        //Note when transition to new policy name structure is done this check should be removed
+        assertEquals(1, policyLoader.searchPolicyEndWith("authorization.manager").size());
+        assertEquals(oldPolicy.getRight(), policyLoader.searchPolicyEndWith("authorization.manager").get(0));
+
+        //verify policy with new name structure can be found
+        assertEquals(1, policyLoader.searchPolicyEndWith("environment.manager.rego").size());
+        assertEquals(newPolicy.getRight(), policyLoader.searchPolicyEndWith("environment.manager.rego").get(0));
+    }
+
 }

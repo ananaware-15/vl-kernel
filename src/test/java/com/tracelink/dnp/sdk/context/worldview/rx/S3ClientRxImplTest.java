@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetRequest;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToPutRequest;
@@ -35,10 +36,8 @@ import org.powermock.api.mockito.PowerMockito;
 import software.amazon.awssdk.services.s3.model.AbortMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CompletedPart;
-import software.amazon.awssdk.services.s3.model.CopyObjectResponse;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
-import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.PutObjectTaggingRequest;
 import software.amazon.awssdk.services.s3.model.Tag;
@@ -135,18 +134,13 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 s3MetricRegistry,
                 schemaValidator,
                 dnpPolicyClientRxImplMock,
+                Mockito.mock(MessageClientRx.class),
+                false,
                 wvAccessControls,
                 contextLogger);
 
 
         s3ClientRxUnderTest = PowerMockito.spy(s3ClientRx);
-
-        Map<String, String> metadata = new HashMap<>();
-        metadata.put("ownerId", ownerId);
-        metadata.put("schemaId", "user-schema.json");
-        metadata.put("objectTypeSchemaVersion", "1");
-        PowerMockito.doReturn(Single.just(metadata))
-                .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
         // add a test modeled json object
         String testKey1 = "test-json-object";
@@ -205,12 +199,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     }
 
     private static void addToBucket(S3TypeEnum s3TypeEnum) throws Exception {
-        Map<String, String> metadata = new HashMap<>();
-        metadata.put("ownerId", ownerId);
-        metadata.put("schemaId", "user-schema.json");
-        metadata.put("objectTypeSchemaVersion", "1");
-        PowerMockito.doReturn(Single.just(metadata))
-                .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
         // add a test modeled json object
         String testKey1 = "test-json-object";
@@ -719,9 +707,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     public void testGetMetadata_InvalidKey() throws Exception {
         String testKey = "testGetMetadata_InvalidKey";
 
-        PowerMockito.doReturn(Single.error(NoSuchKeyException.builder().build()))
-                .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
-
         // try to get the metadata -> expected to return null (invalid key)
         final Object[] out = {null};
         final Throwable[] err = {null};
@@ -1102,13 +1087,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     public void testUpdateModeledData_MultiVersionSchema() throws Exception {
         String testKey = "test-json-object";
 
-        Map<String, String> metadata = new HashMap<>();
-        metadata.put("ownerId", ownerId);
-        metadata.put("schemaId", "user-schema.json");
-        metadata.put("objectTypeSchemaVersion", "1");
-        PowerMockito.doReturn(Single.just(metadata))
-                .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
-
         // same schema version
         JsonObject jsonObjectV1 = new JsonObject()
                 .put("schemaId", "user-schema.json")
@@ -1140,13 +1118,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .test().awaitCount(1);
         Assert.assertNotNull(out0[0]);          // expecting the result
         Assert.assertNull(err0[0]);
-
-        metadata = new HashMap<>();
-        metadata.put("ownerId", ownerId);
-        metadata.put("schemaId", "user-schema.json");
-        metadata.put("objectTypeSchemaVersion", "1");
-        PowerMockito.doReturn(Single.just(metadata))
-                .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
         // higher schema version
         JsonObject jsonObjectV2 = new JsonObject()
@@ -1181,14 +1152,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertNotNull(out1[0]);          // expecting the result
         Assert.assertNull(err1[0]);
 
-        // lower schema version
-        metadata = new HashMap<>();
-        metadata.put("ownerId", ownerId);
-        metadata.put("schemaId", "user-schema.json");
-        metadata.put("objectTypeSchemaVersion", "2");
-        PowerMockito.doReturn(Single.just(metadata))
-                .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
-
         // try to update the object with schema version 1 (must fail - cannot update to a lower version of the schema)
         final Object[] out2 = {null};
         final Throwable[] err2 = {null};
@@ -1204,13 +1167,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertNotNull(err2[0]);             // expecting to fail
 
         // invalid schema version
-        metadata = new HashMap<>();
-        metadata.put("ownerId", ownerId);
-        metadata.put("schemaId", "user-schema.json");
-        metadata.put("objectTypeSchemaVersion", "2");
-        PowerMockito.doReturn(Single.just(metadata))
-                .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
-
         JsonObject jsonObjectV2WithInvalidSchemaId = new JsonObject()
                 .put("schemaId", "invalid-user-schema.json")
                 .put("objectTypeSchemaVersion", 2)

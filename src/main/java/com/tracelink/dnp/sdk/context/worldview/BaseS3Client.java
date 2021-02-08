@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -12,6 +13,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPipelineManagerDataMeshFactV1;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
@@ -31,6 +33,7 @@ import com.tracelink.dnp.sdk.utils.ProcessChainUtils;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
@@ -41,6 +44,7 @@ import com.tracelink.wv.utils.security.AccessControlHelper;
 import com.tracelink.wv.utils.util.json.JsonAttributes;
 import com.tracelink.wv.utils.util.json.JsonUtils;
 import io.reactivex.Maybe;
+import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.CollectionUtils;
@@ -106,7 +110,6 @@ public abstract class BaseS3Client {
     protected static final String SCHEMA_ID = "schemaId";
     protected static final String SCHEMA_VERSION = "objectTypeSchemaVersion";
     protected static final String OBJECT_TYPE = "objectType";
-    protected static final String DATAMESH_FACT_MESSAGE_TYPE = "datamesh-pipeline-manager:datamesh-fact-messageType";
 
     protected Map<String, S3BucketConfiguration> bucketMap;
     protected Map<Class<? extends IS3Category>, List<String>> s3TypeToBucketMap;
@@ -133,6 +136,7 @@ public abstract class BaseS3Client {
     boolean isLinkingOn;
     Set<String> linkingOffObjectTypes;
     boolean isAccessControlsDisabled;
+    protected boolean isFactGenerationDisabled;
     TLAuthzTokenClient tokenClient;
 
     // type of buckets supported
@@ -153,6 +157,7 @@ public abstract class BaseS3Client {
                            S3MetricRegistry s3MetricRegistry,
                            MessageClient messageClient,
                            MessageClientRx messageClientRx,
+                           boolean isFactGenerationDisabled,
                            WvAccessControls wvAccessControls) {
         this.vertx = vertx;
         this.ownerId = dnpHeaderData.getOwnerId();
@@ -171,6 +176,7 @@ public abstract class BaseS3Client {
         this.isLinkingOn = wvAccessControls.isLinkingOn();
         this.linkingOffObjectTypes = wvAccessControls.getLinkingOffObjectTypes();
         this.isAccessControlsDisabled = wvAccessControls.isAccessControlsDisabled();
+        this.isFactGenerationDisabled = isFactGenerationDisabled;
         this.tokenClient = wvAccessControls.getTokenClient();
 
         this.writeRequestProcessorChain = new WriteRequestProcessorChain(contextLogger);
@@ -188,17 +194,19 @@ public abstract class BaseS3Client {
     protected BaseS3Client(Vertx vertx, DnpHeaderData dnpHeaderData, S3Client s3Client, S3AsyncClient s3AsyncClient,
                            AwsClientConfiguration clientConfig, ContextLogger contextLogger,
                            SchemaValidator schemaValidator, S3MetricRegistry s3MetricRegistry,
-                           MessageClient messageClient, WvAccessControls wvAccessControls) {
+                           MessageClient messageClient, boolean isFactGenerationDisabled,
+                           WvAccessControls wvAccessControls) {
         this(vertx, dnpHeaderData, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
-                s3MetricRegistry, messageClient, null, wvAccessControls);
+                s3MetricRegistry, messageClient, null, isFactGenerationDisabled, wvAccessControls);
     }
 
     protected BaseS3Client(Vertx vertx, DnpHeaderData dnpHeaderData, S3Client s3Client, S3AsyncClient s3AsyncClient,
                            AwsClientConfiguration clientConfig, ContextLogger contextLogger,
                            SchemaValidator schemaValidator, S3MetricRegistry s3MetricRegistry,
-                           MessageClientRx messageClientRx, WvAccessControls wvAccessControls) {
+                           MessageClientRx messageClientRx, boolean isFactGenerationDisabled,
+                           WvAccessControls wvAccessControls) {
         this(vertx, dnpHeaderData, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
-                s3MetricRegistry, null, messageClientRx, wvAccessControls);
+                s3MetricRegistry, null, messageClientRx, isFactGenerationDisabled, wvAccessControls);
     }
 
     private void initialize() throws WvConfigException {
@@ -721,6 +729,10 @@ public abstract class BaseS3Client {
         }
     }
 
+    protected Single<Boolean> doesObjectExistInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
+        return doesObjectExistInternal(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative));
+    }
+
     protected Boolean doesObjectExistBlocking(String bucket, String fullKey) {
         return doesObjectExistInternal(bucket, fullKey).blockingGet();
     }
@@ -735,16 +747,42 @@ public abstract class BaseS3Client {
 
             return RxUtils.fromFuture(s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))
                     .map(response -> response.response().metadata())
-                    .onErrorResumeNext(ex -> Single.error(ex))
-                    .doOnError(error ->
-                            contextLogger.error("Failed to retrieve s3 object metadata " + fullKey, error));
+                    .map(this::convertMetadataKeysToCamelCase)
+                    .map(this::removeSchemaPrefixFromMetadata)
+                    .onErrorResumeNext(e -> {
+                        contextLogger.debug("Failed to get metadata", e);
+                        return Single.error(e);
+                    });
         } else {
             return Single.error(new IllegalArgumentException("keyRelative cannot be empty"));
         }
     }
 
+    protected Single<Map<String, String>> getObjectMetadata(S3TypeEnum s3TypeEnum, String keyRelative) {
+        return getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative));
+    }
+
     protected Map<String, String> getObjectMetadataBlocking(String bucket, String fullKey) {
         return getObjectMetadata(bucket, fullKey).blockingGet();
+    }
+
+    protected Single<List<Pair<String, Map<String, String>>>> getObjectsMetadata(
+            S3TypeEnum s3TypeEnum,
+            List<String> keyRelatives) {
+        return Observable.fromIterable(keyRelatives)
+                .filter(keyRelative -> {
+                    if (isEmpty(keyRelative)) {
+                        throw emptyKeyRelativeException();
+                    }
+                    return true;
+                })
+                .flatMap(keyRelative -> {
+                    String bucket = getBucketByType(s3TypeEnum);
+                    String fullKey = generateKey(s3TypeEnum, keyRelative);
+                    return getObjectMetadata(bucket, fullKey)
+                            .map(metadata -> Pair.of(keyRelative, metadata))
+                            .toObservable();
+                }).toList();
     }
 
     protected void gorBuilder(String bucketName, String key, GetObjectRequest.Builder gor) {
@@ -915,9 +953,10 @@ public abstract class BaseS3Client {
     protected Single<Boolean> hasAccess(S3TypeEnum s3TypeEnum, String keyRelative) {
         // get the metadata
         return getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative))
-                .map(this::convertMetadataKeysToCamelCase)
-                .map(camelCaseMetadata -> {
-                    return hasAccess(keyRelative, camelCaseMetadata);
+                .map(metadata -> hasAccess(keyRelative, metadata))
+                .onErrorResumeNext(e -> {
+                    contextLogger.debug("Failed to verify if the user has access on object: {}", keyRelative, e);
+                    return Single.just(false);
                 });
     }
 
@@ -957,9 +996,7 @@ public abstract class BaseS3Client {
         Schema schema = schemaValidator.getSchema(dataSchemaId, dataObjectTypeSchemaVersion);
 
         boolean isLinkingEnabled = !isEmpty(dataSchemaId)
-                && isLinkingEnabled(dataSchemaId,
-                isLinkingOn,
-                linkingOffObjectTypes);
+                && isLinkingEnabled(dataSchemaId, isLinkingOn, linkingOffObjectTypes);
 
         boolean result;
 
@@ -1200,29 +1237,39 @@ public abstract class BaseS3Client {
      * @param objectFromStore   objectFromStore
      * @param action            action
      * @return PipelineRequestContextPack
-     * @throws Exception
+     * @throws Exception in case of unable to process the pipeline request
      */
     protected Single<PipelineRequestContextPack> processPipelineRequest(
             JsonObject objectFromRequest, JsonObject objectFromStore, FactGenerator.Action action) throws Exception {
 
         // build the Pipeline Context
         PipelineRequestContextPack pack = new PipelineRequestContextPack();
+        pack.setContextLogger(contextLogger);
+
+        // todo: need to replace the below with the actual model that is fetched from MDM
+        JsonNode dataModel = ProcessChainUtils.createEmptyNode();
+
         PipelineRequestContext context = PipelineRequestContext.builder()
-                .setObjectId(ProcessChainUtils.extractId(objectFromRequest).get())
-                .setBusinessObjectName(ProcessChainUtils.extractObjectType(objectFromRequest).get())
-                .setBusinessObjectVersion(
-                        ProcessChainUtils.extractDataVersion(objectFromRequest).get())
+                .setDataModel(dataModel)
+                .setObjectId(ProcessChainUtils.extractId(dataModel).get())
+                .setBusinessObjectName(ProcessChainUtils.extractObjectType(dataModel).get())
+                .setBusinessObjectVersion(ProcessChainUtils.extractDataVersion(dataModel).get())
                 .setOnBehalfOfApplication("onBehalfOfApplication")
-                .setPayloadFromRequest(
-                        ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromRequest))
-                .setPayloadFromStore(ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromRequest))
+                .setPayloadFromRequest(ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromRequest))
+                .setPayloadFromStore(ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromStore))
                 .setAction(action)
                 .setReasonForChange("")
                 .build();
         pack.setPipelineRequestContextList(Arrays.asList(context));
 
         WriteRequestProcessorChain writeRequestProcessorChain = new WriteRequestProcessorChain(contextLogger);
-        return writeRequestProcessorChain.handle(pack);
+        return writeRequestProcessorChain.handle(pack)
+                .doOnSuccess(contextPack -> {
+                    contextLogger.info("Successfully processed pipeline request");
+                })
+                .doOnError(e -> {
+                    contextLogger.error("Failed to process pipeline request", e);
+                });
     }
 
     /*
@@ -1256,14 +1303,10 @@ public abstract class BaseS3Client {
 
     private Single<Boolean> hasAccessToS3Object(S3TypeEnum s3TypeEnum, S3Object s3Object) {
         return getObjectMetadata(getBucketByType(s3TypeEnum), s3Object.key())
-                .map(this::convertMetadataKeysToCamelCase)
-                .map(camelCaseMetadata -> {
-                    // if user does not have access, return false
-                    if (!hasAccess(s3Object.key(), camelCaseMetadata)) {
-                        return false;
-                    } else {
-                        return true;
-                    }
+                .map(metadata -> hasAccess(s3Object.key(), metadata))
+                .onErrorResumeNext(e -> {
+                    contextLogger.debug("Failed to verify if the user has access on object: {}", s3Object.key(), e);
+                    return Single.just(false);
                 });
     }
 
@@ -1277,10 +1320,65 @@ public abstract class BaseS3Client {
      * @param linkingOffObjectTypes list of object types on which linking is not applied
      * @return isLinkingEnabled
      */
-    public static boolean isLinkingEnabled(String objectType, boolean isLinkingOn, Set<
-            String> linkingOffObjectTypes) {
+    public static boolean isLinkingEnabled(String objectType, boolean isLinkingOn, Set<String> linkingOffObjectTypes) {
         return isLinkingOn
                 && (CollectionUtils.isEmpty(linkingOffObjectTypes)
                 || (!CollectionUtils.isEmpty(linkingOffObjectTypes) && !linkingOffObjectTypes.contains(objectType)));
+    }
+
+    /**
+     * Publish fact message using MessageClientRx
+     *
+     * @param contextPack contextPack
+     * @return PipelineRequestContextPack
+     * @throws WvClientException in case of MessageClientRx is not initialized
+     */
+    public PipelineRequestContextPack publishFactMessageRx(PipelineRequestContextPack contextPack)
+            throws WvClientException {
+        if (messageClientRx == null) {
+            String message = "Unable to publish fact message: MessageClientRx passed to S3ClientRx instance is null";
+            contextLogger.info(message);
+            throw new WvClientException(message);
+        }
+
+        contextPack.getPipelineRequestContextList()
+                .stream()
+                .filter(context -> context.getDataMeshFactMessage() != null)
+                .forEach(context -> {
+                    DatameshPipelineManagerDataMeshFactV1 factMessage = context.getDataMeshFactMessage();
+                    this.messageClientRx.publishFact(ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE, factMessage)
+                            .doOnComplete(() -> contextLogger.info("Successfully published fact message"))
+                            .doOnError(e -> contextLogger.error("Failed to publish fact message", e));
+                });
+
+        return contextPack;
+    }
+
+    /**
+     * Publish fact message using MessageClient (non-rx)
+     *
+     * @param contextPack contextPack
+     * @return PipelineRequestContextPack
+     * @throws WvClientException in case of MessageClient is not initialized
+     */
+    public PipelineRequestContextPack publishFactMessage(PipelineRequestContextPack contextPack)
+            throws WvClientException {
+        if (messageClient == null) {
+            String message = "Unable to publish fact message: MessageClient passed to S3Client instance is null";
+            contextLogger.info(message);
+            throw new WvClientException(message);
+        }
+
+        contextPack.getPipelineRequestContextList()
+                .stream()
+                .filter(context -> context.getDataMeshFactMessage() != null)
+                .forEach(context -> {
+                    DatameshPipelineManagerDataMeshFactV1 factMessage = context.getDataMeshFactMessage();
+                    this.messageClientRx.publishFact(ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE, factMessage)
+                            .doOnComplete(() -> contextLogger.info("Successfully published fact message"))
+                            .doOnError(e -> contextLogger.error("Failed to publish fact message", e));
+                });
+
+        return contextPack;
     }
 }

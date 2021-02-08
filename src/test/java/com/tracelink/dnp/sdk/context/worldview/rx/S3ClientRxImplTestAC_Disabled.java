@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.headers.EventHeaders;
+import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
@@ -86,6 +87,8 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
                 s3MetricRegistry,
                 schemaValidator,
                 dnpPolicyClientRxImplMock,
+                Mockito.mock(MessageClientRx.class),
+                false,
                 wvAccessControls,
                 contextLogger);
 

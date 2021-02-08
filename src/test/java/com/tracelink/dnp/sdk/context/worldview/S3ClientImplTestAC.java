@@ -4,6 +4,8 @@ import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.policy.PolicyClient;
+import com.tracelink.dnp.api.context.transport.MessageClient;
+import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
@@ -91,7 +93,7 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
         Set<String> linkingOffObjectTypes = new HashSet<>();
 
         WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn,
-                                                                    linkingOffObjectTypes);
+                linkingOffObjectTypes);
 
 
         Map<String, String> metadata = new HashMap<>();
@@ -109,6 +111,8 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
                 s3MetricRegistry,
                 schemaValidator,
                 dnpPolicyClientImplMock,
+                Mockito.mock(MessageClient.class),
+                false,
                 wvAccessControls,
                 contextLogger);
 

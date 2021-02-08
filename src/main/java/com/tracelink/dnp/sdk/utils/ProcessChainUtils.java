@@ -16,6 +16,8 @@ import java.util.List;
 
 public class ProcessChainUtils {
 
+    public static final String DATAMESH_FACT_MESSAGE_TYPE = "datamesh-pipeline-manager:datamesh-fact-messageType";
+
     private static ObjectMapper objectMapper = new ObjectMapper();
 
     /**
@@ -70,7 +72,7 @@ public class ProcessChainUtils {
             if (idNode != null) {
                 return jsonNode.get(JsonAttributes.DATA_VERSION).asInt();
             }
-            return null;
+            return 0;
         });
     }
 
@@ -198,17 +200,6 @@ public class ProcessChainUtils {
     }
 
     /**
-     * convert jsonObject to jsonNode
-     *
-     * @param jsonObject jsonObject
-     * @return JsonNode
-     * @throws Exception if unable to convert
-     */
-    public static JsonNode convertToJsonNodeFromJsonObject(JsonObject jsonObject) throws Exception {
-        return convertToJsonNode(jsonObject.toString());
-    }
-
-    /**
      * convert list of strings to jsonNode
      *
      * @param jsonStrings list of strings
@@ -221,6 +212,17 @@ public class ProcessChainUtils {
             jsonNodes.add(JsonUtils.fromString(jsonString));
         }
         return jsonNodes;
+    }
+
+    /**
+     * convert jsonObject to jsonNode
+     *
+     * @param jsonObject jsonObject
+     * @return JsonNode
+     * @throws Exception if unable to convert
+     */
+    public static JsonNode convertToJsonNodeFromJsonObject(JsonObject jsonObject) throws Exception {
+        return convertToJsonNode(jsonObject.toString());
     }
 
     /**

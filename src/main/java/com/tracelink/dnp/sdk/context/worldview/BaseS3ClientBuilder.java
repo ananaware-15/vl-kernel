@@ -23,6 +23,7 @@ public abstract class BaseS3ClientBuilder<T extends BaseS3ClientBuilder<T>> exte
     private S3MetricRegistry s3MetricRegistry;
     private S3Client s3Client;
     private S3AsyncClient s3AsyncClient;
+    private boolean isFactGenerationDisabled = false;
     private static final Set<String> REQUIRED_FIELDS = Sets.newHashSet(
             "s3MetricRegistry", "s3Client", "s3AsyncClient", "messageClient", "messageClientRx");
 
@@ -68,6 +69,11 @@ public abstract class BaseS3ClientBuilder<T extends BaseS3ClientBuilder<T>> exte
         return (T) this;
     }
 
+    public T withFactGenerationDisabled(boolean val) {
+        this.isFactGenerationDisabled = val;
+        return (T) this;
+    }
+
     public abstract AwsClient build();
 
     public S3MetricRegistry getS3MetricRegistry() {
@@ -82,5 +88,7 @@ public abstract class BaseS3ClientBuilder<T extends BaseS3ClientBuilder<T>> exte
         return s3AsyncClient;
     }
 
-
+    public boolean isFactGenerationDisabled() {
+        return isFactGenerationDisabled;
+    }
 }

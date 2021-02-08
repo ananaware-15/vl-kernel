@@ -127,7 +127,8 @@ public class DnpContextRxImpl implements DnpContextRx {
                         Pair.of(WorldviewClientRxImpl.builder()
                                         .withMemcached(memcachedClientRx)
                                         .withS3(getS3(vertx, moduleContext, tokenClient, this))
-                                        .withElasticsearch(getElasticsearch(vertx, headers.event(), logger, moduleContext)),
+                                        .withElasticsearch(
+                                                getElasticsearch(vertx, headers.event(), logger, moduleContext)),
                                 memcachedClientRx))
                 .flatMapMaybe(pair -> {
                     WorldviewClientRxImpl.WALRxClientBuilder builder = pair.getLeft();
@@ -221,6 +222,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                 .withContextLogger(dnpContextRx.log())
                 .withPolicyClientRx(dnpContextRx.policy())
                 .withMessageClientRx(dnpContextRx.transport().messages())
+                .withFactGenerationDisabled(false)
                 .withWvAccessControls(WvAccessControls.create(tokenClient,
                         moduleContext.isLinking(),
                         moduleContext.getLinkingOff()));

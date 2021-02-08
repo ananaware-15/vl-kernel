@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
+import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
@@ -81,6 +82,8 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
                 s3MetricRegistry,
                 schemaValidator,
                 dnpPolicyClientRxImplMock,
+                Mockito.mock(MessageClientRx.class),
+                false,
                 wvAccessControls,
                 contextLogger);
     }
@@ -173,7 +176,6 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
 
         return new TestResult(out2[0], err2[0], empty2[0]);
     }
-
 
 
 }

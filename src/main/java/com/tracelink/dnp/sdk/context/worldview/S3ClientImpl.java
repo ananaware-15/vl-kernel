@@ -65,17 +65,18 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
     /**
      * Package-private Constructor. Use S3ClientBuilder with build() method
      *
-     * @param vertx            Vertx instance
-     * @param headers          event headers
-     * @param clientConfig     {@link AwsClientConfiguration}
-     * @param s3Client         Aws S3 client
-     * @param s3AsyncClient    Aws S3 async client
-     * @param metricRegistry   S3 Metric Registry
-     * @param schemaValidator  SchemaValidator instance to validate modeled objects against the provided schema
-     * @param policyClient     The PolicyClient to use for checking authz
-     * @param messageClient    The messageClient to use when publishing fact messages
-     * @param wvAccessControls The access control parameters
-     * @param contextLogger    context logger {@link ContextLogger}
+     * @param vertx                    Vertx instance
+     * @param headers                  event headers
+     * @param clientConfig             {@link AwsClientConfiguration}
+     * @param s3Client                 Aws S3 client
+     * @param s3AsyncClient            Aws S3 async client
+     * @param metricRegistry           S3 Metric Registry
+     * @param schemaValidator          SchemaValidator instance to validate modeled objects against the provided schema
+     * @param policyClient             The PolicyClient to use for checking authz
+     * @param messageClient            The messageClient to use when publishing fact messages
+     * @param isFactGenerationDisabled Flag to indicate if fact generation should be disabled
+     * @param wvAccessControls         The access control parameters
+     * @param contextLogger            context logger {@link ContextLogger}
      */
     S3ClientImpl(
             Vertx vertx,
@@ -87,10 +88,11 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
             SchemaValidator schemaValidator,
             PolicyClient policyClient,
             MessageClient messageClient,
+            boolean isFactGenerationDisabled,
             WvAccessControls wvAccessControls,
             ContextLogger contextLogger) {
         super(vertx, headers, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator, metricRegistry,
-                messageClient, wvAccessControls);
+                messageClient, isFactGenerationDisabled, wvAccessControls);
         this.policyClient = policyClient;
     }
 
@@ -124,6 +126,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                 builder.getSchemaValidator(),
                 builder.getPolicyClient(),
                 builder.getMessageClient(),
+                builder.isFactGenerationDisabled(),
                 builder.getWvAccessControls(),
                 builder.getContextLogger());
     }

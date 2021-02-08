@@ -49,7 +49,6 @@ public class S3ClientRxFactory extends ClientFactory {
                 .withAwsClientConfiguration(this.awsClientConfiguration)
                 .withS3Client(awsS3Client)
                 .withS3AsyncClient(awsS3AsyncClient)
-                .withMessageClientRx(this.s3ClientRxBuilder.getMessageClientRx())
                 .build();
     }
 

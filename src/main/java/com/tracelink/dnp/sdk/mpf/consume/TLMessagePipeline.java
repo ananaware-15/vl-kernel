@@ -10,9 +10,12 @@ package com.tracelink.dnp.sdk.mpf.consume;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.MessagePipeline;
+import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.consume.MPFConsumer.MPFConsumerConfig;
+import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
+
 import io.reactivex.Completable;
 import io.vertx.reactivex.core.Vertx;
 
@@ -24,10 +27,8 @@ import java.util.stream.Collectors;
 
 /**
  * The class for message pipeline
- *
  */
 public class TLMessagePipeline {
-
     private Vertx vertx;
     private ModuleContext moduleContext;
     private MessagePipeline config;
@@ -35,25 +36,34 @@ public class TLMessagePipeline {
     private String name;
     private int numberOfConsumers;
     private long shutdownCheckMaxWaitingTime;
+    private TLMessageHandlerRegistry messageHandlerRegistry;
+
     private MPFConsumerConfig consumerConfig;
     // List of mpfConsumers
     private List<MPFConsumer> mpfConsumers;
+    private MPFContextReqsCarrier contextReqs;
     // a 30 second buffer
     private static final int SHUTDOWN_WAIT_BUFFER_MS = 30 * 60 * 1000;
 
     /**
      * The constructor for TLMessagePipeline
-     * @param vertx                     - vertx
-     * @param moduleContext             - module context
-     * @param config                    - MessagePipeline config
-     * @param deadletterQueueTopicName  - the deadletter queue topic name
-     * @param contextLogger             - context logger
+     *
+     * @param vertx                    vertx
+     * @param moduleContext            module context
+     * @param config                   MessagePipeline config
+     * @param deadletterQueueTopicName the deadletter queue topic name
+     * @param messageHandlerRegistry   Registry of all the app's message handlers
+     * @param contextLogger            context logger
+     * @param contextReqs              Required objects to create a context
      */
     public TLMessagePipeline(Vertx vertx, ModuleContext moduleContext,
-                             MessagePipeline config, String deadletterQueueTopicName, ContextLogger contextLogger) {
+                             MessagePipeline config, String deadletterQueueTopicName,
+                             TLMessageHandlerRegistry messageHandlerRegistry, ContextLogger contextLogger,
+                             MPFContextReqsCarrier contextReqs) {
         this.vertx = vertx;
         this.moduleContext = moduleContext;
         this.config = config;
+        this.messageHandlerRegistry = messageHandlerRegistry;
         this.contextLogger = contextLogger;
         this.name = config.getMessagePipelineName();
         //TODO Message pipeline is in scope of app,
@@ -64,6 +74,7 @@ public class TLMessagePipeline {
                 + consumerConfig.getMaxMessageProcessingTimeInMins() * 60 * 1000
                 + SHUTDOWN_WAIT_BUFFER_MS;
         this.mpfConsumers = new ArrayList<>();
+        this.contextReqs = contextReqs;
     }
 
     private MPFConsumerConfig createMPFConsumerConfig(MessagePipeline config, String deadletterQueueTopicName) {
@@ -84,13 +95,15 @@ public class TLMessagePipeline {
 
     /**
      * The method to start message pipeline
-     * @return  Completable
+     *
+     * @return Completable
      */
     public Completable start() {
         contextLogger.debug("Message pipeline config: {}", config);
         contextLogger.debug("Consumer config: {}", consumerConfig);
         for (int i = 0; i < numberOfConsumers; i++) {
-            mpfConsumers.add(new MPFConsumer(vertx, moduleContext, contextLogger, consumerConfig));
+            mpfConsumers.add(new MPFConsumer(vertx, moduleContext, messageHandlerRegistry, contextLogger,
+                    consumerConfig, contextReqs));
         }
 
         return startPolls();
@@ -98,7 +111,8 @@ public class TLMessagePipeline {
 
     /**
      * The method to shutdown message pipeline
-     * @return  Completable
+     *
+     * @return Completable
      */
     public Completable shutdown() {
 
@@ -120,7 +134,6 @@ public class TLMessagePipeline {
 
         return Completable.merge(consumerStarts);
     }
-
 
 
     private Completable stopPolls() {

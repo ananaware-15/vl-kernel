@@ -171,7 +171,7 @@ public class DnpContextRxImpl implements DnpContextRx {
         String dataspace = headers.event().dataSpace();
         String dbName = String.format("%s-%s-db", appName, dataspace);
         return TLDBDelegatorsCache.getInstance()
-                .getClient(vertx, DbConfig.builder()
+                .getClient(vertx, moduleContext, DbConfig.builder()
                         .setDbName(dbName)
                         .setAppName(appName)
                         .setDataspace(dataspace)
@@ -225,7 +225,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                 .withFactGenerationDisabled(false)
                 .withWvAccessControls(WvAccessControls.create(tokenClient,
                         moduleContext.isLinking(),
-                        moduleContext.getLinkingOff()));
+                        moduleContext.getLinkingOff(), true));
 
         return new S3ClientRxFactory(bldr).createClient();
     }

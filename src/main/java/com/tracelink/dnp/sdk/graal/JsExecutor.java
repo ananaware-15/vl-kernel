@@ -4,6 +4,7 @@ import com.google.common.collect.Lists;
 import com.oracle.truffle.js.runtime.JSErrorType;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.js.JsError;
 import com.tracelink.dnp.sdk.context.js.JsPromiseBase;
@@ -14,7 +15,6 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Single;
-import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.graalvm.polyglot.PolyglotException;
@@ -49,22 +49,35 @@ public class JsExecutor {
      * @param dnpContextJs     the DnpContextJs that will be used to evaluate java script function and its arguments.
      *                         Before executing the DnpContextJs will be initialized with a graal context
      *                         from graalContextPool.
+     * @param moduleContext    The module context
      * @param funcName         the java script function name to be executed.
      * @param funcArgs         the java script args of the function to be executed.
      * @return returns a Single with graal Value as a String of the execution result.
      */
     public static Single<String> asyncExecute(Source sourceCode,
                                               GraalContextPool graalContextPool,
+                                              ModuleContext moduleContext,
                                               DnpContextJs dnpContextJs,
                                               String funcName,
                                               Object... funcArgs) {
         return graalContextPool.borrowContext()
+                .onSuccess(ctx -> dnpContextJs.log().debug("JsExecutor allocated context '{}' from pool {} for {}",
+                        ctx.hashCode(), graalContextPool.getName(), funcName))
                 .onFailure(ex -> graalContextPool.logInfo(dnpContextJs.log()))
                 .toSingle()
-                .observeOn(Schedulers.io())
                 .map(dnpContextJs::init)
                 .flatMap(jsctx -> asyncExecute(sourceCode, jsctx.getContext(), funcName, funcArgs))
-                .doFinally(() -> graalContextPool.returnContext(dnpContextJs.getContext()));
+                .doOnEvent((val, ex) -> {
+                    var ctx = dnpContextJs.getContext();
+                    if (Objects.nonNull(ctx)) {
+                        dnpContextJs.log().debug("JsExecutor returning context '{}' to pool {} for {}",
+                                ctx.hashCode(), graalContextPool.getName(), funcName);
+                        graalContextPool.returnContext(ctx);
+                    } else {
+                        dnpContextJs.log().error("JsExecutor cannot return null context to pool {} for {}",
+                                graalContextPool.getName(), funcName);
+                    }
+                });
     }
 
     /**
@@ -75,21 +88,22 @@ public class JsExecutor {
      * @param sourceCode       the javaScript source code to be executed.
      * @param graalContextPool the GraalContextPool from where a graal context will be borrowed to initialize the
      *                         dnpContextJs. Once the execution is done the graal context will be returned to the pool.
+     * @param moduleContext    The module context
      * @param funcName         the java script function name to be executed.
      * @param funcArgs         the java script args of the function to be executed.
      * @return returns a Single with graal Value as a String of the execution result.
      */
     public static Single<String> asyncExecute(Source sourceCode,
                                               GraalContextPool graalContextPool,
+                                              ModuleContext moduleContext,
                                               String funcName,
                                               Object... funcArgs) {
         final AtomicReference<GraalContext> graalContextHolder = new AtomicReference<>();
         return graalContextPool.borrowContext()
                 .peek(graalContextHolder::set)
                 .toSingle()
-                .observeOn(Schedulers.io())
                 .flatMap(graalCtx -> asyncExecute(sourceCode, graalCtx, funcName, funcArgs))
-                .doFinally(() -> {
+                .doOnEvent((val, ex) -> {
                     if (Objects.nonNull(graalContextHolder.get())) {
                         graalContextPool.returnContext(graalContextHolder.get());
                     }

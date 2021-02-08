@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.database.worldview.schemas;
 
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.utils.Utils;
-import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Maybe;
 import io.reactivex.observers.TestObserver;
 import io.vertx.reactivex.core.Vertx;
@@ -15,6 +14,11 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Map;
 
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.notNullValue;
+import static org.junit.Assert.assertThat;
+
+@SuppressWarnings("ConstantConditions")
 public class LoadSchemasFromResourceTest {
 
     private static SchemasRepo schemasRepo;
@@ -27,7 +31,7 @@ public class LoadSchemasFromResourceTest {
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** Begin Test %s", LoadSchemasFromResourceTest.class.getSimpleName()));
+        System.out.println("**** Begin Test " + LoadSchemasFromResourceTest.class.getSimpleName());
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
         var contextLogger = Utils.createLogger("", "", "", LoadSchemasFromResourceTest.class, null, null);
@@ -38,7 +42,7 @@ public class LoadSchemasFromResourceTest {
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** End Test %s", LoadSchemasFromResourceTest.class.getSimpleName()));
+        System.out.println("**** End Test " + LoadSchemasFromResourceTest.class.getSimpleName());
         System.out.println("*************************************************************");
     }
 
@@ -47,21 +51,21 @@ public class LoadSchemasFromResourceTest {
 
         // At first its empty
         schemasRepo.getSchemasForApp(APPNAME1)
+                .doOnSuccess(map -> assertThat(map, is(notNullValue())))
+                .doOnSuccess(map -> assertThat(map.size(), is(0)))
                 .test()
-                .assertEmpty()
                 .assertNoErrors();
 
         // Load schemas
         Path testSchemaPath = Paths.get(getClass().getClassLoader().getResource("schemas/loadSchemasTest").getPath());
 
         TestObserver<Integer> test = schemasRepo.getSchemasFromDirPath(testSchemaPath)
-                .flatMapCompletable(schemas -> {
-                    return schemasRepo.putSchemasForApp(APPNAME1, schemas);
-                })
+                .flatMapCompletable(schemas -> schemasRepo.putSchemasForApp(APPNAME1, schemas))
                 .andThen(schemasRepo.getSchemasForApp(APPNAME1))
                 .map(Map::size)
-                .doOnSuccess(size -> Assert.assertEquals(3, size.intValue()))
-                .test();
+                .doOnSuccess(size -> assertThat(size, is(3)))
+                .test()
+                .assertNoErrors();
         test.dispose();
     }
 
@@ -70,8 +74,9 @@ public class LoadSchemasFromResourceTest {
 
         // At first its empty
         schemasRepo.getSchemasForApp(APPNAME2)
+                .doOnSuccess(map -> assertThat(map, is(notNullValue())))
+                .doOnSuccess(map -> assertThat(map.size(), is(0)))
                 .test()
-                .assertEmpty()
                 .assertNoErrors();
 
         // Load schemas
@@ -81,7 +86,8 @@ public class LoadSchemasFromResourceTest {
                 .andThen(schemasRepo.getSchemasForApp(APPNAME2))
                 .map(Map::size)
                 .doOnSuccess(size -> Assert.assertEquals(3, size.intValue()))
-                .test();
+                .test()
+                .assertNoErrors();
         test.dispose();
     }
 
@@ -90,8 +96,9 @@ public class LoadSchemasFromResourceTest {
 
         // At first its empty
         schemasRepo.getSchemasForApp(APPNAME3)
+                .doOnSuccess(map -> assertThat(map, is(notNullValue())))
+                .doOnSuccess(map -> assertThat(map.size(), is(0)))
                 .test()
-                .assertEmpty()
                 .assertNoErrors();
 
         // Load schemas
@@ -101,7 +108,8 @@ public class LoadSchemasFromResourceTest {
                 .andThen(schemasRepo.getSchemasForApp(APPNAME3))
                 .map(Map::size)
                 .doOnSuccess(size -> Assert.assertEquals(2, size.intValue()))
-                .test();
+                .test()
+                .assertNoErrors();
         x.dispose();
 
         // Load schemas
@@ -110,19 +118,19 @@ public class LoadSchemasFromResourceTest {
                 .andThen(schemasRepo.getSchemasForApp(APPNAME3))
                 .map(Map::size)
                 .doOnSuccess(size -> Assert.assertEquals(3, size.intValue()))
-                .test();
-        Maybe<String> schema1 = schemasRepo.getSchemaForEventAndApp(APPNAME3, "123");
+                .test()
+                .assertNoErrors();
 
         // no schema returned for invalid event name
-        schema1
+        Maybe<String> schema1 = schemasRepo.getSchemaForEventAndApp(APPNAME3, "123");
+        schema1.doOnSuccess(val -> Assert.fail("Should not have found schema"))
                 .test()
                 .assertNoErrors()
-                .assertEmpty();
+                .assertComplete();
 
         var schema2 = schemasRepo.getSchemaForEventAndApp(APPNAME3, "events/demo:hello-response:v1.json");
         // schema returned for valid event name
-        schema2
-                .doOnSuccess(item -> Assert.assertNotNull(item))
+        schema2.doOnSuccess(Assert::assertNotNull)
                 .test()
                 .assertNoErrors();
         y.dispose();
@@ -133,8 +141,9 @@ public class LoadSchemasFromResourceTest {
 
         // At first its empty
         schemasRepo.getSchemasForApp(APPNAME4)
+                .doOnSuccess(map -> assertThat(map, is(notNullValue())))
+                .doOnSuccess(map -> assertThat(map.size(), is(0)))
                 .test()
-                .assertEmpty()
                 .assertNoErrors();
 
         // Load schemas
@@ -144,7 +153,8 @@ public class LoadSchemasFromResourceTest {
                 .andThen(schemasRepo.getSchemasForApp(APPNAME4))
                 .map(Map::size)
                 .doOnSuccess(size -> Assert.assertEquals(2, size.intValue()))
-                .test();
+                .test()
+                .assertNoErrors();
         x.dispose();
 
         schemasRepo.getSchemasForApp(APPNAME4)
@@ -155,12 +165,13 @@ public class LoadSchemasFromResourceTest {
 
         // Load schemas
         testSchemaPath = Paths.get(getClass().getClassLoader().getResource("schemas/loadSchemasTest/types").getPath());
-        TestObserver<Integer> y = schemasRepo.getSchemasFromDirPath(testSchemaPath)
+        schemasRepo.getSchemasFromDirPath(testSchemaPath)
                 .flatMapCompletable(schemas -> schemasRepo.putSchemasForApp(APPNAME4, schemas))
                 .andThen(schemasRepo.getSchemasForApp(APPNAME4))
                 .map(Map::size)
                 .doOnSuccess(size -> Assert.assertEquals(1, size.intValue()))
-                .test();
+                .test()
+                .assertNoErrors();
         x.dispose();
     }
 
@@ -168,18 +179,20 @@ public class LoadSchemasFromResourceTest {
     public void removeSchemasForAppTest() {
         // At first its empty
         schemasRepo.getSchemasForApp(APPNAME5)
+                .doOnSuccess(map -> assertThat(map, is(notNullValue())))
+                .doOnSuccess(map -> assertThat(map.size(), is(0)))
                 .test()
-                .assertEmpty()
                 .assertNoErrors();
 
         // Load schemas
         Path testSchemaPath = Paths.get(getClass().getClassLoader().getResource("schemas/loadSchemasTest/events").getPath());
         TestObserver<Integer> test = schemasRepo.getSchemasFromDirPath(testSchemaPath)
                 .flatMapCompletable(schemas -> schemasRepo.putSchemasForApp(APPNAME5, schemas))
-                .andThen(schemasRepo.getSchemasForApp(APPNAME4))
+                .andThen(schemasRepo.getSchemasForApp(APPNAME5))
                 .map(Map::size)
                 .doOnSuccess(size -> Assert.assertEquals(2, size.intValue()))
-                .test();
+                .test()
+                .assertNoErrors();
         test.dispose();
 
         // remove schemas
@@ -188,6 +201,5 @@ public class LoadSchemasFromResourceTest {
                 .doOnSuccess(schemas -> Assert.assertTrue(schemas.isEmpty()))
                 .test()
                 .assertNoErrors();
-
     }
 }

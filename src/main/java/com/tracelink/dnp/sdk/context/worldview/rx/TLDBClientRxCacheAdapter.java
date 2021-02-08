@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultEntryImpl;
@@ -8,7 +9,6 @@ import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import io.reactivex.functions.Function;
 
 import java.util.List;
 import java.util.Set;
@@ -24,11 +24,15 @@ public interface TLDBClientRxCacheAdapter {
      */
     boolean isDataCacheEnabled();
 
-    Maybe<List<WorldviewReadResultEntryImpl>> getFromCache(Set<String> ids);
+    TLDBDataCacheConfig getTldbDataCacheConfig();
 
-    Single<WorldviewReadResultImpl> putToCache(WorldviewReadResultImpl readResult);
+    Single<ReadResult> getWithLoader(String id,
+                                     TLDBDataLoader loader,
+                                     ContextLogger logger);
 
-    Single<List<ReadResultEntry>> putToCache(List<ReadResultEntry> readResultEntries);
+    Single<ReadResult> getWithLoader(Set<String> id,
+                                     TLDBDataLoader loader,
+                                     ContextLogger logger);
 
     Single<CacheInvalidator.Result> invalidateByKey(String id);
 

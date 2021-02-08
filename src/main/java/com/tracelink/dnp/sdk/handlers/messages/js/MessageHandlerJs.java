@@ -39,6 +39,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.PAYLOAD_KEY;
+
 class MessageHandlerJs<T> extends JsEntity {
     private final String name;
     private final Function<String, GraalContextPool> poolSupplier;
@@ -47,14 +49,13 @@ class MessageHandlerJs<T> extends JsEntity {
 
     static {
         registerTLObjectDeserializer();
-        registerTlDeciderMessageDeserializer();
         registerTlMPFContextSerializer();
     }
 
     public MessageHandlerJs(ModuleContext moduleContext,
                             MessageHandler handlerInfo,
                             Function<String, GraalContextPool> poolSupplier) {
-        super(StringUtils.joinWith("/", moduleContext.getDeployedAt(), handlerInfo.getHandler()));
+        super(StringUtils.joinWith("/", moduleContext.getDeployedAt(), handlerInfo.getHandler()), moduleContext);
         this.poolSupplier = poolSupplier;
         this.name = createName(handlerInfo);
         this.graalContextPool = poolSupplier.apply(createName(handlerInfo));
@@ -85,7 +86,7 @@ class MessageHandlerJs<T> extends JsEntity {
                 "handleMessage",
                 dnpContextJs,
                 JsUtils.wrapObjectForJavaScript(mpfContext),
-                JsUtils.wrapObjectForJavaScript(tlObject))
+                JsUtils.wrapObjectForJavaScript(((String) ((GenericTLObject) tlObject).get(PAYLOAD_KEY))))
                 .flatMap(json -> this.toMessageReturn(json, successReturnClass, errorReturnClass))
                 .onErrorResumeNext(err -> Single.error(new MessageProcessException(err.getMessage(), err)));
     }
@@ -129,29 +130,6 @@ class MessageHandlerJs<T> extends JsEntity {
             return Objects.isNull(node)
                    ? new GenericTLObject()
                    : Json.convertValue(node, GenericTLObject.class).orElseThrow(IOException::new);
-        }
-    }
-
-    /**
-     * Registers a specialized Deserializer for TLDeciderMessage class because it is an abstract class and by default
-     * the mapper fails to deserialize the TLDeciderMessage class.
-     */
-    private static void registerTlDeciderMessageDeserializer() {
-        SimpleModule simpleModule = new SimpleModule();
-        simpleModule.addDeserializer(TLDeciderMessage.class, new TLDeciderMessageDeserializer());
-        Json.IMPL.getMapper().registerModule(simpleModule);
-    }
-
-    private static class TLDeciderMessageDeserializer extends StdDeserializer<TLDeciderMessage> {
-
-        public TLDeciderMessageDeserializer() {
-            super(TLDeciderMessage.class);
-        }
-
-        @Override
-        public TLDeciderMessage deserialize(JsonParser parser, DeserializationContext ctxt) throws IOException {
-            JsonNode node = parser.readValueAsTree();
-            return Json.convertValue(node, TLStartProcessingMessage.class).orElseThrow(IOException::new);
         }
     }
 

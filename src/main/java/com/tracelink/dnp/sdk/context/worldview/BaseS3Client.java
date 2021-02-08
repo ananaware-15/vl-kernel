@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -15,6 +14,7 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPipelineManagerDataMeshFactV1;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
@@ -31,6 +31,7 @@ import com.tracelink.dnp.sdk.models.s3.TransferS3;
 import com.tracelink.dnp.sdk.utils.CaseUtils;
 import com.tracelink.dnp.sdk.utils.ProcessChainUtils;
 import com.tracelink.dnp.utils.RxUtils;
+import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
@@ -64,6 +65,8 @@ import software.amazon.awssdk.services.s3.model.GetObjectTaggingRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectTaggingResponse;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
+import software.amazon.awssdk.services.s3.model.GetObjectTaggingRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectTaggingResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
@@ -128,6 +131,7 @@ public abstract class BaseS3Client {
     protected final S3AsyncClient s3AsyncClient;
     protected final Vertx vertx;
     protected final WvAccessControls wvAccessControls;
+    protected final ModuleContext moduleContext;
 
     protected final MessageClient messageClient;
     protected final MessageClientRx messageClientRx;
@@ -158,7 +162,8 @@ public abstract class BaseS3Client {
                            MessageClient messageClient,
                            MessageClientRx messageClientRx,
                            boolean isFactGenerationDisabled,
-                           WvAccessControls wvAccessControls) {
+                           WvAccessControls wvAccessControls,
+                           ModuleContext moduleContext) {
         this.vertx = vertx;
         this.ownerId = dnpHeaderData.getOwnerId();
         this.dataspace = dnpHeaderData.getDataSpace();
@@ -172,6 +177,8 @@ public abstract class BaseS3Client {
         this.wvAccessControls = wvAccessControls;
         this.messageClient = messageClient;
         this.messageClientRx = messageClientRx;
+        this.moduleContext = moduleContext;
+        this.moduleContext.
 
         this.isLinkingOn = wvAccessControls.isLinkingOn();
         this.linkingOffObjectTypes = wvAccessControls.getLinkingOffObjectTypes();
@@ -715,7 +722,8 @@ public abstract class BaseS3Client {
                     .range("bytes=-1")
                     .build();
 
-            return Single.fromFuture(s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))
+            return ScheduledRxUtils.singleFromFuture(moduleContext,
+                    s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))
                     .flatMap(response -> Single.just(true))
                     .onErrorResumeNext(ex -> {
                         if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
@@ -745,7 +753,8 @@ public abstract class BaseS3Client {
                     .range("bytes=-1")
                     .build();
 
-            return RxUtils.fromFuture(s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))
+            return ScheduledRxUtils.singleFromFuture(moduleContext,
+                    s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))
                     .map(response -> response.response().metadata())
                     .map(this::convertMetadataKeysToCamelCase)
                     .map(this::removeSchemaPrefixFromMetadata)
@@ -818,7 +827,8 @@ public abstract class BaseS3Client {
                             .key(generateKey(s3TypeEnum, keyRelative))
                             .build();
 
-                    return RxUtils.fromFuture(s3AsyncClient.getObjectTagging(request)).toMaybe();
+                    return ScheduledRxUtils.singleFromFuture(moduleContext, s3AsyncClient.getObjectTagging(request))
+                            .toMaybe();
                 });
     }
 
@@ -872,7 +882,8 @@ public abstract class BaseS3Client {
         // response from s3
         CompletableFuture<ListObjectsV2Response> responseFromS3Future =
                 s3AsyncClient.listObjectsV2(requestBuilder.build());
-        Single<ListObjectsV2Response> responseFromS3 = RxUtils.fromFuture(responseFromS3Future);
+        Single<ListObjectsV2Response> responseFromS3 =
+                ScheduledRxUtils.singleFromFuture(moduleContext, responseFromS3Future);
 
         return responseFromS3.flatMap(resp -> responseFromS3.map(ListObjectsV2Response::contents)
                 .flattenAsObservable(items -> items)
@@ -985,6 +996,10 @@ public abstract class BaseS3Client {
                 .map(Integer::parseInt)
                 .orElse(null);
 
+        // TODO: Remove this logic once data have been migrated to contain ownerId
+        if (isEmpty(dataOwnerId)) {
+            return true;
+        }
         // keyRelative, ownerId should not be empty
         if (isEmpty(keyRelative) || isEmpty(ownerId)) {
             return false;
@@ -1033,17 +1048,17 @@ public abstract class BaseS3Client {
      * @return true if has access, else false
      */
     protected boolean hasApplicationAccess(Schema schema,
-                                           Set<String> appMembershipNetworkIds,
-                                           String dataPartnerNodeId,
-                                           String requestOwnerId,
-                                           String dataOwnerId) {
+                                                Set<String> appMembershipNetworkIds,
+                                                String dataPartnerNodeId,
+                                                String requestOwnerId,
+                                                String dataOwnerId) {
 
         if (CollectionUtils.isEmpty(appMembershipNetworkIds)) {
             return false;
         }
 
         if (isNotEmpty(requestOwnerId)) {
-            if (AccessControlHelper.isOwner(requestOwnerId, appMembershipNetworkIds)) {
+            if (AccessControlHelper.isAppOwner(requestOwnerId, appMembershipNetworkIds)) {
                 return requestOwnerId.equals(dataOwnerId);
             } else {
                 // Check if partnerNodeId exists in the schema. If it doesn't exist we return false

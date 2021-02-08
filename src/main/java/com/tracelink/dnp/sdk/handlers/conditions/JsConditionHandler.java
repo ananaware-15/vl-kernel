@@ -51,7 +51,7 @@ public class JsConditionHandler extends JsEntity {
                               ConditionEventHandlerInfo conditionHandlerInfo,
                               Function<String, GraalContextPool> poolSupplier,
                               FileMonitor fileMonitor) {
-        super(sourceCodeLocation);
+        super(sourceCodeLocation, moduleContext);
         this.name = StringUtils.joinWith(":", conditionHandlerInfo.getFromState(), conditionHandlerInfo.toString(),
                 conditionHandlerInfo.getObjectType());
         this.conditionHandlerInfo = conditionHandlerInfo;
@@ -66,7 +66,7 @@ public class JsConditionHandler extends JsEntity {
 
             @Override
             public Class<? extends Annotation> annotationType() {
-                return null;
+                return TLConditionHandler.class;
             }
 
             @Override
@@ -87,6 +87,11 @@ public class JsConditionHandler extends JsEntity {
             @Override
             public String[] uses() {
                 return new String[0];
+            }
+
+            @Override
+            public String[] enforcementPoints() {
+                return conditionHandlerInfo.getEnforcementPoints();
             }
         };
     }

@@ -6,6 +6,7 @@ public class ConditionEventHandlerInfo {
     private String toState;
     private String handler;
     private String objectType;
+    private String[] enforcementPoints = new String[0];
 
     ConditionEventHandlerInfo() {
     }
@@ -40,5 +41,13 @@ public class ConditionEventHandlerInfo {
 
     public void setObjectType(String objectType) {
         this.objectType = objectType;
+    }
+
+    public String[] getEnforcementPoints() {
+        return enforcementPoints;
+    }
+
+    public void setEnforcementPoints(String[] enforcementPoints) {
+        this.enforcementPoints = enforcementPoints;
     }
 }

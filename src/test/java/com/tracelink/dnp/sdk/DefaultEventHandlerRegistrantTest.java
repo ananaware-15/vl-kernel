@@ -14,8 +14,11 @@ import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.generic.DnpEventProcessorGeneric;
 import com.tracelink.dnp.sdk.handlers.events.generic.GenericEventHandlerRx;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
+import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
+import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.EventUtils;
+import com.tracelink.dnp.sdk.utils.Schedulers;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -42,6 +45,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.utils.TestUtils.setupThreading;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.fail;
@@ -49,7 +53,7 @@ import static org.junit.Assert.fail;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
-@PrepareForTest({BackendRegistries.class, DnpContextRxImpl.class, SMClientRxFactory.class})
+@PrepareForTest({BackendRegistries.class, DnpContextRxImpl.class, SMClientRxFactory.class, Schedulers.class})
 public class DefaultEventHandlerRegistrantTest {
 
     @Mock
@@ -91,7 +95,7 @@ public class DefaultEventHandlerRegistrantTest {
     }
 
     @Test
-    public void testRegisterHandlers() throws Exception {
+    public void testRegisterHandlers() {
         io.vertx.core.Vertx vertx = io.vertx.core.Vertx.vertx();
         Context context = PowerMockito.mock(Context.class);
 
@@ -106,7 +110,9 @@ public class DefaultEventHandlerRegistrantTest {
         Whitebox.setInternalState(vertical, "vaultKeyLoader", PowerMockito.mock(VaultKeyLoader.class));
         Whitebox.setInternalState(vertical, "opaClient", PowerMockito.mock(TLOpaClient.class));
         Whitebox.setInternalState(vertical, "policyLoader", PowerMockito.mock(TLPolicyLoader.class));
-        Whitebox.invokeMethod(vertical, "setupThreadPool");
+        Whitebox.setInternalState(vertical, "pipelineManagerRegistry", new MPFMessagePipelineManagerRegistry());
+        Whitebox.setInternalState(vertical, "messageHandlerRegistry", new TLMessageHandlerRegistry());
+        setupThreading(vertical);
 
         // Setup DnpAppVert with one data object
         var delegateDnp = new DnpApplicationVerticleDelegate(vertical);

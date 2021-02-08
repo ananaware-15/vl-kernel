@@ -26,7 +26,6 @@ import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.Assert;
-import org.junit.BeforeClass;
 import org.junit.Ignore;
 import org.junit.Test;
 import org.mockito.Mockito;
@@ -53,9 +52,13 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
 
     /**
      * Create the s3Client to be tested
+     *
      */
-    @BeforeClass
+
     public static void createS3ClientsUnderTest() throws Exception {
+        createS3ClientsUnderTest(true);
+    }
+    public static void createS3ClientsUnderTest(boolean hasOwnerId) throws Exception {
         MeterRegistry registry = Mockito.mock(MeterRegistry.class);
         MicrometerMetricsOptions options = new MicrometerMetricsOptions(); //(MicrometerMetricsOptions.class);
         BackendRegistries.setupBackend(options);
@@ -79,7 +82,11 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
         EventHeaders eventHeadersMock = Mockito.mock(EventHeaders.class);
         Mockito.when(eventHeadersMock.appName()).thenReturn(appName);
         Mockito.when(eventHeadersMock.dataSpace()).thenReturn(dataspace);
-        Mockito.when(eventHeadersMock.ownerId()).thenReturn(ownerId);
+        if (hasOwnerId) {
+            Mockito.when(eventHeadersMock.ownerId()).thenReturn(ownerId);
+        } else {
+            Mockito.when(eventHeadersMock.ownerId()).thenReturn(null);
+        }
 
         Headers headersMock = Mockito.mock(Headers.class);
 
@@ -113,32 +120,20 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 Mockito.mock(MessageClientRx.class),
                 false,
                 wvAccessControls,
-                contextLogger);
-
-
-        Map<String, String> metadata = new HashMap<>();
-        metadata.put("schemaId", "user-schema.json");
-        metadata.put("objectTypeSchemaVersion", "1");
-        metadata.put("ownerId", "tracelink");
-        metadata.put("partnerNodeId", ownerId);
+                contextLogger,
+                moduleContext);
 
         clientUnderTest1 = PowerMockito.spy(client);
-        PowerMockito.doReturn(Single.just(metadata))
-                .when(clientUnderTest1, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
-
 
         clientUnderTest2 = PowerMockito.spy(client);
         PowerMockito.doReturn(false)
-                .when((BaseS3Client) clientUnderTest2, "hasApplicationAccess", Mockito.any(),
-                        Mockito.anySet(), Mockito.anyString(), Mockito.anyString(), Mockito.anyString());
-        PowerMockito.doReturn(Single.just(metadata))
-                .when(clientUnderTest2, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
-
+                .when((BaseS3Client) clientUnderTest2, "hasAccess", Mockito.anyString(), Mockito.anyMap());
 
     }
 
     @Test
     public void testPutAndCopyObject_hasAccess() throws Exception {
+        createS3ClientsUnderTest();
         String testKey = "testPutAndCopyObject_hasAccess";
         String testKeyCopy = "testPutAndCopyObject_hasAccess_copy";
 
@@ -192,6 +187,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
 
     @Test
     public void testPutAndCopyObject_hasNoAccess() throws Exception {
+        createS3ClientsUnderTest();
         String testKey = "testPutAndCopyObject_hasNoAccess";
         String testKeyCopy = "testPutAndCopyObject_hasNoAccess_copy";
 
@@ -233,7 +229,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
 
     @Test
     public void testPutAndGetModeledObject_hasAccess() throws Exception {
-
+        createS3ClientsUnderTest();
         String testKey = "testPutAndGetModeledObject_hasAccess";
 
         JsonObject jsonObject = getJsonObject();
@@ -279,6 +275,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
 
     @Test
     public void testPutAndGetModeledObject_hasNoAccess() throws Exception {
+        createS3ClientsUnderTest();
         String testKey = "testPutAndGetModeledObject_hasNoAccess";
 
         JsonObject jsonObject = getJsonObject();
@@ -324,6 +321,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
 
     @Test
     public void testPutObjectAndGetMetadata_hasAccess() throws Exception {
+        createS3ClientsUnderTest();
         String testKey = "testPutObjectAndGetMetadata_hasAccess";
 
         JsonObject jsonObject = getJsonObject();
@@ -368,6 +366,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
 
     @Test
     public void testPutObjectAndGetMetadata_hasNoAccess() throws Exception {
+        createS3ClientsUnderTest();
         String testKey = "testPutObjectAndGetMetadata_hasNoAccess";
 
         JsonObject jsonObject = getJsonObject();
@@ -413,6 +412,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
 
     @Test
     public void testUpdateAndGetModeledData_hasAccess() throws Exception {
+        createS3ClientsUnderTest();
         String testKey = "testUpdateAndGetModeledData_hasAccess";
 
         JsonObject jsonObject = getJsonObject();
@@ -471,6 +471,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
 
     @Test
     public void testUpdateAndGetModeledData_hasNoAccess() throws Exception {
+        createS3ClientsUnderTest();
         String testKey = "testUpdateAndGetModeledData_hasNoAccess";
 
         JsonObject jsonObject = getJsonObject();
@@ -510,6 +511,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
 
     @Test
     public void testPutAndDeleteModeledData_hasAccess() throws Exception {
+        createS3ClientsUnderTest();
         String testKey = "testPutAndDeleteModeledData_hasAccess";
 
         JsonObject jsonObject = getJsonObject();
@@ -570,6 +572,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
 
     @Test
     public void testPutAndDeleteModeledData_hasNoAccess() throws Exception {
+        createS3ClientsUnderTest();
         String testKey = "testPutAndDeleteModeledData_hasNoAccess";
 
         JsonObject jsonObject = getJsonObject();
@@ -610,6 +613,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
 
     @Test
     public void testDeleteObjects_hasAccess() throws Exception {
+        createS3ClientsUnderTest();
         List<String> testKeys1 = new ArrayList<>();
         List<String> testKeys2 = new ArrayList<>();
 
@@ -726,6 +730,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
 
     @Test
     public void testDeleteObjects_hasNoAccess() throws Exception {
+        createS3ClientsUnderTest();
         List<String> testKeys1 = new ArrayList<>();
         List<String> testKeys2 = new ArrayList<>();
 
@@ -800,6 +805,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
 
     @Test
     public void testListObjects_hasAccess() throws Exception {
+        createS3ClientsUnderTest();
         List<String> testKeys1 = new ArrayList<>();
         List<String> testKeys2 = new ArrayList<>();
 
@@ -877,6 +883,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
 
     @Test
     public void testListObjects_hasNoAccess() throws Exception {
+        createS3ClientsUnderTest();
         List<String> testKeys1 = new ArrayList<>();
         List<String> testKeys2 = new ArrayList<>();
 
@@ -950,6 +957,50 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
         Assert.assertEquals(0, ((ListObjectsV2Response) out4[0]).contents().size()); // expecting 0 objects
         Assert.assertNull(err4[0]);
 
+    }
+
+    @Test
+    public void testPutAndGetModeledObject_DataWithNoOwnerId_hasAccess() throws Exception {
+        createS3ClientsUnderTest(false);
+        String testKey = "testPutAndGetModeledObject_DataWithNoOwnerId_hasAccess";
+
+        JsonObject jsonObject = getJsonObject();
+
+        // put the object
+        final Object[] out1 = {null};
+        final Throwable[] err1 = {null};
+        clientUnderTest1.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
+                .doOnSuccess(response -> {
+                    out1[0] = response;
+                    Assert.assertNotNull(response);
+                })
+                .doOnError(throwable -> {
+                    err1[0] = throwable;
+                    Assert.fail();
+                })
+                .test().awaitCount(1);
+        Assert.assertNotNull(out1[0]);
+        Assert.assertNull(err1[0]);
+
+        // try to get the object
+        final Object[] out2 = {null};
+        final Throwable[] err2 = {null};
+        final Boolean[] empty2 = {false};
+        clientUnderTest1.getModeledObject(S3TypeEnum.DYNAMIC, testKey)
+                .doOnSuccess(response -> {
+                    out2[0] = response;
+                })
+                .doOnError(throwable -> {
+                    err2[0] = throwable;
+                })
+                .isEmpty()
+                .map(isEmpty -> {
+                    empty2[0] = isEmpty;
+                    return isEmpty;
+                })
+                .test().awaitCount(1);
+        Assert.assertNotNull(out2[0]);         // expecting the result
+        Assert.assertNull(err2[0]);
     }
 
     // helper method

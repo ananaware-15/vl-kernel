@@ -114,7 +114,8 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
                 Mockito.mock(MessageClient.class),
                 false,
                 wvAccessControls,
-                contextLogger);
+                contextLogger,
+                moduleContext);
 
         clientUnderTest1 = Mockito.spy(client);
         PowerMockito.doReturn(Single.just(metadata))

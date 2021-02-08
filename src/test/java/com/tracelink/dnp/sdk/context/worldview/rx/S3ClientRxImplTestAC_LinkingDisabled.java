@@ -85,7 +85,8 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
                 Mockito.mock(MessageClientRx.class),
                 false,
                 wvAccessControls,
-                contextLogger);
+                contextLogger,
+                moduleContext);
     }
 
 

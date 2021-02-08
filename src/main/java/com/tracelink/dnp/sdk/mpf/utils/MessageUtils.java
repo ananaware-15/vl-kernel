@@ -25,6 +25,7 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextImpl;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
@@ -119,17 +120,17 @@ public class MessageUtils {
     public static HeadersInternalRequestHeaderV2 getHeadersFromMessage(DNPMessageHeaderInternal
                                                                                dnpMessageHeaderInternal,
                                                                        ModuleContext moduleContext) {
-
         HeaderContextV2 contextV2 = new HeaderContextV2();
         contextV2.setAppName(moduleContext.getAppName());
         contextV2.setOwnerId(dnpMessageHeaderInternal.getOwnerId());
-        // TODO remove below line once the default AuthzToken issue fixed
-        contextV2.setAuthzToken("Authz");
+        contextV2.setAuthzToken(dnpMessageHeaderInternal.getAuthzToken());
+
+        LogLicensePlate logLicensePlate = new LogLicensePlate(dnpMessageHeaderInternal.getLicensePlate());
 
         // TODO Check if DNPMessageHeaderInternal can be totally replaced by HeadersInternalRequestHeaderV2
         HeadersInternalRequestHeaderV2 headerV2 = new HeadersInternalRequestHeaderV2();
         headerV2.setContext(contextV2);
-        headerV2.setLicensePlate(dnpMessageHeaderInternal.getLicensePlate());
+        headerV2.setLicensePlate(logLicensePlate.generateChildLicensePlate());
         headerV2.setDataspace(dnpMessageHeaderInternal.getDataSpace());
         headerV2.setLocalizationCode(dnpMessageHeaderInternal.getLocalizationCode());
         headerV2.setContextualOwner(dnpMessageHeaderInternal.getContextualOwner());
@@ -147,7 +148,8 @@ public class MessageUtils {
         DNPMessageHeaderInternal dnpMessageHeaderInternal = new DNPMessageHeaderInternal();
         HeaderContextV2 contextV2 = headerV2.getContext();
 
-        //TODO Networkobject id and authz token?
+        //TODO Networkobject id?
+        dnpMessageHeaderInternal.setAuthzToken(contextV2.getAuthzToken());
         dnpMessageHeaderInternal.setOwnerId(contextV2.getOwnerId());
         dnpMessageHeaderInternal.setAppName(contextV2.getAppName());
         dnpMessageHeaderInternal.setLicensePlate(headerV2.getLicensePlate());

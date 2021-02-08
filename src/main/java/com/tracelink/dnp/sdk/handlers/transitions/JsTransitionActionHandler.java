@@ -51,7 +51,7 @@ public class JsTransitionActionHandler extends JsEntity {
                                      TransitionEventHandlerInfo transitionHandlerInfo,
                                      Function<String, GraalContextPool> poolSupplier,
                                      FileMonitor fileMonitor) {
-        super(sourceCodeLocation);
+        super(sourceCodeLocation, moduleContext);
         this.name = StringUtils.joinWith(":", transitionHandlerInfo.getFromState(), transitionHandlerInfo.toString(),
                 transitionHandlerInfo.getObjectType());
         this.transitionHandlerInfo = transitionHandlerInfo;
@@ -66,7 +66,7 @@ public class JsTransitionActionHandler extends JsEntity {
 
             @Override
             public Class<? extends Annotation> annotationType() {
-                return null;
+                return TLTransitionEventHandler.class;
             }
 
             @Override
@@ -87,6 +87,11 @@ public class JsTransitionActionHandler extends JsEntity {
             @Override
             public String[] uses() {
                 return new String[0];
+            }
+
+            @Override
+            public String[] enforcementPoints() {
+                return transitionHandlerInfo.getEnforcementPoints();
             }
         };
     }

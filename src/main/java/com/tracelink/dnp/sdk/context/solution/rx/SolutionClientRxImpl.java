@@ -5,7 +5,7 @@ import com.tracelink.dnp.api.context.solution.rx.SolutionClientRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.sdk.networkadminclient.SolutionIdCache;
+import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import io.reactivex.Single;
 import org.graalvm.polyglot.HostAccess;
 

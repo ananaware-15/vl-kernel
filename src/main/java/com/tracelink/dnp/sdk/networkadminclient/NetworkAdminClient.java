@@ -24,10 +24,10 @@ public class NetworkAdminClient {
      */
     public static Try<String> getSolutionId(String appName, EventClient eventClient, ContextLogger logger) {
         return Try.success(generateRequest(appName))
-                  .peek(req -> LogUtils.debug(logger, "Sending request to NOS: " + req.toString()))
+                  .peek(req -> logger.debug("Sending request to NOS: {}", req))
                   .flatMap(req -> eventClient.send(EVENT_NAME, APP_NAME, req,
                                                    NetworkAdministrationGetSolutionIdResponseV1.class))
-                  .peek(resp -> LogUtils.debug(logger, "Received response from NOS: " + resp.toString()))
+                  .peek(resp -> logger.debug("Received response from NOS: {}", resp))
                   .map(NetworkAdministrationGetSolutionIdResponseV1::getSolutionId)
                   .onFailure(ex -> logger.error("Failed to retrieve Solution ID", ex));
     }
@@ -42,10 +42,10 @@ public class NetworkAdminClient {
      */
     public static Single<String> getSolutionId(String appName, EventClientRx eventClientRx, ContextLogger logger) {
         return Single.fromCallable(() -> generateRequest(appName))
-                     .doOnSuccess(req -> LogUtils.debug(logger, "Sending request to NOS: " + req.toString()))
+                     .doOnSuccess(req -> logger.debug("Sending request to NOS: {}" + req.toString()))
                      .flatMap(req -> eventClientRx.send(EVENT_NAME, APP_NAME, req,
                                                         NetworkAdministrationGetSolutionIdResponseV1.class))
-                     .doOnSuccess(resp -> LogUtils.debug(logger, "Received response from NOS: " + resp.toString()))
+                     .doOnSuccess(resp -> logger.debug("Received response from NOS: {}" + resp.toString()))
                      .map(NetworkAdministrationGetSolutionIdResponseV1::getSolutionId)
                      .doOnError(ex -> logger.error("Failed to retrieve Solution ID", ex));
     }

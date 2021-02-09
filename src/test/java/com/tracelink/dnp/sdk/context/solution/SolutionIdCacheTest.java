@@ -1,4 +1,4 @@
-package com.tracelink.dnp.sdk.networkadminclient;
+package com.tracelink.dnp.sdk.context.solution;
 
 import com.google.common.cache.CacheStats;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -50,31 +50,31 @@ public class SolutionIdCacheTest {
                 .thenReturn(Try.success(MOCKED_RESPONSE));
         Single.fromCallable(() -> SolutionIdCache.getSolutionId(APP_NAME_1, OWNER_ID, PROCESS_NETWORK_ID,
                                                                 mockedEventClient, mockedContextLogger)
-                    .onSuccess(id -> { // retrieved item not yet in cache
-                        assertThat(id, is(SOLUTION_ID));
-                        CacheStats cacheStats = SolutionIdCache.getStats();
-                        assertThat(cacheStats.hitCount(), is(0L));
-                        assertThat(cacheStats.missCount(), is(1L));
-                        assertThat(SolutionIdCache.getSize(), is(1L));
-                    })
-                    .onSuccess(id -> SolutionIdCache.getSolutionId(APP_NAME_1, OWNER_ID, PROCESS_NETWORK_ID,
-                                                                   mockedEventClient, mockedContextLogger))
-                    .onSuccess(id -> { // retrieved item that was just loaded to cache
-                        assertThat(id, is(SOLUTION_ID));
-                        CacheStats cacheStats = SolutionIdCache.getStats();
-                        assertThat(cacheStats.hitCount(), is(1L));
-                        assertThat(cacheStats.missCount(), is(1L));
-                        assertThat(SolutionIdCache.getSize(), is(1L));
-                    })
-                    .onSuccess(id -> SolutionIdCache.getSolutionId(APP_NAME_2, OWNER_ID, PROCESS_NETWORK_ID,
-                                                                   mockedEventClient, mockedContextLogger))
-                    .onSuccess(id -> { // retrieved another item not yet in cache
-                        assertThat(id, is(SOLUTION_ID));
-                        CacheStats cacheStats = SolutionIdCache.getStats();
-                        assertThat(cacheStats.hitCount(), is(1L));
-                        assertThat(cacheStats.missCount(), is(2L));
-                        assertThat(SolutionIdCache.getSize(), is(2L));
-                    }))
+                .onSuccess(id -> { // retrieved item not yet in cache
+                    assertThat(id, is(SOLUTION_ID));
+                    CacheStats cacheStats = SolutionIdCache.getStats();
+                    assertThat(cacheStats.hitCount(), is(0L));
+                    assertThat(cacheStats.missCount(), is(1L));
+                    assertThat(SolutionIdCache.getSize(), is(1L));
+                })
+                .onSuccess(id -> SolutionIdCache.getSolutionId(APP_NAME_1, OWNER_ID, PROCESS_NETWORK_ID,
+                                                               mockedEventClient, mockedContextLogger))
+                .onSuccess(id -> { // retrieved item that was just loaded to cache
+                    assertThat(id, is(SOLUTION_ID));
+                    CacheStats cacheStats = SolutionIdCache.getStats();
+                    assertThat(cacheStats.hitCount(), is(1L));
+                    assertThat(cacheStats.missCount(), is(1L));
+                    assertThat(SolutionIdCache.getSize(), is(1L));
+                })
+                .onSuccess(id -> SolutionIdCache.getSolutionId(APP_NAME_2, OWNER_ID, PROCESS_NETWORK_ID,
+                                                               mockedEventClient, mockedContextLogger))
+                .onSuccess(id -> { // retrieved another item not yet in cache
+                    assertThat(id, is(SOLUTION_ID));
+                    CacheStats cacheStats = SolutionIdCache.getStats();
+                    assertThat(cacheStats.hitCount(), is(1L));
+                    assertThat(cacheStats.missCount(), is(2L));
+                    assertThat(SolutionIdCache.getSize(), is(2L));
+                }))
                 .test()
                 .assertNoErrors();
 

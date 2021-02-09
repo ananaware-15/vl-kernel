@@ -83,7 +83,8 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
                 schemaValidator,
                 dnpPolicyClientRxImplMock,
                 wvAccessControls,
-                contextLogger);
+                contextLogger,
+                moduleContext);
     }
 
 

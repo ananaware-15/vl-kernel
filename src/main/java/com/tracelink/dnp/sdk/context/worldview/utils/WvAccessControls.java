@@ -124,7 +124,7 @@ public class WvAccessControls {
 
             if (dnpHeaderData.getProcessNetworkId() != null) {
                 requestAccessControlBuilder.withProcessNetworkInfo(dnpHeaderData.getProcessNetworkId(),
-                        tokenClient.getProcessNetworkMembershipNetworkNodeIds(dnpHeaderData.getProcessNetworkId()));
+                        tokenClient.getProcessNetworkMembershipNetworkNodeId(dnpHeaderData.getProcessNetworkId()));
             }
         }
 

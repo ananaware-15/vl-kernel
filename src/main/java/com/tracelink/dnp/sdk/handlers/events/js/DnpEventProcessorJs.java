@@ -180,14 +180,14 @@ public class DnpEventProcessorJs
         public JsHandler(ModuleContext moduleContext,
                          EventHandler handlerInfo,
                          Function<String, GraalContextPool> poolSupplier) {
-            super(StringUtils.joinWith("/", moduleContext.getDeployedAt(), handlerInfo.getHandler()));
+            super(StringUtils.joinWith("/", moduleContext.getDeployedAt(), handlerInfo.getHandler()), moduleContext);
             this.name = createName(handlerInfo);
             this.poolSupplier = poolSupplier;
             this.graalContextPool = poolSupplier.apply(name);
             this.annotationData = new TLHandler() {
                 @Override
                 public Class<? extends Annotation> annotationType() {
-                    return null;
+                    return TLHandler.class;
                 }
 
                 @Override
@@ -217,7 +217,7 @@ public class DnpEventProcessorJs
 
                 @Override
                 public String[] enforcementPoints() {
-                    return new String[0];
+                    return handlerInfo.getEnforcementPoints();
                 }
             };
         }

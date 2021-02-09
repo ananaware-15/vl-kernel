@@ -1365,7 +1365,7 @@ public class ElasticsearchClientRxImplTest {
         TLAuthzTokenClient tokenClient = mock(TLAuthzTokenClient.class);
         when(tokenClient.getMembershipNetworkNodeId(appOwnerId, appName)).thenReturn(Sets.newHashSet(appOwnerId));
         if (processNetworkId != null) {
-            when(tokenClient.getProcessNetworkMembershipNetworkNodeIds(processNetworkId)).thenReturn(Sets.newHashSet(appOwnerId));
+            when(tokenClient.getProcessNetworkMembershipNetworkNodeId(processNetworkId)).thenReturn(Sets.newHashSet(appOwnerId));
         }
         when(tokenClient.getNetworkNodeId()).thenReturn(appOwnerId);
         return tokenClient;
@@ -1375,7 +1375,7 @@ public class ElasticsearchClientRxImplTest {
         TLAuthzTokenClient tokenClient = mock(TLAuthzTokenClient.class);
         when(tokenClient.getMembershipNetworkNodeId(appOwnerId, appName)).thenReturn(Sets.newHashSet(partnerNodeId));
         if (processNetworkId != null) {
-            when(tokenClient.getProcessNetworkMembershipNetworkNodeIds(processNetworkId)).thenReturn(Sets.newHashSet(partnerNodeId));
+            when(tokenClient.getProcessNetworkMembershipNetworkNodeId(processNetworkId)).thenReturn(Sets.newHashSet(partnerNodeId));
         }
         when(tokenClient.getNetworkNodeId()).thenReturn(partnerNodeId);
         return tokenClient;

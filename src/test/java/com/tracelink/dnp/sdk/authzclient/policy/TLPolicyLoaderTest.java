@@ -11,6 +11,8 @@ import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import io.reactivex.Single;
+import io.vertx.core.json.JsonArray;
+import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
@@ -18,6 +20,7 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mock;
+import org.mockito.stubbing.Answer;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -25,6 +28,7 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.junit.Assert.assertEquals;
@@ -105,10 +109,13 @@ public class TLPolicyLoaderTest {
     }
 
     private TLPolicyLoader createTLPolicyLoader() {
+        return createTLPolicyLoader("my-app");
+    }
+
+    private TLPolicyLoader createTLPolicyLoader(String appName) {
         int opaClientPort = 1000;
         String applicationId = "123";
         Long policyLoaderIntervalMs = 1L; // Poll often
-        String appName = "my-app";
 
         return TLPolicyLoader.create(vertx, opaClientPort, applicationId, policyLoaderIntervalMs,
                 policyLogger, appName, tlOpaClient, moduleContext);
@@ -172,4 +179,31 @@ public class TLPolicyLoaderTest {
         assertEquals(newPolicy.getRight(), policyLoader.searchPolicyEndWith("environment.manager.rego").get(0));
     }
 
+    @Test
+    public void testInitializePolicyMapFromOpa() {
+        JsonObject opaResult = new JsonObject()
+                .put("result", new JsonArray()
+                        .add(new JsonObject().put("id", "system.authorization.manager.rego")
+                                .put("raw", "package system.authorization.manager\ndefault allow = false"))
+                );
+
+        final AtomicInteger attemptsCount = new AtomicInteger();
+        AtomicInteger maxRetries = new AtomicInteger(2);
+
+        Answer<Single<JsonObject>> answer = invocation ->
+                attemptsCount.incrementAndGet() >= maxRetries.get()
+                ? Single.just(opaResult)
+                : Single.just(new JsonObject().put("result", new JsonArray()));
+
+        when(tlOpaClient.getAllPolicies()).thenAnswer(answer);
+
+        policyLoader = createTLPolicyLoader("authorization-manager");
+        policyLoader.initializePolicyMapFromOpa()
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .awaitDone(10, TimeUnit.SECONDS)
+                .assertNoErrors();
+        assertEquals(maxRetries.get(), attemptsCount.get());
+        assertEquals(1, policyLoader.getCurrentPolicies().size());
+    }
 }

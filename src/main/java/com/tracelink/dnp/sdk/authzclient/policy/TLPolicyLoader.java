@@ -9,6 +9,7 @@ import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.utils.OpaUtils;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
+import com.tracelink.dnp.sdk.utils.RepeatAndRetry;
 import com.tracelink.dnp.sdk.utils.Schedulers;
 import com.tracelink.dnp.utils.functional.Try;
 import io.jsonwebtoken.lang.Assert;
@@ -23,7 +24,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 public class TLPolicyLoader {
@@ -272,11 +273,29 @@ public class TLPolicyLoader {
      */
     public Completable initializePolicyMapFromOpa() {
         defaultLogger.debug("Initial size of currentPolicyMap: {}", currentPolicies.size());
-        AtomicInteger retryCount = new AtomicInteger();
         if (StringUtils.equalsIgnoreCase(applicationName, AUTHORIZATION_MANAGER_APP_NAME)
                 && currentPolicies.size() == 0) {
             defaultLogger.debug("Going to fetch policies from OPA");
-            return opaClient.getAllPolicies()
+            int maxRetryCount = 3;
+            RepeatAndRetry repeatAndRetry = RepeatAndRetry.builder()
+                    .withMaxRetryCount(maxRetryCount)
+                    .withCondition(retryCount -> currentPolicies.size() == 0)
+                    .withDelayStrategy(retryCount -> {
+                        //this will wait 1 second for attempts 1-10, 2 second for attempts 11-20 and so on.
+                        long waitSeconds = Math.max(1, retryCount / 5);
+                        defaultLogger.warn("Retry loading policies from OPA."
+                                + " Attempt number {} will start in {} second(s)", retryCount, waitSeconds);
+                        return Observable.timer(waitSeconds, TimeUnit.SECONDS)
+                                .doOnComplete(() -> {
+                                    if (retryCount == maxRetryCount) {
+                                        defaultLogger.error("Retry loading policies from OPA attempted {} times "
+                                                + "without being able to retrieve any policies", retryCount);
+                                    }
+                                });
+                    })
+                    .build();
+
+            return Single.defer(() -> opaClient.getAllPolicies())
                     .doOnError(err -> defaultLogger.error("Error in calling OPA client", err))
                     .flatMap(OpaUtils::parsePolicies)
                     .doOnError(err -> defaultLogger.error("Failed to fetch policies from OPA", err))
@@ -284,21 +303,8 @@ public class TLPolicyLoader {
                         defaultLogger.debug("loaded policies from OPA: " + resp.size());
                         addCurrentPolicies(resp);
                     })
-                    .repeatUntil(() -> {
-                        if (currentPolicies.size() == 0 && retryCount.incrementAndGet() < 40) {
-                            //this will wait 1 second for attempts 1-10, 2 second for attempts 11-20 and so on.
-                            long waitSeconds = retryCount.get() / 5;
-                            defaultLogger.warn("Retry loading policies from OPA."
-                                    + " Attempt number {} will start in {} second(s)", retryCount.get(), waitSeconds);
-                            Thread.sleep(waitSeconds * 1000);
-                            return false;
-                        }
-                        if (currentPolicies.size() == 0) {
-                            defaultLogger.error("Retry loading policies from OPA attempted {} times "
-                                    + "without being able to retrieve any policies", retryCount.get());
-                        }
-                        return true;
-                    })
+                    .toObservable()
+                    .repeatWhen(repeatAndRetry::getRepeat)
                     .ignoreElements();
         } else {
             defaultLogger.debug("currentPolicies map size is not zero, or app is not authorization manager");

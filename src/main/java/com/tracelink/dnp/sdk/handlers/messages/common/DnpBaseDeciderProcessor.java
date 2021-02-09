@@ -45,18 +45,8 @@ import java.util.concurrent.ExecutorService;
 public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
     protected ContextLogger defaultLogger;
 
-    protected final Vertx vertx;
-    protected final ExecutorService threadPool;
-    protected final JsonObject moduleConfig;
-    protected final ModuleContext moduleContext;
-
     protected DnpBaseDeciderProcessor(DnpMessageProcessorBuilder builder) {
         super(builder);
-        this.vertx = builder.getVertx();
-        this.threadPool = builder.getThreadPool();
-        this.moduleConfig = builder.getConfig();
-        this.moduleContext = builder.getModuleContext();
-        this.defaultLogger = createStartupLogger(builder.getLicensePlate());
     }
 
     /**

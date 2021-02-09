@@ -33,7 +33,9 @@ import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MessagePayload;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
+import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -46,6 +48,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 
 import java.util.List;
@@ -59,6 +62,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 
+@PrepareForTest({
+    JsonSchemaManager.class
+})
 @RunWith(PowerMockRunner.class)
 public class DnpNotificationProcessorRxTest extends MPFTestBaseHelper {
     private volatile TLNotificationMessageHandlerRx notificationMessageHandlerRx;
@@ -119,6 +125,10 @@ public class DnpNotificationProcessorRxTest extends MPFTestBaseHelper {
                 .withLicensePlate("lp");
         dnpNotificationProcessorRx = new DnpNotificationProcessorRx(messageProcessorBuilder);
         dnpNotificationProcessorRx = spy(dnpNotificationProcessorRx);
+        JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
+        PowerMockito.mockStatic(JsonSchemaManager.class);
+        Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
+        Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any())).thenReturn(Completable.complete());
     }
 
     @After

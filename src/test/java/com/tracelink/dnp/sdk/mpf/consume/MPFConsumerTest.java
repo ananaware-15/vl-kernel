@@ -60,6 +60,7 @@ import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.EventUtils;
+import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 
@@ -83,9 +84,11 @@ import org.apache.kafka.common.TopicPartition;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -159,7 +162,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
         TLAuthzClient.class, EventUtils.class, DnpContextRxImpl.class, TimerClientRxImpl.class,
         TransportClientRxImpl.class, KafkaProducer.class, KafkaConsumer.class, Producer.class,
         PrefixLookupRegistry.class,  VaultKeyLoader.class, TLOpaClient.class, TLPolicyLoader.class,
-        TLDecidersRepo.class})
+        TLDecidersRepo.class, JsonSchemaManager.class})
 public class MPFConsumerTest extends MPFTestBaseHelper {
 
     private static final String PREFIX = "prefix";
@@ -281,6 +284,12 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         ExecutorService threadPool = Executors.newFixedThreadPool(1);
 
         JsonObject moduleConfig = new JsonObject(moduleContext.getConfigMap());
+
+        JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
+        PowerMockito.mockStatic(JsonSchemaManager.class);
+        Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
+        Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any())).thenReturn(Completable.complete());
+
         DnpMessageProcessorBuilder messageProcessorBuilder = new DnpMessageProcessorBuilder()
                 .withVertx(vertx)
                 .withThreadPool(threadPool)

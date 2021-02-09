@@ -29,6 +29,8 @@ import static org.apache.commons.lang3.StringUtils.join;
 
 public class JsonSchemaManager {
     private static final String EVENTS_KEY = "events";
+    private static final String TYPES_KEY = "types";
+    private static final String RELATIONSHIPS_KEY = "relationships";
     private static final Map<String, JsonSchemaManager> INSTANCES = Maps.newConcurrentMap();
     private JsonSchemaFactory jsonSchemaFactoryInternal = null;
     private final Map<String, JsonSchema> topicToHeadersMap = Maps.newHashMap();
@@ -72,7 +74,17 @@ public class JsonSchemaManager {
                 if (StringUtils.isEmpty(appName)) {
                     return Maybe.error(new BadRequestException("appName cannot be null or empty"));
                 }
-                return SchemasRepo.getInstance(vertx, contextLogger).getSchemaForEventAndApp(appName, eventName)
+                String typeName = format("%s/%s.json", TYPES_KEY, topic);
+                String relationshipName =  format("%s/%s.json", RELATIONSHIPS_KEY, topic);
+                return SchemasRepo.getInstance(vertx, contextLogger).getSchemasForApp(appName)
+                        .map((mapOfSchemas) -> {
+                            if (mapOfSchemas.get(eventName) != null) {
+                                return mapOfSchemas.get(eventName);
+                            } else if (mapOfSchemas.get(typeName) != null) {
+                                return mapOfSchemas.get(typeName);
+                            }
+                            return mapOfSchemas.get(relationshipName);
+                        })
                         .map(schema -> getJsonSchemaFactory().getSchema(schema));
             }
 
@@ -147,9 +159,10 @@ public class JsonSchemaManager {
             String topic, ContextLogger contextLogger) {
         if (jsonInput == null || isEmpty(topic)) {
             contextLogger.error("Invalid arguments found while trying to validate json, either jsonInput is null "
-                    + "or topic is empty");
+                    +
+                    "or topic is empty");
             return Completable.error(new SchemaValidationException(
-                            "Validation failed for jsonInput. Invalid input arguments."));
+                "Validation failed for jsonInput. Invalid input arguments."));
         } else {
             return retrieveSchema(vertx, appName, topic, contextLogger)
                     .flatMapCompletable(schema -> validate(schema, jsonInput)

@@ -25,6 +25,7 @@ import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
+import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -126,10 +127,15 @@ public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
     }
 
     protected Single<MPFIntermidateMessage> preProcess(MPFIntermidateMessage mpfIntermidateMessage) {
+        String topicName = mpfIntermidateMessage.getMessageInternal().getMpfHeaderInternal().getPayloadSchemaName();
+        String appName = moduleContext.getAppName();
         return MessageUtils.decodePayload(mpfIntermidateMessage, moduleContext).map(decodedPayload -> {
             mpfIntermidateMessage.setPayload(decodedPayload);
             return mpfIntermidateMessage;
-        });
+        }).flatMap(message ->
+            JsonSchemaManager.getInstance(moduleContext)
+                .validateJson(vertx, appName, message.getMessageInternal().getPayload(),
+                    topicName, this.defaultLogger).toSingleDefault(message));
     }
 
     // A place holder method that can be extended to have more logic, like marking metrics

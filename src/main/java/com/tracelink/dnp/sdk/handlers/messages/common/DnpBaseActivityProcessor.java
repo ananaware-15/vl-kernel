@@ -10,10 +10,8 @@ package com.tracelink.dnp.sdk.handlers.messages.common;
 
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
-import com.tracelink.dnp.api.context.headers.MessageHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
-import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
@@ -32,7 +30,6 @@ import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.List;
-import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 
 /**
@@ -125,15 +122,15 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
     }
 
     protected Single<MPFIntermidateMessage> preProcess(MPFIntermidateMessage mpfIntermidateMessage) {
+        String topicName = mpfIntermidateMessage.getMessageInternal().getMpfHeaderInternal().getPayloadSchemaName();
+        String appName = moduleContext.getAppName();
         return MessageUtils.decodePayload(mpfIntermidateMessage, moduleContext).map(decodedPayload -> {
             mpfIntermidateMessage.setPayload(decodedPayload);
-/*            String appName = Optional.ofNullable(mpfIntermidateMessage.getContext().blockingGet().headers().message())
-                    .map(MessageHeaders::appName).orElse("??");
-            JsonSchemaManager.getInstance(moduleContext)
-                    .validateJson(vertx, appName, mpfIntermidateMessage.getMessageInternal().getPayload(),
-                    "topicName", this.defaultLogger);*/
             return mpfIntermidateMessage;
-        });
+        }).flatMap(message ->
+            JsonSchemaManager.getInstance(moduleContext)
+                .validateJson(vertx, appName, message.getMessageInternal().getPayload(),
+                    topicName, this.defaultLogger).toSingleDefault(message));
     }
 
     // A place holder method that can be extended to have more logic, like marking metrics

@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.handlers.messages.common;
 
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
-import com.tracelink.dnp.api.context.headers.MessageHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
@@ -47,7 +46,6 @@ abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
         this.defaultLogger = createStartupLogger(builder.getLicensePlate());
     }
 
-
     protected final void initMessageServiceAndType() {
         getAnnotationInformation()
                 .onSuccess(annotations -> {
@@ -81,12 +79,12 @@ abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     protected Single<MPFIntermidateMessage> makePayloadForJsHandler(MPFIntermidateMessage mpfIntermidateMessage) {
         GenericTLObject payloadObject = new GenericTLObject()
                 .with(PAYLOAD_KEY, mpfIntermidateMessage.getMessageInternal().getPayload());
-       /* String appName = Optional.ofNullable(mpfIntermidateMessage.getContext().blockingGet().headers().message())
-                .map(MessageHeaders::appName).orElse("??");
-        JsonSchemaManager.getInstance(moduleContext).validateJson(vertx, appName,
-                mpfIntermidateMessage.getMessageInternal().getPayload(), "topicName", this.defaultLogger); */
+        String topicName = mpfIntermidateMessage.getMessageInternal().getMpfHeaderInternal().getPayloadSchemaName();
+        String appName = moduleContext.getAppName();
         mpfIntermidateMessage.setPayload(payloadObject);
-        return Single.just(mpfIntermidateMessage);
+        return JsonSchemaManager.getInstance(moduleContext)
+                .validateJson(vertx, appName, mpfIntermidateMessage.getMessageInternal().getPayload(),
+                topicName, this.defaultLogger).toSingleDefault(mpfIntermidateMessage);
     }
 
     /**

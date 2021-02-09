@@ -133,12 +133,12 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         this.s3Client = s3Client;
         this.s3AsyncClient = s3AsyncClient;
         this.s3MetricRegistry = s3MetricRegistry;
+        this.moduleContext = moduleContext;
 
         this.isLinkingOn = wvAccessControls.isLinkingOn();
         this.linkingOffObjectTypes = wvAccessControls.getLinkingOffObjectTypes();
         this.isAccessControlsDisabled = wvAccessControls.isAccessControlsDisabled();
         this.tokenClient = wvAccessControls.getTokenClient();
-        this.moduleContext = moduleContext;
 
         this.presigner = S3Presigner.builder()
                 .credentialsProvider(clientConfig.getCredentialsProvider())
@@ -656,7 +656,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     .range("bytes=-1")
                     .build();
 
-            return Single.fromFuture(s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))
+            return RxUtils.fromFuture(s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))
                     .flatMap(response -> Single.just(true))
                     .onErrorResumeNext(ex -> {
                         if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {

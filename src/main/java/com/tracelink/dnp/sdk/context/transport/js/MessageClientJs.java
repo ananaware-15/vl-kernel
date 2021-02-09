@@ -12,6 +12,8 @@ import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
 
+import java.util.concurrent.TimeUnit;
+
 public class MessageClientJs {
 
     private final MessageClientRx delegate;
@@ -138,20 +140,20 @@ public class MessageClientJs {
                     @JsParameter(type = long.class,
                             name = "msUntilExecute",
                             description = "Time in milliseconds until the timer executes"),
-                    @JsParameter(type = MessageClientRx.TimerIntervalType.class,
-                            name = "intervalType",
-                            description = "Unit of measure for the interval to repeat the message on"),
                     @JsParameter(type = int.class,
                             name = "interval",
-                            description = "How many of intervalType to wait before repeating the message")
+                            description = "How many of intervalType to wait before repeating the message"),
+                    @JsParameter(type = TimeUnit.class,
+                            name = "intervalType",
+                            description = "Unit of measure for the interval to repeat the message on")
             },
             returnType = @JsReturnType(type = Void.class))
     @HostAccess.Export
     public Value submitRecurringMessageTimer(String timerName, String messageType, JsonObject payload,
                                              long msUntilExecute,
-                                             MessageClientRx.TimerIntervalType intervalType, int interval) {
+                                             int interval, TimeUnit intervalType) {
         var result = delegate.submitRecurringMessageTimer(timerName, messageType, new GenericTLObject(payload.getMap()),
-                msUntilExecute, intervalType, interval);
+                msUntilExecute, interval, intervalType);
         return jsJava.toCompletable(result);
     }
 }

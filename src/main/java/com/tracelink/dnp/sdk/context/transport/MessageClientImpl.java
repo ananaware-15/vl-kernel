@@ -19,6 +19,8 @@ import io.vertx.reactivex.core.Vertx;
 
 import org.apache.commons.lang3.NotImplementedException;
 
+import java.util.concurrent.TimeUnit;
+
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED;
 
 /**
@@ -128,20 +130,24 @@ public class MessageClientImpl extends MessageClientBase implements MessageClien
      * @param messageType    Message Type of payload
      * @param payload        Payload to publish
      * @param msUntilExecute Time in milliseconds until the timer executes
-     * @param intervalType   Unit of measure for the interval to repeat the message on
      * @param interval       How many of intervalType to wait before repeating the message
+     * @param intervalType   Unit of measure for the interval to repeat the message on
      * @return Try that indicates success or failure of the operation
      */
     @Override
     public Try<Void> submitRecurringMessageTimer(String timerName, String messageType, TLObject payload,
-                                                 long msUntilExecute, TimerIntervalType intervalType, int interval) {
-        if (interval < 1) {
+                                                 long msUntilExecute, int interval, TimeUnit intervalType) {
+        if (intervalType != TimeUnit.DAYS) {
+            throw new IllegalArgumentException("Message Timer recur interval type cannot be smaller than days.");
+
+        } else if (interval < 1) {
             throw new IllegalArgumentException("Message Timer recur interval cannot be less than 1.");
+
         }
 
         return Try.run(() ->
                 super.submitMessageTimerBase(timerName, messageType, payload, msUntilExecute,
-                        intervalType.getMsInType() * interval)
+                        intervalType.toMillis(interval))
                         .doOnError(err -> logger.error("Fail to publish fact", err))
                         .blockingAwait()
         );

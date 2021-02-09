@@ -32,6 +32,7 @@ import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 import org.apache.commons.lang3.NotImplementedException;
 import org.apache.kafka.clients.producer.Producer;
@@ -221,7 +222,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         TLObject tlObject = new HelloRequest();
         try {
             spiedMessageClient.submitRecurringMessageTimer("TimerName", MPFBaseUtil.FACT_MESSAGE_TYPE, tlObject, 5000,
-                    MessageClient.TimerIntervalType.MONTH, 3)
+                    3, TimeUnit.DAYS)
                     .orElseThrow(e -> {
                         System.out.println("Message timer submission error encountered: " + e);
                         return e;
@@ -239,7 +240,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         TLObject tlObject = new HelloRequest();
         try {
             spiedMessageClient.submitRecurringMessageTimer("TimerName", MPFBaseUtil.FACT_MESSAGE_TYPE, tlObject, 5000,
-                    MessageClient.TimerIntervalType.MONTH, 0)
+                    0, TimeUnit.DAYS)
                     .orElseThrow(e -> {
                         System.out.println("Message timer submission error encountered: " + e);
                         return e;
@@ -250,6 +251,28 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         } catch (Throwable throwable) {
             fail();
         }
+
+        verify(kafkaProducer, times(0)).rxSend(any(KafkaProducerRecord.class));
+        verify(mpfs3HelperImpl, times(0)).saveMPFMessageToS3(any(MessageInternal.class));
+    }
+
+    @Test
+    public void submitRecurringMessageTimerIntervalTypeFailureTest() {
+        TLObject tlObject = new HelloRequest();
+        try {
+            spiedMessageClient.submitRecurringMessageTimer("TimerName", MPFBaseUtil.FACT_MESSAGE_TYPE, tlObject, 5000,
+                    5, TimeUnit.HOURS)
+                    .orElseThrow(e -> {
+                        System.out.println("Message timer submission error encountered: " + e);
+                        return e;
+                    });
+            fail();
+        } catch (IllegalArgumentException e) {
+            assertEquals("Message Timer recur interval type cannot be smaller than days.", e.getMessage());
+        } catch (Throwable throwable) {
+            fail();
+        }
+
         verify(kafkaProducer, times(0)).rxSend(any(KafkaProducerRecord.class));
         verify(mpfs3HelperImpl, times(0)).saveMPFMessageToS3(any(MessageInternal.class));
     }

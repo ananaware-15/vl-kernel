@@ -22,13 +22,17 @@ import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
+
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
+
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
+
 import org.apache.kafka.clients.producer.Producer;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -40,6 +44,7 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+
 import software.amazon.awssdk.awscore.exception.AwsServiceException;
 
 import static com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImplTest.AWS_SERVICE_EXCEPTION;
@@ -56,6 +61,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.CROSS_REGION_HAS_NOT_B
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
@@ -69,8 +75,9 @@ import static org.junit.Assert.assertEquals;
 
 /**
  * Test class for MessageClientRxImpl.
- *
+ * <p>
  * Create 30JUN2020
+ *
  * @author jlaske
  */
 @RunWith(PowerMockRunner.class)
@@ -194,7 +201,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
     public void submitRecurringMessageTimerSuccessTest() {
         TLObject tlObject = new HelloRequest();
         spiedMessageClientRx.submitRecurringMessageTimer("TimerName", FACT_MESSAGE_TYPE, tlObject, 5000,
-                MessageClientRx.TimerIntervalType.MONTH, 3)
+                3, TimeUnit.DAYS)
                 .doOnComplete(() -> System.out.println("Message timer submission succeeded."))
                 .doOnError(e -> System.out.println("Message timer submission error encountered: " + e))
                 .test()
@@ -209,13 +216,29 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
 
         try {
             spiedMessageClientRx.submitRecurringMessageTimer("TimerName", FACT_MESSAGE_TYPE, tlObject, 5000,
-                    MessageClientRx.TimerIntervalType.MONTH, 0)
+                    0, TimeUnit.DAYS)
                     .doOnComplete(() -> System.out.println("Message timer submission succeeded."))
                     .doOnError(e -> System.out.println("Message timer submission error encountered: " + e))
                     .test();
             fail();
-        } catch( IllegalArgumentException e) {
+        } catch (IllegalArgumentException e) {
             assertEquals("Message Timer recur interval cannot be less than 1.", e.getMessage());
+        }
+    }
+
+    @Test
+    public void submitRecurringMessageTimerIntervalTypeFailureTest() {
+        TLObject tlObject = new HelloRequest();
+
+        try {
+            spiedMessageClientRx.submitRecurringMessageTimer("TimerName", FACT_MESSAGE_TYPE, tlObject, 5000,
+                    5, TimeUnit.HOURS)
+                    .doOnComplete(() -> System.out.println("Message timer submission succeeded."))
+                    .doOnError(e -> System.out.println("Message timer submission error encountered: " + e))
+                    .test();
+            fail();
+        } catch (IllegalArgumentException e) {
+            assertEquals("Message Timer recur interval type cannot be smaller than days.", e.getMessage());
         }
     }
 
@@ -292,7 +315,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
     @Test
     public void multiRegionStartMessageProcessingSuccessTest() {
         TLObject tlObject = new HelloRequest();
-        spiedMessageClientRx.startMessageProcessing(DECIDER_MESSAGE_TYPE, tlObject, DECIDER_MESSAGE_SERVICE, "someEnvironment")
+        spiedMessageClientRx
+                .startMessageProcessing(DECIDER_MESSAGE_TYPE, tlObject, DECIDER_MESSAGE_SERVICE, "someEnvironment")
                 .doOnComplete(() -> System.out.println("multi region start message processing succeeded."))
                 .doOnError(e -> System.out.println("multi region start message processing error encountered: " + e))
                 .test()

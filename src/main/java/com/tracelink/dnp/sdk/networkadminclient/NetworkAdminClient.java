@@ -19,6 +19,7 @@ public class NetworkAdminClient {
      *
      * @param appName           - App Name
      * @param eventClient       - Non-RX Event Client
+     * @param logger            - Context logger
      * @return The Solution ID
      */
     public static Try<String> getSolutionId(String appName, EventClient eventClient, ContextLogger logger) {
@@ -36,6 +37,7 @@ public class NetworkAdminClient {
      *
      * @param appName           - App Name
      * @param eventClientRx     - RX Event Client
+     * @param logger            - Context logger
      * @return The Solution ID
      */
     public static Single<String> getSolutionId(String appName, EventClientRx eventClientRx, ContextLogger logger) {

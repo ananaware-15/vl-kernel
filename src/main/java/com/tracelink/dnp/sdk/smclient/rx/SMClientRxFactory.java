@@ -42,8 +42,7 @@ public class SMClientRxFactory {
                 if (secretClientRx == null) {
                     VaultClient vaultClientRx = new VaultClient(builder.getVertx(),
                             transportClientRx.events(), configurationClient, builder.getLogger());
-                    if (BooleanUtils.isTrue(enableSMClient)
-                            && !ENV_MANAGER_APP_NAME.equalsIgnoreCase(appName)
+                    if (!ENV_MANAGER_APP_NAME.equalsIgnoreCase(appName)
                             && !AUTHZ_MANAGER_APP_NAME.equalsIgnoreCase(appName)) {
                         return vaultClientRx.initialize()
                                 .doOnComplete(() -> secretClientRx = vaultClientRx)

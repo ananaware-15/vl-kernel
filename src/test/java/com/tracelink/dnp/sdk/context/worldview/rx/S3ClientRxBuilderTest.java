@@ -37,7 +37,7 @@ import static org.mockito.Mockito.when;
 /**
  * Tests for the S3ClientRxImpl class
  */
-//@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
+@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 public class S3ClientRxBuilderTest  {
     static S3ClientRx s3ClientRxUnderTest;
     static S3ClientRxBuilder s3ClientRxBuilderUnderTest;

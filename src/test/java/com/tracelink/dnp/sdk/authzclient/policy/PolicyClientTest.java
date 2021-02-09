@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaInput;
 import com.tracelink.dnp.sdk.authzclient.utils.OpaUtils;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.RandomStringUtils;
@@ -24,6 +25,7 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import java.util.List;
 import java.util.Map;
 
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -32,6 +34,15 @@ import static org.junit.Assert.assertTrue;
 public class PolicyClientTest {
 
     TLOpaClient mockOpaClient = PowerMockito.mock(TLOpaClient.class);
+
+    ModuleContext moduleContext = ModuleContext.builder().withApplicationId(uuid()).withAppName("test")
+            .withModuleName("mod")
+            .withManifestId("manid")
+            .withBuildName("build1")
+            .withModuleType("java")
+            .withModuleName("modname")
+            .withDeployedAt(".")
+            .build();
 
     Context testingContext = new Context() {
         @Override
@@ -142,7 +153,7 @@ public class PolicyClientTest {
     @Test
     public void testVerifyWithoutNonExistPolicy() throws HttpCodedException {
         TLPolicyLoader loader = TLPolicyLoader.create(Vertx.vertx(),
-                8181, "testId", 12L, logger, "testApp", mockOpaClient);
+                8181, "testId", 12L, logger, "testApp", mockOpaClient, moduleContext);
 
         TLPolicyClientImpl policyClient = new TLPolicyClientImpl(
                 mockOpaClient,

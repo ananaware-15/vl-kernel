@@ -49,7 +49,6 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @PrepareForTest({BackendRegistries.class, DefaultMetricRegistry.class})
 public class DnpEventProcessorBuilderTest {
     private MetricTestUtils metricTestUtils;
-    private static final ExecutorService threadPool = Executors.newFixedThreadPool(1);
     private VaultKeyLoader vaultKeyLoader;
 
     @Mock
@@ -83,7 +82,6 @@ public class DnpEventProcessorBuilderTest {
         new DnpEventProcessorBuilder()
                 .withVertx(null)
                 .withOpaClient(opaClient)
-                .withThreadPool(threadPool)
                 .withModuleConfig(new JsonObject())
                 .withModuleContext(moduleContext)
                 .buildNonRx("test")
@@ -111,7 +109,6 @@ public class DnpEventProcessorBuilderTest {
 
         DnpEventProcessorBuilder.forHandler(new MyDnpEventHandler())
                 .withVertx(vertx)
-                .withThreadPool(threadPool)
                 .withOpaClient(opaClient)
                 .withModuleConfig(new JsonObject())
                 .withModuleContext(moduleContext)
@@ -145,7 +142,6 @@ public class DnpEventProcessorBuilderTest {
 
         DnpEventProcessorBuilder.forHandler(new MyDnpEventHandlerRx())
                 .withVertx(vertx)
-                .withThreadPool(threadPool)
                 .withOpaClient(opaClient)
                 .withModuleConfig(new JsonObject())
                 .withModuleContext(moduleContext)
@@ -178,7 +174,6 @@ public class DnpEventProcessorBuilderTest {
 
         DnpEventProcessorBuilder.forHandler(new MyDnpEventHandlerRx())
                 .withVertx(vertx)
-                .withThreadPool(threadPool)
                 .withOpaClient(opaClient)
                 .withModuleConfig(new JsonObject())
                 .withModuleContext(moduleContext)
@@ -214,7 +209,6 @@ public class DnpEventProcessorBuilderTest {
 
         DnpEventProcessorBuilder.forHandler(handler)
                 .withVertx(vertx)
-                .withThreadPool(threadPool)
                 .withOpaClient(opaClient)
                 .withModuleConfig(new JsonObject())
                 .withModuleContext(moduleContext)

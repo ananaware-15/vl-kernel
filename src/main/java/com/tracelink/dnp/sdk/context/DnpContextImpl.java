@@ -25,6 +25,7 @@ import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.policy.DnpPolicyClientImpl;
 import com.tracelink.dnp.sdk.context.timer.TimerClientImpl;
 import com.tracelink.dnp.sdk.context.transport.TransportClientImpl;
+import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.MemcachedClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientBuilder;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientImpl;
@@ -34,6 +35,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientFactory;
+import com.tracelink.dnp.sdk.context.worldview.rx.NoOpRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapterImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBDataCacheConfig;
@@ -165,7 +167,7 @@ public class DnpContextImpl implements DnpContext {
         String dbName = String.format("%s-%s-db", appName, dataspace);
 
         return TLDBDelegatorsCache.getInstance()
-                                  .getClient(vertx, DbConfig.builder()
+                                  .getClient(vertx, moduleContext, DbConfig.builder()
                         .setDbName(dbName)
                         .setAppName(appName)
                         .setDataspace(dataspace)
@@ -182,15 +184,25 @@ public class DnpContextImpl implements DnpContext {
         JsonObject config = JsonObject.of(moduleContext.getConfigMap());
         TLDBDataCacheConfig cacheConfig = TLDBDataCacheConfig.builder().from(config).build();
 
-        return TLDBClientRxCacheAdapterImpl.Builder.newInstance()
-           .withMemcachedClient(memcachedClientRx)
-           .withLogger(logger)
-           .withWvCachingEnabled(EnvironmentUtils.getValue("WV_CACHE_ENABLE", false))
-           .withTldbDataCacheConfig(cacheConfig)
-           .withMetricRegistry(new TLDBCacheMetricRegistry(
-                   TLDBClientRxCacheAdapterImpl.class,
-                   appName))
-           .build();
+        boolean wvCacheEnabled = EnvironmentUtils.getValue("WV_CACHE_ENABLE", false);
+
+        logger.debug("WV_CACHE_ENABLE={},enableTLDBDataCache={},enableTLDBDataCacheTestMode={} ", wvCacheEnabled,
+                     cacheConfig.isEnableTLDBDataCache(), cacheConfig.isCacheTestMode());
+
+        if (wvCacheEnabled && cacheConfig.isEnableTLDBDataCache()) {
+            return TLDBClientRxCacheAdapterImpl.Builder.newInstance()
+                                                       .withMemcachedClient(memcachedClientRx)
+                                                       .withLogger(logger)
+                                                       .withWvCachingEnabled(wvCacheEnabled)
+                                                       .withTldbDataCacheConfig(cacheConfig)
+                                                       .withMetricRegistry(new TLDBCacheMetricRegistry(
+                                                               TLDBClientRxCacheAdapterImpl.class,
+                                                               appName))
+                                                       .withCacheInvalidator(CacheInvalidator.newInstance(logger))
+                                                       .build();
+        } else {
+            return new NoOpRxCacheAdapter();
+        }
     }
 
     private static S3Client getS3(
@@ -208,7 +220,8 @@ public class DnpContextImpl implements DnpContext {
                 .withWvAccessControls(WvAccessControls.create(tokenClient,
                         moduleContext.isLinking(),
                         moduleContext.getLinkingOff(),
-                        dnpContext.log()))
+                        dnpContext.log(),
+                        true))
         ;
         return new S3ClientFactory(bldr).createClient();
     }

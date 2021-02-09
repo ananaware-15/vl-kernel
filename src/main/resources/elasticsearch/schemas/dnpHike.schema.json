@@ -167,7 +167,7 @@
       "dataType": "string",
       "fields": [
         "/dnpHike/notes/level",
-        "/dnpHike/notes/height/*/value",
+        "/dnpHike/notes/height/value",
         "/dnpHike/notes/safetyMeasures"
       ]
     },

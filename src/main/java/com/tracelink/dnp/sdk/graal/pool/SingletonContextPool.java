@@ -33,7 +33,7 @@ public class SingletonContextPool extends ContextPoolBase implements GraalContex
                                 Map<String, Object> configMap,
                                 String deployedAt,
                                 ContextLogger logger) {
-        super(logger);
+        super(name, logger);
 
         this.engine = engine;
         this.contextOptions = GraalContextPool.getJsContextOptions(configMap);

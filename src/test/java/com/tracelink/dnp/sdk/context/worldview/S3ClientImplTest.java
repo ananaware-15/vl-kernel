@@ -47,7 +47,7 @@ import static org.junit.Assert.assertNotNull;
 /**
  * Tests for the S3ClientImpl class
  */
-//@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
+@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 public class S3ClientImplTest extends S3ClientTestBase {
     static S3ClientImpl s3ClientUnderTest;
     static String appName = "s3ClientApp-Tester";
@@ -124,7 +124,8 @@ public class S3ClientImplTest extends S3ClientTestBase {
                 schemaValidator,
                 dnpPolicyClientImplMock,
                 wvAccessControls,
-                contextLogger);
+                contextLogger,
+                moduleContext);
 
         s3ClientUnderTest = PowerMockito.spy(s3Client);
 

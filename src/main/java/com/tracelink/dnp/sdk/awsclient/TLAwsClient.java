@@ -6,6 +6,7 @@ import com.tracelink.dnp.api.context.S3Client;
 import com.tracelink.dnp.api.context.S3ClientRx;
 import com.tracelink.dnp.api.context.SQSClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.api.context.SQSSubscriber;
@@ -31,15 +32,18 @@ public class TLAwsClient implements AWSClient {
     private Region defaultRegion;
     private S3Configuration s3Configuration;
     private ContextLogger contextLogger;
+    private final ModuleContext moduleContext;
 
     /**
      * Constructor initialize values
      * @param contextLogger {@link ContextLogger}
+     * @param moduleContext module context
      */
-    public TLAwsClient(ContextLogger contextLogger) {
+    public TLAwsClient(ContextLogger contextLogger, ModuleContext moduleContext) {
         sqsClientsByRegion = Maps.newHashMap();
         s3ClientsByRegion = Maps.newHashMap();
         s3RxClientsByRegion = Maps.newHashMap();
+        this.moduleContext = moduleContext;
         isInitialized = false;
         awsCredentialsProvider = null;
         clientConfiguration = null;
@@ -168,6 +172,6 @@ public class TLAwsClient implements AWSClient {
      */
     @Override
     public SQSSubscriber sqsSubscriber() {
-        return new SQSSubscriberIml(sqsClient(), contextLogger);
+        return new SQSSubscriberIml(sqsClient(), contextLogger, moduleContext);
     }
 }

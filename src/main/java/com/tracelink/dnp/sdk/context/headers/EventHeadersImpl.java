@@ -1,18 +1,37 @@
 package com.tracelink.dnp.sdk.context.headers;
 
+import com.tracelink.dnp.api.context.headers.CallStackEntry;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import org.graalvm.polyglot.HostAccess;
+
+import java.util.List;
 
 public class EventHeadersImpl implements EventHeaders {
 
     private final HeadersInternalRequestHeaderV2 eventHeaders;
     private final TLAuthzTokenClient tokenClient;
+    private final CallStackUtils callStackUtils;
 
-    public EventHeadersImpl(HeadersInternalRequestHeaderV2 eventHeaders, TLAuthzTokenClient tokenClient) {
+    /**
+     * Construct EventHeadersImpl.
+     *
+     * @param moduleContext - Module context
+     * @param eventHeaders  - Event headers
+     * @param tokenClient   - Authz token client
+     * @param logger        - Context logger
+     */
+    public EventHeadersImpl(ModuleContext moduleContext,
+                            HeadersInternalRequestHeaderV2 eventHeaders,
+                            TLAuthzTokenClient tokenClient,
+                            ContextLogger logger) {
         this.eventHeaders = eventHeaders;
         this.tokenClient = tokenClient;
+        this.callStackUtils = new CallStackUtils(moduleContext, logger);
     }
 
     @Override
@@ -100,5 +119,16 @@ public class EventHeadersImpl implements EventHeaders {
     @HostAccess.Export
     public String contextualOwner() {
         return eventHeaders.getContextualOwner();
+    }
+
+    /**
+     * The Call Stack.
+     *
+     * @return The call stack.
+     */
+    @Override
+    @HostAccess.Export
+    public List<CallStackEntry> stack() {
+        return callStackUtils.buildStack(eventHeaders);
     }
 }

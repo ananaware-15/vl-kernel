@@ -276,7 +276,7 @@ public class TLPolicyLoader {
         if (StringUtils.equalsIgnoreCase(applicationName, AUTHORIZATION_MANAGER_APP_NAME)
                 && currentPolicies.size() == 0) {
             defaultLogger.debug("Going to fetch policies from OPA");
-            int maxRetryCount = 3;
+            int maxRetryCount = 40;
             RepeatAndRetry repeatAndRetry = RepeatAndRetry.builder()
                     .withMaxRetryCount(maxRetryCount)
                     .withCondition(retryCount -> currentPolicies.size() == 0)

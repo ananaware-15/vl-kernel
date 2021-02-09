@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.networkadminclient;
 
 import com.google.common.cache.CacheStats;
-import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
@@ -11,9 +10,12 @@ import io.reactivex.Single;
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
 import org.junit.Test;
+import org.mockito.Mockito;
 
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isA;
 
 public class SolutionIdCacheTest {
 
@@ -40,10 +42,12 @@ public class SolutionIdCacheTest {
 
     @Test
     public void testGetSolutionId() {
-        ContextLogger mockedContextLogger = new MockedContextLogger();
+        ContextLogger mockedContextLogger = Mockito.mock(ContextLogger.class);
 
         // Test Non-RX logic
-        EventClient mockedEventClient = new MockedEventClient();
+        EventClient mockedEventClient = Mockito.mock(EventClient.class);
+        Mockito.when(mockedEventClient.send(isA(String.class), isA(String.class), any(), any()))
+                .thenReturn(Try.success(MOCKED_RESPONSE));
         Single.fromCallable(() -> SolutionIdCache.getSolutionId(APP_NAME_1, OWNER_ID, PROCESS_NETWORK_ID,
                                                                 mockedEventClient, mockedContextLogger)
                     .onSuccess(id -> { // retrieved item not yet in cache
@@ -75,7 +79,9 @@ public class SolutionIdCacheTest {
                 .assertNoErrors();
 
         // Test RX logic
-        EventClientRx mockedEventClientRx = new MockedEventClientRx();
+        EventClientRx mockedEventClientRx = Mockito.mock(EventClientRx.class);
+        Mockito.when(mockedEventClientRx.send(isA(String.class), isA(String.class), any(), any()))
+                .thenReturn(Single.just(MOCKED_RESPONSE));
         SolutionIdCache.getSolutionId(APP_NAME_3, OWNER_ID, PROCESS_NETWORK_ID,
                                       mockedEventClientRx, mockedContextLogger)
                        .doOnSuccess(id -> { // retrieved item not yet in cache
@@ -111,261 +117,5 @@ public class SolutionIdCacheTest {
                        })
                        .test()
                        .assertNoErrors();
-    }
-
-    @SuppressWarnings("unchecked")
-    static class MockedEventClient implements EventClient {
-
-        @Override
-        public <T extends TLObject, R extends TLObject> Try<R> send(String eventName, T data, Class<R> clazz) {
-            return Try.success((R) MOCKED_RESPONSE);
-        }
-
-        @Override
-        public <T extends TLObject, R extends TLObject> Try<R> send(String eventName, String appName, T data, Class<R> clazz) {
-            return Try.success((R) MOCKED_RESPONSE);
-        }
-
-        @Override
-        public <T extends TLObject> Try<String> send(String eventName, T data) {
-            return Try.success(MOCKED_RESPONSE.toString());
-        }
-
-        @Override
-        public <T extends TLObject> Try<String> send(String eventName, String appName, T data) {
-            return Try.success(MOCKED_RESPONSE.toString());
-        }
-
-        @Override
-        public Try<String> send(String eventName, String serializedRequest) {
-            return Try.success(MOCKED_RESPONSE.toString());
-        }
-
-        @Override
-        public Try<String> send(String eventName, String appName, String serializedRequest) {
-            return Try.success(MOCKED_RESPONSE.toString());
-        }
-    }
-
-    @SuppressWarnings("unchecked")
-    static class MockedEventClientRx implements EventClientRx {
-
-        @Override
-        public <T extends TLObject, R extends TLObject> Single<R> send(String eventName, T data, Class<R> clazz) {
-            return Single.just((R) MOCKED_RESPONSE);
-        }
-
-        @Override
-        public <T extends TLObject, R extends TLObject> Single<R> send(String eventName, String appName, T data, Class<R> clazz) {
-            return Single.just((R) MOCKED_RESPONSE);
-        }
-
-        @Override
-        public <T extends TLObject> Single<String> send(String eventName, T data) {
-            return Single.just(MOCKED_RESPONSE.toString());
-        }
-
-        @Override
-        public <T extends TLObject> Single<String> send(String eventName, String appName, T data) {
-            return Single.just(MOCKED_RESPONSE.toString());
-        }
-
-        @Override
-        public Single<String> send(String eventName, String serializedRequest) {
-            return Single.just(MOCKED_RESPONSE.toString());
-        }
-
-        @Override
-        public Single<String> send(String eventName, String appName, String serializedRequest) {
-            return Single.just(MOCKED_RESPONSE.toString());
-        }
-
-        @Override
-        public Single<TLObject> sendCondition(TLObject data) {
-            return Single.just(MOCKED_RESPONSE);
-        }
-
-        @Override
-        public Single<TLObject> sendTransition(TLObject data) {
-            return Single.just(MOCKED_RESPONSE);
-        }
-    }
-
-    static class MockedContextLogger implements ContextLogger {
-
-        @Override
-        public String getName() {
-            return null;
-        }
-
-        @Override
-        public String getLicensePlate() {
-            return null;
-        }
-
-        @Override
-        public void addContextParam(String key, String value) {
-
-        }
-
-        @Override
-        public void removeContextParam(String key) {
-
-        }
-
-        @Override
-        public ContextLogger createChildLogger() {
-            return null;
-        }
-
-        @Override
-        public boolean isTraceEnabled() {
-            return false;
-        }
-
-        @Override
-        public void trace(String msg) {
-
-        }
-
-        @Override
-        public void trace(String format, Object arg) {
-
-        }
-
-        @Override
-        public void trace(String format, Object arg1, Object arg2) {
-
-        }
-
-        @Override
-        public void trace(String format, Object... arguments) {
-
-        }
-
-        @Override
-        public void trace(String msg, Throwable t) {
-
-        }
-
-        @Override
-        public boolean isDebugEnabled() {
-            return false;
-        }
-
-        @Override
-        public void debug(String msg) {
-
-        }
-
-        @Override
-        public void debug(String format, Object arg) {
-
-        }
-
-        @Override
-        public void debug(String format, Object arg1, Object arg2) {
-
-        }
-
-        @Override
-        public void debug(String format, Object... arguments) {
-
-        }
-
-        @Override
-        public void debug(String msg, Throwable t) {
-
-        }
-
-        @Override
-        public boolean isInfoEnabled() {
-            return false;
-        }
-
-        @Override
-        public void info(String msg) {
-
-        }
-
-        @Override
-        public void info(String format, Object arg) {
-
-        }
-
-        @Override
-        public void info(String format, Object arg1, Object arg2) {
-
-        }
-
-        @Override
-        public void info(String format, Object... arguments) {
-
-        }
-
-        @Override
-        public void info(String msg, Throwable t) {
-
-        }
-
-        @Override
-        public boolean isWarnEnabled() {
-            return false;
-        }
-
-        @Override
-        public void warn(String msg) {
-
-        }
-
-        @Override
-        public void warn(String format, Object arg) {
-
-        }
-
-        @Override
-        public void warn(String format, Object... arguments) {
-
-        }
-
-        @Override
-        public void warn(String format, Object arg1, Object arg2) {
-
-        }
-
-        @Override
-        public void warn(String msg, Throwable t) {
-
-        }
-
-        @Override
-        public boolean isErrorEnabled() {
-            return false;
-        }
-
-        @Override
-        public void error(String msg) {
-
-        }
-
-        @Override
-        public void error(String format, Object arg) {
-
-        }
-
-        @Override
-        public void error(String format, Object arg1, Object arg2) {
-
-        }
-
-        @Override
-        public void error(String format, Object... arguments) {
-
-        }
-
-        @Override
-        public void error(String msg, Throwable t) {
-
-        }
     }
 }

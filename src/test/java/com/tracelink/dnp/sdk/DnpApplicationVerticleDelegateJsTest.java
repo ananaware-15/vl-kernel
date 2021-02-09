@@ -467,7 +467,7 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                 .processMessage(message)
                 .doOnError(err -> fail(err.getMessage()))
                 .test()
-                .awaitDone(60, TimeUnit.SECONDS)
+                .awaitDone(5, TimeUnit.SECONDS)
                 .assertValue(CollectionUtils::isNotEmpty)
                 .assertValue(list -> list.get(0).getPayload().contains("decider-payload"));
     }
@@ -563,7 +563,7 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                 .processMessage(message)
                 .doOnError(err -> fail(err.getMessage()))
                 .test()
-                .awaitDone(60, TimeUnit.SECONDS)
+                .awaitDone(5, TimeUnit.SECONDS)
                 .assertValue(CollectionUtils::isNotEmpty)
                 .assertValue(list -> list.get(0).getPayload().contains("notification-payload"));
     }

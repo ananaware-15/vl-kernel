@@ -350,7 +350,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
 
         tldbDelegator = mock(TLDBDelegator.class);
         tldbDelegatorCache = mock(TLDBDelegatorsCache.class);
-        when(tldbDelegatorCache.getClient(any(Vertx.class), any(DbConfig.class))).thenReturn(Maybe.just(tldbDelegator));
+        when(tldbDelegatorCache.getClient(any(Vertx.class), any(ModuleContext.class), any(DbConfig.class)))
+                .thenReturn(Maybe.just(tldbDelegator));
 
         mockStatic(TLDBDelegatorsCache.class);
         when(TLDBDelegatorsCache.getInstance()).thenReturn(tldbDelegatorCache);

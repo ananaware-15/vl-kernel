@@ -65,11 +65,13 @@ public class JavaScriptClientRxImpl implements JavaScriptClientRx {
         if (Objects.isNull(pair.left)) {
             return JsExecutor.asyncExecute(JsUtils.toUncachedSource(sourceCode),
                     this.graalContextPool,
+                    moduleContext,
                     functionName,
                     argsAsValues);
         } else {
             return JsExecutor.asyncExecute(JsUtils.toUncachedSource(sourceCode),
                     this.graalContextPool,
+                    moduleContext,
                     pair.left,
                     functionName,
                     argsAsValues);

@@ -41,7 +41,7 @@ public class BottomlessContextPool extends ContextPoolBase implements GraalConte
                                  Map<String, Object> configMap,
                                  String deployedAt,
                                  ContextLogger logger) {
-        super(logger);
+        super(name, logger);
 
         this.engine = engine;
         this.maxTotal = MapUtils.getInteger(configMap, "jsContextMaxTotal", DEFAULT_MAX_TOTAL);

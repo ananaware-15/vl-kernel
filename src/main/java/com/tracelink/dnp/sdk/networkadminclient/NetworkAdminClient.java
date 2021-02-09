@@ -1,10 +1,12 @@
 package com.tracelink.dnp.sdk.networkadminclient;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.pojos.networkadministration.getsolutionidresponsev1.NetworkAdministrationGetSolutionIdResponseV1;
 import com.tracelink.dnp.pojos.networkadministration.getsolutionidv1.NetworkAdministrationGetSolutionIdV1;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.wv.common.util.LogUtils;
 import io.reactivex.Single;
 
 public class NetworkAdminClient {
@@ -19,11 +21,14 @@ public class NetworkAdminClient {
      * @param eventClient       - Non-RX Event Client
      * @return The Solution ID
      */
-    public static Try<String> getSolutionId(String appName, EventClient eventClient) {
+    public static Try<String> getSolutionId(String appName, EventClient eventClient, ContextLogger logger) {
         return Try.success(generateRequest(appName))
+                  .peek(req -> LogUtils.debug(logger, "Sending request to NOS: " + req.toString()))
                   .flatMap(req -> eventClient.send(EVENT_NAME, APP_NAME, req,
                                                    NetworkAdministrationGetSolutionIdResponseV1.class))
-                  .map(NetworkAdministrationGetSolutionIdResponseV1::getSolutionId);
+                  .peek(resp -> LogUtils.debug(logger, "Received response from NOS: " + resp.toString()))
+                  .map(NetworkAdministrationGetSolutionIdResponseV1::getSolutionId)
+                  .onFailure(ex -> logger.error("Failed to retrieve Solution ID", ex));
     }
 
     /**
@@ -33,11 +38,14 @@ public class NetworkAdminClient {
      * @param eventClientRx     - RX Event Client
      * @return The Solution ID
      */
-    public static Single<String> getSolutionId(String appName, EventClientRx eventClientRx) {
+    public static Single<String> getSolutionId(String appName, EventClientRx eventClientRx, ContextLogger logger) {
         return Single.fromCallable(() -> generateRequest(appName))
+                     .doOnSuccess(req -> LogUtils.debug(logger, "Sending request to NOS: " + req.toString()))
                      .flatMap(req -> eventClientRx.send(EVENT_NAME, APP_NAME, req,
                                                         NetworkAdministrationGetSolutionIdResponseV1.class))
-                     .map(NetworkAdministrationGetSolutionIdResponseV1::getSolutionId);
+                     .doOnSuccess(resp -> LogUtils.debug(logger, "Received response from NOS: " + resp.toString()))
+                     .map(NetworkAdministrationGetSolutionIdResponseV1::getSolutionId)
+                     .doOnError(ex -> logger.error("Failed to retrieve Solution ID", ex));
     }
 
     private static NetworkAdministrationGetSolutionIdV1 generateRequest(String appName) {

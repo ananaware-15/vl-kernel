@@ -671,14 +671,13 @@ public abstract class BaseS3Client {
             GetObjectRequest request = GetObjectRequest.builder()
                     .bucket(bucket)
                     .key(fullKey)
-                    //.range("bytes=-1")
+                    .range("bytes=-1")
                     .build();
 
             return RxUtils.fromFuture(s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))
                     .flatMap(response -> Single.just(true))
                     .onErrorResumeNext(ex -> {
-                        if (ex.getCause() instanceof NoSuchKeyException
-                                || ex.getMessage().contains("NoSuchKeyException")) {
+                        if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
                             return Single.just(false);
                         } else {
                             return Single.error(ex);
@@ -698,7 +697,7 @@ public abstract class BaseS3Client {
             GetObjectRequest request = GetObjectRequest.builder()
                     .bucket(bucket)
                     .key(fullKey)
-                    //.range("bytes=-1")
+                    .range("bytes=-1")
                     .build();
 
             return RxUtils.fromFuture(s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))

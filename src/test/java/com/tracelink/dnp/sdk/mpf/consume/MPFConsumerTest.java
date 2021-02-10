@@ -17,6 +17,7 @@ import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
@@ -63,8 +64,10 @@ import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
+import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
+import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 
@@ -168,7 +171,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
         TLAuthzClient.class, EventUtils.class, DnpContextRxImpl.class, TimerClientRxImpl.class,
         TransportClientRxImpl.class, KafkaProducer.class, KafkaConsumer.class, Producer.class,
         PrefixLookupRegistry.class,  VaultKeyLoader.class, TLOpaClient.class, TLPolicyLoader.class,
-        TLDecidersRepo.class, SolutionIdCache.class})
+        TLDecidersRepo.class, SolutionIdCache.class, SMClientRxFactory.class})
 public class MPFConsumerTest extends MPFTestBaseHelper {
 
     private static final String PREFIX = "prefix";
@@ -193,6 +196,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
     private static TimerClientRxImpl timerClientRx;
     private static TransportClientRxImpl transportClientRx;
     private static EventClientRxImpl eventClientRx;
+    private static VaultClient vaultClient;
 
     private static KafkaConsumer kafkaConsumer;
     private static KafkaProducer kafkaProducer;
@@ -334,6 +338,11 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         when(transportClientRx.events()).thenReturn(eventClientRx);
         mockStatic(TransportClientRxImpl.class);
         whenNew(TransportClientRxImpl.class).withAnyArguments().thenReturn(transportClientRx);
+
+        vaultClient = mock(VaultClient.class);
+        mockStatic(SMClientRxFactory.class);
+        when(SMClientRxFactory.getInstance(any(), any(), any())).thenReturn(Maybe.just(vaultClient));
+        when(vaultClient.initialize()).thenReturn(Completable.complete());
 
         worldviewClientRxImpl = mock(WorldviewClientRxImpl.class);
 

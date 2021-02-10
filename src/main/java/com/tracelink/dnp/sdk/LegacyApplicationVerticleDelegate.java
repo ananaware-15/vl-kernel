@@ -135,7 +135,6 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
 
         if (appModuleHolders.size() > 0) {
             return createContextResult
-                    .flatMap(this::initialSecretClientRx)
                     .flatMapCompletable(startupContext -> {
                         var appStarters = appModuleHolders.stream()
                                 .peek(applicationModuleData -> defaultLogger.info("Starting {}",
@@ -185,40 +184,6 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
             LegacyModuleHealthCheck moduleHealthCheck = new LegacyModuleHealthCheck(configs, moduleContext);
             ApplicationHealthCheck.register(moduleHealthCheck);
         });
-    }
-
-    private Single<Context> initialSecretClientRx(Context ctx) {
-        var builder = DefaultClients.builder();
-        var clients = ctx.client();
-        var appName = parent.moduleContext.getAppName();
-
-        boolean enableSMClient = Optional.ofNullable(ctx.configuration().get("enableSMClient"))
-                .map(p -> BooleanUtils.toBoolean(p.toString())).orElse(false);
-
-        if (enableSMClient
-                && !ENV_MANAGER_APP_NAME.equalsIgnoreCase(appName)
-                && !AUTHZ_MANAGER_APP_NAME.equalsIgnoreCase(appName)) {
-            // Env-Mgr and Authz-Mgr will skip this step and use a different interface
-            // because the init process here is supported by a running EM
-            var vaultClient = new VaultClient(parent.getRxVertx(), ctx, ctx.configuration(), ctx.log());
-            return vaultClient.initialize()
-                        .doOnComplete(() -> SMClientRxFactory.setSecretClientRx(vaultClient))
-                        .toSingle(() -> {
-                            return getDefaultContext(builder
-                                        .withAuthzClient(clients.authzClient())
-                                        .withAWSClient(clients.awsClient())
-                                        .withDatabase(clients.database())
-                                        .withEvents(clients.events())
-                                        .withSecretClientRx(vaultClient)
-                                        .build());
-                        });
-        } else {
-            defaultLogger.warn("skip init smClientRx, "
-                    + "applicationName: " + appName + " enableSMClient: " + enableSMClient);
-            return Single.just(ctx);
-        }
-
-
     }
 
     /**

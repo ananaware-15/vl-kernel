@@ -165,16 +165,9 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
     @Test
     public void publishFactSuccessTest() {
         TLObject tlObject = new HelloRequest();
-        try {
-            spiedMessageClient.publishFact(MPFBaseUtil.FACT_MESSAGE_TYPE, tlObject)
-                    .orElseThrow(e -> {
-                        System.out.println("publish fact error encountered: " + e);
-                        return e;
-                    });
-            System.out.println("publish fact succeeded.");
-        } catch (Throwable throwable) {
-            fail();
-        }
+
+        spiedMessageClient.publishFact(MPFBaseUtil.FACT_MESSAGE_TYPE, tlObject);
+
         verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
         verify(mpfs3HelperImpl, times(1)).saveMPFMessageToS3(any(MessageInternal.class));
     }
@@ -185,16 +178,8 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         when(mpfs3HelperImpl.getMPFMessageFromS3(any(MPFKafkaMessageInternal.class), any(MPFContextReqsCarrier.class)))
                 .thenReturn(messageInternal);
         TLObject tlObject = new HelloRequest();
-        try {
-            spiedMessageClient.startProcessing(MPFBaseUtil.FACT_MESSAGE_TYPE, tlObject, DECIDER_MESSAGE_SERVICE)
-                    .orElseThrow(e -> {
-                        System.out.println("start message processing error encountered: " + e);
-                        return e;
-                    });
-            System.out.println("start message processing succeeded.");
-        } catch (Throwable throwable) {
-            fail();
-        }
+
+        spiedMessageClient.startProcessing(MPFBaseUtil.FACT_MESSAGE_TYPE, tlObject, DECIDER_MESSAGE_SERVICE);
 
         verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
         verify(mpfs3HelperImpl, times(1)).saveMPFMessageToS3(any(MessageInternal.class));
@@ -203,16 +188,9 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
     @Test
     public void submitMessageTimerSuccessTest() {
         TLObject tlObject = new HelloRequest();
-        try {
-            spiedMessageClient.submitMessageTimer("TimerName", MPFBaseUtil.FACT_MESSAGE_TYPE, tlObject, 5000)
-                    .orElseThrow(e -> {
-                        System.out.println("Message timer submission error encountered: " + e);
-                        return e;
-                    });
-            System.out.println("Message timer submission succeeded.");
-        } catch (Throwable throwable) {
-            fail();
-        }
+
+        spiedMessageClient.submitMessageTimer("TimerName", MPFBaseUtil.FACT_MESSAGE_TYPE, tlObject, 5000);
+
         verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
         verify(mpfs3HelperImpl, times(1)).saveMPFMessageToS3(any(MessageInternal.class));
     }
@@ -220,36 +198,25 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
     @Test
     public void submitRecurringMessageTimerSuccessTest() {
         TLObject tlObject = new HelloRequest();
-        try {
-            spiedMessageClient.submitRecurringMessageTimer("TimerName", MPFBaseUtil.FACT_MESSAGE_TYPE, tlObject, 5000,
-                    3, TimeUnit.DAYS)
-                    .orElseThrow(e -> {
-                        System.out.println("Message timer submission error encountered: " + e);
-                        return e;
-                    });
-            System.out.println("Message timer submission succeeded.");
-        } catch (Throwable throwable) {
-            fail();
-        }
+
+        spiedMessageClient.submitRecurringMessageTimer("TimerName", MPFBaseUtil.FACT_MESSAGE_TYPE, tlObject, 5000,
+                3, TimeUnit.DAYS);
+
         verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
         verify(mpfs3HelperImpl, times(1)).saveMPFMessageToS3(any(MessageInternal.class));
     }
 
     @Test
-    public void submitRecurringMessageTimerIntervalFailureTest() {
+    public void submitRecurringMessageTimerIntervalFailureTest() throws Throwable {
         TLObject tlObject = new HelloRequest();
         try {
             spiedMessageClient.submitRecurringMessageTimer("TimerName", MPFBaseUtil.FACT_MESSAGE_TYPE, tlObject, 5000,
                     0, TimeUnit.DAYS)
-                    .orElseThrow(e -> {
-                        System.out.println("Message timer submission error encountered: " + e);
-                        return e;
-                    });
-            fail();
+                    .orElseThrow(e -> e);
+
+            fail("Error scenario did not produce an error.");
         } catch (IllegalArgumentException e) {
             assertEquals("Message Timer recur interval cannot be less than 1.", e.getMessage());
-        } catch (Throwable throwable) {
-            fail();
         }
 
         verify(kafkaProducer, times(0)).rxSend(any(KafkaProducerRecord.class));
@@ -257,20 +224,16 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void submitRecurringMessageTimerIntervalTypeFailureTest() {
+    public void submitRecurringMessageTimerIntervalTypeFailureTest() throws Throwable {
         TLObject tlObject = new HelloRequest();
         try {
             spiedMessageClient.submitRecurringMessageTimer("TimerName", MPFBaseUtil.FACT_MESSAGE_TYPE, tlObject, 5000,
                     5, TimeUnit.HOURS)
-                    .orElseThrow(e -> {
-                        System.out.println("Message timer submission error encountered: " + e);
-                        return e;
-                    });
-            fail();
+                    .orElseThrow(e -> e);
+
+            fail("Error scenario did not produce an error.");
         } catch (IllegalArgumentException e) {
             assertEquals("Message Timer recur interval type cannot be smaller than days.", e.getMessage());
-        } catch (Throwable throwable) {
-            fail();
         }
 
         verify(kafkaProducer, times(0)).rxSend(any(KafkaProducerRecord.class));
@@ -284,12 +247,9 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
                 .thenReturn(Single.error(() -> AwsServiceException.builder().message(AWS_SERVICE_EXCEPTION).build()));
         try {
             spiedMessageClient.publishFact(MPFBaseUtil.FACT_MESSAGE_TYPE, tlObject)
-                    .orElseThrow(e -> {
-                        System.out.println("publish fact error encountered: " + e);
-                        return e;
-                    });
-            System.out.println("publish fact succeeded.");
-            fail();
+                    .orElseThrow(e -> e);
+
+            fail("Error scenario did not produce an error.");
         } catch (Throwable throwable) {
             assertEquals(AWS_SERVICE_EXCEPTION, throwable.getMessage());
         }
@@ -305,12 +265,9 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
                 Single.error(new RuntimeException(KAFKA_ERROR_THROWN)));
         try {
             spiedMessageClient.publishFact(MPFBaseUtil.FACT_MESSAGE_TYPE, tlObject)
-                    .orElseThrow(e -> {
-                        System.out.println("publish fact error encountered: " + e);
-                        return e;
-                    });
-            System.out.println("publish fact succeeded.");
-            fail();
+                    .orElseThrow(e -> e);
+
+            fail("Error scenario did not produce an error.");
         } catch (Throwable throwable) {
             assertEquals(KAFKA_ERROR_THROWN, throwable.getMessage());
         }
@@ -320,7 +277,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void startMessageProcessingS3FailureTest() throws InterruptedException {
+    public void startMessageProcessingS3FailureTest() {
         TLObject tlObject = new HelloRequest();
         Single<MessageInternal> messageInternal = Single.just(createMockDeciderMessageInternal());
         when(mpfs3HelperImpl.getMPFMessageFromS3(any(MPFKafkaMessageInternal.class), any(MPFContextReqsCarrier.class)))
@@ -330,12 +287,9 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
 
         try {
             spiedMessageClient.startProcessing(MPFBaseUtil.DECIDER_MESSAGE_TYPE, tlObject, DECIDER_MESSAGE_SERVICE)
-                    .orElseThrow(e -> {
-                        System.out.println("start message processing error encountered: " + e);
-                        return e;
-                    });
-            System.out.println("start message processing succeeded.");
-            fail();
+                    .orElseThrow(e -> e);
+
+            fail("Error scenario did not produce an error.");
         } catch (Throwable throwable) {
             assertEquals(AWS_SERVICE_EXCEPTION, throwable.getMessage());
         }
@@ -345,7 +299,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void startMessageProcessingKafkaTransactionFailureTest() throws InterruptedException {
+    public void startMessageProcessingKafkaTransactionFailureTest() {
         TLObject tlObject = new HelloRequest();
         when(kafkaProducer.rxSend(any(KafkaProducerRecord.class))).thenReturn(
                 Single.error(new RuntimeException(KAFKA_ERROR_THROWN)));
@@ -354,12 +308,9 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
                 .thenReturn(messageInternal);
         try {
             spiedMessageClient.startProcessing(MPFBaseUtil.DECIDER_MESSAGE_TYPE, tlObject, DECIDER_MESSAGE_SERVICE)
-                    .orElseThrow(e -> {
-                        System.out.println("start message processing error encountered: " + e);
-                        return e;
-                    });
-            System.out.println("start message processing succeeded.");
-            fail();
+                    .orElseThrow(e -> e);
+
+            fail("Error scenario did not produce an error.");
         } catch (Throwable throwable) {
             assertEquals(KAFKA_ERROR_THROWN, throwable.getMessage());
         }
@@ -374,12 +325,9 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
 
         try {
             spiedMessageClient.publishFact(MPFBaseUtil.FACT_MESSAGE_TYPE, tlObject, "someEnvironment")
-                    .orElseThrow(e -> {
-                        System.out.println("multi region publish fact error encountered: " + e);
-                        return e;
-                    });
-            System.out.println("multi region publish fact succeeded.");
-            fail();
+                    .orElseThrow(e -> e);
+
+            fail("Error scenario did not produce an error.");
         } catch (NotImplementedException nie) {
             assertEquals(CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED, nie.getMessage());
         }
@@ -394,12 +342,9 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         try {
             spiedMessageClient.startProcessing(MPFBaseUtil.DECIDER_MESSAGE_TYPE, tlObject, DECIDER_MESSAGE_SERVICE,
                     "someEnvironment")
-                    .orElseThrow(e -> {
-                        System.out.println("multi region start message processing error encountered: " + e);
-                        return e;
-                    });
-            System.out.println("multi region start message processing succeeded.");
-            fail();
+                    .orElseThrow(e -> e);
+
+            fail("Error scenario did not produce an error.");
         } catch (NotImplementedException nie) {
             assertEquals(CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED, nie.getMessage());
         }

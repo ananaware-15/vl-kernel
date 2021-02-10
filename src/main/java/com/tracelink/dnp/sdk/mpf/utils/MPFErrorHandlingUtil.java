@@ -201,21 +201,19 @@ public class MPFErrorHandlingUtil {
      */
     static Completable validateSubmitMessageTimerRequest(String messageType, String timerName, TLObject payload,
                                                          long msUntilExecute) {
-        Completable result;
-        if (StringUtils.isBlank(timerName)) {
-            result = Completable.error(new MPFBadRequestException("Timer name cannot be empty"));
+        return Completable.fromAction(() -> {
+            if (StringUtils.isBlank(timerName)) {
+                throw new MPFBadRequestException("Timer name cannot be empty");
 
-        } else if (!timerName.matches(TIMER_NAME_PATTERN)) {
-            result = Completable.error(new MPFBadRequestException("Timer name has invalid characters, "
-                            + "contains a character other than ASCII alphanumerics, '_' and '-'"));
+            } else if (!timerName.matches(TIMER_NAME_PATTERN)) {
+                throw new MPFBadRequestException("Timer name has invalid characters, "
+                        + "contains a character other than ASCII alphanumerics, '_' and '-'");
 
-        } else if (msUntilExecute < LONG_ONE) {
-            result = Completable.error(new MPFBadRequestException("msUntilExecute must be greater than 0"));
+            } else if (msUntilExecute < LONG_ONE) {
+                throw new MPFBadRequestException("msUntilExecute must be greater than 0");
 
-        } else {
-            result = validatePublishFactRequest(messageType, payload);
-        }
-        return result;
+            }
+        }).andThen(Completable.defer(() -> validatePublishFactRequest(messageType, payload)));
     }
 
     /**

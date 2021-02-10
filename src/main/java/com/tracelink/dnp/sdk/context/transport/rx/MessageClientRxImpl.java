@@ -127,10 +127,12 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
     public Completable submitRecurringMessageTimer(String timerName, String messageType, TLObject payload,
                                                    long msUntilExecute, int interval, TimeUnit intervalType) {
         if (intervalType != TimeUnit.DAYS) {
-            throw new IllegalArgumentException("Message Timer recur interval type cannot be smaller than days.");
+            return Completable.error(new IllegalArgumentException(
+                    "Message Timer recur interval type cannot be smaller than days."));
 
         } else if (interval < 1) {
-            throw new IllegalArgumentException("Message Timer recur interval cannot be less than 1.");
+            return Completable
+                    .error(new IllegalArgumentException("Message Timer recur interval cannot be less than 1."));
 
         }
 

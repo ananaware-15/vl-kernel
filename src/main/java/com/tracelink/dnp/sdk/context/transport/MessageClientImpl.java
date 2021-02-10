@@ -137,19 +137,21 @@ public class MessageClientImpl extends MessageClientBase implements MessageClien
     @Override
     public Try<Void> submitRecurringMessageTimer(String timerName, String messageType, TLObject payload,
                                                  long msUntilExecute, int interval, TimeUnit intervalType) {
-        if (intervalType != TimeUnit.DAYS) {
-            throw new IllegalArgumentException("Message Timer recur interval type cannot be smaller than days.");
+        return Try.run(() -> {
+                    if (intervalType != TimeUnit.DAYS) {
+                        throw new IllegalArgumentException(
+                                "Message Timer recur interval type cannot be smaller than days.");
 
-        } else if (interval < 1) {
-            throw new IllegalArgumentException("Message Timer recur interval cannot be less than 1.");
+                    } else if (interval < 1) {
+                        throw new IllegalArgumentException("Message Timer recur interval cannot be less than 1.");
 
-        }
+                    }
 
-        return Try.run(() ->
-                super.submitMessageTimerBase(timerName, messageType, payload, msUntilExecute,
-                        intervalType.toMillis(interval))
-                        .doOnError(err -> logger.error("Fail to publish fact", err))
-                        .blockingAwait()
+                    super.submitMessageTimerBase(timerName, messageType, payload, msUntilExecute,
+                            intervalType.toMillis(interval))
+                            .doOnError(err -> logger.error("Fail to publish fact", err))
+                            .blockingAwait();
+                }
         );
     }
 }

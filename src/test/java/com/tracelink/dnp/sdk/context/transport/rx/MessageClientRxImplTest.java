@@ -214,32 +214,26 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
     public void submitRecurringMessageTimerIntervalFailureTest() {
         TLObject tlObject = new HelloRequest();
 
-        try {
-            spiedMessageClientRx.submitRecurringMessageTimer("TimerName", FACT_MESSAGE_TYPE, tlObject, 5000,
-                    0, TimeUnit.DAYS)
-                    .doOnComplete(() -> System.out.println("Message timer submission succeeded."))
-                    .doOnError(e -> System.out.println("Message timer submission error encountered: " + e))
-                    .test();
-            fail();
-        } catch (IllegalArgumentException e) {
-            assertEquals("Message Timer recur interval cannot be less than 1.", e.getMessage());
-        }
+        spiedMessageClientRx.submitRecurringMessageTimer("TimerName", FACT_MESSAGE_TYPE, tlObject, 5000,
+                0, TimeUnit.DAYS)
+                .doOnComplete(() -> System.out.println("Message timer submission succeeded."))
+                .doOnError(e -> System.out.println("Message timer submission error encountered: " + e))
+                .test()
+                .assertFailure(error -> error.getMessage()
+                        .equals("Message Timer recur interval cannot be less than 1."));
     }
 
     @Test
     public void submitRecurringMessageTimerIntervalTypeFailureTest() {
         TLObject tlObject = new HelloRequest();
 
-        try {
-            spiedMessageClientRx.submitRecurringMessageTimer("TimerName", FACT_MESSAGE_TYPE, tlObject, 5000,
-                    5, TimeUnit.HOURS)
-                    .doOnComplete(() -> System.out.println("Message timer submission succeeded."))
-                    .doOnError(e -> System.out.println("Message timer submission error encountered: " + e))
-                    .test();
-            fail();
-        } catch (IllegalArgumentException e) {
-            assertEquals("Message Timer recur interval type cannot be smaller than days.", e.getMessage());
-        }
+        spiedMessageClientRx.submitRecurringMessageTimer("TimerName", FACT_MESSAGE_TYPE, tlObject, 5000,
+                5, TimeUnit.HOURS)
+                .doOnComplete(() -> System.out.println("Message timer submission succeeded."))
+                .doOnError(e -> System.out.println("Message timer submission error encountered: " + e))
+                .test()
+                .assertFailure(error -> error.getMessage()
+                        .equals("Message Timer recur interval type cannot be smaller than days."));
     }
 
     @Test

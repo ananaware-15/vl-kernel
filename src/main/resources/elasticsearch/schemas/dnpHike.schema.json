@@ -32,7 +32,7 @@
     "objectType": {
       "es_type": "text"
     },
-    "objectTypeSchemaVersion": {
+    "schemaVersion": {
       "es_type": "integer"
     },
     "dataVersion": {
@@ -106,14 +106,6 @@
   },
   "indexes": [
     {
-      "indexName": "index-name",
-      "category": "NORMAL",
-      "dataType": "string",
-      "fields": [
-        "/dnpHike/name"
-      ]
-    },
-    {
       "indexName": "index-schemaId",
       "category": "ELASTICSEARCH_FTS",
       "dataType": "string",
@@ -130,14 +122,6 @@
       ]
     },
     {
-      "indexName": "index-fts-name",
-      "category": "ELASTICSEARCH_FTS",
-      "dataType": "string",
-      "fields": [
-        "/dnpHike/name/*/local"
-      ]
-    },
-    {
       "indexName": "index-language",
       "category": "NORMAL",
       "dataType": "string",
@@ -151,12 +135,13 @@
       "analyzer": "",
       "dataType": "string",
       "fields": [
-        "/dnpHike/name/*/local"
+        "/dnpHike/name/local"
       ]
     },
     {
       "indexName": "index-translations",
       "category": "NORMAL",
+      "dataType": "string",
       "fields": [
         "/dnpHike/name/translations/*/value"
       ]
@@ -174,6 +159,7 @@
     {
       "indexName": "index-stored-address",
       "category": "ELASTICSEARCH_STORED_FIELDS",
+      "dataType": "string",
       "fields": [
         "/dnpHike/address"
       ]

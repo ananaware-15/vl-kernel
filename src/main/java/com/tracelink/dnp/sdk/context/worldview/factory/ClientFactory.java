@@ -16,6 +16,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchMappingLoadingException;
 import com.tracelink.dnp.sdk.utils.AWSRequestSigningInterceptor;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.IOUtils;
@@ -185,7 +186,7 @@ public abstract class ClientFactory {
 
     protected void loadTestElasticsearchSchema() {
 
-        SchemaValidator schemaValidator = awsHub.getSchemaValidator();
+        SchemaValidator schemaValidator = awsHub.getSchemaValidator(SchemaType.ELASTICSEARCH);
         String filePath = "/elasticsearch/schemas";
 
         loadFilesInDirectory(filePath)

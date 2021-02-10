@@ -35,9 +35,6 @@
     "objectType": {
       "es_type": "text"
     },
-    "objectTypeSchemaVersion": {
-      "es_type": "integer"
-    },
     "dataVersion": {
       "es_type": "integer",
       "description": "version of the data",
@@ -109,8 +106,8 @@
                 "es_type": "text"
               },
               "lines": {
-                "es_type": "object",
-                "line": {
+                "es_type": "array",
+                "items": {
                   "es_type": "object",
                   "properties": {
                     "lineType": {
@@ -187,6 +184,7 @@
     {
       "indexName": "index-phones",
       "category": "NORMAL",
+      "dataType": "string",
       "fields": [
         "/dnpUser/phones/*/phoneNumberValue"
       ]

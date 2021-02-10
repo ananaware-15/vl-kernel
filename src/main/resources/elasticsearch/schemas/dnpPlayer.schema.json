@@ -14,6 +14,12 @@
   ],
   "additionalProperties": false,
   "properties": {
+    "ownerId": {
+      "es_type": "text"
+    },
+    "contextualOwnerId": {
+      "es_type": "text"
+    },
     "id": {
       "es_type": "text"
     },
@@ -23,7 +29,7 @@
     "objectType": {
       "es_type": "text"
     },
-    "objectTypeSchemaVersion": {
+    "schemaVersion": {
       "es_type": "integer"
     },
     "dataVersion": {
@@ -63,7 +69,7 @@
           "es_type": "text"
         },
         "address": {
-          "type": "object",
+          "es_type": "object",
           "properties": {
             "addressLine1": {
               "es_type": "text"
@@ -94,6 +100,14 @@
     }
   },
   "indexes": [
+    {
+      "indexName": "index-contextualOwnerId",
+      "category": "NORMAL",
+      "dataType": "string",
+      "fields": [
+        "/contextualOwnerId"
+      ]
+    },
     {
       "indexName": "index-fts-firstName",
       "category": "ELASTICSEARCH_FTS",

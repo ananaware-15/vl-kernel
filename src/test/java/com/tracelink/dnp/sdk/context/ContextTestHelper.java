@@ -6,6 +6,8 @@ import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.transport.EventClient;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.ElasticsearchClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
@@ -26,6 +28,7 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
+import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.SchedulerHolder;
@@ -39,6 +42,7 @@ import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Maybe;
+import io.reactivex.Single;
 import io.vertx.core.Handler;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
@@ -67,13 +71,16 @@ import static org.powermock.api.mockito.PowerMockito.when;
 
 @PrepareForTest({DnpContextImpl.class, DnpContextRxImpl.class, BackendRegistries.class, DefaultMetricRegistry.class,
         MPFConfigRetrieverRegistry.class, ProducerRegistry.class, Schedulers.class, SchedulerHolder.class,
-        KafkaProducer.class, MPFMessagePipelineManagerRegistry.class, SMClientRxFactory.class})
+        KafkaProducer.class, MPFMessagePipelineManagerRegistry.class, SMClientRxFactory.class,
+        SolutionIdCache.class})
 public class ContextTestHelper {
 
     protected JsonObject defaultConfig;
     protected HeadersInternalRequestHeaderV2 header;
     protected ModuleContext moduleContext;
     protected MetricTestUtils metricTestUtils;
+
+    protected static final String SOLUTION_ID = "xyz";
 
     @Mock
     protected ContextLogger contextLogger;
@@ -202,6 +209,7 @@ public class ContextTestHelper {
         mockAWSClientRx();
 
         mockSecretClientRx();
+        mockSolutionClient();
 
         contextLogger = mock(ContextLogger.class);
 
@@ -266,6 +274,16 @@ public class ContextTestHelper {
         });
     }
 
+    protected static void mockSolutionClient() {
+        PowerMockito.mockStatic(SolutionIdCache.class);
+        PowerMockito.when(SolutionIdCache.getSolutionId(any(), any(), any(), any(EventClient.class),
+                                                        any(ContextLogger.class)))
+                    .thenReturn(Try.success(SOLUTION_ID));
+        PowerMockito.when(SolutionIdCache.getSolutionId(any(), any(), any(), any(EventClientRx.class),
+                                                        any(ContextLogger.class)))
+                    .thenReturn(Single.just(SOLUTION_ID));
+    }
+
     protected DnpContextBuilder fillContextBuilder(DnpContextBuilder builder) {
         return builder.withConfig(defaultConfig)
                 .withHeader(header)
@@ -297,7 +315,8 @@ public class ContextTestHelper {
                 .withContext(createHeaderContext())
                 .withDataspace("default")
                 .withEventName(eventName)
-                .withLicensePlate("XXYY");
+                .withLicensePlate("XXYY")
+                .withProcessNetworkId("xyz");
     }
 
     protected HeadersInternalResponseHeaderV2 createResponseHeader(String eventName) {
@@ -305,7 +324,8 @@ public class ContextTestHelper {
                 .withContext(createHeaderContext())
                 .withDataspace("default")
                 .withEventName(eventName)
-                .withLicensePlate("XXYY");
+                .withLicensePlate("XXYY")
+                .withProcessNetworkId("xyz");
     }
 
     private HeaderContextV2 createHeaderContext() {

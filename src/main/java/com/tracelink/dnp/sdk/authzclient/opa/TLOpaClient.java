@@ -8,6 +8,7 @@ import io.vertx.reactivex.core.buffer.Buffer;
 import io.vertx.reactivex.ext.web.client.HttpResponse;
 import io.vertx.reactivex.ext.web.client.WebClient;
 import io.vertx.reactivex.ext.web.codec.BodyCodec;
+import org.apache.commons.lang.StringUtils;
 
 public class TLOpaClient {
 
@@ -37,14 +38,9 @@ public class TLOpaClient {
     /**
      * Get certain policy by package name from OPA engine
      *
-     * @param policyPackageName
-     *            certain policy package name
-     *
-     * @param policyContent
-     *            policy content
-     *
+     * @param policyPackageName certain policy package name
+     * @param policyContent     policy content
      * @return policy content
-     *
      */
     public Single<JsonObject> createUpdatePolicy(String policyPackageName, String policyContent) {
         return Try.of(() -> httpClient
@@ -59,11 +55,8 @@ public class TLOpaClient {
     /**
      * Get certain policy by package name from OPA engine
      *
-     * @param policyPackageName
-     *            certain policy package name
-     *
+     * @param policyPackageName certain policy package name
      * @return policy content
-     *
      */
     public Single<JsonObject> deletePolicy(String policyPackageName) {
         return Try.of(() -> httpClient
@@ -78,23 +71,25 @@ public class TLOpaClient {
     /**
      * Get a document that requires input.
      *
-     * @param dataPath
-     *            path of requested document
-     * @param input
-     *            input (must be in json format)
-     *
+     * @param dataPath path of requested document
+     * @param input    input (must be in json format)
      * @return calculated document
-     *
      */
     public Single<String> getDataWithInput(String dataPath, String input) {
         return Try.of(() -> httpClient
                 .post(portNumber, OpaConfigurationConstants.BASE_URL,
                         VERSION_PREFIX + DATA_OPERATION + "/"
-                                + dataPath.replaceAll("\\.", "/"))
+                                + removeRegoWordFromDocumentDataPath(dataPath).replaceAll("\\.", "/"))
                 .as(BodyCodec.string())
                 .rxSendBuffer(Buffer.buffer(input))
                 .map(HttpResponse::body))
                 .getOrElseGet(Single::error);
+    }
+
+    static String removeRegoWordFromDocumentDataPath(String documentDataPath) {
+        return StringUtils.endsWith(documentDataPath, ".rego.allow")
+               ? StringUtils.removeEnd(documentDataPath, ".rego.allow") + ".allow"
+               : documentDataPath;
     }
 
     private boolean checkOkSuccess(HttpResponse<JsonObject> response) {
@@ -106,7 +101,6 @@ public class TLOpaClient {
     }
 
     /**
-     *
      * @return json object of all policies
      */
     public Single<JsonObject> getAllPolicies() {

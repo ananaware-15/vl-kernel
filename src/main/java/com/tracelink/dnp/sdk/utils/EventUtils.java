@@ -44,6 +44,7 @@ import org.apache.commons.lang3.StringUtils;
 import java.util.Date;
 import java.util.List;
 
+import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.apache.commons.lang3.StringUtils.defaultIfEmpty;
 
@@ -119,25 +120,47 @@ public class EventUtils {
      */
     public HeadersInternalRequestHeaderV2 createHeaderV2(HeadersInternalRequestHeaderV2 existingHeader,
                                                          String appName, String topic) {
-        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
-        HeaderContextV2 contextV2 = new HeaderContextV2();
-        // TODO Discussion to be done on handling the AUTHZ Token
-        contextV2.withAuthzToken(defaultIfEmpty(existingHeader.getContext().getAuthzToken(), "Authz"))
-                .withEventId(uuid())
-                .withAppName(appName)
-                .withOwnerId(existingHeader.getContext().getOwnerId())
-                .withPublisher(existingHeader.getContext().getPublisher())
-                .withTimestamp(new Date().getTime());
 
-        header.withEventName(topic)
-                .withDataspace(existingHeader.getDataspace())
-                .withContext(contextV2)
-                .withLicensePlate(existingHeader.getLicensePlate())
-                .withLocalizationCode(existingHeader.getLocalizationCode())
-                .withFromMethod(createFromMethod(appName, existingHeader.getEventName()))
-                .withIsMock(false);
+        return Json.convertValue(existingHeader, HeadersInternalRequestHeaderV2.class)
+                .onSuccess(hdr -> {
+                    // TODO Discussion to be done on handling the AUTHZ Token
+                    hdr.getContext()
+                            .withAuthzToken(defaultIfEmpty(existingHeader.getContext().getAuthzToken(), "Authz"))
+                            .withEventId(uuid())
+                            .withAppName(appName)
+                            .withTimestamp(utcNow());
 
-        return header;
+                    hdr.withEventName(topic)
+                            .withFromMethod(createFromMethod(appName, existingHeader.getEventName()))
+                            .withIsMock(false);
+                })
+                .getOrElseGet(ex -> {
+                    HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
+                    HeaderContextV2 contextV2 = new HeaderContextV2();
+                    // TODO Discussion to be done on handling the AUTHZ Token
+                    contextV2.withAuthzToken(defaultIfEmpty(existingHeader.getContext().getAuthzToken(), "Authz"))
+                            .withEventId(uuid())
+                            .withAppName(appName)
+                            .withOwnerId(existingHeader.getContext().getOwnerId())
+                            .withPublisher(existingHeader.getContext().getPublisher())
+                            .withTimestamp(utcNow());
+
+                    header.withEventName(topic)
+                            .withCorrelationId(existingHeader.getCorrelationId())
+                            .withDataspace(existingHeader.getDataspace())
+                            .withContext(contextV2)
+                            .withLicensePlate(existingHeader.getLicensePlate())
+                            .withLocalizationCode(existingHeader.getLocalizationCode())
+                            .withFromMethod(createFromMethod(appName, existingHeader.getEventName()))
+                            .withStack(existingHeader.getStack())
+                            .withSpanId(existingHeader.getSpanId())
+                            .withTraceId(existingHeader.getTraceId())
+                            .withContextualOwner(existingHeader.getContextualOwner())
+                            .withProcessNetworkId(existingHeader.getProcessNetworkId())
+                            .withIsMock(false);
+
+                    return header;
+                });
     }
 
     /**
@@ -171,6 +194,7 @@ public class EventUtils {
                 .withLocalizationCode(localizationCode)
                 .withFromMethod(defaultIfEmpty(fromMethod,
                         createFromMethod(externalHeader.getAppName(), externalHeader.getEventName())))
+                .withProcessNetworkId(externalHeader.getProcessNetworkId())
                 .withIsMock(false);
 
         return header;

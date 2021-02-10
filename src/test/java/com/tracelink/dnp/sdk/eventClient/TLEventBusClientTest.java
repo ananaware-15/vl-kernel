@@ -1,12 +1,10 @@
 package com.tracelink.dnp.sdk.eventClient;
 
-import com.google.common.cache.Cache;
-import com.tracelink.dnp.api.context.Context;
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.database.Database;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
-import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.FooBarResponseSchema;
@@ -17,22 +15,17 @@ import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
-import com.tracelink.dnp.sdk.context.DefaultClients;
-import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
-import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
-import com.tracelink.dnp.sdk.database.worldview.WorldviewDatabaseImpl;
+import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.eventClient.testClasses.BootVerticle;
-import com.tracelink.dnp.sdk.events.client.TLEventClient;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.wv.common.model.tcp.DbConfig;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
 import io.reactivex.Single;
@@ -48,15 +41,12 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.spi.cluster.ignite.IgniteClusterManager;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.apache.curator.test.TestingServer;
-import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mockito;
-import org.powermock.reflect.Whitebox;
 import org.testcontainers.shaded.org.apache.commons.io.IOUtils;
 
 import java.io.IOException;
@@ -77,17 +67,17 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
-import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.endsWith;
+import static org.hamcrest.Matchers.startsWith;
 import static org.hamcrest.junit.MatcherAssert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.powermock.api.mockito.PowerMockito.mock;
 
-//TODO FIX THIS
-@SuppressWarnings("deprecation")
 @RunWith(VertxUnitRunner.class)
 public class TLEventBusClientTest {
 
-    private static final List<String> SYSTEM_PROPERTIES = Arrays.asList("local", "disableRouting", "skipVaultInit", "debugVaultInst");
+    private static final List<String> SYSTEM_PROPERTIES =
+            Arrays.asList("local", "disableRouting", "skipVaultInit", "debugVaultInst");
     private static Vertx vertx;
     private static TLOpaClient opaClient;
     private ModuleContext moduleContext;
@@ -146,13 +136,14 @@ public class TLEventBusClientTest {
                         .setEnabled(true);
 
         ClusterManager mgr = new IgniteClusterManager();
-        VertxOptions vertxOptions = new VertxOptions().setClusterManager(mgr).setMetricsOptions(micrometerMetricsOptions);
+        VertxOptions vertxOptions =
+                new VertxOptions().setClusterManager(mgr).setMetricsOptions(micrometerMetricsOptions);
         vertx = Vertx.rxClusteredVertx(vertxOptions).blockingGet();
         contextLogger =
                 Utils.createLogger("", "", "", TLEventBusClientTest.class, null, null);
 
-        WorldviewClientsCache.getInstance().init(vertx);
-        mockTLDBClientCache();
+        TLDBDelegatorsCache.getInstance().init(vertx);
+
         //Clearing the ApplicationHealthCheck INSTANCE in case it was already initialized.
         Try.run(() -> FieldUtils.writeDeclaredStaticField(ApplicationHealthCheck.class, "INSTANCE", null, true));
         ApplicationHealthCheck.init(vertx.getDelegate(), 60000L);
@@ -182,41 +173,79 @@ public class TLEventBusClientTest {
         vertx.rxDeployVerticle(BootVerticle.class.getName(), options)
                 .doOnSuccess(id -> deploymentId = id)
                 .flatMap(id -> {
-                    Path resourcesPath = Path.of(currentRelativePath.toAbsolutePath().toString() + "/src/test/resources");
+                    Path resourcesPath = Path.of(currentRelativePath.toAbsolutePath().toString() + "/src/test" +
+                            "/resources");
                     return SchemasRepo.getInstance(vertx, contextLogger).getSchemasFromDirPath(resourcesPath);
                 })
                 .map(map -> map.entrySet().stream()
-                        .filter(entry -> entry.getKey().startsWith("events/demo:") || entry.getKey().startsWith("events/foo:"))
+                        .filter(entry -> entry.getKey().startsWith("events/demo:") || entry.getKey().startsWith(
+                                "events/foo:"))
                         .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)))
                 .map((Function<Map<String, String>, ConcurrentHashMap<String, String>>) ConcurrentHashMap::new)
-                .flatMapCompletable(map -> SchemasRepo.getInstance(vertx, contextLogger).appendSchemasForApp("demo", map))
+                .flatMapCompletable(map -> SchemasRepo.getInstance(vertx, contextLogger).appendSchemasForApp("demo",
+                        map))
                 .test().awaitDone(10, TimeUnit.SECONDS);
     }
 
-    // prepare all db will be use ahead.
-    private void mockTLDBClientCache() {
-        addTLDBClientMock("demo", "default");
-        addTLDBClientMock("app1", "default");
+    /**
+     * Testing eventBus send Synchronous
+     */
+    @Test
+    public void testSend() {
+        HelloSchema req = new HelloSchema();
+        req.setMessage("I am sent using RX");
+
+        DnpContextRx context = getContext("demo:hello-request:v1");
+        context.transport().events()
+                .send("demo:hello-request:v1", req, HelloResponseSchema.class)
+                .map(resp -> {
+                    assertThat(resp.getMessage(), startsWith("Hello: " + req.getMessage()));
+                    return resp;
+                })
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertNoErrors();
     }
 
-    private void addTLDBClientMock(String appName, String dataspace) {
-        Cache<DbConfig, Database> wvClients = Whitebox.getInternalState(WorldviewClientsCache.class, "wvClients");
-        Database db = WorldviewDatabaseImpl.builder().build();
-        wvClients.put(getDbConfig(appName, dataspace), db);
+    @Test
+    public void testSendViaProxy() {
+        FooBarSchema req = new FooBarSchema();
+        req.setMessage("I am sent using proxy");
+
+        String topic = "foo:bar:v1";
+        DnpContextRx context = getContext("foo:bar:v1");
+        context.transport().events()
+                .send(topic, req, FooBarResponseSchema.class)
+                .map(resp -> {
+                    String expectedStack = String.format("Stack[0]: [ app: %s, eventTopic: %s ]",
+                            moduleContext.getAppName(), topic);
+                    assertThat(resp.getMessage(), startsWith("Hello: " + req.getMessage()));
+                    assertThat(resp.getMessage(), endsWith(expectedStack));
+                    return resp;
+                })
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertNoErrors();
     }
 
-    private static DbConfig getDbConfig(String appName, String dataspace) {
-        String dbName = String.format("%s-%s-db", appName, dataspace);
-        return DbConfig.builder()
-                .setDbName(dbName)
-                .setAppName(appName)
-                .setDataspace(dataspace)
-                .build();
-    }
+    /**
+     * Testing Exception Handling in send
+     */
+    @Test
+    public void testExceptionInSend() {
+        HelloSchema req = new HelloSchema();
+        req.setMessage("I am sent using RX");
 
-    @After
-    public void afterEach() {
-
+        DnpContextRx context = getContext("demo:npe-request:v1");
+        context.transport().events()
+                .send("demo:npe-request:v1", req, HelloResponseSchema.class)
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertError(BadRequestException.class)
+                .assertNoTimeout();
     }
 
     private HeadersInternalRequestHeaderV2 getHeaders(String eventName) {
@@ -238,107 +267,20 @@ public class TLEventBusClientTest {
         return headerV1;
     }
 
-    private Context setContext(String eventName) {
-        var builder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
+    private DnpContextRx getContext(String eventName) {
+        HeadersInternalRequestHeaderV2 headers = getHeaders(eventName);
+        return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withVertx(vertx)
                 .withModuleContext(moduleContext)
                 .withLogger(contextLogger)
                 .withVaultKeyLoader(mock(VaultKeyLoader.class))
                 .withOpaClient(opaClient)
-                .withPolicyLoader(mock(TLPolicyLoader.class));
-        HeadersInternalRequestHeaderV2 headers = getHeaders(eventName);
-        var eventClient = new TLEventClient(builder, prefixLookupManager, headers, contextLogger);
-        var defaultClients = DefaultClients.builder()
-                .withEvents(eventClient)
-                .withAWSClient(null)
-                .withDatabase(null)
-                .build();
-
-        return DefaultContext.builder()
-                .withClients(defaultClients)
-                .withVertx(vertx)
-                .withEventHeaders(headers).build();
-    }
-
-    /**
-     * Testing eventBus send Synchronous
-     */
-    @Test
-    @Ignore //TODO TLNK-26358 Un-ignore these once the problem is fixed
-    public void testSend() throws HttpCodedException {
-        HelloSchema req = new HelloSchema();
-        req.setMessage("I am sent using RX");
-
-        Context cont = setContext("demo:hello-request:v1");
-        String respMsg = cont.client().events()
-                .send("demo:hello-request:v1", cont, req, HelloResponseSchema.class).getMessage();
-        assertThat(respMsg, is("Hello: " + req.getMessage()));
-    }
-
-    @Test
-    @Ignore //TODO TLNK-26358 Un-ignore these once the problem is fixed
-    public void testSendViaProxy() throws HttpCodedException {
-        FooBarSchema req = new FooBarSchema();
-        req.setMessage("I am sent using proxy");
-
-        Context cont = setContext("foo:bar:v1");
-        String respMsg = cont.client().events()
-                .send("foo:bar:v1", cont, req, FooBarResponseSchema.class).getMessage();
-        assertThat(respMsg, is("Hello: " + req.getMessage()));
-    }
-
-    /**
-     * Testing Exception Handling in send Synchronous
-     */
-    @Test(expected = HttpCodedException.class)
-    public void testExceptionInSend() throws HttpCodedException {
-        HelloSchema req = new HelloSchema();
-        req.setMessage("I am sent using RX");
-
-        Context cont = setContext("demo:npe-request:v1");
-        cont.client().events()
-                .send("demo:npe-request:v1", cont, req, HelloResponseSchema.class);
-    }
-
-    /**
-     * Testing eventBus send ASynchronous
-     */
-    @Test
-    @Ignore //TODO TLNK-26358 Un-ignore these once the problem is fixed
-    public void testInSendRx() throws HttpCodedException {
-        HelloSchema req = new HelloSchema();
-        req.setMessage("I am sent using RX");
-
-        Context cont = setContext("demo:hello-request:v1");
-        cont.client().events()
-                .sendRx("demo:hello-request:v1", cont, req, HelloResponseSchema.class)
-                .doOnSuccess(resp -> assertThat(resp.getMessage(), is("Hello: " + req.getMessage())))
-                .doOnError(Throwable::printStackTrace)
-                .test()
-                .awaitDone(15, TimeUnit.SECONDS)
-                .assertComplete()
-                .assertNoErrors()
-                .assertNoTimeout();
-    }
-
-
-    /**
-     * Testing Exception Handling in sendRx
-     */
-    @Test
-    @Ignore //TODO TLNK-26358 Un-ignore these once the problem is fixed
-    public void testInvalid_NPE_Handler() throws HttpCodedException {
-        HelloSchema req = new HelloSchema();
-        req.setMessage("I am sent using RX");
-
-        Context cont = setContext("demo:npe-request:v1");
-        cont.client().events()
-                .sendRx("demo:npe-request:v1", cont, req, HelloResponseSchema.class)
-                .doOnError(Throwable::printStackTrace)
-                .test()
-                .awaitDone(5, TimeUnit.SECONDS)
-                .assertError(BadRequestException.class)
-                .assertNoTimeout();
+                .withPolicyLoader(mock(TLPolicyLoader.class))
+                .withHeader(headers)
+                .withMemcachedClientDelegateMap(Maps.newHashMap())
+                .withConfig(new com.tracelink.dnp.utils.parser.JsonObject())
+                .buildRx()
+                .map(DnpContextRx.class::cast)
+                .blockingGet();
     }
 }
-

@@ -102,16 +102,20 @@ public class CallStackUtils {
      * @return Call stack, most recent entry at head of list (not including current)
      */
     public List<CallStackEntry> buildStack(HeadersInternalRequestHeaderV2 headers) {
-        int size = headers.getStack().size();
-        return headers.getStack().entrySet().stream()
-                .filter(entry -> ObjectUtils.allNotNull(entry.getKey(), entry.getValue()))
-                .map(entry -> Pair.of(stringToIntSafe(entry.getKey()), entry.getValue().toString()))
-                .filter(pair -> (pair.getLeft() >= 0) && (pair.getLeft() < size - 1))
-                .sorted(comparingIntReversed(Pair::getLeft))
-                .map(Pair::getRight)
-                .map(this::toCSElement)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toList());
+        return Try.ofNullable(headers.getStack())
+                .map(stack -> {
+                    int size = stack.size();
+                    return stack.entrySet().stream()
+                            .filter(entry -> ObjectUtils.allNotNull(entry.getKey(), entry.getValue()))
+                            .map(entry -> Pair.of(stringToIntSafe(entry.getKey()), entry.getValue().toString()))
+                            .filter(pair -> (pair.getLeft() >= 0) && (pair.getLeft() < size - 1))
+                            .sorted(comparingIntReversed(Pair::getLeft))
+                            .map(Pair::getRight)
+                            .map(this::toCSElement)
+                            .filter(Objects::nonNull)
+                            .collect(Collectors.toList());
+                })
+                .orElse(Lists.newArrayList());
     }
 
     private String buildEventEntry(HeadersInternalRequestHeaderV2 headers) {

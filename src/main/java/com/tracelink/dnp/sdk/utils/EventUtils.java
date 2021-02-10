@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.utils;
 
 import com.google.common.base.Strings;
 import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
 import com.networknt.schema.JsonSchemaException;
 import com.tracelink.dnp.api.context.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -135,31 +136,29 @@ public class EventUtils {
                             .withIsMock(false);
                 })
                 .getOrElseGet(ex -> {
-                    HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
-                    HeaderContextV2 contextV2 = new HeaderContextV2();
                     // TODO Discussion to be done on handling the AUTHZ Token
-                    contextV2.withAuthzToken(defaultIfEmpty(existingHeader.getContext().getAuthzToken(), "Authz"))
+                    HeaderContextV2 contextV2 = new HeaderContextV2()
+                            .withAuthzToken(defaultIfEmpty(existingHeader.getContext().getAuthzToken(), "Authz"))
                             .withEventId(uuid())
                             .withAppName(appName)
                             .withOwnerId(existingHeader.getContext().getOwnerId())
                             .withPublisher(existingHeader.getContext().getPublisher())
                             .withTimestamp(utcNow());
 
-                    header.withEventName(topic)
+                    return new HeadersInternalRequestHeaderV2()
+                            .withEventName(topic)
                             .withCorrelationId(existingHeader.getCorrelationId())
-                            .withDataspace(existingHeader.getDataspace())
-                            .withContext(contextV2)
                             .withLicensePlate(existingHeader.getLicensePlate())
                             .withLocalizationCode(existingHeader.getLocalizationCode())
+                            .withDataspace(existingHeader.getDataspace())
                             .withFromMethod(createFromMethod(appName, existingHeader.getEventName()))
                             .withStack(existingHeader.getStack())
                             .withSpanId(existingHeader.getSpanId())
                             .withTraceId(existingHeader.getTraceId())
                             .withContextualOwner(existingHeader.getContextualOwner())
                             .withProcessNetworkId(existingHeader.getProcessNetworkId())
+                            .withContext(contextV2)
                             .withIsMock(false);
-
-                    return header;
                 });
     }
 
@@ -177,27 +176,27 @@ public class EventUtils {
             convertHeaderExternalToInternalV1(HeadersExternalRequestHeaderV1 externalHeader,
                                               String localizationCode, String licensePlate, String authzToken,
                                               String fromMethod) {
-        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
-        HeaderContextV2 contextV1 = new HeaderContextV2();
         // TODO Discussion to be done on handling the AUTHZ Token
-        contextV1.withAuthzToken(defaultIfEmpty(authzToken, "Authz"))
+        HeaderContextV2 contextV1 = new HeaderContextV2()
+                .withAuthzToken(defaultIfEmpty(authzToken, "Authz"))
                 .withEventId(uuid())
                 .withOwnerId(externalHeader.getOwnerId())
                 .withAppName(externalHeader.getAppName())
                 .withPublisher(uuid())
-                .withTimestamp(new Date().getTime());
+                .withTimestamp(utcNow());
 
-        header.withEventName(externalHeader.getEventName())
-                .withDataspace(externalHeader.getDataspace())
-                .withContext(contextV1)
+        return new HeadersInternalRequestHeaderV2()
+                .withEventName(externalHeader.getEventName())
+                .withCorrelationId(externalHeader.getCorrelationId())
                 .withLicensePlate(licensePlate)
                 .withLocalizationCode(localizationCode)
+                .withDataspace(externalHeader.getDataspace())
                 .withFromMethod(defaultIfEmpty(fromMethod,
                         createFromMethod(externalHeader.getAppName(), externalHeader.getEventName())))
+                .withStack(Maps.newHashMap())
                 .withProcessNetworkId(externalHeader.getProcessNetworkId())
+                .withContext(contextV1)
                 .withIsMock(false);
-
-        return header;
     }
 
     /**

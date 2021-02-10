@@ -45,7 +45,7 @@ public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
                 mod.getDataObjects().getRelationships()))
                 .map(ImmutableSet::copyOf)
                 .orElse(ImmutableSet.<String>builder().build());
-        this.nonPersistentObject = ImmutableSet.copyOf(mod.getNonPersistentObject());
+        this.nonPersistentObject = ImmutableSet.of();
         this.linking = mod.isLinking();
         this.linkingOff = ImmutableSet.copyOf(mod.getLinkingOff());
     }

@@ -24,7 +24,8 @@ import java.util.stream.Collectors;
 public class CallStackUtils {
 
     private static final String ENVIRONMENT = EnvironmentUtils.getNamespace();
-    private static final String STACK_DELIMITER = ":";
+    private static final String STACK_DELIMITER = "|";
+    private static final String STACK_DELIMITER_REGEX = "\\|";
     private final ModuleContext context;
     private final ContextLogger logger;
 
@@ -57,7 +58,7 @@ public class CallStackUtils {
         }
 
         // Event entry:
-        // env:appName:moduleName:eventApp:eventTopic:eventVersion
+        // env|appName|moduleName|event
         String entry = buildEventEntry(headers);
         int idx = headers.getStack().size();
         headers.getStack().put(String.valueOf(idx), entry);
@@ -127,22 +128,22 @@ public class CallStackUtils {
     }
 
     private CallStackEntry toCSElement(String element) {
-        List<String> parts = Lists.newArrayList(element.split(STACK_DELIMITER));
-        if (parts.size() == 6) {
+        List<String> parts = Lists.newArrayList(element.split(STACK_DELIMITER_REGEX));
+        if (parts.size() == 4) {
             // Event entry:
-            // env:appName:moduleName:eventApp:eventTopic:eventVersion
+            // env|appName|moduleName|event
             return new CallStackEntryImpl()
                     .withType(CallStackEntry.CallStackEntryType.EVENT)
                     .withAppName(parts.get(1))
-                    .withEventTopic(joinName(parts.get(3), parts.get(4), parts.get(5)));
-        } else if (parts.size() == 8) {
+                    .withEventTopic(parts.get(3));
+        } else if (parts.size() == 5) {
             // Message entry:
-            // env:appName:moduleName:messageTypeApp:messageType:messageTypeVersion:messageServiceApp:messageService
+            // env|appName|moduleName|messageType|messageService
             return new CallStackEntryImpl()
                     .withType(CallStackEntry.CallStackEntryType.MESSAGE)
                     .withAppName(parts.get(1))
-                    .withMessageType(joinName(parts.get(3), parts.get(4), parts.get(5)))
-                    .withMessageService(joinName(parts.get(6), parts.get(7)));
+                    .withMessageType(parts.get(3))
+                    .withMessageService(parts.get(4));
         } else {
             logger.warn("Unable to build call stack entry for [{}]", element);
             return null;
@@ -159,10 +160,6 @@ public class CallStackUtils {
         return Try.ofNullable(value)
                 .mapTry(Integer::parseInt)
                 .orElse(-1);
-    }
-
-    private static String joinName(String... parts) {
-        return String.join(":", parts);
     }
 
     private static <T> Comparator<T> comparingIntReversed(ToIntFunction<? super T> keyExtractor) {

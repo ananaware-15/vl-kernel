@@ -33,8 +33,6 @@ import java.util.concurrent.ExecutorService;
  */
 public class DnpActivityProcessorRx extends DnpBaseActivityProcessor {
 
-    private final TLActivityMessageHandlerRx activityMessageHandler;
-
     /**
      * The constructor method for DnpActivityProcessorRx
      *
@@ -43,7 +41,6 @@ public class DnpActivityProcessorRx extends DnpBaseActivityProcessor {
     public DnpActivityProcessorRx(DnpMessageProcessorBuilder builder) {
 
         super(builder);
-        this.activityMessageHandler = builder.getActivityMessageHandlerRx();
         initMessageServiceAndType();
     }
 
@@ -54,7 +51,7 @@ public class DnpActivityProcessorRx extends DnpBaseActivityProcessor {
      */
     @Override
     protected Try<TLMessageHandler> getAnnotationInformation() {
-        return AnnotationProcessor.getAnnotation(activityMessageHandler.getClass(), TLMessageHandler.class);
+        return AnnotationProcessor.getAnnotation(activityMessageHandlerRx.getClass(), TLMessageHandler.class);
     }
 
     @Override
@@ -63,7 +60,7 @@ public class DnpActivityProcessorRx extends DnpBaseActivityProcessor {
         return mpfIntermidateMessage.getContext()
                 .switchIfEmpty(Single.error(new MPFInternalServerErrorException("Fail to get DnpContextRx")))
                 .map(DnpContextRx.class::cast)
-                .flatMap(dnpContextRx -> Try.of(() -> activityMessageHandler.processMessage(dnpContextRx, mpfContext,
+                .flatMap(dnpContextRx -> Try.of(() -> activityMessageHandlerRx.processMessage(dnpContextRx, mpfContext,
                         mpfIntermidateMessage.getPayload()))
                         .getOrElseGet(err -> Single.error(new MessageProcessException(err.getMessage(), err)))
                         .flatMap(ActivityMessageUtils.handleActivityMessageReturn())

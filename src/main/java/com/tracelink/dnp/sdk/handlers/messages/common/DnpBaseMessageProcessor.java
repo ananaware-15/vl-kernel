@@ -5,6 +5,12 @@ import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
+import com.tracelink.dnp.api.handlers.messages.TLActivityMessageHandler;
+import com.tracelink.dnp.api.handlers.messages.TLDeciderMessageHandler;
+import com.tracelink.dnp.api.handlers.messages.TLNotificationMessageHandler;
+import com.tracelink.dnp.api.handlers.messages.rx.TLActivityMessageHandlerRx;
+import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
+import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.FileMonitor;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
@@ -37,6 +43,12 @@ abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     protected final ExecutorService threadPool;
     protected final JsonObject moduleConfig;
     protected final ModuleContext moduleContext;
+    protected final TLDeciderMessageHandler deciderMessageHandler;
+    protected final TLDeciderMessageHandlerRx deciderMessageHandlerRx;
+    protected final TLActivityMessageHandler activityMessageHandler;
+    protected final TLActivityMessageHandlerRx activityMessageHandlerRx;
+    protected final TLNotificationMessageHandler notificationMessageHandler;
+    protected final TLNotificationMessageHandlerRx notificationMessageHandlerRx;
 
     DnpBaseMessageProcessor(DnpMessageProcessorBuilder builder) {
         this.vertx = builder.getVertx();
@@ -44,6 +56,13 @@ abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
         this.moduleConfig = builder.getConfig();
         this.moduleContext = builder.getModuleContext();
         this.defaultLogger = createStartupLogger(builder.getLicensePlate());
+        this.deciderMessageHandler = builder.getDeciderMessageHandler();
+        this.activityMessageHandler = builder.getActivityMessageHandler();
+        this.notificationMessageHandler = builder.getNotificationMessageHandler();
+        this.activityMessageHandlerRx = builder.getActivityMessageHandlerRx();
+        this.deciderMessageHandlerRx = builder.getDeciderMessageHandlerRx();
+        this.notificationMessageHandlerRx = builder.getNotificationMessageHandlerRx();
+
     }
 
     protected final void initMessageServiceAndType() {
@@ -113,7 +132,7 @@ abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     protected abstract Try<TLMessageHandler> getAnnotationInformation();
 
     private ContextLogger createStartupLogger(String licensePlate) {
-        return Utils.createLogger("default", "startup", "prometheus",
+        return Utils.createLogger("default", this.getName(), "prometheus",
             this.getClass(), licensePlate, moduleContext);
     }
 }

@@ -42,7 +42,6 @@ import java.util.concurrent.ExecutorService;
  * The class for BaseNotificationProcessor that has common methods for both rx and non-rx NotificationProcessor
  */
 public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcessor {
-    protected ContextLogger defaultLogger;
 
     protected DnpBaseNotificationProcessor(DnpMessageProcessorBuilder builder) {
         super(builder);
@@ -88,17 +87,6 @@ public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcess
     public String getPrefix() {
 
         return moduleContext.getPrefix();
-    }
-
-    /**
-     * Create logger to be used on start up.
-     *
-     * @param licensePlate License plate
-     * @return ContextLogger
-     */
-    private ContextLogger createStartupLogger(String licensePlate) {
-        return Utils.createLogger("default", "startup", "prometheus",
-                this.getClass(), licensePlate, moduleContext);
     }
 
     /**

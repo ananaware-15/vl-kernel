@@ -32,7 +32,6 @@ import java.util.concurrent.ExecutorService;
  */
 public class DnpNotificationProcessorRx extends DnpBaseNotificationProcessor {
 
-    private final TLNotificationMessageHandlerRx notificationMessageHandler;
 
     /**
      * The constructor method for DnpNotificationProcessorRx
@@ -42,7 +41,6 @@ public class DnpNotificationProcessorRx extends DnpBaseNotificationProcessor {
     public DnpNotificationProcessorRx(DnpMessageProcessorBuilder builder) {
 
         super(builder);
-        this.notificationMessageHandler = builder.getNotificationMessageHandlerRx();
         initMessageServiceAndType();
     }
 
@@ -53,7 +51,7 @@ public class DnpNotificationProcessorRx extends DnpBaseNotificationProcessor {
      */
     @Override
     protected Try<TLMessageHandler> getAnnotationInformation() {
-        return AnnotationProcessor.getAnnotation(notificationMessageHandler.getClass(), TLMessageHandler.class);
+        return AnnotationProcessor.getAnnotation(notificationMessageHandlerRx.getClass(), TLMessageHandler.class);
     }
 
     @Override
@@ -62,7 +60,7 @@ public class DnpNotificationProcessorRx extends DnpBaseNotificationProcessor {
         return mpfIntermidateMessage.getContext()
                 .switchIfEmpty(Single.error(new IllegalStateException("Fail to get DnpContextRx")))
                 .map(DnpContextRx.class::cast)
-                .flatMap(dnpContextRx -> Try.of(() -> notificationMessageHandler.processMessage(dnpContextRx,
+                .flatMap(dnpContextRx -> Try.of(() -> notificationMessageHandlerRx.processMessage(dnpContextRx,
                         mpfContext, mpfIntermidateMessage.getPayload()))
                         .getOrElseGet(err -> Single.error(new MessageProcessException(err.getMessage(), err)))
                         .flatMap(NotificationMessageUtils.handleNotificationMessageReturn())

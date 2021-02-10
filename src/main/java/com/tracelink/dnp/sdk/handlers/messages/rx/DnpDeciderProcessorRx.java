@@ -33,9 +33,6 @@ import java.util.concurrent.ExecutorService;
  */
 public class DnpDeciderProcessorRx extends DnpBaseDeciderProcessor {
 
-
-    private final TLDeciderMessageHandlerRx deciderMessageHandler;
-
     /**
      * The constructor method for DnpDeciderProcessorRx
      *
@@ -44,7 +41,6 @@ public class DnpDeciderProcessorRx extends DnpBaseDeciderProcessor {
     public DnpDeciderProcessorRx(DnpMessageProcessorBuilder builder) {
 
         super(builder);
-        this.deciderMessageHandler = builder.getDeciderMessageHandlerRx();
         initMessageServiceAndType();
     }
 
@@ -55,7 +51,7 @@ public class DnpDeciderProcessorRx extends DnpBaseDeciderProcessor {
      */
     @Override
     protected Try<TLMessageHandler> getAnnotationInformation() {
-        return AnnotationProcessor.getAnnotation(deciderMessageHandler.getClass(), TLMessageHandler.class);
+        return AnnotationProcessor.getAnnotation(deciderMessageHandlerRx.getClass(), TLMessageHandler.class);
     }
 
     @Override
@@ -64,7 +60,7 @@ public class DnpDeciderProcessorRx extends DnpBaseDeciderProcessor {
         return mpfIntermidateMessage.getContext()
                 .switchIfEmpty(Single.error(new MPFInternalServerErrorException("Fail to get DnpContextRx")))
                 .map(DnpContextRx.class::cast)
-                .flatMap(dnpContextRx -> Try.of(() -> deciderMessageHandler.processMessage(dnpContextRx, mpfContext,
+                .flatMap(dnpContextRx -> Try.of(() -> deciderMessageHandlerRx.processMessage(dnpContextRx, mpfContext,
                         mpfIntermidateMessage.getPayload()))
                         .getOrElseGet(err -> Single.error(new MessageProcessException(err.getMessage(), err)))
                         .flatMap(DeciderMessageUtils.handleDeciderMessageReturn())

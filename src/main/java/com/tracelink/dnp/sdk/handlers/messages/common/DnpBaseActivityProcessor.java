@@ -36,7 +36,6 @@ import java.util.concurrent.ExecutorService;
  * The class for BaseActivityProcessor that has common methods for both rx and non-rx ActivityProcessor
  */
 public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
-    protected ContextLogger defaultLogger;
 
     protected DnpBaseActivityProcessor(DnpMessageProcessorBuilder builder) {
         super(builder);
@@ -89,17 +88,6 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
      * @return Try of TLMessageHandler
      */
     protected abstract Try<TLMessageHandler> getAnnotationInformation();
-
-    /**
-     * Create logger to be used on start up.
-     *
-     * @param licensePlate License plate
-     * @return ContextLogger
-     */
-    private ContextLogger createStartupLogger(String licensePlate) {
-        return Utils.createLogger("default", "startup", "prometheus",
-                this.getClass(), licensePlate, moduleContext);
-    }
 
     @Override
     public Single<List<MessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {

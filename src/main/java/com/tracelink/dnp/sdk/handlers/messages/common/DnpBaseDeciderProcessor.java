@@ -43,7 +43,6 @@ import java.util.concurrent.ExecutorService;
  * The class for BaseDeciderProcessor that has common methods for both rx and non-rx DeciderProcessor
  */
 public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
-    protected ContextLogger defaultLogger;
 
     protected DnpBaseDeciderProcessor(DnpMessageProcessorBuilder builder) {
         super(builder);
@@ -83,17 +82,6 @@ public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
      * @return Try of TLMessageHandler
      */
     protected abstract Try<TLMessageHandler> getAnnotationInformation();
-
-    /**
-     * Create logger to be used on start up.
-     *
-     * @param licensePlate License plate
-     * @return ContextLogger
-     */
-    private ContextLogger createStartupLogger(String licensePlate) {
-        return Utils.createLogger("default", "startup", "prometheus",
-                this.getClass(), licensePlate, moduleContext);
-    }
 
     /**
      * Get prefix for decider

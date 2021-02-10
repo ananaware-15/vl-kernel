@@ -12,30 +12,22 @@ import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
-import com.tracelink.dnp.api.handlers.messages.TLNotificationMessageHandler;
 import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnError;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseNotificationProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
-import io.vertx.reactivex.core.Vertx;
-
-import java.util.concurrent.ExecutorService;
 
 /**
  * The class for non-reactive notification processor
  */
 public class DnpNotificationProcessor extends DnpBaseNotificationProcessor {
-
-    private final TLNotificationMessageHandler notificationMessageHandler;
 
     /**
      * Constructor for DnpNotificationProcessor
@@ -45,7 +37,6 @@ public class DnpNotificationProcessor extends DnpBaseNotificationProcessor {
     public DnpNotificationProcessor(DnpMessageProcessorBuilder builder) {
 
         super(builder);
-        this.notificationMessageHandler = builder.getNotificationMessageHandler();
         this.initMessageServiceAndType();
     }
 

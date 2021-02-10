@@ -159,10 +159,9 @@ public class JsonSchemaManager {
             String topic, ContextLogger contextLogger) {
         if (jsonInput == null || isEmpty(topic)) {
             contextLogger.error("Invalid arguments found while trying to validate json, either jsonInput is null "
-                    +
-                    "or topic is empty");
+                    + "or topic is empty");
             return Completable.error(new SchemaValidationException(
-                "Validation failed for jsonInput. Invalid input arguments."));
+                            "Validation failed for jsonInput. Invalid input arguments."));
         } else {
             return retrieveSchema(vertx, appName, topic, contextLogger)
                     .flatMapCompletable(schema -> validate(schema, jsonInput)

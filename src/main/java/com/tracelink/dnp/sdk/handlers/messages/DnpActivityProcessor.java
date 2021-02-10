@@ -35,8 +35,6 @@ import java.util.concurrent.ExecutorService;
  */
 public class DnpActivityProcessor extends DnpBaseActivityProcessor {
 
-    private final TLActivityMessageHandler activityMessageHandler;
-
     /**
      * The constructor method for DnpActivityProcessor
      *
@@ -45,7 +43,6 @@ public class DnpActivityProcessor extends DnpBaseActivityProcessor {
     public DnpActivityProcessor(DnpMessageProcessorBuilder builder) {
 
         super(builder);
-        this.activityMessageHandler = builder.getActivityMessageHandler();
         initMessageServiceAndType();
     }
 

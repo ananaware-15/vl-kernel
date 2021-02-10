@@ -629,7 +629,7 @@ public class TLAuthzTokenClientTest {
     }
 
     private boolean verifyProcessNetworkMemberships(TLAuthzTokenClient client, String processNetworkId, Set<String> expectedMemberships) {
-        return client.getProcessNetworkMembershipNetworkNodeId(processNetworkId).equals(expectedMemberships);
+        return client.getProcessNetworkMembershipNetworkNodeIds(processNetworkId).equals(expectedMemberships);
     }
 
     private TLAuthzTokenClient createTokenClient(VaultKeyLoader vaultKeyLoader) {

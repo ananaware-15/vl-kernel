@@ -136,7 +136,7 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
         Mockito.when(tldbDelegator.setCacheAdapter(any(TLDBClientRxCacheAdapter.class))).thenReturn(tldbDelegator);
 
         PrefixLookupManager prefixLookupManager = PowerMockito.mock(PrefixLookupManager.class);
-        PowerMockito.when(prefixLookupManager.getPrefix(anyString(), anyString(), anyString()))
+        PowerMockito.when(prefixLookupManager.getPrefix(anyString(), any(), anyString()))
                 .thenAnswer(inv -> {
                     String appName = inv.getArgument(0);
                     return Single.just(appName + ":");

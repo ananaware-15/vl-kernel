@@ -4,6 +4,7 @@ import com.google.common.base.Strings;
 import com.google.common.collect.Lists;
 import com.networknt.schema.JsonSchemaException;
 import com.tracelink.dnp.api.context.EventHeaders;
+import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.database.Database;
 import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
@@ -44,6 +45,8 @@ import org.apache.commons.lang3.StringUtils;
 import java.util.Date;
 import java.util.List;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DELIMITER;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.PROMETHEUS;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.apache.commons.lang3.StringUtils.defaultIfEmpty;
 
@@ -130,6 +133,7 @@ public class EventUtils {
                 .withTimestamp(new Date().getTime());
 
         header.withEventName(topic)
+                .withContextualOwner(existingHeader.getContextualOwner())
                 .withDataspace(existingHeader.getDataspace())
                 .withContext(contextV2)
                 .withLicensePlate(existingHeader.getLicensePlate())
@@ -280,6 +284,42 @@ public class EventUtils {
         return JsonObject.mapFrom(hdr)
                 .orElseThrow(e -> new NullPointerException("Failed to map from error header to JsonObject"));
     }
+
+    /**
+     * Get prefix from Redis and sets the Owner in header based on the lookup owner
+     * @param headerV2 - Internal Header Request
+     * @param prefixLookupManager - PrefixLookup Manager Instance
+     * @param logger - ContextLogger
+     * @return Prefix retrieved from Redis or Error if prefix not found
+     */
+    public Single<String> getPrefix(HeadersInternalRequestHeaderV2 headerV2, PrefixLookupManager prefixLookupManager,
+                                    ContextLogger logger) {
+        if (PropertiesUtils.disableRouting()) {
+            return Single.just("");
+        } else {
+            var appName = headerV2.getContext().getAppName();
+            var owner = headerV2.getContextualOwner();
+            var eventName = headerV2.getEventName();
+            String key = StringUtils.joinWith(DELIMITER, appName, owner, eventName);
+            defaultLogger.trace(String.format("Looking up prefix [%s:%s:%s]", appName,owner, eventName));
+            return prefixLookupManager
+                    .getPrefix(appName, owner, eventName)
+                    .doOnSuccess(prefix -> {
+                        headerV2.getContext().setOwnerId(headerV2.getContextualOwner());
+                        logger.trace("prefix retrieved: [{}:{}:{}][{}]", appName, owner, eventName, prefix);
+                    })
+                    .onErrorResumeNext(throwable ->
+                            prefixLookupManager
+                                    .getPrefix(appName, PROMETHEUS, eventName)
+                                    .doOnSuccess(prefix -> {
+                                        headerV2.getContext().setOwnerId(PROMETHEUS);
+                                        logger.trace("prefix retrieved: [{}:{}:{}][{}]", appName, owner,
+                                                eventName, prefix);
+                                    }))
+                    .doOnError(throwable -> logger.debug("Could not find any prefix for key {}", key));
+        }
+    }
+
 
     /**
      * get AppName from internal header

@@ -312,6 +312,7 @@ public class ContextTestHelper {
 
     protected HeadersInternalRequestHeaderV2 createRequestHeader(String eventName) {
         return new HeadersInternalRequestHeaderV2()
+                .withContextualOwner("contextualOwner")
                 .withContext(createHeaderContext())
                 .withDataspace("default")
                 .withEventName(eventName)

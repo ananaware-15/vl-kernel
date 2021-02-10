@@ -13,6 +13,7 @@ import org.graalvm.polyglot.HostAccess;
 public class TLDBWriteContext {
     private boolean createIfNotExist;
     private boolean skipVerChk = false;
+    private boolean skipDerivedFieldWithRelationShipLookup = false;
 
     /**
      * Write context constructor.
@@ -127,12 +128,66 @@ public class TLDBWriteContext {
     }
 
     /**
+     * Is skip the process to look up relationships when generate derived fields.
+     * @return true if skipping the process to look up relationship when generate derived fields. Defaults to false.
+     */
+    @JsFunction(description = "Gets the skipDerivedFieldWithRelationShipLookup flag.",
+            parameters = {},
+            returnType = @JsReturnType(
+                    type = boolean.class,
+                    description = "The skipDerivedFieldWithRelationShipLookup flag."))
+    @HostAccess.Export
+    public boolean isSkipDerivedFieldWithRelationShipLookup() {
+        return this.skipDerivedFieldWithRelationShipLookup;
+    }
+
+    /**
+     * Sets skipDerivedFieldWithRelationShipLookup flag.
+     * @param value - The value to set skipDerivedFieldWithRelationShipLookup.
+     */
+    @JsFunction(description = "Sets the skipDerivedFieldWithRelationShipLookup flag.", parameters = {
+            @JsParameter(
+                    type = boolean.class,
+                    name = "value",
+                    description = "The skipDerivedFieldWithRelationShipLookup flag."
+            )
+            }, returnType =
+            @JsReturnType(type = void.class))
+    @HostAccess.Export
+    public void setSkipDerivedFieldWithRelationShipLookup(boolean value) {
+        this.skipDerivedFieldWithRelationShipLookup = value;
+    }
+
+    /**
+     * Builds TLDBWriteContext skipDerivedFieldWithRelationShipLookup parameter.
+     * @param value - The value to set skipDerivedFieldWithRelationShipLookup
+     * @return TLDBWriteContext
+     */
+    @JsFunction(description = "Builds TLDB write context with the skipDerivedFieldWithRelationShipLookup flag.",
+            parameters = {
+                    @JsParameter(
+                            type = boolean.class,
+                            name = "value",
+                            description = "The skipDerivedFieldWithRelationShipLookup flag to set."
+                    )
+            },
+            returnType = @JsReturnType(
+                    type = TLDBWriteContext.class,
+                    description = "Returns this instance of TraceLink DB write context."))
+    @HostAccess.Export
+    public TLDBWriteContext withSkipDerivedFieldWithRelationShipLookup(boolean value) {
+        this.setSkipDerivedFieldWithRelationShipLookup(value);
+        return this;
+    }
+
+    /**
      * Converts external TLDB Write Context to internal.
      * @return WriteContext
      */
     public WriteContext toInternal() {
         return WriteContext.builder()
                 .setSkipVerChk(this.isSkipVerChk())
+                .setSkipDerivedFieldWithRelationshipLookup(this.isSkipDerivedFieldWithRelationShipLookup())
                 .build();
     }
 

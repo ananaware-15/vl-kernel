@@ -91,8 +91,8 @@ public class JsonSchemaManager {
                             return mapOfSchemas.get(relationshipName);
                         }
                         throw new RuntimeException("Failed to find schema for topic : " + topic);
-                        })
-                        .map(schema -> getJsonSchemaFactory().getSchema(schema));
+                    })
+                    .map(schema -> getJsonSchemaFactory().getSchema(schema));
             }
 
             // If header load header

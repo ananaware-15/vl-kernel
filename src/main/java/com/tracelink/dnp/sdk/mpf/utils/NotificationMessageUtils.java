@@ -83,7 +83,7 @@ public class NotificationMessageUtils {
         return String.format("%s-%s-%s", messageType, "FACT", String.valueOf(Guid.type1()));
     }
 
-    private static MPFContextInternal generateMPFContextForFact(String messageType) {
+    static MPFContextInternal generateMPFContextForFact(String messageType) {
 
         MPFContextInternal mpfContextInternal = new MPFContextInternal();
         mpfContextInternal.setMessageProcessingId(generateFactMessageId(messageType));
@@ -92,7 +92,7 @@ public class NotificationMessageUtils {
         return mpfContextInternal;
     }
 
-    private static Single<MPFHeaderInternal> generateMPFHeaderForFact(String messageType) {
+    static Single<MPFHeaderInternal> generateMPFHeaderForFact(String messageType) {
 
         return Single.just(messageType)
                 .flatMap(MessageUtils::getPayloadSchemaNameForMessageType)

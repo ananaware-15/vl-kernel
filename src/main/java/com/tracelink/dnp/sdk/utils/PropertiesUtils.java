@@ -61,6 +61,10 @@ public class PropertiesUtils {
         return isLocal() && getBooleanProperty("debugVaultInst", "false");
     }
 
+    /**
+     * Check if enableSecretClient is provided
+     * @return enableSecretClient
+     */
     public static boolean enableSecretClient() {
         return !isLocal() || getBooleanProperty("enableSecretClient", "false");
     }

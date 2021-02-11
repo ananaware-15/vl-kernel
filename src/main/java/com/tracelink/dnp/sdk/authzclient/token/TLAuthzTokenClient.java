@@ -66,7 +66,7 @@ public class TLAuthzTokenClient {
      *
      * @param cachedKeyFactory  - Public key factory that supplies a cached key
      * @param refreshKeyFactory - Public key factory that supplies a refreshed key
-     * @param vaultKeyLoader - the vault key loader
+     * @param vaultKeyLoader    - the vault key loader
      * @param logger            - The context logger
      */
     public TLAuthzTokenClient(PublicKeyFactory cachedKeyFactory,

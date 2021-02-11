@@ -77,7 +77,6 @@ public class SMClientRxFactoryTest {
         when(vaultClient.initialize()).thenReturn(Completable.complete());
 
         SMClientRxFactory.getInstance(dnpContextBuilder, transportClientRx, configurationClient);
-
         verify(vaultClient, times(1)).initialize();
     }
 }

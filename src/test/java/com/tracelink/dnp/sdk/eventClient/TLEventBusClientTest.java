@@ -251,6 +251,7 @@ public class TLEventBusClientTest {
     private HeadersInternalRequestHeaderV2 getHeaders(String eventName) {
         HeadersInternalRequestHeaderV2 headerV1 = new HeadersInternalRequestHeaderV2();
         headerV1.setEventName(eventName);
+        headerV1.setContextualOwner("contextualOwner");
         headerV1.setIsMock(true);
         headerV1.setLicensePlate("lis");
         headerV1.setLocalizationCode("loc");

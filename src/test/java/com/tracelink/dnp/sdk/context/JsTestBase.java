@@ -210,6 +210,7 @@ public class JsTestBase extends ContextTestHelper {
 
     protected HeadersInternalRequestHeaderV2 createRequestHeader() {
         return new HeadersInternalRequestHeaderV2()
+                .withContextualOwner("contextOwner")
                 .withContext(createHeaderContext("foo"))
                 .withDataspace("default")
                 .withEventName("foo:foo-bar:v1")

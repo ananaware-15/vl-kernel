@@ -61,6 +61,14 @@ public class PropertiesUtils {
         return isLocal() && getBooleanProperty("debugVaultInst", "false");
     }
 
+    /**
+     * Check if enableSecretClient is provided
+     * @return enableSecretClient
+     */
+    public static boolean enableSecretClient() {
+        return !isLocal() || getBooleanProperty("enableSecretClient", "false");
+    }
+
     @SuppressWarnings("SameParameterValue")
     private static boolean getBooleanProperty(String key, String def) {
         return BooleanUtils.toBoolean(System.getProperty(key, def));

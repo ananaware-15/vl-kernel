@@ -3,7 +3,15 @@ package com.tracelink.dnp.sdk.prefixlookup;
 import com.github.fppt.jedismock.RedisServer;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.pojos.headers.HeaderContextV2;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
+import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.eventClient.TLEventBusClientTest;
+import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.redisclient.api.TLRedisClient;
 import com.tracelink.redisclient.impl.TLRedisClientVertxImpl;
@@ -11,15 +19,29 @@ import io.vertx.reactivex.core.Vertx;
 import org.junit.Assert;
 import org.junit.BeforeClass;
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.Mock;
+import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static org.powermock.api.mockito.PowerMockito.mock;
+
 /**
  *  The class for PrefixLookupManagerVertex
  */
+@RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
+@PrepareForTest({})
 public class PrefixLookupManagerVertexTest {
     private static PrefixLookupManager prefixLookupManager;
     private static final String SERVERADDR = "localhost";
@@ -28,16 +50,34 @@ public class PrefixLookupManagerVertexTest {
     private static final String REDIS_MESSAGE_ROUTERING_HASH = "GLOBAL_MESSAGE_ROUTING_TABLE";
     private static Vertx vertx;
 
+    @Mock
+    private static ContextLogger contextLogger;
+
+    @Mock
+    private static TLOpaClient opaClient;
+
+    private static DnpContextBuilder ctxBuilder;
+
     @BeforeClass
     public static void before() throws Exception {
         vertx = Vertx.vertx();
         RedisServer redisServer = RedisServer.newRedisServer(PORT);
         redisServer.start();
-        ContextLogger contextLogger =
+        contextLogger =
                 Utils.createLogger("", "", "", TLEventBusClientTest.class, null, null);
         prefixLookupManager = new PrefixLookupManagerVertex
                 .PrefixLookupManagerVertexBuilder(SERVERADDR, PORT, vertx, contextLogger)
                 .build().initializeRedisClient().blockingGet();
+        opaClient = PowerMockito.mock(TLOpaClient.class);
+
+        ModuleContext moduleContext = ModuleContext.builder().withModuleType("java").build();
+        ctxBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
+                .withVertx(vertx)
+                .withModuleContext(moduleContext)
+                .withVaultKeyLoader(mock(VaultKeyLoader.class))
+                .withPolicyLoader(mock(TLPolicyLoader.class))
+                .withOpaClient(opaClient)
+                .withLogger(contextLogger);
     }
 
     @Test
@@ -75,11 +115,17 @@ public class PrefixLookupManagerVertexTest {
         redisClient.rxSetHashWithKeyValue(REDIS_ROUTERING_HASH, "app1:prometheus:event1", "prefixForPrometheus")
                 .blockingGet();
         CountDownLatch latch2 = new CountDownLatch(1);
-        prefixLookupManager
-                .getPrefix(app, owner, event)
+        HeadersInternalRequestHeaderV2 headersInternalRequestHeaderV2 = new HeadersInternalRequestHeaderV2()
+                .withEventName(event)
+                .withContext(new HeaderContextV2().withAppName(app)
+                        .withOwnerId("ownerId"))
+                .withContextualOwner("contextualOwner");
+        new EventUtils(ctxBuilder)
+                .getPrefix(headersInternalRequestHeaderV2, prefixLookupManager, contextLogger)
                 .subscribe(
                         prefix -> {
-                            Assert.assertTrue(prefix.equals("prefixForPrometheus"));
+                            Assert.assertEquals("prefixForPrometheus", prefix);
+                            Assert.assertEquals(headersInternalRequestHeaderV2.getContext().getOwnerId(), "prometheus");
                             latch2.countDown();
                         },
                         error -> {

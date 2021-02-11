@@ -315,35 +315,20 @@ public class TLEventClient implements Events {
                 .doOnError(ex -> contextLogger.error("Failed to create event: " + ex.getMessage()));
     }
 
+
     private Single<HeaderInfo> createHeaderInfo(String topic, String appName) {
         HeadersInternalRequestHeaderV2 eventHeader = utils.createHeaderV2(header, appName, topic);
-        String decodedHeder = Json.encode(eventHeader).orElse("");
-        contextLogger.trace("Decoded header: " + decodedHeder);
-        return getPrefix(eventHeader)
-                .map(prefix -> new HeaderInfo(eventHeader.getEventName(),
-                        decodedHeder,
-                        eventHeader.getHeaderVersion(),
-                        eventHeader.getContext().getAppName(),
-                        eventHeader.getContext().getOwnerId(),
-                        prefix));
-    }
-
-    private Single<String> getPrefix(HeadersInternalRequestHeaderV2 headerV2) {
-        if (propertiesUtils.disableRouting()) {
-            return Single.just("");
-        } else {
-            contextLogger.trace(String.format("Looking up prefix [%s:%s:%s]", headerV2.getContext().getAppName(),
-                    headerV2.getContext().getOwnerId(), headerV2.getEventName()));
-            return prefixLookupManager
-                    .getPrefix(headerV2.getContext().getAppName(),
-                            headerV2.getContext().getOwnerId(),
-                            headerV2.getEventName())
-                    .doOnSuccess(prefix -> {
-                        contextLogger.trace(String.format("prefix retrieved: [%s:%s:%s][%s]",
-                                headerV2.getContext().getAppName(), headerV2.getContext().getOwnerId(),
-                                headerV2.getEventName(), prefix));
-                    });
-        }
+        return utils.getPrefix(eventHeader, prefixLookupManager, contextLogger)
+                .map(prefix -> {
+                    String decodedHeader = Json.encode(eventHeader).orElse("");
+                    contextLogger.trace("Decoded header: " + decodedHeader);
+                    return new HeaderInfo(eventHeader.getEventName(),
+                            decodedHeader,
+                            eventHeader.getHeaderVersion(),
+                            eventHeader.getContext().getAppName(),
+                            eventHeader.getContextualOwner(),
+                            prefix);
+                });
     }
 
     private Single<TopicAndDeliveryOptions> createDeliveryOptions(HeaderInfo header) {

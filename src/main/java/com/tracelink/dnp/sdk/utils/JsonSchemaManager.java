@@ -76,14 +76,21 @@ public class JsonSchemaManager {
                 }
                 String typeName = format("%s/%s.json", TYPES_KEY, topic);
                 String relationshipName =  format("%s/%s.json", RELATIONSHIPS_KEY, topic);
+                contextLogger.info("Finding schemas for app : " + appName);
                 return SchemasRepo.getInstance(vertx, contextLogger).getSchemasForApp(appName)
-                        .map((mapOfSchemas) -> {
-                            if (mapOfSchemas.get(eventName) != null) {
-                                return mapOfSchemas.get(eventName);
-                            } else if (mapOfSchemas.get(typeName) != null) {
-                                return mapOfSchemas.get(typeName);
-                            }
+                    .map((mapOfSchemas) -> {
+                        contextLogger.info("Found schemas : " + mapOfSchemas);
+                        if (mapOfSchemas.get(eventName) != null) {
+                            contextLogger.info("Found schema under events/ for topic " + topic);
+                            return mapOfSchemas.get(eventName);
+                        } else if (mapOfSchemas.get(typeName) != null) {
+                            contextLogger.info("Found schema under types/ for topic " + topic);
+                            return mapOfSchemas.get(typeName);
+                        } else if (mapOfSchemas.get(relationshipName) != null) {
+                            contextLogger.info("Found schema under relationships/ for topic " + topic);
                             return mapOfSchemas.get(relationshipName);
+                        }
+                        throw new RuntimeException("Failed to find schema for topic : " + topic);
                         })
                         .map(schema -> getJsonSchemaFactory().getSchema(schema));
             }

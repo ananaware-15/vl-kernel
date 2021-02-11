@@ -34,7 +34,7 @@ public class DnpIntermediateRequest<T> {
         return context;
     }
 
-    public HeadersInternalRequestHeaderV2 heaaders() {
+    public HeadersInternalRequestHeaderV2 headers() {
         return headers;
     }
 

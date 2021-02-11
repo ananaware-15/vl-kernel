@@ -386,7 +386,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         return Try.of(() -> DnpIntermediateRequest.<V>builder()
                 .withEvent(input.event())
                 .withHandlerContext(input.context())
-                .withHeaders(input.heaaders())
+                .withHeaders(input.headers())
                 .withPayload(payload)
                 .build());
     }
@@ -414,7 +414,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         var log = input.context().log();
         return retrieveBodyFromS3IfNecessary(input.context(), input.payload())
                 .flatMap(payload ->
-                        buildRequest(Pair.of(input.context(), payload), input.heaaders(), input.event()).toSingle())
+                        buildRequest(Pair.of(input.context(), payload), input.headers(), input.event()).toSingle())
                 .onErrorResumeNext(ex -> {
                     String msg = "Failed to retrieve large message body";
                     log.error(msg, ex);
@@ -520,7 +520,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
             String replyTopic) {
         return Single.just(input)
                 .doOnSuccess(in ->
-                        CallStackUtils.popEventFromCallStack(moduleContext, in.context().log(), in.heaaders()))
+                        CallStackUtils.popEventFromCallStack(moduleContext, in.context().log(), in.headers()))
                 .map(in -> createSuccessMessage(in, replyTopic))
                 .flatMap(responsePair -> this.validateResponse(input, replyTopic, responsePair));
     }
@@ -533,7 +533,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 DnpIntermediateRequest.<String>builder()
                         .withEvent(originalResponse.event())
                         .withHandlerContext(originalResponse.context())
-                        .withHeaders(originalResponse.heaaders())
+                        .withHeaders(originalResponse.headers())
                         .withPayload(responsePair.getRight())
                         .build())
 //                .flatMap(responseWithString -> validateJson(responseWithString, replyTopic))

@@ -16,6 +16,7 @@ public class EventHeadersImpl implements EventHeaders {
     private final HeadersInternalRequestHeaderV2 eventHeaders;
     private final TLAuthzTokenClient tokenClient;
     private final CallStackUtils callStackUtils;
+    private List<CallStackEntry> stack = null;
 
     /**
      * Construct EventHeadersImpl.
@@ -129,6 +130,9 @@ public class EventHeadersImpl implements EventHeaders {
     @Override
     @HostAccess.Export
     public List<CallStackEntry> stack() {
-        return callStackUtils.buildStack(eventHeaders);
+        if (stack == null) {
+            stack = callStackUtils.buildStack(eventHeaders);
+        }
+        return stack;
     }
 }

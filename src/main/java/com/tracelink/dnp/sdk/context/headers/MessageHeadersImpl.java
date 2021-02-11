@@ -16,10 +16,12 @@ import java.util.Optional;
 import java.util.function.Function;
 
 public class MessageHeadersImpl implements MessageHeaders {
+
     private final HeadersInternalRequestHeaderV2 eventHeaders;
     private final TLAuthzTokenClient tokenClient;
     private final MPFContext mpfContext;
     private final CallStackUtils callStackUtils;
+    private List<CallStackEntry> stack = null;
 
     /**
      * Construct MessageHeadersImpl.
@@ -98,7 +100,10 @@ public class MessageHeadersImpl implements MessageHeaders {
     @Override
     @HostAccess.Export
     public List<CallStackEntry> stack() {
-        return callStackUtils.buildStack(eventHeaders);
+        if (stack == null) {
+            stack = callStackUtils.buildStack(eventHeaders);
+        }
+        return stack;
     }
 
     private String fromMPFContext(Function<MPFContext, String> func) {

@@ -262,7 +262,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     contextLogger.debug(
                             String.format("Error when getting ModeledObject for key relative %s",
                                     keyRelative), ex);
-                    if (ex instanceof NoSuchKeyException) {
+                    if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
                         return Maybe.empty();
                     }
                     return Maybe.error(ex);
@@ -308,7 +308,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     contextLogger.debug(
                             String.format("Error when getting UnmodeledObjectAsBytes for key relative %s",
                                     keyRelative), ex);
-                    if (ex instanceof NoSuchKeyException) {
+                    if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
                         return Maybe.empty();
                     }
                     return Maybe.error(ex);
@@ -353,7 +353,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         .onErrorResumeNext(ex -> {
                             contextLogger.debug(
                                     String.format("Error when getting metadata for key relative %s", keyRelative), ex);
-                            if (ex instanceof NoSuchKeyException) {
+                            if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
                                 return Maybe.empty();
                             } else {
                                 return Maybe.error(ex);

@@ -136,7 +136,7 @@ public class TLAuthzTokenClient {
      * @param processNetworkId processNetworkId
      * @return Network node id set for the processNetworkId.
      */
-    public Set<String> getProcessNetworkMembershipNetworkNodeId(String processNetworkId) {
+    public Set<String> getProcessNetworkMembershipNetworkNodeIds(String processNetworkId) {
         return processNetworkIdNetworkNodeIdsMap.getOrDefault(processNetworkId, new HashSet<>());
     }
 

@@ -74,14 +74,13 @@ public class JsonSchemaManager {
                 if (StringUtils.isEmpty(appName)) {
                     return Maybe.error(new BadRequestException("appName cannot be null or empty"));
                 }
-                String typeName = format("%s/%s.json", TYPES_KEY, topic);
-                String relationshipName =  format("%s/%s.json", RELATIONSHIPS_KEY, topic);
-                contextLogger.info("Finding schemas for app : " + appName);
+                String typeName = format("%s/%s", TYPES_KEY, topic);
+                String relationshipName =  format("%s/%s", RELATIONSHIPS_KEY, topic);
+                contextLogger.debug("Finding schemas for app : " + appName);
                 return SchemasRepo.getInstance(vertx, contextLogger).getSchemasForApp(appName)
                     .flatMap(mapOfSchemas -> Maybe.fromCallable(() -> {
-                        mapOfSchemas.forEach((name, schemaDesc) -> contextLogger.info("Schema name : " + name));
-                        contextLogger.info("Looking for schema : " + typeName);
-                        contextLogger.info("Typename exists?: " + mapOfSchemas.get(typeName));
+                        mapOfSchemas.forEach((name, schemaDesc) -> contextLogger.debug("Schema name : " + name));
+                        contextLogger.debug("Looking for schema : " + typeName);
                         if (mapOfSchemas.get(eventName) != null) {
                             contextLogger.info("Found schema under events/ for topic " + topic);
                             return mapOfSchemas.get(eventName);

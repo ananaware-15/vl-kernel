@@ -6,9 +6,13 @@ import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.js.JsJava;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
+
 import io.vertx.core.json.JsonObject;
+
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
+
+import java.util.concurrent.TimeUnit;
 
 public class MessageClientJs {
 
@@ -72,6 +76,84 @@ public class MessageClientJs {
     public Value startMessageProcessing(String messageType, JsonObject payload, String messageService) {
         var result = delegate.startMessageProcessing(messageType,
                 new GenericTLObject(payload.getMap()), messageService);
+        return jsJava.toCompletable(result);
+    }
+
+    /**
+     * Cannot be called from message handlers.
+     * Submits a timer to publish a fact at a later time.
+     *
+     * @param timerName      Name of the timer being submitted
+     * @param messageType    Message Type of payload
+     * @param payload        Payload to publish
+     * @param msUntilExecute Time in milliseconds until the timer executes
+     * @return Completable will indicate successful publishing of message or error
+     */
+    @JsFunction(description = "Cannot be called from message handlers. "
+            + "Submits a timer to publish a fact at a later time.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "timerName",
+                            description = "Name of the timer being submitted"),
+                    @JsParameter(type = String.class,
+                            name = "messageType",
+                            description = "Message Type of payload"),
+                    @JsParameter(type = GenericTLObject.class,
+                            name = "payload",
+                            description = "Payload to publish"),
+                    @JsParameter(type = long.class,
+                            name = "msUntilExecute",
+                            description = "Time in milliseconds until the timer executes")
+            },
+            returnType = @JsReturnType(type = Void.class))
+    @HostAccess.Export
+    public Value submitMessageTimer(String timerName, String messageType, JsonObject payload, long msUntilExecute) {
+        var result = delegate.submitMessageTimer(timerName, messageType, new GenericTLObject(payload.getMap()),
+                msUntilExecute);
+        return jsJava.toCompletable(result);
+    }
+
+    /**
+     * Cannot be called from message handlers.
+     * Submits a timer to publish a fact at a later time, then repeat the message indefinitely at a set interval.
+     *
+     * @param timerName      Name of the timer being submitted
+     * @param messageType    Message Type of payload
+     * @param payload        Payload to publish
+     * @param msUntilExecute Time in milliseconds until the timer executes
+     * @param intervalType   Unit of measure for the interval to repeat the message on
+     * @param interval       How many of intervalType to wait before repeating the message
+     * @return Completable will indicate successful publishing of message or error
+     */
+    @JsFunction(description = "Submits a timer to publish a fact at a later time. "
+            + "Cannot be called from message handlers.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "timerName",
+                            description = "Name of the timer being submitted"),
+                    @JsParameter(type = String.class,
+                            name = "messageType",
+                            description = "Message Type of payload"),
+                    @JsParameter(type = GenericTLObject.class,
+                            name = "payload",
+                            description = "Payload to publish"),
+                    @JsParameter(type = long.class,
+                            name = "msUntilExecute",
+                            description = "Time in milliseconds until the timer executes"),
+                    @JsParameter(type = int.class,
+                            name = "interval",
+                            description = "How many of intervalType to wait before repeating the message"),
+                    @JsParameter(type = TimeUnit.class,
+                            name = "intervalType",
+                            description = "Unit of measure for the interval to repeat the message on")
+            },
+            returnType = @JsReturnType(type = Void.class))
+    @HostAccess.Export
+    public Value submitRecurringMessageTimer(String timerName, String messageType, JsonObject payload,
+                                             long msUntilExecute,
+                                             int interval, TimeUnit intervalType) {
+        var result = delegate.submitRecurringMessageTimer(timerName, messageType, new GenericTLObject(payload.getMap()),
+                msUntilExecute, interval, intervalType);
         return jsJava.toCompletable(result);
     }
 }

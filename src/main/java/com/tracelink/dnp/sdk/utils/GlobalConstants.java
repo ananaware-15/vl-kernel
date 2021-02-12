@@ -24,5 +24,5 @@ public class GlobalConstants {
     public static final String STARTUP_EVENTNAME = "startup";
     public static final String PROMETHEUS_OWNER_ID = new UUID(0, 0).toString();
     public static final String LOGGER_OWNER_ID = "prometheus";
-
+    public static final String COLON_DELIMITER = ":";
 }

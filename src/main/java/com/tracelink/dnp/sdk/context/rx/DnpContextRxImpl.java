@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
+import com.tracelink.dnp.api.context.solution.rx.SolutionClientRx;
 import com.tracelink.dnp.api.context.timer.rx.TimerClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
@@ -26,6 +27,7 @@ import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.js.rx.JavaScriptClientRxImpl;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
+import com.tracelink.dnp.sdk.context.solution.rx.SolutionClientRxImpl;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
@@ -74,6 +76,7 @@ public class DnpContextRxImpl implements DnpContextRx {
     private WorldviewClientRx worldviewClient;
     private final MetricClient metricClient;
     private final JavaScriptClientRx javaScriptClient;
+    private SolutionClientRx solutionClient;
 
     /**
      * Construct new DnpContextRxImpl.
@@ -99,7 +102,8 @@ public class DnpContextRxImpl implements DnpContextRx {
     public Maybe<DnpContextRx> initialize(DnpContextBuilder builder) {
         return TLAuthzTokenFactory.getInstance().getTokenClient(builder)
                 .flatMapMaybe(tokenClient -> {
-                    this.headers = new HeadersImpl(builder.getHeader(), tokenClient);
+                    this.headers = new HeadersImpl(builder.getModuleContext(), builder.getHeader(), tokenClient,
+                            builder.getMpfContext(), builder.getLogger());
                     this.policyClient = new DnpPolicyClientRxImpl(builder, tokenClient);
                     return createWorldviewClient(builder.getVertx(), this.headers, builder.getModuleContext(),
                             tokenClient, builder.getMemcachedClientDelegateMap());
@@ -112,7 +116,18 @@ public class DnpContextRxImpl implements DnpContextRx {
                 .map(smClient -> {
                     this.secretClient = smClient;
                     return this;
+                })
+                .flatMap(ctx -> createSolutionClient(builder))
+                .map(sc -> {
+                    this.solutionClient = sc;
+                    return this;
                 });
+    }
+
+    private Maybe<SolutionClientRxImpl> createSolutionClient(DnpContextBuilder builder) {
+        return Maybe.fromCallable(() -> new SolutionClientRxImpl(builder.getHeader(),
+                                                                 this.transportClient.events(),
+                                                                 this.logger));
     }
 
     private Maybe<WorldviewClientRx> createWorldviewClient(
@@ -282,6 +297,11 @@ public class DnpContextRxImpl implements DnpContextRx {
     @Override
     public MetricClient metric() {
         return metricClient;
+    }
+
+    @Override
+    public SolutionClientRx solution() {
+        return solutionClient;
     }
 
     @Override

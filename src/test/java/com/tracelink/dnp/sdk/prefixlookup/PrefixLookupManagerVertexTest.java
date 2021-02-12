@@ -3,7 +3,15 @@ package com.tracelink.dnp.sdk.prefixlookup;
 import com.github.fppt.jedismock.RedisServer;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.eventClient.TLEventBusClientTest;
+import com.tracelink.dnp.pojos.headers.HeaderContextV2;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
+import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.utils.EventUtils;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.redisclient.api.TLRedisClient;
 import com.tracelink.redisclient.exception.TLRedisClientException;
@@ -14,6 +22,8 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.Mock;
+import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
@@ -21,6 +31,8 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+
+import static org.mockito.Mockito.mock;
 
 /**
  * The class for PrefixLookupManagerVertex
@@ -37,17 +49,36 @@ public class PrefixLookupManagerVertexTest {
     private static PrefixLookupManager prefixLookupManager;
     private static Vertx vertx;
 
+    @Mock
+    private static ContextLogger contextLogger;
+
+    @Mock
+    private static TLOpaClient opaClient;
+
+    private static DnpContextBuilder ctxBuilder;
+
     @BeforeClass
     public static void before()
             throws Exception {
         vertx = Vertx.vertx();
         RedisServer redisServer = RedisServer.newRedisServer(PORT);
         redisServer.start();
-        ContextLogger contextLogger =
-                Utils.createLogger("", "", "", TLEventBusClientTest.class, null, null);
+        ModuleContext moduleContext = ModuleContext.builder().withModuleType("java").build();
+
+        contextLogger =
+                Utils.createLogger("", "", "", PrefixLookupManagerVertexTest.class, "[slos]", moduleContext);
         prefixLookupManager = new PrefixLookupManagerVertex
                 .PrefixLookupManagerVertexBuilder(SERVERADDR, PORT, vertx, contextLogger)
                 .build().initializeRedisClient().blockingGet();
+        opaClient = PowerMockito.mock(TLOpaClient.class);
+
+        ctxBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
+                .withVertx(vertx)
+                .withModuleContext(moduleContext)
+                .withVaultKeyLoader(mock(VaultKeyLoader.class))
+                .withPolicyLoader(mock(TLPolicyLoader.class))
+                .withOpaClient(opaClient)
+                .withLogger(contextLogger);
     }
 
     @Test
@@ -73,28 +104,35 @@ public class PrefixLookupManagerVertexTest {
                 .assertError(err -> err instanceof TLRedisClientException)
                 .assertError(err -> err.getMessage().startsWith(KEY_NOT_FOUND_ERROR));
 
-        //test getPrefix with owner 00000000-0000-0000-0000-000000000000
-        redisClient
-                .rxSetHashWithKeyValue(REDIS_ROUTERING_HASH, "app1:00000000-0000-0000-0000-000000000000:event1",
-                        "prefixForPrometheus")
-                .flatMap(ign -> prefixLookupManager.getPrefix(app, owner, event))
-                .doOnSuccess(prefix -> {
-                    Assert.assertEquals("prefixForPrometheus", prefix);
-                })
-                .test()
-                .await()
-                .assertNoErrors();
 
         //test getPrefix with owner 00000000-0000-0000-0000-000000000000
         redisClient
                 .rxSetHashWithKeyValue(REDIS_ROUTERING_HASH,
-                        "app1:prometheus:event1",
+                        "app1:00000000-0000-0000-0000-000000000000:event1",
                         "prefixForPrometheus")
                 .flatMap(ign -> prefixLookupManager
-                        .getPrefix(app, owner, event))
+                        .getPrefix(app, "00000000-0000-0000-0000-000000000000", event))
                 .doOnSuccess(prefix -> Assert.assertEquals("prefixForPrometheus", prefix))
                 .test()
                 .await()
+                .assertNoErrors();
+
+        //test getPrefix with owner prometheus
+        HeadersInternalRequestHeaderV2 headersInternalRequestHeaderV2 = new HeadersInternalRequestHeaderV2()
+                .withEventName(event)
+                .withContext(new HeaderContextV2().withAppName(app)
+                        .withOwnerId("ownerId"))
+                .withContextualOwner("contextualOwner");
+        new EventUtils(ctxBuilder)
+                .getPrefix(headersInternalRequestHeaderV2, prefixLookupManager, contextLogger)
+                .doOnSuccess(
+                        prefix -> {
+                            Assert.assertEquals("prefixForPrometheus", prefix);
+                            Assert.assertEquals(headersInternalRequestHeaderV2.getContext().getOwnerId(),
+                                    GlobalConstants.PROMETHEUS_OWNER_ID);
+                        })
+                .test()
+                .awaitDone(1, TimeUnit.SECONDS)
                 .assertNoErrors();
 
         //test getPrefix with owner tl

@@ -39,10 +39,14 @@ moduleInformation:
     relationships:
       - 'demo:wnvContainsWorld:v1'
   uses:
-    - 'application-manager:create-application:v1'
-    - 'environment-manager:read-deployment-information:v1'
-    - 'application-manager:read-application:v1'
-    - 'environment-manager:get-deployment-info:v1'
+    types:
+      - 'application-manager:create-application:v1'
+    relationships:
+      - 'application-manager:projectImplementsApplication:v1'
+    actions:
+      - 'environment-manager:read-deployment-information:v1'
+      - 'application-manager:read-application:v1'
+      - 'environment-manager:get-deployment-info:v1'
   customActions:
     - 'tde:start-build:v1'
     - 'tde:read-build:v1'

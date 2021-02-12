@@ -38,6 +38,7 @@ import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
@@ -76,7 +77,6 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.ExecutorService;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
@@ -312,7 +312,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     }
 
     private Completable processEvent(Message<String> request, String topic, String replyTopic) {
-        defaultLogger.info("*** Enter processEvent");
         Maybe<DnpIntermediateRequest<String>> extractedRequest = extractHeadersAndBuildContext(request, topic);
         return extractedRequest
                 .onErrorResumeNext(
@@ -335,6 +334,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
     private Maybe<DnpIntermediateRequest<String>> extractHeadersAndBuildContext(Message<String> event, String topic) {
         return eventUtils.getHeadersFromEB(event)
+                .doOnSuccess(hdr -> CallStackUtils.pushEventToCallStack(moduleContext, createLogger(hdr), hdr))
                 .flatMap(headerV2 -> createIntermediateRequest(event, headerV2, topic));
     }
 
@@ -348,7 +348,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .toMaybe()
                 .zipWith(buildContext(headers), (payload, context) -> Pair.of(context, payload))
                 .flatMap(pair -> doesTopicMatch(pair, event, topic))
-                .flatMap(pair -> buildRequest(pair, event));
+                .flatMap(pair -> buildRequest(pair, headers, event));
     }
 
     protected abstract Maybe<TLContext> buildContext(HeadersInternalRequestHeaderV2 headers, ContextLogger logger);
@@ -371,21 +371,22 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     }
 
     private Maybe<DnpIntermediateRequest<String>> buildRequest(Pair<TLContext, String> contextPayload,
+                                                               HeadersInternalRequestHeaderV2 headers,
                                                                Message<String> event) {
         return Try.of(() -> DnpIntermediateRequest.<String>builder()
                 .withEvent(event)
                 .withHandlerContext(contextPayload.getLeft())
+                .withHeaders(headers)
                 .withPayload(contextPayload.getRight())
                 .build())
                 .toMaybe();
     }
 
-    protected Try<DnpIntermediateRequest<V>> buildResponse(Message<String> event,
-                                                           TLContext context,
-                                                           V payload) {
+    protected Try<DnpIntermediateRequest<V>> buildResponse(DnpIntermediateRequest<String> input, V payload) {
         return Try.of(() -> DnpIntermediateRequest.<V>builder()
-                .withEvent(event)
-                .withHandlerContext(context)
+                .withEvent(input.event())
+                .withHandlerContext(input.context())
+                .withHeaders(input.headers())
                 .withPayload(payload)
                 .build());
     }
@@ -412,7 +413,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                                                             String topic) {
         var log = input.context().log();
         return retrieveBodyFromS3IfNecessary(input.context(), input.payload())
-                .flatMap(payload -> buildRequest(Pair.of(input.context(), payload), input.event()).toSingle())
+                .flatMap(payload ->
+                        buildRequest(Pair.of(input.context(), payload), input.headers(), input.event()).toSingle())
                 .onErrorResumeNext(ex -> {
                     String msg = "Failed to retrieve large message body";
                     log.error(msg, ex);
@@ -516,7 +518,10 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private Single<Pair<DeliveryOptions, DnpIntermediateRequest<String>>> createAndValidateResponse(
             DnpIntermediateRequest<V> input,
             String replyTopic) {
-        return Single.just(createSuccessMessage(input, replyTopic))
+        return Single.just(input)
+                .doOnSuccess(in ->
+                        CallStackUtils.popEventFromCallStack(moduleContext, in.context().log(), in.headers()))
+                .map(in -> createSuccessMessage(in, replyTopic))
                 .flatMap(responsePair -> this.validateResponse(input, replyTopic, responsePair));
     }
 
@@ -528,6 +533,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 DnpIntermediateRequest.<String>builder()
                         .withEvent(originalResponse.event())
                         .withHandlerContext(originalResponse.context())
+                        .withHeaders(originalResponse.headers())
                         .withPayload(responsePair.getRight())
                         .build())
 //                .flatMap(responseWithString -> validateJson(responseWithString, replyTopic))

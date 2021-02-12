@@ -2,8 +2,10 @@ package com.tracelink.dnp.sdk.utils;
 
 import com.google.common.base.Strings;
 import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
 import com.networknt.schema.JsonSchemaException;
 import com.tracelink.dnp.api.context.EventHeaders;
+import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.database.Database;
 import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
@@ -44,6 +46,9 @@ import org.apache.commons.lang3.StringUtils;
 import java.util.Date;
 import java.util.List;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.PROMETHEUS_OWNER_ID;
+import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.apache.commons.lang3.StringUtils.defaultIfEmpty;
 
@@ -119,25 +124,45 @@ public class EventUtils {
      */
     public HeadersInternalRequestHeaderV2 createHeaderV2(HeadersInternalRequestHeaderV2 existingHeader,
                                                          String appName, String topic) {
-        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
-        HeaderContextV2 contextV2 = new HeaderContextV2();
-        // TODO Discussion to be done on handling the AUTHZ Token
-        contextV2.withAuthzToken(defaultIfEmpty(existingHeader.getContext().getAuthzToken(), "Authz"))
-                .withEventId(uuid())
-                .withAppName(appName)
-                .withOwnerId(existingHeader.getContext().getOwnerId())
-                .withPublisher(existingHeader.getContext().getPublisher())
-                .withTimestamp(new Date().getTime());
 
-        header.withEventName(topic)
-                .withDataspace(existingHeader.getDataspace())
-                .withContext(contextV2)
-                .withLicensePlate(existingHeader.getLicensePlate())
-                .withLocalizationCode(existingHeader.getLocalizationCode())
-                .withFromMethod(createFromMethod(appName, existingHeader.getEventName()))
-                .withIsMock(false);
+        return Json.convertValue(existingHeader, HeadersInternalRequestHeaderV2.class)
+                .onSuccess(hdr -> {
+                    // TODO Discussion to be done on handling the AUTHZ Token
+                    hdr.getContext()
+                            .withAuthzToken(defaultIfEmpty(existingHeader.getContext().getAuthzToken(), "Authz"))
+                            .withEventId(uuid())
+                            .withAppName(appName)
+                            .withTimestamp(utcNow());
 
-        return header;
+                    hdr.withEventName(topic)
+                            .withFromMethod(createFromMethod(appName, existingHeader.getEventName()))
+                            .withIsMock(false);
+                })
+                .getOrElseGet(ex -> {
+                    // TODO Discussion to be done on handling the AUTHZ Token
+                    HeaderContextV2 contextV2 = new HeaderContextV2()
+                            .withAuthzToken(defaultIfEmpty(existingHeader.getContext().getAuthzToken(), "Authz"))
+                            .withEventId(uuid())
+                            .withAppName(appName)
+                            .withOwnerId(existingHeader.getContext().getOwnerId())
+                            .withPublisher(existingHeader.getContext().getPublisher())
+                            .withTimestamp(utcNow());
+
+                    return new HeadersInternalRequestHeaderV2()
+                            .withEventName(topic)
+                            .withCorrelationId(existingHeader.getCorrelationId())
+                            .withLicensePlate(existingHeader.getLicensePlate())
+                            .withLocalizationCode(existingHeader.getLocalizationCode())
+                            .withDataspace(existingHeader.getDataspace())
+                            .withFromMethod(createFromMethod(appName, existingHeader.getEventName()))
+                            .withStack(existingHeader.getStack())
+                            .withSpanId(existingHeader.getSpanId())
+                            .withTraceId(existingHeader.getTraceId())
+                            .withContextualOwner(existingHeader.getContextualOwner())
+                            .withProcessNetworkId(existingHeader.getProcessNetworkId())
+                            .withContext(contextV2)
+                            .withIsMock(false);
+                });
     }
 
     /**
@@ -154,26 +179,27 @@ public class EventUtils {
             convertHeaderExternalToInternalV1(HeadersExternalRequestHeaderV1 externalHeader,
                                               String localizationCode, String licensePlate, String authzToken,
                                               String fromMethod) {
-        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
-        HeaderContextV2 contextV1 = new HeaderContextV2();
         // TODO Discussion to be done on handling the AUTHZ Token
-        contextV1.withAuthzToken(defaultIfEmpty(authzToken, "Authz"))
+        HeaderContextV2 contextV1 = new HeaderContextV2()
+                .withAuthzToken(defaultIfEmpty(authzToken, "Authz"))
                 .withEventId(uuid())
                 .withOwnerId(externalHeader.getOwnerId())
                 .withAppName(externalHeader.getAppName())
                 .withPublisher(uuid())
-                .withTimestamp(new Date().getTime());
+                .withTimestamp(utcNow());
 
-        header.withEventName(externalHeader.getEventName())
-                .withDataspace(externalHeader.getDataspace())
-                .withContext(contextV1)
+        return new HeadersInternalRequestHeaderV2()
+                .withEventName(externalHeader.getEventName())
+                .withCorrelationId(externalHeader.getCorrelationId())
                 .withLicensePlate(licensePlate)
                 .withLocalizationCode(localizationCode)
+                .withDataspace(externalHeader.getDataspace())
                 .withFromMethod(defaultIfEmpty(fromMethod,
                         createFromMethod(externalHeader.getAppName(), externalHeader.getEventName())))
+                .withStack(Maps.newHashMap())
+                .withProcessNetworkId(externalHeader.getProcessNetworkId())
+                .withContext(contextV1)
                 .withIsMock(false);
-
-        return header;
     }
 
     /**
@@ -279,6 +305,41 @@ public class EventUtils {
         var hdr = createErrorHeaderV1(code, errorMsg);
         return JsonObject.mapFrom(hdr)
                 .orElseThrow(e -> new NullPointerException("Failed to map from error header to JsonObject"));
+    }
+
+    /**
+     * Get prefix from Redis and sets the Owner in header based on the lookup owner
+     * @param headerV2 - Internal Header Request
+     * @param prefixLookupManager - PrefixLookup Manager Instance
+     * @param logger - ContextLogger
+     * @return Prefix retrieved from Redis or Error if prefix not found
+     */
+    public Single<String> getPrefix(HeadersInternalRequestHeaderV2 headerV2, PrefixLookupManager prefixLookupManager,
+                                    ContextLogger logger) {
+        if (PropertiesUtils.disableRouting()) {
+            return Single.just("");
+        } else {
+            var appName = headerV2.getContext().getAppName();
+            var owner = headerV2.getContextualOwner();
+            var eventName = headerV2.getEventName();
+            String key = StringUtils.joinWith(COLON_DELIMITER, appName, owner, eventName);
+            logger.trace(String.format("Looking up prefix [%s:%s:%s]", appName, owner, eventName));
+            return prefixLookupManager
+                    .getPrefix(appName, owner, eventName)
+                    .doOnSuccess(prefix -> {
+                        headerV2.getContext().setOwnerId(headerV2.getContextualOwner());
+                        logger.trace("prefix retrieved: [{}]", key);
+                    })
+                    .onErrorResumeNext(ign ->
+                            prefixLookupManager
+                                    .getPrefix(appName, PROMETHEUS_OWNER_ID, eventName)
+                                    .doOnSuccess(prefix -> {
+                                        headerV2.getContext().setOwnerId(PROMETHEUS_OWNER_ID);
+                                        logger.trace("prefix retrieved: [{}:{}:{}][{}]", appName, PROMETHEUS_OWNER_ID,
+                                                eventName, prefix);
+                                    }))
+                    .doOnError(throwable -> logger.debug("Could not find any prefix for key [{}]", key));
+        }
     }
 
     /**

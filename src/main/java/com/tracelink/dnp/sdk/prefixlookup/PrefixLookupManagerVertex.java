@@ -4,7 +4,6 @@ import com.tracelink.dnp.adminutils.PrefixLookup;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
-import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.redisclient.api.TLRedisClient;
 import com.tracelink.redisclient.exception.TLRedisClientException;
 import com.tracelink.redisclient.impl.TLRedisClientVertxImpl;
@@ -15,14 +14,16 @@ import org.apache.commons.lang3.StringUtils;
 import java.util.ArrayList;
 import java.util.List;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
+
 /**
  * The PrefixLookupManager implementation class based on vertx
  */
 public class PrefixLookupManagerVertex implements PrefixLookupManager, PrefixLookup {
 
-    private static final String DELIMITER = ":";
     private static final String REDIS_ROUTERING_HASH = "GLOBAL_ROUTERING_TABLE";
     private static final String REDIS_MESSAGE_ROUTERING_HASH = "GLOBAL_MESSAGE_ROUTING_TABLE";
+
     private TLRedisClient redisClient;
     private String redisServerAddr;
     private int redisServerPort;
@@ -90,12 +91,8 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager, PrefixLoo
         if (!initialized) {
             return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
         }
-        String key = StringUtils.joinWith(DELIMITER, appName, owner, eventName);
-        return getPrefix(key)
-                .onErrorResumeNext(throwable ->
-                        getPrefix(StringUtils.joinWith(DELIMITER, appName,
-                                GlobalConstants.PROMETHEUS_OWNER_ID, eventName)))
-                .doOnError(throwable -> contextLogger.debug("Could not find a prefix for key {}", key));
+        String key = StringUtils.joinWith(COLON_DELIMITER, appName, owner, eventName);
+        return getPrefix(key);
     }
 
     private Single<String> getPrefix(String key) {
@@ -132,7 +129,7 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager, PrefixLoo
         if (!initialized) {
             return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
         }
-        String key = StringUtils.joinWith(DELIMITER, appName, owner, messageService, messageType);
+        String key = StringUtils.joinWith(COLON_DELIMITER, appName, owner, messageService, messageType);
         return getMsgHandlerPrefix(key)
                 .onErrorResumeNext(err -> {
                     if (!isDecider) {
@@ -141,7 +138,8 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager, PrefixLoo
                     } else {
                         // If it is a decider, will lookup for default decider
                         contextLogger.debug("Looking up default decider for owner {}", owner);
-                        String defaultDeciderKey = StringUtils.joinWith(DELIMITER, appName, owner, messageService, "*");
+                        String defaultDeciderKey = StringUtils.joinWith(COLON_DELIMITER, appName, owner,
+                                messageService, "*");
                         return getMsgHandlerPrefix(defaultDeciderKey);
                     }
                 })

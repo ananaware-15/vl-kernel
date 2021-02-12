@@ -20,7 +20,6 @@ import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryInternal;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
-import com.tracelink.dnp.sdk.utils.Utils;
 import io.vertx.kafka.client.producer.RecordMetadata;
 
 import java.util.ArrayList;
@@ -56,6 +55,9 @@ public class MPFBaseUtil {
     public static final String DECIDER_MESSAGE_SERVICE = APP_NAME + ":decider-service:v1";
     public static final String ACTIVITY_MESSAGE_SERVICE = APP_NAME + ":activity-service:v1";
 
+    public static final String MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE =
+            "message-service-manager:submit-message-timer:v1";
+
     public static final String PAYLOAD_SCHEMA_NAME = APP_NAME + ":payload:v1";
 
     public static final String DATASPACE = "dataspace";
@@ -63,8 +65,6 @@ public class MPFBaseUtil {
     public static final String LOCALIZATION_CODE = "localizationCode";
     public static final String OWNER_ID = "ownerId";
     public static final String NETWORK_NODE_ID = "networkNodeId";
-    public static final String MOCK_S3_OBJECT_ID = "mockS3ObjectId";
-    public static final String MOCK_S3_OBJECT_VERSION = "mockS3ObjectVersion";
     public static final String AUTHZ_TOKEN = "authzToken";
     public static final String PUBLISHER = "publisher";
     public static final String EVENT_ID = "eventId";
@@ -277,15 +277,17 @@ public class MPFBaseUtil {
     }
 
     public static MessageInternal createMockActivityRequestMessageInternal(MessagePayload messagePayload) {
-        MessageInternal messageInternal = DeciderMessageUtils.createStartMessageInternal(createMockDNPMessageHeaderInternal(),
-                DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, messagePayload).blockingGet();
+        MessageInternal messageInternal = DeciderMessageUtils
+                .createStartMessageInternal(createMockDNPMessageHeaderInternal(),
+                        DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, messagePayload).blockingGet();
 
         MessageUtils.updateMPFContextForHistory(messageInternal);
         MPFStackEntryInternal stackEntryInternal = new MPFStackEntryInternal();
         stackEntryInternal.setSequenceNumber(1);
         stackEntryInternal.setInputMessgeType(messageInternal.getMpfHeaderInternal().getInputMessageType());
         stackEntryInternal.setMessageClass(MPFMessageClass.REQUEST);
-        stackEntryInternal.setReturnMessageService(messageInternal.getMpfHeaderInternal().getDestinationMessageService());
+        stackEntryInternal
+                .setReturnMessageService(messageInternal.getMpfHeaderInternal().getDestinationMessageService());
         messageInternal.getMpfContextInternal().getMpfStackInternal().getStack().add(stackEntryInternal);
 
         messageInternal.getMpfHeaderInternal().setInputMessageType(ACTIVITY_MESSAGE_TYPE);

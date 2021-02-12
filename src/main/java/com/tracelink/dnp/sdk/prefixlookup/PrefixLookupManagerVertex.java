@@ -13,13 +13,14 @@ import org.apache.commons.lang3.StringUtils;
 import java.util.ArrayList;
 import java.util.List;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DELIMITER;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.PROMETHEUS;
+
 /**
  * The PrefixLookupManager implementation class based on vertx
  */
 public class PrefixLookupManagerVertex implements PrefixLookupManager, PrefixLookup {
 
-    private static final String DELIMITER = ":";
-    private static final String PROMETHEUS = "prometheus";
     private TLRedisClient redisClient;
     private String redisServerAddr;
     private int redisServerPort;
@@ -117,10 +118,7 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager, PrefixLoo
             return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
         }
         String key = StringUtils.joinWith(DELIMITER, appName, owner, eventName);
-        return getPrefix(key)
-                .onErrorResumeNext(throwable ->
-                        getPrefix(StringUtils.joinWith(DELIMITER, appName, PROMETHEUS, eventName)))
-                .doOnError(throwable -> contextLogger.debug("Could not find a prefix for key {}", key));
+        return getPrefix(key);
     }
 
     private Single<String> getPrefix(String key) {

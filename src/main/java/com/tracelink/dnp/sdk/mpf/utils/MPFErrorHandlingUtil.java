@@ -43,6 +43,8 @@ public class MPFErrorHandlingUtil {
 
     public static final String ERROR_MESSAGE_TYPE_LOGICAL_NAME = "ERROR-MESSAGE-TYPE";
     public static final String ERROR_MESSAGE_TYPE_VERSION = "v1";
+    private static final String TIMER_NAME_PATTERN = "^[a-zA-Z0-9_\\-]+$";
+    private static final long LONG_ONE = 1L;
 
     public static MPFInternalServerErrorException createMPFInternalServerError(@Nonnull Throwable throwable) {
         return new MPFInternalServerErrorException(throwable.getMessage(), throwable);
@@ -189,17 +191,46 @@ public class MPFErrorHandlingUtil {
     }
 
     /**
+     * Validate the submit message timer request
+     *
+     * @param messageType    Message type
+     * @param timerName      Name of the message timer
+     * @param payload        Payload
+     * @param msUntilExecute Time in milliseconds until timer executes
+     * @return Completable
+     */
+    static Completable validateSubmitMessageTimerRequest(String messageType, String timerName, TLObject payload,
+                                                         long msUntilExecute) {
+        return Completable.fromAction(() -> {
+            if (StringUtils.isBlank(timerName)) {
+                throw new MPFBadRequestException("Timer name cannot be empty");
+
+            } else if (!timerName.matches(TIMER_NAME_PATTERN)) {
+                throw new MPFBadRequestException("Timer name has invalid characters, "
+                        + "contains a character other than ASCII alphanumerics, '_' and '-'");
+
+            } else if (msUntilExecute < LONG_ONE) {
+                throw new MPFBadRequestException("msUntilExecute must be greater than 0");
+
+            }
+        }).andThen(Completable.defer(() -> validatePublishFactRequest(messageType, payload)));
+    }
+
+    /**
      * Validate the publish fact request
-     * @param messageType   - message type
-     * @param payload       - payload
-     * @return  Completable
+     *
+     * @param messageType - message type
+     * @param payload     - payload
+     * @return Completable
      */
     public static Completable validatePublishFactRequest(String messageType, TLObject payload) {
         if (StringUtils.isEmpty(messageType)) {
             String errMsg = String.format("Empty messageType: %s", messageType);
             return Completable.error(new MPFBadRequestException(errMsg));
+
         } else if (payload == null) {
-            return Completable.error(new MPFBadRequestException("empty payload"));
+            return Completable.error(new MPFBadRequestException("Empty payload"));
+
         }
         return MPFConfigRetrieverRegistry.getInstance()
                 .getTlMpfConfigRetriever()

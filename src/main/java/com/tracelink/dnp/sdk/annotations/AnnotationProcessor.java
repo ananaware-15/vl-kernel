@@ -7,7 +7,6 @@ import com.tracelink.dnp.sdk.utils.Schedulers;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
-import io.vertx.reactivex.core.Vertx;
 
 import java.io.File;
 import java.lang.annotation.Annotation;
@@ -17,7 +16,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -65,7 +63,8 @@ public class  AnnotationProcessor {
                                                        ContextLogger logger) {
         return Single.fromCallable(
                 () -> {
-                    logger.info("SCANNING: ");
+                    logger.info("Scanning for [{}], jarName=[{}] packageName=[{}]",
+                            annotationClass.getName(), jarName, packageName);
                     return getClassesRecursive(packageName, c -> c.getAnnotation(annotationClass) != null, jarName);
                 }
         ).subscribeOn(Schedulers.get(moduleContext).io());

@@ -166,6 +166,7 @@ public class MPFMessageControllerBuilder {
                 // TODO(TLNK-22453) use MemcachedClientDelegateMap from TLApplicationVerticle
                 //  to support memcache client
                 .withMemcachedClientDelegateMap(new ConcurrentHashMap<>())
+                .withMpfContext(mpfContext)
                 .build();
     }
 

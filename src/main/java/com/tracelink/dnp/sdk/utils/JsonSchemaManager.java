@@ -79,7 +79,7 @@ public class JsonSchemaManager {
                 contextLogger.info("Finding schemas for app : " + appName);
                 return SchemasRepo.getInstance(vertx, contextLogger).getSchemasForApp(appName)
                     .flatMap(mapOfSchemas -> Maybe.fromCallable(() -> {
-                        contextLogger.info("Found schemas : " + mapOfSchemas);
+                        mapOfSchemas.forEach((name, schemaDesc) -> contextLogger.info("Schema name : " + name));
                         if (mapOfSchemas.get(eventName) != null) {
                             contextLogger.info("Found schema under events/ for topic " + topic);
                             return mapOfSchemas.get(eventName);

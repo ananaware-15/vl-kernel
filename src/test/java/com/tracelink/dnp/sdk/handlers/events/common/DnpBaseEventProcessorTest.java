@@ -1,6 +1,11 @@
 package com.tracelink.dnp.sdk.handlers.events.common;
 
 import com.networknt.schema.JsonSchemaException;
+import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.headers.Headers;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.transport.TransportClient;
+import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
@@ -10,7 +15,9 @@ import com.tracelink.dnp.sdk.exceptions.HandlerException;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.ProcessorTestBase;
 import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerGood;
+import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
+import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Maybe;
@@ -33,6 +40,7 @@ import org.powermock.reflect.Whitebox;
 import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.mockTLDBClientRxInit;
+import static com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerRxGood;
 import static com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.buildProcessor;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.instanceOf;
@@ -44,7 +52,7 @@ import static org.junit.Assert.assertThat;
 @SuppressWarnings({"rawtypes"})
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PrepareForTest({TLDBDelegator.class})
+@PrepareForTest({TLDBDelegator.class, SolutionIdCache.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class DnpBaseEventProcessorTest extends ProcessorTestBase {
 
@@ -74,7 +82,7 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
     public void clean() {}
 
     @Test(timeout = TIMEOUT)
-    public void testExtractHeadersAndBuildContextSuccess() throws InterruptedException {
+    public void testExtractHeadersAndBuildContextSuccess_NonRx() throws InterruptedException {
         DnpEventProcessor processor = buildProcessor(new TLEventHandlerGood());
         assertThat(processor, is(not(nullValue())));
 
@@ -100,8 +108,83 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
 
         result
                 .doOnSuccess(r -> {
-                    assertThat(r.context(), is(not(nullValue())));
                     assertThat(r.payload(), is(eventBody));
+                    assertThat(r.context(), is(not(nullValue())));
+                    assertThat(r.context().log(), is(not(nullValue())));
+                    Headers headers = r.context().headers();
+                    assertThat(headers, is(not(nullValue())));
+                    assertThat(headers.event(), is(not(nullValue())));
+                    assertThat(headers.message(), is(not(nullValue())));
+
+                    DnpContext dnpContext = (DnpContext) r.context();
+                    assertThat(dnpContext.configuration(), is(not(nullValue())));
+                    assertThat(dnpContext.policy(), is(not(nullValue())));
+                    assertThat(dnpContext.timer(), is(not(nullValue())));
+                    TransportClient transportClient = dnpContext.transport();
+                    assertThat(transportClient, is(not(nullValue())));
+                    assertThat(transportClient.events(), is(not(nullValue())));
+                    assertThat(transportClient.messages(), is(not(nullValue())));
+                    assertThat(dnpContext.instanceCache(), is(not(nullValue())));
+                    assertThat(dnpContext.worldview(), is(not(nullValue())));
+                    assertThat(dnpContext.metric(), is(not(nullValue())));
+                    assertThat(dnpContext.solution(), is(not(nullValue())));
+                    dnpContext.solution().id().onSuccess(id -> assertThat(id, is(SOLUTION_ID)))
+                                              .toSingle().test().assertNoErrors();
+                })
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertNoErrors()
+                .assertComplete();
+    }
+
+    @Test(timeout = TIMEOUT)
+    public void testExtractHeadersAndBuildContextSuccess_Rx() throws InterruptedException {
+        DnpEventProcessorRx processor = buildProcessor(new TLEventHandlerRxGood());
+        assertThat(processor, is(not(nullValue())));
+
+        Vertx actualVertx = Vertx.vertx();
+        String eventName = "foo:bar:v1";
+        String eventBody = "DEMO PAYLOAD";
+        Message<String> event = buildMockEvent(eventName, eventBody);
+
+        SchemasRepo.getInstance(actualVertx, contextLogger).getSchemasFromResource(getClass())
+                .flatMapCompletable(m -> SchemasRepo.getInstance(actualVertx, contextLogger).putSchemasForApp("foo", m))
+                .test()
+                .assertNoErrors()
+                .await(5, TimeUnit.SECONDS);
+
+        // Test private method
+        Try<Maybe<DnpIntermediateRequest<String>>> whiteBoxResult =
+                Try.of(() -> Whitebox.invokeMethod(processor, "extractHeadersAndBuildContext",
+                        event, eventName));
+
+        assertThat(whiteBoxResult.isSuccess(), is(true));
+
+        Maybe<DnpIntermediateRequest<String>> result = whiteBoxResult.get();
+
+        result
+                .doOnSuccess(r -> {
+                    assertThat(r.payload(), is(eventBody));
+                    assertThat(r.context(), is(not(nullValue())));
+                    assertThat(r.context().log(), is(not(nullValue())));
+                    Headers headers = r.context().headers();
+                    assertThat(headers, is(not(nullValue())));
+                    assertThat(headers.event(), is(not(nullValue())));
+                    assertThat(headers.message(), is(not(nullValue())));
+
+                    DnpContextRx dnpContext = (DnpContextRx) r.context();
+                    assertThat(dnpContext.configuration(), is(not(nullValue())));
+                    assertThat(dnpContext.policy(), is(not(nullValue())));
+                    assertThat(dnpContext.timer(), is(not(nullValue())));
+                    TransportClientRx transportClient = dnpContext.transport();
+                    assertThat(transportClient, is(not(nullValue())));
+                    assertThat(transportClient.events(), is(not(nullValue())));
+                    assertThat(transportClient.messages(), is(not(nullValue())));
+                    assertThat(dnpContext.instanceCache(), is(not(nullValue())));
+                    assertThat(dnpContext.worldview(), is(not(nullValue())));
+                    assertThat(dnpContext.metric(), is(not(nullValue())));
+                    assertThat(dnpContext.solution(), is(not(nullValue())));
+                    dnpContext.solution().id().doOnSuccess(id -> assertThat(id, is(SOLUTION_ID)));
                 })
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)

@@ -33,6 +33,7 @@ import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.security.AccessControlHelper;
 import io.reactivex.Single;
@@ -239,7 +240,7 @@ public class ElasticsearchClientRxImplTest {
 
     public static SchemaValidator loadSchemaValidator() throws Exception {
         // initialize the schema validator
-        SchemaValidator schemaValidator = new SchemaValidator();
+        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.S3);
         List<String> schemas = new ArrayList<>();
 
         // load the schemas for these tests
@@ -1365,7 +1366,7 @@ public class ElasticsearchClientRxImplTest {
         TLAuthzTokenClient tokenClient = mock(TLAuthzTokenClient.class);
         when(tokenClient.getMembershipNetworkNodeId(appOwnerId, appName)).thenReturn(Sets.newHashSet(appOwnerId));
         if (processNetworkId != null) {
-            when(tokenClient.getProcessNetworkMembershipNetworkNodeId(processNetworkId)).thenReturn(Sets.newHashSet(appOwnerId));
+            when(tokenClient.getProcessNetworkMembershipNetworkNodeIds(processNetworkId)).thenReturn(Sets.newHashSet(appOwnerId));
         }
         when(tokenClient.getNetworkNodeId()).thenReturn(appOwnerId);
         return tokenClient;
@@ -1375,7 +1376,7 @@ public class ElasticsearchClientRxImplTest {
         TLAuthzTokenClient tokenClient = mock(TLAuthzTokenClient.class);
         when(tokenClient.getMembershipNetworkNodeId(appOwnerId, appName)).thenReturn(Sets.newHashSet(partnerNodeId));
         if (processNetworkId != null) {
-            when(tokenClient.getProcessNetworkMembershipNetworkNodeId(processNetworkId)).thenReturn(Sets.newHashSet(partnerNodeId));
+            when(tokenClient.getProcessNetworkMembershipNetworkNodeIds(processNetworkId)).thenReturn(Sets.newHashSet(partnerNodeId));
         }
         when(tokenClient.getNetworkNodeId()).thenReturn(partnerNodeId);
         return tokenClient;

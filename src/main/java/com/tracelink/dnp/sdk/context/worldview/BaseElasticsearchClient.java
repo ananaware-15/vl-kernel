@@ -396,7 +396,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         }
 
         var processNetworkMembershipNetworkNodeIds = wvAccessControls
-                .getTokenClient().getProcessNetworkMembershipNetworkNodeId(processNetworkId);
+                .getTokenClient().getProcessNetworkMembershipNetworkNodeIds(processNetworkId);
 
         if (CollectionUtils.isEmpty(processNetworkMembershipNetworkNodeIds)) {
             throw new AccessDeniedException(String.format("Invalid request - membership "

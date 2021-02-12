@@ -10,9 +10,8 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_JS_APP_MODULE;
 public class ModuleInformation {
     private String moduleFileName;
     private DataObject dataObjects = new DataObject();
-    private List<String> nonPersistentObject = Lists.newArrayList();
     private List<String> customActions = Lists.newArrayList();
-    private List<String> uses = Lists.newArrayList();
+    private ModuleUses uses = new ModuleUses();
     private List<String> enforcementPoints = Lists.newArrayList();
     private List<String> permissions = Lists.newArrayList();
     private boolean linking = false;
@@ -37,14 +36,6 @@ public class ModuleInformation {
         this.dataObjects = dataObjects;
     }
 
-    public List<String> getNonPersistentObject() {
-        return nonPersistentObject;
-    }
-
-    public void setNonPersistentObject(List<String> nonPersistentObject) {
-        this.nonPersistentObject = nonPersistentObject;
-    }
-
     public List<String> getCustomActions() {
         return customActions;
     }
@@ -53,11 +44,11 @@ public class ModuleInformation {
         this.customActions = customActions;
     }
 
-    public List<String> getUses() {
+    public ModuleUses getUses() {
         return uses;
     }
 
-    public void setUses(List<String> uses) {
+    public void setUses(ModuleUses uses) {
         this.uses = uses;
     }
 

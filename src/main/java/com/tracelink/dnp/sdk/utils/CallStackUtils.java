@@ -7,6 +7,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.CallStackEntryImpl;
+import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.json.Json;
 import org.apache.commons.lang3.StringUtils;
@@ -61,6 +62,41 @@ public class CallStackUtils {
         headers.getStack().put(String.valueOf(idx), entry);
         logDebug(() -> String.format("CALLSTACK push event [%d]=[%s]; stack=%s",
                 idx, entry, Json.encode(headers.getStack())));
+    }
+
+    /**
+     * Add current message to the stack.
+     *
+     * @param context - Module context
+     * @param logger  - Context logger
+     * @param message - Internal message
+     */
+    public static void pushMessageToCallStack(ModuleContext context,
+                                              ContextLogger logger,
+                                              MessageInternal message) {
+        new CallStackUtils(context, logger).pushMessageToCallStack(message);
+    }
+
+    /**
+     * Add current message to the stack.
+     *
+     * @param message - Internal message
+     */
+    public void pushMessageToCallStack(MessageInternal message) {
+        if (Objects.isNull(message.getDnpMessageHeaderInternal().getStack())) {
+            message.getDnpMessageHeaderInternal().setStack(Maps.newHashMap());
+        }
+
+        // Message entry:
+        // env:appName:moduleName:messageTypeApp:messageType:messageTypeVersion:messageServiceApp:messageService
+        String entry = String.join(STACK_DELIMITER,
+                ENVIRONMENT,
+                context.getAppName(),
+                context.getModuleName(),
+                message.getMpfHeaderInternal().getInputMessageType(),
+                message.getMpfHeaderInternal().getDestinationMessageService());
+        int idx = message.getDnpMessageHeaderInternal().getStack().size();
+        message.getDnpMessageHeaderInternal().getStack().put(String.valueOf(idx), entry);
     }
 
     /**

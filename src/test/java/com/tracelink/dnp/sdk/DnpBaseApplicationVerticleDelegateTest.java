@@ -4,6 +4,7 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.vertx.core.Context;
@@ -24,7 +25,7 @@ public class DnpBaseApplicationVerticleDelegateTest {
 
         JsonObject config = JsonObject.of(
                 Map.of("initialOutboundDataSpace", "default",
-                        "initialOwner", "prometheus"));
+                        "initialOwner", GlobalConstants.PROMETHEUS_OWNER_ID));
 
         TLApplicationVerticle parentVerticle = new TLApplicationVerticle();
         parentVerticle.init(Vertx.vertx(), Mockito.mock(Context.class));
@@ -34,7 +35,7 @@ public class DnpBaseApplicationVerticleDelegateTest {
         HeadersInternalRequestHeaderV2 headers = delegate.createStartupHeaders(mc, config);
         assertEquals("testApp", headers.getContext().getAppName());
         assertEquals("", headers.getContext().getAuthzToken());
-        assertEquals("prometheus", headers.getContext().getOwnerId());
+        assertEquals(GlobalConstants.PROMETHEUS_OWNER_ID, headers.getContext().getOwnerId());
         assertEquals("default", headers.getDataspace());
         assertEquals(delegate.defaultLogger.getLicensePlate(), headers.getLicensePlate());
     }

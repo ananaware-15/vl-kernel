@@ -4,7 +4,6 @@ import com.tracelink.dnp.api.context.headers.CallStackEntry;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import org.apache.commons.lang3.tuple.Pair;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -17,6 +16,9 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
@@ -31,7 +33,6 @@ public class CallStackUtilsTest {
 
     private static final String APP_NAME = "my-app";
     private static final String MODULE_NAME = "my-module";
-    private ModuleContext context;
     private CallStackUtils callStackUtils;
 
     @BeforeClass
@@ -54,73 +55,66 @@ public class CallStackUtilsTest {
         PowerMockito.mockStatic(EnvironmentUtils.class);
         PowerMockito.when(EnvironmentUtils.getNamespace()).thenReturn("local");
 
-        context = buildContext();
+        ModuleContext context = buildContext();
         var logger = new ConsoleContextLogger(this.getClass());
         callStackUtils = new CallStackUtils(context, logger);
     }
 
     @Test
     public void testPushEventToCallStack() {
-        // Add first event
-        Pair<String, String> topic0 = Pair.of("my-event", "v2");
-        HeadersInternalRequestHeaderV2 header = addEventToStack(topic0, null);
 
-        // Add second event
-        Pair<String, String> topic1 = Pair.of("my-nextEvent", "v1");
-        header = addEventToStack(topic1, header);
+        AtomicReference<HeadersInternalRequestHeaderV2> headerRef = new AtomicReference<>();
 
-        // Add current event
-        Pair<String, String> topic2 = Pair.of("my-currentEvent", "v1");
-        header = addEventToStack(topic2, header);
+        // Add a bunch of events
+        int size = 30;
+        var topics = IntStream.range(0, size)
+                .mapToObj(i -> joinName(APP_NAME, "my-event-" + i, "v" + i))
+                .peek(pair -> headerRef.set(addEventToStack(pair, headerRef.get())))
+                .collect(Collectors.toList());
 
         // Build call stack
-        List<CallStackEntry> callStack = callStackUtils.buildStack(header);
-        assertThat(callStack.size(), is(2));
+        List<CallStackEntry> callStack = callStackUtils.buildStack(headerRef.get());
+        assertThat(callStack.size(), is(size - 1));
 
-        // Most recent should be the previous
-        CallStackEntry element = callStack.get(0);
-        assertThat(element.type(), is(CallStackEntry.CallStackEntryType.EVENT));
-        assertThat(element.appName(), is(APP_NAME));
-        assertThat(element.eventTopic(), is(joinName(APP_NAME, topic1.getLeft(), topic1.getRight())));
-        assertThat(element.messageType(), is(emptyString()));
-        assertThat(element.messageService(), is(emptyString()));
-
-        element = callStack.get(1);
-        assertThat(element.type(), is(CallStackEntry.CallStackEntryType.EVENT));
-        assertThat(element.appName(), is(APP_NAME));
-        assertThat(element.eventTopic(), is(joinName(APP_NAME, topic0.getLeft(), topic0.getRight())));
-        assertThat(element.messageType(), is(emptyString()));
-        assertThat(element.messageService(), is(emptyString()));
+        // Stack should be in reverse order and missing the most recent
+        for (int i = 0; i < callStack.size(); i++) {
+            CallStackEntry entry = callStack.get(i);
+            assertThat(entry.type(), is(CallStackEntry.CallStackEntryType.EVENT));
+            assertThat(entry.appName(), is(APP_NAME));
+            assertThat(entry.eventTopic(), is(topics.get(callStack.size() - 1 - i)));
+            assertThat(entry.messageType(), is(emptyString()));
+            assertThat(entry.messageService(), is(emptyString()));
+        }
     }
 
     @Test
     public void testPopEventFromCallStack() {
-        // Add first event
-        Pair<String, String> topic0 = Pair.of("my-event", "v2");
-        HeadersInternalRequestHeaderV2 header = addEventToStack(topic0, null);
 
-        // Add second event
-        Pair<String, String> topic1 = Pair.of("my-nextEvent", "v1");
-        header = addEventToStack(topic1, header);
+        AtomicReference<HeadersInternalRequestHeaderV2> headerRef = new AtomicReference<>();
 
-        // Add current event
-        Pair<String, String> topic2 = Pair.of("my-currentEvent", "v1");
-        header = addEventToStack(topic2, header);
+        // Add a bunch of events
+        int size = 30;
+        var topics = IntStream.range(0, size)
+                .mapToObj(i -> joinName(APP_NAME, "my-event-" + i, "v" + i))
+                .peek(pair -> headerRef.set(addEventToStack(pair, headerRef.get())))
+                .collect(Collectors.toList());
 
-        // Pop current event
-        callStackUtils.popEventFromCallStack(header);
+        // Pop the current event
+        callStackUtils.popEventFromCallStack(headerRef.get());
 
         // Build call stack
-        List<CallStackEntry> callStack = callStackUtils.buildStack(header);
-        assertThat(callStack.size(), is(1));
+        List<CallStackEntry> callStack = callStackUtils.buildStack(headerRef.get());
+        assertThat(callStack.size(), is(size - 2));
 
-        // Element should be the first event
-        CallStackEntry element = callStack.get(0);
-        assertThat(element.type(), is(CallStackEntry.CallStackEntryType.EVENT));
-        assertThat(element.appName(), is(APP_NAME));
-        assertThat(element.eventTopic(), is(joinName(APP_NAME, topic0.getLeft(), topic0.getRight())));
-        assertThat(element.messageType(), is(emptyString()));
-        assertThat(element.messageService(), is(emptyString()));
+        // Stack should be in reverse order and missing the 2 most recent
+        for (int i = 0; i < callStack.size(); i++) {
+            CallStackEntry entry = callStack.get(i);
+            assertThat(entry.type(), is(CallStackEntry.CallStackEntryType.EVENT));
+            assertThat(entry.appName(), is(APP_NAME));
+            assertThat(entry.eventTopic(), is(topics.get(callStack.size() - 1 - i)));
+            assertThat(entry.messageType(), is(emptyString()));
+            assertThat(entry.messageService(), is(emptyString()));
+        }
     }
 
     private ModuleContext buildContext() {
@@ -130,7 +124,7 @@ public class CallStackUtilsTest {
         return context;
     }
 
-    private HeadersInternalRequestHeaderV2 addEventToStack(Pair<String, String> topicVersion,
+    private HeadersInternalRequestHeaderV2 addEventToStack(String eventName,
                                                            HeadersInternalRequestHeaderV2 previousHeader) {
 
         HeaderContextV2 headerContext = new HeaderContextV2()
@@ -140,8 +134,6 @@ public class CallStackUtilsTest {
                 .withPublisher(uuid())
                 .withAppName(APP_NAME)
                 .withTimestamp(utcNow());
-
-        String eventName = joinName(APP_NAME, topicVersion.getLeft(), topicVersion.getRight());
 
         HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2()
                 .withEventName(eventName)

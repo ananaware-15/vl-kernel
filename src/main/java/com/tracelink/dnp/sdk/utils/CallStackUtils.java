@@ -9,16 +9,13 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.CallStackEntryImpl;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.json.Json;
-import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.tuple.Pair;
+import org.apache.commons.lang3.math.NumberUtils;
 
-import java.io.Serializable;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.TreeMap;
 import java.util.function.Supplier;
-import java.util.function.ToIntFunction;
 import java.util.stream.Collectors;
 
 public class CallStackUtils {
@@ -105,13 +102,13 @@ public class CallStackUtils {
     public List<CallStackEntry> buildStack(HeadersInternalRequestHeaderV2 headers) {
         return Try.ofNullable(headers.getStack())
                 .map(stack -> {
-                    int size = stack.size();
-                    return stack.entrySet().stream()
-                            .filter(entry -> ObjectUtils.allNotNull(entry.getKey(), entry.getValue()))
-                            .map(entry -> Pair.of(stringToIntSafe(entry.getKey()), entry.getValue().toString()))
-                            .filter(pair -> (pair.getLeft() >= 0) && (pair.getLeft() < size - 1))
-                            .sorted(comparingIntReversed(Pair::getLeft))
-                            .map(Pair::getRight)
+                    TreeMap<String, Object> sortedStack = new TreeMap<>((str1, str2) ->
+                            NumberUtils.compare(NumberUtils.createInteger(str1), NumberUtils.createInteger(str2)));
+                    sortedStack.putAll(stack);
+                    return sortedStack.descendingMap().values().stream()
+                            .skip(1)
+                            .filter(Objects::nonNull)
+                            .map(Object::toString)
                             .map(this::toCSElement)
                             .filter(Objects::nonNull)
                             .collect(Collectors.toList());
@@ -154,16 +151,5 @@ public class CallStackUtils {
         if (logger.isDebugEnabled()) {
             logger.debug(supplier.get());
         }
-    }
-
-    private static int stringToIntSafe(String value) {
-        return Try.ofNullable(value)
-                .mapTry(Integer::parseInt)
-                .orElse(-1);
-    }
-
-    private static <T> Comparator<T> comparingIntReversed(ToIntFunction<? super T> keyExtractor) {
-        return (Comparator<T> & Serializable)
-                (c1, c2) -> Integer.compare(keyExtractor.applyAsInt(c2), keyExtractor.applyAsInt(c1));
     }
 }

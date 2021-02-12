@@ -12,7 +12,7 @@
     "s3bucket": "platinum-olymtest03-dnp-dynamic",
     "initialOutboundDataSpace": "default",
     "initialInternalDataSpace":"default",
-    "initialOwner": "prometheus",
+    "initialOwner": "00000000-0000-0000-0000-000000000000",
     "logging": {
       "loggingLevel": [
         {

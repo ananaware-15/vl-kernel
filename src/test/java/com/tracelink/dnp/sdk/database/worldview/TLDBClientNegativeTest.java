@@ -3,14 +3,15 @@ package com.tracelink.dnp.sdk.database.worldview;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBProcessorChainBase;
-import com.tracelink.dnp.sdk.database.worldview.util.TLDBProcessorChainRxBase;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxNegativeTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.Guid;
@@ -20,6 +21,7 @@ import io.vertx.reactivex.core.Vertx;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+import org.mockito.Mockito;
 import org.powermock.reflect.Whitebox;
 
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.generateRandomDnpUsers;
@@ -57,6 +59,7 @@ public class TLDBClientNegativeTest {
     private TLDBProcessorChainBase client;
     private TLDatabaseRx internalTLDB = new TLDatabaseRxNegativeTestImp();
     private DnpContext dnpContext = spy(DnpContext.class);
+    private SolutionClient solutionClient = spy(SolutionClient.class);
 
     @Before
     public void before() {
@@ -81,8 +84,11 @@ public class TLDBClientNegativeTest {
 
         doReturn(Single.just(new PipelineRequestContextPack()))
                 .when(client)
-                .requestProcessorChain(anyMap(), anyString(), any(TLDBDelegator.WriteContextPack.class),
+                .requestProcessorChain(anyMap(), any(TLDBDelegator.WriteContextPack.class),
                         any(TLDBDelegator.class));
+
+        doReturn(solutionClient).when(dnpContext).solution();
+        doReturn(Try.success("solutionId")).when(solutionClient).id();
     }
 
     @After

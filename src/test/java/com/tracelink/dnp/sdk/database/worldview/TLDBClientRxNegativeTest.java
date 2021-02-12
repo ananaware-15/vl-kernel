@@ -6,6 +6,8 @@ import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.solution.rx.SolutionClientRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
@@ -23,6 +25,7 @@ import com.tracelink.dnp.sdk.database.worldview.util.TLDBProcessorChainRxBase;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxNegativeTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.Guid;
@@ -78,6 +81,7 @@ public class TLDBClientRxNegativeTest {
     private TLDBProcessorChainRxBase clientRx;
     private TLDatabaseRx internalTLDB = spy(new TLDatabaseRxNegativeTestImp());
     private DnpContextRx dnpContext = spy(DnpContextRx.class);
+    private SolutionClientRx solutionClientRx = spy(SolutionClientRx.class);
 
     @Before
     public void before() {
@@ -111,8 +115,11 @@ public class TLDBClientRxNegativeTest {
 
         doReturn(Single.just(new PipelineRequestContextPack()))
                 .when(clientRx)
-                .requestProcessorChain(anyMap(), anyString(), any(TLDBDelegator.WriteContextPack.class),
+                .requestProcessorChain(anyMap(), any(TLDBDelegator.WriteContextPack.class),
                         any(TLDBDelegator.class));
+
+        doReturn(solutionClientRx).when(dnpContext).solution();
+        doReturn(Single.just("solutionId")).when(solutionClientRx).id();
     }
 
     @After

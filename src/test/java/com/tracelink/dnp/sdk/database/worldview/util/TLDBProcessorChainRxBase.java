@@ -28,7 +28,6 @@ public class TLDBProcessorChainRxBase extends TLDBClientRxImpl {
 
     @Override
     public Single<PipelineRequestContextPack> requestProcessorChain(Map<FactGenerator.Action, List<String>> dataMap,
-                                                                    String solutionId,
                                                                     TLDBDelegator.WriteContextPack packContext,
                                                                     TLDBDelegator dbRx) {
 
@@ -38,7 +37,8 @@ public class TLDBProcessorChainRxBase extends TLDBClientRxImpl {
 
         return prepareToGetCustomization(dataMap, contextMap, primaryKeyMap, packContext)
                 .flatMap(ctx -> getStoredDataFromDB(contextLogger, primaryKeyMap, ctx, dbRx))
-                .flatMap(ctx -> getAndProcessCustomization(solutionId, contextMap, packContext, ctx, dbRx))
+                .flatMap(ctx -> getAndProcessCustomization(packContext.getSolutionId(), contextMap, packContext,
+                        ctx, dbRx))
                 .flatMap(ctx -> handleCustomizationThroughProcessorChain(contextLogger, ctx))
                 .flatMap(this::publishFactMessage)
                 .map(ctx -> {

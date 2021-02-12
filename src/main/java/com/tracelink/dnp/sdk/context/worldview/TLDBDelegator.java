@@ -1198,6 +1198,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
     public static class WriteContextPack extends ContextPackBase<WriteContextPack> {
 
         private WriteContext writeContext;
+        private String solutionId;
         private Map<String, Pair<String, Integer>> extendedSchemaMap;
 
         public WriteContext getWriteContext() {
@@ -1215,6 +1216,14 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
         public void setExtendedSchemaMap(Map<String, Pair<String, Integer>> extendedSchemaMap) {
             this.extendedSchemaMap = extendedSchemaMap;
+        }
+
+        public String getSolutionId() {
+            return solutionId;
+        }
+
+        public void setSolutionId(String solutionId) {
+            this.solutionId = solutionId;
         }
 
         @Override

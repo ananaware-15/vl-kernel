@@ -118,9 +118,12 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
     @Override
     public Try<WriteResult> insertOne(String json, WriteContext writeContext) {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
-        String solutionId = "solutionId";
         return blockingTry(getDataMapWithActonType(FactGenerator.Action.CREATE, List.of(json))
-                .flatMap(map -> requestProcessorChain(map, solutionId, packContext, dbRx))
+                .map(map -> {
+                    packContext.setSolutionId(dnpContext.solution().id().get());
+                    return map;
+                })
+                .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
                 .flatMap(ctx -> dbRx.insertOne(json, packContext)));
     }
 
@@ -160,54 +163,74 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
     @Override
     public Try<WriteResult> saveOne(String json, WriteContext writeContext) {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
-        String solutionId = "solutionId";
         return blockingTry(getDataMapWithActonType(FactGenerator.Action.UPDATE, List.of(json))
-                .flatMap(map -> requestProcessorChain(map, solutionId, packContext, dbRx))
+                .map(map -> {
+                    packContext.setSolutionId(dnpContext.solution().id().get());
+                    return map;
+                })
+                .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
                 .flatMap(ctx -> dbRx.saveOne(json, packContext(writeContext))));
     }
 
     @Override
     public Try<DeleteResult> deleteOne(String key, WriteContext writeContext) {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
-        String solutionId = "solutionId";
         return blockingTry(getDataMapWithActonType(FactGenerator.Action.DELETE, List.of(key))
-                .flatMap(map -> requestProcessorChain(map, solutionId, packContext, dbRx))
+                .map(map -> {
+                    packContext.setSolutionId(dnpContext.solution().id().get());
+                    return map;
+                })
+                .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
                 .flatMap(ctx -> dbRx.deleteOne(key, packContext)));
     }
 
     @Override
     public Try<WriteResult> insertMany(List<String> jsons, WriteContext writeContext) {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
-        String solutionId = "solutionId";
         return blockingTry(getDataMapWithActonType(FactGenerator.Action.CREATE, jsons)
-                .flatMap(map -> requestProcessorChain(map, solutionId, packContext, dbRx))
+                .map(map -> {
+                    packContext.setSolutionId(dnpContext.solution().id().get());
+                    return map;
+                })
+                .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
                 .flatMap(ctx -> dbRx.insertMany(jsons, packContext)));
     }
 
     @Override
     public Try<WriteResult> saveMany(List<String> jsons, WriteContext writeContext) {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
-        String solutionId = "solutionId";
         return blockingTry(getDataMapWithActonType(FactGenerator.Action.UPDATE, jsons)
-                .flatMap(map -> requestProcessorChain(map, solutionId, packContext, dbRx))
+                .map(map -> {
+                    packContext.setSolutionId(dnpContext.solution().id().get());
+                    return map;
+                })
+                .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
                 .flatMap(ctx -> dbRx.saveMany(jsons, packContext)));
     }
 
     @Override
     public Try<DeleteResult> deleteMany(List<String> keys, WriteContext writeContext) {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
-        String solutionId = "solutionId";
         return blockingTry(getDataMapWithActonType(FactGenerator.Action.DELETE, keys)
-                .flatMap(map -> requestProcessorChain(map, solutionId, packContext, dbRx))
+                .map(map -> {
+                    packContext.setSolutionId(dnpContext.solution().id().get());
+                    return map;
+                })
+                .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
                 .flatMap(ctx -> dbRx.deleteMany(keys, packContext)));
     }
 
     @Override
     public Try<BatchWriteResult> batchWrite(WriteBatch batch, WriteContext writeContext) {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
-        String solutionId = "solutionId";
         WriteBatchImpl tldbWriteBatch = (WriteBatchImpl) batch;
-        return blockingTry(requestProcessorChain(tldbWriteBatch.getJsonMap(), solutionId, packContext, dbRx)
+        return blockingTry(
+                Single.just(packContext)
+                        .map(map -> {
+                            packContext.setSolutionId(dnpContext.solution().id().get());
+                            return map;
+                        })
+                .flatMap(map -> requestProcessorChain(tldbWriteBatch.getJsonMap(), packContext, dbRx))
                 .flatMap(ctx -> dbRx.batchWrite(batch, packContext)));
     }
 

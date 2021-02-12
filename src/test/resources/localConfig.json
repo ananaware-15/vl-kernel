@@ -9,7 +9,7 @@
     "s3bucket": "default-s3bucket",
     "initialOutboundDataSpace": "default",
     "initialInternalDataSpace": "default",
-    "initialOwner": "prometheus",
+    "initialOwner": "00000000-0000-0000-0000-000000000000",
     "deploymentId": "dep1",
     "moduleName": "module1",
     "provider": "tracelink",

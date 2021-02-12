@@ -27,7 +27,6 @@ import com.tracelink.dnp.sdk.models.s3.StaticS3;
 import com.tracelink.dnp.sdk.models.s3.TransferS3;
 import com.tracelink.dnp.sdk.utils.CaseUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
-import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.Schema;
@@ -656,7 +655,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     .range("bytes=-1")
                     .build();
 
-            return RxUtils.fromFuture(s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))
+            return ScheduledRxUtils.singleFromFuture(moduleContext,
+                    s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))
                     .flatMap(response -> Single.just(true))
                     .onErrorResumeNext(ex -> {
                         if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
@@ -682,7 +682,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     .range("bytes=-1")
                     .build();
 
-            return RxUtils.fromFuture(s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))
+            return ScheduledRxUtils.singleFromFuture(moduleContext,
+                    s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))
                     .map(response -> response.response().metadata())
                     .onErrorResumeNext(ex -> Single.error(ex))
                     .doOnError(error ->
@@ -729,7 +730,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             .key(generateKey(s3TypeEnum, keyRelative))
                             .build();
 
-                    return RxUtils.fromFuture(s3AsyncClient.getObjectTagging(request))
+                    return ScheduledRxUtils.singleFromFuture(moduleContext, s3AsyncClient.getObjectTagging(request))
                             .toMaybe();
                 });
     }
@@ -764,7 +765,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         CompletableFuture<ListObjectsV2Response> responseFromS3Future =
                 s3AsyncClient.listObjectsV2(requestBuilder.build());
         Single<ListObjectsV2Response> responseFromS3 =
-                RxUtils.fromFuture(responseFromS3Future);
+                ScheduledRxUtils.singleFromFuture(moduleContext, responseFromS3Future);
 
         return responseFromS3.flatMap(resp -> responseFromS3.map(ListObjectsV2Response::contents)
                 .flattenAsObservable(items -> items)

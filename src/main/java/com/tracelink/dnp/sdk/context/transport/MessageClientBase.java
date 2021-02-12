@@ -19,13 +19,16 @@ import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
+import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
+
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
+
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -63,13 +66,13 @@ public class MessageClientBase {
      * @param payload     - payload
      * @return - Completable
      */
-    public Completable publishFactBase(String messageType, TLObject payload) {
+    protected Completable publishFactBase(String messageType, TLObject payload) {
         if (StringUtils.isEmpty(messageType) || payload == null) {
             throw new IllegalArgumentException("messageType or payload is empty");
         }
         return NotificationMessageUtils.createFactMessageInternal(
-                                MessageUtils.createDNPMessageHeader(header), messageType, payload)
-                        .flatMapCompletable(this::sendKafkaMessage);
+                MessageUtils.createDNPMessageHeader(header), messageType, payload)
+                .flatMapCompletable(this::sendKafkaMessage);
     }
 
     /**
@@ -98,13 +101,30 @@ public class MessageClientBase {
      * @param messageService - message service
      * @return - Completable
      */
-    public Completable startProcessingBase(String messageType, TLObject payload, String messageService) {
+    protected Completable startProcessingBase(String messageType, TLObject payload, String messageService) {
         if (StringUtils.isEmpty(messageType) || StringUtils.isEmpty(messageService) || payload == null) {
             throw new IllegalArgumentException("messageType or payload is empty");
         }
         return DeciderMessageUtils.createStartMessageInternal(
-                                MessageUtils.createDNPMessageHeader(header), messageType, messageService, payload)
-                        .flatMapCompletable(this::sendKafkaMessage);
+                MessageUtils.createDNPMessageHeader(header), messageType, messageService, payload)
+                .flatMapCompletable(this::sendKafkaMessage);
+    }
+
+    /**
+     * The general method to submit a message timer, which can be used by both rx and nonRx message client
+     *
+     * @param timerName          Name of the timer being submitted
+     * @param messageType        Message Type of payload
+     * @param payload            Payload to publish
+     * @param msUntilExecute     Time in milliseconds until the timer executes
+     * @param timerRecurInterval For recurring messages, how long to wait after an execute to execute the message again
+     * @return Completable will indicate successful publishing of message or error
+     */
+    protected Completable submitMessageTimerBase(String timerName, String messageType, TLObject payload,
+                                                 long msUntilExecute, long timerRecurInterval) {
+        return MessageTimerUtils
+                .createTimerMessageInternal(header, timerName, messageType, payload, msUntilExecute, timerRecurInterval)
+                .flatMapCompletable(this::sendKafkaMessage);
     }
 
     private Completable sendKafkaMessage(MessageInternal messageInternal) {

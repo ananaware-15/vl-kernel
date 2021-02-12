@@ -259,7 +259,7 @@ public class BaseElasticsearchClientTest {
             results.get(Boolean.FALSE).get(0).getResult().get();
         } catch (Exception e) {
             assertTrue(e.getCause() instanceof NoSuchFieldException);
-            assertTrue(e.getCause().getMessage().contains("objectTypeSchemaVersion"));
+            assertTrue(e.getCause().getMessage().contains("schemaVersion"));
         }
     }
 
@@ -295,7 +295,7 @@ public class BaseElasticsearchClientTest {
             elasticsearchValidationResult.getResult().get();
         } catch (Exception e) {
             assertTrue(e.getCause() instanceof BadRequestException);
-            assertTrue(e.getCause().getMessage().contains("Invalid objectTypeSchemaVersion=1"));
+            assertTrue(e.getCause().getMessage().contains("Invalid schemaVersion=1"));
         }
     }
 

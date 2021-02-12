@@ -14,6 +14,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.reactivex.Single;
@@ -64,7 +65,7 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
         String userSchemaStr = ResourceUtils.loadResource("s3/schemas/user-schema.json");
         schemas.add(userSchemaStr);
 
-        schemaValidator = new SchemaValidator();
+        schemaValidator = new SchemaValidator(SchemaType.S3);
         Try.run(() -> {
             // init schema validator
             schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(schemas).get());
@@ -99,7 +100,7 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
 
         Map<String, String> metadata = new HashMap<>();
         metadata.put("schemaId", "user-schema.json");
-        metadata.put("objectTypeSchemaVersion", "1");
+        metadata.put("schemaVersion", "1");
         metadata.put("ownerId", "tracelink");
         metadata.put("partnerNodeId", ownerId);
 
@@ -185,7 +186,7 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
     public JsonObject getJsonObject() {
         return new JsonObject()
                 .put("schemaId", "user-schema.json")
-                .put("objectTypeSchemaVersion", 1)
+                .put("schemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("partnerNodeId", ownerId)
                         .put("firstName", "Mickey")

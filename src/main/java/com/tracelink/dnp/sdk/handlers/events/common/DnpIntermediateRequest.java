@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.handlers.events.common;
 
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
@@ -11,12 +12,17 @@ import java.util.Optional;
 public class DnpIntermediateRequest<T> {
     private final Message<String> event;
     private final TLContext context;
+    private final HeadersInternalRequestHeaderV2 headers;
     private final T payload;
     private Timer.Sample eventHandlerTimerSample;
 
-    private DnpIntermediateRequest(Message<String> event, TLContext context, T payload) {
+    private DnpIntermediateRequest(Message<String> event,
+                                   TLContext context,
+                                   HeadersInternalRequestHeaderV2 headers,
+                                   T payload) {
         this.event = event;
         this.context = context;
+        this.headers = headers;
         this.payload = payload;
     }
 
@@ -26,6 +32,10 @@ public class DnpIntermediateRequest<T> {
 
     public TLContext context() {
         return context;
+    }
+
+    public HeadersInternalRequestHeaderV2 headers() {
+        return headers;
     }
 
     public T payload() {
@@ -52,6 +62,7 @@ public class DnpIntermediateRequest<T> {
     public static final class DnpIntermediateRequestBuilder<X> {
         private Message<String> event;
         private TLContext context;
+        private HeadersInternalRequestHeaderV2 headers;
         private X payload;
 
         private DnpIntermediateRequestBuilder() {
@@ -67,13 +78,18 @@ public class DnpIntermediateRequest<T> {
             return this;
         }
 
+        public DnpIntermediateRequestBuilder<X> withHeaders(HeadersInternalRequestHeaderV2 headers) {
+            this.headers = headers;
+            return this;
+        }
+
         public DnpIntermediateRequestBuilder<X> withPayload(X payload) {
             this.payload = payload;
             return this;
         }
 
         public DnpIntermediateRequest<X> build() {
-            return new DnpIntermediateRequest<>(event, context, payload);
+            return new DnpIntermediateRequest<>(event, context, headers, payload);
         }
     }
 }

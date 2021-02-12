@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.vertx.micrometer.MicrometerMetricsOptions;
@@ -56,7 +57,7 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
         schemas.add(userSchemaStr);
         schemas.add(dogSchemaStr);
 
-        schemaValidator = new SchemaValidator();
+        schemaValidator = new SchemaValidator(SchemaType.S3);
         Try.run(() -> {
             // init schema validator
             schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(schemas).get());
@@ -129,7 +130,7 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
 
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "dog-schema.json")
-                .put("objectTypeSchemaVersion", 1)
+                .put("schemaVersion", 1)
                 .put("objectType", "dog-schema")
                 .put("data", new JsonObject()
                         .put("partnerNodeId", ownerId)

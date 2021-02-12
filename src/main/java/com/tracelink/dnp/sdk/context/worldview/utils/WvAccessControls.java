@@ -134,7 +134,7 @@ public class WvAccessControls {
 
             if (dnpHeaderData.getProcessNetworkId() != null) {
                 requestAccessControlBuilder.withProcessNetworkInfo(dnpHeaderData.getProcessNetworkId(),
-                        tokenClient.getProcessNetworkMembershipNetworkNodeId(dnpHeaderData.getProcessNetworkId()));
+                        tokenClient.getProcessNetworkMembershipNetworkNodeIds(dnpHeaderData.getProcessNetworkId()));
             }
         }
 
@@ -147,8 +147,7 @@ public class WvAccessControls {
             var schemaVersion = (Integer) accessControlFields.get(SCHEMA_VERSION);
             dataAccessControlBuilder =
                     DataAccessControl.builder(accessControlFields.get(OWNER_ID).toString(),
-                            accessControlFields.get(SCHEMA_ID).toString(),
-                            schemaVersion);
+                            accessControlFields.get(SCHEMA_ID).toString());
             schema = schemaValidator.getSchema(accessControlFields.get(SCHEMA_ID).toString(),
                     schemaVersion);
         }

@@ -1,24 +1,14 @@
 package com.tracelink.dnp.sdk.context.worldview.factory;
 
-import com.tracelink.dnp.api.context.headers.EventHeaders;
-import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.context.worldview.AwsClient;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
-import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxBuilder;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
-import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
-import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
-import io.vertx.reactivex.core.Vertx;
+import com.tracelink.wv.utils.schema.SchemaType;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
 
 import java.util.Arrays;
-import java.util.Set;
 
 /**
  * Factory class for creating rx S3Client
@@ -55,7 +45,7 @@ public class S3ClientRxFactory extends ClientFactory {
         S3AsyncClient awsS3AsyncClient = (S3AsyncClient) coreClients.get(S3AsyncClient.class);
         
         return s3ClientRxBuilder.withS3MetricRegistry(s3MetricRegistry)
-                                .withSchemaValidator(this.awsHub.getSchemaValidator())
+                                .withSchemaValidator(this.awsHub.getSchemaValidator(SchemaType.S3))
                                 .withAwsClientConfiguration(this.awsClientConfiguration)
                                 .withS3Client(awsS3Client)
                                 .withS3AsyncClient(awsS3AsyncClient)

@@ -18,6 +18,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.utils.ResourceUtils;
+import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
@@ -116,7 +117,7 @@ public class S3ClientFactoryTest {
                                   Mockito.eq(S3Client.class), Mockito.any(ContextLogger.class))).thenReturn(awsS3ClientMock);
 
         //ensure the hub returns the schemaValidator when asked
-        when(awsHubMock.getSchemaValidator()).thenReturn(schemaValidatorMock);
+        when(awsHubMock.getSchemaValidator(SchemaType.S3)).thenReturn(schemaValidatorMock);
 
         //make the static factory method return our awsHub instance when asked.
         PowerMockito.mockStatic(AwsHub.class);

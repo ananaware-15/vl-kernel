@@ -74,9 +74,9 @@ public class SMClientRxFactoryTest {
     @Test
     public void testGetInstance_clientDisabled() throws Exception {
         when(configurationClient.getValue("enableSMClient", Boolean.class)).thenReturn(false);
+        when(vaultClient.initialize()).thenReturn(Completable.complete());
 
         SMClientRxFactory.getInstance(dnpContextBuilder, transportClientRx, configurationClient);
-
-        verify(vaultClient, times(0)).initialize();
+        verify(vaultClient, times(1)).initialize();
     }
 }

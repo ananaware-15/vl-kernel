@@ -1,7 +1,7 @@
 {
   "id": "456",
   "schemaId": "dnpHike",
-  "objectTypeSchemaVersion": 1,
+  "schemaVersion": 1,
   "dataVersion": 0,
   "objectType": "dnpHike",
   "dnpHike": {

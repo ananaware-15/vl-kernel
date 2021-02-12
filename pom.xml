@@ -17,7 +17,7 @@
         <tracelink.buildnum>SNAPSHOT</tracelink.buildnum>
         <buildNumber>local</buildNumber>
         <jaeger.version>1.1.0</jaeger.version>
-        <ignite.version>2.8.1</ignite.version>
+        <ignite.version>2.9.1</ignite.version>
         <graalvm.version>20.1.0</graalvm.version>
         <!--<schema.location>/repos/prometheus/data-schemas</schema.location>-->
         <!-- Only for debug, won't take effect unless force Plugin to load schema from local-->
@@ -80,7 +80,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.4.0</version>
+            <version>1.5.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.fasterxml.jackson.core</groupId>
@@ -258,7 +258,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>dnp-vertx-ignite</artifactId>
-            <version>4.1.1-milestone5-tl</version>
+            <version>4.1.2-milestone5-tl</version>
         </dependency>
 
         <dependency>
@@ -680,8 +680,6 @@
                         <param>schemas/types/system:tldbQueryScope:v1</param>
                         <param>schemas/events/authorization-manager:get-policies-for-application:v1</param>
                         <param>schemas/events/authorization-manager:get-policies-for-application-response:v1</param>
-                        <param>schemas/events/workflow-manager:read-workflow-version:v1</param>
-                        <param>schemas/events/workflow-manager:read-workflow-version-response:v1</param>
 
                         <param>schemas/events/application-manager:fetch-message-services-response:v1</param>
                         <param>schemas/events/application-manager:fetch-message-types-response:v1</param>
@@ -692,6 +690,8 @@
                         <param>schemas/events/workflow-manager:read-workflow-version-response:v1</param>
                         <param>schemas/events/network-administration:get-solutionId:v1</param>
                         <param>schemas/events/network-administration:get-solutionId-response:v1</param>
+
+                        <param>schemas/types/message-service-manager:timerMessagePayload:v1</param>
                     </schemas>
                 </configuration>
                 <executions>

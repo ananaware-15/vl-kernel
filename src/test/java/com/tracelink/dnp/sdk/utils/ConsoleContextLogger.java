@@ -14,8 +14,8 @@ public class ConsoleContextLogger implements ContextLogger {
     private final String name;
     private final String licensePlate;
 
-    public ConsoleContextLogger() {
-        this("ConsoleContextLogger");
+    public ConsoleContextLogger(Class<?> owner) {
+        this(owner.getSimpleName());
     }
 
     public ConsoleContextLogger(String name) {

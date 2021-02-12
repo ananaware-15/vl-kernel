@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.utils;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Class to hold global constants.
@@ -19,4 +20,9 @@ public class GlobalConstants {
             "common:condition:v1",
             "common:transition:v1"
     );
+    public static final String STARTUP_DATASPACE = "default";
+    public static final String STARTUP_EVENTNAME = "startup";
+    public static final String PROMETHEUS_OWNER_ID = new UUID(0, 0).toString();
+    public static final String LOGGER_OWNER_ID = "prometheus";
+    public static final String COLON_DELIMITER = ":";
 }

@@ -547,6 +547,7 @@ public class EventClientRxImplTest {
 
     private HeadersInternalRequestHeaderV2 createRequestHeader(String eventName) {
         return new HeadersInternalRequestHeaderV2()
+                .withContextualOwner("contextOwner")
                 .withContext(createHeaderContext())
                 .withDataspace("default")
                 .withEventName(eventName)

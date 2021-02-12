@@ -286,15 +286,17 @@ public class EventClientBase {
 
     private Single<HeaderInfo> createHeaderInfo(String topic, String appName) {
         HeadersInternalRequestHeaderV2 eventHeader = utils.createHeaderV2(header, appName, topic);
-        String decodedHeader = Json.encode(eventHeader).orElse("");
-        logger.trace("Decoded header: " + decodedHeader);
-        return getPrefix(eventHeader)
-                .map(prefix -> new HeaderInfo(eventHeader.getEventName(),
-                        decodedHeader,
-                        eventHeader.getHeaderVersion(),
-                        eventHeader.getContext().getAppName(),
-                        eventHeader.getContext().getOwnerId(),
-                        prefix));
+        return utils.getPrefix(eventHeader, prefixLookupManager, logger)
+                .map(prefix -> {
+                    String decodedHeader = Json.encode(eventHeader).orElse("");
+                    logger.trace("Decoded header: " + decodedHeader);
+                    return new HeaderInfo(eventHeader.getEventName(),
+                            decodedHeader,
+                            eventHeader.getHeaderVersion(),
+                            eventHeader.getContext().getAppName(),
+                            eventHeader.getContextualOwner(),
+                            prefix);
+                });
     }
 
     /**
@@ -308,15 +310,17 @@ public class EventClientBase {
     private Single<HeaderInfo> createHeaderInfoUsingAlteredPrefixKey(String topic, String appName, String eventName) {
         HeadersInternalRequestHeaderV2 eventHeaderForPrefix = utils.createHeaderV2(header, appName, topic);
         HeadersInternalRequestHeaderV2 eventHeader = utils.createHeaderV2(header, appName, eventName);
-        String decodedHeader = Json.encode(eventHeader).orElse("");
-        logger.trace("Decoded header: " + decodedHeader);
-        return getPrefix(eventHeaderForPrefix)
-            .map(prefix -> new HeaderInfo(eventName,
-                decodedHeader,
-                eventHeader.getHeaderVersion(),
-                eventHeader.getContext().getAppName(),
-                eventHeader.getContext().getOwnerId(),
-                prefix));
+        return utils.getPrefix(eventHeaderForPrefix, prefixLookupManager, logger)
+                .map(prefix -> {
+                    String decodedHeader = Json.encode(eventHeader).orElse("");
+                    logger.trace("Decoded header: " + decodedHeader);
+                    return new HeaderInfo(eventName,
+                            decodedHeader,
+                            eventHeader.getHeaderVersion(),
+                            eventHeader.getContext().getAppName(),
+                            eventHeader.getContextualOwner(),
+                            prefix);
+                });
     }
 
     /**
@@ -365,23 +369,6 @@ public class EventClientBase {
                 }
                 return error;
             });
-    }
-
-    private Single<String> getPrefix(HeadersInternalRequestHeaderV2 headerV2) {
-        if (propertiesUtils.disableRouting()) {
-            return Single.just("");
-        } else {
-            logger.trace(String.format("Looking up prefix [%s:%s:%s]", headerV2.getContext().getAppName(),
-                    headerV2.getContext().getOwnerId(), headerV2.getEventName()));
-            return prefixLookupManager
-                    .getPrefix(headerV2.getContext().getAppName(),
-                            headerV2.getContext().getOwnerId(),
-                            headerV2.getEventName())
-                    .doOnSuccess(prefix -> logger.trace(String.format("prefix retrieved: [%s:%s:%s][%s]",
-                            headerV2.getContext().getAppName(),
-                            headerV2.getContext().getOwnerId(),
-                            headerV2.getEventName(), prefix)));
-        }
     }
 
     private Single<TopicAndDeliveryOptions> createDeliveryOptions(HeaderInfo header) {

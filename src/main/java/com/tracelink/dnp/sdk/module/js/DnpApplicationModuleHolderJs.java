@@ -16,6 +16,8 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.util.Set;
 
+import static org.apache.commons.collections4.ListUtils.emptyIfNull;
+
 public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
     private final String appModuleName;
     private final JsModule jsModule;
@@ -41,13 +43,14 @@ public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
         this.graalContextPool = graalContextPool;
         this.jsModule = new JsModule(StringUtils.join(moduleContext.getDeployedAt(), "/",
                 mod.getModuleFileName()), moduleContext);
-        this.dataObjects = Try.of(() -> Iterables.concat(mod.getDataObjects().getTypes(),
-                mod.getDataObjects().getRelationships()))
+        this.dataObjects = Try.of(() ->
+                Iterables.concat(emptyIfNull(mod.getDataObjects().getTypes()),
+                        emptyIfNull(mod.getDataObjects().getRelationships())))
                 .map(ImmutableSet::copyOf)
                 .orElse(ImmutableSet.<String>builder().build());
-        this.nonPersistentObject = ImmutableSet.copyOf(mod.getNonPersistentObject());
+        this.nonPersistentObject = ImmutableSet.of();
         this.linking = mod.isLinking();
-        this.linkingOff = ImmutableSet.copyOf(mod.getLinkingOff());
+        this.linkingOff = ImmutableSet.copyOf(emptyIfNull(mod.getLinkingOff()));
     }
 
     private Single<DnpContextJs> getContext(TLContext context) {

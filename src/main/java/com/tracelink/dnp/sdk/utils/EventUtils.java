@@ -46,8 +46,8 @@ import org.apache.commons.lang3.StringUtils;
 import java.util.Date;
 import java.util.List;
 
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.DELIMITER;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.PROMETHEUS;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.PROMETHEUS_OWNER_ID;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.apache.commons.lang3.StringUtils.defaultIfEmpty;
@@ -322,23 +322,23 @@ public class EventUtils {
             var appName = headerV2.getContext().getAppName();
             var owner = headerV2.getContextualOwner();
             var eventName = headerV2.getEventName();
-            String key = StringUtils.joinWith(DELIMITER, appName, owner, eventName);
-            defaultLogger.trace(String.format("Looking up prefix [%s:%s:%s]", appName,owner, eventName));
+            String key = StringUtils.joinWith(COLON_DELIMITER, appName, owner, eventName);
+            logger.trace(String.format("Looking up prefix [%s:%s:%s]", appName, owner, eventName));
             return prefixLookupManager
                     .getPrefix(appName, owner, eventName)
                     .doOnSuccess(prefix -> {
                         headerV2.getContext().setOwnerId(headerV2.getContextualOwner());
-                        logger.trace("prefix retrieved: [{}:{}:{}][{}]", appName, owner, eventName, prefix);
+                        logger.trace("prefix retrieved: [{}]", key);
                     })
-                    .onErrorResumeNext(throwable ->
+                    .onErrorResumeNext(ign ->
                             prefixLookupManager
-                                    .getPrefix(appName, PROMETHEUS, eventName)
+                                    .getPrefix(appName, PROMETHEUS_OWNER_ID, eventName)
                                     .doOnSuccess(prefix -> {
-                                        headerV2.getContext().setOwnerId(PROMETHEUS);
-                                        logger.trace("prefix retrieved: [{}:{}:{}][{}]", appName, owner,
+                                        headerV2.getContext().setOwnerId(PROMETHEUS_OWNER_ID);
+                                        logger.trace("prefix retrieved: [{}:{}:{}][{}]", appName, PROMETHEUS_OWNER_ID,
                                                 eventName, prefix);
                                     }))
-                    .doOnError(throwable -> logger.debug("Could not find any prefix for key {}", key));
+                    .doOnError(throwable -> logger.debug("Could not find any prefix for key [{}]", key));
         }
     }
 

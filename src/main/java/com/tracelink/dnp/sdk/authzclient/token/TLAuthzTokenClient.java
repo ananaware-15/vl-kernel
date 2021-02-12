@@ -151,6 +151,33 @@ public class TLAuthzTokenClient {
     }
 
     /**
+     * Get the list of Company Memberships from the Authz token claims.
+     *
+     * @return The list of Company Memberships.
+     */
+    public List<CompanyMembership> getCompanyMemberships() {
+        return companyMemberships;
+    }
+
+    /**
+     * Get the list of Application Memberships from the Authz token claims.
+     *
+     * @return The list of Application Memberships.
+     */
+    public List<ApplicationMembership> getApplicationMemberships() {
+        return applicationMemberships;
+    }
+
+    /**
+     * Get the list of Process Network Memberships from the Authz token claims.
+     *
+     * @return The list of Process Network Memberships.
+     */
+    public List<ProcessNetworkMembership> getProcessNetworkMemberships() {
+        return processNetworkMemberships;
+    }
+
+    /**
      * Get the entirety of the AuthZ token claims.
      *
      * @return AuthZ claims

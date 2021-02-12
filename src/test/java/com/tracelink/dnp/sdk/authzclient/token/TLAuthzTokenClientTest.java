@@ -52,6 +52,8 @@ import static org.powermock.api.mockito.PowerMockito.mock;
 @PrepareForTest({Jwts.class})
 public class TLAuthzTokenClientTest {
 
+    private static final String PROCESS_NETWORK_NAME = "processNetworkName";
+
     @Mock
     private ContextLogger logger;
 
@@ -481,7 +483,7 @@ public class TLAuthzTokenClientTest {
     public void testAppMembership() {
         VaultKeyLoader vaultKeyLoader = mock(VaultKeyLoader.class);
         Map<String, Object> user = generateUser();
-        Map<String, Object> company = generateCompany();
+        Map<String, Object> company = generateCompanyMembership();
         String app1 = uuid();
         String app2 = uuid();
         String networkNodeId1 = uuid();
@@ -594,16 +596,20 @@ public class TLAuthzTokenClientTest {
         String processNetworkId2 = uuid();
         String networkNodeId1 = uuid();
         String networkNodeId2 = uuid();
-        String appName1 = RandomStringUtils.randomAlphabetic(5);
-        String appName2 = RandomStringUtils.randomAlphabetic(5);
+        String processNetworkName1 = RandomStringUtils.randomAlphabetic(5);
+        String processNetworkName2 = RandomStringUtils.randomAlphabetic(5);
         // membership 1 - processNetworkId1 &  networkNodeId1
-        Map<String, Object> m1 = generateProcessNetworkMembership(processNetworkId1, networkNodeId1, appName1);
+        Map<String, Object> m1 = generateProcessNetworkMembership(
+                processNetworkId1, networkNodeId1, processNetworkName1);
         // membership 2 - processNetworkId1 &  networkNodeId1
-        Map<String, Object> m2 = generateProcessNetworkMembership(processNetworkId1, networkNodeId2, appName2);
+        Map<String, Object> m2 = generateProcessNetworkMembership(
+                processNetworkId1, networkNodeId2, processNetworkName2);
         // membership 3 - processNetworkId2 &  networkNodeId2
-        Map<String, Object> m3 = generateProcessNetworkMembership(processNetworkId2, networkNodeId1, appName1);
+        Map<String, Object> m3 = generateProcessNetworkMembership(
+                processNetworkId2, networkNodeId1, processNetworkName1);
         // membership 4 - processNetworkId2 &  networkNodeId2
-        Map<String, Object> m4 = generateProcessNetworkMembership(processNetworkId2, networkNodeId2, appName2);
+        Map<String, Object> m4 = generateProcessNetworkMembership(
+                processNetworkId2, networkNodeId2, processNetworkName2);
 
         // processNetworkId 1 - link to two networkNodeId (networkNodeId1, networkNodeId2)
         // processNetworkId 2 - link to two networkNodeId (networkNodeId2)
@@ -643,6 +649,13 @@ public class TLAuthzTokenClientTest {
                 TLAuthzTokenClient.COMPANY_ACTIVE, true);
     }
 
+    private Map<String, Object> generateCompanyMembership() {
+        return Map.of(TLAuthzTokenClient.MEMBERSHIP_NETWORK_NODE_ID, uuid(),
+                TLAuthzTokenClient.COMPANY_ID, uuid(),
+                TLAuthzTokenClient.COMPANY_NAME, RandomStringUtils.randomAlphabetic(10),
+                TLAuthzTokenClient.COMPANY_ACTIVE, true);
+    }
+
     private Map<String, Object> generateUser() {
         Map<String, Object> user = Maps.newHashMap();
         user.put(TLAuthzTokenClient.USER_ID, uuid());
@@ -667,11 +680,13 @@ public class TLAuthzTokenClientTest {
         return membership;
     }
 
-    private Map<String, Object> generateProcessNetworkMembership(String processNetworkId, String networkNodeId, String applicationName) {
+    private Map<String, Object> generateProcessNetworkMembership(String processNetworkId,
+                                                                 String networkNodeId,
+                                                                 String processNetworkName) {
         Map<String, Object> membership = Maps.newHashMap();
         membership.put(TLAuthzTokenClient.TOKEN_V2_PROCESS_NETWORK_ID, processNetworkId);
         membership.put(TLAuthzTokenClient.MEMBERSHIP_NETWORK_NODE_ID, networkNodeId);
-        membership.put(TLAuthzTokenClient.MEMBERSHIP_APP_NAME, applicationName);
+        membership.put(PROCESS_NETWORK_NAME, processNetworkName);
         return membership;
     }
 

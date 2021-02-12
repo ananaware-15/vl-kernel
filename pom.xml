@@ -258,7 +258,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>dnp-vertx-ignite</artifactId>
-            <version>4.1.1-milestone5-tl-integration-update-ignite-plugin-SNAPSHOT</version>
+            <version>4.1.2-milestone5-tl</version>
         </dependency>
 
         <dependency>

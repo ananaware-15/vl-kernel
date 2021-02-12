@@ -7,6 +7,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.CallStackEntryImpl;
+import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.json.Json;
@@ -67,22 +68,25 @@ public class CallStackUtils {
     /**
      * Add current message to the stack.
      *
-     * @param context - Module context
-     * @param logger  - Context logger
-     * @param message - Internal message
+     * @param context        - Module context
+     * @param logger         - Context logger
+     * @param message        - Internal message
+     * @param headerInternal - MPF internal headers
      */
     public static void pushMessageToCallStack(ModuleContext context,
                                               ContextLogger logger,
-                                              MessageInternal message) {
-        new CallStackUtils(context, logger).pushMessageToCallStack(message);
+                                              MessageInternal message,
+                                              MPFHeaderInternal headerInternal) {
+        new CallStackUtils(context, logger).pushMessageToCallStack(message, headerInternal);
     }
 
     /**
      * Add current message to the stack.
      *
      * @param message - Internal message
+     * @param headerInternal - MPF internal headers
      */
-    public void pushMessageToCallStack(MessageInternal message) {
+    public void pushMessageToCallStack(MessageInternal message, MPFHeaderInternal headerInternal) {
         if (Objects.isNull(message.getDnpMessageHeaderInternal().getStack())) {
             message.getDnpMessageHeaderInternal().setStack(Maps.newHashMap());
         }
@@ -93,8 +97,8 @@ public class CallStackUtils {
                 ENVIRONMENT,
                 context.getAppName(),
                 context.getModuleName(),
-                message.getMpfHeaderInternal().getInputMessageType(),
-                message.getMpfHeaderInternal().getDestinationMessageService());
+                headerInternal.getInputMessageType(),
+                headerInternal.getDestinationMessageService());
         int idx = message.getDnpMessageHeaderInternal().getStack().size();
         message.getDnpMessageHeaderInternal().getStack().put(String.valueOf(idx), entry);
     }

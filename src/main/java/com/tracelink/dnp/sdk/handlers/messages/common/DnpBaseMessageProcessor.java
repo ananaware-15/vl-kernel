@@ -2,27 +2,36 @@ package com.tracelink.dnp.sdk.handlers.messages.common;
 
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.FileMonitor;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
+import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
+import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.utils.functional.Try;
-
 import io.reactivex.Maybe;
 import io.reactivex.Single;
-
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Triple;
-
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.PAYLOAD_KEY;
 
 import java.util.Optional;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.PAYLOAD_KEY;
+
 
 abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
+
+    protected final ModuleContext moduleContext;
     protected String messageService;
     protected String messageType;
+
+    DnpBaseMessageProcessor(ModuleContext moduleContext) {
+        this.moduleContext = moduleContext;
+    }
 
     protected final void initMessageServiceAndType() {
         getAnnotationInformation()
@@ -72,6 +81,18 @@ abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
                                         FileMonitor.UpdateNotificationCallback reloadFileMethod) {
         Optional.ofNullable(fileMonitor)
                 .ifPresent(fm -> fm.notifyOnUpdate(sourceCodeLocation, reloadFileMethod));
+    }
+
+    protected void pushMessageToCallStack(MPFIntermidateMessage imMessage) {
+        String messageService =
+                getAnnotationInformation().map(TLMessageHandler::messageService).orElse(StringUtils.EMPTY);
+
+        MPFHeaderInternal headerInternal = new MPFHeaderInternal();
+        headerInternal.setInputMessageType(imMessage.getMessageInternal().getMpfHeaderInternal().getInputMessageType());
+        headerInternal.setDestinationMessageService(messageService);
+
+        ContextLogger logger = imMessage.getContext().blockingGet().log();
+        CallStackUtils.pushMessageToCallStack(moduleContext, logger, imMessage.getMessageInternal(), headerInternal);
     }
 
     @Override

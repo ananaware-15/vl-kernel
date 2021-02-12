@@ -31,7 +31,6 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
-import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -333,8 +332,6 @@ public class MPFConsumer {
         // if any error happens later, the original inputMessageInternal will be put to
         // the configured dead letter queue
         return Single.fromCallable(() -> messageWrapper.inputMessageInternal.clone())
-                .doOnSuccess(msgInternal ->
-                        CallStackUtils.pushMessageToCallStack(moduleContext, contextLogger, msgInternal))
                 .flatMap(this::buildMPFMessageControllers)
                 .flatMapObservable(Observable::fromIterable)
                 .flatMapSingle(MPFMessageController::processMessage)

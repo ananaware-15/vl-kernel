@@ -40,18 +40,17 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
     protected final Vertx vertx;
     protected final ExecutorService threadPool;
     protected final JsonObject moduleConfig;
-    protected final ModuleContext moduleContext;
 
     protected DnpBaseActivityProcessor(Vertx vertx,
                                        ExecutorService threadPool,
                                        JsonObject moduleConfig,
                                        ModuleContext moduleContext,
                                        String licensePlate) {
+        super(moduleContext);
 
         this.vertx = vertx;
         this.threadPool = threadPool;
         this.moduleConfig = moduleConfig;
-        this.moduleContext = moduleContext;
         this.defaultLogger = createStartupLogger(licensePlate);
     }
 
@@ -117,6 +116,7 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
     @Override
     public Single<List<MessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         return Single.just(mpfIntermidateMessage)
+                .doOnSuccess(this::pushMessageToCallStack)
                 .flatMap(this::preProcess)
                 .flatMap(this::handleMessage)
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(defaultLogger))

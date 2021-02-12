@@ -200,7 +200,7 @@ public class CallStackUtilsTest {
         messageInternal.setDnpMessageHeaderInternal(dnpMessageHeaderInternal);
         messageInternal.setMpfHeaderInternal(mpfHeaderInternal);
 
-        callStackUtils.pushMessageToCallStack(messageInternal);
+        callStackUtils.pushMessageToCallStack(messageInternal, mpfHeaderInternal);
 
         return messageInternal;
     }

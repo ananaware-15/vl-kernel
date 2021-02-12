@@ -102,7 +102,7 @@
   "indexes": [
     {
       "indexName": "index-contextualOwnerId",
-      "category": "NORMAL",
+      "category": "ELASTICSEARCH_NORMAL",
       "dataType": "string",
       "fields": [
         "/contextualOwnerId"
@@ -126,7 +126,7 @@
     },
     {
       "indexName": "index-fts-age",
-      "category": "NORMAL",
+      "category": "ELASTICSEARCH_NORMAL",
       "dataType": "long",
       "fields": [
         "/dnpPlayer/age"
@@ -134,7 +134,7 @@
     },
     {
       "indexName": "index-fts-phone",
-      "category": "NORMAL",
+      "category": "ELASTICSEARCH_NORMAL",
       "dataType": "text",
       "fields": [
         "/dnpPlayer/phone"
@@ -182,7 +182,7 @@
     },
     {
       "indexName": "index-normal-address-zip",
-      "category": "NORMAL",
+      "category": "ELASTICSEARCH_NORMAL",
       "dataType": "long",
       "fields": [
         "/dnpPlayer/address/zip"
@@ -190,7 +190,7 @@
     },
     {
       "indexName": "index-normal-partnerNodeId",
-      "category": "NORMAL",
+      "category": "ELASTICSEARCH_NORMAL",
       "dataType": "string",
       "fields": [
         "/dnpPlayer/partnerNodeId"

@@ -115,7 +115,7 @@
     },
     {
       "indexName": "index-schemaVersion",
-      "category": "NORMAL",
+      "category": "ELASTICSEARCH_NORMAL",
       "dataType": "string",
       "fields": [
         "schemaVersion"
@@ -123,7 +123,7 @@
     },
     {
       "indexName": "index-language",
-      "category": "NORMAL",
+      "category": "ELASTICSEARCH_NORMAL",
       "dataType": "string",
       "fields": [
         "/dnpHike/name/translations/*/language"
@@ -140,7 +140,7 @@
     },
     {
       "indexName": "index-translations",
-      "category": "NORMAL",
+      "category": "ELASTICSEARCH_NORMAL",
       "dataType": "string",
       "fields": [
         "/dnpHike/name/translations/*/value"

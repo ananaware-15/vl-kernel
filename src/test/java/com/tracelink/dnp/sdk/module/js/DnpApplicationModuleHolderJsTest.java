@@ -5,6 +5,7 @@ import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.GraalContext;
+import com.tracelink.dnp.sdk.models.js.DataObject;
 import com.tracelink.dnp.sdk.models.js.ModuleInformation;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import org.junit.After;
@@ -17,6 +18,11 @@ import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+
+import java.util.Arrays;
+
+import static org.hamcrest.Matchers.is;
+import static org.junit.Assert.assertThat;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -64,5 +70,52 @@ public class DnpApplicationModuleHolderJsTest extends JsTestBase {
         DnpContextJs dnpContextJs = Mockito.spy(new DnpContextJs(dnpContext, moduleContext).init(context));
         jsModule.onFinish(dnpContextJs).test().assertNoErrors();
         Mockito.verify(dnpContextJs, Mockito.times(1)).headers();
+    }
+
+    @Test
+    public void testDataObjectsNullTypes() {
+        DataObject dataObject = new DataObject();
+        dataObject.setTypes(null);
+        dataObject.setRelationships(Arrays.asList("rel-1", "rel-2"));
+
+        ModuleInformation moduleInformation = new ModuleInformation();
+        moduleInformation.setModuleFileName("mod.js");
+        moduleInformation.setDataObjects(dataObject);
+
+        JsModuleScanRecord record = PowerMockito.mock(JsModuleScanRecord.class);
+        PowerMockito.when(record.getModuleAnnotation()).thenReturn(moduleInformation);
+
+        var holderJs = new DnpApplicationModuleHolderJs(moduleContext, createGraalContextPool(), record);
+        assertThat(holderJs.dataObjects().size(), is(2));
+    }
+
+    @Test
+    public void testDataObjectsNullRelationships() {
+        DataObject dataObject = new DataObject();
+        dataObject.setTypes(Arrays.asList("type-1", "type-2", "type-3"));
+        dataObject.setRelationships(null);
+
+        ModuleInformation moduleInformation = new ModuleInformation();
+        moduleInformation.setModuleFileName("mod.js");
+        moduleInformation.setDataObjects(dataObject);
+
+        JsModuleScanRecord record = PowerMockito.mock(JsModuleScanRecord.class);
+        PowerMockito.when(record.getModuleAnnotation()).thenReturn(moduleInformation);
+
+        var holderJs = new DnpApplicationModuleHolderJs(moduleContext, createGraalContextPool(), record);
+        assertThat(holderJs.dataObjects().size(), is(3));
+    }
+
+    @Test
+    public void testNullLinkingOff() {
+        ModuleInformation moduleInformation = new ModuleInformation();
+        moduleInformation.setModuleFileName("mod.js");
+        moduleInformation.setLinkingOff(null);
+
+        JsModuleScanRecord record = PowerMockito.mock(JsModuleScanRecord.class);
+        PowerMockito.when(record.getModuleAnnotation()).thenReturn(moduleInformation);
+
+        var holderJs = new DnpApplicationModuleHolderJs(moduleContext, createGraalContextPool(), record);
+        assertThat(holderJs.linkingOff().size(), is(0));
     }
 }

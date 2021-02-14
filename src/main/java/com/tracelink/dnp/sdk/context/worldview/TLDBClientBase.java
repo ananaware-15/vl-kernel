@@ -13,7 +13,13 @@ public abstract class TLDBClientBase {
 
     protected abstract ContextLogger getContextLogger();
 
+    protected abstract String getUserId();
+
     protected abstract String getOwnerId();
+
+    protected abstract String getContextualOwnerId();
+
+    protected abstract String getProcessNetworkId();
 
     protected abstract String getAppName();
 
@@ -27,7 +33,10 @@ public abstract class TLDBClientBase {
         return new TLDBDelegator.WriteContextPack()
                 .setWriteContext(writeContext)
                 .setContextLogger(getContextLogger())
+                .setUserId(getUserId())
                 .setOwnerId(getOwnerId())
+                .setContextualOwnerId(getContextualOwnerId())
+                .setProcessNetworkId(getProcessNetworkId())
                 .setRequesterMemberships(getRequesterMemberships())
                 .setLinking(isLinking())
                 .setLinkingOff(getLinkingOff());
@@ -37,7 +46,10 @@ public abstract class TLDBClientBase {
         return new TLDBDelegator.ReadContextPack()
                 .setReadContext(readContext)
                 .setContextLogger(getContextLogger())
+                .setUserId(getUserId())
                 .setOwnerId(getOwnerId())
+                .setContextualOwnerId(getContextualOwnerId())
+                .setProcessNetworkId(getProcessNetworkId())
                 .setRequesterMemberships(getRequesterMemberships())
                 .setLinking(isLinking())
                 .setLinkingOff(getLinkingOff());

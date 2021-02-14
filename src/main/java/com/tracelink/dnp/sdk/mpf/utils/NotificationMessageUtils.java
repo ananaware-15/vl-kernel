@@ -46,13 +46,34 @@ public class NotificationMessageUtils {
                                                                     String messageType, TLObject payload) {
 
         return MPFErrorHandlingUtil.validatePublishFactRequest(messageType, payload)
-                .andThen(Single.fromCallable(() -> messageType))
+                .andThen(createFactMessageInternalUnsafe(
+                        dnpMessageHeaderInternal,
+                        messageType,
+                        Json.encode(payload).orElseThrow(IllegalArgumentException::new)));
+    }
+
+    /**
+     * The method to create a MessageInternal instance for fact message. This verison accepts an arbitrary string and
+     * performs no validation on it at all. This is only intended for use in special cases like the Opus jumpbox, you
+     * should probably use the safe version instead.
+     *
+     * @param dnpMessageHeaderInternal - dnp message header
+     * @param messageType              - message type
+     * @param payload                  - payload
+     * @return a single of MessageInternal
+     */
+    public static Single<MessageInternal> createFactMessageInternalUnsafe(
+            DNPMessageHeaderInternal dnpMessageHeaderInternal,
+            String messageType,
+            String payload) {
+
+        return Single.fromCallable(() -> messageType)
                 .flatMap(NotificationMessageUtils::generateMPFHeaderForFact)
                 .map(mpfHeaderInternal -> {
                     MessageInternal messageInternal = new MessageInternal();
                     messageInternal.setMpfContextInternal(generateMPFContextForFact(messageType));
                     messageInternal.setDnpMessageHeaderInternal(dnpMessageHeaderInternal);
-                    messageInternal.setPayload(Json.encode(payload).orElseThrow(IllegalArgumentException::new));
+                    messageInternal.setPayload(payload);
                     messageInternal.setMpfHeaderInternal(mpfHeaderInternal);
                     return messageInternal;
                 });
@@ -62,7 +83,7 @@ public class NotificationMessageUtils {
         return String.format("%s-%s-%s", messageType, "FACT", String.valueOf(Guid.type1()));
     }
 
-    private static MPFContextInternal generateMPFContextForFact(String messageType) {
+    static MPFContextInternal generateMPFContextForFact(String messageType) {
 
         MPFContextInternal mpfContextInternal = new MPFContextInternal();
         mpfContextInternal.setMessageProcessingId(generateFactMessageId(messageType));
@@ -71,7 +92,7 @@ public class NotificationMessageUtils {
         return mpfContextInternal;
     }
 
-    private static Single<MPFHeaderInternal> generateMPFHeaderForFact(String messageType) {
+    static Single<MPFHeaderInternal> generateMPFHeaderForFact(String messageType) {
 
         return Single.just(messageType)
                 .flatMap(MessageUtils::getPayloadSchemaNameForMessageType)

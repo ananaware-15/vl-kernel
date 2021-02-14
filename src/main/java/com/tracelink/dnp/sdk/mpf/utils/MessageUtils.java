@@ -8,6 +8,7 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
@@ -25,6 +26,7 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextImpl;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
@@ -47,8 +49,13 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import io.reactivex.Single;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
+import org.apache.commons.lang3.StringUtils;
+
 import java.time.Instant;
 import java.util.stream.Collectors;
+
+import static com.tracelink.dnp.utils.DnpUtils.utcNow;
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
 /**
  * Util class for message
@@ -119,23 +126,31 @@ public class MessageUtils {
     public static HeadersInternalRequestHeaderV2 getHeadersFromMessage(DNPMessageHeaderInternal
                                                                                dnpMessageHeaderInternal,
                                                                        ModuleContext moduleContext) {
+        HeaderContextV2 contextV2 = new HeaderContextV2()
+                .withAuthzToken(dnpMessageHeaderInternal.getAuthzToken())
+                .withEventId(uuid())
+                .withOwnerId(dnpMessageHeaderInternal.getOwnerId())
+                .withAppName(moduleContext.getAppName())
+                .withPublisher(uuid())
+                .withTimestamp(utcNow());
 
-        HeaderContextV2 contextV2 = new HeaderContextV2();
-        contextV2.setAppName(moduleContext.getAppName());
-        contextV2.setOwnerId(dnpMessageHeaderInternal.getOwnerId());
-        // TODO remove below line once the default AuthzToken issue fixed
-        contextV2.setAuthzToken("Authz");
+        LogLicensePlate logLicensePlate = new LogLicensePlate(dnpMessageHeaderInternal.getLicensePlate());
 
         // TODO Check if DNPMessageHeaderInternal can be totally replaced by HeadersInternalRequestHeaderV2
-        HeadersInternalRequestHeaderV2 headerV2 = new HeadersInternalRequestHeaderV2();
-        headerV2.setContext(contextV2);
-        headerV2.setLicensePlate(dnpMessageHeaderInternal.getLicensePlate());
-        headerV2.setDataspace(dnpMessageHeaderInternal.getDataSpace());
-        headerV2.setLocalizationCode(dnpMessageHeaderInternal.getLocalizationCode());
-        headerV2.setContextualOwner(dnpMessageHeaderInternal.getContextualOwner());
-        headerV2.setProcessNetworkId(dnpMessageHeaderInternal.getProcessNetworkId());
-
-        return headerV2;
+        return new HeadersInternalRequestHeaderV2()
+                .withEventName(StringUtils.EMPTY)
+                .withCorrelationId(StringUtils.EMPTY)
+                .withLicensePlate(logLicensePlate.generateChildLicensePlate())
+                .withLocalizationCode(dnpMessageHeaderInternal.getLocalizationCode())
+                .withDataspace(dnpMessageHeaderInternal.getDataSpace())
+                .withFromMethod(StringUtils.EMPTY)
+                .withStack(Maps.newHashMap())
+                .withSpanId(StringUtils.EMPTY)
+                .withTraceId(StringUtils.EMPTY)
+                .withContextualOwner(dnpMessageHeaderInternal.getContextualOwner())
+                .withProcessNetworkId(dnpMessageHeaderInternal.getProcessNetworkId())
+                .withContext(contextV2)
+                .withIsMock(false);
     }
 
     /**
@@ -144,10 +159,11 @@ public class MessageUtils {
      * @return  DNP Message header
      */
     public static DNPMessageHeaderInternal createDNPMessageHeader(HeadersInternalRequestHeaderV2 headerV2) {
-        DNPMessageHeaderInternal dnpMessageHeaderInternal = new DNPMessageHeaderInternal();
         HeaderContextV2 contextV2 = headerV2.getContext();
 
-        //TODO Networkobject id and authz token?
+        //TODO Networkobject id?
+        DNPMessageHeaderInternal dnpMessageHeaderInternal = new DNPMessageHeaderInternal();
+        dnpMessageHeaderInternal.setAuthzToken(contextV2.getAuthzToken());
         dnpMessageHeaderInternal.setOwnerId(contextV2.getOwnerId());
         dnpMessageHeaderInternal.setAppName(contextV2.getAppName());
         dnpMessageHeaderInternal.setLicensePlate(headerV2.getLicensePlate());

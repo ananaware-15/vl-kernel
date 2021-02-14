@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context;
 
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
@@ -38,6 +39,7 @@ public class DnpContextBuilder {
     private TLOpaClient opaClient;
     private Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
     private Vertx vertx;
+    private MPFContext mpfContext;
 
     public enum BuilderType {
         RX,
@@ -102,11 +104,12 @@ public class DnpContextBuilder {
                 .withHeader(getHeader())
                 .withLogger(getLogger())
                 .withModuleContext(getModuleContext())
-                .withVaultKeyLoader(getVaultKeyLoader())
+                .withVertx(getVertx())
                 .withOpaClient(getOpaClient())
+                .withVaultKeyLoader(getVaultKeyLoader())
                 .withPolicyLoader(getPolicyLoader())
                 .withMemcachedClientDelegateMap(getMemcachedClientDelegateMap())
-                .withVertx(getVertx());
+                .withMpfContext(getMpfContext());
     }
 
     public JsonObject getConfig() {
@@ -191,8 +194,36 @@ public class DnpContextBuilder {
         return this;
     }
 
+    public MPFContext getMpfContext() {
+        return mpfContext;
+    }
+
+    public DnpContextBuilder withMpfContext(MPFContext mpfContext) {
+        this.mpfContext = mpfContext;
+        return this;
+    }
+
+    /**
+     * Builds the context based on the type of builder.
+     *
+     * @return Built TLContext object
+     */
     public Maybe<TLContext> build() {
-        return builderType == BuilderType.RX ? buildRx() : buildNonRx();
+        Maybe<TLContext> builtContext;
+        switch (builderType) {
+            case RX:
+                builtContext = buildRx();
+                break;
+            case NON_RX:
+                builtContext = buildNonRx();
+                break;
+            case JS:
+                builtContext = buildJs();
+                break;
+            default:
+                throw new IllegalArgumentException("Invalid context type for building TLContext.");
+        }
+        return builtContext;
     }
 
     /**

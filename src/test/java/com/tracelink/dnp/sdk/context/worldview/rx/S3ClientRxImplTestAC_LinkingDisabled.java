@@ -14,6 +14,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.vertx.micrometer.MicrometerMetricsOptions;
@@ -54,11 +55,12 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
         schemas.add(userSchemaStr);
         schemas.add(dogSchemaStr);
 
-        schemaValidator = new SchemaValidator();
+        schemaValidator = new SchemaValidator(SchemaType.S3);
         Try.run(() -> {
             // init schema validator
             schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(schemas).get());
         }).onFailure(throwable -> {
+            Assert.fail("Unable to load schemas to schema validator");
         });
 
         // mock event headers
@@ -83,9 +85,9 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
                 schemaValidator,
                 dnpPolicyClientRxImplMock,
                 wvAccessControls,
-                contextLogger);
+                contextLogger,
+                moduleContext);
     }
-
 
     @Test
     public void testPutAndGetModeledObject_LinkingOnTrue_hasNoAccess() {
@@ -94,7 +96,6 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
         Assert.assertTrue(testResult.getEmpty());
         Assert.assertNull(testResult.getException());
 
-        // need separate client since the client under test doesn't have access to the object
         S3ClientRx cleanUpS3Client = createS3ClientsUnderTest(false, Sets.newHashSet());
         cleanUpS3Client.deleteObject(S3TypeEnum.DYNAMIC, testKey)
                 .test().awaitCount(1).assertValue(true);
@@ -123,14 +124,17 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
         Assert.assertNull(testResult.getException());
 
         clientUnderTest.deleteObject(S3TypeEnum.DYNAMIC, testKey)
-                .test().awaitCount(1).assertValue(true);
+                .test()
+                .awaitCount(1)
+                .assertValue(true);
+
     }
 
     private TestResult testPutAndGetModeledObject(S3ClientRx clientUnderTest) {
 
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "dog-schema.json")
-                .put("objectTypeSchemaVersion", 1)
+                .put("schemaVersion", 1)
                 .put("objectType", "dog-schema")
                 .put("data", new JsonObject()
                         .put("partnerNodeId", ownerId)
@@ -154,7 +158,6 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
         Assert.assertNotNull(out1[0]);
         Assert.assertNull(err1[0]);
 
-        // try to get the object -> should return null
         final Object[] out2 = {null};
         final Throwable[] err2 = {null};
         final Boolean[] empty2 = {false};

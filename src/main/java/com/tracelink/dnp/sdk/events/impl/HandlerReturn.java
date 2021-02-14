@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.events.impl;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.exceptions.DnpException;
-import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.reactivex.core.eventbus.Message;
 import org.apache.commons.lang3.StringUtils;
 
@@ -56,7 +55,8 @@ public class HandlerReturn {
         this.handlerName = handlerName;
         this.errors = errors;
         this.responseMsg = StringUtils.defaultString(responseMsg);
-        this.errorCode = exception.getClass().getSimpleName();
+        // TODO Replace this with this.errorCode = exception.getClass().getSimpleName();
+        this.errorCode = StringUtils.EMPTY;
         // TODO Replace this.exceptionName = StringUtils.join(exception.getClass().getPackageName(), ".",
         //                exception.getClass().getSimpleName());, once Error Templates are ready to be uploaded to RM
         this.exceptionName = exception.getClass().getSimpleName();

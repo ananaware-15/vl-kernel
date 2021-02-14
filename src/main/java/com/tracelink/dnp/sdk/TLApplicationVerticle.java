@@ -18,9 +18,13 @@ import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.health.check.TldbHealthCheck;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
+import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
+import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.sdk.utils.Schedulers;
 import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.sdk.utils.VerticleHelper;
@@ -28,17 +32,19 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
+
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
+
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -52,6 +58,15 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private TLPolicyLoader policyLoader;
     private final Map<WVCacheConfigurationSettings, MemcachedClientDelegate>
             memcachedClientDelegateMap = Maps.newConcurrentMap();
+
+    private MPFMessagePipelineManagerRegistry pipelineManagerRegistry = new MPFMessagePipelineManagerRegistry();
+    private TLMessageHandlerRegistry messageHandlerRegistry = new TLMessageHandlerRegistry();
+
+    public void setMessageRegistries(MPFMessagePipelineManagerRegistry pipelineManagerRegis,
+                                     TLMessageHandlerRegistry messageHandlerRegis) {
+        pipelineManagerRegistry = pipelineManagerRegis;
+        messageHandlerRegistry = messageHandlerRegis;
+    }
 
     @Override
     protected String getVerticleName() {
@@ -76,6 +91,24 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     public Map<WVCacheConfigurationSettings, MemcachedClientDelegate> getMemcachedClientDelegateMap() {
         return memcachedClientDelegateMap;
+    }
+
+    /**
+     * Getter for pipelineManagerRegistry.
+     *
+     * @return Value of pipelineManagerRegistry
+     */
+    public MPFMessagePipelineManagerRegistry getPipelineManagerRegistry() {
+        return pipelineManagerRegistry;
+    }
+
+    /**
+     * Getter for messageHandlerRegistry.
+     *
+     * @return Value of messageHandlerRegistry
+     */
+    public TLMessageHandlerRegistry getMessageHandlerRegistry() {
+        return messageHandlerRegistry;
     }
 
     /**
@@ -178,7 +211,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             this.internalDelegates.add(new DnpApplicationVerticleDelegate(this));
         }
 
-        AnnotationProcessor annotationProcessor = new AnnotationProcessor(this.getClass().getClassLoader());
+        AnnotationProcessor annotationProcessor =
+                new AnnotationProcessor(this.getClass().getClassLoader(), moduleContext);
         annotationProcessor.setDeployedAt(moduleContext.getDeployedAt());
 
         TLAppScanner appScanner =
@@ -202,7 +236,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         return initializeDelegates
                 .flatMapCompletable(list -> Observable.fromIterable(list)
                         .flatMapCompletable(pair -> Single.just(pair)
-                                .observeOn(Schedulers.io())
+                                .observeOn(Schedulers.get(moduleContext).io())
                                 .flatMap(this::registerDelegateConsumers)
                                 .ignoreElement()))
                 .andThen(Completable.defer(this::registerDefaultEventHandlers));
@@ -232,13 +266,13 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     private Completable createPolicyLoader() {
         ContextLogger policyLogger = Utils.createLogger(
-                Utils.STARTUP_DATASPACE, "authorization-manager:policy", Utils.STARTUP_OWNERID,
+                GlobalConstants.STARTUP_DATASPACE, "authorization-manager:policy", GlobalConstants.LOGGER_OWNER_ID,
                 getClass(), null, moduleContext);
 
         this.policyLoader = TLPolicyLoader.create(vertx,
                 OpaConfigurationConstants.OPA_CLIENT_PORT, moduleContext.getApplicationId(),
                 legacyDelegate.initialSettings.getPolicyLoaderIntervalMs(),
-                policyLogger, moduleContext.getAppName(), opaClient);
+                policyLogger, moduleContext.getAppName(), opaClient, moduleContext);
 
         return Completable.complete();
     }
@@ -307,8 +341,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
             this.parent = parent;
             this.defaultLogger = Utils.createLogger(
-                    Utils.STARTUP_DATASPACE, Utils.STARTUP_EVENTNAME, Utils.STARTUP_OWNERID,
-                    this.getClass(), logLicensePlate.generateChildLicensePlate(), parent.moduleContext);
+                    GlobalConstants.STARTUP_DATASPACE, GlobalConstants.STARTUP_EVENTNAME,
+                    GlobalConstants.LOGGER_OWNER_ID, this.getClass(), logLicensePlate.generateChildLicensePlate(),
+                    parent.moduleContext);
         }
 
         protected abstract ApplicationVerticleType getType();

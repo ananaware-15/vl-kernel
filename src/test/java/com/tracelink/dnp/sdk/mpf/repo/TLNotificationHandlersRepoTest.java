@@ -10,7 +10,8 @@ package com.tracelink.dnp.sdk.mpf.repo;
 
 import com.tracelink.dnp.sdk.handlers.messages.DnpNotificationProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.rx.DnpNotificationProcessorRx;
-import com.tracelink.dnp.sdk.handlers.messages.rx.DnpNotificationProcessorRxTest;
+import com.tracelink.dnp.sdk.utils.Utils;
+
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Assert;
@@ -19,12 +20,15 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.mockito.Mockito;
 
+import io.vertx.reactivex.core.Vertx;
+
 /**
  * The test class for TLNotificationHandlersRepo
  *
  */
 public class TLNotificationHandlersRepoTest {
 
+    Vertx vertx;
     TLNotificationHandlersRepo notificationHandlersRepo;
 
     @BeforeClass
@@ -43,7 +47,8 @@ public class TLNotificationHandlersRepoTest {
 
     @Before
     public void init() {
-        notificationHandlersRepo = TLNotificationHandlersRepo.getInstance();
+        vertx = Vertx.vertx();
+        notificationHandlersRepo = new TLNotificationHandlersRepo();
     }
 
     @After
@@ -73,11 +78,5 @@ public class TLNotificationHandlersRepoTest {
         Assert.assertEquals(notificationHandlersRepo.getSize(), 1);
         Assert.assertEquals(notificationHandlersRepo.getMessageHandler("notification-processor").get(), notificationProcessor);
         Assert.assertTrue(notificationHandlersRepo.getMessageHandler("notification-processor-rx").isEmpty());
-    }
-
-    @Test
-    public void singletonTest() {
-        TLNotificationHandlersRepo notificationHandlersRepo2 = TLNotificationHandlersRepo.getInstance();
-        Assert.assertEquals(notificationHandlersRepo, notificationHandlersRepo2);
     }
 }

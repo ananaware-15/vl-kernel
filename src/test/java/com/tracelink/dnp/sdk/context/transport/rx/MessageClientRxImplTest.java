@@ -10,6 +10,8 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
+import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -20,13 +22,17 @@ import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
+
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
+
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
+
 import org.apache.kafka.clients.producer.Producer;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -38,6 +44,7 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+
 import software.amazon.awssdk.awscore.exception.AwsServiceException;
 
 import static com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImplTest.AWS_SERVICE_EXCEPTION;
@@ -46,14 +53,15 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KAFKA_ERROR_THROWN;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessageInternal;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockFactMessageInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockHeadersInternalRequestHeaderV2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMPFKafkaMessageInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockRecordMetadata;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED;
+import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
@@ -63,10 +71,13 @@ import static org.powermock.api.mockito.PowerMockito.doNothing;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.whenNew;
 
+import static org.junit.Assert.assertEquals;
+
 /**
  * Test class for MessageClientRxImpl.
- *
+ * <p>
  * Create 30JUN2020
+ *
  * @author jlaske
  */
 @RunWith(PowerMockRunner.class)
@@ -117,7 +128,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         MessageInternal messageInternal = createMockDeciderMessageInternal();
         when(mpfs3HelperImpl.saveMPFMessageToS3(any(MessageInternal.class)))
                 .thenReturn(Single.just(kafkaMessageInternal));
-        when(mpfs3HelperImpl.getMPFMessageFromS3(any(MPFKafkaMessageInternal.class)))
+        when(mpfs3HelperImpl.getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
+                any(MPFContextReqsCarrier.class)))
                 .thenReturn(Single.just(messageInternal));
 
         mockStatic(MPFS3HelperImpl.class);
@@ -171,6 +183,57 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .assertResult();
         verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
         verify(mpfs3HelperImpl, times(1)).saveMPFMessageToS3(any(MessageInternal.class));
+    }
+
+    @Test
+    public void submitMessageTimerSuccessTest() {
+        TLObject tlObject = new HelloRequest();
+        spiedMessageClientRx.submitMessageTimer("TimerName", FACT_MESSAGE_TYPE, tlObject, 5000)
+                .doOnComplete(() -> System.out.println("Message timer submission succeeded."))
+                .doOnError(e -> System.out.println("Message timer submission error encountered: " + e))
+                .test()
+                .assertResult();
+        verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
+        verify(mpfs3HelperImpl, times(1)).saveMPFMessageToS3(any(MessageInternal.class));
+    }
+
+    @Test
+    public void submitRecurringMessageTimerSuccessTest() {
+        TLObject tlObject = new HelloRequest();
+        spiedMessageClientRx.submitRecurringMessageTimer("TimerName", FACT_MESSAGE_TYPE, tlObject, 5000,
+                3, TimeUnit.DAYS)
+                .doOnComplete(() -> System.out.println("Message timer submission succeeded."))
+                .doOnError(e -> System.out.println("Message timer submission error encountered: " + e))
+                .test()
+                .assertResult();
+        verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
+        verify(mpfs3HelperImpl, times(1)).saveMPFMessageToS3(any(MessageInternal.class));
+    }
+
+    @Test
+    public void submitRecurringMessageTimerIntervalFailureTest() {
+        TLObject tlObject = new HelloRequest();
+
+        spiedMessageClientRx.submitRecurringMessageTimer("TimerName", FACT_MESSAGE_TYPE, tlObject, 5000,
+                0, TimeUnit.DAYS)
+                .doOnComplete(() -> System.out.println("Message timer submission succeeded."))
+                .doOnError(e -> System.out.println("Message timer submission error encountered: " + e))
+                .test()
+                .assertFailure(error -> error.getMessage()
+                        .equals("Message Timer recur interval cannot be less than 1."));
+    }
+
+    @Test
+    public void submitRecurringMessageTimerIntervalTypeFailureTest() {
+        TLObject tlObject = new HelloRequest();
+
+        spiedMessageClientRx.submitRecurringMessageTimer("TimerName", FACT_MESSAGE_TYPE, tlObject, 5000,
+                5, TimeUnit.HOURS)
+                .doOnComplete(() -> System.out.println("Message timer submission succeeded."))
+                .doOnError(e -> System.out.println("Message timer submission error encountered: " + e))
+                .test()
+                .assertFailure(error -> error.getMessage()
+                        .equals("Message Timer recur interval type cannot be smaller than days."));
     }
 
     @Test
@@ -246,7 +309,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
     @Test
     public void multiRegionStartMessageProcessingSuccessTest() {
         TLObject tlObject = new HelloRequest();
-        spiedMessageClientRx.startMessageProcessing(DECIDER_MESSAGE_TYPE, tlObject, DECIDER_MESSAGE_SERVICE, "someEnvironment")
+        spiedMessageClientRx
+                .startMessageProcessing(DECIDER_MESSAGE_TYPE, tlObject, DECIDER_MESSAGE_SERVICE, "someEnvironment")
                 .doOnComplete(() -> System.out.println("multi region start message processing succeeded."))
                 .doOnError(e -> System.out.println("multi region start message processing error encountered: " + e))
                 .test()

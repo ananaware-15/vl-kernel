@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.reactivex.Single;
@@ -87,7 +88,7 @@ public class S3ClientImplTest extends S3ClientTestBase {
         schemas.add(userSchemaStr);
         schemas.add(userSchemaV2Str);
 
-        SchemaValidator schemaValidator = new SchemaValidator();
+        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.S3);
         Try.run(() -> {
             // init schema validator
             schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(schemas).get());
@@ -124,14 +125,15 @@ public class S3ClientImplTest extends S3ClientTestBase {
                 schemaValidator,
                 dnpPolicyClientImplMock,
                 wvAccessControls,
-                contextLogger);
+                contextLogger,
+                moduleContext);
 
         s3ClientUnderTest = PowerMockito.spy(s3Client);
 
         Map<String, String> metadata = new HashMap<>();
         metadata.put("ownerId", ownerId);
         metadata.put("schemaId", "user-schema.json");
-        metadata.put("objectTypeSchemaVersion", "1");
+        metadata.put("schemaVersion", "1");
 
         PowerMockito.doReturn(Single.just(metadata))
                 .when(s3ClientUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
@@ -141,7 +143,7 @@ public class S3ClientImplTest extends S3ClientTestBase {
         String testKey1 = "test-json-object";
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema.json")
-                .put("objectTypeSchemaVersion", 1)
+                .put("schemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("firstName", "Mickey")
                         .put("lastName", "Mouse")
@@ -300,7 +302,7 @@ public class S3ClientImplTest extends S3ClientTestBase {
         String testKey = "testPutAndGetModeledData";
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema.json")
-                .put("objectTypeSchemaVersion", 1)
+                .put("schemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("firstName", "Donald")
                         .put("lastName", "Duck")
@@ -337,7 +339,7 @@ public class S3ClientImplTest extends S3ClientTestBase {
         String testKey = "testPutModeledData_InvalidJsonData";
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema.json")
-                .put("objectTypeSchemaVersion", 1)
+                .put("schemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("firstName", "Donald")
                         .put("lastName", "Duck")
@@ -362,7 +364,7 @@ public class S3ClientImplTest extends S3ClientTestBase {
         String testKey = "testPutModeledData_InvalidSchemaId";
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "invalid-user-schema.json")
-                .put("objectTypeSchemaVersion", 1)
+                .put("schemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("firstName", "Donald")
                         .put("lastName", "Duck")
@@ -390,7 +392,7 @@ public class S3ClientImplTest extends S3ClientTestBase {
         String testKey = "testPutModeledData_InvalidSchemaVersion";
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema.json")
-                .put("objectTypeSchemaVersion", 10)
+                .put("schemaVersion", 10)
                 .put("data", new JsonObject()
                         .put("firstName", "Donald")
                         .put("lastName", "Duck")
@@ -443,7 +445,7 @@ public class S3ClientImplTest extends S3ClientTestBase {
         String testKey = "test-json-object";
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema.json")
-                .put("objectTypeSchemaVersion", 1)
+                .put("schemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("firstName", "New Mickey")
                         .put("lastName", "Mouse")
@@ -506,13 +508,13 @@ public class S3ClientImplTest extends S3ClientTestBase {
         Map<String, String> metadata = new HashMap<>();
         metadata.put("ownerId", ownerId);
         metadata.put("schemaId", "user-schema.json");
-        metadata.put("objectTypeSchemaVersion", "2");
+        metadata.put("schemaVersion", "2");
         PowerMockito.doReturn(Single.just(metadata))
                 .when(s3ClientUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
         JsonObject jsonObjectV2 = new JsonObject()
                 .put("schemaId", "user-schema.json")
-                .put("objectTypeSchemaVersion", 2)
+                .put("schemaVersion", 2)
                 .put("data", new JsonObject()
                         .put("firstName", "New Mickey")
                         .put("lastName", "Mouse")
@@ -540,13 +542,13 @@ public class S3ClientImplTest extends S3ClientTestBase {
         metadata = new HashMap<>();
         metadata.put("ownerId", ownerId);
         metadata.put("schemaId", "user-schema.json");
-        metadata.put("objectTypeSchemaVersion", "2");
+        metadata.put("schemaVersion", "2");
         PowerMockito.doReturn(Single.just(metadata))
                 .when(s3ClientUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
         JsonObject jsonObjectV1 = new JsonObject()
                 .put("schemaId", "user-schema.json")
-                .put("objectTypeSchemaVersion", 1)
+                .put("schemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("firstName", "New Mickey")
                         .put("lastName", "Mouse")

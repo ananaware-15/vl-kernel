@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.vertx.micrometer.MicrometerMetricsOptions;
@@ -26,6 +27,7 @@ import org.mockito.Mockito;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Tests for the S3ClientImpl class with Access Controls enabled
@@ -55,7 +57,7 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
         schemas.add(userSchemaStr);
         schemas.add(dogSchemaStr);
 
-        schemaValidator = new SchemaValidator();
+        schemaValidator = new SchemaValidator(SchemaType.S3);
         Try.run(() -> {
             // init schema validator
             schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(schemas).get());
@@ -87,14 +89,15 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
                 schemaValidator,
                 dnpPolicyClientRxImplMock,
                 wvAccessControls,
-                contextLogger);
+                contextLogger,
+                moduleContext);
 
     }
 
     @Test
     public void testPutAndGetModeledObject_enabledAC_hasNoAccess() {
         S3ClientRx clientUnderTest = createS3ClientsUnderTest(false);
-        TestResult testResult = testPutAndGetModeledObject(clientUnderTest);
+        TestResult testResult = testPutAndGetModeledObject_alsoGetMetadata(clientUnderTest);
         Assert.assertTrue(testResult.getEmpty());
         Assert.assertNull(testResult.getException());
 
@@ -108,10 +111,13 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
     @Test
     public void testPutAndGetModeledObject_disabledAC_hasAccess() {
         S3ClientRx clientUnderTest = createS3ClientsUnderTest(true);
-        TestResult testResult = testPutAndGetModeledObject(clientUnderTest);
+        TestResult testResult = testPutAndGetModeledObject_alsoGetMetadata(clientUnderTest);
         Assert.assertNotNull(testResult.getResult());
         Assert.assertNull(testResult.getException());
 
+        // make sure that the ownerId in the metadata exists even if AC is disabled
+        Assert.assertTrue(((Map<String, String>) testResult.getResult()).containsKey("ownerId"));
+        Assert.assertEquals(ownerId, ((Map<String, String>) testResult.getResult()).get("ownerId"));
         clientUnderTest.deleteObject(S3TypeEnum.DYNAMIC, testKey)
                 .test()
                 .awaitCount(1)
@@ -119,11 +125,11 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
 
     }
 
-    public TestResult testPutAndGetModeledObject(S3ClientRx clientUnderTest) {
+    public TestResult testPutAndGetModeledObject_alsoGetMetadata(S3ClientRx clientUnderTest) {
 
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "dog-schema.json")
-                .put("objectTypeSchemaVersion", 1)
+                .put("schemaVersion", 1)
                 .put("objectType", "dog-schema")
                 .put("data", new JsonObject()
                         .put("partnerNodeId", ownerId)
@@ -163,6 +169,25 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
                     return isEmpty;
                 })
                 .test().awaitCount(1);
-        return new TestResult(out2[0], err2[0], empty2[0]);
+
+        // try to get the object metadata -> should contain "ownerId" irrespective of AC is enabled or disabled
+        final Object[] out3 = {null};
+        final Throwable[] err3 = {null};
+        final Boolean[] empty3 = {false};
+        clientUnderTest.getMetadata(S3TypeEnum.DYNAMIC, testKey)
+                .doOnSuccess(response -> {
+                    out3[0] = response;
+                })
+                .doOnError(throwable -> {
+                    err3[0] = throwable;
+                })
+                .isEmpty()
+                .map(isEmpty -> {
+                    empty3[0] = isEmpty;
+                    return isEmpty;
+                })
+                .test().awaitCount(1);
+
+        return new TestResult(out3[0], err3[0], empty3[0]);
     }
 }

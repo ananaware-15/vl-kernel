@@ -5,14 +5,24 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.utils.SchedulerHolder;
+import com.tracelink.dnp.sdk.utils.Schedulers;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.vertx.core.json.JsonObject;
+import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.ClassRule;
 import org.junit.Rule;
 import org.junit.rules.TestName;
+import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.testcontainers.containers.localstack.LocalStackContainer;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
@@ -29,6 +39,11 @@ import static org.testcontainers.containers.localstack.LocalStackContainer.Servi
  * Sets up the LocalStack (stand-in for AWS s3) and the 2 AWS s3 clients that get
  * used by s3ClientImpl and s3ClientRxImpl.
  */
+@RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*",
+        "javax.management.*", "javax.net.ssl.*", "javax.crypto.*"})
+@PrepareForTest({Schedulers.class, SchedulerHolder.class})
 public class S3ClientTestBaseAC {
     @ClassRule
     public static LocalStackContainer localstack = new LocalStackContainer()
@@ -47,6 +62,11 @@ public class S3ClientTestBaseAC {
     protected static S3AsyncClient awsAsyncS3Client;
 
     protected static final String ownerId = "tracelink";
+
+    @Before
+    public void beforeEach() {
+        TestUtils.setupThreading();
+    }
 
     @BeforeClass
     public static void before() {
@@ -90,6 +110,8 @@ public class S3ClientTestBaseAC {
         contextLogger = Utils.createStartUpLogger(S3ClientImplTest.class, moduleContext);
         //create the AwsClientConfiguration
         awsClientConfiguration = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
+
+        TestUtils.setupThreading();
     }
 
     @Rule

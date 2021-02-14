@@ -7,19 +7,25 @@ import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetRequest;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToPutRequest;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBase;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.utils.SchedulerHolder;
+import com.tracelink.dnp.sdk.utils.Schedulers;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.reactivex.Single;
@@ -30,9 +36,11 @@ import org.junit.Assert;
 import org.junit.BeforeClass;
 import org.junit.Ignore;
 import org.junit.Test;
+import org.mockito.BDDMockito;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PrepareForTest;
 import software.amazon.awssdk.services.s3.model.AbortMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CompletedPart;
@@ -54,6 +62,9 @@ import java.util.Random;
 import java.util.Set;
 
 import static org.junit.Assert.assertNotNull;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 /**
  * Tests for the S3ClientRxImpl class
@@ -61,6 +72,7 @@ import static org.junit.Assert.assertNotNull;
 @Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 public class S3ClientRxImplTest extends S3ClientTestBase {
     static S3ClientRxImpl s3ClientRxUnderTest;
+    static S3ClientRxImpl unauthorizedS3ClientRxUnderTest;
     static String appName = "s3ClientAppRx-Tester";
     static String dataspace = "default";
     static String ownerId = "tracelink";
@@ -68,6 +80,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     private static MeterRegistry registry;
     private static DnpContextRx dnpContextRxMock;
     private static DnpPolicyClientRxImpl dnpPolicyClientRxImplMock;
+    private static S3ClientRxImpl s3ClientRx;
 
     public static final String AWS_SERVICE_EXCEPTION = "aws service exception.";
 
@@ -99,7 +112,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         schemas.add(userSchemaStr);
         schemas.add(userSchemaV2Str);
 
-        SchemaValidator schemaValidator = new SchemaValidator();
+        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.S3);
         Try.run(() -> {
             // init schema validator
             schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(schemas).get());
@@ -136,23 +149,34 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 schemaValidator,
                 dnpPolicyClientRxImplMock,
                 wvAccessControls,
-                contextLogger);
+                contextLogger,
+                moduleContext);
 
 
         s3ClientRxUnderTest = PowerMockito.spy(s3ClientRx);
+        unauthorizedS3ClientRxUnderTest = PowerMockito.spy(s3ClientRx);
 
         Map<String, String> metadata = new HashMap<>();
         metadata.put("ownerId", ownerId);
         metadata.put("schemaId", "user-schema.json");
-        metadata.put("objectTypeSchemaVersion", "1");
+        metadata.put("schemaVersion", "1");
         PowerMockito.doReturn(Single.just(metadata))
                 .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
+
+        PowerMockito.doReturn(Single.just(metadata))
+                .when(unauthorizedS3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
+        PowerMockito.doReturn(false)
+                .when((BaseS3Client) unauthorizedS3ClientRxUnderTest, "hasAccess", Mockito.anyString(),
+                        Mockito.anyMap());
+        PowerMockito.doReturn(Single.just(false))
+                .when((BaseS3Client) unauthorizedS3ClientRxUnderTest, "hasAccess", Mockito.any(),
+                        Mockito.anyString(), Mockito.anyBoolean());
 
         // add a test modeled json object
         String testKey1 = "test-json-object";
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema.json")
-                .put("objectTypeSchemaVersion", 1)
+                .put("schemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("firstName", "Mickey")
                         .put("lastName", "Mouse")
@@ -208,7 +232,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Map<String, String> metadata = new HashMap<>();
         metadata.put("ownerId", ownerId);
         metadata.put("schemaId", "user-schema.json");
-        metadata.put("objectTypeSchemaVersion", "1");
+        metadata.put("schemaVersion", "1");
         PowerMockito.doReturn(Single.just(metadata))
                 .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
@@ -216,7 +240,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         String testKey1 = "test-json-object";
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema.json")
-                .put("objectTypeSchemaVersion", 1)
+                .put("schemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("firstName", "Mickey")
                         .put("lastName", "Mouse")
@@ -293,9 +317,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     @Test
     public void testGeneratePresignedUrlToGetObject_Authorized() {
 
-        // make opa return true (approving the action)
-        Mockito.when(dnpPolicyClientRxImplMock.verify("worldview.presignedURLpolicy")).thenReturn(Single.just(true));
-
         String testKey = "test-json-object";
         // generate presigned url to put object
         S3PresignedToGetRequest request = Try.of(() -> S3PresignedToGetRequest.builder()
@@ -311,30 +332,25 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     }
 
     @Test
-    public void testGeneratePresignedUrlToGetObject_Unauthorized() {
+    public void testGeneratePresignedUrlToGetObject_Unauthorized() throws Exception {
 
-        // make opa return false (denying the action)
-        Mockito.when(dnpPolicyClientRxImplMock.verify("worldview.presignedURLpolicy")).thenReturn(Single.just(false));
+        String testKey = "testGeneratePresignedUrlToGetObject_Unauthorized";
 
-        String testKey = "test-json-object";
-
-        // generate presigned url to put object
         S3PresignedToGetRequest request = Try.of(() -> S3PresignedToGetRequest.builder()
-                .withS3Type(S3TypeEnum.DYNAMIC)
+                .withS3Type(S3TypeEnum.TRANSFER)
                 .withKeyRelative(testKey)
                 .withSignatureValidityInMins(10)
                 .build()).get();
-        s3ClientRxUnderTest.generatePresignedUrl(request)
+        unauthorizedS3ClientRxUnderTest.generatePresignedUrl(request)
                 .test()
                 .awaitCount(1)
-                .assertErrorMessage("Failed to verify the 'worldview.presignedURLpolicy' policy for the user");
+                .assertError(throwable -> throwable instanceof AccessDeniedException)
+                .assertErrorMessage("User does not have access to the object to create GET presigned URL");
+
     }
 
     @Test
     public void testGeneratePresignedUrlToGetObject_ObjectNotFound() {
-
-        // make opa return true (approving the action)
-        Mockito.when(dnpPolicyClientRxImplMock.verify("worldview.presignedURLpolicy")).thenReturn(Single.just(true));
 
         String testKey = "test-json-object-that-does-not-exists";
 
@@ -355,10 +371,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
     @Test
     public void testGeneratePresignedUrlToPutObject_Authorized() {
-
-        // make opa return true (approving the action)
-        Mockito.when(dnpPolicyClientRxImplMock.verify("worldview.presignedURLpolicy")).thenReturn(Single.just(true));
-
         String testKey = "testGeneratePresignedUrlToPutObject_Authorized";
 
         // generate presigned url to put object
@@ -834,7 +846,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema.json")
-                .put("objectTypeSchemaVersion", 1)
+                .put("schemaVersion", 1)
                 .put("dataVersion", 123)
                 .put("description", "hello world")
                 .put("data", new JsonObject()
@@ -889,7 +901,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         // must contain all the metadata attributes
         Assert.assertTrue(out2[0].containsKey("schemaId"));
-        Assert.assertTrue(out2[0].containsKey("objectTypeSchemaVersion"));
+        Assert.assertTrue(out2[0].containsKey("schemaVersion"));
         Assert.assertTrue(out2[0].containsKey("dataVersion"));
         Assert.assertTrue(out2[0].containsKey("description"));
     }
@@ -899,7 +911,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         String testKey = "testPutModeledData_InvalidJsonData";
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema.json")
-                .put("objectTypeSchemaVersion", 1)
+                .put("schemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("firstName", "Donald")
                         .put("lastName", "Duck")
@@ -932,7 +944,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         String testKey = "testPutModeledData_InvalidSchemaId";
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "invalid-user-schema.json")
-                .put("objectTypeSchemaVersion", 1)
+                .put("schemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("firstName", "Donald")
                         .put("lastName", "Duck")
@@ -968,7 +980,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         String testKey = "testPutModeledData_InvalidSchemaVersion";
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema.json")
-                .put("objectTypeSchemaVersion", 10)
+                .put("schemaVersion", 10)
                 .put("data", new JsonObject()
                         .put("firstName", "Donald")
                         .put("lastName", "Duck")
@@ -1048,7 +1060,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         String testKey = "test-json-object";
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema.json")
-                .put("objectTypeSchemaVersion", 1)
+                .put("schemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("firstName", "New Mickey")
                         .put("lastName", "Mouse")
@@ -1105,14 +1117,14 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Map<String, String> metadata = new HashMap<>();
         metadata.put("ownerId", ownerId);
         metadata.put("schemaId", "user-schema.json");
-        metadata.put("objectTypeSchemaVersion", "1");
+        metadata.put("schemaVersion", "1");
         PowerMockito.doReturn(Single.just(metadata))
                 .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
         // same schema version
         JsonObject jsonObjectV1 = new JsonObject()
                 .put("schemaId", "user-schema.json")
-                .put("objectTypeSchemaVersion", 1)
+                .put("schemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("firstName", "New Mickey")
                         .put("lastName", "Mouse")
@@ -1144,14 +1156,14 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         metadata = new HashMap<>();
         metadata.put("ownerId", ownerId);
         metadata.put("schemaId", "user-schema.json");
-        metadata.put("objectTypeSchemaVersion", "1");
+        metadata.put("schemaVersion", "1");
         PowerMockito.doReturn(Single.just(metadata))
                 .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
         // higher schema version
         JsonObject jsonObjectV2 = new JsonObject()
                 .put("schemaId", "user-schema.json")
-                .put("objectTypeSchemaVersion", 2)
+                .put("schemaVersion", 2)
                 .put("data", new JsonObject()
                         .put("firstName", "New Mickey")
                         .put("lastName", "Mouse")
@@ -1185,7 +1197,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         metadata = new HashMap<>();
         metadata.put("ownerId", ownerId);
         metadata.put("schemaId", "user-schema.json");
-        metadata.put("objectTypeSchemaVersion", "2");
+        metadata.put("schemaVersion", "2");
         PowerMockito.doReturn(Single.just(metadata))
                 .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
@@ -1207,13 +1219,13 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         metadata = new HashMap<>();
         metadata.put("ownerId", ownerId);
         metadata.put("schemaId", "user-schema.json");
-        metadata.put("objectTypeSchemaVersion", "2");
+        metadata.put("schemaVersion", "2");
         PowerMockito.doReturn(Single.just(metadata))
                 .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
         JsonObject jsonObjectV2WithInvalidSchemaId = new JsonObject()
                 .put("schemaId", "invalid-user-schema.json")
-                .put("objectTypeSchemaVersion", 2)
+                .put("schemaVersion", 2)
                 .put("data", new JsonObject()
                         .put("firstName", "New Mickey")
                         .put("lastName", "Mouse")
@@ -1248,7 +1260,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         String testKey = "test-json-object";
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema.json")
-                .put("objectTypeSchemaVersion", 1)
+                .put("schemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("firstName", "New Mickey")
                         .put("lastName", "Mouse")
@@ -1280,7 +1292,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         String testKey = "invalid-json-object";
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema.json")
-                .put("objectTypeSchemaVersion", 1)
+                .put("schemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("firstName", "New Mickey")
                         .put("lastName", "Mouse")

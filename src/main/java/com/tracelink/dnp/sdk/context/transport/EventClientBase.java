@@ -16,9 +16,8 @@ import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
-import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.events.client.models.HeaderInfo;
 import com.tracelink.dnp.sdk.events.client.models.TopicAndDeliveryOptions;
 import com.tracelink.dnp.sdk.events.client.models.VertxEvent;
@@ -27,12 +26,11 @@ import com.tracelink.dnp.sdk.metrics.EventBusMetrics;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
-import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.sdk.utils.Schedulers;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.redisclient.exception.KeyNotFoundException;
-
 import io.reactivex.Flowable;
 import io.reactivex.Single;
 import io.reactivex.functions.BiFunction;
@@ -62,6 +60,7 @@ public class EventClientBase {
     private final EventUtils utils;
     private final PropertiesUtils propertiesUtils = new PropertiesUtils();
     private final ErrorHandlingUtils errorUtils = new ErrorHandlingUtils();
+    private final ModuleContext moduleContext;
 
     protected EventClientBase(DnpContextBuilder builder,
                               PrefixLookupManager prefixLookupManager) {
@@ -71,6 +70,7 @@ public class EventClientBase {
         this.header = builder.getHeader();
         this.logger = builder.getLogger();
         this.utils = new EventUtils(builder);
+        this.moduleContext = builder.getModuleContext();
     }
 
     protected Single<String> getAppName(String topic) {
@@ -232,6 +232,7 @@ public class EventClientBase {
     private Single<String> sendEvent(String eventTopic, JsonObject payload, VertxEvent event) {
         return vertx.eventBus()
                 .rxRequest(eventTopic, io.vertx.core.json.Json.encode(payload), event.deliveryOptions())
+                .observeOn(Schedulers.get(this.moduleContext).io())
                 .flatMap(this::getBodyFromMessage)
                 .doOnSuccess(ign -> logger.trace("Successfully handled event: {}", event.topic()))
                 .doOnError(e -> logger.trace("Failed to handle event: {}", event.topic(), e));
@@ -285,15 +286,17 @@ public class EventClientBase {
 
     private Single<HeaderInfo> createHeaderInfo(String topic, String appName) {
         HeadersInternalRequestHeaderV2 eventHeader = utils.createHeaderV2(header, appName, topic);
-        String decodedHeader = Json.encode(eventHeader).orElse("");
-        logger.trace("Decoded header: " + decodedHeader);
-        return getPrefix(eventHeader)
-                .map(prefix -> new HeaderInfo(eventHeader.getEventName(),
-                        decodedHeader,
-                        eventHeader.getHeaderVersion(),
-                        eventHeader.getContext().getAppName(),
-                        eventHeader.getContext().getOwnerId(),
-                        prefix));
+        return utils.getPrefix(eventHeader, prefixLookupManager, logger)
+                .map(prefix -> {
+                    String decodedHeader = Json.encode(eventHeader).orElse("");
+                    logger.trace("Decoded header: " + decodedHeader);
+                    return new HeaderInfo(eventHeader.getEventName(),
+                            decodedHeader,
+                            eventHeader.getHeaderVersion(),
+                            eventHeader.getContext().getAppName(),
+                            eventHeader.getContextualOwner(),
+                            prefix);
+                });
     }
 
     /**
@@ -307,15 +310,17 @@ public class EventClientBase {
     private Single<HeaderInfo> createHeaderInfoUsingAlteredPrefixKey(String topic, String appName, String eventName) {
         HeadersInternalRequestHeaderV2 eventHeaderForPrefix = utils.createHeaderV2(header, appName, topic);
         HeadersInternalRequestHeaderV2 eventHeader = utils.createHeaderV2(header, appName, eventName);
-        String decodedHeader = Json.encode(eventHeader).orElse("");
-        logger.trace("Decoded header: " + decodedHeader);
-        return getPrefix(eventHeaderForPrefix)
-            .map(prefix -> new HeaderInfo(eventName,
-                decodedHeader,
-                eventHeader.getHeaderVersion(),
-                eventHeader.getContext().getAppName(),
-                eventHeader.getContext().getOwnerId(),
-                prefix));
+        return utils.getPrefix(eventHeaderForPrefix, prefixLookupManager, logger)
+                .map(prefix -> {
+                    String decodedHeader = Json.encode(eventHeader).orElse("");
+                    logger.trace("Decoded header: " + decodedHeader);
+                    return new HeaderInfo(eventName,
+                            decodedHeader,
+                            eventHeader.getHeaderVersion(),
+                            eventHeader.getContext().getAppName(),
+                            eventHeader.getContextualOwner(),
+                            prefix);
+                });
     }
 
     /**
@@ -364,23 +369,6 @@ public class EventClientBase {
                 }
                 return error;
             });
-    }
-
-    private Single<String> getPrefix(HeadersInternalRequestHeaderV2 headerV2) {
-        if (propertiesUtils.disableRouting()) {
-            return Single.just("");
-        } else {
-            logger.trace(String.format("Looking up prefix [%s:%s:%s]", headerV2.getContext().getAppName(),
-                    headerV2.getContext().getOwnerId(), headerV2.getEventName()));
-            return prefixLookupManager
-                    .getPrefix(headerV2.getContext().getAppName(),
-                            headerV2.getContext().getOwnerId(),
-                            headerV2.getEventName())
-                    .doOnSuccess(prefix -> logger.trace(String.format("prefix retrieved: [%s:%s:%s][%s]",
-                            headerV2.getContext().getAppName(),
-                            headerV2.getContext().getOwnerId(),
-                            headerV2.getEventName(), prefix)));
-        }
     }
 
     private Single<TopicAndDeliveryOptions> createDeliveryOptions(HeaderInfo header) {

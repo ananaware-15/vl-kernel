@@ -13,7 +13,6 @@ import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.appregister.JavaClassScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
-import com.tracelink.dnp.sdk.context.DefaultClients;
 import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -25,11 +24,10 @@ import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.health.check.HealthCheck;
 import com.tracelink.dnp.sdk.models.ApplicationModuleData;
 import com.tracelink.dnp.sdk.models.ApplicationModuleData.ApplicationModuleDataBuilder;
-import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
+import com.tracelink.dnp.sdk.utils.TLThreadHelper;
 import com.tracelink.dnp.sdk.utils.VerticleHelper;
-import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.utils.RxUtils;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -40,10 +38,8 @@ import io.vertx.core.Promise;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
-import org.apache.commons.lang3.BooleanUtils;
 
 import java.util.List;
-import java.util.Optional;
 import java.util.stream.Collectors;
 
 @SuppressWarnings("rawtypes")
@@ -134,7 +130,6 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
 
         if (appModuleHolders.size() > 0) {
             return createContextResult
-                    .flatMap(this::initialSecretClientRx)
                     .flatMapCompletable(startupContext -> {
                         var appStarters = appModuleHolders.stream()
                                 .peek(applicationModuleData -> defaultLogger.info("Starting {}",
@@ -186,40 +181,6 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
         });
     }
 
-    private Single<Context> initialSecretClientRx(Context ctx) {
-        var builder = DefaultClients.builder();
-        var clients = ctx.client();
-        var appName = parent.moduleContext.getAppName();
-
-        boolean enableSMClient = Optional.ofNullable(ctx.configuration().get("enableSMClient"))
-                .map(p -> BooleanUtils.toBoolean(p.toString())).orElse(false);
-
-        if (enableSMClient
-                && !ENV_MANAGER_APP_NAME.equalsIgnoreCase(appName)
-                && !AUTHZ_MANAGER_APP_NAME.equalsIgnoreCase(appName)) {
-            // Env-Mgr and Authz-Mgr will skip this step and use a different interface
-            // because the init process here is supported by a running EM
-            var vaultClient = new VaultClient(parent.getRxVertx(), ctx, ctx.configuration(), ctx.log());
-            return vaultClient.initialize()
-                        .doOnComplete(() -> SMClientRxFactory.setSecretClientRx(vaultClient))
-                        .toSingle(() -> {
-                            return getDefaultContext(builder
-                                        .withAuthzClient(clients.authzClient())
-                                        .withAWSClient(clients.awsClient())
-                                        .withDatabase(clients.database())
-                                        .withEvents(clients.events())
-                                        .withSecretClientRx(vaultClient)
-                                        .build());
-                        });
-        } else {
-            defaultLogger.warn("skip init smClientRx, "
-                    + "applicationName: " + appName + " enableSMClient: " + enableSMClient);
-            return Single.just(ctx);
-        }
-
-
-    }
-
     /**
      * Rx method to stop the ApplicationVerticle
      *
@@ -248,11 +209,11 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
     }
 
     private Completable startModule(ApplicationModule module) {
-        return RxUtils.rxBlocking(() -> module.onStart(startupContext), TLBaseVerticle.threadPool);
+        return RxUtils.rxBlocking(() -> module.onStart(startupContext), TLThreadHelper.getThreadPoolExecutorService());
     }
 
     private Completable stopModule(ApplicationModule module) {
-        return RxUtils.rxBlocking(() -> module.onFinish(startupContext), TLBaseVerticle.threadPool);
+        return RxUtils.rxBlocking(() -> module.onFinish(startupContext), TLThreadHelper.getThreadPoolExecutorService());
     }
 
     /**
@@ -338,7 +299,6 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                 .withEventHandlerData(handlerData)
                 .withModuleConfigMap(initialSettings.getModuleConfigMap())
                 .withModuleContext(parent.moduleContext)
-                .withThreadPool(parent.threadPool)
                 .withLicensePlate(defaultLogger.getLicensePlate())
                 .withVaultKeyLoader(parent.getVaultKeyLoader())
                 .withOpaClient(parent.getOpaClient())

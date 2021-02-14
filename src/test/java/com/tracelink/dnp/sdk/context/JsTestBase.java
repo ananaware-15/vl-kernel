@@ -14,6 +14,7 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
+import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
@@ -22,15 +23,17 @@ import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
+import com.tracelink.dnp.sdk.utils.ConsoleContextLogger;
 import com.tracelink.dnp.sdk.utils.LocalFileSystem;
+import com.tracelink.dnp.sdk.utils.SchedulerHolder;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.reactivex.Single;
-import io.reactivex.plugins.RxJavaPlugins;
-import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.Handler;
 import io.vertx.core.file.FileSystem;
+import io.vertx.reactivex.RxHelper;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
@@ -38,7 +41,9 @@ import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.BDDMockito;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.Spy;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
@@ -53,7 +58,10 @@ import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.powermock.api.mockito.PowerMockito.mockStatic;
+import static org.powermock.api.mockito.PowerMockito.when;
 import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -85,6 +93,7 @@ public class JsTestBase extends ContextTestHelper {
     protected DnpContextRx dnpContext;
     protected ModuleContext moduleContext;
     protected MPFS3HelperImpl mpfs3Helper;
+    protected static SchedulerHolder holder;
 
     @SuppressWarnings({"FieldCanBeLocal", "unused"})
     private static MetricTestUtils metricTestUtils;
@@ -102,20 +111,20 @@ public class JsTestBase extends ContextTestHelper {
     public static void beforeAll() {
         metricTestUtils = new MetricTestUtils();
         eventBus = PowerMockito.mock(EventBus.class);
-        PowerMockito.when(eventBus.unregisterCodec(anyString())).thenReturn(eventBus);
-        PowerMockito.when(eventBus.registerCodec(any())).thenReturn(eventBus);
+        when(eventBus.unregisterCodec(anyString())).thenReturn(eventBus);
+        when(eventBus.registerCodec(any())).thenReturn(eventBus);
 
         FileSystem fs = new LocalFileSystem();
 
         io.vertx.core.Vertx delegate = PowerMockito.mock(io.vertx.core.Vertx.class);
-        PowerMockito.when(delegate.fileSystem()).thenReturn(fs);
+        when(delegate.fileSystem()).thenReturn(fs);
 
         vertx = PowerMockito.mock(Vertx.class);
-        PowerMockito.when(vertx.getDelegate()).thenReturn(delegate);
+        when(vertx.getDelegate()).thenReturn(delegate);
         VertxUtils.getInstance().init(vertx);
 
         opaClient = PowerMockito.mock(TLOpaClient.class);
-        PowerMockito.when(vertx.eventBus()).thenReturn(eventBus);
+        when(vertx.eventBus()).thenReturn(eventBus);
         PowerMockito.doAnswer(inv -> {
             Handler<Void> handler = inv.getArgument(0);
             handler.handle(null);
@@ -128,12 +137,13 @@ public class JsTestBase extends ContextTestHelper {
     @Before
     public void beforeEach() throws Exception {
         super.beforeEach();
-        RxJavaPlugins.setIoSchedulerHandler(scheduler -> Schedulers.trampoline());
+        TestUtils.setupThreading();
 
-        contextLogger = PowerMockito.mock(ContextLogger.class);
+        var logger = new ConsoleContextLogger(this.getClass().getSimpleName());
+        contextLogger = Mockito.spy(logger);
 
         PrefixLookupManager prefixLookupManager = PowerMockito.mock(PrefixLookupManager.class);
-        PowerMockito.when(prefixLookupManager.getPrefix(anyString(), anyString(), anyString()))
+        when(prefixLookupManager.getPrefix(anyString(), anyString(), anyString()))
                 .thenAnswer(inv -> {
                     String appName = inv.getArgument(0);
                     return Single.just(appName + ":");
@@ -191,15 +201,16 @@ public class JsTestBase extends ContextTestHelper {
     }
 
     protected JsTestEntity createEntity(DnpContextJs dnpContext) {
-        return new JsTestEntity(sourceCodeLocation, contextPool, dnpContext);
+        return new JsTestEntity(sourceCodeLocation, contextPool, dnpContext, moduleContext);
     }
 
     protected JsTestEntity createEntity(DnpContextJs dnpContext, String funcName) {
-        return new JsTestEntity(sourceCodeLocation, contextPool, dnpContext, funcName);
+        return new JsTestEntity(sourceCodeLocation, contextPool, dnpContext, funcName, moduleContext);
     }
 
     protected HeadersInternalRequestHeaderV2 createRequestHeader() {
         return new HeadersInternalRequestHeaderV2()
+                .withContextualOwner("contextOwner")
                 .withContext(createHeaderContext("foo"))
                 .withDataspace("default")
                 .withEventName("foo:foo-bar:v1")
@@ -228,6 +239,8 @@ public class JsTestBase extends ContextTestHelper {
         return ModuleContext.builder().withApplicationId(uuid()).withAppName("test")
                 .withModuleName("mod")
                 .withManifestId("manid")
+                .withBuildName("build1")
+                .withModuleName("modname")
                 .withDeployedAt(".")
                 .build();
     }

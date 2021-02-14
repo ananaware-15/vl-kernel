@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.context.configuration.js.ConfigurationClientJs;
 import com.tracelink.dnp.sdk.context.localization.js.LocalizationHelperJs;
 import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
 import com.tracelink.dnp.sdk.context.policy.js.PolicyClientJs;
+import com.tracelink.dnp.sdk.context.solution.js.SolutionClientJs;
 import com.tracelink.dnp.sdk.context.transport.js.TransportClientJs;
 import com.tracelink.dnp.sdk.context.worldview.js.WorldviewClientJs;
 import com.tracelink.dnp.sdk.graal.GraalContext;
@@ -34,6 +35,7 @@ public class DnpContextJs implements TLContext {
     private final PolicyClientJs policyClient;
     private final TransportClientJs transportClient;
     private final WorldviewClientJs worldviewClient;
+    private final SolutionClientJs solutionClient;
     private final ModuleContext moduleContext;
     private final DnpContextRx dnpContextRx;
     private GraalContext context;
@@ -53,6 +55,7 @@ public class DnpContextJs implements TLContext {
         this.policyClient = new PolicyClientJs(delegate.policy(), jsJava);
         this.transportClient = new TransportClientJs(delegate.transport(), jsJava);
         this.worldviewClient = new WorldviewClientJs(delegate.worldview(), jsJava);
+        this.solutionClient = new SolutionClientJs(delegate.solution(), jsJava);
         this.moduleContext = moduleContext;
         this.dnpContextRx = delegate;
     }
@@ -71,7 +74,7 @@ public class DnpContextJs implements TLContext {
                 .internal(true)
                 .buildLiteral();
         context.uncachedEval(consoleSource);
-        this.jsJava.init(context);
+        this.jsJava.init(context, moduleContext, dnpContextRx.log());
         this.context = context;
         return this;
     }
@@ -129,6 +132,11 @@ public class DnpContextJs implements TLContext {
     @HostAccess.Export
     public WorldviewClientJs worldview() {
         return worldviewClient;
+    }
+
+    @HostAccess.Export
+    public SolutionClientJs solution() {
+        return solutionClient;
     }
 
     public DnpContextRx contextRx() {

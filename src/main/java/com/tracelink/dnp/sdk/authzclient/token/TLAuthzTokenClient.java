@@ -20,13 +20,8 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.security.PublicKey;
-import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.LinkedList;
-import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -47,6 +42,12 @@ public class TLAuthzTokenClient {
     static final String MEMBERSHIP_APP_OWNER = "applicationOwner";
     static final String MEMBERSHIP_APP_NAME = "applicationName";
     static final String MEMBERSHIP_ACTIVE = "active";
+    static final String TOKEN_V2_NETWORK_NODE_ID = "networkNodeId";
+    static final String TOKEN_V2_COMPANY_MEMBERSHIPS = "CompanyMemberships";
+    static final String TOKEN_V2_APP_MEMBERSHIPS = "ApplicationMemberships";
+    static final String TOKEN_V2_APP_OWNER_NETWORK_NODE_ID = "applicationOwnerNetworkNodeId";
+    static final String TOKEN_V2_PROCESS_NETWORK_MEMBERSHIPS = "ProcessNetworkMemberships";
+    static final String TOKEN_V2_PROCESS_NETWORK_ID = "processNetworkId";
 
     private final ContextLogger defaultLogger;
     private final PublicKeyFactory cachedKeyFactory;
@@ -56,7 +57,7 @@ public class TLAuthzTokenClient {
     private String networkNodeId = StringUtils.EMPTY;
     // map for app owner and app name to network node id set
     private Map<Pair<String, String>, Set<String>> appOwnerAppNameNetworkNodeIdsMap = new ConcurrentHashMap<>();
-    private Map<String, Set<String>> processNetworkNetworkNodeIdsMap = new ConcurrentHashMap<>();
+    private Map<String, Set<String>> processNetworkIdNetworkNodeIdsMap = new ConcurrentHashMap<>();
     private JsonObject authzClaims = new JsonObject();
     private VaultKeyLoader vaultKeyLoader;
 
@@ -130,18 +131,14 @@ public class TLAuthzTokenClient {
     }
 
     /**
-     * Get network node ids associated with process network membership
+     * Get network node id set by processNetworkId from the Authz token claims.
      *
-     * @param processNetworkId process network id
-     * @return network node ids associated with a given process network membership
+     * @param processNetworkId processNetworkId
+     * @return Network node id set for the processNetworkId.
      */
     public Set<String> getProcessNetworkMembershipNetworkNodeIds(String processNetworkId) {
-        // TODO: Currently this always return an empty set, need to code the
-        //  implementation once the new token format is available
-        return processNetworkNetworkNodeIdsMap.getOrDefault(processNetworkId, new HashSet<>());
+        return processNetworkIdNetworkNodeIdsMap.getOrDefault(processNetworkId, new HashSet<>());
     }
-
-
 
     /**
      * Get the entirety of the AuthZ token claims.
@@ -187,7 +184,8 @@ public class TLAuthzTokenClient {
     private Single<JsonObject> parseClaims(JsonObject authzToken) {
         return Try.ofNullable(authzToken)
                 .flatMap(this::parseUserInfo)
-                .flatMap(this::parseMembershipInfo)
+                .flatMap(this::parseAppMembershipInfo)
+                .flatMap(this::parseProcessNetworkMembershipsInfo)
                 .toSingle();
     }
 
@@ -206,6 +204,7 @@ public class TLAuthzTokenClient {
 
                         // NOTE: A User may not be associated with any COMPANIES. The claim is optional
                         if (authzToken.containsKey(COMPANIES)) {
+                            // NOTE: Authz Token V1
                             JsonArray companiesInfo = authzToken.getJsonArray(COMPANIES);
 
                             // NOTE: A user should never be associated with more than one company.
@@ -223,16 +222,37 @@ public class TLAuthzTokenClient {
                                 networkNodeId = StringUtils.defaultString(companiesInfo.getJsonObject(0)
                                         .getString(NETWORK_NODE_ID));
                             }
+                        } else if (authzToken.containsKey(TOKEN_V2_COMPANY_MEMBERSHIPS)) {
+                            // NOTE: TLNK-25135: Authz Token V2
+                            JsonArray companyMembershipsInfo = authzToken.getJsonArray(
+                                    TOKEN_V2_COMPANY_MEMBERSHIPS);
+
+                            // NOTE: A user should never be associated with more than one company.
+                            if (companyMembershipsInfo != null && companyMembershipsInfo.size() > 1) {
+                                defaultLogger.error("Authz Token contains more than one company information. "
+                                        + "User id: " + userId);
+                                throw new InternalServerErrorException(
+                                        "Authz Token contains more than one company information");
+                            }
+
+                            // NOTE: If a user has no companies, it does not have a networkNodeId
+                            if (companyMembershipsInfo == null || companyMembershipsInfo.size() == 0) {
+                                networkNodeId = StringUtils.EMPTY;
+                            } else {
+                                networkNodeId = StringUtils.defaultString(companyMembershipsInfo.getJsonObject(0)
+                                    .getString(TOKEN_V2_NETWORK_NODE_ID));
+                            }
                         }
                     }
                     return token;
                 });
     }
 
-    private Try<JsonObject> parseMembershipInfo(JsonObject authzToken) {
+    private Try<JsonObject> parseAppMembershipInfo(JsonObject authzToken) {
         return Try.ofNullable(authzToken)
                 .mapTry(token -> {
                     if (authzToken.containsKey(MEMBERSHIPS)) {
+                        // NOTE: Authz Token V1
                         JsonArray memberships = authzToken.getJsonArray(MEMBERSHIPS);
                         memberships.forEach(
                                 membership -> {
@@ -250,9 +270,48 @@ public class TLAuthzTokenClient {
                                     }
                                 }
                         );
+                    } else if (authzToken.containsKey(TOKEN_V2_APP_MEMBERSHIPS)) {
+                        // NOTE: TLNK-25135: Authz Token V2
+                        JsonArray appMemberships = authzToken.getJsonArray(TOKEN_V2_APP_MEMBERSHIPS);
+                        appMemberships.forEach(
+                                appMembership -> {
+                                    JsonObject membershipObj = (JsonObject) appMembership;
+                                    String appOwnerId
+                                            = membershipObj.getString(TOKEN_V2_APP_OWNER_NETWORK_NODE_ID, null);
+                                    String appName = membershipObj.getString(MEMBERSHIP_APP_NAME, null);
+                                    String partnerNodeId = membershipObj.getString(MEMBERSHIP_NETWORK_NODE_ID, null);
+                                    if (appOwnerId != null && appName != null && partnerNodeId != null) {
+                                        Set<String> nwkNodeIdSet = appOwnerAppNameNetworkNodeIdsMap.computeIfAbsent(
+                                                Pair.of(appOwnerId, appName), key -> Sets.newHashSet());
+                                        nwkNodeIdSet.add(partnerNodeId);
+                                    }
+                                }
+                        );
                     }
                     return token;
                 });
+    }
+
+    private Try<JsonObject> parseProcessNetworkMembershipsInfo(JsonObject authzToken) {
+        return Try.ofNullable(authzToken)
+            .mapTry(token -> {
+                if (authzToken.containsKey(TOKEN_V2_PROCESS_NETWORK_MEMBERSHIPS)) {
+                    JsonArray processNetworkMemberships = authzToken.getJsonArray(TOKEN_V2_PROCESS_NETWORK_MEMBERSHIPS);
+                    processNetworkMemberships.forEach(
+                            membership -> {
+                                JsonObject membershipObj = (JsonObject) membership;
+                                String processNetworkId = membershipObj.getString(TOKEN_V2_PROCESS_NETWORK_ID, null);
+                                String partnerNodeId = membershipObj.getString(MEMBERSHIP_NETWORK_NODE_ID, null);
+                                if (processNetworkId != null && partnerNodeId != null) {
+                                    Set<String> nwkNodeIdSet = processNetworkIdNetworkNodeIdsMap.computeIfAbsent(
+                                            processNetworkId, key -> Sets.newHashSet());
+                                    nwkNodeIdSet.add(partnerNodeId);
+                                }
+                        }
+                    );
+                }
+                return token;
+            });
     }
 
     private Throwable mapDecodeExceptions(Throwable throwable) {

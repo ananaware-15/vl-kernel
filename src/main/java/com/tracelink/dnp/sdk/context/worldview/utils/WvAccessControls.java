@@ -17,6 +17,7 @@ import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_VERSION;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PARTNER_NODE_ID;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PROCESS_NETWORK_ID;
+import static java.util.Objects.isNull;
 
 public class WvAccessControls {
     private TLAuthzTokenClient tokenClient;
@@ -109,6 +110,11 @@ public class WvAccessControls {
             return true;
         }
 
+        // TODO: Remove this logic once all the data have been migrated to have ownerId metadata
+        if (isNull(accessControlFields.get(OWNER_ID))) {
+            return true;
+        }
+
         var requestAccessControlBuilder =
                 RequestAccessControl.builder(targetObjectId,
                         dnpHeaderData.getOwnerId(),
@@ -141,8 +147,7 @@ public class WvAccessControls {
             var schemaVersion = (Integer) accessControlFields.get(SCHEMA_VERSION);
             dataAccessControlBuilder =
                     DataAccessControl.builder(accessControlFields.get(OWNER_ID).toString(),
-                            accessControlFields.get(SCHEMA_ID).toString(),
-                            schemaVersion);
+                            accessControlFields.get(SCHEMA_ID).toString());
             schema = schemaValidator.getSchema(accessControlFields.get(SCHEMA_ID).toString(),
                     schemaVersion);
         }

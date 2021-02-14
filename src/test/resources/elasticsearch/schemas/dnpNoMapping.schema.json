@@ -32,7 +32,7 @@
     "objectType": {
       "es_type": "text"
     },
-    "objectTypeSchemaVersion": {
+    "schemaVersion": {
       "es_type": "integer"
     },
     "dataVersion": {
@@ -97,14 +97,6 @@
   },
   "indexes": [
     {
-      "indexName": "index-name",
-      "category": "NORMAL",
-      "dataType": "string",
-      "fields": [
-        "/dnpNoMapping/name"
-      ]
-    },
-    {
       "indexName": "index-schemaId",
       "category": "ELASTICSEARCH_FTS",
       "dataType": "string",
@@ -114,23 +106,15 @@
     },
     {
       "indexName": "index-schemaVersion",
-      "category": "NORMAL",
+      "category": "ELASTICSEARCH_NORMAL",
       "dataType": "string",
       "fields": [
         "schemaVersion"
       ]
     },
     {
-      "indexName": "index-fts-name",
-      "category": "ELASTICSEARCH_FTS",
-      "dataType": "string",
-      "fields": [
-        "/dnpNoMapping/name/*/local"
-      ]
-    },
-    {
       "indexName": "index-language",
-      "category": "NORMAL",
+      "category": "ELASTICSEARCH_NORMAL",
       "dataType": "string",
       "fields": [
         "/dnpNoMapping/name/translations/*/language"
@@ -139,15 +123,15 @@
     {
       "indexName": "index-fts-localname",
       "category": "ELASTICSEARCH_FTS",
-      "analyzer": "",
       "dataType": "string",
       "fields": [
-        "/dnpNoMapping/name/*/local"
+        "/dnpNoMapping/name/local"
       ]
     },
     {
       "indexName": "index-translations",
-      "category": "NORMAL",
+      "category": "ELASTICSEARCH_NORMAL",
+      "dataType": "string",
       "fields": [
         "/dnpNoMapping/name/translations/*/value"
       ]
@@ -158,13 +142,14 @@
       "dataType": "string",
       "fields": [
         "/dnpNoMapping/notes/level",
-        "/dnpNoMapping/notes/height/*/value",
+        "/dnpNoMapping/notes/height/value",
         "/dnpNoMapping/notes/safetyMeasures"
       ]
     },
     {
       "indexName": "index-stored-address",
       "category": "ELASTICSEARCH_STORED_FIELDS",
+      "dataType": "string",
       "fields": [
         "/dnpNoMapping/address"
       ]

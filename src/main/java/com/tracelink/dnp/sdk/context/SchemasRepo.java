@@ -33,13 +33,15 @@ import java.util.stream.Collectors;
 public class SchemasRepo implements TLCache {
     public static final String TYPES_KEY = "types";
     public static final String RELATIONSHIPS_KEY = "relationships";
-    public static final String ES_MAPPINGS_KEY = "es_mappings";
+    public static final String ES_MAPPINGS_KEY = "esmappings";
+    public static final String ES_SCHEMAS_KEY = "esschemas";
     private static final List<String> SCHEMA_DIRS = Collections.unmodifiableList(
             Lists.newArrayList(
                     "/schemas/types",
                     "/schemas/relationships",
                     "/schemas/events",
-                    "/schemas/es_mappings"));
+                    "/schemas/esmappings",
+                    "/schemas/esschemas"));
     private final ConcurrentHashMap<String, ConcurrentMap<String, String>> schemasCache;
     private final ContextLogger contextLogger;
     private static SchemasRepo INSTANCE = null;
@@ -116,7 +118,7 @@ public class SchemasRepo implements TLCache {
                     int length = locationArray.length;
                     return locationArray[length - 2] + "/" + locationArray[length - 1];
                 }, this::readContentAsStringFromPath)
-                .map(m -> new ConcurrentHashMap<String,String>(m))
+                .map(ConcurrentHashMap::new)
                 .doOnError(ex -> contextLogger.error("Failed to get schemas from path: "
                         + dirPath.toString()));
     }
@@ -143,10 +145,7 @@ public class SchemasRepo implements TLCache {
      * @return - a set of string
      */
     public Maybe<Map<String, String>> getSchemasForApp(String appName) {
-        return vertx.rxExecuteBlocking(promise -> {
-            var output = schemasCache.getOrDefault(appName, Maps.newConcurrentMap());
-            promise.complete(output);
-        });
+        return Maybe.defer(() -> Maybe.fromCallable(() -> schemasCache.getOrDefault(appName, Maps.newConcurrentMap())));
     }
 
     /**
@@ -199,6 +198,20 @@ public class SchemasRepo implements TLCache {
      * @param appName app name
      * @return List of Json Schemas as strings
      */
+    public List<String> getListOfESSchemasForAppNonRx(String appName) {
+        return schemasCache.getOrDefault(appName, Maps.newConcurrentMap())
+                .entrySet().stream()
+                .filter(entry -> entry.getKey().startsWith(ES_SCHEMAS_KEY))
+                .map(Map.Entry::getValue)
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * Method to get list of schemas for Elasticsearch only
+     *
+     * @param appName app name
+     * @return List of Json Schemas as strings
+     */
     public List<String> getListOfTypesAndRelationshipsSchemasForAppNonRx(String appName) {
         return schemasCache.getOrDefault(appName, Maps.newConcurrentMap())
                 .entrySet().stream()
@@ -229,14 +242,10 @@ public class SchemasRepo implements TLCache {
      * @return - a Try to indicate succeed or not
      */
     public Completable putSchemasForApp(String appName, ConcurrentMap<String, String> schemas) {
-        return vertx.rxExecuteBlocking(promise -> {
-            Try.run(() -> schemasCache.put(appName, schemas))
-                    .onSuccess(() -> {
-                        notify(appName, schemas);
-                        promise.complete();
-                    })
-                    .onFailure(promise::fail);
-        }).ignoreElement();
+        return Completable.defer(() -> Completable.fromAction(() -> {
+            schemasCache.put(appName, schemas);
+            notify(appName, schemas);
+        }));
     }
 
     /**
@@ -248,14 +257,10 @@ public class SchemasRepo implements TLCache {
     // TODO Revisit this later upon undeploying manifest all the schemas associated with an app is removed
     //  which is wrong, only the schemas associated with module should be removed
     public Completable removeSchemasForApp(String appName) {
-        return vertx.rxExecuteBlocking(promise -> {
-            Try.run(() -> schemasCache.remove(appName))
-                    .onSuccess(() -> {
-                        notifyRemove(appName);
-                        promise.complete();
-                    })
-                    .onFailure(promise::fail);
-        }).ignoreElement();
+        return Completable.defer(() -> Completable.fromAction(() -> {
+            schemasCache.remove(appName);
+            notifyRemove(appName);
+        }));
     }
 
     /**
@@ -267,7 +272,7 @@ public class SchemasRepo implements TLCache {
      */
     public Maybe<String> getSchemaForEventAndApp(String appName, String eventName) {
         return getSchemasForApp(appName)
-                .map(mapOfSchemas -> mapOfSchemas.get(eventName))
+                .flatMap(mapOfSchemas -> Maybe.fromCallable(() -> mapOfSchemas.get(eventName)))
                 .onErrorResumeNext(e -> {
                     String msg = String.format("Failed to load schema for event: "
                             + "%s and application: %s", eventName, appName);
@@ -285,18 +290,17 @@ public class SchemasRepo implements TLCache {
      */
     public Completable appendSchemasForApp(String appName, ConcurrentMap<String, String> mapOfEventAndSchema) {
         var eventSchemas = new ConcurrentHashMap<>(mapOfEventAndSchema);
-        return vertx.rxExecuteBlocking(promise -> {
-            var schemasForApp = schemasCache.getOrDefault(appName, Maps.newConcurrentMap());
-            schemasForApp.putAll(eventSchemas);
-            Try.run(() -> schemasCache.put(appName, schemasForApp))
-                    .onSuccess(() -> {
-                        notify(appName, schemasForApp);
-                        promise.complete();
-                    })
-                    .onFailure(promise::fail);
-        })
-                .doOnError(ex -> contextLogger.error("Failed to load schemas in memory", ex))
-                .ignoreElement()
+        return Completable.defer(() -> Completable.fromAction(() -> {
+            var schemasForApp = schemasCache.compute(appName, (name, map) -> {
+                if (map == null) {
+                    return eventSchemas;
+                } else {
+                    map.putAll(eventSchemas);
+                    return map;
+                }
+            });
+            notify(appName, schemasForApp);
+        })).doOnError(ex -> contextLogger.error("Failed to load schemas in memory", ex))
                 .onErrorComplete();
     }
 
@@ -309,7 +313,7 @@ public class SchemasRepo implements TLCache {
      */
     public void appendSchemasForAppNonRx(String appName, ConcurrentMap<String, String> mapOfEventAndSchema) {
         var eventSchemas = new ConcurrentHashMap<>(mapOfEventAndSchema);
-        schemasCache.compute(appName, (key, val) -> {
+        var schemasForApp = schemasCache.compute(appName, (key, val) -> {
             if (val == null) {
                 return eventSchemas;
             } else {
@@ -317,7 +321,7 @@ public class SchemasRepo implements TLCache {
                 return val;
             }
         });
-        notify(appName, schemasCache.get(appName));
+        notify(appName, schemasForApp);
 
     }
 

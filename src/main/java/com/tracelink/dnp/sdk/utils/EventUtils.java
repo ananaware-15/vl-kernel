@@ -42,6 +42,7 @@ import io.reactivex.functions.Function;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Date;
 import java.util.List;
@@ -314,10 +315,11 @@ public class EventUtils {
      * @param logger - ContextLogger
      * @return Prefix retrieved from Redis or Error if prefix not found
      */
-    public Single<String> getPrefix(HeadersInternalRequestHeaderV2 headerV2, PrefixLookupManager prefixLookupManager,
-                                    ContextLogger logger) {
+    public Single<Pair<HeadersInternalRequestHeaderV2, String>> getPrefix(HeadersInternalRequestHeaderV2 headerV2,
+                                          PrefixLookupManager prefixLookupManager,
+                                          ContextLogger logger) {
         if (PropertiesUtils.disableRouting()) {
-            return Single.just("");
+            return Single.just(Pair.of(headerV2, ""));
         } else {
             var appName = headerV2.getContext().getAppName();
             var owner = headerV2.getContextualOwner();
@@ -326,17 +328,21 @@ public class EventUtils {
             logger.trace(String.format("Looking up prefix [%s:%s:%s]", appName, owner, eventName));
             return prefixLookupManager
                     .getPrefix(appName, owner, eventName)
-                    .doOnSuccess(prefix -> {
-                        headerV2.getContext().setOwnerId(headerV2.getContextualOwner());
+                    .map(prefix -> {
                         logger.trace("prefix retrieved: [{}]", key);
+                        HeaderContextV2 context = headerV2.getContext();
+                        context.setOwnerId(headerV2.getContextualOwner());
+                        return Pair.of(headerV2.withContext(context), prefix);
                     })
                     .onErrorResumeNext(ign ->
                             prefixLookupManager
                                     .getPrefix(appName, PROMETHEUS_OWNER_ID, eventName)
-                                    .doOnSuccess(prefix -> {
-                                        headerV2.getContext().setOwnerId(PROMETHEUS_OWNER_ID);
+                                    .map(prefix -> {
                                         logger.trace("prefix retrieved: [{}:{}:{}][{}]", appName, PROMETHEUS_OWNER_ID,
                                                 eventName, prefix);
+                                        HeaderContextV2 context = headerV2.getContext();
+                                        context.setOwnerId(PROMETHEUS_OWNER_ID);
+                                        return Pair.of(headerV2.withContext(context), prefix);
                                     }))
                     .doOnError(throwable -> logger.debug("Could not find any prefix for key [{}]", key));
         }

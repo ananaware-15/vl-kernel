@@ -288,14 +288,14 @@ public class EventClientBase {
         HeadersInternalRequestHeaderV2 eventHeader = utils.createHeaderV2(header, appName, topic);
         return utils.getPrefix(eventHeader, prefixLookupManager, logger)
                 .map(prefix -> {
-                    String decodedHeader = Json.encode(eventHeader).orElse("");
+                    String decodedHeader = Json.encode(prefix.getKey()).orElse("");
                     logger.trace("Decoded header: " + decodedHeader);
                     return new HeaderInfo(eventHeader.getEventName(),
                             decodedHeader,
                             eventHeader.getHeaderVersion(),
                             eventHeader.getContext().getAppName(),
                             eventHeader.getContextualOwner(),
-                            prefix);
+                            prefix.getValue());
                 });
     }
 
@@ -312,14 +312,14 @@ public class EventClientBase {
         HeadersInternalRequestHeaderV2 eventHeader = utils.createHeaderV2(header, appName, eventName);
         return utils.getPrefix(eventHeaderForPrefix, prefixLookupManager, logger)
                 .map(prefix -> {
-                    String decodedHeader = Json.encode(eventHeader).orElse("");
+                    String decodedHeader = Json.encode(prefix.getKey()).orElse("");
                     logger.trace("Decoded header: " + decodedHeader);
                     return new HeaderInfo(eventName,
                             decodedHeader,
                             eventHeader.getHeaderVersion(),
                             eventHeader.getContext().getAppName(),
                             eventHeader.getContextualOwner(),
-                            prefix);
+                            prefix.getValue());
                 });
     }
 

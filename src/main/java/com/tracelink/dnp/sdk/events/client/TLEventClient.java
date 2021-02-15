@@ -320,14 +320,14 @@ public class TLEventClient implements Events {
         HeadersInternalRequestHeaderV2 eventHeader = utils.createHeaderV2(header, appName, topic);
         return utils.getPrefix(eventHeader, prefixLookupManager, contextLogger)
                 .map(prefix -> {
-                    String decodedHeader = Json.encode(eventHeader).orElse("");
+                    String decodedHeader = Json.encode(prefix.getKey()).orElse("");
                     contextLogger.trace("Decoded header: " + decodedHeader);
                     return new HeaderInfo(eventHeader.getEventName(),
                             decodedHeader,
                             eventHeader.getHeaderVersion(),
                             eventHeader.getContext().getAppName(),
                             eventHeader.getContextualOwner(),
-                            prefix);
+                            prefix.getValue());
                 });
     }
 

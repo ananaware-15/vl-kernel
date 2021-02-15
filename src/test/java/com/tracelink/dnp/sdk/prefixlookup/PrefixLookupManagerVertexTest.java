@@ -127,7 +127,7 @@ public class PrefixLookupManagerVertexTest {
                 .getPrefix(headersInternalRequestHeaderV2, prefixLookupManager, contextLogger)
                 .doOnSuccess(
                         prefix -> {
-                            Assert.assertEquals("prefixForPrometheus", prefix);
+                            Assert.assertEquals("prefixForPrometheus", prefix.getValue());
                             Assert.assertEquals(headersInternalRequestHeaderV2.getContext().getOwnerId(),
                                     GlobalConstants.PROMETHEUS_OWNER_ID);
                         })

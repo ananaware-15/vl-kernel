@@ -134,7 +134,11 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager, PrefixLoo
 
         var key = getKey(headerV2);
         var prometheusKey = getPrometheusKey(headerV2);
-        List<String> keys = Lists.newArrayList(key, prometheusKey);
+        List<String> keys = Lists.newArrayList(key);
+
+        if (!headerV2.getContextualOwner().equalsIgnoreCase(PROMETHEUS_OWNER_ID)) {
+            keys.add(prometheusKey);
+        }
         logger.trace(String.format("Looking up prefix [%s]", key));
 
         if (!initialized) {

@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.api.messages.TLMessageErrorType;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.appregister.TLAppScanner;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
@@ -42,6 +43,7 @@ import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
@@ -136,11 +138,12 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
         tldbDelegator = prepareMockTLDBClient();
         Mockito.when(tldbDelegator.setCacheAdapter(any(TLDBClientRxCacheAdapter.class))).thenReturn(tldbDelegator);
 
-        PrefixLookupManager prefixLookupManager = PowerMockito.mock(PrefixLookupManager.class);
-        PowerMockito.when(prefixLookupManager.getPrefix(anyString(), anyString(), anyString()))
+        PrefixLookupManagerVertex prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);
+        PowerMockito.when(prefixLookupManager.resolvePrefix(any(), any()))
                 .thenAnswer(inv -> {
-                    String appName = inv.getArgument(0);
-                    return Single.just(appName + ":");
+                    HeadersInternalRequestHeaderV2 hdr = inv.getArgument(0);
+                    String appName = hdr.getContext().getAppName();
+                    return Single.just(Pair.of(hdr, appName + ":"));
                 });
 
         PrefixLookupRegistry.setPrefixLookupManager(prefixLookupManager);
@@ -699,9 +702,14 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
         PowerMockito.mockStatic(ApplicationHealthCheck.class);
         PowerMockito.when(ApplicationHealthCheck.isHealthy(anyInt())).thenReturn(true);
 
-        PrefixLookupManager prefixLookupManager = PowerMockito.mock(PrefixLookupManager.class);
-        PowerMockito.when(prefixLookupManager.getPrefix(anyString(), anyString(), anyString()))
-                .thenReturn(Single.just(moduleContext.getPrefix()));
+        PrefixLookupManagerVertex prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);
+        PowerMockito.when(prefixLookupManager.resolvePrefix(any(), any()))
+                .thenAnswer(inv -> {
+                    HeadersInternalRequestHeaderV2 hdr = inv.getArgument(0);
+                    return Single.just(Pair.of(hdr, moduleContext.getPrefix()));
+                });
+
+        PrefixLookupRegistry.setPrefixLookupManager(prefixLookupManager);
 
         DnpContextBuilder contextBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.JS)
                 .withModuleContext(moduleContext)

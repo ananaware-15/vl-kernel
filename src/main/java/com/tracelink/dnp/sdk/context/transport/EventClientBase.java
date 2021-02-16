@@ -73,7 +73,6 @@ public class EventClientBase {
         this.logger = builder.getLogger();
         this.utils = new EventUtils(builder);
         this.moduleContext = builder.getModuleContext();
-        logger.info("Creating new event client base");
     }
 
     protected Single<String> getAppName(String topic) {

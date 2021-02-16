@@ -574,6 +574,9 @@ public class TLDBDelegator implements SchemaRepoObserver {
         return Single.just(new ReadResultBlender(readContext, queryWithScope))
                      .map(blender -> {
                          blender.getReadContext().setKeyOnly(true); //want keys satisfying the query
+                         //need full primary keys not just OBJECT_ID
+                         blender.queryWithScope.setKeyFormat(com.tracelink.wv.common.model.query.Query
+                                                                     .KeyFormat.PRIMARY_KEY);
                          return blender;
                      })
                      //get the pks that satisfy the query

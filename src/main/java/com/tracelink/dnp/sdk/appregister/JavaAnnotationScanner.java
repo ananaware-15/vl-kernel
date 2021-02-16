@@ -8,9 +8,7 @@ import com.tracelink.dnp.api.annotation.TLTransitionEventHandler;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.utils.Schedulers;
 import io.reactivex.Single;
-import io.vertx.reactivex.core.Vertx;
 
 import java.lang.annotation.Annotation;
 import java.util.List;
@@ -18,7 +16,6 @@ import java.util.stream.Collectors;
 
 class JavaAnnotationScanner implements DnpScanner {
 
-    private final Vertx vertx;
     private final ModuleContext moduleContext;
     private final AnnotationProcessor annotationProcessor;
     private final String basePackageName;
@@ -27,18 +24,15 @@ class JavaAnnotationScanner implements DnpScanner {
     /**
      * Construct JavaAnnotationScanner.
      *
-     * @param vertx               - Vertx instance
      * @param moduleContext       - Module context
      * @param annotationProcessor - Annotation processor
      * @param basePackageName     - Base package name
      * @param logger              - Context logger
      */
-    JavaAnnotationScanner(Vertx vertx,
-                          ModuleContext moduleContext,
+    JavaAnnotationScanner(ModuleContext moduleContext,
                           AnnotationProcessor annotationProcessor,
                           String basePackageName,
                           ContextLogger logger) {
-        this.vertx = vertx;
         this.moduleContext = moduleContext;
         this.annotationProcessor = annotationProcessor;
         this.basePackageName = basePackageName;

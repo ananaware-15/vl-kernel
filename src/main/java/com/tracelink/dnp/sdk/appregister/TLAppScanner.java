@@ -32,7 +32,7 @@ public class TLAppScanner {
                         String basePackageName,
                         ContextLogger logger) {
 
-        javaScanner = new JavaAnnotationScanner(vertx, moduleContext, annotationProcessor, basePackageName, logger);
+        javaScanner = new JavaAnnotationScanner(moduleContext, annotationProcessor, basePackageName, logger);
         jsScanner = new JsDefinitionReader(moduleContext, logger);
         proxyEventsReader = new ProxyEventsReader(vertx, moduleContext, annotationProcessor);
         this.moduleContext = moduleContext;

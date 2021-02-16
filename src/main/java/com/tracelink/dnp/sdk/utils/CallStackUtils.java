@@ -56,8 +56,7 @@ public class CallStackUtils {
             headers.withStack(Maps.newHashMap());
         }
 
-        // Event entry:
-        // env|appName|moduleName|event
+        // Event entry:  env|appName|moduleName|event
         String entry = buildEventEntry(headers);
         int idx = headers.getStack().size();
         headers.getStack().put(String.valueOf(idx), entry);
@@ -91,8 +90,7 @@ public class CallStackUtils {
             message.getDnpMessageHeaderInternal().setStack(Maps.newHashMap());
         }
 
-        // Message entry:
-        // env:appName:moduleName:messageTypeApp:messageType:messageTypeVersion:messageServiceApp:messageService
+        // Message entry:  env|appName|moduleName|messageType|messageService
         String entry = String.join(STACK_DELIMITER,
                 ENVIRONMENT,
                 context.getAppName(),
@@ -167,15 +165,13 @@ public class CallStackUtils {
     private CallStackEntry toCSElement(String element) {
         List<String> parts = Lists.newArrayList(element.split(STACK_DELIMITER_REGEX));
         if (parts.size() == 4) {
-            // Event entry:
-            // env|appName|moduleName|event
+            // Event entry:  env|appName|moduleName|event
             return new CallStackEntryImpl()
                     .withType(CallStackEntry.CallStackEntryType.EVENT)
                     .withAppName(parts.get(1))
                     .withEventTopic(parts.get(3));
         } else if (parts.size() == 5) {
-            // Message entry:
-            // env|appName|moduleName|messageType|messageService
+            // Message entry:  env|appName|moduleName|messageType|messageService
             return new CallStackEntryImpl()
                     .withType(CallStackEntry.CallStackEntryType.MESSAGE)
                     .withAppName(parts.get(1))

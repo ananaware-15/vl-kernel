@@ -103,6 +103,12 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager, PrefixLoo
         return getPrefix(key);
     }
 
+    private Single<String> getPrefix(String key) {
+        contextLogger.debug("looking up prefix for key: {}", key);
+        return redisClient.rxGetHashFieldValue(REDIS_ROUTERING_HASH, key)
+                .doOnSuccess(res -> contextLogger.debug("found key {} mapped to {}", key, res));
+    }
+
     private static String getKey(HeadersInternalRequestHeaderV2 headerV2) {
         var appName = headerV2.getContext().getAppName();
         var owner = headerV2.getContextualOwner();

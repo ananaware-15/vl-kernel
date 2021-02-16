@@ -44,9 +44,6 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Optional;
 
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.DELIMITER;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.PROMETHEUS;
-
 public class EventClientBase {
 
     private static final String FORWARDING_SERVICE_COMMON_ADDR = "forward-event";

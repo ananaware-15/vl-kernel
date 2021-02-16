@@ -1,7 +1,7 @@
 {
   "s3bucket": "platinum-olymtest01-dnp-dynamic",
   "initialOutboundDataSpace": "default",
-  "initialOwner": "prometheus",
+  "initialOwner": "00000000-0000-0000-0000-000000000000",
   "initialInternalDataSpace": "default",
   "enableTLDBDataCache": false,
   "tldbDataCacheTTL": 800

@@ -15,15 +15,14 @@ import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
-import com.tracelink.dnp.sdk.mpf.repo.TLActivityHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.ActivityMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
-
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -35,12 +34,11 @@ import java.util.concurrent.ExecutorService;
  * The class for BaseActivityProcessor that has common methods for both rx and non-rx ActivityProcessor
  */
 public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
-    protected ContextLogger defaultLogger;
-
     protected final Vertx vertx;
     protected final ExecutorService threadPool;
     protected final JsonObject moduleConfig;
     protected final ModuleContext moduleContext;
+    protected ContextLogger defaultLogger;
 
     protected DnpBaseActivityProcessor(Vertx vertx,
                                        ExecutorService threadPool,
@@ -58,7 +56,7 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
     /**
      * Register activity processor
      *
-     * @param context - TLContext
+     * @param context                - TLContext
      * @param messageHandlerRegistry Registry of all the app's message handlers
      * @return Completable
      */
@@ -73,7 +71,7 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
     /**
      * Un-Register activity processor
      *
-     * @param context - TLContext
+     * @param context                - TLContext
      * @param messageHandlerRegistry Registry of all the app's message handlers
      * @return Completable
      */
@@ -109,9 +107,9 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
      * @param licensePlate License plate
      * @return ContextLogger
      */
-    private ContextLogger createStartupLogger(String licensePlate) {
-        return Utils.createLogger("default", "startup", "prometheus",
-                this.getClass(), licensePlate, moduleContext);
+    protected ContextLogger createStartupLogger(String licensePlate) {
+        return Utils.createLogger(GlobalConstants.STARTUP_EVENTNAME, GlobalConstants.STARTUP_DATASPACE,
+                GlobalConstants.LOGGER_OWNER_ID, this.getClass(), licensePlate, moduleContext);
     }
 
     @Override

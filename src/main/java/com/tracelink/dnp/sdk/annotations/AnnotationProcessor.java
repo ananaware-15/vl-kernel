@@ -3,10 +3,10 @@ package com.tracelink.dnp.sdk.annotations;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.utils.Schedulers;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 
 import java.io.File;
 import java.lang.annotation.Annotation;
@@ -67,7 +67,7 @@ public class  AnnotationProcessor {
                             annotationClass.getName(), jarName, packageName);
                     return getClassesRecursive(packageName, c -> c.getAnnotation(annotationClass) != null, jarName);
                 }
-        ).subscribeOn(Schedulers.get(moduleContext).io());
+        ).subscribeOn(Schedulers.io());
     }
 
     /**

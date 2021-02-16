@@ -10,7 +10,7 @@ import com.tracelink.dnp.sdk.authzclient.utils.OpaUtils;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.utils.RepeatAndRetry;
-import com.tracelink.dnp.sdk.utils.Schedulers;
+import io.reactivex.schedulers.Schedulers;
 import com.tracelink.dnp.utils.functional.Try;
 import io.jsonwebtoken.lang.Assert;
 import io.reactivex.Completable;
@@ -217,7 +217,7 @@ public class TLPolicyLoader {
         }
 
         return Observable.fromIterable(opaOperationMap.entrySet())
-                .observeOn(Schedulers.get(moduleContext).io())
+                .observeOn(Schedulers.io())
                 .flatMapSingle(entry -> {
                     var id = entry.getKey();
                     var value = entry.getValue();

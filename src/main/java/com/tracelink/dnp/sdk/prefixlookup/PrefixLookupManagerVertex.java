@@ -148,7 +148,7 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager, PrefixLoo
 
         logger.debug("looking up prefix for key: {}", key);
         var oldHeader =
-                Single.just(Triple.of(headerV2, key, prometheusKey));
+                Single.fromCallable(() -> Triple.of(headerV2, key, prometheusKey));
         return Single.zip(oldHeader, redisClient.rxGetMultiHashFieldValue(REDIS_ROUTERING_HASH, keys), Pair::of)
                 .doOnSuccess(pair -> {
                     var response = pair.getValue();

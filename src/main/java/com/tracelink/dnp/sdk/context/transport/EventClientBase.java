@@ -73,6 +73,7 @@ public class EventClientBase {
         this.logger = builder.getLogger();
         this.utils = new EventUtils(builder);
         this.moduleContext = builder.getModuleContext();
+        logger.info("Creating new event client base");
     }
 
     protected Single<String> getAppName(String topic) {
@@ -286,18 +287,24 @@ public class EventClientBase {
         }
     }
 
+    private static String id(HeadersInternalRequestHeaderV2 headerArg) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(HeadersInternalRequestHeaderV2.class.getName())
+                .append('@')
+                .append(Integer.toHexString(System.identityHashCode(headerArg)));
+        return sb.toString();
+    }
     private Single<HeaderInfo> createHeaderInfo(String topic, String appName) {
-        logger.info("Entering create header info {}:{}", appName, topic);
         HeadersInternalRequestHeaderV2 eventHeader = utils.createHeaderV2(header, appName, topic);
-        logger.info("Header address info {}:{} [{}:{}]", appName, topic, header.toString(), eventHeader.toString());
+        logger.debug("Header address info {}:{} [{}:{}]", appName, topic, id(header), id(eventHeader));
         var lookUpMan = (PrefixLookupManagerVertex) PrefixLookupRegistry.getPrefixLookupManager();
         return lookUpMan.resolvePrefix(eventHeader, logger)
                 .map(pair -> {
                     var hdr = pair.getKey();
                     var prefix = pair.getValue();
-                    logger.info("Header address info {}:{} [{}:{}]", appName, topic, prefix, hdr.toString());
+                    logger.info("Header address info 2 {}:{} [{}:{}]", appName, topic, prefix, id(hdr));
                     String decodedHeader = Json.encode(hdr).orElse("");
-                    logger.trace("Decoded header: " + decodedHeader);
+                    logger.trace("Decoded header [{}]: {}", id(hdr), decodedHeader);
                     return new HeaderInfo(pair.getKey().getEventName(),
                             decodedHeader,
                             hdr.getHeaderVersion(),

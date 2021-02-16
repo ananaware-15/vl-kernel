@@ -8,7 +8,7 @@ import com.tracelink.dnp.api.annotation.TLTransitionEventHandler;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.utils.Schedulers;
+import io.reactivex.schedulers.Schedulers;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 

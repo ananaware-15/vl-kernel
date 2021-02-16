@@ -29,13 +29,13 @@ import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
-import com.tracelink.dnp.sdk.utils.Schedulers;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.redisclient.exception.KeyNotFoundException;
 import io.reactivex.Flowable;
 import io.reactivex.Single;
 import io.reactivex.functions.BiFunction;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.eventbus.ReplyException;
 import io.vertx.core.json.JsonObject;
@@ -235,7 +235,7 @@ public class EventClientBase {
     private Single<String> sendEvent(String eventTopic, JsonObject payload, VertxEvent event) {
         return vertx.eventBus()
                 .rxRequest(eventTopic, io.vertx.core.json.Json.encode(payload), event.deliveryOptions())
-                .observeOn(Schedulers.get(this.moduleContext).io())
+                .observeOn(Schedulers.io())
                 .flatMap(this::getBodyFromMessage)
                 .doOnSuccess(ign -> logger.trace("Successfully handled event: {}", event.topic()))
                 .doOnError(e -> logger.trace("Failed to handle event: {}", event.topic(), e));
@@ -294,7 +294,7 @@ public class EventClientBase {
                 .append(Integer.toHexString(System.identityHashCode(headerArg)));
         return sb.toString();
     }
-    
+
     private Single<HeaderInfo> createHeaderInfo(String topic, String appName) {
         HeadersInternalRequestHeaderV2 eventHeader = utils.createHeaderV2(header, appName, topic);
         logger.debug("Header address info {}:{} [{}:{}]", appName, topic, id(header), id(eventHeader));

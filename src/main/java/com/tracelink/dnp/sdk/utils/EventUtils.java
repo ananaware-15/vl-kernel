@@ -125,8 +125,7 @@ public class EventUtils {
      */
     public HeadersInternalRequestHeaderV2 createHeaderV2(HeadersInternalRequestHeaderV2 existingHeader,
                                                          String appName, String topic) {
-        return  Json.encode(existingHeader)
-                .flatMap(json -> Json.decodeValue(json, HeadersInternalRequestHeaderV2.class))
+        return  Json.convertValue(existingHeader, HeadersInternalRequestHeaderV2.class)
                 .onSuccess(hdr -> {
                     // TODO Discussion to be done on handling the AUTHZ Token
                     hdr.getContext()

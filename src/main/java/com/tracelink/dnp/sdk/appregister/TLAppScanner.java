@@ -3,7 +3,7 @@ package com.tracelink.dnp.sdk.appregister;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.utils.Schedulers;
+import io.reactivex.schedulers.Schedulers;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.ListUtils;
@@ -46,7 +46,7 @@ public class TLAppScanner {
     public Single<TLAppScannerResults> performScan() {
         Single<List<ScanRecord>> appModules = Single.zip(javaScanner.findApplicationModules(),
                 jsScanner.findApplicationModules(), ListUtils::union)
-                .subscribeOn(Schedulers.get(moduleContext).io());
+                .subscribeOn(Schedulers.io());
 
         Single<List<ScanRecord>> eventHandlers = Single.zip(javaScanner.findEventHandlers(),
                 jsScanner.findEventHandlers(), ListUtils::union);
@@ -71,6 +71,6 @@ public class TLAppScanner {
                         .withMessageHandlers(messages)
                         .withConditionHandlers(conditions)
                         .withTransitionHandlers(transitions))
-                .subscribeOn(Schedulers.get(moduleContext).io());
+                .subscribeOn(Schedulers.io());
     }
 }

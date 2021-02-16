@@ -271,7 +271,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                     var timerStart = Timer.start();
                                     return processEvent(request, topic, replyTopic)
                                             .doOnComplete(() -> timerStart.stop(processEventTimer));
-                                }).subscribeOn(Schedulers.get(moduleContext).newThread());
+                                }).subscribeOn(Schedulers.get(moduleContext).worker());
                             })
                             .subscribe(() -> handleOnComplete(messageConsumer),
                                     ex -> logExceptionForConsumer(ex, messageConsumer));
@@ -450,7 +450,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                                               String topic) {
 
         return Single.just(input)
-                .observeOn(Schedulers.get(moduleContext).io())
+                .observeOn(Schedulers.get(moduleContext).event())
                 .doOnSuccess(in -> logRequest(in.context().log(), topic, request))
                 .flatMap(in -> handleEvent(in, request, topic))
                 .doOnSuccess(req -> {

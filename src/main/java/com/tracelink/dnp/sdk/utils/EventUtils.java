@@ -42,6 +42,7 @@ import io.reactivex.functions.Function;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Date;
 import java.util.List;
@@ -124,8 +125,7 @@ public class EventUtils {
      */
     public HeadersInternalRequestHeaderV2 createHeaderV2(HeadersInternalRequestHeaderV2 existingHeader,
                                                          String appName, String topic) {
-
-        return Json.convertValue(existingHeader, HeadersInternalRequestHeaderV2.class)
+        return  Json.convertValue(existingHeader, HeadersInternalRequestHeaderV2.class)
                 .onSuccess(hdr -> {
                     // TODO Discussion to be done on handling the AUTHZ Token
                     hdr.getContext()
@@ -305,41 +305,6 @@ public class EventUtils {
         var hdr = createErrorHeaderV1(code, errorMsg);
         return JsonObject.mapFrom(hdr)
                 .orElseThrow(e -> new NullPointerException("Failed to map from error header to JsonObject"));
-    }
-
-    /**
-     * Get prefix from Redis and sets the Owner in header based on the lookup owner
-     * @param headerV2 - Internal Header Request
-     * @param prefixLookupManager - PrefixLookup Manager Instance
-     * @param logger - ContextLogger
-     * @return Prefix retrieved from Redis or Error if prefix not found
-     */
-    public Single<String> getPrefix(HeadersInternalRequestHeaderV2 headerV2, PrefixLookupManager prefixLookupManager,
-                                    ContextLogger logger) {
-        if (PropertiesUtils.disableRouting()) {
-            return Single.just("");
-        } else {
-            var appName = headerV2.getContext().getAppName();
-            var owner = headerV2.getContextualOwner();
-            var eventName = headerV2.getEventName();
-            String key = StringUtils.joinWith(COLON_DELIMITER, appName, owner, eventName);
-            logger.trace(String.format("Looking up prefix [%s:%s:%s]", appName, owner, eventName));
-            return prefixLookupManager
-                    .getPrefix(appName, owner, eventName)
-                    .doOnSuccess(prefix -> {
-                        headerV2.getContext().setOwnerId(headerV2.getContextualOwner());
-                        logger.trace("prefix retrieved: [{}]", key);
-                    })
-                    .onErrorResumeNext(ign ->
-                            prefixLookupManager
-                                    .getPrefix(appName, PROMETHEUS_OWNER_ID, eventName)
-                                    .doOnSuccess(prefix -> {
-                                        headerV2.getContext().setOwnerId(PROMETHEUS_OWNER_ID);
-                                        logger.trace("prefix retrieved: [{}:{}:{}][{}]", appName, PROMETHEUS_OWNER_ID,
-                                                eventName, prefix);
-                                    }))
-                    .doOnError(throwable -> logger.debug("Could not find any prefix for key [{}]", key));
-        }
     }
 
     /**

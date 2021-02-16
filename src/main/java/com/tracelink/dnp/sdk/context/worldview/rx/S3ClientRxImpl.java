@@ -243,7 +243,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
                 s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes());
 
-        Maybe<JsonObject> action = ScheduledRxUtils.maybeFromFuture(moduleContext, completableFuture)
+        Maybe<JsonObject> action = ScheduledRxUtils.maybeFromFuture(completableFuture)
                 .flatMap(getObjectResponse -> {
                     // access control
                     Map<String, String> metadata =
@@ -294,7 +294,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
                 s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes());
 
-        Maybe<byte[]> action = ScheduledRxUtils.maybeFromFuture(moduleContext, completableFuture)
+        Maybe<byte[]> action = ScheduledRxUtils.maybeFromFuture(completableFuture)
                 .flatMap(getObjectResponse -> {
                     // access control
                     Map<String, String> metadata =
@@ -879,7 +879,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         .key(generateKey(s3TypeEnum, keyRelative))
                         .build());
 
-        Single<CreateMultipartUploadResponse> action = ScheduledRxUtils.singleFromFuture(moduleContext, response);
+        Single<CreateMultipartUploadResponse> action = ScheduledRxUtils.singleFromFuture(response);
 
         return wrapInMetricsSingle(action, S3MetricRegistry.S3MetricsEnum.CREATE_MULTIPART_UPLOAD);
     }
@@ -909,7 +909,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 .eTag(response.eTag())
                                 .build());
 
-        Single<CompletedPart> action = ScheduledRxUtils.singleFromFuture(moduleContext, part);
+        Single<CompletedPart> action = ScheduledRxUtils.singleFromFuture(part);
 
         return wrapInMetricsSingle(action, S3MetricRegistry.S3MetricsEnum.UPLOAD_PART);
     }
@@ -937,7 +937,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         CompletableFuture<CompleteMultipartUploadResponse> response =
                 s3AsyncClient.completeMultipartUpload(completeMultipartUploadRequest);
 
-        Single<CompleteMultipartUploadResponse> action = ScheduledRxUtils.singleFromFuture(moduleContext, response);
+        Single<CompleteMultipartUploadResponse> action = ScheduledRxUtils.singleFromFuture(response);
 
         return wrapInMetricsSingle(action, S3MetricRegistry.S3MetricsEnum.COMPLETE_MULTIPART_UPLOAD);
     }
@@ -963,7 +963,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         CompletableFuture<AbortMultipartUploadResponse> response =
                 s3AsyncClient.abortMultipartUpload(abortMultipartUploadRequest);
 
-        Single<AbortMultipartUploadResponse> action = ScheduledRxUtils.singleFromFuture(moduleContext, response);
+        Single<AbortMultipartUploadResponse> action = ScheduledRxUtils.singleFromFuture(response);
 
         return wrapInMetricsSingle(action, S3MetricRegistry.S3MetricsEnum.ABORT_MULTIPART_UPLOAD);
     }
@@ -1009,7 +1009,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
         CompletableFuture<PutObjectResponse> response =
                 s3AsyncClient.putObject(request, AsyncRequestBody.fromBytes(bytes));
-        return ScheduledRxUtils.singleFromFuture(moduleContext, response);
+        return ScheduledRxUtils.singleFromFuture(response);
     }
 
 
@@ -1069,7 +1069,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 .build();
 
                         CompletableFuture<DeleteObjectResponse> completableFuture = s3AsyncClient.deleteObject(request);
-                        return ScheduledRxUtils.singleFromFuture(moduleContext, completableFuture)
+                        return ScheduledRxUtils.singleFromFuture(completableFuture)
                                 .map(deleteObjectResponse -> true);
                     } else {
                         return Single.error(keyRelativeNotFoundException(keyRelative));

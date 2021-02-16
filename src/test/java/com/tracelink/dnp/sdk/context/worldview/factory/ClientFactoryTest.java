@@ -13,7 +13,7 @@ import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImplTest;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
-import com.tracelink.dnp.sdk.exceptions.ElasticsearchMappingLoadingException;
+import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -154,7 +154,7 @@ public class ClientFactoryTest {
                 .getJsonObject("username").getString("type"));
     }
 
-    @Test(expected = ElasticsearchMappingLoadingException.class)
+    @Test(expected = ElasticsearchInitializationException.class)
     public void testLoadMappingsFieldWithConflictingType() throws Exception {
 
         String dnpUserMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUser.mapping.json");
@@ -166,7 +166,7 @@ public class ClientFactoryTest {
 
         try {
             clientFactoryMock.loadElasticsearchMapping(restHighLevelClient);
-        } catch (ElasticsearchMappingLoadingException exception) {
+        } catch (ElasticsearchInitializationException exception) {
             assert(exception.getMessage().contains("Cannot initialize elasticsearch mappings"));
             throw exception;
         }

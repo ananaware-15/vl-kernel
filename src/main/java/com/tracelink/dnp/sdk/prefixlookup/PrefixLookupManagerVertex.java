@@ -3,6 +3,8 @@ package com.tracelink.dnp.sdk.prefixlookup;
 import com.tracelink.dnp.adminutils.PrefixLookup;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.pojos.headers.HeaderContextV2;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.redisclient.api.TLRedisClient;
 import com.tracelink.redisclient.exception.TLRedisClientException;
@@ -10,11 +12,13 @@ import com.tracelink.redisclient.impl.TLRedisClientVertxImpl;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.ArrayList;
 import java.util.List;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.PROMETHEUS_OWNER_ID;
 
 /**
  * The PrefixLookupManager implementation class based on vertx
@@ -93,6 +97,43 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager, PrefixLoo
         }
         String key = StringUtils.joinWith(COLON_DELIMITER, appName, owner, eventName);
         return getPrefix(key);
+    }
+
+    public Single<Pair<HeadersInternalRequestHeaderV2, String>>
+            resolvePrefix(final HeadersInternalRequestHeaderV2 headerV2, ContextLogger logger) {
+        var appName = headerV2.getContext().getAppName();
+        var owner = headerV2.getContextualOwner();
+        var eventName = headerV2.getEventName();
+
+        logger.trace(String.format("Looking up prefix [%s:%s:%s]", appName, owner, eventName));
+
+        if (!initialized) {
+            return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
+        }
+        String key = StringUtils.joinWith(COLON_DELIMITER, appName, owner, eventName);
+        contextLogger.debug("looking up prefix for key: {}", key);
+        return redisClient.rxGetHashFieldValue(REDIS_ROUTERING_HASH, key)
+                .doOnSuccess(res -> contextLogger.debug("found key {} mapped to {}", key, res))
+                .map(prefix -> {
+                    logger.trace("prefix retrieved: [{}]", key);
+                    HeaderContextV2 context = headerV2.getContext();
+                    context.setOwnerId(headerV2.getContextualOwner());
+                    return Pair.of(headerV2.withContext(context), prefix);
+                })
+                .onErrorResumeNext(ign -> {
+                    String prometheusKey =
+                            StringUtils.joinWith(COLON_DELIMITER, appName, PROMETHEUS_OWNER_ID, eventName);
+                    return redisClient.rxGetHashFieldValue(REDIS_ROUTERING_HASH, prometheusKey)
+                            .doOnSuccess(res -> contextLogger.debug("found key {} mapped to {}", key, res))
+                            .map(prefix -> {
+                                logger.trace("prefix retrieved: [{}:{}:{}][{}]", appName, PROMETHEUS_OWNER_ID,
+                                        eventName, prefix);
+                                HeaderContextV2 context = headerV2.getContext();
+                                context.setOwnerId(PROMETHEUS_OWNER_ID);
+                                return Pair.of(headerV2.withContext(context), prefix);
+                            });
+                })
+                .doOnError(throwable -> logger.debug("Could not find any prefix for key [{}]", key));
     }
 
     private Single<String> getPrefix(String key) {

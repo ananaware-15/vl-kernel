@@ -309,46 +309,6 @@ public class EventUtils {
     }
 
     /**
-     * Get prefix from Redis and sets the Owner in header based on the lookup owner
-     * @param headerV2 - Internal Header Request
-     * @param prefixLookupManager - PrefixLookup Manager Instance
-     * @param logger - ContextLogger
-     * @return Prefix retrieved from Redis or Error if prefix not found
-     */
-    public Single<Pair<HeadersInternalRequestHeaderV2, String>> getPrefix(HeadersInternalRequestHeaderV2 headerV2,
-                                          PrefixLookupManager prefixLookupManager,
-                                          ContextLogger logger) {
-        if (PropertiesUtils.disableRouting()) {
-            return Single.just(Pair.of(headerV2, ""));
-        } else {
-            var appName = headerV2.getContext().getAppName();
-            var owner = headerV2.getContextualOwner();
-            var eventName = headerV2.getEventName();
-            String key = StringUtils.joinWith(COLON_DELIMITER, appName, owner, eventName);
-            logger.trace(String.format("Looking up prefix [%s:%s:%s]", appName, owner, eventName));
-            return prefixLookupManager
-                    .getPrefix(appName, owner, eventName)
-                    .map(prefix -> {
-                        logger.trace("prefix retrieved: [{}]", key);
-                        HeaderContextV2 context = headerV2.getContext();
-                        context.setOwnerId(headerV2.getContextualOwner());
-                        return Pair.of(headerV2.withContext(context), prefix);
-                    })
-                    .onErrorResumeNext(ign ->
-                            prefixLookupManager
-                                    .getPrefix(appName, PROMETHEUS_OWNER_ID, eventName)
-                                    .map(prefix -> {
-                                        logger.trace("prefix retrieved: [{}:{}:{}][{}]", appName, PROMETHEUS_OWNER_ID,
-                                                eventName, prefix);
-                                        HeaderContextV2 context = headerV2.getContext();
-                                        context.setOwnerId(PROMETHEUS_OWNER_ID);
-                                        return Pair.of(headerV2.withContext(context), prefix);
-                                    }))
-                    .doOnError(throwable -> logger.debug("Could not find any prefix for key [{}]", key));
-        }
-    }
-
-    /**
      * get AppName from internal header
      *
      * @param internalHeader - internal header

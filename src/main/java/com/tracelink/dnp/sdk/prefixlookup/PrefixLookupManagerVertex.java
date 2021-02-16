@@ -122,6 +122,12 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager, PrefixLoo
         return StringUtils.joinWith(COLON_DELIMITER, appName, PROMETHEUS_OWNER_ID, eventName);
     }
 
+    /**
+     * Resolve the prefix and gen header
+     * @param headerV2 - the starting header
+     * @param logger - the logger
+     * @return - Header
+     */
     public Single<Pair<HeadersInternalRequestHeaderV2, String>>
             resolvePrefix(final HeadersInternalRequestHeaderV2 headerV2, ContextLogger logger) {
 
@@ -136,11 +142,12 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager, PrefixLoo
         }
 
         contextLogger.debug("looking up prefix for key: {}", key);
-        var oldHeader = Single.just(Triple.of(headerV2, key, prometheusKey));
+        var oldHeader =
+                Single.just(Triple.of(headerV2, key, prometheusKey));
         return Single.zip(oldHeader, redisClient.rxGetMultiHashFieldValue(REDIS_ROUTERING_HASH, keys), Pair::of)
                 .doOnSuccess(pair -> {
                     var response = pair.getValue();
-                    response.forEach((k, value) -> contextLogger.debug("found key {} mapped to {}", k, value));
+                    response.forEach((kkey, value) -> contextLogger.debug("found key {} mapped to {}", kkey, value));
                 })
                 .map(pair -> {
                     var hdr = pair.getKey().getLeft();

@@ -13,7 +13,7 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
-import com.tracelink.dnp.sdk.utils.Schedulers;
+import io.reactivex.schedulers.Schedulers;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -103,7 +103,7 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
         // TODO Fix Error Returned From Blocking Handler, When wrapped in RX-Utils they by default result in a
         //  completion error
         return Single.fromCallable(() -> handleNonRxEvent(input, request, topic))
-                .subscribeOn(Schedulers.get(moduleContext).io());
+                .subscribeOn(Schedulers.io());
     }
 
     private Try<DnpContext> getContext(TLContext context) {

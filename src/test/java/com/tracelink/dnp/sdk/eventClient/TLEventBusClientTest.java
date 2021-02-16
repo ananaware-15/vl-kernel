@@ -23,6 +23,7 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.eventClient.testClasses.BootVerticle;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -40,6 +41,7 @@ import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.spi.cluster.ignite.IgniteClusterManager;
 import org.apache.commons.lang3.reflect.FieldUtils;
+import org.apache.commons.lang3.tuple.Pair;
 import org.apache.curator.test.TestingServer;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -47,6 +49,7 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mockito;
+import org.powermock.api.mockito.PowerMockito;
 import org.testcontainers.shaded.org.apache.commons.io.IOUtils;
 
 import java.io.IOException;
@@ -72,6 +75,7 @@ import static org.hamcrest.Matchers.startsWith;
 import static org.hamcrest.junit.MatcherAssert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.powermock.api.mockito.PowerMockito.mock;
+import static org.powermock.api.mockito.PowerMockito.when;
 
 @RunWith(VertxUnitRunner.class)
 public class TLEventBusClientTest {
@@ -81,7 +85,7 @@ public class TLEventBusClientTest {
     private static Vertx vertx;
     private static TLOpaClient opaClient;
     private ModuleContext moduleContext;
-    private PrefixLookupManager prefixLookupManager;
+    private PrefixLookupManagerVertex prefixLookupManager;
     private ContextLogger contextLogger;
     private static String deploymentId;
     private static TestingServer zkServer;
@@ -147,9 +151,15 @@ public class TLEventBusClientTest {
         //Clearing the ApplicationHealthCheck INSTANCE in case it was already initialized.
         Try.run(() -> FieldUtils.writeDeclaredStaticField(ApplicationHealthCheck.class, "INSTANCE", null, true));
         ApplicationHealthCheck.init(vertx.getDelegate(), 60000L);
-        prefixLookupManager = Mockito.mock(PrefixLookupManagerVertex.class);
+        prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);
+        when(prefixLookupManager.resolvePrefix(any(), any()))
+                .thenAnswer(inv -> {
+                    HeadersInternalRequestHeaderV2 hdr = inv.getArgument(0);
+                    String appName = hdr.getContext().getAppName();
+                    return Single.just(Pair.of(hdr, appName + ":"));
+                });
 
-        Mockito.when(prefixLookupManager.getPrefix(any(), any(), any())).thenReturn(Single.just(moduleContext.getPrefix()));
+        PrefixLookupRegistry.setPrefixLookupManager(prefixLookupManager);
 
         VaultKeyLoader vaultKeyLoader = Mockito.mock(VaultKeyLoader.class);
         KeyPair keyPair = Keys.keyPairFor(SignatureAlgorithm.RS256);

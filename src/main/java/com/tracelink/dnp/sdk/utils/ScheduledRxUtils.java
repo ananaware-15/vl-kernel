@@ -16,12 +16,11 @@ public class ScheduledRxUtils {
     /**
      * Function for converting CompletableFuture to Single.
      *
-     * @param moduleContext - Module context
      * @param future        - Completable future
      * @param <T>           - The input/output type
      * @return Single object
      */
-    public static <T> Single<T> singleFromFuture(ModuleContext moduleContext, CompletionStage<T> future) {
+    public static <T> Single<T> singleFromFuture(CompletionStage<T> future) {
         SingleSubject<T> cs = SingleSubject.create();
         future.whenComplete((variable, error) -> {
             if (error != null) {
@@ -33,18 +32,17 @@ public class ScheduledRxUtils {
             }
         });
 
-        return cs.observeOn(Schedulers.get(moduleContext).io());
+        return cs.observeOn(io.reactivex.schedulers.Schedulers.io());
     }
 
     /**
      * Function for converting CompletableFuture to Maybe.
      *
-     * @param moduleContext - Module context
      * @param future        - Completable future
      * @param <T>           - The input/output type
      * @return Maybe object
      */
-    public static <T> Maybe<T> maybeFromFuture(ModuleContext moduleContext, CompletionStage<T> future) {
+    public static <T> Maybe<T> maybeFromFuture(CompletionStage<T> future) {
         MaybeSubject<T> ms = MaybeSubject.create();
         future.whenComplete((variable, error) -> {
             if (error != null) {
@@ -56,17 +54,16 @@ public class ScheduledRxUtils {
             }
         });
 
-        return ms.observeOn(Schedulers.get(moduleContext).io());
+        return ms.observeOn(io.reactivex.schedulers.Schedulers.io());
     }
 
     /**
      * function for converting CompletableFuture to Completable.
      *
-     * @param moduleContext - Module context
      * @param future        - Completable future
      * @return Completable object
      */
-    public static Completable completableFromFuture(ModuleContext moduleContext, CompletionStage<?> future) {
+    public static Completable completableFromFuture(CompletionStage<?> future) {
         CompletableSubject cs = CompletableSubject.create();
         future.whenComplete((variable, error) -> {
             if (error != null) {
@@ -76,6 +73,6 @@ public class ScheduledRxUtils {
             }
         });
 
-        return cs.observeOn(Schedulers.get(moduleContext).io());
+        return cs.observeOn(io.reactivex.schedulers.Schedulers.io());
     }
 }

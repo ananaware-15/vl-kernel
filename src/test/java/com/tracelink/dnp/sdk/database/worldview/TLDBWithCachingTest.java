@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.database.worldview;
 
-import com.codahale.metrics.Slf4jReporter;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.tracelink.dnp.api.configuration.LoggingConfiguration;
 import com.tracelink.dnp.api.configuration.LoggingLevel;
@@ -9,7 +8,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Filters;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
-import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultEntryImpl;
@@ -20,10 +19,8 @@ import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapterImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBDataCacheConfig;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.ResourceUtils;
-import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.Json;
-import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.client.result.WriteResult;
 import com.tracelink.wv.common.model.context.WriteContext;
@@ -32,7 +29,6 @@ import com.tracelink.wv.common.util.Guid;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
@@ -51,7 +47,6 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -60,7 +55,6 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_GET_HIT;
 import static com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_GET_MISS;
-import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.buildSimpleDnpUserNameEQQuery;
 import static com.tracelink.dnp.sdk.utils.TLDBUtils.insertSchemas;
 import static com.tracelink.dnp.sdk.utils.TLDBUtils.newTLDatabaseRx;
 import static org.junit.Assert.assertEquals;
@@ -72,7 +66,7 @@ import static org.junit.Assert.assertTrue;
  */
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PrepareForTest({BackendRegistries.class})
+@PrepareForTest({BackendRegistries.class,com.tracelink.dnp.sdk.utils.Schedulers.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 @Ignore
 public class TLDBWithCachingTest implements QueryBuilder {
@@ -108,6 +102,8 @@ public class TLDBWithCachingTest implements QueryBuilder {
 
     @Before
     public void before() {
+        TestUtils.setupThreading();
+
         //database1 = newTLDatabaseRx("endToEndTest", DB_NAME_1);
         tlDatabaseRx1 = newTLDatabaseRx("localhost", "9000", "endToEndTest", DB_NAME_1);
         loadSchemasToDatabase(tlDatabaseRx1);
@@ -169,6 +165,7 @@ public class TLDBWithCachingTest implements QueryBuilder {
                                .withDataspace(DATASPACE)
                                .withVertx(vertx)
                                .withCacheAdapter(cacheAdapter)
+                               .withModuleContext(ModuleContext.builder().build())
                                .build();
         Whitebox.setInternalState(tldbDelegator, "internalDatabase", tlDatabaseRx);
 
@@ -242,6 +239,7 @@ public class TLDBWithCachingTest implements QueryBuilder {
         String pagingInfo = null;
         Query query = Filters.query(Filters.equal(schemaId, "index-username", "sam"));
         query.setMaximumResults(5);
+
         do {
             query.setPagingInfo(pagingInfo);
 

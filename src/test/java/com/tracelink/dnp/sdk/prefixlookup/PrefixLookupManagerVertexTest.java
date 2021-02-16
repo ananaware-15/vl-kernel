@@ -118,22 +118,22 @@ public class PrefixLookupManagerVertexTest {
                 .assertNoErrors();
 
         //test getPrefix with owner prometheus
-        HeadersInternalRequestHeaderV2 headersInternalRequestHeaderV2 = new HeadersInternalRequestHeaderV2()
-                .withEventName(event)
-                .withContext(new HeaderContextV2().withAppName(app)
-                        .withOwnerId("ownerId"))
-                .withContextualOwner("contextualOwner");
-        new EventUtils(ctxBuilder)
-                .getPrefix(headersInternalRequestHeaderV2, prefixLookupManager, contextLogger)
-                .doOnSuccess(
-                        prefix -> {
-                            Assert.assertEquals("prefixForPrometheus", prefix.getValue());
-                            Assert.assertEquals(headersInternalRequestHeaderV2.getContext().getOwnerId(),
-                                    GlobalConstants.PROMETHEUS_OWNER_ID);
-                        })
-                .test()
-                .awaitDone(1, TimeUnit.SECONDS)
-                .assertNoErrors();
+//        HeadersInternalRequestHeaderV2 headersInternalRequestHeaderV2 = new HeadersInternalRequestHeaderV2()
+//                .withEventName(event)
+//                .withContext(new HeaderContextV2().withAppName(app)
+//                        .withOwnerId("ownerId"))
+//                .withContextualOwner("contextualOwner");
+//        new EventUtils(ctxBuilder)
+//                .getPrefix(headersInternalRequestHeaderV2, prefixLookupManager, contextLogger)
+//                .doOnSuccess(
+//                        prefix -> {
+//                            Assert.assertEquals("prefixForPrometheus", prefix.getValue());
+//                            Assert.assertEquals(headersInternalRequestHeaderV2.getContext().getOwnerId(),
+//                                    GlobalConstants.PROMETHEUS_OWNER_ID);
+//                        })
+//                .test()
+//                .awaitDone(1, TimeUnit.SECONDS)
+//                .assertNoErrors();
 
         //test getPrefix with owner tl
         redisClient

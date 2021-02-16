@@ -160,12 +160,6 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager, PrefixLoo
                 .doOnError(throwable -> logger.debug("Could not find any prefix for key [{}]", key));
     }
 
-    private Single<String> getPrefix(String key) {
-        contextLogger.debug("looking up prefix for key: {}", key);
-        return redisClient.rxGetHashFieldValue(REDIS_ROUTERING_HASH, key)
-                .doOnSuccess(res -> contextLogger.debug("found key {} mapped to {}", key, res));
-    }
-
     /**
      * Helper method to return all keys and values for debugging
      *

@@ -287,12 +287,15 @@ public class EventClientBase {
     }
 
     private Single<HeaderInfo> createHeaderInfo(String topic, String appName) {
+        logger.info("Entering create header info {}:{}", appName, topic);
         HeadersInternalRequestHeaderV2 eventHeader = utils.createHeaderV2(header, appName, topic);
+        logger.info("Header address info {}:{} [{}:{}]", appName, topic, header.toString(), eventHeader.toString());
         var lookUpMan = (PrefixLookupManagerVertex) PrefixLookupRegistry.getPrefixLookupManager();
         return lookUpMan.resolvePrefix(eventHeader, logger)
                 .map(pair -> {
                     var hdr = pair.getKey();
                     var prefix = pair.getValue();
+                    logger.info("Header address info {}:{} [{}:{}]", appName, topic, prefix, hdr.toString());
                     String decodedHeader = Json.encode(hdr).orElse("");
                     logger.trace("Decoded header: " + decodedHeader);
                     return new HeaderInfo(pair.getKey().getEventName(),

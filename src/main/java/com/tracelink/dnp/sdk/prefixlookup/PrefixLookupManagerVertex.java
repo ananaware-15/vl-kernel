@@ -146,13 +146,13 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager, PrefixLoo
             return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
         }
 
-        contextLogger.debug("looking up prefix for key: {}", key);
+        logger.debug("looking up prefix for key: {}", key);
         var oldHeader =
                 Single.just(Triple.of(headerV2, key, prometheusKey));
         return Single.zip(oldHeader, redisClient.rxGetMultiHashFieldValue(REDIS_ROUTERING_HASH, keys), Pair::of)
                 .doOnSuccess(pair -> {
                     var response = pair.getValue();
-                    response.forEach((kkey, value) -> contextLogger.debug("found key {} mapped to {}", kkey, value));
+                    response.forEach((kkey, value) -> logger.debug("found key {} mapped to {}", kkey, value));
                 })
                 .map(pair -> {
                     var hdr = pair.getKey().getLeft();

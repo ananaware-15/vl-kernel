@@ -294,6 +294,7 @@ public class EventClientBase {
                 .append(Integer.toHexString(System.identityHashCode(headerArg)));
         return sb.toString();
     }
+    
     private Single<HeaderInfo> createHeaderInfo(String topic, String appName) {
         HeadersInternalRequestHeaderV2 eventHeader = utils.createHeaderV2(header, appName, topic);
         logger.debug("Header address info {}:{} [{}:{}]", appName, topic, id(header), id(eventHeader));

@@ -1,12 +1,13 @@
 package com.tracelink.dnp.sdk.authzclient.token;
 
 import com.google.common.collect.Sets;
+import com.tracelink.dnp.api.context.headers.membership.ApplicationMembership;
+import com.tracelink.dnp.api.context.headers.membership.CompanyMembership;
+import com.tracelink.dnp.api.context.headers.membership.ProcessNetworkMembership;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
-import com.tracelink.dnp.pojos.authorizationmanager.tokenv2.ApplicationMembership;
-import com.tracelink.dnp.pojos.authorizationmanager.tokenv2.CompanyMembership;
-import com.tracelink.dnp.pojos.authorizationmanager.tokenv2.ProcessNetworkMembership;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.utils.TokenUtils;
 import com.tracelink.dnp.sdk.authzclient.vault.PublicKeyFactory;
 import com.tracelink.dnp.sdk.exceptions.InternalKeyMismatchException;
 import com.tracelink.dnp.sdk.exceptions.UnauthorizedException;
@@ -267,13 +268,17 @@ public class TLAuthzTokenClient {
                             // Store deserialized CompanyMemberships to expose via context
                             companyMemberships = companyMembershipsInfo
                                     .stream()
-                                    .map(membership -> Json.convertValue(membership, CompanyMembership.class)
+                                    .map(membership -> Json.convertValue(membership,
+                                            com.tracelink.dnp.pojos.authorizationmanager.tokenv2
+                                                    .CompanyMembership.class)
                                             .getOrElseGet(ex -> {
                                                 defaultLogger.error(
                                                         "Failed to deserialize CompanyMembership {}", membership);
-                                                return new CompanyMembership();
+                                                return new com.tracelink.dnp.pojos.authorizationmanager.tokenv2
+                                                        .CompanyMembership();
                                             })
                                     )
+                                    .map(TokenUtils::mapAuthzToApiCompanyMembership)
                                     .collect(Collectors.toList());
 
                             // NOTE: A user should never be associated with more than one company.
@@ -336,12 +341,16 @@ public class TLAuthzTokenClient {
                                         nwkNodeIdSet.add(partnerNodeId);
                                     }
                                 })
-                                .map(membership -> Json.convertValue(membership, ApplicationMembership.class)
+                                .map(membership -> Json.convertValue(membership,
+                                        com.tracelink.dnp.pojos.authorizationmanager.tokenv2
+                                                .ApplicationMembership.class)
                                         .getOrElseGet(ex -> {
                                             defaultLogger.error(
                                                     "Failed to deserialize ApplicationMembership {}", membership);
-                                            return new ApplicationMembership();
+                                            return new com.tracelink.dnp.pojos.authorizationmanager.tokenv2
+                                                    .ApplicationMembership();
                                         }))
+                                .map(TokenUtils::mapAuthzToApiAppMembership)
                                 .collect(Collectors.toList());
                     }
                     return token;
@@ -365,12 +374,15 @@ public class TLAuthzTokenClient {
                                     nwkNodeIdSet.add(partnerNodeId);
                                 }
                             })
-                            .map(membership -> Json.convertValue(membership, ProcessNetworkMembership.class)
+                            .map(membership -> Json.convertValue(membership,
+                                    com.tracelink.dnp.pojos.authorizationmanager.tokenv2.ProcessNetworkMembership.class)
                                     .getOrElseGet(ex -> {
                                         defaultLogger.error(
                                                 "Failed to deserialize ApplicationMembership {}", membership);
-                                        return new ProcessNetworkMembership();
+                                        return new com.tracelink.dnp.pojos.authorizationmanager.tokenv2
+                                                .ProcessNetworkMembership();
                                     }))
+                            .map(TokenUtils::mapAuthzToApiProcessNetworkMembership)
                             .collect(Collectors.toList());
                 }
                 return token;

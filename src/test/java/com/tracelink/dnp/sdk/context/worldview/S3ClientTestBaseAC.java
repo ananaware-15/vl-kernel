@@ -44,6 +44,7 @@ import static org.testcontainers.containers.localstack.LocalStackContainer.Servi
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*",
         "javax.management.*", "javax.net.ssl.*", "javax.crypto.*"})
 @PrepareForTest({Schedulers.class, SchedulerHolder.class})
+@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 public class S3ClientTestBaseAC {
     @ClassRule
     public static LocalStackContainer localstack = new LocalStackContainer()

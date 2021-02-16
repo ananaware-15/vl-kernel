@@ -24,7 +24,7 @@ import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
-import com.tracelink.dnp.sdk.utils.Schedulers;
+import io.reactivex.schedulers.Schedulers;
 import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.sdk.utils.VerticleHelper;
@@ -236,7 +236,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         return initializeDelegates
                 .flatMapCompletable(list -> Observable.fromIterable(list)
                         .flatMapCompletable(pair -> Single.just(pair)
-                                .observeOn(Schedulers.get(moduleContext).io())
+                                .observeOn(Schedulers.io())
                                 .flatMap(this::registerDelegateConsumers)
                                 .ignoreElement()))
                 .andThen(Completable.defer(this::registerDefaultEventHandlers));

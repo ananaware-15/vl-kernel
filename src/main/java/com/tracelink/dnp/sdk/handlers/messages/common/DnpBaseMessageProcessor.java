@@ -19,18 +19,17 @@ import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
-
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
-
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.tuple.Triple;
-
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.PAYLOAD_KEY;
 
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
+
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.PAYLOAD_KEY;
 
 
 abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
@@ -98,7 +97,10 @@ abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     protected Single<MPFIntermidateMessage> makePayloadForJsHandler(MPFIntermidateMessage mpfIntermidateMessage) {
         GenericTLObject payloadObject = new GenericTLObject()
                 .with(PAYLOAD_KEY, mpfIntermidateMessage.getMessageInternal().getPayload());
-        String topicName = mpfIntermidateMessage.getMessageInternal().getMpfHeaderInternal().getPayloadSchemaName();
+        String topicName = FilenameUtils.removeExtension(mpfIntermidateMessage
+                .getMessageInternal()
+                .getMpfHeaderInternal()
+                .getPayloadSchemaName());
         String appName = moduleContext.getAppName();
         mpfIntermidateMessage.setPayload(payloadObject);
         return JsonSchemaManager.getInstance(moduleContext)

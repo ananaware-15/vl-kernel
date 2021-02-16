@@ -21,6 +21,7 @@ import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import org.apache.commons.io.FilenameUtils;
 
 import java.util.List;
 
@@ -92,7 +93,10 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
     }
 
     protected Single<MPFIntermidateMessage> preProcess(MPFIntermidateMessage mpfIntermidateMessage) {
-        String topicName = mpfIntermidateMessage.getMessageInternal().getMpfHeaderInternal().getPayloadSchemaName();
+        String topicName = FilenameUtils.removeExtension(mpfIntermidateMessage
+                .getMessageInternal()
+                .getMpfHeaderInternal()
+                .getPayloadSchemaName());
         String appName = moduleContext.getAppName();
         return MessageUtils.decodePayload(mpfIntermidateMessage, moduleContext).map(decodedPayload -> {
             mpfIntermidateMessage.setPayload(decodedPayload);

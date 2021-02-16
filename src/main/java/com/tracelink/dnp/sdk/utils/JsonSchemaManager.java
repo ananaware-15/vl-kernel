@@ -70,12 +70,12 @@ public class JsonSchemaManager {
 
             // If not header load event from cache or populate cache
             if (!topic.contains("headers:")) {
-                String eventName = format("%s/%s.json", EVENTS_KEY, topic);
                 if (StringUtils.isEmpty(appName)) {
                     return Maybe.error(new BadRequestException("appName cannot be null or empty"));
                 }
-                String typeName = format("%s/%s", TYPES_KEY, topic);
-                String relationshipName =  format("%s/%s", RELATIONSHIPS_KEY, topic);
+                String eventName = format("%s/%s.json", EVENTS_KEY, topic);
+                String typeName = format("%s/%s.json", TYPES_KEY, topic);
+                String relationshipName =  format("%s/%s.json", RELATIONSHIPS_KEY, topic);
                 contextLogger.debug("Finding schemas for app : " + appName);
                 return SchemasRepo.getInstance(vertx, contextLogger).getSchemasForApp(appName)
                     .flatMap(mapOfSchemas -> Maybe.fromCallable(() -> {

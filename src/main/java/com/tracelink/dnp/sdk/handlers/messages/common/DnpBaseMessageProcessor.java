@@ -92,10 +92,12 @@ abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
                             getAnnotationInformation().map(TLMessageHandler::messageService).orElse(StringUtils.EMPTY);
 
                     MPFHeaderInternal headerInternal = new MPFHeaderInternal();
-                    headerInternal.setInputMessageType(imMessage.getMessageInternal().getMpfHeaderInternal().getInputMessageType());
+                    headerInternal.setInputMessageType(
+                            imMessage.getMessageInternal().getMpfHeaderInternal().getInputMessageType());
                     headerInternal.setDestinationMessageService(messageService);
 
-                    CallStackUtils.pushMessageToCallStack(moduleContext, logger, imMessage.getMessageInternal(), headerInternal);
+                    CallStackUtils.pushMessageToCallStack(moduleContext, logger,
+                            imMessage.getMessageInternal(), headerInternal);
                     return imMessage;
                 });
     }

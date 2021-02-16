@@ -99,6 +99,20 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager, PrefixLoo
         return getPrefix(key);
     }
 
+
+    private Single<String> getPrefix(String key) {
+        contextLogger.debug("looking up prefix for key: {}", key);
+        return redisClient.rxGetHashFieldValue(REDIS_ROUTERING_HASH, key)
+                .doOnSuccess(res -> contextLogger.debug("found key {} mapped to {}", key, res));
+    }
+
+
+    /**
+     * Lookup Prefix based passed Headers
+     * @param headerV2 Internal Headers Request
+     * @param logger Logger
+     * @return Pair of Updated Headers and Prefix
+     */
     public Single<Pair<HeadersInternalRequestHeaderV2, String>>
             resolvePrefix(final HeadersInternalRequestHeaderV2 headerV2, ContextLogger logger) {
         var appName = headerV2.getContext().getAppName();
@@ -134,12 +148,6 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager, PrefixLoo
                             });
                 })
                 .doOnError(throwable -> logger.debug("Could not find any prefix for key [{}]", key));
-    }
-
-    private Single<String> getPrefix(String key) {
-        contextLogger.debug("looking up prefix for key: {}", key);
-        return redisClient.rxGetHashFieldValue(REDIS_ROUTERING_HASH, key)
-                .doOnSuccess(res -> contextLogger.debug("found key {} mapped to {}", key, res));
     }
 
     /**

@@ -12,6 +12,7 @@ public class EnvironmentUtils {
     private static final int MESSAGE_RETRIES = getValue("MESSAGE_RETRIES", 5);
     private static final int EVENT_PROCESSOR_BUFFER_SIZE = getValue("EVENT_PROCESSOR_BUFFER_SIZE", 256);
     private static final int THREAD_POOL_SIZE = getValue("THREAD_POOL_SIZE", 20);
+    private static final int KERNEL_THREAD_POOL_SIZE = getValue("KERNEL_THREAD_POOL_SIZE", 100);
 
     /**
      * Get the current namespace (aka environment).
@@ -66,6 +67,15 @@ public class EnvironmentUtils {
      */
     public static int getThreadPoolSize() {
         return THREAD_POOL_SIZE;
+    }
+
+    /**
+     * Gets the size of the kernel thread pool shared among modules running in the container.
+     *
+     * @return Thread pool size
+     */
+    public static int getKernelThreadPoolSize() {
+        return KERNEL_THREAD_POOL_SIZE;
     }
 
     /**

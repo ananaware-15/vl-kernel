@@ -203,8 +203,8 @@ public class ContextTestHelper {
         holder = mock(SchedulerHolder.class);
 
         when(holder.computation()).thenReturn(io.reactivex.schedulers.Schedulers.trampoline());
-        when(holder.io()).thenReturn(io.reactivex.schedulers.Schedulers.trampoline());
-        when(holder.newThread()).thenReturn(io.reactivex.schedulers.Schedulers.trampoline());
+        when(holder.event()).thenReturn(io.reactivex.schedulers.Schedulers.trampoline());
+        when(holder.worker()).thenReturn(io.reactivex.schedulers.Schedulers.trampoline());
 
         mockStatic(Schedulers.class);
         BDDMockito.given(Schedulers.get(anyString())).willReturn(holder);

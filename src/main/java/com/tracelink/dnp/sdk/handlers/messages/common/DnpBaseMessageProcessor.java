@@ -2,7 +2,7 @@ package com.tracelink.dnp.sdk.handlers.messages.common;
 
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
-import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -83,16 +83,21 @@ abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
                 .ifPresent(fm -> fm.notifyOnUpdate(sourceCodeLocation, reloadFileMethod));
     }
 
-    protected void pushMessageToCallStack(MPFIntermidateMessage imMessage) {
-        String messageService =
-                getAnnotationInformation().map(TLMessageHandler::messageService).orElse(StringUtils.EMPTY);
+    protected Single<MPFIntermidateMessage> pushMessageToCallStack(MPFIntermidateMessage imMessage) {
+        return imMessage.getContext()
+                .switchIfEmpty(Single.error(new MPFInternalServerErrorException("Failed to get DnpContextRx")))
+                .map(TLContext::log)
+                .map(logger -> {
+                    String messageService =
+                            getAnnotationInformation().map(TLMessageHandler::messageService).orElse(StringUtils.EMPTY);
 
-        MPFHeaderInternal headerInternal = new MPFHeaderInternal();
-        headerInternal.setInputMessageType(imMessage.getMessageInternal().getMpfHeaderInternal().getInputMessageType());
-        headerInternal.setDestinationMessageService(messageService);
+                    MPFHeaderInternal headerInternal = new MPFHeaderInternal();
+                    headerInternal.setInputMessageType(imMessage.getMessageInternal().getMpfHeaderInternal().getInputMessageType());
+                    headerInternal.setDestinationMessageService(messageService);
 
-        ContextLogger logger = imMessage.getContext().blockingGet().log();
-        CallStackUtils.pushMessageToCallStack(moduleContext, logger, imMessage.getMessageInternal(), headerInternal);
+                    CallStackUtils.pushMessageToCallStack(moduleContext, logger, imMessage.getMessageInternal(), headerInternal);
+                    return imMessage;
+                });
     }
 
     @Override

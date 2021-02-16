@@ -123,7 +123,7 @@ public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
     @Override
     public Single<List<MessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         return Single.just(mpfIntermidateMessage)
-                .doOnSuccess(this::pushMessageToCallStack)
+                .flatMap(this::pushMessageToCallStack)
                 .flatMap(this::preProcess)
                 .flatMap(this::handleMessage)
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(defaultLogger))

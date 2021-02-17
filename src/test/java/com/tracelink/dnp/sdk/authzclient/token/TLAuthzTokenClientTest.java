@@ -648,19 +648,16 @@ public class TLAuthzTokenClientTest {
         // membership 1 - processNetworkId1 &  networkNodeId1
         Map<String, Object> m1 = generateProcessNetworkMembership(
                 processNetworkId1, networkNodeId1, processNetworkName1, processNetworkOwnerNetworkNodeId, roles);
-        // membership 2 - processNetworkId1 &  networkNodeId1
+        // membership 2 - processNetworkId1 &  networkNodeId2
         Map<String, Object> m2 = generateProcessNetworkMembership(
                 processNetworkId1, networkNodeId2, processNetworkName2, processNetworkOwnerNetworkNodeId, roles);
         // membership 3 - processNetworkId2 &  networkNodeId2
         Map<String, Object> m3 = generateProcessNetworkMembership(
-                processNetworkId2, networkNodeId1, processNetworkName1, processNetworkOwnerNetworkNodeId, roles);
-        // membership 4 - processNetworkId2 &  networkNodeId2
-        Map<String, Object> m4 = generateProcessNetworkMembership(
                 processNetworkId2, networkNodeId2, processNetworkName2, processNetworkOwnerNetworkNodeId, roles);
 
         // processNetworkId 1 - link to two networkNodeId (networkNodeId1, networkNodeId2)
         // processNetworkId 2 - link to two networkNodeId (networkNodeId2)
-        List<Map<String, Object>> processNetworkMemberships = List.of(m1, m2, m4);
+        List<Map<String, Object>> processNetworkMemberships = List.of(m1, m2, m3);
         String jwt1 = Jwts.builder()
             .setExpiration(DateTime.now().plusHours(1).toDate())
             .setIssuedAt(DateTime.now().toDate())
@@ -930,7 +927,7 @@ public class TLAuthzTokenClientTest {
         String roleNetworkNodeId1 = uuid();
         String roleNetworkNodeId2 = uuid();
 
-        // Generate permissions for app membership roles
+        // Generate permissions for roles
         Map<String, Object> permission1 = generatePermission(
                 permissionDisplayName1, permissionName1, permissionType1, true);
         Map<String, Object> permission2 = generatePermission(
@@ -939,7 +936,7 @@ public class TLAuthzTokenClientTest {
         permissions.add(permission1);
         permissions.add(permission2);
 
-        // Generate app membership roles
+        // Generate roles
         Map<String, Object> role1 = generateAccessRole(roleName1, roleNetworkNodeId1, permissions);
         Map<String, Object> role2 = generateAccessRole(roleName2, roleNetworkNodeId2, permissions);
         List<Map<String, Object>> roles = new ArrayList<>();

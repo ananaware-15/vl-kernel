@@ -19,10 +19,10 @@ import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
+import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.util.json.JsonAttributes;
 import io.reactivex.Maybe;
@@ -66,6 +66,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
 import static org.apache.commons.lang3.StringUtils.isEmpty;
@@ -79,18 +80,16 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     /**
      * Package-private Constructor. Use S3ClientRxBuilder with build() method
      *
-     * @param vertx                    Vertx instance
-     * @param headers                  event headers
-     * @param clientConfig             {@link AwsClientConfiguration}
-     * @param s3Client                 Aws S3 client
-     * @param s3AsyncClient            Aws S3 async client
-     * @param s3MetricRegistry         S3 Metric Registry
-     * @param schemaValidator          SchemaValidator instance to validate modeled objects against the provided schema
-     * @param policyClientRx           The policyClient to use when checking authz policies
-     * @param messageClientRx          The messageClient to use when publishing fact messages
-     * @param isFactGenerationDisabled Flag to indicate if fact generation should be disabled
-     * @param wvAccessControls         The access control parameters
-     * @param contextLogger            context logger {@link ContextLogger}
+     * @param vertx            Vertx instance
+     * @param headers          event headers
+     * @param clientConfig     {@link AwsClientConfiguration}
+     * @param s3Client         Aws S3 client
+     * @param s3AsyncClient    Aws S3 async client
+     * @param s3MetricRegistry S3 Metric Registry
+     * @param schemaValidator  SchemaValidator instance to validate modeled objects against the provided schema
+     * @param policyClientRx   The policyClient to use when checking authz policies
+     * @param wvAccessControls The access control parameters
+     * @param contextLogger    context logger {@link ContextLogger}
      */
     S3ClientRxImpl(
             Vertx vertx,
@@ -715,7 +714,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         .key(generateKey(s3TypeEnum, keyRelative))
                         .build());
 
-        Single<CreateMultipartUploadResponse> action = ScheduledRxUtils.singleFromFuture(moduleContext, response);
+        Single<CreateMultipartUploadResponse> action = ScheduledRxUtils.singleFromFuture(response);
 
         return wrapInMetricsSingle(action, S3MetricRegistry.S3MetricsEnum.CREATE_MULTIPART_UPLOAD);
     }
@@ -745,7 +744,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 .eTag(response.eTag())
                                 .build());
 
-        Single<CompletedPart> action = ScheduledRxUtils.singleFromFuture(moduleContext, part);
+        Single<CompletedPart> action = ScheduledRxUtils.singleFromFuture(part);
 
         return wrapInMetricsSingle(action, S3MetricRegistry.S3MetricsEnum.UPLOAD_PART);
     }
@@ -773,7 +772,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         CompletableFuture<CompleteMultipartUploadResponse> response =
                 s3AsyncClient.completeMultipartUpload(completeMultipartUploadRequest);
 
-        Single<CompleteMultipartUploadResponse> action = ScheduledRxUtils.singleFromFuture(moduleContext, response);
+        Single<CompleteMultipartUploadResponse> action = ScheduledRxUtils.singleFromFuture(response);
 
         return wrapInMetricsSingle(action, S3MetricRegistry.S3MetricsEnum.COMPLETE_MULTIPART_UPLOAD);
     }
@@ -799,7 +798,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         CompletableFuture<AbortMultipartUploadResponse> response =
                 s3AsyncClient.abortMultipartUpload(abortMultipartUploadRequest);
 
-        Single<AbortMultipartUploadResponse> action = ScheduledRxUtils.singleFromFuture(moduleContext, response);
+        Single<AbortMultipartUploadResponse> action = ScheduledRxUtils.singleFromFuture(response);
 
         return wrapInMetricsSingle(action, S3MetricRegistry.S3MetricsEnum.ABORT_MULTIPART_UPLOAD);
     }
@@ -837,12 +836,26 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             String keyRelative,
             JsonObject jsonObject,
             boolean update) {
-        return validateJsonObject(jsonObject, keyRelative).toSingle()
-                // extract metadata
+
+        AtomicBoolean processNetworkIdExists = new AtomicBoolean(false);
+
+        return extractSchemaIdAndSchemaVersion(jsonObject)
+                .map(pair -> getSchema(pair.getLeft(), pair.getRight()))
+                .map(schemaTry -> {
+                    Schema schema = schemaTry.get();
+                    if (doesProcessNetworkIdExistsInSchema(schema)) {
+                        processNetworkIdExists.set(true);
+                    }
+                    return validateJsonObject(schema, jsonObject, keyRelative).get();
+                })
+                .toSingle()
                 .map(isValid -> extractMetadataFromJsonObject(jsonObject))
                 // prepare metadata to store in S3
                 .map(metadata -> {
                     metadata.put(OWNER_ID, ownerId);
+                    if (processNetworkIdExists.get() && processNetworkId != null) {
+                        metadata.put(PROCESS_NETWORK_ID, processNetworkId);
+                    }
                     jsonObject.forEach(entry -> {
                         String key = entry.getKey();
                         if (key.equals(JsonAttributes.DATA)) {
@@ -874,37 +887,22 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 "application/octet-stream", metadataToS3, false);
                     } else {
                         // if delta calculation is required
+                        FactGenerator.Action action = FactGenerator.Action.CREATE;
                         if (update) {
-                            // if update operation
-                            return getModeledObjectInternal(s3TypeEnum, keyRelative).toSingle()
-                                    .flatMap(objectFromStore -> processPipelineRequest(jsonObject, objectFromStore,
-                                            FactGenerator.Action.UPDATE)
-                                            .map(contextPack -> {
-                                                if (isFactGenerationDisabled) {
-                                                    contextLogger.info("Fact generation is disabled");
-                                                    return contextPack;
-                                                } else {
-                                                    return publishFactMessageRx(contextPack);
-                                                }
-                                            })
-                                            .map(PipelineRequestContextPack::getPipelineRequestContextList)
-                                            .flatMap(contexts -> putObjectInternal(s3TypeEnum, keyRelative, bytes,
-                                                    "application/octet-stream", metadataToS3, true)));
-                        } else {
-                            // if put operation
-                            return processPipelineRequest(jsonObject, new JsonObject(), FactGenerator.Action.CREATE)
-                                    .map(contextPack -> {
-                                        if (isFactGenerationDisabled) {
-                                            contextLogger.info("Fact generation is disabled");
-                                            return contextPack;
-                                        } else {
-                                            return publishFactMessageRx(contextPack);
-                                        }
-                                    })
-                                    .map(PipelineRequestContextPack::getPipelineRequestContextList)
-                                    .flatMap(contexts -> putObjectInternal(s3TypeEnum, keyRelative, bytes,
-                                            "application/octet-stream", metadataToS3, false));
+                            action = FactGenerator.Action.UPDATE;
                         }
+                        return processPipelineRequest(jsonObject, new JsonObject(), action)
+                                .map(contextPack -> {
+                                    if (isFactGenerationDisabled) {
+                                        contextLogger.info("Fact generation is disabled");
+                                        return contextPack;
+                                    } else {
+                                        return publishFactMessageRx(contextPack);
+                                    }
+                                })
+                                .map(PipelineRequestContextPack::getPipelineRequestContextList)
+                                .flatMap(contexts -> putObjectInternal(s3TypeEnum, keyRelative, bytes,
+                                        "application/octet-stream", metadataToS3, false));
                     }
                 });
     }
@@ -950,7 +948,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
         CompletableFuture<PutObjectResponse> response =
                 s3AsyncClient.putObject(request, AsyncRequestBody.fromBytes(bytes));
-        return ScheduledRxUtils.singleFromFuture(moduleContext, response);
+        return ScheduledRxUtils.singleFromFuture(response);
     }
 
 
@@ -989,7 +987,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                         }
                                     })
                                     .map(PipelineRequestContextPack::getPipelineRequestContextList)
-                                    .map(contexts -> ScheduledRxUtils.singleFromFuture(moduleContext, s3AsyncClient.deleteObject(request)))
+                                    .map(contexts -> ScheduledRxUtils.singleFromFuture(
+                                            s3AsyncClient.deleteObject(request)))
                                     .map(deleteObjectResponse -> {
                                         contextLogger.debug("Successfully deleted object with key: {}", keyRelative);
                                         return true;
@@ -999,7 +998,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                         return Single.just(false);
                                     });
                         } else {
-                            return ScheduledRxUtils.singleFromFuture(moduleContext, s3AsyncClient.deleteObject(request))
+                            return ScheduledRxUtils.singleFromFuture(s3AsyncClient.deleteObject(request))
                                     .map(deleteObjectResponse -> {
                                         contextLogger.debug("Successfully deleted object with key: {}", keyRelative);
                                         return true;
@@ -1012,7 +1011,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     });
         } else {
             // unmodeled object
-            return ScheduledRxUtils.singleFromFuture(moduleContext, s3AsyncClient.deleteObject(request))
+            return ScheduledRxUtils.singleFromFuture(s3AsyncClient.deleteObject(request))
                     .map(deleteObjectResponse -> {
                         contextLogger.debug("Successfully deleted object with key: {}", keyRelative);
                         return true;

@@ -31,6 +31,12 @@
       "index": true,
       "store": true
     },
+    "objectType": {
+      "type": "text",
+      "analyzer": "standard",
+      "index": true,
+      "store": true
+    },
     "objectTypeSchemaVersion": {
       "type": "integer",
       "index": true,

@@ -22,6 +22,7 @@ import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.ConsoleContextLogger;
 import com.tracelink.dnp.sdk.utils.LocalFileSystem;
@@ -37,6 +38,7 @@ import io.vertx.reactivex.RxHelper;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
+import org.apache.commons.lang3.tuple.Pair;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -142,11 +144,12 @@ public class JsTestBase extends ContextTestHelper {
         var logger = new ConsoleContextLogger(this.getClass().getSimpleName());
         contextLogger = Mockito.spy(logger);
 
-        PrefixLookupManager prefixLookupManager = PowerMockito.mock(PrefixLookupManager.class);
-        when(prefixLookupManager.getPrefix(anyString(), anyString(), anyString()))
+        PrefixLookupManagerVertex prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);
+        when(prefixLookupManager.resolvePrefix(any(), any()))
                 .thenAnswer(inv -> {
-                    String appName = inv.getArgument(0);
-                    return Single.just(appName + ":");
+                    HeadersInternalRequestHeaderV2 hdr = inv.getArgument(0);
+                    String appName = hdr.getContext().getAppName();
+                    return Single.just(Pair.of(hdr, appName + ":"));
                 });
 
         PrefixLookupRegistry.setPrefixLookupManager(prefixLookupManager);
@@ -210,6 +213,7 @@ public class JsTestBase extends ContextTestHelper {
 
     protected HeadersInternalRequestHeaderV2 createRequestHeader() {
         return new HeadersInternalRequestHeaderV2()
+                .withContextualOwner("contextOwner")
                 .withContext(createHeaderContext("foo"))
                 .withDataspace("default")
                 .withEventName("foo:foo-bar:v1")

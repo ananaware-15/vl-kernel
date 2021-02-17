@@ -6,7 +6,7 @@
     <modelVersion>4.0.0</modelVersion>
     <groupId>com.tracelink</groupId>
     <artifactId>lib-dnp-javasdk</artifactId>
-    <version>2.16.0-SNAPSHOT</version>
+    <version>2.18.0-SNAPSHOT</version>
 
     <properties>
         <checkstyle.puppycrawl.version>6.18</checkstyle.puppycrawl.version>
@@ -19,6 +19,7 @@
         <jaeger.version>1.1.0</jaeger.version>
         <ignite.version>2.8.1</ignite.version>
         <graalvm.version>20.1.0</graalvm.version>
+        <fasterxml.jackson.version>2.11.1</fasterxml.jackson.version>
         <!--<schema.location>/repos/prometheus/data-schemas</schema.location>-->
         <!-- Only for debug, won't take effect unless force Plugin to load schema from local-->
         <schema.location>Your-Local-Path</schema.location>
@@ -78,13 +79,39 @@
         </dependency>
 
         <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-core</artifactId>
+            <version>${fasterxml.jackson.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+            <version>${fasterxml.jackson.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>com.fasterxml.jackson.dataformat</groupId>
+            <artifactId>jackson-dataformat-yaml</artifactId>
+            <version>${fasterxml.jackson.version}</version>
+        </dependency>
+
+        <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.4.0</version>
+            <version>1.5.0</version>
             <exclusions>
                 <exclusion>
-                    <groupId>com.fasterxml.jackson.core</groupId>
-                    <artifactId>jackson-databind</artifactId>
+                    <artifactId>com.fasterxml.jackson.core</artifactId>
+                    <groupId>jackson-core</groupId>
+                </exclusion>
+                <exclusion>
+                    <artifactId>com.fasterxml.jackson.core</artifactId>
+                    <groupId>jackson-databind</groupId>
+                </exclusion>
+                <exclusion>
+                    <artifactId>com.fasterxml.jackson.dataformat</artifactId>
+                    <groupId>jackson-dataformat-yaml</groupId>
                 </exclusion>
             </exclusions>
         </dependency>
@@ -98,19 +125,19 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-           <version>2.17.0</version>
+           <version>2.20.0</version>
         </dependency>
 
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>1.4.0-integration-1.4.0-SNAPSHOT</version>
+            <version>1.5.0</version>
         </dependency>
 
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-sm-client</artifactId>
-            <version>1.2.0</version>
+            <version>1.3.0</version>
         </dependency>
 
         <dependency>
@@ -128,13 +155,27 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-redis</artifactId>
-            <version>2.5.5</version>
+            <version>2.6.0</version>
         </dependency>
 
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-kafka-client</artifactId>
             <version>1.1.0</version>
+            <exclusions>
+                <exclusion>
+                    <artifactId>com.fasterxml.jackson.core</artifactId>
+                    <groupId>jackson-core</groupId>
+                </exclusion>
+                <exclusion>
+                    <artifactId>com.fasterxml.jackson.core</artifactId>
+                    <groupId>jackson-databind</groupId>
+                </exclusion>
+                <exclusion>
+                    <artifactId>com.fasterxml.jackson.dataformat</artifactId>
+                    <groupId>jackson-dataformat-yaml</groupId>
+                </exclusion>
+            </exclusions>
         </dependency>
 
         <dependency>
@@ -249,6 +290,13 @@
             <version>1.0.1</version>
         </dependency>
 
+        <!-- https://mvnrepository.com/artifact/com.uber.rxdogtag/rxdogtag -->
+        <dependency>
+            <groupId>com.uber.rxdogtag</groupId>
+            <artifactId>rxdogtag</artifactId>
+            <version>1.0.1</version>
+        </dependency>
+
         <dependency>
             <groupId>io.micrometer</groupId>
             <artifactId>micrometer-registry-prometheus</artifactId>
@@ -258,7 +306,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>dnp-vertx-ignite</artifactId>
-            <version>4.1.1-milestone5-tl</version>
+            <version>4.1.2-milestone5-tl</version>
         </dependency>
 
         <dependency>
@@ -475,6 +523,10 @@
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>
+                    <groupId>jackson-core</groupId>
+                </exclusion>
+                <exclusion>
+                    <artifactId>com.fasterxml.jackson.core</artifactId>
                     <groupId>jackson-databind</groupId>
                 </exclusion>
             </exclusions>
@@ -655,11 +707,8 @@
                     <sourceDirectory>${basedir}</sourceDirectory>
                     <schemas>
                         <param>schemas/types/system:tldbQueryScope:v1</param>
-
                         <param>schemas/events/authorization-manager:get-policies-for-application:v1</param>
                         <param>schemas/events/authorization-manager:get-policies-for-application-response:v1</param>
-                        <param>schemas/events/workflow-manager:read-workflow-version:v1</param>
-                        <param>schemas/events/workflow-manager:read-workflow-version-response:v1</param>
 
                         <param>schemas/events/application-manager:fetch-message-services-response:v1</param>
                         <param>schemas/events/application-manager:fetch-message-types-response:v1</param>
@@ -668,6 +717,10 @@
                         <param>schemas/types/workflow-manager:actionTransitionMessage:v1</param>
                         <param>schemas/events/workflow-manager:read-workflow-version:v1</param>
                         <param>schemas/events/workflow-manager:read-workflow-version-response:v1</param>
+                        <param>schemas/events/network-administration:get-solutionId:v1</param>
+                        <param>schemas/events/network-administration:get-solutionId-response:v1</param>
+
+                        <param>schemas/types/message-service-manager:timerMessagePayload:v1</param>
                     </schemas>
                 </configuration>
                 <executions>

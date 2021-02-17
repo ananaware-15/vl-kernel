@@ -8,7 +8,7 @@ public class DataObject {
     private List<String> types = Lists.newArrayList();
     private List<String> relationships = Lists.newArrayList();
 
-    DataObject() {
+    public DataObject() {
     }
 
     public List<String> getTypes() {

@@ -219,6 +219,7 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
                 .map(payload -> DnpIntermediateRequest.<String>builder()
                         .withEvent(event)
                         .withHandlerContext(context)
+                        .withHeaders(header)
                         .withPayload(payload)
                         .build()
                 ).orElseThrow(RuntimeException::new);
@@ -304,6 +305,7 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
                 .map(payload -> DnpIntermediateRequest.<String>builder()
                         .withEvent(event)
                         .withHandlerContext(context)
+                        .withHeaders(header)
                         .withPayload(payload)
                         .build()
                 ).orElseThrow(RuntimeException::new);
@@ -351,6 +353,7 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
                 .map(payload -> DnpIntermediateRequest.<String>builder()
                         .withEvent(event)
                         .withHandlerContext(context)
+                        .withHeaders(header)
                         .withPayload(payload)
                         .build()
                 ).orElseThrow(RuntimeException::new);

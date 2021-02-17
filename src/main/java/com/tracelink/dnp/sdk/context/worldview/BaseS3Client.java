@@ -104,31 +104,18 @@ import static org.apache.commons.lang3.StringUtils.join;
 /**
  * Class to hold common functionalities between rx and non-rx client
  */
-public abstract class BaseS3Client {
-
-    protected static final String OWNER_ID = "ownerId";
-    protected static final String PARTNER_NODE_ID = "partnerNodeId";
-    protected static final String SCHEMA_ID = "schemaId";
-    protected static final String SCHEMA_VERSION = "objectTypeSchemaVersion";
-    protected static final String OBJECT_TYPE = "objectType";
-
+public abstract class BaseS3Client extends BaseWorldviewClient {
     protected Map<String, S3BucketConfiguration> bucketMap;
     protected Map<Class<? extends IS3Category>, List<String>> s3TypeToBucketMap;
     protected String defaultBucketName;
 
     protected final S3Presigner presigner;
-    protected final String dataspace;
-    protected final String application;
-    protected final String ownerId;
 
-    protected final ContextLogger contextLogger;
     protected final S3MetricRegistry s3MetricRegistry;
-    protected final SchemaValidator schemaValidator;
     protected final S3Configuration s3Configuration;
     protected final S3Client s3Client;
     protected final S3AsyncClient s3AsyncClient;
     protected final Vertx vertx;
-    protected final WvAccessControls wvAccessControls;
     protected final ModuleContext moduleContext;
 
     protected final MessageClient messageClient;
@@ -162,17 +149,12 @@ public abstract class BaseS3Client {
                            boolean isFactGenerationDisabled,
                            WvAccessControls wvAccessControls,
                            ModuleContext moduleContext) {
+        super(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls);
         this.vertx = vertx;
-        this.ownerId = dnpHeaderData.getOwnerId();
-        this.dataspace = dnpHeaderData.getDataSpace();
-        this.application = dnpHeaderData.getAppName();
-        this.contextLogger = contextLogger;
         this.s3Configuration = clientConfig.getS3Configuration();
         this.s3Client = s3Client;
         this.s3AsyncClient = s3AsyncClient;
-        this.schemaValidator = schemaValidator;
         this.s3MetricRegistry = s3MetricRegistry;
-        this.wvAccessControls = wvAccessControls;
         this.messageClient = messageClient;
         this.messageClientRx = messageClientRx;
         this.moduleContext = moduleContext;
@@ -718,11 +700,11 @@ public abstract class BaseS3Client {
             GetObjectRequest request = GetObjectRequest.builder()
                     .bucket(bucket)
                     .key(fullKey)
-                    .range("bytes=-1")
+//                    .range("bytes=-1")
                     .build();
 
-            return ScheduledRxUtils.singleFromFuture(moduleContext,
-                    s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))
+            return ScheduledRxUtils
+                    .singleFromFuture(s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))
                     .flatMap(response -> Single.just(true))
                     .onErrorResumeNext(ex -> {
                         if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
@@ -749,11 +731,11 @@ public abstract class BaseS3Client {
             GetObjectRequest request = GetObjectRequest.builder()
                     .bucket(bucket)
                     .key(fullKey)
-                    .range("bytes=-1")
+//                    .range("bytes=-1")
                     .build();
 
-            return ScheduledRxUtils.singleFromFuture(moduleContext,
-                    s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))
+            return ScheduledRxUtils
+                    .singleFromFuture(s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))
                     .map(response -> response.response().metadata())
                     .map(this::convertMetadataKeysToCamelCase)
                     .map(this::removeSchemaPrefixFromMetadata)
@@ -793,14 +775,6 @@ public abstract class BaseS3Client {
                 }).toList();
     }
 
-    protected void gorBuilder(String bucketName, String key, GetObjectRequest.Builder gor) {
-        gor.key(key).bucket(bucketName);
-    }
-
-    protected void porBuilder(String bucketName, String key, PutObjectRequest.Builder por) {
-        por.key(key).bucket(bucketName);
-    }
-
     /**
      * internal implementation of getTags
      *
@@ -826,7 +800,7 @@ public abstract class BaseS3Client {
                             .key(generateKey(s3TypeEnum, keyRelative))
                             .build();
 
-                    return ScheduledRxUtils.singleFromFuture(moduleContext, s3AsyncClient.getObjectTagging(request))
+                    return ScheduledRxUtils.singleFromFuture(s3AsyncClient.getObjectTagging(request))
                             .toMaybe();
                 });
     }
@@ -882,7 +856,7 @@ public abstract class BaseS3Client {
         CompletableFuture<ListObjectsV2Response> responseFromS3Future =
                 s3AsyncClient.listObjectsV2(requestBuilder.build());
         Single<ListObjectsV2Response> responseFromS3 =
-                ScheduledRxUtils.singleFromFuture(moduleContext, responseFromS3Future);
+                ScheduledRxUtils.singleFromFuture(responseFromS3Future);
 
         return responseFromS3.flatMap(resp -> responseFromS3.map(ListObjectsV2Response::contents)
                 .flattenAsObservable(items -> items)
@@ -942,13 +916,13 @@ public abstract class BaseS3Client {
     protected int getSchemaVersionFromJsonObject(JsonObject jsonObject) throws BadRequestException {
         // check if null
         if (jsonObject == null || !jsonObject.containsKey(SCHEMA_VERSION)) {
-            throw new BadRequestException("jsonObject or objectTypeSchemaVersion in jsonObject is null");
+            throw new BadRequestException("jsonObject or schemaVersion in jsonObject is null");
         }
 
         // check if schemaVersion and is blank
         Integer schemaVersion = MapUtils.getInteger(jsonObject.getMap(), SCHEMA_VERSION);
         if (schemaVersion == null) {
-            throw new BadRequestException("objectTypeSchemaVersion is blank");
+            throw new BadRequestException("schemaVersion is blank");
         }
         return schemaVersion;
     }
@@ -962,113 +936,34 @@ public abstract class BaseS3Client {
      */
     protected Single<Boolean> hasAccess(S3TypeEnum s3TypeEnum, String keyRelative) {
         // get the metadata
-        return getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative))
-                .map(metadata -> hasAccess(keyRelative, metadata))
-                .onErrorResumeNext(e -> {
-                    contextLogger.debug("Failed to verify if the user has access on object: {}", keyRelative, e);
-                    return Single.just(false);
-                });
+        return hasAccess(s3TypeEnum, keyRelative, false);
     }
 
     /**
      * Check if user has access to read, update and delete
      *
+     * @param s3TypeEnum  s3TypeEnum
      * @param keyRelative keyRelative
-     * @param metadata    S3 metadata
      * @return true if has access, else false
      */
-    protected boolean hasAccess(String keyRelative, Map<String, String> metadata) throws Exception {
-        if (isAccessControlsDisabled) {
-            return true;
-        }
-
-        // metadata should not be null
-        if (isNull(metadata)) {
-            return false;
-        }
-        metadata = removeSchemaPrefixFromMetadata(metadata);
-
-        final String dataOwnerId = metadata.getOrDefault(OWNER_ID, null);
-        final String dataPartnerNodeId = metadata.getOrDefault(PARTNER_NODE_ID, null);
-        final String dataSchemaId = metadata.getOrDefault(SCHEMA_ID, null);
-        final Integer dataObjectTypeSchemaVersion = Optional.ofNullable(metadata.get(SCHEMA_VERSION))
-                .map(Integer::parseInt)
-                .orElse(null);
-
-        // TODO: Remove this logic once data have been migrated to contain ownerId
-        if (isEmpty(dataOwnerId)) {
-            return true;
-        }
-        // keyRelative, ownerId should not be empty
-        if (isEmpty(keyRelative) || isEmpty(ownerId)) {
-            return false;
-        }
-        if (dataSchemaId == null) { // handle unmodeled object
-            return ownerId.equals(dataOwnerId);
-        }
-
-        Schema schema = schemaValidator.getSchema(dataSchemaId, dataObjectTypeSchemaVersion);
-
-        boolean isLinkingEnabled = !isEmpty(dataSchemaId)
-                && isLinkingEnabled(dataSchemaId, isLinkingOn, linkingOffObjectTypes);
-
-        boolean result;
-
-        if (isLinkingEnabled) {
-
-            if (tokenClient != null) {
-                result = hasApplicationAccess(schema,
-                        tokenClient.getMembershipNetworkNodeId(ownerId, application),
-                        dataPartnerNodeId,
-                        ownerId,
-                        dataOwnerId);
-            } else {
-                result = false;
-            }
-
-            contextLogger.debug("Checking if the user has application access on key:{}, result:{}",
-                    keyRelative, result);
-
-        } else {
-            result = ownerId.equals(dataOwnerId);
-        }
-
-        return result;
+    protected Single<Boolean> hasAccess(S3TypeEnum s3TypeEnum, String keyRelative, boolean isUpdate) {
+        // get the metadata
+        return getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative))
+                .map(this::convertMetadataForAccessControl)
+                .map(accessControlFields -> {
+                    return wvAccessControls.hasAccess(keyRelative, accessControlFields, dnpHeaderData,
+                            isUpdate, schemaValidator);
+                });
     }
 
-    /**
-     * Check if user has application access to this record
-     *
-     * @param schema                  schema
-     * @param appMembershipNetworkIds network node ids for the this user application memberships
-     * @param dataPartnerNodeId       partner node id from data
-     * @param requestOwnerId          ownerId from request
-     * @param dataOwnerId             ownerId from data
-     * @return true if has access, else false
-     */
-    protected boolean hasApplicationAccess(Schema schema,
-                                                Set<String> appMembershipNetworkIds,
-                                                String dataPartnerNodeId,
-                                                String requestOwnerId,
-                                                String dataOwnerId) {
+    protected boolean hasAccess(String keyRelative, Map<String, String> metadata) throws Exception {
+        return hasAccess(keyRelative, metadata, false);
+    }
 
-        if (CollectionUtils.isEmpty(appMembershipNetworkIds)) {
-            return false;
-        }
-
-        if (isNotEmpty(requestOwnerId)) {
-            if (AccessControlHelper.isAppOwner(requestOwnerId, appMembershipNetworkIds)) {
-                return requestOwnerId.equals(dataOwnerId);
-            } else {
-                // Check if partnerNodeId exists in the schema. If it doesn't exist we return false
-                // This is not supposed to happen when linking is on, otherwise it's a modeling error.
-                if (schema.getDataNode().findValue(PARTNER_NODE_ID) == null) {
-                    return false;
-                }
-                return requestOwnerId.equals(dataOwnerId) && appMembershipNetworkIds.contains(dataPartnerNodeId);
-            }
-        }
-        return false;
+    protected boolean hasAccess(String keyRelative, Map<String, String> metadata, boolean isUpdate) throws Exception {
+        metadata = removeSchemaPrefixFromMetadata(metadata);
+        return wvAccessControls.hasAccess(keyRelative, convertMetadataForAccessControl(metadata),
+                dnpHeaderData, isUpdate, schemaValidator);
     }
 
     /**
@@ -1081,6 +976,26 @@ public abstract class BaseS3Client {
         Map<String, String> result = new HashMap<>();
         metadata.keySet().forEach(key ->
                 result.put(CaseUtils.snakeCaseToCamelCase(key), metadata.get(key)));
+        return result;
+    }
+
+    /**
+     * Convert metadata keys from snake_case to camelCase and convert schemaVersion from String
+     * to Integer
+     *
+     * @param metadata metadata with keys in snake_case
+     * @return metadata with keys in camelCase
+     */
+    protected Map<String, Object> convertMetadataForAccessControl(Map<String, String> metadata) {
+        Map<String, Object> result = new HashMap<>();
+        metadata.keySet().forEach(key -> {
+            if (CaseUtils.snakeCaseToCamelCase(key).equals(SCHEMA_VERSION)) {
+                var schemaVersion = Integer.valueOf(metadata.get(key));
+                result.put(CaseUtils.snakeCaseToCamelCase(key), schemaVersion);
+            } else {
+                result.put(CaseUtils.snakeCaseToCamelCase(key), metadata.get(key));
+            }
+        });
         return result;
     }
 
@@ -1180,22 +1095,50 @@ public abstract class BaseS3Client {
     }
 
     /**
+     * Internal method to extract schemaId and schemaVersion from jsonObject
+     *
+     * @param jsonObject jsonObject
+     * @return a Pair of schemaId and schemaVersion
+     */
+    protected Try<Pair<String, Integer>> extractSchemaIdAndSchemaVersion(JsonObject jsonObject) {
+        return Try.of(() -> {
+            String schemaId = getSchemaIdFromJsonObject(jsonObject);
+            int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
+            return Pair.of(schemaId, schemaVersion);
+        });
+    }
+
+    /**
+     * Internal method to get the schema with the given schemaId and schemaVersion from schemaValidator
+     *
+     * @param schemaId      schemaId
+     * @param schemaVersion schemaVersion
+     * @return schema
+     */
+    protected Try<Schema> getSchema(String schemaId, int schemaVersion) {
+        return Try.of(() -> {
+            Schema schema = schemaValidator.getSchema(schemaId, schemaVersion);
+            if (schema == null) {
+                throw schemaNotFoundException(schemaId, schemaVersion);
+            }
+            return schema;
+        });
+    }
+
+    protected boolean doesProcessNetworkIdExistsInSchema(Schema schema) {
+        return schema.getDataNode().get(PROCESS_NETWORK_ID) != null;
+    }
+
+    /**
      * Internal method to validate if a modeled json object is valid
      *
+     * @param schema      schema
      * @param jsonObject  jsonObject
      * @param keyRelative keyRelative
      * @return a boolean value indicating if the json object is valid
      */
-    protected Try<Boolean> validateJsonObject(JsonObject jsonObject, String keyRelative) {
-        String schemaId;
-        int schemaVersion;
+    protected Try<Boolean> validateJsonObject(Schema schema, JsonObject jsonObject, String keyRelative) {
         try {
-            schemaId = getSchemaIdFromJsonObject(jsonObject);
-            schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
-            Schema schema = schemaValidator.getSchema(schemaId, schemaVersion);
-            if (schema == null) {
-                return Try.failure(schemaNotFoundException(schemaId, schemaVersion));
-            }
             schemaValidator.validateData(schema, JsonUtils.fromString(jsonObject.toString())).get();
             return Try.success(true);
         } catch (Exception e) {
@@ -1251,7 +1194,6 @@ public abstract class BaseS3Client {
      * @param objectFromStore   objectFromStore
      * @param action            action
      * @return PipelineRequestContextPack
-     * @throws Exception in case of unable to process the pipeline request
      */
     protected Single<PipelineRequestContextPack> processPipelineRequest(
             JsonObject objectFromRequest, JsonObject objectFromStore, FactGenerator.Action action) throws Exception {
@@ -1266,8 +1208,8 @@ public abstract class BaseS3Client {
         PipelineRequestContext context = PipelineRequestContext.builder()
                 .setDataModel(dataModel)
                 .setObjectId(ProcessChainUtils.extractId(dataModel).get())
-                .setBusinessObjectName(ProcessChainUtils.extractObjectType(dataModel).get())
-                .setBusinessObjectVersion(ProcessChainUtils.extractDataVersion(dataModel).get())
+                .setObjectSchemaName(ProcessChainUtils.extractObjectType(dataModel).get())
+                .setObjectSchemaVersion(ProcessChainUtils.extractDataVersion(dataModel).get())
                 .setOnBehalfOfApplication("onBehalfOfApplication")
                 .setPayloadFromRequest(ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromRequest))
                 .setPayloadFromStore(ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromStore))
@@ -1317,10 +1259,15 @@ public abstract class BaseS3Client {
 
     private Single<Boolean> hasAccessToS3Object(S3TypeEnum s3TypeEnum, S3Object s3Object) {
         return getObjectMetadata(getBucketByType(s3TypeEnum), s3Object.key())
-                .map(metadata -> hasAccess(s3Object.key(), metadata))
-                .onErrorResumeNext(e -> {
-                    contextLogger.debug("Failed to verify if the user has access on object: {}", s3Object.key(), e);
-                    return Single.just(false);
+                .map(this::convertMetadataForAccessControl)
+                .map(accessControlFields -> {
+                    // if user does not have access, return false
+                    if (!wvAccessControls.hasAccess(s3Object.key(), accessControlFields,
+                            dnpHeaderData, false, schemaValidator)) {
+                        return false;
+                    } else {
+                        return true;
+                    }
                 });
     }
 

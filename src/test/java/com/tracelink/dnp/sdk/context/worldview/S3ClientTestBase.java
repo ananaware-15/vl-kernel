@@ -1,44 +1,29 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
-import com.google.common.collect.Sets;
-import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.transport.MessageClient;
-import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
-import com.tracelink.dnp.pojos.headers.HeaderContextV2;
-import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.transport.MessageClientImpl;
-import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
-import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
-import com.tracelink.dnp.sdk.models.HelloRequest;
-import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
-import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
-import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
-import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.utils.SchedulerHolder;
 import com.tracelink.dnp.sdk.utils.Schedulers;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
-import io.reactivex.Completable;
-import io.reactivex.Single;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
-import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
-import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
-import org.apache.kafka.clients.producer.Producer;
+import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.ClassRule;
 import org.junit.Ignore;
 import org.junit.Rule;
 import org.junit.rules.TestName;
-import org.mockito.BDDMockito;
+import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mock;
-import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.testcontainers.containers.localstack.LocalStackContainer;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
@@ -47,25 +32,8 @@ import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
 
-import java.util.Map;
-
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMPFKafkaMessageInternal;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessageInternal;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockHeadersInternalRequestHeaderV2;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockRecordMetadata;
 import static java.lang.String.format;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.spy;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
-import static org.powermock.api.mockito.PowerMockito.mockStatic;
-import static org.powermock.api.mockito.PowerMockito.doNothing;
-import static org.powermock.api.mockito.PowerMockito.mockStatic;
-import static org.powermock.api.mockito.PowerMockito.whenNew;
 import static org.testcontainers.containers.localstack.LocalStackContainer.Service.S3;
 
 /**
@@ -73,7 +41,12 @@ import static org.testcontainers.containers.localstack.LocalStackContainer.Servi
  * Sets up the LocalStack (stand-in for AWS s3) and the 2 AWS s3 clients that get
  * used by s3ClientImpl and s3ClientRxImpl.
  */
+@RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*",
+        "javax.management.*", "javax.net.ssl.*", "javax.crypto.*"})
 @PrepareForTest({Schedulers.class, SchedulerHolder.class})
+@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 public class S3ClientTestBase {
     @ClassRule
     public static LocalStackContainer localstack = new LocalStackContainer()
@@ -106,6 +79,11 @@ public class S3ClientTestBase {
     protected static S3Client awsS3Client; //synchronous s3Client is used by s3ClientRxImpl in few cases
     @Mock
     protected static S3AsyncClient awsAsyncS3Client;
+
+    @Before
+    public void beforeEach() throws Exception {
+        TestUtils.setupThreading();
+    }
 
     @BeforeClass
     public static void before() {
@@ -155,14 +133,7 @@ public class S3ClientTestBase {
         //create the AwsClientConfiguration
         awsClientConfiguration = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
 
-        SchedulerHolder holder = PowerMockito.mock(SchedulerHolder.class);
-        PowerMockito.when(holder.computation()).thenReturn(io.reactivex.schedulers.Schedulers.trampoline());
-        PowerMockito.when(holder.io()).thenReturn(io.reactivex.schedulers.Schedulers.trampoline());
-        PowerMockito.when(holder.newThread()).thenReturn(io.reactivex.schedulers.Schedulers.trampoline());
-
-        mockStatic(Schedulers.class);
-        BDDMockito.given(Schedulers.get(anyString())).willReturn(holder);
-        BDDMockito.given(Schedulers.get(any(ModuleContext.class))).willReturn(holder);
+        TestUtils.setupThreading();
     }
 
     @Rule
@@ -175,12 +146,5 @@ public class S3ClientTestBase {
      */
     public String getTestName() {
         return testName.getMethodName();
-    }
-
-    public static TLAuthzTokenClient mockOwnerMemberships(String appOwnerId, String appName) {
-        TLAuthzTokenClient tokenClient = mock(TLAuthzTokenClient.class);
-        when(tokenClient.getMembershipNetworkNodeId(appOwnerId, appName)).thenReturn(Sets.newHashSet(appOwnerId));
-        when(tokenClient.getNetworkNodeId()).thenReturn(appOwnerId);
-        return tokenClient;
     }
 }

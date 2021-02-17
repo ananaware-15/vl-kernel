@@ -25,7 +25,7 @@ public abstract class BaseS3ClientBuilder<T extends BaseS3ClientBuilder<T>> exte
     private S3AsyncClient s3AsyncClient;
     private boolean isFactGenerationDisabled = false;
     private static final Set<String> REQUIRED_FIELDS = Sets.newHashSet(
-            "s3MetricRegistry", "s3Client", "s3AsyncClient", "messageClient", "messageClientRx");
+            "s3MetricRegistry", "s3Client", "s3AsyncClient");
 
     /**
      * Construct an S3Client builder.

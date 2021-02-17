@@ -16,6 +16,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.reactivex.Single;
@@ -65,7 +66,7 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
         String userSchemaStr = ResourceUtils.loadResource("s3/schemas/user-schema.json");
         schemas.add(userSchemaStr);
 
-        schemaValidator = new SchemaValidator();
+        schemaValidator = new SchemaValidator(SchemaType.S3);
         Try.run(() -> {
             // init schema validator
             schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(schemas).get());
@@ -88,17 +89,19 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
         Mockito.when(dnpPolicyClientImplMock.verify("policy that returns false")).thenReturn(Try.success(false));
         Mockito.when(dnpContextMock.policy()).thenReturn(dnpPolicyClientImplMock);
 
-        TLAuthzTokenClient tokenClientMock = mockOwnerMemberships(ownerId, appName);
+        TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null);
         boolean isLinkingOn = true;
         Set<String> linkingOffObjectTypes = new HashSet<>();
 
-        WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn,
-                linkingOffObjectTypes);
+        WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock,
+                isLinkingOn,
+                linkingOffObjectTypes,
+                contextLogger);
 
 
         Map<String, String> metadata = new HashMap<>();
         metadata.put("schemaId", "user-schema.json");
-        metadata.put("objectTypeSchemaVersion", "1");
+        metadata.put("schemaVersion", "1");
         metadata.put("ownerId", "tracelink");
         metadata.put("partnerNodeId", ownerId);
 
@@ -123,8 +126,7 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
 
         clientUnderTest2 = Mockito.spy(client);
         PowerMockito.doReturn(false)
-                .when((BaseS3Client) clientUnderTest2, "hasApplicationAccess", Mockito.any(),
-                        Mockito.anySet(), Mockito.anyString(), Mockito.anyString(), Mockito.anyString());
+                .when((BaseS3Client) clientUnderTest2, "hasAccess", Mockito.anyString(), Mockito.any(), Mockito.anyBoolean());
         PowerMockito.doReturn(Single.just(metadata))
                 .when(clientUnderTest2, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
     }
@@ -187,7 +189,7 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
     public JsonObject getJsonObject() {
         return new JsonObject()
                 .put("schemaId", "user-schema.json")
-                .put("objectTypeSchemaVersion", 1)
+                .put("schemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("partnerNodeId", ownerId)
                         .put("firstName", "Mickey")

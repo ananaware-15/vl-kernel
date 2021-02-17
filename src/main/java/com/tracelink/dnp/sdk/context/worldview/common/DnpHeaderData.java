@@ -15,4 +15,6 @@ public interface DnpHeaderData {
     String getAppName();
 
     String getDataSpace();
+
+    String getProcessNetworkId();
 }

@@ -47,6 +47,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Properties;
 import java.util.concurrent.ConcurrentMap;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
@@ -215,6 +216,9 @@ public abstract class ClientFactory {
      */
     protected void createIndices(RestHighLevelClient restHighLevelClient) {
         Try.run(() -> {
+            final Properties props = System.getProperties();
+            props.setProperty("jdk.internal.httpclient.disableHostnameVerification", Boolean.TRUE.toString());
+
             String writeOnceIndex = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.WRITE_ONCE);
             String writeOnceInitialIndex = writeOnceIndex + "-000001";
             String writeOnceIndexTemplate = writeOnceIndex + "_template";
@@ -254,6 +258,9 @@ public abstract class ClientFactory {
                 restHighLevelClient.indices().create(createIndexRequest, RequestOptions.DEFAULT);
 
             }
+        }).andFinally(() -> {
+            final Properties props = System.getProperties();
+            props.setProperty("jdk.internal.httpclient.disableHostnameVerification", Boolean.FALSE.toString());
         }).getOrElseGet(ex -> {
             contextLogger.error("Exception thrown when creating Elasticsearch indices",
                     ex);

@@ -19,14 +19,12 @@ import com.tracelink.dnp.sdk.health.check.TldbHealthCheck;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
-import com.tracelink.dnp.sdk.mpf.repo.TLActivityHandlersRepo;
-import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
-import com.tracelink.dnp.sdk.mpf.repo.TLNotificationHandlersRepo;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
-import com.tracelink.dnp.sdk.utils.Schedulers;
+import io.reactivex.schedulers.Schedulers;
 import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.sdk.utils.VerticleHelper;
@@ -238,7 +236,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         return initializeDelegates
                 .flatMapCompletable(list -> Observable.fromIterable(list)
                         .flatMapCompletable(pair -> Single.just(pair)
-                                .observeOn(Schedulers.get(moduleContext).io())
+                                .observeOn(Schedulers.io())
                                 .flatMap(this::registerDelegateConsumers)
                                 .ignoreElement()))
                 .andThen(Completable.defer(this::registerDefaultEventHandlers));
@@ -268,7 +266,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     private Completable createPolicyLoader() {
         ContextLogger policyLogger = Utils.createLogger(
-                Utils.STARTUP_DATASPACE, "authorization-manager:policy", Utils.STARTUP_OWNERID,
+                GlobalConstants.STARTUP_DATASPACE, "authorization-manager:policy", GlobalConstants.LOGGER_OWNER_ID,
                 getClass(), null, moduleContext);
 
         this.policyLoader = TLPolicyLoader.create(vertx,
@@ -343,8 +341,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
             this.parent = parent;
             this.defaultLogger = Utils.createLogger(
-                    Utils.STARTUP_DATASPACE, Utils.STARTUP_EVENTNAME, Utils.STARTUP_OWNERID,
-                    this.getClass(), logLicensePlate.generateChildLicensePlate(), parent.moduleContext);
+                    GlobalConstants.STARTUP_DATASPACE, GlobalConstants.STARTUP_EVENTNAME,
+                    GlobalConstants.LOGGER_OWNER_ID, this.getClass(), logLicensePlate.generateChildLicensePlate(),
+                    parent.moduleContext);
         }
 
         protected abstract ApplicationVerticleType getType();

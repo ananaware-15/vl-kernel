@@ -22,7 +22,7 @@ import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.utils.CommonEventHandlerHelper;
-import com.tracelink.dnp.sdk.utils.Schedulers;
+import io.reactivex.schedulers.Schedulers;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
@@ -94,7 +94,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .andThen(Maybe.defer(() -> createStartupContext(moduleContext, config)))
                 .doOnSuccess(ctx -> startupContext = ctx)
                 .doOnError(err -> defaultLogger.error("Failed to build startupContext", err))
-                .observeOn(Schedulers.get(moduleContext).io())
+                .observeOn(Schedulers.io())
                 .ignoreElement()
                 .andThen(Completable.defer(() -> registerEventHandlers(config, scannerResults.getEventHandlers())))
                 .doOnError(err -> defaultLogger.error(errMsg, getType(), "event handlers", err))

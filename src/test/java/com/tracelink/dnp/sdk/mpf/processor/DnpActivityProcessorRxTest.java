@@ -11,6 +11,7 @@ package com.tracelink.dnp.sdk.mpf.processor;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
@@ -18,9 +19,6 @@ import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.handlers.messages.rx.TLActivityMessageHandlerRx;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturn;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnError;
-import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
-import com.tracelink.dnp.api.messages.TLActivityRequestMessage;
-import com.tracelink.dnp.api.messages.TLDeciderMessageReturnError;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
 import com.tracelink.dnp.api.messages.TLMessageErrorType;
@@ -73,16 +71,16 @@ public class DnpActivityProcessorRxTest extends MPFTestBaseHelper {
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** Begin Test %s", DnpActivityProcessorRxTest.class));
+        System.out.println("**** Begin Test " + DnpActivityProcessorRxTest.class);
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
         moduleContext = ConfigUtilsForTest.getGeneralModuleContext();
-        JsonObject moduleConfig = new JsonObject(moduleContext.getConfigMap());
     }
+
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** End Test %s", DnpActivityProcessorRxTest.class));
+        System.out.println("**** End Test " + DnpActivityProcessorRxTest.class);
         System.out.println("*************************************************************");
     }
 
@@ -104,6 +102,8 @@ public class DnpActivityProcessorRxTest extends MPFTestBaseHelper {
         activityMessageHandlerRx = mock(Activity.class);
         messageInternal = MPFBaseUtil.createMockActivityRequestMessageInternal();
         context = mock(DnpContextRx.class);
+        ContextLogger logger = mock(ContextLogger.class);
+        Mockito.when(context.log()).thenReturn(logger);
         mpfContext = mock(MPFContext.class);
         mpfIntermidateMessage = new MPFIntermidateMessage(messageInternal, Maybe.just(context),
                 mpfContext);

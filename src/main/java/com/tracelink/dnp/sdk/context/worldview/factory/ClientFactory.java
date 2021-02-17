@@ -272,7 +272,7 @@ public abstract class ClientFactory {
                             ConcurrentMap<String, String> testMapping = pairList
                                     .stream()
                                     .collect(Collectors.toConcurrentMap(
-                                            pair -> "types/" + pair.getLeft(),
+                                            pair -> SchemasRepo.ES_SCHEMAS_KEY + "/" + pair.getLeft(),
                                             pair -> pair.getRight())
                                     );
 
@@ -280,7 +280,7 @@ public abstract class ClientFactory {
                             schemasRepo.appendSchemasForAppNonRx(dnpHeaderData.getAppName(), testMapping);
 
                             List<String> schemas = schemasRepo
-                                    .getListOfTypesAndRelationshipsSchemasForAppNonRx(dnpHeaderData.getAppName());
+                                    .getListOfESSchemasForAppNonRx(dnpHeaderData.getAppName());
 
                             return schemaValidator.toRegistryInfoList(schemas);
                         }

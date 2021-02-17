@@ -25,6 +25,8 @@ import com.tracelink.dnp.sdk.events.client.models.VertxEvent;
 import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.metrics.EventBusMetrics;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
@@ -315,35 +317,23 @@ public class TLEventClient implements Events {
                 .doOnError(ex -> contextLogger.error("Failed to create event: " + ex.getMessage()));
     }
 
+
     private Single<HeaderInfo> createHeaderInfo(String topic, String appName) {
         HeadersInternalRequestHeaderV2 eventHeader = utils.createHeaderV2(header, appName, topic);
-        String decodedHeder = Json.encode(eventHeader).orElse("");
-        contextLogger.trace("Decoded header: " + decodedHeder);
-        return getPrefix(eventHeader)
-                .map(prefix -> new HeaderInfo(eventHeader.getEventName(),
-                        decodedHeder,
-                        eventHeader.getHeaderVersion(),
-                        eventHeader.getContext().getAppName(),
-                        eventHeader.getContext().getOwnerId(),
-                        prefix));
-    }
-
-    private Single<String> getPrefix(HeadersInternalRequestHeaderV2 headerV2) {
-        if (propertiesUtils.disableRouting()) {
-            return Single.just("");
-        } else {
-            contextLogger.trace(String.format("Looking up prefix [%s:%s:%s]", headerV2.getContext().getAppName(),
-                    headerV2.getContext().getOwnerId(), headerV2.getEventName()));
-            return prefixLookupManager
-                    .getPrefix(headerV2.getContext().getAppName(),
-                            headerV2.getContext().getOwnerId(),
-                            headerV2.getEventName())
-                    .doOnSuccess(prefix -> {
-                        contextLogger.trace(String.format("prefix retrieved: [%s:%s:%s][%s]",
-                                headerV2.getContext().getAppName(), headerV2.getContext().getOwnerId(),
-                                headerV2.getEventName(), prefix));
-                    });
-        }
+        var lookUpMan = (PrefixLookupManagerVertex) PrefixLookupRegistry.getPrefixLookupManager();
+        return lookUpMan.resolvePrefix(eventHeader, contextLogger)
+                .map(pair -> {
+                    var hdr = pair.getKey();
+                    var prefix = pair.getValue();
+                    String decodedHeader = Json.encode(hdr).orElse("");
+                    contextLogger.trace("Decoded header: " + decodedHeader);
+                    return new HeaderInfo(pair.getKey().getEventName(),
+                            decodedHeader,
+                            hdr.getHeaderVersion(),
+                            hdr.getContext().getAppName(),
+                            hdr.getContextualOwner(),
+                            prefix);
+                });
     }
 
     private Single<TopicAndDeliveryOptions> createDeliveryOptions(HeaderInfo header) {

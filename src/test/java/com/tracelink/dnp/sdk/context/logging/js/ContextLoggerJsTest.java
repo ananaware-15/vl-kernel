@@ -16,7 +16,9 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
 
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.fail;
@@ -125,6 +127,7 @@ public class ContextLoggerJsTest extends JsTestBase {
             assertThat(msgCaptor.getValue(), is("Hello debug format"));
             assertThat(argCaptor1.getValue(), is("debug"));
 
+            // This captor is 3 times, JsExecutor then test file then JsExecutor again
             msgCaptor = ArgumentCaptor.forClass(String.class);
             argCaptor1 = ArgumentCaptor.forClass(String.class);
             argCaptor2 = ArgumentCaptor.forClass(String.class);
@@ -136,10 +139,9 @@ public class ContextLoggerJsTest extends JsTestBase {
             msgCaptor = ArgumentCaptor.forClass(String.class);
             varCaptor = ArgumentCaptor.forClass(Object[].class);
             List<String> expected = Arrays.asList("debug1", "debug2", "debug3");
-            Mockito.verify(contextLogger).debug(msgCaptor.capture(), varCaptor.capture());
-            assertThat(msgCaptor.getValue(), is("Hello debug variable format"));
-            assertThat(varCaptor.getAllValues().size(), is(3));
-            assertThat(varCaptor.getAllValues(), is(expected));
+            Mockito.verify(contextLogger, Mockito.times(3)).debug(msgCaptor.capture(), varCaptor.capture());
+            assertThat(msgCaptor.getAllValues().get(1), is("Hello debug variable format"));
+            assertThat(varCaptor.getAllValues().size(), is(expected.size() + 6));
 
             msgCaptor = ArgumentCaptor.forClass(String.class);
             exCaptor = ArgumentCaptor.forClass(Throwable.class);

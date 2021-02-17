@@ -36,11 +36,14 @@ import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
+import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.sdk.utils.Schedulers;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -55,7 +58,6 @@ import io.reactivex.MaybeSource;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
 import io.reactivex.functions.Function;
-import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.eventbus.ReplyException;
 import io.vertx.core.json.Json;
@@ -75,7 +77,6 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.ExecutorService;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
@@ -93,7 +94,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         PARSE_CONTEXT = JsonPath.using(jpConfig);
     }
 
-    protected final ExecutorService threadPool;
     protected final Vertx vertx;
     protected JsonObject moduleConfig;
     protected ModuleContext moduleContext;
@@ -122,7 +122,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
     protected DnpBaseEventProcessor(DnpEventProcessorBuilder builder) {
         this.vertx = builder.getVertx();
-        this.threadPool = builder.getThreadPool();
         this.moduleConfig = JsonObject.of(builder.getConfig().getMap());
         this.prefix = builder.getPrefix();
         this.moduleContext = builder.getModuleContext();
@@ -222,13 +221,15 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     protected abstract Try<TLHandler> getAnnotationInformation();
 
     private ContextLogger createLogger(String licensePlate) {
+        LogLicensePlate logLicensePlate = new LogLicensePlate(licensePlate);
         return Utils.createLogger("default", "startup", "prometheus",
-                this.getClass(), licensePlate, moduleContext);
+                this.getClass(), logLicensePlate.generateChildLicensePlate(), moduleContext);
     }
 
     private ContextLogger createLogger(HeadersInternalRequestHeaderV2 headers) {
+        LogLicensePlate logLicensePlate = new LogLicensePlate(headers.getLicensePlate());
         return Utils.createLogger(headers.getDataspace(), headers.getEventName(),
-                headers.getContext().getOwnerId(), getLoggerName(), headers.getLicensePlate(),
+                headers.getContext().getOwnerId(), getLoggerName(), logLicensePlate.generateChildLicensePlate(),
                 moduleContext);
     }
 
@@ -264,12 +265,16 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                             .observeOn(RxHelper.scheduler(vertx.getDelegate()),
                                     false, EnvironmentUtils.getEventProcessorBufferSize())
                             .doOnNext(s -> messageConsumer.pause())
-                            .flatMapSingle(request -> {
+                            .flatMapCompletable(request -> {
                                 messageConsumer.resume();
-                                var timerStart = Timer.start();
-                                return processEvent(request, topic, replyTopic).toSingleDefault(timerStart);
+                                return Completable.defer(() -> {
+                                    var timerStart = Timer.start();
+                                    return processEvent(request, topic, replyTopic)
+                                            .doOnComplete(() -> timerStart.stop(processEventTimer));
+                                }).subscribeOn(Schedulers.get(moduleContext).worker());
                             })
-                            .subscribe(this::handleOnComplete, ex -> logExceptionForConsumer(ex, messageConsumer));
+                            .subscribe(() -> handleOnComplete(messageConsumer),
+                                    ex -> logExceptionForConsumer(ex, messageConsumer));
                     defaultLogger.debug("Registered event handler [{}] @ [{}]", topic, address);
 
                     return messageConsumer;
@@ -281,12 +286,12 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 });
     }
 
-    private void handleOnComplete(Timer.Sample processTimer) {
-        processTimer.stop(processEventTimer);
+    private void handleOnComplete(MessageConsumer<String> consumer) {
+        defaultLogger.info("Event handler [{}] has completed", consumer.address());
     }
 
     private void logExceptionForConsumer(Throwable ex, MessageConsumer<String> consumer) {
-        defaultLogger.error("Something went wrong with handler {" + consumer.address() + "}", ex);
+        defaultLogger.error("Something went wrong with handler [" + consumer.address() + "]", ex);
     }
 
     private Maybe<DnpIntermediateRequest<String>> failedExtraction(Message<String> request,
@@ -329,6 +334,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
     private Maybe<DnpIntermediateRequest<String>> extractHeadersAndBuildContext(Message<String> event, String topic) {
         return eventUtils.getHeadersFromEB(event)
+                .doOnSuccess(hdr -> CallStackUtils.pushEventToCallStack(moduleContext, createLogger(hdr), hdr))
                 .flatMap(headerV2 -> createIntermediateRequest(event, headerV2, topic));
     }
 
@@ -342,7 +348,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .toMaybe()
                 .zipWith(buildContext(headers), (payload, context) -> Pair.of(context, payload))
                 .flatMap(pair -> doesTopicMatch(pair, event, topic))
-                .flatMap(pair -> buildRequest(pair, event));
+                .flatMap(pair -> buildRequest(pair, headers, event));
     }
 
     protected abstract Maybe<TLContext> buildContext(HeadersInternalRequestHeaderV2 headers, ContextLogger logger);
@@ -365,21 +371,22 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     }
 
     private Maybe<DnpIntermediateRequest<String>> buildRequest(Pair<TLContext, String> contextPayload,
+                                                               HeadersInternalRequestHeaderV2 headers,
                                                                Message<String> event) {
         return Try.of(() -> DnpIntermediateRequest.<String>builder()
                 .withEvent(event)
                 .withHandlerContext(contextPayload.getLeft())
+                .withHeaders(headers)
                 .withPayload(contextPayload.getRight())
                 .build())
                 .toMaybe();
     }
 
-    protected Try<DnpIntermediateRequest<V>> buildResponse(Message<String> event,
-                                                           TLContext context,
-                                                           V payload) {
+    protected Try<DnpIntermediateRequest<V>> buildResponse(DnpIntermediateRequest<String> input, V payload) {
         return Try.of(() -> DnpIntermediateRequest.<V>builder()
-                .withEvent(event)
-                .withHandlerContext(context)
+                .withEvent(input.event())
+                .withHandlerContext(input.context())
+                .withHeaders(input.headers())
                 .withPayload(payload)
                 .build());
     }
@@ -406,7 +413,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                                                             String topic) {
         var log = input.context().log();
         return retrieveBodyFromS3IfNecessary(input.context(), input.payload())
-                .flatMap(payload -> buildRequest(Pair.of(input.context(), payload), input.event()).toSingle())
+                .flatMap(payload ->
+                        buildRequest(Pair.of(input.context(), payload), input.headers(), input.event()).toSingle())
                 .onErrorResumeNext(ex -> {
                     String msg = "Failed to retrieve large message body";
                     log.error(msg, ex);
@@ -432,8 +440,9 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
     private Single<DnpIntermediateRequest<V>> invokeHandler(DnpIntermediateRequest<String> input, String topic) {
 
-        return handleEventBase(input, JacksonCodec.decodeValue(input.payload(), requestClass), topic)
-                .onErrorResumeNext(err -> handleException(input, err, topic));
+        return Single.just(input)
+                .flatMap(in -> handleEventBase(in, JacksonCodec.decodeValue(in.payload(), requestClass), topic)
+                        .onErrorResumeNext(err -> handleException(in, err, topic)));
     }
 
     private Single<DnpIntermediateRequest<V>> handleEventBase(DnpIntermediateRequest<String> input,
@@ -441,7 +450,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                                               String topic) {
 
         return Single.just(input)
-                .observeOn(Schedulers.io())
+                .observeOn(Schedulers.get(moduleContext).event())
                 .doOnSuccess(in -> logRequest(in.context().log(), topic, request))
                 .flatMap(in -> handleEvent(in, request, topic))
                 .doOnSuccess(req -> {
@@ -509,7 +518,10 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private Single<Pair<DeliveryOptions, DnpIntermediateRequest<String>>> createAndValidateResponse(
             DnpIntermediateRequest<V> input,
             String replyTopic) {
-        return Single.just(createSuccessMessage(input, replyTopic))
+        return Single.just(input)
+                .doOnSuccess(in ->
+                        CallStackUtils.popEventFromCallStack(moduleContext, in.context().log(), in.headers()))
+                .map(in -> createSuccessMessage(in, replyTopic))
                 .flatMap(responsePair -> this.validateResponse(input, replyTopic, responsePair));
     }
 
@@ -521,6 +533,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 DnpIntermediateRequest.<String>builder()
                         .withEvent(originalResponse.event())
                         .withHandlerContext(originalResponse.context())
+                        .withHeaders(originalResponse.headers())
                         .withPayload(responsePair.getRight())
                         .build())
 //                .flatMap(responseWithString -> validateJson(responseWithString, replyTopic))

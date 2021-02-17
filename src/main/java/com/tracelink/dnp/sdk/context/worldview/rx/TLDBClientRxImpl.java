@@ -319,6 +319,15 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     }
 
     @Override
+    protected String getContextualOwnerId() {
+        return Optional.ofNullable(dnpContext)
+                .map(DnpContextRx::headers)
+                .map(Headers::event)
+                .map(EventHeaders::contextualOwner)
+                .orElse(null);
+    }
+
+    @Override
     protected String getProcessNetworkId() {
         return Optional.ofNullable(dnpContext)
                 .map(DnpContextRx::headers)

@@ -118,7 +118,7 @@ public class EventHandlerData<T extends TLObject, V extends TLObject> {
         public EventHandlerDataBuilder withSyncInstance(TLEventHandler syncInstance) throws HttpCodedException {
             this.syncInstance = syncInstance;
 
-            AWSClient awsClient = new TLAwsClient(contextLogger);
+            AWSClient awsClient = new TLAwsClient(contextLogger, moduleContext);
             Clients clients = DefaultClients.builder()
                     .withEvents(null)
                     .withAWSClient(awsClient)

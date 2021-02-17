@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.appregister;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import io.reactivex.schedulers.Schedulers;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.ListUtils;
@@ -14,6 +15,7 @@ public class TLAppScanner {
     private final DnpScanner javaScanner;
     private final DnpScanner jsScanner;
     private final ProxyEventsReader proxyEventsReader;
+    private final ModuleContext moduleContext;
 
     /**
      * Construct a new TLAppScanner.
@@ -33,6 +35,7 @@ public class TLAppScanner {
         javaScanner = new JavaAnnotationScanner(vertx, moduleContext, annotationProcessor, basePackageName, logger);
         jsScanner = new JsDefinitionReader(moduleContext, logger);
         proxyEventsReader = new ProxyEventsReader(vertx, moduleContext, annotationProcessor);
+        this.moduleContext = moduleContext;
     }
 
     /**
@@ -42,7 +45,8 @@ public class TLAppScanner {
      */
     public Single<TLAppScannerResults> performScan() {
         Single<List<ScanRecord>> appModules = Single.zip(javaScanner.findApplicationModules(),
-                jsScanner.findApplicationModules(), ListUtils::union);
+                jsScanner.findApplicationModules(), ListUtils::union)
+                .subscribeOn(Schedulers.io());
 
         Single<List<ScanRecord>> eventHandlers = Single.zip(javaScanner.findEventHandlers(),
                 jsScanner.findEventHandlers(), ListUtils::union);
@@ -66,6 +70,7 @@ public class TLAppScanner {
                         .withProxyHandlers(proxies)
                         .withMessageHandlers(messages)
                         .withConditionHandlers(conditions)
-                        .withTransitionHandlers(transitions));
+                        .withTransitionHandlers(transitions))
+                .subscribeOn(Schedulers.io());
     }
 }

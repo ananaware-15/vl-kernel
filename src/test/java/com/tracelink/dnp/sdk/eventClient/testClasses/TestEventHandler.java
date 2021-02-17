@@ -1,29 +1,36 @@
 package com.tracelink.dnp.sdk.eventClient.testClasses;
 
-
-import com.tracelink.dnp.api.TLEventHandler;
-import com.tracelink.dnp.api.context.Context;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloResponseSchema;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloSchema;
+import io.reactivex.Completable;
+import io.reactivex.Single;
 
 @com.tracelink.dnp.api.annotation.TLHandler(
         input = "demo:hello-request:v1",
         output = "demo:hello-response:v1"
 )
-public class TestEventHandler extends TLEventHandler<HelloSchema, HelloResponseSchema> {
+public class TestEventHandler extends DnpEventHandlerRx<HelloSchema, HelloResponseSchema> {
 
-    public void preRegister(Context context) {
-        System.out.println("In Preregister");
+    @Override
+    public Completable preRegister(DnpContextRx context) {
+        return Completable.fromAction(() -> context.log().info("In Preregister"));
     }
 
-    public HelloResponseSchema processEvent(Context context, HelloSchema inputMessage) {
-        System.out.println("Have a message");
-        final HelloResponseSchema helloResponseSchema = new HelloResponseSchema();
-        helloResponseSchema.setMessage("Hello: " + inputMessage.getMessage() );
-        return helloResponseSchema;
+    @Override
+    public Single<HelloResponseSchema> processEvent(DnpContextRx context, HelloSchema hello) {
+        return Single.fromCallable(() -> {
+            var stack = context.headers().event().stack();
+            String msg = String.format("Hello: %s; Stack[0]: %s",
+                    hello.getMessage(),
+                    stack.size() > 0 ? stack.get(0).toString() : "[NA]");
+            return new HelloResponseSchema().withMessage(msg);
+        });
     }
 
-    public void preDestroy(Context context) {
-        System.out.println("In Predestroy");
+    @Override
+    public Completable preDestroy(DnpContextRx context) {
+        return Completable.fromAction(() -> context.log().info("In Predestroy"));
     }
 }

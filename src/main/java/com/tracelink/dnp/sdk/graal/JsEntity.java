@@ -1,22 +1,27 @@
 package com.tracelink.dnp.sdk.graal;
 
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.utils.JsUtils;
+import com.tracelink.dnp.sdk.utils.Schedulers;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import org.graalvm.polyglot.Source;
 
 public class JsEntity {
     private final String sourceCodeLocation;
+    private final ModuleContext moduleContext;
     private Source sourceCode;
 
     /**
      * Construct new JsEntity.
      *
      * @param sourceCodeLocation the location of java script source code.
+     * @param moduleContext moduleContext
      */
-    public JsEntity(String sourceCodeLocation) {
+    public JsEntity(String sourceCodeLocation, ModuleContext moduleContext) {
         this.sourceCodeLocation = sourceCodeLocation;
+        this.moduleContext = moduleContext;
         reloadSourceFile();
     }
 
@@ -62,7 +67,11 @@ public class JsEntity {
                                        DnpContextJs dnpContextJs,
                                        String funcName,
                                        Object... funcArgs) {
-        return JsExecutor.asyncExecute(this.sourceCode, graalContextPool, dnpContextJs, funcName, funcArgs);
+        return Single.just(dnpContextJs)
+                .observeOn(Schedulers.get(moduleContext).js())
+                .flatMap(ctx -> JsExecutor.asyncExecute(this.sourceCode, graalContextPool, moduleContext,
+                        dnpContextJs, funcName, funcArgs))
+                .observeOn(io.reactivex.schedulers.Schedulers.io());
     }
 
     private void setSourceCode(Source sourceCode) {

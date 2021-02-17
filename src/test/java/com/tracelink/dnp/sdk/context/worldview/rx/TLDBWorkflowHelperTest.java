@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
+import com.tracelink.dnp.api.context.js.rx.JavaScriptClientRx;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
@@ -26,6 +27,12 @@ import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsre
 import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsresponsev1.NextTransition;
 import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsresponsev1.WorkflowManagerGetNextWorkflowStateTransitionsResponseV1;
 import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsv2.WorkflowManagerGetNextWorkflowStateTransitionsV2;
+import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev0.ActionGetTransitionActionsResponseData;
+import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev0.WorkflowManagerGetTransitionActionsResponseV0;
+import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1.CodeSnippetTypeDefinition;
+import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1.GetTransitionConditionsResponseData;
+import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1.WorkflowManagerGetTransitionConditionsResponseV1;
+import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv1.WorkflowManagerGetTransitionConditionsV1;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.util.json.JsonAttributes;
@@ -74,6 +81,7 @@ public class TLDBWorkflowHelperTest {
     private static EventHeaders eventHeaders;
     private static TransportClientRx transport;
     private static EventClientRx events;
+    private static JavaScriptClientRx javascript;
 
     @BeforeClass
     public static void beforeClass() {
@@ -106,6 +114,8 @@ public class TLDBWorkflowHelperTest {
         when(context.worldview()).thenReturn(worldview);
         when(worldview.tldb()).thenReturn(tldb);
         tldb = spy(new TLDBClientRxImpl(TLDBDelegator.builder().withAppName("TLDBWorkflowHelperTest").build()));
+        javascript = mock(JavaScriptClientRx.class);
+        when(context.javaScript()).thenReturn(javascript);
     }
 
     @Test
@@ -124,6 +134,10 @@ public class TLDBWorkflowHelperTest {
         when(events.send(anyString(), anyString(),
             any(WorkflowManagerGetNextWorkflowStateTransitionsV2.class),
             eq(WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class))).thenReturn(mockNextBaseStateResponse());
+        when(events.send(anyString(), anyString(),
+            any(WorkflowManagerGetTransitionConditionsV1.class),
+            eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
+        when(javascript.execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse());
         when(events.sendCondition(any(TLObject.class))).thenReturn(mockConditionResponse());
         TLDBWorkflowHelper.isValidTransition(mockJson(), context, mockNewJsonObject1(), new CommonConditionV1(), tldb)
             .doOnComplete(() ->System.out.println("success: "))
@@ -138,6 +152,10 @@ public class TLDBWorkflowHelperTest {
         when(events.send(anyString(), anyString(),
             any(WorkflowManagerGetNextWorkflowStateTransitionsV2.class),
             eq(WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class))).thenReturn(mockNextSubStateResponse());
+        when(events.send(anyString(), anyString(),
+            any(WorkflowManagerGetTransitionConditionsV1.class),
+            eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
+        when(javascript.execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse());
         when(events.sendCondition(any(TLObject.class))).thenReturn(mockConditionResponse());
         TLDBWorkflowHelper.isValidTransition(mockJson(), context, mockNewJsonObject2(), new CommonConditionV1(), tldb)
             .doOnComplete(() ->System.out.println("success: "))
@@ -152,6 +170,10 @@ public class TLDBWorkflowHelperTest {
         when(events.send(anyString(), anyString(),
             any(WorkflowManagerGetNextWorkflowStateTransitionsV2.class),
             eq(WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class))).thenReturn(mockNextSubStateResponse());
+        when(events.send(anyString(), anyString(),
+            any(WorkflowManagerGetTransitionConditionsV1.class),
+            eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
+        when(javascript.execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse());
         when(events.sendCondition(any(TLObject.class))).thenReturn(mockConditionResponse());
         TLDBWorkflowHelper.isValidTransition(mockJson(), context, mockNewJsonObject2(), new CommonConditionV1(), tldb)
             .doOnComplete(() ->System.out.println("success: "))
@@ -166,6 +188,10 @@ public class TLDBWorkflowHelperTest {
         when(events.send(anyString(), anyString(),
             any(WorkflowManagerGetNextWorkflowStateTransitionsV2.class),
             eq(WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class))).thenReturn(mockNextBaseStateResponse());
+        when(events.send(anyString(), anyString(),
+            any(WorkflowManagerGetTransitionConditionsV1.class),
+            eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
+        when(javascript.execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse());
         when(events.sendCondition(any(TLObject.class))).thenReturn(mockConditionResponse());
         TLDBWorkflowHelper.isValidTransition(mockJson(), context, mockNewJsonObject1(), new CommonConditionV1(), tldb)
             .doOnComplete(() ->System.out.println("success: "))
@@ -260,6 +286,26 @@ public class TLDBWorkflowHelperTest {
 
     private Single<TLObject> mockConditionResponse() {
         return Single.just(new CommonConditionResponseV1().withData(new Data().withIsConditionSuccess(true)));
+    }
+
+    private Single<WorkflowManagerGetTransitionConditionsResponseV1> mockGetConditionSnippetResponse() {
+        List<CodeSnippetTypeDefinition> snippets = new ArrayList<>();
+        snippets.add(new CodeSnippetTypeDefinition().withCodeSnippet("mockSnippet"));
+        return Single.just(new WorkflowManagerGetTransitionConditionsResponseV1()
+            .withData(new GetTransitionConditionsResponseData()
+                .withCustomTransitionConditionSnippets(snippets)));
+    }
+
+    private Single<WorkflowManagerGetTransitionActionsResponseV0> mockGetTransitionActionSnippetResponse() {
+        List<com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev0.CodeSnippetTypeDefinition> snippets = new ArrayList<>();
+        snippets.add(new com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev0.CodeSnippetTypeDefinition()
+            .withCodeSnippet("mockSnippet"));
+        return Single.just(new WorkflowManagerGetTransitionActionsResponseV0()
+            .withData(new ActionGetTransitionActionsResponseData().withCustomTransitionActionSnippets(snippets)));
+    }
+
+    private Single<String> mockJavascriptResponse() {
+        return Single.just("mockJavaScriptExecuteResponse");
     }
 
     private static class ReadResultImpl implements ReadResult {

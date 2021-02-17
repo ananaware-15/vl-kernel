@@ -177,7 +177,7 @@ public class TLDBWorkflowHelper {
                             if (matchingTransition.isPresent()) {
                                 return Completable.complete();
                             } else {
-                                return Completable.error(new ValidationException("Invalid Transition"));
+                                return Completable.error(new ValidationException("Invalid transition"));
                             }
                         });
     }

@@ -8,7 +8,6 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sm.VaultClient;
 import io.reactivex.Maybe;
-import org.apache.commons.lang3.BooleanUtils;
 
 public class SMClientRxFactory {
     public static final String ENV_MANAGER_APP_NAME = "environment-manager";
@@ -34,7 +33,6 @@ public class SMClientRxFactory {
     public static Maybe<SecretClientRx> getInstance(DnpContextBuilder builder,
                                                                  TransportClientRx transportClientRx,
                                                                  ConfigurationClient configurationClient) {
-        Boolean enableSMClient = configurationClient.getValue("enableSMClient", Boolean.class);
         String appName = builder.getHeader().getContext().getAppName();
         ContextLogger logger = builder.getLogger();
 
@@ -50,8 +48,7 @@ public class SMClientRxFactory {
                                 .doOnComplete(() -> secretClientRx = vaultClientRx)
                                 .andThen(Maybe.defer(() -> Maybe.just(secretClientRx)));
                     } else {
-                        logger.warn("skip init smClientRx, "
-                                + "applicationName: " + appName + " enableSMClient: " + enableSMClient);
+                        logger.warn("SMClient skipping vault client init for application");
                         secretClientRx = vaultClientRx;
                         return Maybe.just(secretClientRx);
                     }

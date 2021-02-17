@@ -102,7 +102,8 @@ public class DnpContextRxImpl implements DnpContextRx {
     public Maybe<DnpContextRx> initialize(DnpContextBuilder builder) {
         return TLAuthzTokenFactory.getInstance().getTokenClient(builder)
                 .flatMapMaybe(tokenClient -> {
-                    this.headers = new HeadersImpl(builder.getHeader(), tokenClient);
+                    this.headers = new HeadersImpl(builder.getModuleContext(), builder.getHeader(), tokenClient,
+                            builder.getMpfContext(), builder.getLogger());
                     this.policyClient = new DnpPolicyClientRxImpl(builder, tokenClient);
                     return createWorldviewClient(builder.getVertx(), this.headers, builder.getModuleContext(),
                             tokenClient, builder.getMemcachedClientDelegateMap());

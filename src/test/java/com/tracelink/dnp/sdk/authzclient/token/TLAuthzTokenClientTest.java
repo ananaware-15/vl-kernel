@@ -19,7 +19,6 @@ import io.jsonwebtoken.security.SignatureException;
 import io.reactivex.Single;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.tuple.Pair;
 import org.joda.time.DateTime;
 import org.junit.Before;
 import org.junit.Test;
@@ -279,6 +278,30 @@ public class TLAuthzTokenClientTest {
     }
 
     @Test
+    public void testInitializeFailTooManyCompanyMemberships() {
+        VaultKeyLoader vaultKeyLoader = mock(VaultKeyLoader.class);
+        String jwt = Jwts.builder()
+            .setExpiration(DateTime.now().plusHours(1).toDate())
+            .setIssuedAt(DateTime.now().toDate())
+            .signWith(defaultKeyPair.getPrivate(), SignatureAlgorithm.RS256)
+            .claim(TLAuthzTokenClient.USER, generateUser())
+            .claim(TLAuthzTokenClient.TOKEN_V2_COMPANY_MEMBERSHIPS, List.of(generateCompany(), generateCompany()))
+            .compact();
+
+        Single<TLAuthzTokenClient> clientTry = new TLAuthzTokenClient(defaultKeyFactory, defaultKeyFactory,
+            vaultKeyLoader, logger)
+            .initialize(jwt);
+
+        clientTry
+            .doOnError(err -> {
+                assertThat(err, is(instanceOf(InternalServerErrorException.class)));
+            })
+            .test()
+            .assertError(InternalServerErrorException.class)
+            .awaitDone(10, TimeUnit.SECONDS);
+    }
+
+    @Test
     public void testInitializeSuccessFailSignatureOnce() {
         VaultKeyLoader vaultKeyLoader = mock(VaultKeyLoader.class);
         Map<String, Object> user = generateUser();
@@ -453,8 +476,160 @@ public class TLAuthzTokenClientTest {
                 .awaitDone(10, TimeUnit.SECONDS);
     }
 
+    @Test
+    // NOTE: Authz Token V2
+    public void testAppMembership() {
+        VaultKeyLoader vaultKeyLoader = mock(VaultKeyLoader.class);
+        Map<String, Object> user = generateUser();
+        Map<String, Object> company = generateCompany();
+        String app1 = uuid();
+        String app2 = uuid();
+        String networkNodeId1 = uuid();
+        String networkNodeId2 = uuid();
+        String appName1 = RandomStringUtils.randomAlphabetic(5);
+        String appName2 = RandomStringUtils.randomAlphabetic(5);
+        // membership 1 - owner of app 1
+        Map<String, Object> m1 = generateAppMembership(app1, app1, appName1);
+        // membership 2 - partner of app 1
+        Map<String, Object> m2 = generateAppMembership(app1, networkNodeId1, appName1);
+        // membership 3 - owner of app 2
+        Map<String, Object> m3 = generateAppMembership(app2, app2, appName2);
+        // membership 4 - partner 1 of app 2
+        Map<String, Object> m4 = generateAppMembership(app2, networkNodeId1, appName2);
+        // membership 5 - partner 2 of app 2
+        Map<String, Object> m5 = generateAppMembership(app2, networkNodeId2,appName2);
+
+        // user 1 - owner of app 1, 2 partner of app 2
+        String jwt1 = Jwts.builder()
+            .setExpiration(DateTime.now().plusHours(1).toDate())
+            .setIssuedAt(DateTime.now().toDate())
+            .signWith(defaultKeyPair.getPrivate(), SignatureAlgorithm.RS256)
+            .claim(TLAuthzTokenClient.USER, user)
+            .claim(TLAuthzTokenClient.TOKEN_V2_COMPANY_MEMBERSHIPS, List.of(company))
+            .claim(TLAuthzTokenClient.TOKEN_V2_APP_MEMBERSHIPS, List.of(m1, m4, m5))
+            .compact();
+        createTokenClient(vaultKeyLoader).initialize(jwt1)
+            .test()
+            .assertNoErrors()
+            .assertValue(client -> verifyMemberships(client, app1, appName1, Sets.newHashSet(app1))
+                && verifyMemberships(client, app2, appName2, Sets.newHashSet(networkNodeId1, networkNodeId2))
+            )
+            .awaitDone(10, TimeUnit.SECONDS);
+
+        // user 2 - partner of app 1, partner of app 2
+        String jwt2 = Jwts.builder()
+            .setExpiration(DateTime.now().plusHours(1).toDate())
+            .setIssuedAt(DateTime.now().toDate())
+            .signWith(defaultKeyPair.getPrivate(), SignatureAlgorithm.RS256)
+            .claim(TLAuthzTokenClient.USER, user)
+            .claim(TLAuthzTokenClient.TOKEN_V2_COMPANY_MEMBERSHIPS, List.of(company))
+            .claim(TLAuthzTokenClient.TOKEN_V2_APP_MEMBERSHIPS, List.of(m2, m4, m5))
+            .compact();
+        createTokenClient(vaultKeyLoader).initialize(jwt2)
+            .test()
+            .assertNoErrors()
+            .assertValue(client -> verifyMemberships(client, app1, appName1, Sets.newHashSet(networkNodeId1))
+                && verifyMemberships(client, app2, appName2, Sets.newHashSet(networkNodeId1, networkNodeId2))
+            )
+            .awaitDone(10, TimeUnit.SECONDS);
+
+        // user 3 - no membership for app 1, partner of app 2
+        String jwt3 = Jwts.builder()
+            .setExpiration(DateTime.now().plusHours(1).toDate())
+            .setIssuedAt(DateTime.now().toDate())
+            .signWith(defaultKeyPair.getPrivate(), SignatureAlgorithm.RS256)
+            .claim(TLAuthzTokenClient.USER, user)
+            .claim(TLAuthzTokenClient.TOKEN_V2_COMPANY_MEMBERSHIPS, List.of(company))
+            .claim(TLAuthzTokenClient.TOKEN_V2_APP_MEMBERSHIPS, List.of(m4))
+            .compact();
+        createTokenClient(vaultKeyLoader).initialize(jwt3)
+            .test()
+            .assertNoErrors()
+            .assertValue(client -> verifyMemberships(client, app1, appName1, Sets.newHashSet())
+                && verifyMemberships(client, app2, appName2, Sets.newHashSet(networkNodeId1))
+            )
+            .awaitDone(10, TimeUnit.SECONDS);
+
+        // user 4 - no membership for app 1 and app 2
+        String jwt4 = Jwts.builder()
+            .setExpiration(DateTime.now().plusHours(1).toDate())
+            .setIssuedAt(DateTime.now().toDate())
+            .signWith(defaultKeyPair.getPrivate(), SignatureAlgorithm.RS256)
+            .claim(TLAuthzTokenClient.USER, user)
+            .claim(TLAuthzTokenClient.TOKEN_V2_COMPANY_MEMBERSHIPS, List.of(company))
+            .compact();
+        createTokenClient(vaultKeyLoader).initialize(jwt4)
+            .test()
+            .assertNoErrors()
+            .assertValue(client -> verifyMemberships(client, app1, appName1, Sets.newHashSet())
+                && verifyMemberships(client, app2, appName2, Sets.newHashSet())
+            )
+            .awaitDone(10, TimeUnit.SECONDS);
+
+        // user 5 - owner for both app 1 and app 2
+        String jwt5 = Jwts.builder()
+            .setExpiration(DateTime.now().plusHours(1).toDate())
+            .setIssuedAt(DateTime.now().toDate())
+            .signWith(defaultKeyPair.getPrivate(), SignatureAlgorithm.RS256)
+            .claim(TLAuthzTokenClient.USER, user)
+            .claim(TLAuthzTokenClient.TOKEN_V2_COMPANY_MEMBERSHIPS, List.of(company))
+            .claim(TLAuthzTokenClient.TOKEN_V2_APP_MEMBERSHIPS, List.of(m1, m3))
+            .compact();
+        createTokenClient(vaultKeyLoader).initialize(jwt5)
+            .test()
+            .assertNoErrors()
+            .assertValue(client -> verifyMemberships(client, app1, appName1, Sets.newHashSet(app1))
+                && verifyMemberships(client, app2, appName2, Sets.newHashSet(app2))
+            )
+            .awaitDone(10, TimeUnit.SECONDS);
+    }
+
+    @Test
+    // NOTE: Authz Token V2
+    public void testProcessNetworkMembership() {
+        VaultKeyLoader vaultKeyLoader = mock(VaultKeyLoader.class);
+        Map<String, Object> user = generateUser();
+        Map<String, Object> company = generateCompany();
+        String processNetworkId1 = uuid();
+        String processNetworkId2 = uuid();
+        String networkNodeId1 = uuid();
+        String networkNodeId2 = uuid();
+        String appName1 = RandomStringUtils.randomAlphabetic(5);
+        String appName2 = RandomStringUtils.randomAlphabetic(5);
+        // membership 1 - processNetworkId1 &  networkNodeId1
+        Map<String, Object> m1 = generateProcessNetworkMembership(processNetworkId1, networkNodeId1, appName1);
+        // membership 2 - processNetworkId1 &  networkNodeId1
+        Map<String, Object> m2 = generateProcessNetworkMembership(processNetworkId1, networkNodeId2, appName2);
+        // membership 3 - processNetworkId2 &  networkNodeId2
+        Map<String, Object> m3 = generateProcessNetworkMembership(processNetworkId2, networkNodeId1, appName1);
+        // membership 4 - processNetworkId2 &  networkNodeId2
+        Map<String, Object> m4 = generateProcessNetworkMembership(processNetworkId2, networkNodeId2, appName2);
+
+        // processNetworkId 1 - link to two networkNodeId (networkNodeId1, networkNodeId2)
+        // processNetworkId 2 - link to two networkNodeId (networkNodeId2)
+        String jwt1 = Jwts.builder()
+            .setExpiration(DateTime.now().plusHours(1).toDate())
+            .setIssuedAt(DateTime.now().toDate())
+            .signWith(defaultKeyPair.getPrivate(), SignatureAlgorithm.RS256)
+            .claim(TLAuthzTokenClient.USER, user)
+            .claim(TLAuthzTokenClient.TOKEN_V2_COMPANY_MEMBERSHIPS, List.of(company))
+            .claim(TLAuthzTokenClient.TOKEN_V2_PROCESS_NETWORK_MEMBERSHIPS, List.of(m1, m2, m4))
+            .compact();
+        createTokenClient(vaultKeyLoader).initialize(jwt1)
+            .test()
+            .assertNoErrors()
+            .assertValue(client -> verifyProcessNetworkMemberships(client, processNetworkId1, Sets.newHashSet(networkNodeId1, networkNodeId2))
+                && verifyProcessNetworkMemberships(client, processNetworkId2, Sets.newHashSet(networkNodeId2))
+            )
+            .awaitDone(10, TimeUnit.SECONDS);
+    }
+
     private boolean verifyMemberships(TLAuthzTokenClient client, String appOwnerId, String appName, Set<String> expectedMemberships) {
         return client.getMembershipNetworkNodeId(appOwnerId, appName).equals(expectedMemberships);
+    }
+
+    private boolean verifyProcessNetworkMemberships(TLAuthzTokenClient client, String processNetworkId, Set<String> expectedMemberships) {
+        return client.getProcessNetworkMembershipNetworkNodeIds(processNetworkId).equals(expectedMemberships);
     }
 
     private TLAuthzTokenClient createTokenClient(VaultKeyLoader vaultKeyLoader) {
@@ -480,6 +655,22 @@ public class TLAuthzTokenClientTest {
         membership.put(TLAuthzTokenClient.MEMBERSHIP_APP_OWNER, applicationOwner);
         membership.put(TLAuthzTokenClient.MEMBERSHIP_NETWORK_NODE_ID, networkNodeId);
         membership.put(TLAuthzTokenClient.MEMBERSHIP_ACTIVE, isActive);
+        membership.put(TLAuthzTokenClient.MEMBERSHIP_APP_NAME, applicationName);
+        return membership;
+    }
+
+    private Map<String, Object> generateAppMembership(String applicationOwner, String networkNodeId, String applicationName) {
+        Map<String, Object> membership = Maps.newHashMap();
+        membership.put(TLAuthzTokenClient.TOKEN_V2_APP_OWNER_NETWORK_NODE_ID, applicationOwner);
+        membership.put(TLAuthzTokenClient.MEMBERSHIP_NETWORK_NODE_ID, networkNodeId);
+        membership.put(TLAuthzTokenClient.MEMBERSHIP_APP_NAME, applicationName);
+        return membership;
+    }
+
+    private Map<String, Object> generateProcessNetworkMembership(String processNetworkId, String networkNodeId, String applicationName) {
+        Map<String, Object> membership = Maps.newHashMap();
+        membership.put(TLAuthzTokenClient.TOKEN_V2_PROCESS_NETWORK_ID, processNetworkId);
+        membership.put(TLAuthzTokenClient.MEMBERSHIP_NETWORK_NODE_ID, networkNodeId);
         membership.put(TLAuthzTokenClient.MEMBERSHIP_APP_NAME, applicationName);
         return membership;
     }

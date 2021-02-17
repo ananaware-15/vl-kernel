@@ -57,12 +57,12 @@ public class MockDnpContextRx implements DnpContextRx {
     }
 
     @Override
-    public JavaScriptClientRx javaScript() {
+    public SolutionClientRx solution() {
         return null;
     }
 
     @Override
-    public SolutionClientRx solution() {
+    public JavaScriptClientRx javaScript() {
         return null;
     }
 

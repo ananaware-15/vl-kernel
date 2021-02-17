@@ -1,13 +1,14 @@
 package com.tracelink.dnp.sdk.context.js;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import io.reactivex.Single;
 import org.graalvm.polyglot.Value;
 
 public class JsPromiseJson extends JsPromiseBase<String> {
 
-    public JsPromiseJson(Single<String> source) {
-        super(source);
+    public JsPromiseJson(Single<String> source, ContextLogger logger) {
+        super(source, logger);
     }
 
     @Override

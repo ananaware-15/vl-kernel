@@ -40,7 +40,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class InstanceCacheClientJSTest extends JsTestBase {
     private static final String scriptLocation = "src/test/resources/js/context/cache/cacheInEventHandlerTest.js";
-    private static final String cacheName = "mod_manid";
+    private static final String cacheName = "modname_manid";
     private TLDBClientRx tldbClient;
 
     @Spy

@@ -2,11 +2,12 @@ package com.tracelink.dnp.sdk.awsclient.sqsutils;
 
 import com.tracelink.dnp.api.context.SQSClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import io.reactivex.schedulers.Schedulers;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import io.reactivex.schedulers.Schedulers;
 import software.amazon.awssdk.services.sqs.model.Message;
 import software.amazon.awssdk.services.sqs.model.ReceiveMessageRequest;
 
@@ -29,6 +30,7 @@ public class SqsRequestQueuePollingTask {
      * @param metrics             metrics
      * @param processFunction     process function
      * @param errorCounter        error counter
+     * @param moduleContext       module context
      * @param contextLogger       the logger
      * @return Completable
      */
@@ -37,6 +39,7 @@ public class SqsRequestQueuePollingTask {
                                              SQSSubscriberIml.SQSSubscriberMetrics metrics,
                                              Function<Message, Try<Void>> processFunction,
                                              ConcurrentHashMap<String, Integer> errorCounter,
+                                             ModuleContext moduleContext,
                                              ContextLogger contextLogger) {
 
         return Single.fromCallable(() -> sqsClient.getMessagesFromSQS(requestQueueRequest, retryTimes))
@@ -55,8 +58,7 @@ public class SqsRequestQueuePollingTask {
                                         sqsClient, contextLogger)
                                         // process every single message on a different thread to achieve
                                         // concurrency
-                                        .subscribeOn(Schedulers.io()))
-                                .observeOn(Schedulers.computation());
+                                        .subscribeOn(Schedulers.io()));
                     }
                 })
                 .doOnError(ex -> contextLogger.error("getting errors when polling sqs queue ", ex))

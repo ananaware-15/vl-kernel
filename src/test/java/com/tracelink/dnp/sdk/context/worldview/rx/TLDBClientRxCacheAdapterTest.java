@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.configuration.LoggingConfiguration;
 import com.tracelink.dnp.api.configuration.LoggingLevel;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
+import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
@@ -16,6 +17,7 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wvcache.rx.datacache.DataLoader;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -42,8 +44,12 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.when;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -76,7 +82,7 @@ public class TLDBClientRxCacheAdapterTest {
     private static final String DB_NAME_1 = "wv-endToEndTest-db-1";
 
     private TLDBClientRxCacheAdapter tldbClientRxCacheAdapter;
-    private MemcachedClientRx memcachedClientRx;
+    private MemcachedClientRxImpl memcachedClientRx;
     private TLDBCacheMetricRegistry metricRegistry;
     private TLDBDataCacheConfig dataCacheConfig;
 
@@ -104,7 +110,7 @@ public class TLDBClientRxCacheAdapterTest {
 
     @Before
     public void before() {
-        memcachedClientRx = Mockito.mock(MemcachedClientRx.class);
+        memcachedClientRx = mock(MemcachedClientRxImpl.class);
         PowerMockito.mockStatic(BackendRegistries.class);
         SimpleMeterRegistry simpleMeterRegistry = new SimpleMeterRegistry();
         PowerMockito.mockStatic(BackendRegistries.class);
@@ -135,10 +141,10 @@ public class TLDBClientRxCacheAdapterTest {
     }
 
     @Test
-    public void testGetFromCache_withCacheDisabled() {
+    public void testGetWithLoader() {
         TLDBClientRxCacheAdapterImpl.Builder builder = TLDBClientRxCacheAdapter.builder();
-        tldbClientRxCacheAdapter = builder.withWvCachingEnabled(false)
-                                          .withTldbDataCacheConfig(getCacheConfig(false))
+        tldbClientRxCacheAdapter = builder.withWvCachingEnabled(true)
+                                          .withTldbDataCacheConfig(getCacheConfig(true))
                                           .withLogger(logger)
                                           .withMemcachedClient(memcachedClientRx)
                                           .withMetricRegistry(metricRegistry).build();
@@ -147,30 +153,55 @@ public class TLDBClientRxCacheAdapterTest {
 
         Map<String,String> memcachedResult = new HashMap<>();
         memcachedResult.put(READ_RESULT_ENTRY1_PK, READ_RESULT_ENTRY1);
-        Mockito.when(memcachedClientRx.get(pks)).thenReturn(Single.just(memcachedResult));
-        Maybe result = tldbClientRxCacheAdapter.getFromCache(pks);
-        Assert.assertEquals(Maybe.empty(), result);
+
+        when(memcachedClientRx.getWithLoader(any(Set.class), any(DataLoader.class), any(ContextLogger.class)))
+               .thenReturn(Single.just(Map.of(READ_RESULT_ENTRY1_PK, READ_RESULT_ENTRY1)));
+        //WorldviewReadResultImpl readResult = Json.decodeValue(READ_RESULT_ENTRY1, WorldviewReadResultImpl.class)
+        // .get();
+
+        TLDBDataCacheConfig cacheConfig = mock(TLDBDataCacheConfig.class);
+        when(cacheConfig.isEnableTLDBDataCache()).thenReturn(true);
+        when(cacheConfig.isCacheTestMode()).thenReturn(true);
+
+        TLDBDataLoader mockDataLoader = mock(TLDBDataLoader.class);
+        TLDBDataLoader loader = new TLDBDataLoader(cacheConfig) {
+            @Override
+            public Single<Map<String, String>> load(Set<String> keys) {
+                return Single.just(Map.of(READ_RESULT_ENTRY1_PK, READ_RESULT_ENTRY1));
+            }
+        };
 
         Object out1[] = {null};
         Object err1[] = {null};
 
-        tldbClientRxCacheAdapter.getFromCache(pks)
-                                .doOnComplete(() -> {
-                                    out1[0] = "complete";
-                                })
+        tldbClientRxCacheAdapter.getWithLoader(pks, mockDataLoader, logger)
                                 .doOnSuccess(response -> {
-                                    out1[0] = response;
+                                    WorldviewReadResultImpl rr = ((WorldviewReadResultImpl)response);
+                                    Assert.assertEquals(READ_RESULT_ENTRY1_PK,
+                                                        rr.documents().get(0).primaryKey().get());
                                 })
                                 .doOnError(throwable -> {
                                     err1[0] = throwable;
                                 })
-                                 .test().awaitCount(1);
+                                .test().awaitCount(1);
 
-        Assert.assertNotNull(out1[0]);
-        Assert.assertEquals("complete", out1[0]);
+        Assert.assertNull(err1[0]);
+
+        //now run again with a single key - instead of a set
+        tldbClientRxCacheAdapter.getWithLoader(READ_RESULT_ENTRY1_PK, mockDataLoader, logger)
+                                .doOnSuccess(response -> {
+                                    WorldviewReadResultImpl rr = ((WorldviewReadResultImpl)response);
+                                    Assert.assertEquals(READ_RESULT_ENTRY1_PK,
+                                                        rr.documents().get(0).primaryKey().get());
+                                })
+                                .doOnError(throwable -> {
+                                    err1[0] = throwable;
+                                })
+                                .test().awaitCount(1);
+
         Assert.assertNull(err1[0]);
     }
-
+    
     private TLDBDataCacheConfig getCacheConfig(boolean cacheEnabled) {
         JsonObject configMap = JsonObject.fromJson(CONFIG_MAP).get();
         configMap.put("enableTLDBDataCache",cacheEnabled);
@@ -191,7 +222,7 @@ public class TLDBClientRxCacheAdapterTest {
                                           .withMetricRegistry(metricRegistry).build();
 
         Completable completable = Completable.complete();
-        Mockito.when(memcachedClientRx.delete(Mockito.anyString())).thenReturn(completable);
+        when(memcachedClientRx.delete(Mockito.anyString())).thenReturn(completable);
 
         //try with empty string first - should get EmptyResult
         List<String> keysToInvalidate = List.of();
@@ -232,7 +263,7 @@ public class TLDBClientRxCacheAdapterTest {
                                           .withMetricRegistry(metricRegistry).build();
 
         Completable completable = Completable.complete();
-        Mockito.when(memcachedClientRx.delete(Mockito.anyString())).thenReturn(completable);
+        when(memcachedClientRx.delete(Mockito.anyString())).thenReturn(completable);
 
         //now try with legit keys - no errors
         //try with empty string first - should get EmptyResult
@@ -281,7 +312,7 @@ public class TLDBClientRxCacheAdapterTest {
                                           .withMetricRegistry(metricRegistry).build();
 
         Completable completable = Completable.complete();
-        Mockito.when(memcachedClientRx.delete(Mockito.anyString())).thenReturn(completable);
+        when(memcachedClientRx.delete(Mockito.anyString())).thenReturn(completable);
 
         //now try with legit key - and error thrown by the cacheInvalidator
         List<String> keysToInvalidate = null;
@@ -290,7 +321,7 @@ public class TLDBClientRxCacheAdapterTest {
         Object err1[] = {null};
 
         //the error to throw on the 2nd record
-        Mockito.when(memcachedClientRx.delete("wv:abc#2")).thenThrow(RuntimeException.class);
+        when(memcachedClientRx.delete("wv:abc#2")).thenThrow(RuntimeException.class);
 
         keysToInvalidate = List.of("wv:abc#1", "wv:abc#2", "wv:abc#3");
         List<CacheInvalidator.Result> results2 = new ArrayList<>();
@@ -321,127 +352,6 @@ public class TLDBClientRxCacheAdapterTest {
         Mockito.verify(memcachedClientRx,times(1)).delete("wv:abc#3");
         Assert.assertEquals(Double.valueOf(2), getNumDeleteHits(metricRegistry));
         Assert.assertEquals(Double.valueOf(1), getNumDeleteErrors(metricRegistry));
-    }
-
-    @Test
-    public void testGetFromCache_withCacheEnabled_withCacheHit() {
-        TLDBClientRxCacheAdapterImpl.Builder builder = TLDBClientRxCacheAdapter.builder();
-
-        tldbClientRxCacheAdapter = builder.withWvCachingEnabled(true)
-                                          .withTldbDataCacheConfig(getCacheConfig(true))
-                                          .withLogger(logger)
-                                          .withMemcachedClient(memcachedClientRx)
-                                          .withMetricRegistry(metricRegistry).build();
-        Set<String> pks = new HashSet<>();
-        pks.add(READ_RESULT_ENTRY1_PK);
-
-        Map<String,String> memcachedResult = new HashMap<>();
-        memcachedResult.put(READ_RESULT_ENTRY1_PK, READ_RESULT_ENTRY1);
-        Mockito.when(memcachedClientRx.get(Mockito.anySet())).thenReturn(Single.just(memcachedResult));
-
-        Object out1[] = {null};
-        Object err1[] = {null};
-
-        tldbClientRxCacheAdapter.getFromCache(pks)
-                                .doOnComplete(() -> {
-                                    System.out.println("complete");
-                                })
-                                .doOnSuccess(response -> {
-                                    out1[0] = response;
-                                })
-                                .doOnError(throwable -> {
-                                    err1[0] = throwable;
-                                })
-                                .test().awaitCount(1);
-
-        Assert.assertNotNull(out1[0]);
-        Assert.assertNull(err1[0]);
-        Assert.assertEquals(Double.valueOf(1), getNumHits(metricRegistry));
-        Assert.assertEquals(Double.valueOf(0), getNumMisses(metricRegistry));
-    }
-
-    @Test
-    public void testGetFromCache_withCacheEnabled_withCacheMiss() {
-        TLDBClientRxCacheAdapterImpl.Builder builder = TLDBClientRxCacheAdapter.builder();
-        tldbClientRxCacheAdapter = builder.withWvCachingEnabled(true)
-                                          .withTldbDataCacheConfig(getCacheConfig(true))
-                                          .withLogger(logger)
-                                          .withMemcachedClient(memcachedClientRx)
-                                          .withMetricRegistry(metricRegistry).build();
-        Set<String> pks = new HashSet<>();
-        pks.add(READ_RESULT_ENTRY1_PK);
-
-
-        Map<String,String> memcachedResult = new HashMap<>();
-        memcachedResult.put(READ_RESULT_ENTRY1_PK, READ_RESULT_ENTRY1);
-        Mockito.when(memcachedClientRx.get(pks)).thenReturn(Single.just(memcachedResult));
-
-        Object out1[] = {null};
-        Object err1[] = {null};
-        Set<String> bogusPks = new HashSet<>();
-        bogusPks.add("some nonexistent key");
-
-        Mockito.when(memcachedClientRx.get(bogusPks)).thenReturn(Single.error(new NotFoundException("key non found " +
-                                                                                                            "in " +
-                                                                                                            "cache")));
-
-        tldbClientRxCacheAdapter.getFromCache(bogusPks)
-                                .doOnComplete(() -> {
-                                    System.out.println("complete");
-                                })
-                                .doOnSuccess(response -> {
-                                    out1[0] = response;
-                                })
-                                .doOnError(throwable -> {
-                                    err1[0] = throwable;
-                                })
-                                .test().awaitCount(1);
-
-        Assert.assertNull(err1[0]);
-        Assert.assertEquals(Double.valueOf(0), getNumHits(metricRegistry));
-        Assert.assertEquals(Double.valueOf(1), getNumMisses(metricRegistry));
-    }
-
-    @Test
-    public void testPutToCache_withCacheEnabled() {
-        TLDBClientRxCacheAdapterImpl.Builder builder = TLDBClientRxCacheAdapter.builder();
-        tldbClientRxCacheAdapter = builder.withWvCachingEnabled(true)
-                                          .withTldbDataCacheConfig(getCacheConfig(true))
-                                          .withLogger(logger)
-                                          .withMemcachedClient(memcachedClientRx)
-                                          .withMetricRegistry(metricRegistry).build();
-
-        WorldviewReadResultImpl readResult = this.getTestReadResult(1);
-
-        String PK = readResult.documents().get(0).primaryKey().get();
-        String VALUE = Json.encode(readResult.documents().get(0)).get();
-
-        Map<String,String> memcachedResult = new HashMap<>();
-        memcachedResult.put(PK, VALUE);
-
-        Set<String> pks = Set.of(PK);
-        Mockito.when(memcachedClientRx.get(pks)).thenReturn(Single.just(memcachedResult));
-
-        Object out1[] = {null};
-        Object err1[] = {null};
-
-
-        Mockito.when(memcachedClientRx.set(PK,VALUE)).thenReturn(Single.just(Boolean.TRUE));
-
-        tldbClientRxCacheAdapter.putToCache(readResult)
-                                .doOnSuccess(response -> {
-                                    out1[0] = response;
-                                })
-                                .doOnError(throwable -> {
-                                    err1[0] = throwable;
-                                    throwable.printStackTrace();
-                                })
-                                .test().awaitCount(1);
-
-        Assert.assertNotNull(out1[0]);
-        Assert.assertNull(err1[0]);
-        Assert.assertEquals(Double.valueOf(1), getNumPuts(metricRegistry));
-        Assert.assertEquals(Double.valueOf(0), getNumPutErrors(metricRegistry));
     }
 
     private List<Map<String,String>> getTestCacheValues(WorldviewReadResultImpl readResult) {
@@ -475,47 +385,6 @@ public class TLDBClientRxCacheAdapterTest {
     }
 
     @Test
-    public void testPutToCache_withCacheEnabled_withPutError() {
-        TLDBClientRxCacheAdapterImpl.Builder builder = TLDBClientRxCacheAdapter.builder();
-        tldbClientRxCacheAdapter = builder.withWvCachingEnabled(true)
-                                          .withTldbDataCacheConfig(getCacheConfig(true))
-                                          .withLogger(logger)
-                                          .withMemcachedClient(memcachedClientRx)
-                                          .withMetricRegistry(metricRegistry).build();
-
-        TestReadResult testReadResult = new TestReadResult(this.getTestReadResult(3));
-
-        List<Map<String,String>> cacheValues = this.getTestCacheValues(testReadResult.readResult);
-
-        //succeed on the first document, make memcacheRx fail on second 2.
-        Mockito.when(memcachedClientRx.set(Mockito.eq(testReadResult.pkForEntry(0)),
-                                           Mockito.anyString())).thenReturn(Single.just(Boolean.TRUE));
-
-        Mockito.when(memcachedClientRx.set(Mockito.eq(testReadResult.pkForEntry(1)),
-                                           Mockito.anyString())).thenReturn(Single.error(new RuntimeException("oops1")));
-
-        Mockito.when(memcachedClientRx.set(Mockito.eq(testReadResult.pkForEntry(2)),
-                                           Mockito.anyString())).thenReturn(Single.error(new RuntimeException("oops2")));
-        Object out1[] = {null};
-        Object err1[] = {null};
-
-        tldbClientRxCacheAdapter.putToCache(testReadResult.readResult)
-                                .doOnSuccess(response -> {
-                                    out1[0] = response;
-                                })
-                                .doOnError(throwable -> {
-                                    err1[0] = throwable;
-                                    throwable.printStackTrace();
-                                })
-                                .test().awaitCount(1);
-
-        Assert.assertNotNull(out1[0]);
-        Assert.assertNull(err1[0]);
-        Assert.assertEquals(Double.valueOf(1), getNumPuts(metricRegistry));
-        Assert.assertEquals(Double.valueOf(2), getNumPutErrors(metricRegistry));
-    }
-
-    @Test
     public void testDeleteFromCache_withCacheEnabled_withDeleteError() {
         TLDBClientRxCacheAdapterImpl.Builder builder = TLDBClientRxCacheAdapter.builder();
         tldbClientRxCacheAdapter = builder.withWvCachingEnabled(true)
@@ -530,9 +399,9 @@ public class TLDBClientRxCacheAdapterTest {
         List<Map<String,String>> cacheValues = this.getTestCacheValues(testReadResult.readResult);
 
         //succeed on the 1st and 3rd document, make fail on second 1.
-        Mockito.when(memcachedClientRx.delete(Mockito.eq(testReadResult.pkForEntry(0)))).thenReturn(Completable.complete());
-        Mockito.when(memcachedClientRx.delete(Mockito.eq(testReadResult.pkForEntry(1)))).thenReturn(Completable.error(new RuntimeException("oops")));
-        Mockito.when(memcachedClientRx.delete(Mockito.eq(testReadResult.pkForEntry(2)))).thenReturn(Completable.complete());
+        when(memcachedClientRx.delete(Mockito.eq(testReadResult.pkForEntry(0)))).thenReturn(Completable.complete());
+        when(memcachedClientRx.delete(Mockito.eq(testReadResult.pkForEntry(1)))).thenReturn(Completable.error(new RuntimeException("oops")));
+        when(memcachedClientRx.delete(Mockito.eq(testReadResult.pkForEntry(2)))).thenReturn(Completable.complete());
 
         Object out1[] = {null};
         Object err1[] = {null};
@@ -553,50 +422,6 @@ public class TLDBClientRxCacheAdapterTest {
         Assert.assertEquals(Double.valueOf(1), getNumDeleteErrors(metricRegistry));
     }
 
-    @Test
-    public void testPutToCache_withCacheEnabled_items10() {
-        TLDBClientRxCacheAdapterImpl.Builder builder = TLDBClientRxCacheAdapter.builder();
-
-        tldbClientRxCacheAdapter = builder.withWvCachingEnabled(true)
-                                          .withTldbDataCacheConfig(getCacheConfig(true))
-                                          .withLogger(logger)
-                                          .withMemcachedClient(memcachedClientRx)
-                                          .withMetricRegistry(metricRegistry).build();
-
-        WorldviewReadResultImpl readResult = this.getTestReadResult(10);
-
-        for(ReadResultEntry entry: readResult.documents()) {
-            Map<String,String> memcachedResult = new HashMap<>();
-            String key = entry.primaryKey().get();
-            String value = Json.encode(entry).get();
-            memcachedResult.put(key, value);
-
-            HashSet<String> pks = new HashSet<>();
-            pks.add(entry.primaryKey().get());
-
-            Mockito.when(memcachedClientRx.get(pks)).thenReturn(Single.just(memcachedResult));
-            Mockito.when(memcachedClientRx.set(entry.primaryKey().get(),value)).thenReturn(Single.just(Boolean.TRUE));
-        }
-
-        Object out1[] = {null};
-        Object err1[] = {null};
-
-        tldbClientRxCacheAdapter.putToCache(readResult)
-                                .doOnSuccess(response -> {
-                                    out1[0] = response;
-                                })
-                                .doOnError(throwable -> {
-                                    err1[0] = throwable;
-                                    throwable.printStackTrace();
-                                })
-                                .test().awaitCount(1);
-
-        Assert.assertNotNull(out1[0]);
-        Assert.assertNull(err1[0]);
-        Assert.assertEquals(Double.valueOf(10), getNumPuts(metricRegistry));
-        Assert.assertEquals(Double.valueOf(0), getNumPutErrors(metricRegistry));
-    }
-
     private WorldviewReadResultImpl getTestReadResult(int num) {
         List<TestRecord> data = getTestRecords(num);
         WorldviewReadResultImpl impl = new WorldviewReadResultImpl();
@@ -608,50 +433,7 @@ public class TLDBClientRxCacheAdapterTest {
         }
         return impl;
     }
-
-    @Test
-    public void testPutToCache_withCacheDisabled() {
-        TLDBClientRxCacheAdapterImpl.Builder builder = TLDBClientRxCacheAdapter.builder();
-        tldbClientRxCacheAdapter = builder.withWvCachingEnabled(false)
-                                          .withTldbDataCacheConfig(getCacheConfig(false))
-                                          .withLogger(logger)
-                                          .withMemcachedClient(memcachedClientRx)
-                                          .withMetricRegistry(metricRegistry).build();
-        Set<String> pks = new HashSet<>();
-        pks.add(READ_RESULT_ENTRY1_PK);
-
-        Map<String,String> memcachedResult = new HashMap<>();
-        memcachedResult.put(READ_RESULT_ENTRY1_PK, READ_RESULT_ENTRY1);
-        Mockito.when(memcachedClientRx.get(Mockito.anySet())).thenReturn(Single.just(memcachedResult));
-
-        Object out1[] = {null};
-        Object err1[] = {null};
-
-        WorldviewReadResultImpl impl = new WorldviewReadResultImpl();
-        WorldviewReadResultEntryImpl entryImpl = Json.decodeValue(READ_RESULT_ENTRY1,
-                                                                  WorldviewReadResultEntryImpl.class).get();
-
-        Whitebox.setInternalState(entryImpl, "primaryKey", READ_RESULT_ENTRY1_PK);
-        impl.documents().add(entryImpl);
-
-        Mockito.when(memcachedClientRx.set(Mockito.any(String.class),Mockito.any(String.class))).thenReturn(Single.just(Boolean.TRUE));
-
-        tldbClientRxCacheAdapter.putToCache(impl)
-                                .doOnSuccess(response -> {
-                                    out1[0] = response;
-                                })
-                                .doOnError(throwable -> {
-                                    err1[0] = throwable;
-                                    throwable.printStackTrace();
-                                })
-                                .test().awaitCount(1);
-
-        Assert.assertNotNull(out1[0]);
-        Assert.assertNull(err1[0]);
-        Assert.assertEquals(Double.valueOf(0), getNumPuts(metricRegistry));
-        Assert.assertEquals(Double.valueOf(0), getNumPutErrors(metricRegistry));
-    }
-
+    
     class TestRecord {
         TestRecord(String k, String v) {
             key = k;

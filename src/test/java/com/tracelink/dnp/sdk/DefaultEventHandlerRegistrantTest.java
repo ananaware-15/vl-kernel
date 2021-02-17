@@ -4,6 +4,7 @@ import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
@@ -14,14 +15,17 @@ import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.generic.DnpEventProcessorGeneric;
 import com.tracelink.dnp.sdk.handlers.events.generic.GenericEventHandlerRx;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
+import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.EventUtils;
+import com.tracelink.dnp.sdk.utils.Schedulers;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.reactivex.Maybe;
+import io.reactivex.Single;
 import io.vertx.core.Context;
 import io.vertx.micrometer.backends.BackendRegistries;
 import org.apache.commons.collections4.ListUtils;
@@ -44,14 +48,17 @@ import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.utils.TestUtils.setupThreading;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.fail;
+import static org.mockito.ArgumentMatchers.any;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
-@PrepareForTest({BackendRegistries.class, DnpContextRxImpl.class, SMClientRxFactory.class})
+@PrepareForTest({BackendRegistries.class, DnpContextRxImpl.class, SMClientRxFactory.class, Schedulers.class,
+                 SolutionIdCache.class})
 public class DefaultEventHandlerRegistrantTest {
 
     @Mock
@@ -67,6 +74,12 @@ public class DefaultEventHandlerRegistrantTest {
 
         System.setProperty("local", "true");
         System.setProperty("disableRouting", "true");
+
+        PowerMockito.mockStatic(SolutionIdCache.class);
+        String solutionId = "xyz";
+        PowerMockito.when(SolutionIdCache.getSolutionId(any(), any(), any(), any(EventClientRx.class),
+                                                        any(ContextLogger.class)))
+                    .thenReturn(Single.just(solutionId));
     }
 
     @AfterClass
@@ -93,7 +106,7 @@ public class DefaultEventHandlerRegistrantTest {
     }
 
     @Test
-    public void testRegisterHandlers() throws Exception {
+    public void testRegisterHandlers() {
         io.vertx.core.Vertx vertx = io.vertx.core.Vertx.vertx();
         Context context = PowerMockito.mock(Context.class);
 
@@ -110,7 +123,7 @@ public class DefaultEventHandlerRegistrantTest {
         Whitebox.setInternalState(vertical, "policyLoader", PowerMockito.mock(TLPolicyLoader.class));
         Whitebox.setInternalState(vertical, "pipelineManagerRegistry", new MPFMessagePipelineManagerRegistry());
         Whitebox.setInternalState(vertical, "messageHandlerRegistry", new TLMessageHandlerRegistry());
-        Whitebox.invokeMethod(vertical, "setupThreadPool");
+        setupThreading(vertical);
 
         // Setup DnpAppVert with one data object
         var delegateDnp = new DnpApplicationVerticleDelegate(vertical);

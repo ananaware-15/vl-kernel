@@ -16,14 +16,19 @@ public class JsUtilsTest {
                 .onSuccess(moduleDefinition -> {
                     assertThat(moduleDefinition.getModuleInformation(), is(notNullValue()));
                     assertThat(moduleDefinition.getModuleInformation().getModuleFileName(), is("mod.js"));
-                    assertThat(moduleDefinition.getModuleInformation().getUses().size(), is(4));
-                    assertThat(moduleDefinition.getModuleInformation().getUses().get(0),
+                    assertThat(moduleDefinition.getModuleInformation().getUses(), is(notNullValue()));
+                    assertThat(moduleDefinition.getModuleInformation().getUses().getTypes().size(), is(1));
+                    assertThat(moduleDefinition.getModuleInformation().getUses().getTypes().get(0),
                             is("application-manager:create-application:v1"));
-                    assertThat(moduleDefinition.getModuleInformation().getUses().get(1),
+                    assertThat(moduleDefinition.getModuleInformation().getUses().getRelationships().size(), is(1));
+                    assertThat(moduleDefinition.getModuleInformation().getUses().getRelationships().get(0),
+                            is("application-manager:projectImplementsApplication:v1"));
+                    assertThat(moduleDefinition.getModuleInformation().getUses().getActions().size(), is(3));
+                    assertThat(moduleDefinition.getModuleInformation().getUses().getActions().get(0),
                             is("environment-manager:read-deployment-information:v1"));
-                    assertThat(moduleDefinition.getModuleInformation().getUses().get(2),
+                    assertThat(moduleDefinition.getModuleInformation().getUses().getActions().get(1),
                             is("application-manager:read-application:v1"));
-                    assertThat(moduleDefinition.getModuleInformation().getUses().get(3),
+                    assertThat(moduleDefinition.getModuleInformation().getUses().getActions().get(2),
                             is("environment-manager:get-deployment-info:v1"));
                     assertThat(moduleDefinition.getModuleInformation().getCustomActions().size(), is(3));
                     assertThat(moduleDefinition.getModuleInformation().getCustomActions().get(0),
@@ -32,6 +37,7 @@ public class JsUtilsTest {
                             is("tde:read-build:v1"));
                     assertThat(moduleDefinition.getModuleInformation().getCustomActions().get(2),
                             is("metadata-manager:get-schema:v1"));
+                    assertThat(moduleDefinition.getModuleInformation().getDataObjects(), is(notNullValue()));
                     assertThat(moduleDefinition.getModuleInformation().getDataObjects().getTypes().size(), is(2));
                     assertThat(moduleDefinition.getModuleInformation().getDataObjects().getTypes()
                             .get(0), is("demo:hello:v1"));
@@ -90,8 +96,12 @@ public class JsUtilsTest {
                 .onSuccess(moduleDefinition -> {
                     assertThat(moduleDefinition.getModuleInformation(), is(notNullValue()));
                     assertThat(moduleDefinition.getModuleInformation().getModuleFileName(), is(DEFAULT_JS_APP_MODULE));
-                    assertThat(moduleDefinition.getModuleInformation().getUses().size(), is(0));
+                    assertThat(moduleDefinition.getModuleInformation().getUses(), is(notNullValue()));
+                    assertThat(moduleDefinition.getModuleInformation().getUses().getTypes().size(), is(0));
+                    assertThat(moduleDefinition.getModuleInformation().getUses().getRelationships().size(), is(0));
+                    assertThat(moduleDefinition.getModuleInformation().getUses().getActions().size(), is(0));
                     assertThat(moduleDefinition.getModuleInformation().getCustomActions().size(), is(0));
+                    assertThat(moduleDefinition.getModuleInformation().getDataObjects(), is(notNullValue()));
                     assertThat(moduleDefinition.getModuleInformation().getDataObjects().getTypes().size(), is(0));
 
                     assertThat(moduleDefinition.getHandlersInformation().getEventHandlers().size(), is(2));

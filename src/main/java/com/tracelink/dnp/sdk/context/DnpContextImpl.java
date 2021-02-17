@@ -23,8 +23,10 @@ import com.tracelink.dnp.sdk.context.cache.InstanceCacheClientImpl;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.policy.DnpPolicyClientImpl;
+import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
 import com.tracelink.dnp.sdk.context.timer.TimerClientImpl;
 import com.tracelink.dnp.sdk.context.transport.TransportClientImpl;
+import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.MemcachedClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientBuilder;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientImpl;
@@ -34,6 +36,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientFactory;
+import com.tracelink.dnp.sdk.context.worldview.rx.NoOpRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapterImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBDataCacheConfig;
@@ -67,6 +70,7 @@ public class DnpContextImpl implements DnpContext {
     private final InstanceCacheClient instanceCacheClient;
     private WorldviewClient worldviewClient;
     private final MetricClient metricClient;
+    private SolutionClient solutionClient;
 
     /**
      * Construct new DnpContextImpl.
@@ -92,7 +96,8 @@ public class DnpContextImpl implements DnpContext {
     public Maybe<DnpContext> initialize(DnpContextBuilder builder) {
         return TLAuthzTokenFactory.getInstance().getTokenClient(builder)
                 .flatMapMaybe(tokenClient -> {
-                    this.headers = new HeadersImpl(builder.getHeader(), tokenClient);
+                    this.headers = new HeadersImpl(builder.getModuleContext(), builder.getHeader(), tokenClient,
+                            builder.getMpfContext(), builder.getLogger());
                     this.policyClient = new DnpPolicyClientImpl(builder, tokenClient);
                     return createWorldviewClient(builder.getVertx(), this.headers, builder.getModuleContext(),
                             tokenClient, builder.getMemcachedClientDelegateMap());
@@ -100,7 +105,18 @@ public class DnpContextImpl implements DnpContext {
                 .map(wv -> {
                     this.worldviewClient = wv;
                     return this;
+                })
+                .flatMap(ctx -> createSolutionClient(builder))
+                .map(sc -> {
+                    this.solutionClient = sc;
+                    return this;
                 });
+    }
+
+    private Maybe<SolutionClientImpl> createSolutionClient(DnpContextBuilder builder) {
+        return Maybe.fromCallable(() -> new SolutionClientImpl(builder.getHeader(),
+                                                               this.transportClient.events(),
+                                                               this.logger));
     }
 
     private Maybe<WorldviewClient> createWorldviewClient(
@@ -162,7 +178,7 @@ public class DnpContextImpl implements DnpContext {
         String dbName = String.format("%s-%s-db", appName, dataspace);
 
         return TLDBDelegatorsCache.getInstance()
-                                  .getClient(vertx, DbConfig.builder()
+                                  .getClient(vertx, moduleContext, DbConfig.builder()
                         .setDbName(dbName)
                         .setAppName(appName)
                         .setDataspace(dataspace)
@@ -180,15 +196,25 @@ public class DnpContextImpl implements DnpContext {
         JsonObject config = JsonObject.of(moduleContext.getConfigMap());
         TLDBDataCacheConfig cacheConfig = TLDBDataCacheConfig.builder().from(config).build();
 
-        return TLDBClientRxCacheAdapterImpl.Builder.newInstance()
-           .withMemcachedClient(memcachedClientRx)
-           .withLogger(logger)
-           .withWvCachingEnabled(EnvironmentUtils.getValue("WV_CACHE_ENABLE", false))
-           .withTldbDataCacheConfig(cacheConfig)
-           .withMetricRegistry(new TLDBCacheMetricRegistry(
-                   TLDBClientRxCacheAdapterImpl.class,
-                   appName))
-           .build();
+        boolean wvCacheEnabled = EnvironmentUtils.getValue("WV_CACHE_ENABLE", false);
+
+        logger.debug("WV_CACHE_ENABLE={},enableTLDBDataCache={},enableTLDBDataCacheTestMode={} ", wvCacheEnabled,
+                     cacheConfig.isEnableTLDBDataCache(), cacheConfig.isCacheTestMode());
+
+        if (wvCacheEnabled && cacheConfig.isEnableTLDBDataCache()) {
+            return TLDBClientRxCacheAdapterImpl.Builder.newInstance()
+                                                       .withMemcachedClient(memcachedClientRx)
+                                                       .withLogger(logger)
+                                                       .withWvCachingEnabled(wvCacheEnabled)
+                                                       .withTldbDataCacheConfig(cacheConfig)
+                                                       .withMetricRegistry(new TLDBCacheMetricRegistry(
+                                                               TLDBClientRxCacheAdapterImpl.class,
+                                                               appName))
+                                                       .withCacheInvalidator(CacheInvalidator.newInstance(logger))
+                                                       .build();
+        } else {
+            return new NoOpRxCacheAdapter();
+        }
     }
 
     private static S3Client getS3(
@@ -205,8 +231,7 @@ public class DnpContextImpl implements DnpContext {
                 .withPolicyClient(dnpContext.policy())
                 .withWvAccessControls(WvAccessControls.create(tokenClient,
                         moduleContext.isLinking(),
-                        moduleContext.getLinkingOff()))
-        ;
+                        moduleContext.getLinkingOff(), true));
         return new S3ClientFactory(bldr).createClient();
     }
 
@@ -271,7 +296,7 @@ public class DnpContextImpl implements DnpContext {
 
     @Override
     public SolutionClient solution() {
-        return null;
+        return solutionClient;
     }
 
     public static DnpContextBuilder builder() {

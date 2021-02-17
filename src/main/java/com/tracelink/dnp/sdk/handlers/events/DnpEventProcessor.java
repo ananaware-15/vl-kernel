@@ -13,8 +13,8 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
+import io.reactivex.schedulers.Schedulers;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
-import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
@@ -102,7 +102,8 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
                                                             String topic) {
         // TODO Fix Error Returned From Blocking Handler, When wrapped in RX-Utils they by default result in a
         //  completion error
-        return RxUtils.rxBlocking(() -> handleNonRxEvent(input, request, topic), threadPool);
+        return Single.fromCallable(() -> handleNonRxEvent(input, request, topic))
+                .subscribeOn(Schedulers.io());
     }
 
     private Try<DnpContext> getContext(TLContext context) {
@@ -122,7 +123,7 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
                         .flatMap(ctx -> input.startTimerTry()
                                 .flatMap(in -> handler.processEvent(ctx, request))
                                 .andFinally(() -> input.recordTimer(handleEventTimer)))
-                        .flatMap(resp -> buildResponse(input.event(), input.context(), resp))
+                        .flatMap(resp -> buildResponse(input, resp))
                         .toSingle())
                 .blockingGet();
     }

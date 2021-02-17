@@ -1,10 +1,24 @@
 package com.tracelink.dnp.sdk.utils;
 
+import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Scheduler;
 import io.reactivex.schedulers.Schedulers;
+import io.vertx.core.Vertx;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.reflect.FieldUtils;
 
+import java.util.Objects;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingDeque;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.RejectedExecutionHandler;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
@@ -24,7 +38,7 @@ public class TLThreadHelper {
     public static synchronized Scheduler getThreadPoolScheduler() {
         if (threadPoolScheduler == null) {
             throw new IllegalStateException(
-                        "TLThreadHelper must be configured with a thread pool scheduler " + "prior to use");
+                    "TLThreadHelper must be configured with a thread pool scheduler " + "prior to use");
         }
         return threadPoolScheduler;
     }
@@ -80,5 +94,41 @@ public class TLThreadHelper {
 
     public static <V> CompletableFuture<V> submit(Supplier<V> task) {
         return CompletableFuture.supplyAsync(task, threadPoolExecutorService);
+    }
+
+    /**
+     * Create a new named executor service with a fixed size thread pool.
+     *
+     * @param poolSize             - Thread pool size
+     * @param queueSize            - Thread pool queue size
+     * @param threadPoolPrefixName - Prefix name of the thread pool
+     * @return a new ExecutorService.
+     */
+    public static ExecutorService newThreadPoolExecutor(int poolSize, int queueSize, String threadPoolPrefixName) {
+        return new ThreadPoolExecutor(poolSize,
+                poolSize,
+                0L,
+                TimeUnit.MILLISECONDS,
+                new LinkedBlockingQueue<>(queueSize * 10),
+                createThreadFactory(threadPoolPrefixName),
+                new ThreadPoolExecutor.AbortPolicy());
+    }
+
+    private static ThreadFactory createThreadFactory(String threadPoolPrefixName) {
+        if (StringUtils.isEmpty(threadPoolPrefixName)) {
+            return Executors.defaultThreadFactory();
+        }
+        return Try.of(() -> {
+                    String threadFactoryNamePrefixFieldName = "namePrefix";
+                    ThreadFactory threadFactory = Executors.defaultThreadFactory();
+                    String originalFieldValue = FieldUtils.readField(threadFactory,
+                            threadFactoryNamePrefixFieldName,
+                            true)
+                            .toString();
+                    String newFieldValue = originalFieldValue.replace("pool", threadPoolPrefixName);
+                    FieldUtils.writeDeclaredField(threadFactory, threadFactoryNamePrefixFieldName, newFieldValue, true);
+                    return threadFactory;
+                }
+        ).orElse(Executors.defaultThreadFactory());
     }
 }

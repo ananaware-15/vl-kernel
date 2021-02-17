@@ -418,7 +418,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
     private Single<WriteResult> insertManyWithDbOnly(
             TLDatabaseRx db, Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params) {
-        return db.insertMany(toEffectiveKeys(params.getLeft()), ContextUtils.getChildWriteContext(params.getRight()))
+        return db.insertMany(params.getLeft(), ContextUtils.getChildWriteContext(params.getRight()))
                 .map(WorldviewWriteResultImpl::new)
                 .map(res -> (WriteResult) res)
                 .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
@@ -461,7 +461,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
     private Single<DeleteResult> deleteManyWithDb(
             TLDatabaseRx db, Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params) {
-        WriteDataWrapper dataWrapper = WriteDataWrapper.createForKeyList(params.getLeft(),defaultLogger);
+        WriteDataWrapper dataWrapper =
+                WriteDataWrapper.createForKeyList(toEffectiveKeys(params.getLeft()),defaultLogger);
         if (! cacheAdapter.isDataCacheEnabled()) {
             return Single.just(dataWrapper)
                          .flatMap(dw -> deleteManyWithDbOnly(db, params)

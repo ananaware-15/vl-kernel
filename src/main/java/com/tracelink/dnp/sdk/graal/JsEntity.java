@@ -71,7 +71,7 @@ public class JsEntity {
                 .observeOn(Schedulers.get(moduleContext).js())
                 .flatMap(ctx -> JsExecutor.asyncExecute(this.sourceCode, graalContextPool, moduleContext,
                         dnpContextJs, funcName, funcArgs))
-                .observeOn(Schedulers.get(moduleContext).io());
+                .observeOn(io.reactivex.schedulers.Schedulers.io());
     }
 
     private void setSourceCode(Source sourceCode) {

@@ -36,7 +36,7 @@ import com.tracelink.dnp.sdk.context.worldview.rx.TLDBDataLoader;
 import com.tracelink.dnp.sdk.context.worldview.utils.ContextUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.utils.RetryWithDelay;
-import com.tracelink.dnp.sdk.utils.Schedulers;
+import io.reactivex.schedulers.Schedulers;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.admin.TLDBAdminClientRxImpl;
 import com.tracelink.wv.client.api.TLDBAdminClientRx;
@@ -574,6 +574,9 @@ public class TLDBDelegator implements SchemaRepoObserver {
         return Single.just(new ReadResultBlender(readContext, queryWithScope))
                      .map(blender -> {
                          blender.getReadContext().setKeyOnly(true); //want keys satisfying the query
+                         //need full primary keys not just OBJECT_ID
+                         blender.queryWithScope.setKeyFormat(com.tracelink.wv.common.model.query.Query
+                                                                     .KeyFormat.PRIMARY_KEY);
                          return blender;
                      })
                      //get the pks that satisfy the query
@@ -752,7 +755,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
     }
 
     private <T, V, U> Single<V> chainAsync(T subject, U params, CheckedAsyncFunction<T, U, V> fx) {
-        return fx.accept(subject, params).observeOn(Schedulers.get(moduleContext).io());
+        return fx.accept(subject, params).observeOn(Schedulers.io());
     }
 
     /**

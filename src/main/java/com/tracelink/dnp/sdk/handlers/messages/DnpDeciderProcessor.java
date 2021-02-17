@@ -75,13 +75,15 @@ public class DnpDeciderProcessor extends DnpBaseDeciderProcessor {
     }
 
     private Try<TLDeciderMessageReturnSuccess> handleMessageNonRx(MPFIntermidateMessage mpfIntermidateMessage) {
-        DnpContext dnpContext = (DnpContext) (mpfIntermidateMessage.getContext().blockingGet());
+
         MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
 
-        return Try.of(() ->
-                deciderMessageHandler
-                        .processMessage(dnpContext, mpfContext, mpfIntermidateMessage.getPayload())
-        ).mapException(err -> new MessageProcessException(err.getMessage(), err))
+        return Try.of(() -> mpfIntermidateMessage.getContext().blockingGet())
+                .mapException(Throwable::getCause)
+                .map(DnpContext.class::cast)
+                .map(dnpContext -> deciderMessageHandler
+                        .processMessage(dnpContext, mpfContext, mpfIntermidateMessage.getPayload()))
+                .mapException(err -> new MessageProcessException(err.getMessage(), err))
                 .flatMap(deciderMessageReturn -> {
                     if (!deciderMessageReturn.isError()) {
                         return Try.success(deciderMessageReturn)

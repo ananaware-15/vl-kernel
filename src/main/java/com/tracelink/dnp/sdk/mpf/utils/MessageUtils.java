@@ -8,7 +8,6 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
-import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
@@ -144,9 +143,9 @@ public class MessageUtils {
                 .withLocalizationCode(dnpMessageHeaderInternal.getLocalizationCode())
                 .withDataspace(dnpMessageHeaderInternal.getDataSpace())
                 .withFromMethod(StringUtils.EMPTY)
-                .withStack(Maps.newHashMap())
-                .withSpanId(StringUtils.EMPTY)
-                .withTraceId(StringUtils.EMPTY)
+                .withStack(dnpMessageHeaderInternal.getStack())
+                .withSpanId(dnpMessageHeaderInternal.getSpanId())
+                .withTraceId(dnpMessageHeaderInternal.getTraceId())
                 .withContextualOwner(dnpMessageHeaderInternal.getContextualOwner())
                 .withProcessNetworkId(dnpMessageHeaderInternal.getProcessNetworkId())
                 .withContext(contextV2)
@@ -163,12 +162,18 @@ public class MessageUtils {
 
         //TODO Networkobject id?
         DNPMessageHeaderInternal dnpMessageHeaderInternal = new DNPMessageHeaderInternal();
-        dnpMessageHeaderInternal.setAuthzToken(contextV2.getAuthzToken());
-        dnpMessageHeaderInternal.setOwnerId(contextV2.getOwnerId());
-        dnpMessageHeaderInternal.setAppName(contextV2.getAppName());
         dnpMessageHeaderInternal.setLicensePlate(headerV2.getLicensePlate());
-        dnpMessageHeaderInternal.setDataSpace(headerV2.getDataspace());
         dnpMessageHeaderInternal.setLocalizationCode(headerV2.getLocalizationCode());
+        dnpMessageHeaderInternal.setOwnerId(contextV2.getOwnerId());
+        dnpMessageHeaderInternal.setNetworkNodeId(StringUtils.EMPTY);
+        dnpMessageHeaderInternal.setAppName(contextV2.getAppName());
+        dnpMessageHeaderInternal.setDataSpace(headerV2.getDataspace());
+        dnpMessageHeaderInternal.setProcessNetworkId(headerV2.getProcessNetworkId());
+        dnpMessageHeaderInternal.setContextualOwner(headerV2.getContextualOwner());
+        dnpMessageHeaderInternal.setAuthzToken(contextV2.getAuthzToken());
+        dnpMessageHeaderInternal.setSpanId(headerV2.getSpanId());
+        dnpMessageHeaderInternal.setTraceId(headerV2.getTraceId());
+        dnpMessageHeaderInternal.setStack(headerV2.getStack());
         return dnpMessageHeaderInternal;
     }
 

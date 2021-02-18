@@ -22,6 +22,7 @@ import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.elasticsearch.action.admin.indices.alias.get.GetAliasesRequest;
 import org.elasticsearch.action.admin.indices.delete.DeleteIndexRequest;
 import org.elasticsearch.action.support.master.AcknowledgedResponse;
 import org.elasticsearch.client.RequestOptions;
@@ -215,7 +216,12 @@ public abstract class ClientFactory {
             GetIndexRequest indexGetRequest = new GetIndexRequest(indexName);
             boolean indexExists = restHighLevelClient.indices().exists(indexGetRequest, RequestOptions.DEFAULT);
 
-            if (indexExists) {
+            GetAliasesRequest indexAliasGetRequest = new GetAliasesRequest(indexName);
+            boolean indexAliasExists = restHighLevelClient.indices().existsAlias(indexAliasGetRequest,
+                    RequestOptions.DEFAULT);
+
+            // if index exists but not an alias, we delete it
+            if (indexExists && !indexAliasExists) {
                 DeleteIndexRequest indexDeleteRequest = new DeleteIndexRequest(indexName);
                 restHighLevelClient.indices().delete(indexDeleteRequest, RequestOptions.DEFAULT);
             }

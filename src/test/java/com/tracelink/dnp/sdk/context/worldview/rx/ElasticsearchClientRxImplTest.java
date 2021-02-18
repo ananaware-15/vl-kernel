@@ -26,6 +26,7 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -218,7 +219,7 @@ public class ElasticsearchClientRxImplTest {
 
     public static SchemaValidator loadSchemaValidator() throws Exception {
         // initialize the schema validator
-        SchemaValidator schemaValidator = new SchemaValidator();
+        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.ELASTICSEARCH);
         List<String> schemas = new ArrayList<>();
 
         // load the schemas for these tests

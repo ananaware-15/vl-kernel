@@ -39,84 +39,84 @@ public class WriteBatchImpl implements WriteBatch {
 
     @Override
     public Try<WriteBatch> create(String json) {
-        addToBathJsonMap(FactGenerator.Action.CREATE, json);
+        addToBatchJsonMap(FactGenerator.Action.CREATE, json);
         return batch.create(json, DEFAULT_WV_OPTION)
                 .map(wvBatch -> this);
     }
 
     @Override
     public Try<WriteBatch> create(String json, WriteOptions writeOptions) {
-        addToBathJsonMap(FactGenerator.Action.CREATE, json);
+        addToBatchJsonMap(FactGenerator.Action.CREATE, json);
         return batch.create(json, toTLDBWriteOptions(writeOptions))
                 .map(wvBatch -> this);
     }
 
     @Override
     public Try<WriteBatch> create(List<String> list) {
-        addToBathJsonMap(FactGenerator.Action.CREATE, list);
+        addToBatchJsonMap(FactGenerator.Action.CREATE, list);
         return batch.create(list, DEFAULT_WV_OPTION)
                 .map(wvBatch -> this);
     }
 
     @Override
     public Try<WriteBatch> create(List<String> list, WriteOptions writeOptions) {
-        addToBathJsonMap(FactGenerator.Action.CREATE, list);
+        addToBatchJsonMap(FactGenerator.Action.CREATE, list);
         return batch.create(list, toTLDBWriteOptions(writeOptions))
                 .map(wvBatch -> this);
     }
 
     @Override
     public Try<WriteBatch> update(String json) {
-        addToBathJsonMap(FactGenerator.Action.UPDATE, json);
+        addToBatchJsonMap(FactGenerator.Action.UPDATE, json);
         return batch.update(json, DEFAULT_WV_OPTION)
                 .map(wvBatch -> this);
     }
 
     @Override
     public Try<WriteBatch> update(String json, WriteOptions writeOptions) {
-        addToBathJsonMap(FactGenerator.Action.UPDATE, json);
+        addToBatchJsonMap(FactGenerator.Action.UPDATE, json);
         return batch.update(json, toTLDBWriteOptions(writeOptions))
                 .map(wvBatch -> this);
     }
 
     @Override
     public Try<WriteBatch> update(List<String> list) {
-        addToBathJsonMap(FactGenerator.Action.UPDATE, list);
+        addToBatchJsonMap(FactGenerator.Action.UPDATE, list);
         return batch.update(list, DEFAULT_WV_OPTION)
                 .map(wvBatch -> this);
     }
 
     @Override
     public Try<WriteBatch> update(List<String> list, WriteOptions writeOptions) {
-        addToBathJsonMap(FactGenerator.Action.UPDATE, list);
+        addToBatchJsonMap(FactGenerator.Action.UPDATE, list);
         return batch.update(list, toTLDBWriteOptions(writeOptions))
                 .map(wvBatch -> this);
     }
 
     @Override
     public Try<WriteBatch> save(String json) {
-        addToBathJsonMap(FactGenerator.Action.UPDATE, json);
+        addToBatchJsonMap(FactGenerator.Action.UPDATE, json);
         return batch.save(json, DEFAULT_WV_OPTION)
                 .map(wvBatch -> this);
     }
 
     @Override
     public Try<WriteBatch> save(String json, WriteOptions writeOptions) {
-        addToBathJsonMap(FactGenerator.Action.UPDATE, json);
+        addToBatchJsonMap(FactGenerator.Action.UPDATE, json);
         return batch.save(json, toTLDBWriteOptions(writeOptions))
                 .map(wvBatch -> this);
     }
 
     @Override
     public Try<WriteBatch> save(List<String> list) {
-        addToBathJsonMap(FactGenerator.Action.UPDATE, list);
+        addToBatchJsonMap(FactGenerator.Action.UPDATE, list);
         return batch.save(list, DEFAULT_WV_OPTION)
                 .map(wvBatch -> this);
     }
 
     @Override
     public Try<WriteBatch> save(List<String> list, WriteOptions writeOptions) {
-        addToBathJsonMap(FactGenerator.Action.UPDATE, list);
+        addToBatchJsonMap(FactGenerator.Action.UPDATE, list);
         return batch.save(list, toTLDBWriteOptions(writeOptions))
                 .map(wvBatch -> this);
     }
@@ -142,7 +142,7 @@ public class WriteBatchImpl implements WriteBatch {
     }
 
     private Try<WriteBatch> delete(List<String> list, TLDBWriteOptions tldbWriteOptions) {
-        addToBathJsonMap(FactGenerator.Action.DELETE, list);
+        addToBatchJsonMap(FactGenerator.Action.DELETE, list);
         return Try.ofNullable(list)
                 .map(
                         deleteKeyList -> {
@@ -169,14 +169,14 @@ public class WriteBatchImpl implements WriteBatch {
         deleteMap.clear();
     }
 
-    private void addToBathJsonMap(FactGenerator.Action type, List<String> jsons) {
+    private void addToBatchJsonMap(FactGenerator.Action type, List<String> jsons) {
         if (!jsonMap.containsKey(type)) {
             jsonMap.put(type, new ArrayList<>());
         }
         jsonMap.get(type).addAll(jsons);
     }
 
-    private void addToBathJsonMap(FactGenerator.Action type, String json) {
+    private void addToBatchJsonMap(FactGenerator.Action type, String json) {
         if (!jsonMap.containsKey(type)) {
             jsonMap.put(type, new ArrayList<>());
         }

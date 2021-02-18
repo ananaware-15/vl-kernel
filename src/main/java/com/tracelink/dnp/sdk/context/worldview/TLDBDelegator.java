@@ -27,7 +27,6 @@ import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewBatchWriteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewDeleteResultImpl;
-import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultEntryImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewWriteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.NoOpRxCacheAdapter;
@@ -35,7 +34,6 @@ import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBDataLoader;
 import com.tracelink.dnp.sdk.context.worldview.utils.ContextUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
-import com.tracelink.dnp.sdk.utils.RetryWithDelay;
 import io.reactivex.schedulers.Schedulers;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.admin.TLDBAdminClientRxImpl;
@@ -1255,6 +1253,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
     public static class WriteContextPack extends ContextPackBase<WriteContextPack> {
 
         private WriteContext writeContext;
+        private String solutionId;
         private Map<String, Pair<String, Integer>> extendedSchemaMap;
 
         public WriteContext getWriteContext() {
@@ -1272,6 +1271,14 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
         public void setExtendedSchemaMap(Map<String, Pair<String, Integer>> extendedSchemaMap) {
             this.extendedSchemaMap = extendedSchemaMap;
+        }
+
+        public String getSolutionId() {
+            return solutionId;
+        }
+
+        public void setSolutionId(String solutionId) {
+            this.solutionId = solutionId;
         }
 
         @Override

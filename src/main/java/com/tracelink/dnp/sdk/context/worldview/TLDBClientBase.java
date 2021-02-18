@@ -118,13 +118,11 @@ public abstract class TLDBClientBase {
      * 5. publish fact message
      * 6. mark metrics
      * @param dataMap - data map with Action type as key, and list of json data as value
-     * @param solutionId - solutionId
      * @param packContext - WriteContextPack
      * @param dbRx - TLDBDelegator
      * @return - pipelineRequestContextPack
      */
     protected Single<PipelineRequestContextPack> requestProcessorChain(Map<FactGenerator.Action, List<String>> dataMap,
-                                                                       String solutionId,
                                                                        TLDBDelegator.WriteContextPack packContext,
                                                                        TLDBDelegator dbRx) {
 
@@ -134,7 +132,8 @@ public abstract class TLDBClientBase {
 
         return prepareToGetCustomization(dataMap, contextMap, primaryKeyMap, packContext)
                 .flatMap(ctx -> getStoredDataFromDB(contextLogger, primaryKeyMap, ctx, dbRx))
-                .flatMap(ctx -> getAndProcessCustomization(solutionId, contextMap, packContext, ctx, dbRx))
+                .flatMap(ctx -> getAndProcessCustomization(packContext.getSolutionId(), contextMap, packContext,
+                        ctx, dbRx))
                 .flatMap(ctx -> handleCustomizationThroughProcessorChain(contextLogger, ctx))
                 .flatMap(this::publishFactMessage)
                 .map(ctx -> {

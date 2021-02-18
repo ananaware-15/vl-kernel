@@ -7,6 +7,7 @@ import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.MessageClient;
 import com.tracelink.dnp.api.context.transport.TransportClient;
@@ -24,6 +25,7 @@ import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.utils.ResourceUtils;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.client.result.ReadResult;
 import com.tracelink.wv.common.model.tcp.DbConfig;
@@ -86,6 +88,7 @@ public class TLDBProcessChainTest {
     private AtomicReference<PipelineRequestContextPack> contextPack = new AtomicReference<>();
     private ContextLogger contextLogger = DnpLoggerFactory.builder().createLogger("default");
     private MeterRegistry registry;
+    private SolutionClient solutionClient = spy(SolutionClient.class);
 
     @Before
     public void before() throws Exception {
@@ -131,6 +134,9 @@ public class TLDBProcessChainTest {
         registry = mock(MeterRegistry.class);
         MicrometerMetricsOptions options = new MicrometerMetricsOptions();
         BackendRegistries.setupBackend(options);
+
+        doReturn(solutionClient).when(dnpContext).solution();
+        doReturn(Try.success("solutionId")).when(solutionClient).id();
     }
 
     @After

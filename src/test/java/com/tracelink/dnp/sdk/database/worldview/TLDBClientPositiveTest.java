@@ -6,6 +6,7 @@ import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
@@ -13,13 +14,10 @@ import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
 import com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
-<<<<<<< HEAD
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBProcessorChainBase;
-=======
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.utils.TestUtils;
->>>>>>> 7c34fca62f94b74b2b75efbfc7ae53ab741d00d0
 import com.tracelink.wv.common.model.misc.Metadata;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.wv.client.result.ReadResultEntry;
@@ -72,7 +70,6 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
@@ -101,6 +98,7 @@ public class TLDBClientPositiveTest {
     private TLDatabaseRx internalTLDB = new TLDatabaseRxPositiveTestImp();
     private MemcachedClientRx memcachedClient = Mockito.mock(MemcachedClientRx.class);
     private DnpContext dnpContext = spy(DnpContext.class);
+    private SolutionClient solutionClient = spy(SolutionClient.class);
 
     @Before
     public void before() throws JsonProcessingException {
@@ -122,20 +120,19 @@ public class TLDBClientPositiveTest {
                 .build();
         Whitebox.setInternalState(delegator, "internalDatabase", internalTLDB);
 
-<<<<<<< HEAD
         client = new TLDBProcessorChainBase(delegator);
         client = spy(client);
         Whitebox.setInternalState(client, "dnpContext", dnpContext);
 
         doReturn(Single.just(new PipelineRequestContextPack()))
                 .when(client)
-                .requestProcessorChain(anyMap(), anyString(), any(TLDBDelegator.WriteContextPack.class),
+                .requestProcessorChain(anyMap(), any(TLDBDelegator.WriteContextPack.class),
                         any(TLDBDelegator.class));
-=======
-        client = new TLDBClientImpl(delegator);
+
+        doReturn(solutionClient).when(dnpContext).solution();
+        doReturn(Try.success("solutionId")).when(solutionClient).id();
 
         TestUtils.setupThreading();
->>>>>>> 7c34fca62f94b74b2b75efbfc7ae53ab741d00d0
     }
 
     @After

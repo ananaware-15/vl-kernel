@@ -6,6 +6,7 @@ import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.solution.rx.SolutionClientRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
@@ -36,7 +37,6 @@ import io.vertx.core.Context;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.After;
 import org.junit.Before;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -95,6 +95,7 @@ public class TLDBClientRxNegativeTest {
     private TLDBProcessorChainRxBase clientRx;
     private TLDatabaseRx internalTLDB = spy(new TLDatabaseRxNegativeTestImp());
     private DnpContextRx dnpContext = spy(DnpContextRx.class);
+    private SolutionClientRx solutionClientRx = spy(SolutionClientRx.class);
 
     @Before
     public void before() {
@@ -126,19 +127,20 @@ public class TLDBClientRxNegativeTest {
         ConfigurationClient mockedConfigurationClient = mock(ConfigurationClient.class);
         when(mockedConfigurationClient.getValue(anyString(), any(), any())).thenReturn(true);
         when(dnpContext.configuration()).thenReturn(mockedConfigurationClient);
-<<<<<<< HEAD
 
         doReturn(Single.just(new PipelineRequestContextPack()))
                 .when(clientRx)
-                .requestProcessorChain(anyMap(), anyString(), any(TLDBDelegator.WriteContextPack.class),
+                .requestProcessorChain(anyMap(), any(TLDBDelegator.WriteContextPack.class),
                         any(TLDBDelegator.class));
-=======
+
+        doReturn(solutionClientRx).when(dnpContext).solution();
+        doReturn(Single.just("solutionId")).when(solutionClientRx).id();
+
         TLApplicationVerticle vertical = new TLApplicationVerticle();
         Context context = PowerMockito.mock(Context.class);
         io.vertx.core.Vertx vertx = io.vertx.core.Vertx.vertx();
         vertical.init(vertx, context);
         setupThreading(vertical);
->>>>>>> 7c34fca62f94b74b2b75efbfc7ae53ab741d00d0
     }
 
     @After

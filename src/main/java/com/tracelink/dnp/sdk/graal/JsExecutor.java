@@ -172,13 +172,19 @@ public class JsExecutor {
 
         return Try.of(() -> {
             context.enter();
-            Value mainFile = context.eval(sourceCode);//this is evaluated the first time then it is used from cache.
+            Value mainFile = context.eval(sourceCode);
             Optional<Value> jsFunction = Optional.ofNullable(mainFile.getMember(funcName));
 
             if (jsFunction.isPresent()) {
                 return jsFunction.get().execute(funcArgs);
             } else {
                 throw new UnsupportedOperationException("Unable to find JavaScript function: " + funcName);
+            }
+        }).andThen(value -> {
+            if (value.hasMember("then")) {
+                value.invokeMember("then", onResolve, onReject);
+            } else {
+                onResolve.execute(value);
             }
         }).recoverWith(ex -> {
             Throwable throwable = ex;
@@ -208,12 +214,6 @@ public class JsExecutor {
             }
 
             return Try.failure(throwable);
-        }).andThen(value -> {
-            if (value.hasMember("then")) {
-                value.invokeMember("then", onResolve, onReject);
-            } else {
-                onResolve.execute(value);
-            }
         }).andFinally(context::leave);
     }
 

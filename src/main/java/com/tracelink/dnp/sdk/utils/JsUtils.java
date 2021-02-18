@@ -91,7 +91,7 @@ public class JsUtils {
     /**
      * Load opus-module-def.yml file.
      *
-     * @param deploymentLocation moduleContext.deployedAt()
+     * @param deploymentLocation - moduleContext.deployedAt()
      * @return the java script module info.
      */
     public static Try<OpusModuleDefinition> loadModuleDefinition(String deploymentLocation) {
@@ -105,7 +105,10 @@ public class JsUtils {
     }
 
     /**
-     * @param sourceCode the javascript source code
+     * Load source code into a Graal Source object.
+     *
+     * @param sourceCode - The javascript source code
+     * @param funcName   - Function name of the entry point in the source code
      * @return a Source object containing the javascript code.
      */
     public static Source toUncachedSource(String sourceCode, String funcName) {

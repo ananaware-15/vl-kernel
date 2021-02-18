@@ -84,7 +84,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private TLDatabaseRx internalDatabase;
     private TLDBClientRxCacheAdapter cacheAdapter;
     private static final TLDBClientRxCacheAdapter DEFAULT_CACHE_ADAPTER = new NoOpRxCacheAdapter();
-    
+
     /**
      * Constructor for TLDBDelegator.
      *
@@ -159,6 +159,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
             com.tracelink.wv.common.model.context.WriteContext writeContext =
                     new com.tracelink.wv.common.model.context.WriteContext(logger.createChildLogger());
             return worldviewClientRx.createDbRx(dbConfig, writeContext)
+                    .subscribeOn(Schedulers.io())
                     .doOnSuccess(db -> {
                         internalDatabase = db;
                         SchemasRepo.getInstance(vertx, logger).addListener(this);

@@ -13,7 +13,6 @@ import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
-import com.tracelink.dnp.sdk.utils.Schedulers;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -22,6 +21,7 @@ import com.tracelink.redisclient.utils.RedisEnvironment;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.plugins.RxJavaPlugins;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.RxHelper;
 import io.vertx.reactivex.core.AbstractVerticle;
@@ -158,7 +158,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     private synchronized void setupThreadPool() {
         threadPoolSize = EnvironmentUtils.getThreadPoolSize();
-        Schedulers.put(vertx, moduleContext, threadPoolSize);
+        com.tracelink.dnp.sdk.utils.Schedulers.put(vertx, moduleContext, threadPoolSize);
         setupMessageThreadPoolIfNecessary();
     }
 
@@ -170,7 +170,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
             messageHandlersThreadPool = Executors.newFixedThreadPool(msgThreadPoolSize);
         } else {
             // Use the event handler thread pool by default
-            messageHandlersThreadPool = TLThreadHelper.getThreadPoolExecutorService();
+            messageHandlersThreadPool = Executors.newFixedThreadPool(EnvironmentUtils.getThreadPoolSize());
         }
     }
 
@@ -330,7 +330,8 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         return Single.fromCallable(() -> new PrefixLookupManagerVertex.PrefixLookupManagerVertexBuilder(
                 redisAddr, redisPort, vertx, baseLogger)
                 .build())
-                .flatMap(PrefixLookupManagerVertex::initializeRedisClient);
+                .flatMap(manager -> manager.initializeRedisClient()
+                        .subscribeOn(Schedulers.io()));
     }
 
     /**

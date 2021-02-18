@@ -56,7 +56,7 @@ import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
 import org.junit.Test;
 
-public class ConcurrentAccess {
+public class ConcurrencyTest {
 
     public static class TestUtil {
 

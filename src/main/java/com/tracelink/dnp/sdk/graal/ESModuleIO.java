@@ -23,6 +23,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.Handler;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.file.FileSystem;
+import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -34,6 +35,7 @@ import java.io.InputStream;
 import java.io.PrintStream;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -163,7 +165,7 @@ public class ESModuleIO {
         }
     }
 
-    private final FileSystem fs;
+//    private final FileSystem fs;
     private final String rootDirectory;
     private String workingDirectory;
 
@@ -184,7 +186,7 @@ public class ESModuleIO {
      * @param rootDirectory - Root directory
      */
     ESModuleIO(FileSystem fileSystem, String rootDirectory) {
-        this.fs = fileSystem;
+//        this.fs = fileSystem;
         this.rootDirectory = rootDirectory;
         this.workingDirectory = rootDirectory;
     }
@@ -306,9 +308,9 @@ public class ESModuleIO {
 
         switch (uri.getScheme()) {
             case "jar":
-                return fs.existsBlocking(uri.getPath().substring(1));
+                return new File(uri.getPath().substring(1)).exists();
             case "file":
-                return fs.existsBlocking(uri.getPath());
+                return new File(uri.getPath()).exists();
             default:
                 return false;
         }
@@ -329,9 +331,9 @@ public class ESModuleIO {
     public boolean isFile(URI uri) {
         switch (uri.getScheme()) {
             case "jar":
-                return fs.propsBlocking(uri.getPath().substring(1)).isRegularFile();
+                return new File(uri.getPath().substring(1)).isFile();
             case "file":
-                return fs.propsBlocking(uri.getPath()).isRegularFile();
+                return new File(uri.getPath()).isFile();
             default:
                 return false;
         }
@@ -366,7 +368,9 @@ public class ESModuleIO {
 
         switch (uri.getScheme()) {
             case "jar":
-                buffer = fs.readFileBlocking(uri.getPath().substring(1));
+                buffer = Buffer.buffer(
+                        FileUtils.readFileToString(new File(uri.getPath().substring(1)), Charset.defaultCharset())
+                );
                 break;
             case "file":
                 if (!(exists(uri) && checkFileToLoadInRoot(uri))) {
@@ -374,7 +378,9 @@ public class ESModuleIO {
                     throw new IOException("File not found: [" + relative + "]");
                 }
 
-                buffer = fs.readFileBlocking(uri.getPath());
+                buffer = Buffer.buffer(
+                        FileUtils.readFileToString(new File(uri.getPath()), Charset.defaultCharset())
+                );
                 break;
             default:
                 throw new IOException("Cannot handle scheme [" + uri.getScheme() + "]");

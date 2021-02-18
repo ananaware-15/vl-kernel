@@ -172,22 +172,11 @@ public class JsExecutor {
             context.getContextLock().lock();
             context.getContext().enter();
         return Try.of(() -> {
-            logger.info("CWDSK - 2.1.1");
             Value mainFile = context.eval(sourceCode);//this is evaluated the first time then it is used from cache.
-            logger.info("CWDSK - 2.1.2");
-            logger.info("CWDSK - 2.1.3");
             Optional<Value> jsFunction = Optional.ofNullable(mainFile.getMember(funcName));
-            logger.info("CWDSK - 2.1.4");
-//            if (jsFunction.isEmpty()) {
-//                logger.info("CWDSK - 2.1.5");
-//                jsFunction = Optional.ofNullable(jsBinding.getMember("exports")).map(val -> val.getMember(funcName));
-//            }
-            logger.info("CWDSK - 2.1.6");
+
             if (jsFunction.isPresent()) {
-                logger.info("CWDSK - 2.1.7");
-
                     return jsFunction.get().execute(funcArgs);
-
             } else {
                 throw new UnsupportedOperationException("Unable to find JavaScript function: " + funcName);
             }

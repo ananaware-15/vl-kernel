@@ -16,17 +16,19 @@ import org.graalvm.polyglot.proxy.ProxyObject;
 import java.io.File;
 import java.nio.charset.Charset;
 import java.util.AbstractMap;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.graal.ESModuleIO.adaptSource;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.OPUS_MODULE_DEF_YML;
 
 public class JsUtils {
 
     public static final String LANG = "js";
-    private static final String CODE_NAME = "TL_JS_SOURCE_CODE";
+    public static final String CODE_NAME = "TL_JS_SOURCE_CODE";
     public static String JS_DIRECTORY = EnvironmentUtils.getValue("JS_DIRECTORY", "./build/output/js");
 
     /**
@@ -106,8 +108,9 @@ public class JsUtils {
      * @param sourceCode the javascript source code
      * @return a Source object containing the javascript code.
      */
-    public static Source toUncachedSource(String sourceCode) {
-        return Source.newBuilder(JsUtils.LANG, sourceCode, CODE_NAME)
+    public static Source toUncachedSource(String sourceCode, String funcName) {
+        var code = adaptSource(sourceCode, Collections.singletonList(funcName)).orElse("");
+        return Source.newBuilder(JsUtils.LANG, code, CODE_NAME)
                 .cached(false)
                 .buildLiteral();
     }

@@ -77,6 +77,21 @@
         return module.exports;
     };
 
+    Module._loadScript = function _loadScript(name, body) {
+        const module = new Module(name, global.root);
+        // wrap the module with a eval statement instead of Function object so we
+        // can preserve the correct line numbering during exceptions
+        const func = load({
+            script: '(function (exports, require, module, __filename, __dirname) { ' + body + '\n});',
+            name: name
+        });
+
+        func.apply(module, [module.exports, module.require, module, module.filename, global.root.io.getCwd()]);
+        module.loaded = true;
+        module.main = true;
+        return module.exports;
+    };
+
     Module._load = function _load(uri, parent, main) {
         const module = new Module(uri, parent);
         const body = global.root.io.readFile(uri, !!main);

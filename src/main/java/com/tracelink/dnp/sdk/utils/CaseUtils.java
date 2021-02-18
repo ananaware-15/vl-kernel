@@ -118,11 +118,11 @@ public class CaseUtils {
     }
 
     /**
-     * <p>Converts an array of delimiters to a hash set of code points. Code point of space(32) is added
-     * as the default value. The generated hash set provides O(1) lookup time.</p>
+     * Converts an array of delimiters to a hash set of code points. Code point of space(32) is added
+     * as the default value. The generated hash set provides O(1) lookup time.
      *
      * @param delimiters  set of characters to determine capitalization, null means whitespace
-     * @return Set<Integer>
+     * @return Delimiter hash set
      */
     private static Set<Integer> generateDelimiterSet(final char[] delimiters) {
         final Set<Integer> delimiterHashSet = new HashSet<>();

@@ -56,8 +56,14 @@ public class GraalContext {
         return context;
     }
 
-    public ReentrantLock getContextLock() {
-        return this.contextLock;
+    public void enter() {
+        contextLock.lock();
+        context.enter();
+    }
+
+    public void leave() {
+        context.leave();
+        contextLock.unlock();
     }
 
     public void close() {

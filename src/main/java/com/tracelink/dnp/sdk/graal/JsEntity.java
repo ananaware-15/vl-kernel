@@ -19,8 +19,9 @@ public class JsEntity {
     /**
      * Construct new JsEntity.
      *
-     * @param sourceCodeLocation the location of java script source code.
-     * @param moduleContext moduleContext
+     * @param sourceCodeLocation - Location of java script source code.
+     * @param defaultExports     - Functions to export from file if "module.exports" is missing
+     * @param moduleContext      - Module context
      */
     public JsEntity(String sourceCodeLocation, List<String> defaultExports, ModuleContext moduleContext) {
         this.sourceCodeLocation = sourceCodeLocation;
@@ -38,7 +39,7 @@ public class JsEntity {
      */
     public final void reloadSourceFile() {
         Try.success(sourceCodeLocation)
-                .flatMap(scl -> ESModuleIO.adaptFile(scl, defaultExports, moduleContext))
+                .flatMap(scl -> ESModuleIO.adaptFile(scl, defaultExports))
                 .mapTry(pair -> {
                     String contentType = sourceCodeLocation.endsWith(".mjs")
                             ? "application/javascript+module"

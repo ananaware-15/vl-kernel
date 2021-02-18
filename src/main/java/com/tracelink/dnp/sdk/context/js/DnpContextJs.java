@@ -61,6 +61,12 @@ public class DnpContextJs implements TLContext {
         this.dnpContextRx = delegate;
     }
 
+    /**
+     * Construct DnpContextJs.
+     *
+     * @param contextJs - DnpContextJs to copy
+     * @param logger    - Logger
+     */
     public DnpContextJs(DnpContextJs contextJs, ContextLogger logger) {
         this.jsJava = contextJs.jsJava;
         this.configuration = contextJs.configuration;
@@ -83,8 +89,7 @@ public class DnpContextJs implements TLContext {
      */
     public DnpContextJs init(GraalContext context) {
         try {
-            context.getContextLock().lock();
-            context.getContext().enter();
+            context.enter();
 
             context.getBindings(JsUtils.LANG).putMember("log", logger);
             Source consoleSource = Source.newBuilder(JsUtils.LANG,
@@ -97,8 +102,7 @@ public class DnpContextJs implements TLContext {
             this.context = context;
             return this;
         } finally {
-            context.getContext().leave();
-            context.getContextLock().unlock();
+            context.leave();
         }
     }
 

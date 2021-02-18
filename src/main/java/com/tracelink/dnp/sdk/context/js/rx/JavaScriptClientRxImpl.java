@@ -72,9 +72,9 @@ public class JavaScriptClientRxImpl implements JavaScriptClientRx {
                     moduleContext);
             return JsExecutor.asyncExecute(JsUtils.toUncachedSource(sourceCode),
                     this.graalContextPool,
+                    logger,
                     moduleContext,
                     functionName,
-                    logger,
                     argsAsValues);
         } else {
             return JsExecutor.asyncExecute(JsUtils.toUncachedSource(sourceCode),

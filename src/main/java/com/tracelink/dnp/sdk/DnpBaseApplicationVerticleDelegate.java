@@ -145,7 +145,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                         .toFlowable()
                 )
                 .sequential()
-                .doOnComplete(() -> defaultLogger.info("Total {} Event Handlers registered: {}", getType(), eventProcessors.size()))
+                .doOnComplete(() -> defaultLogger.info("Total {} Event Handlers registered: {}",
+                        getType(), eventProcessors.size()))
                 .ignoreElements();
     }
 

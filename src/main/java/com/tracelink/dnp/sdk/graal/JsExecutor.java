@@ -10,14 +10,11 @@ import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.js.JsError;
 import com.tracelink.dnp.sdk.context.js.JsPromiseBase;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
-import com.tracelink.dnp.sdk.utils.JsUtils;
-import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import hu.akarnokd.rxjava2.interop.SingleInterop;
 import io.reactivex.Single;
-import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.graalvm.polyglot.PolyglotException;
@@ -71,7 +68,7 @@ public class JsExecutor {
                 .doOnSuccess(ign -> dnpContextJs.log().info("CWDSK 1"))
                 .map(dnpContextJs::init)
                 .doOnSuccess(ign -> dnpContextJs.log().info("CWDSK 2"))
-                .flatMap(jsctx -> asyncExecute(sourceCode, jsctx.getContext(), funcName, dnpContextJs.log(), funcArgs))
+                .flatMap(jsctx -> asyncExecute(dnpContextJs.log(), sourceCode, jsctx.getContext(), funcName, funcArgs))
                 .doOnSuccess(ign -> dnpContextJs.log().info("CWDSK 3"))
                 .doOnEvent((val, ex) -> {
                     var ctx = dnpContextJs.getContext();
@@ -94,6 +91,7 @@ public class JsExecutor {
      * @param sourceCode       the javaScript source code to be executed.
      * @param graalContextPool the GraalContextPool from where a graal context will be borrowed to initialize the
      *                         dnpContextJs. Once the execution is done the graal context will be returned to the pool.
+     * @param logger           Context logger
      * @param moduleContext    The module context
      * @param funcName         the java script function name to be executed.
      * @param funcArgs         the java script args of the function to be executed.
@@ -101,15 +99,15 @@ public class JsExecutor {
      */
     public static Single<String> asyncExecute(Source sourceCode,
                                               GraalContextPool graalContextPool,
+                                              ContextLogger logger,
                                               ModuleContext moduleContext,
                                               String funcName,
-                                              ContextLogger logger,
                                               Object... funcArgs) {
         final AtomicReference<GraalContext> graalContextHolder = new AtomicReference<>();
         return graalContextPool.borrowContext()
                 .peek(graalContextHolder::set)
                 .toSingle()
-                .flatMap(graalCtx -> asyncExecute(sourceCode, graalCtx, funcName, logger, funcArgs))
+                .flatMap(graalCtx -> asyncExecute(logger, sourceCode, graalCtx, funcName, funcArgs))
                 .doOnEvent((val, ex) -> {
                     if (Objects.nonNull(graalContextHolder.get())) {
                         graalContextPool.returnContext(graalContextHolder.get());
@@ -127,12 +125,38 @@ public class JsExecutor {
      * @param funcArgs   the java script args of the function to be executed.
      * @return returns a Single with graal Value as a String of the execution result.
      */
-    private static Single<String> asyncExecute(Source sourceCode,
+    private static Single<String> asyncExecute(ContextLogger logger,
+                                               Source sourceCode,
                                                GraalContext context,
                                                String funcName,
-                                               ContextLogger logger,
                                                Object... funcArgs) {
         final CompletableFuture<String> future = new CompletableFuture<>();
+
+        logger.info("CWDSK 2.1");
+        var singleRes =
+                Single.fromCallable(() -> execute(future, logger, sourceCode, context, funcName, funcArgs)
+                        .onFailure(future::completeExceptionally))
+                        .subscribe();
+
+        return SingleInterop.fromFuture(future)
+                .doFinally(singleRes::dispose);
+    }
+
+    /**
+     * Executes a java script function of the source code of this entity synchronously.
+     *
+     * @param sourceCode the javaScript source code to be executed.
+     * @param context    the graal context that will be used to evaluate java script junction and its arguments.
+     * @param funcName   the java script function name to be executed.
+     * @param funcArgs   the java script args of the function to be executed.
+     * @return returns a Try with graal Value of the execution result.
+     */
+    private static Try<Value> execute(CompletableFuture<String> future,
+                                      ContextLogger logger,
+                                      Source sourceCode,
+                                      GraalContext context,
+                                      String funcName,
+                                      Object... funcArgs) {
 
         ProxyExecutable onResolve = onResoleArguments -> {
             Value arg = onResoleArguments[0];
@@ -150,33 +174,14 @@ public class JsExecutor {
             return null;
         };
 
-        logger.info("CWDSK 2.1");
-        var singleRes = Single.fromCallable(() -> execute(logger, sourceCode, context, onResolve, onReject, funcName, funcArgs)
-                .onFailure(future::completeExceptionally)
-        ).subscribe();
-        return SingleInterop.fromFuture(future)
-                .doFinally(singleRes::dispose);
-    }
-
-    /**
-     * Executes a java script function of the source code of this entity synchronously.
-     *
-     * @param sourceCode the javaScript source code to be executed.
-     * @param context    the graal context that will be used to evaluate java script junction and its arguments.
-     * @param funcName   the java script function name to be executed.
-     * @param funcArgs   the java script args of the function to be executed.
-     * @return returns a Try with graal Value of the execution result.
-     */
-    private static Try<Value> execute(ContextLogger logger, Source sourceCode, GraalContext context, ProxyExecutable onResolve, ProxyExecutable onReject, String funcName, Object... funcArgs) {
-        try {
-            context.getContextLock().lock();
-            context.getContext().enter();
         return Try.of(() -> {
+            context.enter();
+
             Value mainFile = context.eval(sourceCode);//this is evaluated the first time then it is used from cache.
             Optional<Value> jsFunction = Optional.ofNullable(mainFile.getMember(funcName));
 
             if (jsFunction.isPresent()) {
-                    return jsFunction.get().execute(funcArgs);
+                return jsFunction.get().execute(funcArgs);
             } else {
                 throw new UnsupportedOperationException("Unable to find JavaScript function: " + funcName);
             }
@@ -209,22 +214,16 @@ public class JsExecutor {
             }
 
             return Try.failure(throwable);
-        })
-                .andThen(value -> {
-                    logger.info("CWDSK 2.2");
-                    if (value.hasMember("then")) {
-                        logger.info("CWDSK 2.3");
-                        value.invokeMember("then", onResolve, onReject);
-                    } else {
-                        logger.info("CWDSK 2.4");
-                        onResolve.execute(value);
-                    }
-                });
-
-        } finally {
-            context.getContext().leave();
-            context.getContextLock().unlock();
-        }
+        }).andThen(value -> {
+            logger.info("CWDSK 2.2");
+            if (value.hasMember("then")) {
+                logger.info("CWDSK 2.3");
+                value.invokeMember("then", onResolve, onReject);
+            } else {
+                logger.info("CWDSK 2.4");
+                onResolve.execute(value);
+            }
+        }).andFinally(context::leave);
     }
 
     /**
@@ -248,9 +247,9 @@ public class JsExecutor {
                 .filter(MapUtils::isNotEmpty)
                 .flatMap(Json::encode)
                 .recoverWith(ex -> ex instanceof NoSuchElementException
-                                   ? Try.failure(new UnsupportedOperationException(
-                                           "No data returned, is the handler missing a return statement?"))
-                                   : Try.failure(ex));
+                        ? Try.failure(new UnsupportedOperationException(
+                        "No data returned, is the handler missing a return statement?"))
+                        : Try.failure(ex));
     }
 
     /**

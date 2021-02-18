@@ -62,10 +62,11 @@ public class ESModuleIO {
     /**
      * Reads a file from disk, adapts it, and writes it back if the contents have changed.
      *
-     * @param filename - File to read/write
+     * @param filename       - File to read/write
+     * @param defaultExports - Functions to export from file if "module.exports" is missing
      * @return The File
      */
-    public static Try<Pair<String, String>> adaptFile(String filename, List<String> defaultExports, ModuleContext moduleContext) {
+    public static Try<Pair<String, String>> adaptFile(String filename, List<String> defaultExports) {
         return Try.of(() -> {
             Path filePath = Path.of(filename).toAbsolutePath().normalize();
             var code = Files.readString(filePath);

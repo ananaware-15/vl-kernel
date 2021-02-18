@@ -451,6 +451,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         defaultLogger.info("Get scheduler {}", scheduler.toString());
         return scheduler;
     }
+
     private Single<DnpIntermediateRequest<V>> handleEventBase(DnpIntermediateRequest<String> input,
                                                               T request,
                                                               String topic) {

@@ -53,17 +53,15 @@ public class SchedulerHolder {
     }
 
     public Scheduler event() {
-        Scheduler scheduler = Schedulers.io();
-        LoggerFactory.getLogger(SchedulerHolder.class).info("Get scheduler [{}]", scheduler.toString());
-        return  scheduler;
+        return Schedulers.io();
     }
 
     public Scheduler js() {
-        return  Schedulers.io();
+        return Schedulers.io();
     }
 
     public Scheduler computation() {
-        return  Schedulers.io();
+        return Schedulers.io();
     }
 
     public void setWorkerScheduler(Scheduler workerScheduler) {

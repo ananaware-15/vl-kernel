@@ -70,14 +70,14 @@ public class JavaScriptClientRxImpl implements JavaScriptClientRx {
                     GlobalConstants.STARTUP_DATASPACE, "asyncExecute",
                     GlobalConstants.LOGGER_OWNER_ID, this.getClass(), RandomStringUtils.randomAlphanumeric(6),
                     moduleContext);
-            return JsExecutor.asyncExecute(JsUtils.toUncachedSource(sourceCode),
+            return JsExecutor.asyncExecute(JsUtils.toUncachedSource(sourceCode, functionName),
                     this.graalContextPool,
                     logger,
                     moduleContext,
                     functionName,
                     argsAsValues);
         } else {
-            return JsExecutor.asyncExecute(JsUtils.toUncachedSource(sourceCode),
+            return JsExecutor.asyncExecute(JsUtils.toUncachedSource(sourceCode, functionName),
                     this.graalContextPool,
                     moduleContext,
                     pair.left,

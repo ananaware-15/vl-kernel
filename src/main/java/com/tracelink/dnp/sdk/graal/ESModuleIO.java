@@ -96,6 +96,41 @@ public class ESModuleIO {
         });
     }
 
+    /**
+     * Reads a file from disk, adapts it, and writes it back if the contents have changed.
+     *
+     * @param code       - code
+     * @param defaultExports - Functions to export from file if "module.exports" is missing
+     * @return The File
+     */
+    public static Try<String> adaptSource(String code, List<String> defaultExports) {
+        return Try.of(() -> {
+            var content = adapt(code);
+
+            // If text does not have a module.exports block add default
+            var contentMin = content.replaceAll("\\s+", "");
+            if (!contentMin.contains("module.exports={")) {
+                StringBuilder sb = new StringBuilder();
+                sb.append(content);
+                sb.append("\n");
+                sb.append("module.exports = { ");
+                String prefix = "\n";
+                for (var item : defaultExports) {
+                    if (contentMin.contains("function" + item + "(")) {
+                        sb.append(prefix);
+                        var export = format("  %s: %s", item, item);
+                        prefix = ",\n";
+                        sb.append(export);
+                    }
+                }
+                sb.append("\n}\n");
+
+                content = sb.toString();
+            }
+            return content;
+        });
+    }
+
     @SuppressWarnings("SameParameterValue")
     @HostAccess.Export
     private static String replace(String source, Pattern pattern, Function<Matcher, String> fn) {

@@ -29,6 +29,9 @@
     "schemaId": {
       "es_type": "text"
     },
+    "objectType": {
+      "es_type": "text"
+    },
     "objectTypeSchemaVersion": {
       "es_type": "integer"
     },
@@ -55,6 +58,12 @@
     "dnpHike": {
       "es_type": "object",
       "properties": {
+        "partnerNodeId": {
+          "es_type": "text"
+        },
+        "processNetworkId": {
+          "es_type": "text"
+        },
         "name": {
           "es_type": "object",
           "properties": {

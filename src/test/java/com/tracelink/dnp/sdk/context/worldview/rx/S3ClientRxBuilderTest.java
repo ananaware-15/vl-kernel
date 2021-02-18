@@ -111,8 +111,9 @@ public class S3ClientRxBuilderTest  {
                                                            DnpHeaderDataAdapter.from(eventHeadersMock),
                                                            loggerMock,
                                                            WvAccessControls.create(tlAuthzTokenClientMock,
-                                                                                   false,
-                                                                                   Set.<String>of()));
+                                                                   false,
+                                                                   Set.<String>of(),
+                                                                   loggerMock));
     }
 
     @Test
@@ -146,8 +147,9 @@ public class S3ClientRxBuilderTest  {
         temp = temp.withModuleContext(moduleContextMock);
         temp = temp.withDnpHeaderData(DnpHeaderDataAdapter.from(eventHeadersMock));
         temp = temp.withWvAccessControls(WvAccessControls.create(tlAuthzTokenClientMock,
-                                                                 false,
-                                                                 Set.<String>of()));
+                false,
+                Set.<String>of(),
+                loggerMock));
         Assert.assertEquals(false, temp.isReady());
 
         //add final required fields, isReady should return true
@@ -211,8 +213,9 @@ public class S3ClientRxBuilderTest  {
                                                        DnpHeaderDataAdapter.from(eventHeadersMock),
                                                        loggerMock,
                                                        WvAccessControls.create(tlAuthzTokenClientMock,
-                                                                               false,
-                                                                               Set.<String>of()));
+                                                               false,
+                                                               Set.<String>of(),
+                                                               loggerMock));
         bldr.withPolicyClientRx(dnpPolicyClientRxImplMock)
             .withSchemaValidator(schemaValidatorMock)
                .withS3MetricRegistry(s3MetricRegistryMock)

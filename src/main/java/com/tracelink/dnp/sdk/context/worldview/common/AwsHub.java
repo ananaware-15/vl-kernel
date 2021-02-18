@@ -8,6 +8,7 @@ import com.tracelink.dnp.sdk.context.worldview.factory.ClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.vertx.reactivex.core.Vertx;
 import software.amazon.awssdk.regions.Region;
@@ -46,7 +47,7 @@ public class AwsHub {
         this.clientsCache = new CoreClientsCache(50, 60, TimeUnit.MINUTES, SUPPORTED_CLASSES);
 
         SchemasRepo schemasRepo = SchemasRepo.getInstance(vertx, contextLogger);
-        this.schemaValidator = new SchemaValidator();
+        this.schemaValidator = new SchemaValidator(SchemaType.S3);
 
         // fetch the app schemas
         List<String> schemas = schemasRepo.getListOfTypesAndRelationshipsSchemasForAppNonRx(moduleContext.getAppName());

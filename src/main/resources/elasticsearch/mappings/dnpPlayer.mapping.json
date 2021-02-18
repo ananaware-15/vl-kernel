@@ -31,6 +31,12 @@
       "index": true,
       "store": true
     },
+    "objectType": {
+      "type": "text",
+      "analyzer": "standard",
+      "index": true,
+      "store": true
+    },
     "objectTypeSchemaVersion": {
       "type": "integer",
       "index": true,
@@ -70,8 +76,12 @@
           "index": false,
           "store": false
         },
+        "partnerNodeId": {
+          "type": "text",
+          "index": true,
+          "store": true
+        },
         "address": {
-          "dynamic": false,
           "properties": {
             "addressLine1": {
               "type": "text",

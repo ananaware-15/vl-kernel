@@ -132,8 +132,11 @@ public class DnpContextImpl implements DnpContext {
                                               .withMemcached(memcachedClient)
                                               .withS3(getS3(vertx, moduleContext, tokenClient, this))
                                               .withElasticsearch(getElasticsearch(vertx,
-                                                                                  headers.event(),
-                                                                                  logger, moduleContext)),
+                                                      headers.event(),
+                                                      logger,
+                                                      moduleContext,
+                                                      tokenClient,
+                                                      this)),
                                               memcachedClient))
                     .flatMapMaybe(pair -> {
                         WorldviewClientImpl.WALClientBuilder builder = pair.getLeft();
@@ -230,7 +233,10 @@ public class DnpContextImpl implements DnpContext {
                 .withPolicyClient(dnpContext.policy())
                 .withWvAccessControls(WvAccessControls.create(tokenClient,
                         moduleContext.isLinking(),
-                        moduleContext.getLinkingOff(), true));
+                        moduleContext.getLinkingOff(),
+                        dnpContext.log(),
+                        true))
+        ;
         return new S3ClientFactory(bldr).createClient();
     }
 
@@ -238,9 +244,17 @@ public class DnpContextImpl implements DnpContext {
             Vertx vertx,
             EventHeaders eventHeaders,
             ContextLogger logger,
-            ModuleContext moduleContext) {
-        return new ElasticsearchClientFactory(logger, DnpHeaderDataAdapter.from(eventHeaders),
-                moduleContext, vertx).createClient();
+            ModuleContext moduleContext,
+            TLAuthzTokenClient tokenClient,
+            DnpContext dnpContext) {
+        return new ElasticsearchClientFactory(logger,
+                DnpHeaderDataAdapter.from(eventHeaders),
+                moduleContext,
+                vertx,
+                WvAccessControls.create(tokenClient,
+                        moduleContext.isLinking(),
+                        moduleContext.getLinkingOff(),
+                        dnpContext.log())).createClient();
     }
 
     @Override

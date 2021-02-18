@@ -9,6 +9,7 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchValidationException;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
@@ -87,13 +88,15 @@ public class ElasticsearchClientImplTest {
         Mockito.when(eventHeadersMock.appName()).thenReturn(appName);
         String dataspace = "default";
         Mockito.when(eventHeadersMock.dataSpace()).thenReturn(dataspace);
+        WvAccessControls wvAccessControls = Mockito.mock(WvAccessControls.class);
 
         SchemaValidator schemaValidator = loadSchemaValidator();
 
         elasticsearchClient = new ElasticsearchClientImpl(contextLogger,
-                                                          DnpHeaderDataAdapter.from(eventHeadersMock),
-                                                          schemaValidator,
-                                                          restHighLevelClient);
+                DnpHeaderDataAdapter.from(eventHeadersMock),
+                schemaValidator,
+                wvAccessControls,
+                restHighLevelClient);
 
         String payloadToBeDeleted = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer1.data.json");
         String payloadToBeSearched1 = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer2.data.json");
@@ -258,7 +261,7 @@ public class ElasticsearchClientImplTest {
         Assert.assertNotNull(exc.getFailedItems());
         Assert.assertTrue(exc.getFailedItems().get(0).getInputToValidate().contains(BAD_JSON));
         Assert.assertTrue(exc.getFailedItems().get(0).getResult().getCause().getMessage()
-                .startsWith("Failed to decode"));
+                .startsWith("Failed to convert"));
     }
 
     @Test

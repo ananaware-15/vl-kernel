@@ -4,25 +4,43 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
+import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.exceptions.ElasticsearchValidationException;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.util.Guid;
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
+import com.tracelink.wv.utils.security.AccessControlHelper;
 import com.tracelink.wv.utils.util.json.JsonUtils;
+import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.elasticsearch.action.DocWriteRequest;
+import org.elasticsearch.action.get.MultiGetRequest;
 import org.elasticsearch.action.index.IndexRequest;
 import org.elasticsearch.action.update.UpdateRequest;
+import org.elasticsearch.client.RequestOptions;
+import org.elasticsearch.client.RestHighLevelClient;
 import org.elasticsearch.index.query.Operator;
 import org.elasticsearch.index.query.QueryStringQueryBuilder;
 
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
+
 
 /**
  * Class to hold common functionalities between rx and non-rx client
@@ -31,14 +49,15 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
     protected BaseElasticsearchClient(ContextLogger contextLogger,
                                       DnpHeaderData dnpHeaderData,
-                                      SchemaValidator schemaValidator) {
-        super(contextLogger, dnpHeaderData, schemaValidator);
+                                      SchemaValidator schemaValidator,
+                                      WvAccessControls wvAccessControls) {
+        super(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls);
     }
 
     /**
      * Converts the supplied Map document into an Elasticsearch IndexRequest object.
-     * If exists, the id in the document will be used as part of the Elasticsearch unique identifier (eg. the _id)
-     * TODO: determine what other pieces of data are used to construct this id
+     * If exists, the combination of the schemaId and the  id in the document will be used as part of
+     * the Elasticsearch unique identifier (eg. the _id)
      *
      * @param indexName the name of the index
      * @param doc the doc to index
@@ -60,50 +79,32 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         return new UpdateRequest(indexName, docId).doc(doc);
     }
 
-    protected ElasticsearchValidationResult validateDoc(String doc, DocWriteRequest.OpType opType) {
-        try {
-            Try<JsonObject> jsonObject = JsonObject.fromJson(doc);
-            if (jsonObject.isFailure()) {
-                return new ElasticsearchValidationResult(doc, jsonObject);
-            }
-            if (!jsonObject.get().containsKey(SCHEMA_ID)) {
-                throw new NoSuchFieldException("field " + SCHEMA_ID + " not found");
-            }
-            if (!jsonObject.get().containsKey(SCHEMA_VERSION)) {
-                throw new NoSuchFieldException("field " + SCHEMA_VERSION + " not found");
-            }
-            if (opType == DocWriteRequest.OpType.UPDATE && !jsonObject.get().containsKey("id")) {
-                throw new NoSuchFieldException("field id not found, required for elasticsearch update operation");
-            }
-            Schema schema = schemaValidator.getSchema(jsonObject.get().getString(SCHEMA_ID),
-                    jsonObject.get().getInteger(SCHEMA_VERSION));
-            schemaValidator.validateData(schema, JsonUtils.fromString(doc)).get();
-            return new ElasticsearchValidationResult(doc, jsonObject);
-        } catch (Throwable t) {
-            return new ElasticsearchValidationResult(doc, Try.failure(t));
-        }
+    /**
+     * Internal get method to get all documents requested for further access control and content validation
+     *
+     * @param restHighLevelClient Elasticsearch high level client
+     * @param indexType index type
+     * @param docIds Elasticsearch document unique identifier
+     * @return Elasticsearch document in the format of java map
+     * @throws IOException IOException
+     */
+    protected Map<String, Map<String, Object>> getInternal(RestHighLevelClient restHighLevelClient,
+                                                           ESIndexTypeEnum indexType,
+                                                           Set<String> docIds) throws IOException {
+        MultiGetRequest multiGetRequest = new MultiGetRequest();
+        String indexName = getIndexByType(indexType);
+        docIds.stream()
+                .map(key -> new MultiGetRequest.Item(indexName, key))
+                .forEach(multiGetRequest::add);
+
+        // perform a multiget and return those comes back with matching documents,
+        return Arrays.stream(restHighLevelClient.mget(multiGetRequest, RequestOptions.DEFAULT).getResponses())
+                .filter(resp -> resp.getResponse().isExists())
+                .collect(Collectors.toMap(
+                        resp -> resp.getResponse().getId(),
+                        resp -> resp.getResponse().getSourceAsMap()
+                ));
     }
-
-    protected ElasticsearchValidationResult validateVersion(String doc, Integer currentSchemaVersion) {
-        try {
-            Try<JsonObject> jsonObject = JsonObject.fromJson(doc);
-            Map<String, Object> mapItem = jsonObject.get().getMap();
-
-            int payloadSchemaVersion = Integer.parseInt(mapItem.get(SCHEMA_VERSION).toString());
-            String payloadDocId = String.format("%s%s", mapItem.get(SCHEMA_ID), mapItem.get("id"));
-
-            if (payloadSchemaVersion < currentSchemaVersion) {
-                throw new BadRequestException("Invalid " + SCHEMA_VERSION + "=" + payloadSchemaVersion
-                        + " : cannot update to a lower version of the schema "
-                        + "for doc id: " + payloadDocId + " schema version: " + currentSchemaVersion);
-            }
-            return new ElasticsearchValidationResult(doc, jsonObject);
-
-        } catch (Throwable t) {
-            return new ElasticsearchValidationResult(doc, Try.failure(t));
-        }
-    }
-
 
     /**
      * Performs schema validation against the supplied list of json Strings
@@ -120,6 +121,344 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         return documentList.stream()
                 .map(input -> validateDoc(input, opType))
                 .collect(Collectors.toList());
+    }
+
+    /**
+     * Performs schema validation against the supplied json string
+     * The string is expected to contain a "schemaId" field.
+     * This field will be used to lookup the schema against which to validate.
+     *
+     * @param doc json document in string format
+     * @param opType {@link DocWriteRequest.OpType} Elasticsearch write operation type
+     * @return {@link ElasticsearchValidationResult}
+     */
+    protected ElasticsearchValidationResult validateDoc(String doc, DocWriteRequest.OpType opType) {
+        try {
+            Try<JsonObject> jsonObject = JsonObject.fromJson(doc);
+            Schema schema = getSchema(jsonObject);
+            if (opType == DocWriteRequest.OpType.UPDATE && !jsonObject.get().containsKey("id")) {
+                throw new NoSuchFieldException("field id not found, required for elasticsearch update operation");
+            }
+            schemaValidator.validateData(schema, JsonUtils.fromString(doc)).get();
+            return new ElasticsearchValidationResult(doc, jsonObject,
+                    schema.getDataNode().findValue(PROCESS_NETWORK_ID) != null);
+        } catch (Throwable t) {
+            return new ElasticsearchValidationResult(doc, Try.failure(t), false);
+        }
+    }
+
+    /**
+     * Validate the content of the documents, consists of schema version validation and immutable field validation.
+     * Any future content validation should go inside this methods
+     *
+     * @param indexedDocMap indexed/stored document in Java map format
+     * @param payloadDocMap input document in Java map format
+     * @return {@link ElasticsearchValidationResult}
+     */
+    protected ElasticsearchValidationResult validateContent(Map<String, Object> indexedDocMap,
+                                                            Map<String, Object> payloadDocMap) {
+        try {
+            Schema schema = getSchema(Try.of(() -> JsonObject.of(payloadDocMap)));
+            String payloadDocId = String.format("%s%s", payloadDocMap.get(SCHEMA_ID), payloadDocMap.get("id"));
+
+            int payloadSchemaVersion = Integer.parseInt(payloadDocMap.get(SCHEMA_VERSION).toString());
+            int indexedSchemaVersion = Integer.parseInt(indexedDocMap.get(SCHEMA_VERSION).toString());
+
+            List<String> errorMessages = new ArrayList<>();
+            if (payloadSchemaVersion < indexedSchemaVersion) {
+                errorMessages.add("Invalid " + SCHEMA_VERSION + "=" + payloadSchemaVersion
+                        + " : cannot update to a lower version of the schema "
+                        + "for doc id: " + payloadDocId + " schema version: " + indexedSchemaVersion);
+            }
+
+            checkImmutableStringField(schema, PARTNER_NODE_ID, indexedDocMap, payloadDocMap)
+                    .ifPresent(errorMessages::add);
+            checkImmutableStringField(schema, PROCESS_NETWORK_ID, indexedDocMap, dnpHeaderData.getProcessNetworkId())
+                    .ifPresent(errorMessages::add);
+
+            if (errorMessages.size() > 0) {
+                throw new BadRequestException(Arrays.toString(errorMessages.toArray()));
+            }
+
+            return new ElasticsearchValidationResult(JsonObject.of(payloadDocMap).toString(),
+                    Try.of(() -> JsonObject.of(payloadDocMap)));
+
+        } catch (Throwable t) {
+            return new ElasticsearchValidationResult(JsonObject.of(payloadDocMap).toString(), Try.failure(t));
+        }
+    }
+
+    /**
+     * Validate access controls based on the access control fields from a list of indexed documents
+     *
+     * @param indexedDocs indexed/stored documents
+     * @return access control validation results
+     */
+    protected Map<String, Try<Boolean>> validateAccessControls(Map<String, Map<String, Object>> indexedDocs,
+                                                               boolean isUpdate) {
+        return indexedDocs.entrySet().stream()
+                .collect(Collectors.toMap(
+                        Map.Entry::getKey,
+                        doc -> {
+                            try {
+                                var accessControlFields = getAccessControlFields(doc.getValue());
+                                validateAccessControl(doc.getKey(), accessControlFields, isUpdate);
+                                return Try.of(() -> true);
+                            } catch (Throwable t) {
+                                return Try.failure(t);
+                            }
+                        }
+                ));
+    }
+
+    /**
+     * Validate access controls based on the access control fields from an indexed document
+     * These access control fields are used to check the credentials coming from authz token and {@link DnpHeaderData}
+     *
+     * @param docId doccument id
+     * @param accessControlFields access control fields
+     * @throws AccessDeniedException AccessDeniedException
+     */
+    protected void validateAccessControl(String docId, Map<String, Object> accessControlFields, boolean isUpdate)
+            throws Exception {
+        if (!wvAccessControls.hasAccess(docId, accessControlFields, dnpHeaderData, isUpdate, schemaValidator)) {
+            throw new AccessDeniedException("[User doesn't have permission to doc:" + docId);
+        }
+    }
+
+    private Map<String, Object> getAccessControlFields(Map<String, Object> indexedDoc) {
+        Map<String, Object> accessControlFields =
+                new HashMap<>(Map.of(OWNER_ID, indexedDoc.get(OWNER_ID).toString(),
+                        SCHEMA_ID, indexedDoc.get(SCHEMA_ID).toString(),
+                        SCHEMA_VERSION, indexedDoc.get(SCHEMA_VERSION)));
+
+        var schemaId = indexedDoc.get(SCHEMA_ID).toString();
+        var dataMap = (HashMap<String, String>) (indexedDoc.get(schemaId));
+        if (dataMap.get(PARTNER_NODE_ID) != null) {
+            accessControlFields.put(PARTNER_NODE_ID, dataMap.get(PARTNER_NODE_ID));
+        }
+        if (dataMap.get(PROCESS_NETWORK_ID) != null) {
+            accessControlFields.put(PROCESS_NETWORK_ID, dataMap.get(PROCESS_NETWORK_ID));
+        }
+
+        return accessControlFields;
+    }
+
+    private Optional<String> checkImmutableStringField(Schema schema,
+                                                 String fieldName,
+                                                 Map<String, Object> indexedDocMap,
+                                                 Map<String, Object> payloadDocMap) throws Exception {
+        if (schema.getDataNode().findValue(fieldName) != null) {
+            String payloadFieldValue = ((Map<String, String>) payloadDocMap.get(payloadDocMap.get(SCHEMA_ID)))
+                    .get(fieldName);
+            return checkImmutableStringField(schema, fieldName, indexedDocMap, payloadFieldValue);
+        }
+        return Optional.empty();
+    }
+
+    private Optional<String> checkImmutableStringField(Schema schema,
+                                                       String fieldName,
+                                                       Map<String, Object> indexedDocMap,
+                                                       String payloadFieldValue) throws Exception {
+        if (schema.getDataNode().findValue(fieldName) != null) {
+            String indexedFieldValue = ((Map<String, String>) indexedDocMap.get(indexedDocMap.get(SCHEMA_ID)))
+                    .get(fieldName);
+            if (!StringUtils.isEmpty(indexedFieldValue) && !indexedFieldValue.equals(payloadFieldValue)) {
+                return Optional.of(String.format("%s is immutable field and the value of this field has been set"
+                        + " and cannot be updated", fieldName));
+            }
+        }
+        return Optional.empty();
+    }
+
+    private Schema getSchema(Try<JsonObject> jsonObject) throws Exception {
+        if (jsonObject.isFailure()) {
+            throw new Exception("Failed to convert string input to json object", jsonObject.getCause());
+        }
+        if (!jsonObject.get().containsKey(SCHEMA_ID)) {
+            throw new NoSuchFieldException("field " + SCHEMA_ID + " not found");
+        }
+        if (!jsonObject.get().containsKey(SCHEMA_VERSION)) {
+            throw new NoSuchFieldException("field " + SCHEMA_VERSION + " not found");
+        }
+        return schemaValidator.getSchema(jsonObject.get().getString(SCHEMA_ID),
+                jsonObject.get().getInteger(SCHEMA_VERSION));
+    }
+
+    /**
+     * Construct exception and user friendly error messages from failed ElasticsearchValidationResult
+     *
+     * @param failures Failed {@link ElasticsearchValidationResult}
+     * @throws BadRequestException BadRequestException
+     */
+    protected void handleValidationFailures(List<ElasticsearchValidationResult> failures) throws BadRequestException {
+        if (failures.size() > 0) {
+            List<String> failureMessages = new ArrayList<>();
+            failures.stream().map(failure -> failure.getResult()
+                    .getOrElseGet(ex -> {
+                        failureMessages.add(String.format("Input: %s -- %s: %s",
+                                failure.getInputToValidateSummary(100),
+                                ex.getClass().getSimpleName(),
+                                ex.getMessage()));
+                        return new JsonObject();
+                    })).collect(Collectors.toList());
+
+            String errorMessage = String.format("unable to validate 1 or more supplied docs: %s",
+                    Arrays.toString(failureMessages.toArray()));
+            throw new BadRequestException(errorMessage,
+                    new ElasticsearchValidationException(errorMessage, failures));
+        }
+    }
+
+    /**
+     * Validate access control for delete and get operation where the input is the document ids.
+     * In this case we set the original docs as null and the doc ids are taken from indexed/stored docs
+     *
+     * @param indexedDocs indexed/stored docs
+     * @return Map of List {@link ElasticsearchValidationResult} keyed by boolean values
+     */
+    protected Map<Boolean, List<ElasticsearchValidationResult>> getAccessControlValidationResult(
+            Map<String, Map<String, Object>> indexedDocs) {
+        return getAccessControlValidationResult(indexedDocs, null);
+    }
+
+    protected Map<Boolean, List<ElasticsearchValidationResult>> getAccessControlValidationResult(
+            Map<String, Map<String, Object>> indexedDocs,
+            Map<String, Map<String, Object>> originalDocs) {
+
+        boolean isUpdate = originalDocs != null;
+        return validateAccessControls(indexedDocs, isUpdate)
+                .entrySet().stream()
+                .map(entry -> {
+                    if (entry.getValue().isFailure()) {
+                        return new ElasticsearchValidationResult(entry.getKey(),
+                                Try.failure(entry.getValue().getCause()));
+                    } else {
+                        if (MapUtils.isEmpty(originalDocs)) {
+                            return new ElasticsearchValidationResult(entry.getKey(),
+                                    Try.of(() -> JsonObject.of(Map.of("docId", entry.getKey()))));
+                        } else {
+                            return new ElasticsearchValidationResult(entry.getKey(),
+                                    Try.of(() -> JsonObject.of(originalDocs.get(entry.getKey()))));
+                        }
+                    }
+                }).collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess()));
+    }
+
+    protected List<ElasticsearchValidationResult> getContentValidationFailures(
+            Map<String, Map<String, Object>> indexedDocs,
+            Map<String, Map<String, Object>> payloadDocs) {
+
+        Map<Boolean, List<ElasticsearchValidationResult>> schemaVersionCheck = payloadDocs.entrySet().stream()
+                .filter(doc -> indexedDocs.get(doc.getKey()) != null)
+                .map(doc -> validateContent(indexedDocs.get(doc.getKey()),
+                        doc.getValue()))
+                .collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess()));
+
+        return schemaVersionCheck.getOrDefault(Boolean.FALSE, Collections.emptyList());
+    }
+
+    /**
+     * Inject access control query into Elasticsearch query string query. It filters the query by the ownerId from
+     * the dnp context/header, followed by partnerId from authz token if linking is enabled.
+     * Lastly, if processNetworkId is present in the schema, then the processNetworkId from the dnp context/header
+     * will have to match the documents as well.
+     *
+     * @param schemaId document schemaId
+     * @return access control string
+     * @throws Exception Exception
+     */
+    protected String injectAccessControl(String schemaId) throws Exception {
+
+        boolean isLinkingEnabled = AccessControlHelper.isLinkingEnabled(schemaId,
+                wvAccessControls.isLinkingOn(),
+                wvAccessControls.getLinkingOffObjectTypes());
+
+        if (schemaValidator.getSchema(schemaId).getDataNode().findValue(PROCESS_NETWORK_ID) != null) {
+            return injectProcessNetworkMembership(schemaId);
+        } else if (isLinkingEnabled) {
+            return injectApplicationMembership(schemaId);
+        } else {
+            return injectOwnerAccessControl();
+        }
+
+    }
+
+    private String injectProcessNetworkMembership(String schemaId) throws AccessDeniedException {
+
+        StringBuilder queryStringSB = new StringBuilder();
+
+        if (StringUtils.isEmpty(dnpHeaderData.getProcessNetworkId())) {
+            throw new AccessDeniedException(
+                    String.format("Invalid request - processNetworkId "
+                                    + "is missing to query the object type %s",
+                            schemaId));
+        }
+
+        var processNetworkMembershipNetworkNodeIds = wvAccessControls
+                .getTokenClient().getProcessNetworkMembershipNetworkNodeIds(processNetworkId);
+
+        if (CollectionUtils.isEmpty(processNetworkMembershipNetworkNodeIds)) {
+            throw new AccessDeniedException(String.format("Invalid request - membership "
+                    + "is missing to query the object type %s", schemaId));
+        }
+
+        if (AccessControlHelper.isOwner(ownerId, processNetworkMembershipNetworkNodeIds)) {
+            queryStringSB.append(injectProcessNetworkAccessControl(schemaId))
+                    .append(injectOwnerAccessControl());
+        } else {
+            queryStringSB.append(injectProcessNetworkAccessControl(schemaId))
+                    .append(injectOwnerAccessControl())
+                    .append(injectPartnerAccessControl(schemaId, processNetworkMembershipNetworkNodeIds));
+        }
+
+        return queryStringSB.toString();
+
+    }
+
+    private String injectApplicationMembership(String schemaId) throws AccessDeniedException {
+
+        StringBuilder queryStringSB = new StringBuilder();
+
+        var appMembershipNetworkNodeIds = wvAccessControls.getTokenClient()
+                .getMembershipNetworkNodeId(ownerId, application);
+
+        if (CollectionUtils.isEmpty(appMembershipNetworkNodeIds)) {
+            throw new AccessDeniedException(String.format("Invalid request - membership "
+                    + "is missing to query the object type %s", schemaId));
+        }
+
+        if (AccessControlHelper.isOwner(ownerId, appMembershipNetworkNodeIds)) {
+            queryStringSB.append(injectOwnerAccessControl());
+        } else {
+            queryStringSB.append(injectOwnerAccessControl())
+                    .append(injectPartnerAccessControl(schemaId, appMembershipNetworkNodeIds));
+
+        }
+        return queryStringSB.toString();
+    }
+
+    private String injectProcessNetworkAccessControl(String schemaId) {
+        return " AND " + schemaId + "." + PROCESS_NETWORK_ID + ":"
+                + dnpHeaderData.getProcessNetworkId();
+    }
+
+    private String injectOwnerAccessControl() {
+        return " AND " + OWNER_ID + ":" + ownerId;
+    }
+
+
+    private String injectPartnerAccessControl(String schemaId, Set<String> partnerNodeId) {
+        StringBuilder sb = new StringBuilder(" AND " + schemaId + "." + PARTNER_NODE_ID + ":(");
+        Iterator<String> itr = partnerNodeId.iterator();
+        if (itr.hasNext()) {
+            sb.append(itr.next());
+        }
+        while (itr.hasNext()) {
+            sb.append(" ").append(itr.next());
+        }
+        sb.append(")");
+        return sb.toString();
     }
 
     protected QueryStringQueryBuilder constructQueryStringParams(QueryStringQueryBuilder queryStringQueryBuilder,

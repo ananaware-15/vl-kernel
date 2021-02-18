@@ -404,8 +404,10 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         return Single.just(contextPack)
                 .flatMap(pack -> {
                     for (PipelineRequestContext context : pack.getPipelineRequestContextList()) {
-                        dnpContext.transport().messages().publishFact(ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE,
-                                context.getDataMeshFactMessage());
+                        if (context.getDataMeshFactMessage() != null) {
+                            dnpContext.transport().messages().publishFact(ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE,
+                                    context.getDataMeshFactMessage());
+                        }
                     }
                     return Single.just(pack);
                 });

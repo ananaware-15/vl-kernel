@@ -12,6 +12,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchMappingLoadingException;
 import com.tracelink.dnp.sdk.utils.AWSRequestSigningInterceptor;
 import com.tracelink.dnp.utils.functional.Try;
@@ -55,6 +56,7 @@ public abstract class ClientFactory {
     protected final DnpHeaderData dnpHeaderData;
     protected final ModuleContext moduleContext;
     protected final Vertx vertx;
+    protected final WvAccessControls wvAccessControls;
     //internally constructed
     protected final AwsClientConfiguration awsClientConfiguration;
     protected final AwsHub awsHub;
@@ -64,11 +66,13 @@ public abstract class ClientFactory {
     protected ClientFactory(ContextLogger contextLogger,
                             DnpHeaderData dnpHeaderData,
                             ModuleContext moduleContext,
-                            Vertx vertx) {
+                            Vertx vertx,
+                            WvAccessControls wvAccessControls) {
         this.contextLogger = contextLogger;
         this.dnpHeaderData = dnpHeaderData;
         this.moduleContext = moduleContext;
         this.vertx = vertx;
+        this.wvAccessControls = wvAccessControls;
         this.awsClientConfiguration = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
         this.awsHub = AwsHub.getInstance(vertx, moduleContext, contextLogger);
     }
@@ -78,6 +82,7 @@ public abstract class ClientFactory {
         this.dnpHeaderData = clientBuilder.getDnpHeaderData();
         this.moduleContext = clientBuilder.getModuleContext();
         this.vertx = clientBuilder.getVertx();
+        this.wvAccessControls = clientBuilder.getWvAccessControls();
         this.awsClientConfiguration = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
         this.awsHub = AwsHub.getInstance(vertx, moduleContext, contextLogger);
     }

@@ -1,0 +1,21 @@
+{
+  "id": "00001",
+  "schemaId": "dnpPlayer",
+  "objectTypeSchemaVersion": 1,
+  "dataVersion": 1,
+  "objectType": "dnpPlayer",
+  "dnpPlayer": {
+    "firstName": "Carlos",
+    "lastName": "Moya",
+    "phone": "1234567890",
+    "age": 44,
+    "address": {
+      "addressLine1": "100 new street",
+      "addressLine2": "",
+      "city": "Boston",
+      "state": "MA",
+      "country": "US",
+      "zip": 12345
+    }
+  }
+}

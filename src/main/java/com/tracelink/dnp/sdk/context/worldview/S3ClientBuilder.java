@@ -18,7 +18,7 @@ import java.util.Set;
  * @see S3ClientImpl::build
  */
 public class S3ClientBuilder extends BaseS3ClientBuilder<S3ClientBuilder> {
-    private static final Set<String> REQUIRED_FIELDS = Sets.newHashSet("policyClient", "messageClient");
+    private static final Set<String> REQUIRED_FIELDS = Sets.newHashSet("policyClient");
     private PolicyClient policyClient;
     private MessageClient messageClient;
 

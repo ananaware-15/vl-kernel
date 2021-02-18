@@ -9,8 +9,11 @@ import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
 import com.tracelink.dnp.sdk.graal.GraalContextPoolHub;
 import com.tracelink.dnp.sdk.graal.JsExecutor;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.JsUtils;
+import com.tracelink.dnp.sdk.utils.Utils;
 import io.reactivex.Single;
+import org.apache.commons.lang3.RandomStringUtils;
 import org.apache.commons.lang3.tuple.MutablePair;
 
 import java.util.Arrays;
@@ -63,10 +66,15 @@ public class JavaScriptClientRxImpl implements JavaScriptClientRx {
                 .toArray();
 
         if (Objects.isNull(pair.left)) {
+            var logger = Utils.createLogger(
+                    GlobalConstants.STARTUP_DATASPACE, "asyncExecute",
+                    GlobalConstants.LOGGER_OWNER_ID, this.getClass(), RandomStringUtils.randomAlphanumeric(6),
+                    moduleContext);
             return JsExecutor.asyncExecute(JsUtils.toUncachedSource(sourceCode),
                     this.graalContextPool,
                     moduleContext,
                     functionName,
+                    logger,
                     argsAsValues);
         } else {
             return JsExecutor.asyncExecute(JsUtils.toUncachedSource(sourceCode),

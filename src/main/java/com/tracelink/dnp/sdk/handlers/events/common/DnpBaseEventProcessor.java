@@ -55,6 +55,7 @@ import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.MaybeSource;
+import io.reactivex.Scheduler;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
 import io.reactivex.functions.Function;
@@ -445,12 +446,17 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                         .onErrorResumeNext(err -> handleException(in, err, topic)));
     }
 
+    private Scheduler getScheduler() {
+        var scheduler = io.reactivex.schedulers.Schedulers.io();
+        defaultLogger.info("Get scheduler {}", scheduler.toString());
+        return scheduler;
+    }
     private Single<DnpIntermediateRequest<V>> handleEventBase(DnpIntermediateRequest<String> input,
                                                               T request,
                                                               String topic) {
 
         return Single.just(input)
-                .observeOn(Schedulers.get(moduleContext).event())
+                .observeOn(getScheduler())
                 .doOnSuccess(in -> logRequest(in.context().log(), topic, request))
                 .flatMap(in -> handleEvent(in, request, topic))
                 .doOnSuccess(req -> {

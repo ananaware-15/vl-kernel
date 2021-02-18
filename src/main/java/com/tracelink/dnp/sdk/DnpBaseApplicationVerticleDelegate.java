@@ -22,6 +22,8 @@ import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.utils.CommonEventHandlerHelper;
+import io.reactivex.Flowable;
+import io.reactivex.parallel.ParallelFlowable;
 import io.reactivex.schedulers.Schedulers;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -94,7 +96,6 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .andThen(Maybe.defer(() -> createStartupContext(moduleContext, config)))
                 .doOnSuccess(ctx -> startupContext = ctx)
                 .doOnError(err -> defaultLogger.error("Failed to build startupContext", err))
-                .observeOn(Schedulers.io())
                 .ignoreElement()
                 .andThen(Completable.defer(() -> registerEventHandlers(config, scannerResults.getEventHandlers())))
                 .doOnError(err -> defaultLogger.error(errMsg, getType(), "event handlers", err))
@@ -126,21 +127,26 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     protected abstract Maybe<TLContext> createStartupContext(ModuleContext moduleContext, JsonObject config);
 
     private Completable registerEventHandlers(JsonObject config, List<ScanRecord> scanRecords) {
-        return Single.just(scanRecords)
-                .flatMapCompletable(records -> Observable.fromIterable(records)
-                        .flatMapCompletable(record -> createEventProcessor(record, config)
-                                .doOnSuccess(eventProcessors::add)
-                                .doOnError(ex -> defaultLogger.error("Failed to create " + getType()
-                                        + " event handler", ex))
-                                .flatMapCompletable(processor -> processor.register(startupContext)
-                                        .doOnComplete(() -> defaultLogger.info("Registered {} event handler [{}]",
-                                                getType(), processor.getInput()))
-                                        .doOnError(ex -> defaultLogger.error("Failed to register " + getType()
-                                                + " event handler [" + processor.getInput() + "]", ex)))
-                                // Ignore error if event handler fails to register
-                                .onErrorComplete()))
-                .doOnComplete(() -> defaultLogger.info("Total {} Event Handlers registered: {}",
-                        getType(), eventProcessors.size()));
+        return Flowable.fromIterable(scanRecords)
+                .parallel()
+                .runOn(Schedulers.io())
+                .flatMap(record -> createEventProcessor(record, config)
+                        .doOnSuccess(eventProcessors::add)
+                        .doOnError(ex -> defaultLogger.error("Failed to create " + getType()
+                                + " event handler", ex)
+                        )
+                        .toFlowable()
+                )
+                .flatMap(processor -> processor.register(startupContext)
+                                .doOnComplete(() -> defaultLogger.info("Registered {} event handler [{}]",
+                                        getType(), processor.getInput()))
+                                .doOnError(ex -> defaultLogger.error("Failed to register " + getType()
+                                        + " event handler [" + processor.getInput() + "]", ex))
+                        .toFlowable()
+                )
+                .sequential()
+                .doOnComplete(() -> defaultLogger.info("Total {} Event Handlers registered: {}", getType(), eventProcessors.size()))
+                .ignoreElements();
     }
 
     protected abstract Single<TLEventProcessor> createEventProcessor(ScanRecord scanRecord, JsonObject config);

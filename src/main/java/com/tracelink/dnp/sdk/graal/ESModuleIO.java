@@ -16,11 +16,16 @@
 
 package com.tracelink.dnp.sdk.graal;
 
+import com.google.common.io.CharSource;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.utils.CaseUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.Handler;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.file.FileSystem;
+import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 import org.graalvm.polyglot.HostAccess;
 
 import java.io.File;
@@ -31,10 +36,13 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
+import static java.lang.String.format;
 
 @SuppressWarnings("unused")
 public class ESModuleIO {
@@ -55,15 +63,33 @@ public class ESModuleIO {
      * @param filename - File to read/write
      * @return The File
      */
-    public static Try<File> adaptFile(String filename) {
+    public static Try<Pair<String, String>> adaptFile(String filename, List<String> defaultExports, ModuleContext moduleContext) {
         return Try.of(() -> {
             Path filePath = Path.of(filename).toAbsolutePath().normalize();
             var code = Files.readString(filePath);
             var content = adapt(code);
-            if (!code.equals(content)) {
-                Files.writeString(filePath, content);
+
+            // If text does not have a module.exports block add default
+            var contentMin = content.replaceAll("\\s+", "");
+            if (!contentMin.contains("module.exports={")) {
+                StringBuilder sb = new StringBuilder();
+                sb.append(content);
+                sb.append("\n");
+                sb.append("module.exports = { ");
+                String prefix = "\n";
+                for (var item : defaultExports) {
+                    if (contentMin.contains("function" + item + "(")) {
+                        sb.append(prefix);
+                        var export = format("  %s: %s", item, item);
+                        prefix = ",\n";
+                        sb.append(export);
+                    }
+                }
+                sb.append("\n}\n");
+
+                content = sb.toString();
             }
-            return filePath.toFile();
+            return Pair.of(filePath.toString(), content);
         });
     }
 

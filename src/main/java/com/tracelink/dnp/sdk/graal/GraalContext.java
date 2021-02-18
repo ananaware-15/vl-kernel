@@ -1,18 +1,21 @@
 package com.tracelink.dnp.sdk.graal;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.sdk.utils.JsUtils;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Source;
 import org.graalvm.polyglot.Value;
 
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.concurrent.locks.ReentrantLock;
 
 public class GraalContext {
 
     private final Context context;
     private final ESModuleIO moduleIO;
     private final Map<Integer, Value> cachedSource = Maps.newConcurrentMap();
+    private final ReentrantLock contextLock = new ReentrantLock();
 
     GraalContext(Context context, ESModuleIO moduleIO) {
         this.context = context;
@@ -26,12 +29,15 @@ public class GraalContext {
      * @return The evaluation result
      */
     public Value eval(Source source) {
+
         return cachedSource.computeIfAbsent(source.hashCode(), hash -> {
             String cwd = moduleIO.getCwd();
             try {
                 Path dir = Path.of(source.getName()).toAbsolutePath().normalize().getParent();
                 moduleIO.setCwd(dir.toString());
-                return context.eval(source);
+                var bindings = context.getBindings(JsUtils.LANG);
+                var loader = bindings.getMember("runtime").getMember("_loadMain");
+                return loader.execute("file://" + source.getName(), source.getCharacters());
             } finally {
                 moduleIO.setCwd(cwd);
             }
@@ -48,6 +54,10 @@ public class GraalContext {
 
     public Context getContext() {
         return context;
+    }
+
+    public ReentrantLock getContextLock() {
+        return this.contextLock;
     }
 
     public void close() {

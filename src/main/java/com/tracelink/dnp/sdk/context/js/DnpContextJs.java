@@ -18,6 +18,7 @@ import com.tracelink.dnp.sdk.context.transport.js.TransportClientJs;
 import com.tracelink.dnp.sdk.context.worldview.js.WorldviewClientJs;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.utils.JsUtils;
+import org.apache.commons.io.IOUtils;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Source;
 
@@ -60,6 +61,20 @@ public class DnpContextJs implements TLContext {
         this.dnpContextRx = delegate;
     }
 
+    public DnpContextJs(DnpContextJs contextJs, ContextLogger logger) {
+        this.jsJava = contextJs.jsJava;
+        this.configuration = contextJs.configuration;
+        this.headers = contextJs.headers;
+        this.instanceCacheClient = contextJs.instanceCacheClient;
+        this.logger = logger;
+        this.policyClient = contextJs.policyClient;
+        this.transportClient = contextJs.transportClient;
+        this.worldviewClient = contextJs.worldviewClient;
+        this.solutionClient = contextJs.solutionClient;
+        this.moduleContext = contextJs.moduleContext;
+        this.dnpContextRx = contextJs.dnpContextRx;
+    }
+
     /**
      * Initialize the JS DNP Context.
      *
@@ -67,16 +82,24 @@ public class DnpContextJs implements TLContext {
      * @return The current instance, for chaining
      */
     public DnpContextJs init(GraalContext context) {
-        context.getBindings(JsUtils.LANG).putMember("log", logger);
-        Source consoleSource = Source.newBuilder(JsUtils.LANG,
-                loadResource("/js/polyfill/console.js"),
-                "/js/polyfill/console.js")
-                .internal(true)
-                .buildLiteral();
-        context.uncachedEval(consoleSource);
-        this.jsJava.init(context, moduleContext, dnpContextRx.log());
-        this.context = context;
-        return this;
+        try {
+            context.getContextLock().lock();
+            context.getContext().enter();
+
+            context.getBindings(JsUtils.LANG).putMember("log", logger);
+            Source consoleSource = Source.newBuilder(JsUtils.LANG,
+                    loadResource("/js/polyfill/console.js"),
+                    "/js/polyfill/console.js")
+                    .internal(true)
+                    .buildLiteral();
+            context.uncachedEval(consoleSource);
+            this.jsJava.init(context, moduleContext, dnpContextRx.log());
+            this.context = context;
+            return this;
+        } finally {
+            context.getContext().leave();
+            context.getContextLock().unlock();
+        }
     }
 
     public GraalContext getContext() {

@@ -47,6 +47,7 @@ import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import io.reactivex.Scheduler;
 import io.reactivex.schedulers.Schedulers;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -664,10 +665,17 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject>
                         .flatMap(payload -> buildRequest(input.event(), input.handlerContext(), payload)));
     }
 
+    private Scheduler getScheduler() {
+        var scheduler = io.reactivex.schedulers.Schedulers.io();
+        defaultLogger.info("Get scheduler {}", scheduler.toString());
+        return scheduler;
+    }
+
     private Single<IntermediateRequest<V>> handleEvent(IntermediateRequest<String> input,
                                                        T request, String topic) {
 
         return Single.just(input)
+                .observeOn(getScheduler())
                 .doOnSuccess(in -> logRequest(in.handlerContext().log(), topic, request))
                 .flatMap(in -> useReactive
                                ? handleRxEvent(in, request, topic)

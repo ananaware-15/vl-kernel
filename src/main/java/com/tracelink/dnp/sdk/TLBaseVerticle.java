@@ -14,7 +14,6 @@ import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.Schedulers;
-import com.tracelink.dnp.sdk.utils.TLThreadHelper;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -308,7 +307,6 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
             return vertx.rxClose()
                     .andThen(Completable.fromAction(() -> {
                         baseLogger.info("Vertx instance has been closed");
-                        TLThreadHelper.terminate();
                     }));
         }
         return Completable.complete();

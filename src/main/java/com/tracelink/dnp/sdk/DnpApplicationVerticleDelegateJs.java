@@ -78,11 +78,13 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
 
     private void processConfigChange(Map<String, Object> configMap) {
         boolean hotReload = MapUtils.getBoolean(configMap, "enableHotReload", true);
-        if (hotReload) {
-            poolType = GraalContextPoolBuilder.PoolType.BOTTOMLESS;
-        } else {
-            poolType = GraalContextPoolBuilder.PoolType.STANDARD;
-        }
+//        if (hotReload) {
+//            poolType = GraalContextPoolBuilder.PoolType.BOTTOMLESS;
+//        } else {
+//            poolType = GraalContextPoolBuilder.PoolType.STANDARD;
+//        }
+
+        poolType = GraalContextPoolBuilder.PoolType.SINGLETON;
 
         Optional.ofNullable(fileMonitor).ifPresent(mon -> mon.enable(hotReload));
         defaultLogger.info("JS application verticle configured : hotReload=[{}]", hotReload);

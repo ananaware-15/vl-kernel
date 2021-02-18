@@ -430,20 +430,6 @@ public class GraalEngine {
             bindings.removeMember(identifier);
         }
 
-        if (!bindings.hasMember("module")) {
-            Value module = context.eval(Source.newBuilder(JsUtils.LANG, "({})", "module")
-                    .internal(true)
-                    .buildLiteral());
-            bindings.putMember("module", module);
-        }
-
-        if (!bindings.hasMember("exports")) {
-            Value exports = context.eval(Source.newBuilder(JsUtils.LANG, "({})", "exports")
-                    .internal(true)
-                    .buildLiteral());
-            bindings.putMember("exports", exports);
-        }
-
         // The resulting folder is rooted at the path you specified, and JavaScript code won't be able to "escape"
         // that root by using ../../...
         // In other words, it behaves as is the root folder was the root of the filesystem.
@@ -510,8 +496,12 @@ public class GraalEngine {
         bindings.putMember("io", io);
         polyfillScripts.forEach(context::eval);
 
+        context.enter();
         var jvmNPM = context.eval(Source.create(JsUtils.LANG, loadResource("/js/jvm-npm.js")));
-        jvmNPM.invokeMember("runMain");
+        context.leave();
+
+        jvmNPM.getMember("createRoot").execute(io);
+        bindings.putMember("runtime", jvmNPM);
 
         bindings.removeMember("vertx");
         bindings.removeMember("io");

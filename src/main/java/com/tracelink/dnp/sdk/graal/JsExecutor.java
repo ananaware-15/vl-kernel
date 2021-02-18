@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.graal;
 
 import com.google.common.collect.Lists;
 import com.oracle.truffle.js.runtime.JSErrorType;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -14,7 +15,9 @@ import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
+import hu.akarnokd.rxjava2.interop.SingleInterop;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.graalvm.polyglot.PolyglotException;
@@ -65,8 +68,11 @@ public class JsExecutor {
                         ctx.hashCode(), graalContextPool.getName(), funcName))
                 .onFailure(ex -> graalContextPool.logInfo(dnpContextJs.log()))
                 .toSingle()
+                .doOnSuccess(ign -> dnpContextJs.log().info("CWDSK 1"))
                 .map(dnpContextJs::init)
-                .flatMap(jsctx -> asyncExecute(sourceCode, jsctx.getContext(), funcName, funcArgs))
+                .doOnSuccess(ign -> dnpContextJs.log().info("CWDSK 2"))
+                .flatMap(jsctx -> asyncExecute(sourceCode, jsctx.getContext(), funcName, dnpContextJs.log(), funcArgs))
+                .doOnSuccess(ign -> dnpContextJs.log().info("CWDSK 3"))
                 .doOnEvent((val, ex) -> {
                     var ctx = dnpContextJs.getContext();
                     if (Objects.nonNull(ctx)) {
@@ -97,12 +103,13 @@ public class JsExecutor {
                                               GraalContextPool graalContextPool,
                                               ModuleContext moduleContext,
                                               String funcName,
+                                              ContextLogger logger,
                                               Object... funcArgs) {
         final AtomicReference<GraalContext> graalContextHolder = new AtomicReference<>();
         return graalContextPool.borrowContext()
                 .peek(graalContextHolder::set)
                 .toSingle()
-                .flatMap(graalCtx -> asyncExecute(sourceCode, graalCtx, funcName, funcArgs))
+                .flatMap(graalCtx -> asyncExecute(sourceCode, graalCtx, funcName, logger, funcArgs))
                 .doOnEvent((val, ex) -> {
                     if (Objects.nonNull(graalContextHolder.get())) {
                         graalContextPool.returnContext(graalContextHolder.get());
@@ -123,24 +130,8 @@ public class JsExecutor {
     private static Single<String> asyncExecute(Source sourceCode,
                                                GraalContext context,
                                                String funcName,
+                                               ContextLogger logger,
                                                Object... funcArgs) {
-        return RxUtils.fromFuture(asyncExecuteAsFuture(sourceCode, context, funcName, funcArgs));
-    }
-
-    /**
-     * Executes a java script function of the source code of this entity asynchronously.
-     * Note that the function must be asynchronous and return a Promise.
-     *
-     * @param sourceCode the javaScript source code to be executed.
-     * @param context    the graal context that will be used to evaluate java script junction and its arguments.
-     * @param funcName   the java script function name to be executed.
-     * @param funcArgs   the java script args of the function to be executed.
-     * @return a CompletableFuture with graal Value as a String of the execution result.
-     */
-    private static CompletableFuture<String> asyncExecuteAsFuture(Source sourceCode,
-                                                                  GraalContext context,
-                                                                  String funcName,
-                                                                  Object... funcArgs) {
         final CompletableFuture<String> future = new CompletableFuture<>();
 
         ProxyExecutable onResolve = onResoleArguments -> {
@@ -159,16 +150,12 @@ public class JsExecutor {
             return null;
         };
 
-        execute(sourceCode, context, funcName, funcArgs)
-                .andThen(value -> {
-                    if (value.hasMember("then")) {
-                        value.invokeMember("then", onResolve, onReject);
-                    } else {
-                        onResolve.execute(value);
-                    }
-                })
-                .onFailure(future::completeExceptionally);
-        return future;
+        logger.info("CWDSK 2.1");
+        var singleRes = Single.fromCallable(() -> execute(logger, sourceCode, context, onResolve, onReject, funcName, funcArgs)
+                .onFailure(future::completeExceptionally)
+        ).subscribe();
+        return SingleInterop.fromFuture(future)
+                .doFinally(singleRes::dispose);
     }
 
     /**
@@ -180,21 +167,32 @@ public class JsExecutor {
      * @param funcArgs   the java script args of the function to be executed.
      * @return returns a Try with graal Value of the execution result.
      */
-    private static Try<Value> execute(Source sourceCode, GraalContext context, String funcName, Object... funcArgs) {
+    private static Try<Value> execute(ContextLogger logger, Source sourceCode, GraalContext context, ProxyExecutable onResolve, ProxyExecutable onReject, String funcName, Object... funcArgs) {
+        try {
+            context.getContextLock().lock();
+            context.getContext().enter();
         return Try.of(() -> {
-            context.eval(sourceCode);//this is evaluated the first time then it is used from cache.
-            Value jsBinding = context.getBindings(JsUtils.LANG);
-            Optional<Value> jsFunction = Optional.ofNullable(jsBinding.getMember(funcName));
-            if (jsFunction.isEmpty()) {
-                jsFunction = Optional.ofNullable(jsBinding.getMember("exports")).map(val -> val.getMember(funcName));
-            }
-
+            logger.info("CWDSK - 2.1.1");
+            Value mainFile = context.eval(sourceCode);//this is evaluated the first time then it is used from cache.
+            logger.info("CWDSK - 2.1.2");
+            logger.info("CWDSK - 2.1.3");
+            Optional<Value> jsFunction = Optional.ofNullable(mainFile.getMember(funcName));
+            logger.info("CWDSK - 2.1.4");
+//            if (jsFunction.isEmpty()) {
+//                logger.info("CWDSK - 2.1.5");
+//                jsFunction = Optional.ofNullable(jsBinding.getMember("exports")).map(val -> val.getMember(funcName));
+//            }
+            logger.info("CWDSK - 2.1.6");
             if (jsFunction.isPresent()) {
-                return jsFunction.get().execute(funcArgs);
+                logger.info("CWDSK - 2.1.7");
+
+                    return jsFunction.get().execute(funcArgs);
+
             } else {
                 throw new UnsupportedOperationException("Unable to find JavaScript function: " + funcName);
             }
         }).recoverWith(ex -> {
+            logger.info("CWDSK - 2.1.8");
             Throwable throwable = ex;
             if (ex instanceof PolyglotException) {
                 // If this is a JavaScript Error the exception message will be "ErrorName: Message"
@@ -222,7 +220,22 @@ public class JsExecutor {
             }
 
             return Try.failure(throwable);
-        });
+        })
+                .andThen(value -> {
+                    logger.info("CWDSK 2.2");
+                    if (value.hasMember("then")) {
+                        logger.info("CWDSK 2.3");
+                        value.invokeMember("then", onResolve, onReject);
+                    } else {
+                        logger.info("CWDSK 2.4");
+                        onResolve.execute(value);
+                    }
+                });
+
+        } finally {
+            context.getContext().leave();
+            context.getContextLock().unlock();
+        }
     }
 
     /**

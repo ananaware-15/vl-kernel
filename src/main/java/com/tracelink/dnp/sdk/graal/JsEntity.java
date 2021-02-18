@@ -8,9 +8,12 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import org.graalvm.polyglot.Source;
 
+import java.util.List;
+
 public class JsEntity {
     private final String sourceCodeLocation;
     private final ModuleContext moduleContext;
+    private final List<String> defaultExports;
     private Source sourceCode;
 
     /**
@@ -19,9 +22,10 @@ public class JsEntity {
      * @param sourceCodeLocation the location of java script source code.
      * @param moduleContext moduleContext
      */
-    public JsEntity(String sourceCodeLocation, ModuleContext moduleContext) {
+    public JsEntity(String sourceCodeLocation, List<String> defaultExports, ModuleContext moduleContext) {
         this.sourceCodeLocation = sourceCodeLocation;
         this.moduleContext = moduleContext;
+        this.defaultExports = defaultExports;
         reloadSourceFile();
     }
 
@@ -34,13 +38,14 @@ public class JsEntity {
      */
     public final void reloadSourceFile() {
         Try.success(sourceCodeLocation)
-                .flatMap(ESModuleIO::adaptFile)
-                .mapTry(file -> {
+                .flatMap(scl -> ESModuleIO.adaptFile(scl, defaultExports, moduleContext))
+                .mapTry(pair -> {
                     String contentType = sourceCodeLocation.endsWith(".mjs")
                             ? "application/javascript+module"
                             : "application/javascript";
-                    return Source.newBuilder(JsUtils.LANG, file)
-                            .name(sourceCodeLocation)
+
+                    return Source.newBuilder(JsUtils.LANG, pair.getRight(), pair.getLeft())
+                            .name(pair.getLeft())
                             .mimeType(contentType)
                             .build();
                 })
@@ -67,11 +72,10 @@ public class JsEntity {
                                        DnpContextJs dnpContextJs,
                                        String funcName,
                                        Object... funcArgs) {
-        return Single.just(dnpContextJs)
+        return Single.just(new DnpContextJs(dnpContextJs, dnpContextJs.log().createChildLogger()))
                 .observeOn(Schedulers.get(moduleContext).js())
                 .flatMap(ctx -> JsExecutor.asyncExecute(this.sourceCode, graalContextPool, moduleContext,
-                        dnpContextJs, funcName, funcArgs))
-                .observeOn(io.reactivex.schedulers.Schedulers.io());
+                        ctx, funcName, funcArgs));
     }
 
     private void setSourceCode(Source sourceCode) {

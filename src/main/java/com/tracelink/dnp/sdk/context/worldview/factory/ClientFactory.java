@@ -22,6 +22,7 @@ import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.elasticsearch.action.admin.indices.delete.DeleteIndexRequest;
 import org.elasticsearch.action.support.master.AcknowledgedResponse;
 import org.elasticsearch.client.RequestOptions;
 import org.elasticsearch.client.RestHighLevelClient;
@@ -195,17 +196,33 @@ public abstract class ClientFactory {
 
     protected void createIndex(RestHighLevelClient restHighLevelClient, String indexName) {
         Try.run(() -> {
-            GetIndexRequest mutableGetRequest = new GetIndexRequest(indexName);
-            boolean indexExists = restHighLevelClient.indices().exists(mutableGetRequest, RequestOptions.DEFAULT);
+            GetIndexRequest indexGetRequest = new GetIndexRequest(indexName);
+            boolean indexExists = restHighLevelClient.indices().exists(indexGetRequest, RequestOptions.DEFAULT);
 
             if (!indexExists) {
-                CreateIndexRequest mutableCreateRequest = new CreateIndexRequest(indexName);
-                restHighLevelClient.indices().create(mutableCreateRequest, RequestOptions.DEFAULT);
+                CreateIndexRequest indexCreateRequest = new CreateIndexRequest(indexName);
+                restHighLevelClient.indices().create(indexCreateRequest, RequestOptions.DEFAULT);
             }
         }).getOrElseGet(ex -> {
             contextLogger.error("Exception thrown when creating Elasticsearch index: " + indexName,
                     ex);
             throw new ElasticsearchInitializationException("Cannot create Elasticsearch index: " + indexName);
+        });
+    }
+
+    protected void deleteIndex(RestHighLevelClient restHighLevelClient, String indexName) {
+        Try.run(() -> {
+            GetIndexRequest indexGetRequest = new GetIndexRequest(indexName);
+            boolean indexExists = restHighLevelClient.indices().exists(indexGetRequest, RequestOptions.DEFAULT);
+
+            if (indexExists) {
+                DeleteIndexRequest indexDeleteRequest = new DeleteIndexRequest(indexName);
+                restHighLevelClient.indices().delete(indexDeleteRequest, RequestOptions.DEFAULT);
+            }
+        }).getOrElseGet(ex -> {
+            contextLogger.error("Exception thrown when deleting Elasticsearch index: " + indexName,
+                    ex);
+            throw new ElasticsearchInitializationException("Cannot delete Elasticsearch index: " + indexName);
         });
     }
 
@@ -244,6 +261,9 @@ public abstract class ClientFactory {
             if (policyGetResponse.statusCode() == 404) {
                 createElasticsearchISMComponent("policy", policyUrl);
             }
+
+            // delete write_once index if exists to be replaced by write_once index template
+            deleteIndex(restHighLevelClient, writeOnceIndex);
 
             // create index template with alias & initial index for write_once
             IndexTemplatesExistRequest indexTemplatesExistRequest =

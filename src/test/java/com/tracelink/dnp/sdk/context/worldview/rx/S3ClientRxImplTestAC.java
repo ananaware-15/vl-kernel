@@ -18,6 +18,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.reactivex.Single;
@@ -68,7 +69,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
         String userSchemaStr = ResourceUtils.loadResource("s3/schemas/user-schema.json");
         schemas.add(userSchemaStr);
 
-        schemaValidator = new SchemaValidator();
+        schemaValidator = new SchemaValidator(SchemaType.S3);
         Try.run(() -> {
             // init schema validator
             schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(schemas).get());
@@ -103,7 +104,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
         Set<String> linkingOffObjectTypes = new HashSet<>();
 
         WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn,
-                linkingOffObjectTypes);
+                linkingOffObjectTypes, contextLogger);
 
         S3ClientRxImpl client = new S3ClientRxImpl(
                 Vertx.vertx(),

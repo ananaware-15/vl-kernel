@@ -32,6 +32,9 @@
     "schemaVersion": {
       "es_type": "integer"
     },
+    "objectType": {
+      "es_type": "text"
+    },
     "objectTypeSchemaVersion": {
       "es_type": "integer"
     },

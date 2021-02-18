@@ -37,7 +37,6 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
     protected final Vertx vertx;
     protected final ExecutorService threadPool;
     protected final JsonObject moduleConfig;
-    protected final ModuleContext moduleContext;
     protected ContextLogger defaultLogger;
 
     protected DnpBaseActivityProcessor(Vertx vertx,
@@ -45,18 +44,18 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
                                        JsonObject moduleConfig,
                                        ModuleContext moduleContext,
                                        String licensePlate) {
+        super(moduleContext);
 
         this.vertx = vertx;
         this.threadPool = threadPool;
         this.moduleConfig = moduleConfig;
-        this.moduleContext = moduleContext;
         this.defaultLogger = createStartupLogger(licensePlate);
     }
 
     /**
      * Register activity processor
      *
-     * @param context                - TLContext
+     * @param context - TLContext
      * @param messageHandlerRegistry Registry of all the app's message handlers
      * @return Completable
      */
@@ -71,7 +70,7 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
     /**
      * Un-Register activity processor
      *
-     * @param context                - TLContext
+     * @param context - TLContext
      * @param messageHandlerRegistry Registry of all the app's message handlers
      * @return Completable
      */
@@ -115,6 +114,7 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
     @Override
     public Single<List<MessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         return Single.just(mpfIntermidateMessage)
+                .flatMap(this::pushMessageToCallStack)
                 .flatMap(this::preProcess)
                 .flatMap(this::handleMessage)
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(defaultLogger))

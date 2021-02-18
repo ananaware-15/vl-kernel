@@ -6,6 +6,7 @@
   "schemaId": "dnpNoMapping",
   "objectTypeSchemaVersion": 1,
   "dataVersion": 0,
+  "objectType": "dnpNoMapping",
   "dnpNoMapping": {
     "name": {
       "local": "Preikestolen",

@@ -31,6 +31,12 @@
       "index": true,
       "store": true
     },
+    "objectType": {
+      "type": "text",
+      "analyzer": "standard",
+      "index": true,
+      "store": true
+    },
     "objectTypeSchemaVersion": {
       "type": "integer",
       "index": true,
@@ -65,7 +71,6 @@
           "store": true
         },
         "address": {
-          "dynamic": false,
           "properties": {
             "country": {
               "type": "text",
@@ -100,7 +105,6 @@
           }
         },
         "birthday": {
-          "dynamic": false,
           "properties": {
             "year": {
               "type": "integer",
@@ -135,7 +139,6 @@
           }
         },
         "phones": {
-          "dynamic": false,
           "properties": {
             "phoneNumberType": {
               "type": "text",
@@ -148,7 +151,6 @@
               "store": true
             },
             "lines": {
-              "dynamic": false,
               "properties": {
                 "lineType": {
                   "type": "text",

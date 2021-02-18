@@ -65,11 +65,8 @@ public class JsExecutor {
                         ctx.hashCode(), graalContextPool.getName(), funcName))
                 .onFailure(ex -> graalContextPool.logInfo(dnpContextJs.log()))
                 .toSingle()
-                .doOnSuccess(ign -> dnpContextJs.log().info("CWDSK 1"))
                 .map(dnpContextJs::init)
-                .doOnSuccess(ign -> dnpContextJs.log().info("CWDSK 2"))
                 .flatMap(jsctx -> asyncExecute(dnpContextJs.log(), sourceCode, jsctx.getContext(), funcName, funcArgs))
-                .doOnSuccess(ign -> dnpContextJs.log().info("CWDSK 3"))
                 .doOnEvent((val, ex) -> {
                     var ctx = dnpContextJs.getContext();
                     if (Objects.nonNull(ctx)) {
@@ -132,7 +129,6 @@ public class JsExecutor {
                                                Object... funcArgs) {
         final CompletableFuture<String> future = new CompletableFuture<>();
 
-        logger.info("CWDSK 2.1");
         var singleRes =
                 Single.fromCallable(() -> execute(future, logger, sourceCode, context, funcName, funcArgs)
                         .onFailure(future::completeExceptionally))
@@ -176,7 +172,6 @@ public class JsExecutor {
 
         return Try.of(() -> {
             context.enter();
-
             Value mainFile = context.eval(sourceCode);//this is evaluated the first time then it is used from cache.
             Optional<Value> jsFunction = Optional.ofNullable(mainFile.getMember(funcName));
 
@@ -186,7 +181,6 @@ public class JsExecutor {
                 throw new UnsupportedOperationException("Unable to find JavaScript function: " + funcName);
             }
         }).recoverWith(ex -> {
-            logger.info("CWDSK - 2.1.8");
             Throwable throwable = ex;
             if (ex instanceof PolyglotException) {
                 // If this is a JavaScript Error the exception message will be "ErrorName: Message"
@@ -215,12 +209,9 @@ public class JsExecutor {
 
             return Try.failure(throwable);
         }).andThen(value -> {
-            logger.info("CWDSK 2.2");
             if (value.hasMember("then")) {
-                logger.info("CWDSK 2.3");
                 value.invokeMember("then", onResolve, onReject);
             } else {
-                logger.info("CWDSK 2.4");
                 onResolve.execute(value);
             }
         }).andFinally(context::leave);

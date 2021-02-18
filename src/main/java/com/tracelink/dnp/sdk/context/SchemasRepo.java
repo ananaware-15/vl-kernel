@@ -152,7 +152,7 @@ public class SchemasRepo implements TLCache {
      * Method to get list of elasticsearch mappings
      *
      *  We extract mappings for documents to be indexed into elasticsearch
-     *    Path require is schemas/es_mappings
+     *    Path require is schemas/esmappings
      *
      * @param appName app name
      * @return List of Json Schemas as strings
@@ -188,12 +188,7 @@ public class SchemasRepo implements TLCache {
     }
 
     /**
-     * Method to get list of schemas for types and relationships only
-     * <p>
-     * We extract schemas for objects which will be saved into worldview.
-     * There are 2 paths required:
-     * 1. schemas/types
-     * 2. schemas/relationships
+     * Method to get list of schemas for Elasticsearch only
      *
      * @param appName app name
      * @return List of Json Schemas as strings
@@ -207,7 +202,12 @@ public class SchemasRepo implements TLCache {
     }
 
     /**
-     * Method to get list of schemas for Elasticsearch only
+     * Method to get list of schemas for types and relationships only
+     * <p>
+     * We extract schemas for objects which will be saved into worldview.
+     * There are 2 paths required:
+     * 1. schemas/types
+     * 2. schemas/relationships
      *
      * @param appName app name
      * @return List of Json Schemas as strings

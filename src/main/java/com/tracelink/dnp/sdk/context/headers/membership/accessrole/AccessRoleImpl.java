@@ -6,6 +6,7 @@ import org.graalvm.polyglot.HostAccess;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
 
 public class AccessRoleImpl implements AccessRole {
 
@@ -13,6 +14,21 @@ public class AccessRoleImpl implements AccessRole {
     private String name;
     private String networkNodeId;
     private List<Permission> permissions = new ArrayList<>();
+
+    /**
+     * Map an AccessRole from the format AuthZ uses to build the token into the Opus API format.
+     *
+     * @param authzAccessRole - Access Role in AuthZ flavor
+     * @return Access Role in API flavor
+     */
+    public static AccessRole from(com.tracelink.dnp.pojos.authorization.tokenv2.AccessRole authzAccessRole) {
+        return new AccessRoleImpl()
+                .withId(authzAccessRole.getId())
+                .withName(authzAccessRole.getName())
+                .withNetworkNodeId(authzAccessRole.getNetworkNodeId())
+                .withPermissions(authzAccessRole.getPermissions()
+                        .stream().map(PermissionImpl::from).collect(Collectors.toList()));
+    }
 
     @Override
     @HostAccess.Export

@@ -7,8 +7,10 @@ import com.tracelink.dnp.api.context.headers.membership.ProcessNetworkMembership
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.sdk.authzclient.utils.TokenUtils;
 import com.tracelink.dnp.sdk.authzclient.vault.PublicKeyFactory;
+import com.tracelink.dnp.sdk.context.headers.membership.ApplicationMembershipImpl;
+import com.tracelink.dnp.sdk.context.headers.membership.CompanyMembershipImpl;
+import com.tracelink.dnp.sdk.context.headers.membership.ProcessNetworkMembershipImpl;
 import com.tracelink.dnp.sdk.exceptions.InternalKeyMismatchException;
 import com.tracelink.dnp.sdk.exceptions.UnauthorizedException;
 import com.tracelink.dnp.utils.functional.Try;
@@ -278,7 +280,7 @@ public class TLAuthzTokenClient {
                                                         .CompanyMembership();
                                             })
                                     )
-                                    .map(TokenUtils::mapAuthzToApiCompanyMembership)
+                                    .map(CompanyMembershipImpl::from)
                                     .collect(Collectors.toList());
 
                             // NOTE: A user should never be associated with more than one company.
@@ -349,7 +351,7 @@ public class TLAuthzTokenClient {
                                             return new com.tracelink.dnp.pojos.authorization.tokenv2
                                                     .ApplicationMembership();
                                         }))
-                                .map(TokenUtils::mapAuthzToApiAppMembership)
+                                .map(ApplicationMembershipImpl::from)
                                 .collect(Collectors.toList());
                     }
                     return token;
@@ -381,7 +383,7 @@ public class TLAuthzTokenClient {
                                         return new com.tracelink.dnp.pojos.authorization.tokenv2
                                                 .ProcessNetworkMembership();
                                     }))
-                            .map(TokenUtils::mapAuthzToApiProcessNetworkMembership)
+                            .map(ProcessNetworkMembershipImpl::from)
                             .collect(Collectors.toList());
                 }
                 return token;

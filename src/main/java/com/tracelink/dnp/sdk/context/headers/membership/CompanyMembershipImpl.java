@@ -8,7 +8,20 @@ public class CompanyMembershipImpl implements CompanyMembership {
     private String id;
     private String name;
     private String networkNodeId;
-    private Boolean active;
+
+    /**
+     * Map a CompanyMembership from the format AuthZ uses to build the token into the Opus API format.
+     *
+     * @param authzCompanyMembership - Company Membership in AuthZ flavor
+     * @return Company Membership in API flavor
+     */
+    public static CompanyMembership from(
+            com.tracelink.dnp.pojos.authorization.tokenv2.CompanyMembership authzCompanyMembership) {
+        return new CompanyMembershipImpl()
+                .withId(authzCompanyMembership.getId())
+                .withName(authzCompanyMembership.getName())
+                .withNetworkNodeId(authzCompanyMembership.getNetworkNodeId());
+    }
 
     @Override
     @HostAccess.Export

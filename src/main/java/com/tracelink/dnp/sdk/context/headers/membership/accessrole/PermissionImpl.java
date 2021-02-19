@@ -10,6 +10,20 @@ public class PermissionImpl implements Permission {
     private Boolean isAdministrationOnly;
     private String permissionType;
 
+    /**
+     * Map a Permission from the format AuthZ uses to build the token into the Opus API format.
+     *
+     * @param authzPermission - Permission in AuthZ flavor
+     * @return Permission in API flavor
+     */
+    public static Permission from(com.tracelink.dnp.pojos.authorization.tokenv2.Permission authzPermission) {
+        return new PermissionImpl()
+                .withDisplayName(authzPermission.getDisplayName())
+                .withPermissionName(authzPermission.getPermissionName())
+                .withIsAdministrationOnly(authzPermission.getIsAdministrationOnly())
+                .withPermissionType(authzPermission.getPermissionType());
+    }
+
     @Override
     @HostAccess.Export
     public String displayName() {

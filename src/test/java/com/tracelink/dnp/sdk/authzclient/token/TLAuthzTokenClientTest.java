@@ -729,9 +729,9 @@ public class TLAuthzTokenClientTest {
                 .map(membership -> (String) membership.get(TLAuthzTokenClient.TOKEN_V2_APP_OWNER_NETWORK_NODE_ID))
                 .collect(Collectors.toList());
         List<String> actualAppOwners = actualMemberships.stream()
-                .map(ApplicationMembership::applicationOwner)
+                .map(ApplicationMembership::applicationOwnerNetworkNodeId)
                 .collect(Collectors.toList());
-        // assertEquals(expectedAppOwners, actualAppOwners); // TODO fix
+        assertEquals(expectedAppOwners, actualAppOwners);
 
         // Verify Roles - Note: in this case, each membership contains the same list of roles
         List<Map<String, Object>> expectedRoles = (List<Map<String, Object>>) expectedMemberships.get(0).get(ROLES);

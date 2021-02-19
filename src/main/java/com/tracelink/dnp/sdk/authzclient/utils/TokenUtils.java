@@ -46,7 +46,7 @@ public class TokenUtils {
                 .withServiceId(authzAppMembership.getServiceId())
                 .withNetworkNodeId(authzAppMembership.getNetworkNodeId())
                 .withApplicationName(authzAppMembership.getApplicationName())
-                .withApplicationOwner(authzAppMembership.getApplicationOwner())
+                .withApplicationOwnerNetworkNodeId(authzAppMembership.getApplicationOwnerNetworkNodeId())
                 .withActive(authzAppMembership.getActive())
                 .withRoles(authzAppMembership.getRoles()
                         .stream().map(TokenUtils::mapAuthzToApiAccessRole).collect(Collectors.toList()));

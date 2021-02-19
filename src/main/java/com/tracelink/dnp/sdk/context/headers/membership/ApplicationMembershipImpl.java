@@ -12,7 +12,7 @@ public class ApplicationMembershipImpl implements ApplicationMembership {
     private String serviceId;
     private String networkNodeId;
     private String applicationName;
-    private String applicationOwner;
+    private String applicationOwnerNetworkNodeId;
     private Boolean active;
     private List<AccessRole> roles = new ArrayList<>();
 
@@ -68,16 +68,16 @@ public class ApplicationMembershipImpl implements ApplicationMembership {
         return this;
     }
 
-    public String applicationOwner() {
-        return applicationOwner;
+    public String applicationOwnerNetworkNodeId() {
+        return applicationOwnerNetworkNodeId;
     }
 
-    public void setApplicationOwner(String applicationOwner) {
-        this.applicationOwner = applicationOwner;
+    public void setApplicationOwnerNetworkNodeId(String applicationOwnerNetworkNodeId) {
+        this.applicationOwnerNetworkNodeId = applicationOwnerNetworkNodeId;
     }
 
-    public ApplicationMembershipImpl withApplicationOwner(String applicationOwner) {
-        this.applicationOwner = applicationOwner;
+    public ApplicationMembershipImpl withApplicationOwnerNetworkNodeId(String applicationOwnerNetworkNodeId) {
+        this.applicationOwnerNetworkNodeId = applicationOwnerNetworkNodeId;
         return this;
     }
 

@@ -23,7 +23,7 @@ public class TLAwsRegistry {
      * @param moduleContext module context
      * @return TLAWsclient
      */
-    public synchronized static Try<TLAwsClient> getClient(ContextLogger contextLogger, ModuleContext moduleContext) {
+    public static synchronized Try<TLAwsClient> getClient(ContextLogger contextLogger, ModuleContext moduleContext) {
         if (awsConfig == null) {
             contextLogger.debug("Registering AWS Configuration - {}", moduleContext.getModuleName());
             registerAwsConfig(contextLogger)

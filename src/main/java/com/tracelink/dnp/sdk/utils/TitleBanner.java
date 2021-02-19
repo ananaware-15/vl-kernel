@@ -25,6 +25,13 @@ public class TitleBanner {
             + "*       |_|\n";
 
 
+    /**
+     * Log the module banner.
+     *
+     * @param logger        - Context logger
+     * @param name          - Module name
+     * @param moduleContext - Module context
+     */
     public static void logBanner(ContextLogger logger, String name, ModuleContext moduleContext) {
         StringBuilder sb = new StringBuilder();
         sb.append("\n")
@@ -46,6 +53,12 @@ public class TitleBanner {
         logger.info(sb.toString());
     }
 
+    /**
+     * Log the config.
+     *
+     * @param logger - Context logger
+     * @param config - Config to log
+     */
     public static void logConfig(ContextLogger logger, JsonObject config) {
         StringBuilder sb = new StringBuilder();
         sb.append("\n")
@@ -59,8 +72,16 @@ public class TitleBanner {
         logger.info(sb.toString());
     }
 
-    public static void logConfigChange(ContextLogger logger, Map<String, Object> oldConfig,
-            Map<String, Object> newConfig) {
+    /**
+     * Log config change.
+     *
+     * @param logger    - Context logger
+     * @param oldConfig - Old configuration
+     * @param newConfig - New configuration
+     */
+    public static void logConfigChange(ContextLogger logger,
+                                       Map<String, Object> oldConfig,
+                                       Map<String, Object> newConfig) {
         StringBuilder sb = new StringBuilder();
         sb.append("\n")
                 .append(BAR)
@@ -77,6 +98,12 @@ public class TitleBanner {
         logger.info(sb.toString());
     }
 
+    /**
+     * Log an alert.
+     *
+     * @param logger - Context logger
+     * @param alert  - Alert to log
+     */
     public static void logAlert(ContextLogger logger, String alert) {
         StringBuilder sb = new StringBuilder();
         sb.append("\n")
@@ -90,6 +117,12 @@ public class TitleBanner {
         logger.warn(sb.toString());
     }
 
+    /**
+     * Log a section.
+     *
+     * @param logger  - Context logger
+     * @param section - Section to log
+     */
     public static void logSection(ContextLogger logger, String section) {
         StringBuilder sb = new StringBuilder();
         sb.append("\n")

@@ -22,7 +22,8 @@ public class AwsClientConfigRegistry {
      * @param moduleContext Module context {@link ModuleContext}
      * @return AwsClientConfiguration
      */
-    public synchronized static AwsClientConfiguration getConfig(ContextLogger contextLogger, ModuleContext moduleContext) {
+    public static synchronized AwsClientConfiguration getConfig(ContextLogger contextLogger,
+                                                                ModuleContext moduleContext) {
         if (awsConfig == null) {
             contextLogger.debug("Registering AWS Configuration - {}", moduleContext.getModuleName());
             registerAwsConfig(contextLogger, moduleContext)

@@ -214,7 +214,7 @@ public class JsExecutor {
             }
 
             return Try.failure(throwable);
-        }).andFinally(context::leave);
+        }).andFinally(() -> context.leave(logger));
     }
 
     /**

@@ -330,7 +330,7 @@ public class EventClientBase {
         return lookUpMan.resolvePrefix(eventHeaderForPrefix, logger)
                 .map(prefix -> {
                     logger.info("Header address info 2 {}:{} [{}:{}]", appName, topic, prefix, id(prefix.getKey()));
-                    String decodedHeader = Json.encode(prefix.getKey()).orElse("");
+                    String decodedHeader = Json.encode(eventHeader).orElse("");
                     logger.trace("Decoded header [{}]: {}", id(prefix.getKey()), decodedHeader);
                     return new HeaderInfo(eventName,
                             decodedHeader,

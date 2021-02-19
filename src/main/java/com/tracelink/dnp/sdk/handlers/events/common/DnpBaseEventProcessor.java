@@ -364,7 +364,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                                           String topic) {
         return Try.ofNullable(contextPayload.getLeft().headers().event())
                 .map(eventHeaders -> {
-                    contextPayload.getLeft().log().info("/*-+-*/Topic to match: " + eventHeaders.eventTopic());
+                    contextPayload.getLeft().log().debug("Do event topics match: " + eventHeaders.eventTopic()
+                            + " = " + topic);
                     return eventHeaders.eventTopic();
                 })
                 .filter(eventTopic -> StringUtils.isNoneEmpty(eventTopic) && eventTopic.equals(topic))

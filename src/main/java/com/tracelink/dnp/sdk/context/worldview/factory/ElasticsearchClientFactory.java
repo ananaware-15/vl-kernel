@@ -8,6 +8,7 @@ import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.ElasticsearchClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.utils.AWSRequestSigningInterceptor;
 import com.tracelink.wv.utils.schema.SchemaType;
@@ -71,9 +72,6 @@ public class ElasticsearchClientFactory extends ClientFactory {
                             )
             );
 
-            // TODO: remove the call to loadTestElasticsearchSchema once actual schemas have been created
-            loadTestElasticsearchSchema();
-
             if (!esEndpoint.equals("disabled")) {
                 if (esEndpoint.equals(DEFAULT_ES_ENDPOINT)) {
                     createIndices(restHighLevelClient);
@@ -82,7 +80,8 @@ public class ElasticsearchClientFactory extends ClientFactory {
                     createIndex(restHighLevelClient,
                             BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.WRITE_ONCE));
                 }
-                loadElasticsearchMapping(restHighLevelClient);
+                ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, vertx, dnpHeaderData.getAppName(),
+                        contextLogger);
             }
             return clientClass.cast(restHighLevelClient);
         } else {

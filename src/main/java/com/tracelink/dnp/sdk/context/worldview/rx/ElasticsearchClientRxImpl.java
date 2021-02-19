@@ -315,9 +315,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 mitem.put(APP_NAME, dnpHeaderData.getAppName());
                 mitem.put(DATASPACE, dnpHeaderData.getDataSpace());
                 mitem.put(OWNER_ID, dnpHeaderData.getOwnerId());
-                if (isNotEmpty(dnpHeaderData.getContextualOwner())) {
-                    mitem.put(CONTEXTUAL_OWNER_ID, dnpHeaderData.getContextualOwner());
-                }
+                mitem.put(CONTEXTUAL_OWNER_ID, dnpHeaderData.getContextualOwner());
                 DocWriteRequest<?> req =
                         opType == DocWriteRequest.OpType.UPDATE
                                 ? toUpdateRequest(getIndexByType(indexType), mitem) :

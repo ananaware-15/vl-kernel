@@ -3,6 +3,8 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.solution.rx.SolutionClientRx;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetRequest;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToPutRequest;
@@ -11,7 +13,6 @@ import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
@@ -19,11 +20,10 @@ import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBase;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
-import com.tracelink.dnp.sdk.utils.SchedulerHolder;
-import com.tracelink.dnp.sdk.utils.Schedulers;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -31,19 +31,18 @@ import io.reactivex.Single;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.tuple.MutablePair;
+import org.apache.commons.lang3.tuple.Pair;
 import org.junit.Assert;
 import org.junit.BeforeClass;
 import org.junit.Ignore;
 import org.junit.Test;
-import org.mockito.BDDMockito;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
-import org.powermock.core.classloader.annotations.PrepareForTest;
 import software.amazon.awssdk.services.s3.model.AbortMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CompletedPart;
-import software.amazon.awssdk.services.s3.model.CopyObjectResponse;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
@@ -62,9 +61,6 @@ import java.util.Random;
 import java.util.Set;
 
 import static org.junit.Assert.assertNotNull;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 /**
  * Tests for the S3ClientRxImpl class
@@ -76,10 +72,13 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     static String appName = "s3ClientAppRx-Tester";
     static String dataspace = "default";
     static String ownerId = "tracelink";
+    static String solutionId = "solutionId";
 
     private static MeterRegistry registry;
     private static DnpContextRx dnpContextRxMock;
     private static DnpPolicyClientRxImpl dnpPolicyClientRxImplMock;
+    private static EventClientRx eventClientRxMock;
+    private static SolutionClientRx solutionClientRxMock;
     private static S3ClientRxImpl s3ClientRx;
 
     public static final String AWS_SERVICE_EXCEPTION = "aws service exception.";
@@ -109,8 +108,10 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         List<String> schemas = new ArrayList<>();
         String userSchemaStr = ResourceUtils.loadResource("s3/schemas/user-schema.json");
         String userSchemaV2Str = ResourceUtils.loadResource("s3/schemas/user-schema-v2.json");
+        String userSchemaExtStr = ResourceUtils.loadResource("s3/schemas/user-schema-ext.json");
         schemas.add(userSchemaStr);
         schemas.add(userSchemaV2Str);
+        schemas.add(userSchemaExtStr);
 
         SchemaValidator schemaValidator = new SchemaValidator(SchemaType.S3);
         Try.run(() -> {
@@ -133,6 +134,11 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         TLAuthzTokenClient tokenClientMock = mockOwnerMemberships(ownerId, appName);
         Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
 
+        eventClientRxMock = Mockito.mock(EventClientRx.class);
+        solutionClientRxMock = Mockito.mock(SolutionClientRx.class);
+        Mockito.when(solutionClientRxMock.id())
+                .thenReturn(Single.just(solutionId));
+
         boolean isLinkingOn = false;
         Set<String> linkingOffObjectTypes = new HashSet<>();
 
@@ -148,10 +154,11 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 s3MetricRegistry,
                 schemaValidator,
                 dnpPolicyClientRxImplMock,
+                solutionClientRxMock,
+                eventClientRxMock,
                 wvAccessControls,
                 contextLogger,
                 moduleContext);
-
 
         s3ClientRxUnderTest = PowerMockito.spy(s3ClientRx);
         unauthorizedS3ClientRxUnderTest = PowerMockito.spy(s3ClientRx);
@@ -168,6 +175,15 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         PowerMockito.doReturn(false)
                 .when((BaseS3Client) unauthorizedS3ClientRxUnderTest, "hasAccess", Mockito.anyString(),
                         Mockito.anyMap());
+
+        Pair<Map<Pair<String, String>, TLCustomizationCache.Customization>, List<String>> mockResultFromTLCache = new MutablePair<>();
+        PowerMockito.doReturn(Single.just(mockResultFromTLCache))
+                .when((BaseS3Client) s3ClientRxUnderTest, "getLatestCustomizationFromCache",
+                        Mockito.anyString(), Mockito.anyString(), Mockito.any(EventClientRx.class));
+
+        PowerMockito.doReturn(Single.just(mockResultFromTLCache))
+                .when((BaseS3Client) unauthorizedS3ClientRxUnderTest, "getLatestCustomizationFromCache",
+                        Mockito.anyString(), Mockito.anyString(), Mockito.any(EventClientRx.class));
 
         // add a test modeled json object
         String testKey1 = "test-json-object";
@@ -1006,6 +1022,73 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .test().awaitCount(1);
         Assert.assertNull(out[0]);
         Assert.assertNotNull(err[0]);       // expecting to fail
+    }
+
+    @Test
+    public void testPutAndGetModeledData_ExtendedSchema() {
+        String testKey = "testPutAndGetModeledData_ExtendedSchema";
+
+        JsonObject jsonObject = new JsonObject()
+                .put("schemaId", "user-schema-ext.json")
+                .put("objectTypeSchemaVersion", 1)
+                .put("dataVersion", 123)
+                .put("description", "hello world")
+                .put("data", new JsonObject()
+                        .put("firstName", "Donald")
+                        .put("lastName", "Duck")
+                        .put("phone", "1234567890")
+                        .put("ext-email", "donald@duck.com")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+
+        // put the object
+        final Object[] out1 = {null};
+        final Throwable[] err1 = {null};
+        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
+                .doOnSuccess(response -> {
+                    out1[0] = response;
+                    Assert.assertNotNull(response);
+                })
+                .doOnError(throwable -> {
+                    err1[0] = throwable;
+                    Assert.fail();
+                })
+                .test().awaitCount(1);
+        Assert.assertNotNull(out1[0]);
+        Assert.assertNull(err1[0]);
+
+        // get the object
+        final JsonObject[] out2 = {null};
+        final Throwable[] err2 = {null};
+        final Boolean[] empty2 = {false};
+        s3ClientRxUnderTest.getModeledObject(S3TypeEnum.DYNAMIC, testKey)
+                .doOnSuccess(response -> {
+                    out2[0] = response;
+                })
+                .doOnError(throwable -> {
+                    err2[0] = throwable;
+                })
+                .isEmpty()
+                .map(isEmpty -> {
+                    empty2[0] = isEmpty;
+                    return isEmpty;
+                })
+                .test().awaitCount(1);
+        Assert.assertNotNull(out2[0]);          // expecting the result
+        Assert.assertNull(err2[0]);
+
+        // must contain all the metadata attributes
+        Assert.assertTrue(out2[0].containsKey("schemaId"));
+        Assert.assertTrue(out2[0].containsKey("objectTypeSchemaVersion"));
+        Assert.assertTrue(out2[0].containsKey("dataVersion"));
+        Assert.assertTrue(out2[0].containsKey("description"));
     }
 
     @Test

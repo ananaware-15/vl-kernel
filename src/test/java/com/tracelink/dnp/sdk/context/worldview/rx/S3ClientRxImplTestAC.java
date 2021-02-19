@@ -4,6 +4,8 @@ import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.solution.rx.SolutionClientRx;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
@@ -18,6 +20,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -25,6 +28,8 @@ import io.reactivex.Single;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.tuple.MutablePair;
+import org.apache.commons.lang3.tuple.Pair;
 import org.junit.Assert;
 import org.junit.Ignore;
 import org.junit.Test;
@@ -35,6 +40,7 @@ import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -45,17 +51,18 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
 
     static String appName = "s3ClientApp-Tester";
     static String dataspace = "default";
+    static String solutionId = "solutionId";
 
     private static S3ClientRxImpl clientUnderTest1, clientUnderTest2;
 
     /**
      * Create the s3Client to be tested
-     *
      */
 
     public static void createS3ClientsUnderTest() throws Exception {
         createS3ClientsUnderTest(true);
     }
+
     public static void createS3ClientsUnderTest(boolean hasOwnerId) throws Exception {
         MeterRegistry registry = Mockito.mock(MeterRegistry.class);
         MicrometerMetricsOptions options = new MicrometerMetricsOptions(); //(MicrometerMetricsOptions.class);
@@ -103,6 +110,11 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
         boolean isLinkingOn = true;
         Set<String> linkingOffObjectTypes = new HashSet<>();
 
+        EventClientRx eventClientRxMock = Mockito.mock(EventClientRx.class);
+        SolutionClientRx solutionClientRxMock = Mockito.mock(SolutionClientRx.class);
+        Mockito.when(solutionClientRxMock.id())
+                .thenReturn(Single.just(solutionId));
+
         WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn,
                 linkingOffObjectTypes, contextLogger);
 
@@ -115,6 +127,8 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 s3MetricRegistry,
                 schemaValidator,
                 dnpPolicyClientRxImplMock,
+                solutionClientRxMock,
+                eventClientRxMock,
                 wvAccessControls,
                 contextLogger,
                 moduleContext);
@@ -124,6 +138,15 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
         clientUnderTest2 = PowerMockito.spy(client);
         PowerMockito.doReturn(false)
                 .when((BaseS3Client) clientUnderTest2, "hasAccess", Mockito.anyString(), Mockito.anyMap());
+
+        Pair<Map<Pair<String, String>, TLCustomizationCache.Customization>, List<String>> mockResultFromTLCache = new MutablePair<>();
+        PowerMockito.doReturn(Single.just(mockResultFromTLCache))
+                .when((BaseS3Client) clientUnderTest1, "getLatestCustomizationFromCache",
+                        Mockito.anyString(), Mockito.anyString(), Mockito.any(EventClientRx.class));
+
+        PowerMockito.doReturn(Single.just(mockResultFromTLCache))
+                .when((BaseS3Client) clientUnderTest2, "getLatestCustomizationFromCache",
+                        Mockito.anyString(), Mockito.anyString(), Mockito.any(EventClientRx.class));
 
     }
 

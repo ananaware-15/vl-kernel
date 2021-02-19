@@ -3,6 +3,8 @@ package com.tracelink.dnp.sdk.context.worldview;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
@@ -58,6 +60,8 @@ public class S3ClientImplTest extends S3ClientTestBase {
     private static MeterRegistry registry;
     private static DnpContext dnpContextMock;
     private static DnpPolicyClientImpl dnpPolicyClientImplMock;
+    private static EventClient eventClientMock;
+    private static SolutionClient solutionClientMock;
 
     private static S3Options s3Options;
 
@@ -109,6 +113,9 @@ public class S3ClientImplTest extends S3ClientTestBase {
         TLAuthzTokenClient tokenClientMock = Mockito.mock(TLAuthzTokenClient.class);
         Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
 
+        eventClientMock = Mockito.mock(EventClient.class);
+        solutionClientMock = Mockito.mock(SolutionClient.class);
+
         boolean isLinkingOn = false;
         Set<String> linkingOffObjectTypes = new HashSet<>();
 
@@ -124,6 +131,8 @@ public class S3ClientImplTest extends S3ClientTestBase {
                 s3MetricRegistry,
                 schemaValidator,
                 dnpPolicyClientImplMock,
+                solutionClientMock,
+                eventClientMock,
                 wvAccessControls,
                 contextLogger,
                 moduleContext);

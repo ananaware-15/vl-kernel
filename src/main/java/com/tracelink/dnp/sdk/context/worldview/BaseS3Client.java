@@ -3,6 +3,8 @@ package com.tracelink.dnp.sdk.context.worldview;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.solution.rx.SolutionClientRx;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetRequest;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToPutRequest;
@@ -29,9 +31,12 @@ import com.tracelink.dnp.sdk.utils.CaseUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.client.exception.WvClientException;
+import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.security.AccessControlHelper;
+import com.tracelink.wv.utils.util.json.JsonUtils;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -80,6 +85,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static java.util.Objects.isNull;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
@@ -941,19 +947,18 @@ public abstract class BaseS3Client {
     /**
      * Check if user has application access to this record
      *
-     * @param schema schema
+     * @param schema                  schema
      * @param appMembershipNetworkIds network node ids for the this user application memberships
-     * @param dataPartnerNodeId partner node id from data
-     * @param requestOwnerId ownerId from request
-     * @param dataOwnerId ownerId from data
-     *
+     * @param dataPartnerNodeId       partner node id from data
+     * @param requestOwnerId          ownerId from request
+     * @param dataOwnerId             ownerId from data
      * @return true if has access, else false
      */
     protected boolean hasApplicationAccess(Schema schema,
-                                                Set<String> appMembershipNetworkIds,
-                                                String dataPartnerNodeId,
-                                                String requestOwnerId,
-                                                String dataOwnerId) {
+                                           Set<String> appMembershipNetworkIds,
+                                           String dataPartnerNodeId,
+                                           String requestOwnerId,
+                                           String dataOwnerId) {
 
         if (CollectionUtils.isEmpty(appMembershipNetworkIds)) {
             return false;
@@ -1080,6 +1085,56 @@ public abstract class BaseS3Client {
             throw new BadRequestException("Invalid schemaVersion=" + schemaVersion
                     + " : cannot update to a lower version of the schema");
         }
+    }
+
+    /**
+     * Validate JsonObject
+     *
+     * @param jsonObject       jsonObject
+     * @param solutionClientRx solutionClientRx
+     * @param eventClientRx    eventClientRx
+     * @return true if valid
+     */
+    protected Single<Boolean> validateJsonObject(JsonObject jsonObject,
+                                                 SolutionClientRx solutionClientRx,
+                                                 EventClientRx eventClientRx) {
+
+        // load latest schema from cache
+        return solutionClientRx.id()
+                .flatMap(solutionId -> {
+                    String schemaId = getSchemaIdFromJsonObject(jsonObject);
+                    int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
+                    return getLatestCustomizationFromCache(solutionId, schemaId, eventClientRx)
+                            .map(res -> {
+                                Schema schema = schemaValidator.getSchema(schemaId, schemaVersion);
+                                if (schema == null) {
+                                    throw schemaNotFoundException(schemaId, schemaVersion);
+                                }
+                                return schemaValidator.validateData(schema, JsonUtils.fromString(jsonObject.toString()))
+                                        .map(() -> true)
+                                        .get();
+                            });
+                });
+    }
+
+    /**
+     * Get latest customizations from cache
+     *
+     * @param solutionId    solutionId
+     * @param schemaId      schemaId
+     * @param eventClientRx eventClientRx
+     * @return boolean flag to indicate if fetching latest customization was successful
+     * @throws WvClientException in case of event or solution client is null
+     */
+    protected Single<Pair<Map<Pair<String, String>, TLCustomizationCache.Customization>, List<String>>>
+            getLatestCustomizationFromCache(String solutionId, String schemaId, EventClientRx eventClientRx)
+            throws WvClientException {
+        if (eventClientRx == null) {
+            throw new WvClientException("EventClientRx passed to S3Client is null");
+        }
+        Set<String> schemaIds = Stream.of(schemaId).collect(Collectors.toSet());
+        return TLCustomizationCache.getInstance()
+                .getCustomization(solutionId, schemaIds, eventClientRx, contextLogger);
     }
 
     /*

@@ -2,6 +2,8 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
+import com.tracelink.dnp.api.context.solution.rx.SolutionClientRx;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedRequest;
@@ -18,7 +20,10 @@ import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.client.exception.WvClientException;
+import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.util.json.JsonUtils;
@@ -65,8 +70,10 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 
@@ -75,6 +82,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
     private static final String PRESIGN_URL_POLICYNAME = "worldview.presignedURLpolicy";
     private final PolicyClientRx policyClientRx;
+    private final SolutionClientRx solutionClientRx;
+    private final EventClientRx eventClientRx;
 
     /**
      * Package-private Constructor. Use S3ClientRxBuilder with build() method
@@ -87,6 +96,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * @param s3MetricRegistry S3 Metric Registry
      * @param schemaValidator  SchemaValidator instance to validate modeled objects against the provided schema
      * @param policyClientRx   The policyClient to use when checking authz policies
+     * @param solutionClientRx The solutionClientRx to get the solutionId
+     * @param eventClientRx    The eventClientRx to fetch schemas, models and business rules from MDM
      * @param wvAccessControls The access control parameters
      * @param contextLogger    context logger {@link ContextLogger}
      */
@@ -99,12 +110,16 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             S3MetricRegistry s3MetricRegistry,
             SchemaValidator schemaValidator,
             PolicyClientRx policyClientRx,
+            SolutionClientRx solutionClientRx,
+            EventClientRx eventClientRx,
             WvAccessControls wvAccessControls,
             ContextLogger contextLogger,
             ModuleContext moduleContext) {
         super(vertx, headers, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
                 s3MetricRegistry, wvAccessControls, moduleContext);
         this.policyClientRx = policyClientRx;
+        this.solutionClientRx = solutionClientRx;
+        this.eventClientRx = eventClientRx;
     }
 
     /**
@@ -136,6 +151,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 builder.getS3MetricRegistry(),
                 builder.getSchemaValidator(),
                 builder.getPolicyClientRx(),
+                builder.getSolutionClientRx(),
+                builder.getEventClientRx(),
                 builder.getWvAccessControls(),
                 builder.getContextLogger(),
                 builder.getModuleContext());
@@ -416,64 +433,47 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             if (objectExists) {
                                 return Single.error(keyAlreadyExistsException(keyRelative));
                             }
-
                             // validate jsonObject
-                            String schemaId;
-                            int schemaVersion;
-                            try {
-                                schemaId = getSchemaIdFromJsonObject(jsonObject);
-                                schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
-                                Schema schema = schemaValidator.getSchema(schemaId, schemaVersion);
-                                if (schema == null) {
-                                    return Single.error(schemaNotFoundException(schemaId, schemaVersion));
-                                }
-                                schemaValidator.validateData(schema, JsonUtils.fromString(jsonObject.toString()))
-                                        .get();
+                            return validateJsonObject(jsonObject, solutionClientRx, eventClientRx)
+                                    .flatMap(isValid -> {
+                                        // extract metadata
+                                        Map<String, String> metadata = new HashMap<>();
+                                        jsonObject.getMap().keySet().forEach(key -> {
+                                            if (key.equals("data")) {
+                                                // try to search for partnerNodeId in "data" element
+                                                String dataStr = jsonObject.getMap().get("data").toString();
+                                                if (!(StringUtils.isEmpty(dataStr) && StringUtils.isBlank(dataStr))) {
+                                                    String partnerNodeId =
+                                                            JsonObject.fromJson(dataStr).get()
+                                                                    .getString(PARTNER_NODE_ID);
+                                                    // if found, add it to metadata
+                                                    if (!(StringUtils.isEmpty(partnerNodeId)
+                                                            && StringUtils.isBlank(partnerNodeId))) {
+                                                        metadata.put(PARTNER_NODE_ID, partnerNodeId);
+                                                    }
+                                                }
+                                            } else {
+                                                // add to metadata
+                                                // prefix with "schema-" to differentiate from system-defined metadata
+                                                metadata.put("schema-" + key,
+                                                        String.valueOf(jsonObject.getMap().get(key)));
+                                            }
+                                        });
 
-                            } catch (Exception e) {
-                                contextLogger.error(
-                                        String.format("Schema validation failed for key:%s", keyRelative), e);
-                                return Single.error(e);
-                            }
+                                        // put ownerId
+                                        metadata.put(OWNER_ID, ownerId);
 
-                            // extract metadata
-                            Map<String, String> metadata = new HashMap<>();
-                            jsonObject.getMap().keySet().forEach(key -> {
-                                if (key.equals("data")) {
-                                    // try to search for partnerNodeId in "data" element
-                                    String dataStr = jsonObject.getMap().get("data").toString();
-                                    if (!(StringUtils.isEmpty(dataStr) && StringUtils.isBlank(dataStr))) {
-                                        String partnerNodeId =
-                                                JsonObject.fromJson(dataStr).get()
-                                                        .getString(PARTNER_NODE_ID);
-                                        // if found, add it to metadata
-                                        if (!(StringUtils.isEmpty(partnerNodeId)
-                                                && StringUtils.isBlank(partnerNodeId))) {
-                                            metadata.put(PARTNER_NODE_ID, partnerNodeId);
-                                        }
-                                    }
-                                } else {
-                                    // add to metadata
-                                    // prefix with "schema-" to differentiate from system-defined metadata
-                                    metadata.put("schema-" + key,
-                                            String.valueOf(jsonObject.getMap().get(key)));
-                                }
-                            });
+                                        // prepare metadata to store in s3
+                                        Map<String, String> metadataToS3 = convertMetadataKeysToSnakeCase(metadata);
 
-                            // put ownerId
-                            metadata.put(OWNER_ID, ownerId);
+                                        // get bytes
+                                        byte[] bytes = jsonObject.getJsonObject("data") != null
+                                                ? jsonObject.getJsonObject("data").toBytes().get()
+                                                : new JsonObject().toBytes().get();
 
-                            // prepare metadata to store in s3
-                            Map<String, String> metadataToS3 = convertMetadataKeysToSnakeCase(metadata);
-
-                            // get bytes
-                            byte[] bytes = jsonObject.getJsonObject("data") != null
-                                    ? jsonObject.getJsonObject("data").toBytes().get()
-                                    : new JsonObject().toBytes().get();
-
-                            return putObjectInternal(s3TypeEnum, keyRelative, bytes,
-                                    "application/octet-stream", metadataToS3, false);
-
+                                        return putObjectInternal(s3TypeEnum, keyRelative, bytes,
+                                                "application/octet-stream", metadataToS3, false);
+                                    });
                         });
 
         return wrapInMetricsSingle(action, S3MetricRegistry.S3MetricsEnum.PUT_MODELED_OBJECT);
@@ -557,68 +557,54 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     convertMetadataKeysToCamelCase(metadataFromS3);
                             metadataFromS3 = removeSchemaPrefixFromMetadata(metadataFromS3WithPrefix);
 
+                            String schemaId = getSchemaIdFromJsonObject(jsonObject);
+                            int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
+                            // check if this is a valid schemaId and schemaVersion to update
+                            isValidSchemaIdAndVersionForUpdate(schemaId, schemaVersion, metadataFromS3);
+
                             // validate jsonObject
-                            String schemaId;
-                            int schemaVersion;
-                            try {
-                                schemaId = getSchemaIdFromJsonObject(jsonObject);
-                                schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
-
-                                // check if this is a valid schemaId and schemaVersion to update
-                                isValidSchemaIdAndVersionForUpdate(schemaId, schemaVersion, metadataFromS3);
-
-                                Schema schema = schemaValidator.getSchema(schemaId, schemaVersion);
-                                if (schema == null) {
-                                    return Single.error(schemaNotFoundException(schemaId, schemaVersion));
-                                }
-                                schemaValidator.validateData(schema, JsonUtils.fromString(jsonObject.toString()))
-                                        .get();
-
-                            } catch (Exception e) {
-                                contextLogger.error(
-                                        String.format("Schema validation failed for key:%s", keyRelative), e);
-                                return Single.error(e);
-                            }
-
-                            // extract metadata
-                            Map<String, String> metadata = new HashMap<>();
-                            jsonObject.getMap().keySet()
-                                    .forEach(key -> {
-                                        if (key.equals("data")) {
-                                            // try to search for partnerNodeId in "data" element
-                                            String dataStr = jsonObject.getMap().get("data").toString();
-                                            if (!(StringUtils.isEmpty(dataStr) && StringUtils.isBlank(dataStr))) {
-                                                String partnerNodeId =
-                                                        JsonObject.fromJson(dataStr).get()
-                                                                .getString(PARTNER_NODE_ID);
-                                                // if found, add it to metadata
-                                                if (!(StringUtils.isEmpty(partnerNodeId)
-                                                        && StringUtils.isBlank(partnerNodeId))) {
-                                                    metadata.put(PARTNER_NODE_ID, partnerNodeId);
+                            return validateJsonObject(jsonObject, solutionClientRx, eventClientRx).flatMap(isValid -> {
+                                // extract metadata
+                                Map<String, String> metadata = new HashMap<>();
+                                jsonObject.getMap().keySet()
+                                        .forEach(key -> {
+                                            if (key.equals("data")) {
+                                                // try to search for partnerNodeId in "data" element
+                                                String dataStr = jsonObject.getMap().get("data").toString();
+                                                if (!(StringUtils.isEmpty(dataStr) && StringUtils.isBlank(dataStr))) {
+                                                    String partnerNodeId =
+                                                            JsonObject.fromJson(dataStr).get()
+                                                                    .getString(PARTNER_NODE_ID);
+                                                    // if found, add it to metadata
+                                                    if (!(StringUtils.isEmpty(partnerNodeId)
+                                                            && StringUtils.isBlank(partnerNodeId))) {
+                                                        metadata.put(PARTNER_NODE_ID, partnerNodeId);
+                                                    }
                                                 }
+                                            } else {
+                                                // add to metadata
+                                                // prefix with "schema-" to differentiate from system-defined metadata
+                                                metadata.put("schema-" + key,
+                                                        String.valueOf(jsonObject.getMap().get(key)));
                                             }
-                                        } else {
-                                            // add to metadata
-                                            // prefix with "schema-" to differentiate from system-defined metadata
-                                            metadata.put("schema-" + key,
-                                                    String.valueOf(jsonObject.getMap().get(key)));
-                                        }
-                                    });
+                                        });
 
-                            // put ownerId
-                            metadata.put(OWNER_ID, ownerId);
+                                // put ownerId
+                                metadata.put(OWNER_ID, ownerId);
 
-                            // prepare metadata to store in s3
-                            Map<String, String> metadataToS3 = convertMetadataKeysToSnakeCase(metadata);
+                                // prepare metadata to store in s3
+                                Map<String, String> metadataToS3 = convertMetadataKeysToSnakeCase(metadata);
 
-                            // get bytes
-                            byte[] bytes = jsonObject.getJsonObject("data") != null
-                                    ? jsonObject.getJsonObject("data").toBytes().get()
-                                    : new JsonObject().toBytes().get();
+                                // get bytes
+                                byte[] bytes = jsonObject.getJsonObject("data") != null
+                                        ? jsonObject.getJsonObject("data").toBytes().get()
+                                        : new JsonObject().toBytes().get();
 
-                            return putObjectInternal(s3TypeEnum, keyRelative, bytes,
-                                    "application/octet-stream", metadataToS3, true);
+                                return putObjectInternal(s3TypeEnum, keyRelative, bytes,
+                                        "application/octet-stream", metadataToS3, true);
+                            });
                         });
+
 
         return wrapInMetricsSingle(action, S3MetricRegistry.S3MetricsEnum.UPDATE_MODELED_OBJECT);
     }
@@ -1060,6 +1046,19 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         return Single.error(keyRelativeNotFoundException(keyRelative));
                     }
                 });
+    }
+
+    /**
+     * Get solutionId from solutionClientRx
+     *
+     * @return solutionId
+     * @throws WvClientException if solutionClientRx is null
+     */
+    private Single<String> getSolutionId() throws WvClientException {
+        if (solutionClientRx == null) {
+            throw new WvClientException("SolutionClientRx passed to S3Client is null");
+        }
+        return solutionClientRx.id();
     }
 
     /**

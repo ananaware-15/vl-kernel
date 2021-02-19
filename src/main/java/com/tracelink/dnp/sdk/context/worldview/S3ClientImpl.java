@@ -2,6 +2,8 @@ package com.tracelink.dnp.sdk.context.worldview;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.policy.PolicyClient;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
@@ -12,6 +14,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.util.json.JsonUtils;
@@ -59,8 +62,11 @@ import static org.apache.commons.lang3.StringUtils.isEmpty;
 @SuppressWarnings({"unused", "WeakerAccess"})
 public class S3ClientImpl extends BaseS3Client implements S3Client {
 
-    private final PolicyClient policyClient;
     private static final String PRESIGN_URL_POLICYNAME = "worldview.presignedURLpolicy";
+    private final PolicyClient policyClient;
+    private final SolutionClient solutionClient;
+    private final EventClient eventClient;
+
 
     /**
      * Package-private Constructor. Use S3ClientBuilder with build() method
@@ -73,6 +79,8 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
      * @param metricRegistry   S3 Metric Registry
      * @param schemaValidator  SchemaValidator instance to validate modeled objects against the provided schema
      * @param policyClient     The PolicyClient to use for checking authz
+     * @param solutionClient   The solutionClient to get the solutionId
+     * @param eventClient      The eventClient to fetch schemas, models and business rules from MDM
      * @param wvAccessControls The access control parameters
      * @param contextLogger    context logger {@link ContextLogger}
      */
@@ -85,12 +93,16 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
             S3MetricRegistry metricRegistry,
             SchemaValidator schemaValidator,
             PolicyClient policyClient,
+            SolutionClient solutionClient,
+            EventClient eventClient,
             WvAccessControls wvAccessControls,
             ContextLogger contextLogger,
             ModuleContext moduleContext) {
         super(vertx, headers, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator, metricRegistry,
                 wvAccessControls, moduleContext);
         this.policyClient = policyClient;
+        this.solutionClient = solutionClient;
+        this.eventClient = eventClient;
     }
 
     /**
@@ -122,6 +134,8 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                 builder.getS3MetricRegistry(),
                 builder.getSchemaValidator(),
                 builder.getPolicyClient(),
+                builder.getSolutionClient(),
+                builder.getEventClient(),
                 builder.getWvAccessControls(),
                 builder.getContextLogger(),
                 builder.getModuleContext());
@@ -906,5 +920,18 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
         } else {
             return Try.failure(keyRelativeNotFoundException(keyRelative));
         }
+    }
+
+    /**
+     * Get solutionId from solutionClient
+     *
+     * @return solutionId
+     * @throws WvClientException if solutionClient is null
+     */
+    private Try<String> getSolutionId() throws WvClientException {
+        if (solutionClient == null) {
+            throw new WvClientException("SolutionClientRx passed to S3Client is null");
+        }
+        return solutionClient.id();
     }
 }

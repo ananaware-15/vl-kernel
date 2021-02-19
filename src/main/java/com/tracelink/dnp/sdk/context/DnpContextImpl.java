@@ -231,6 +231,8 @@ public class DnpContextImpl implements DnpContext {
                 .withDnpHeaderData(DnpHeaderDataAdapter.from(dnpContext.headers().event()))
                 .withContextLogger(dnpContext.log())
                 .withPolicyClient(dnpContext.policy())
+                .withSolutionClient(dnpContext.solution())
+                .withEventClient(dnpContext.transport().events())
                 .withWvAccessControls(WvAccessControls.create(tokenClient,
                         moduleContext.isLinking(),
                         moduleContext.getLinkingOff(),

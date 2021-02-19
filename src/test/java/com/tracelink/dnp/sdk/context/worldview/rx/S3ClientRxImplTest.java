@@ -11,6 +11,7 @@ import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
@@ -18,9 +19,12 @@ import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBase;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.utils.SchedulerHolder;
+import com.tracelink.dnp.sdk.utils.Schedulers;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.reactivex.Single;
@@ -31,9 +35,11 @@ import org.junit.Assert;
 import org.junit.BeforeClass;
 import org.junit.Ignore;
 import org.junit.Test;
+import org.mockito.BDDMockito;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PrepareForTest;
 import software.amazon.awssdk.services.s3.model.AbortMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CompletedPart;
@@ -56,6 +62,9 @@ import java.util.Random;
 import java.util.Set;
 
 import static org.junit.Assert.assertNotNull;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 /**
  * Tests for the S3ClientRxImpl class
@@ -103,7 +112,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         schemas.add(userSchemaStr);
         schemas.add(userSchemaV2Str);
 
-        SchemaValidator schemaValidator = new SchemaValidator();
+        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.S3);
         Try.run(() -> {
             // init schema validator
             schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(schemas).get());
@@ -127,7 +136,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         boolean isLinkingOn = false;
         Set<String> linkingOffObjectTypes = new HashSet<>();
 
-        WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn, linkingOffObjectTypes);
+        WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn, linkingOffObjectTypes, contextLogger);
 
         // s3ClientRxUnderTest = new S3ClientRxFactory(dnpContextRxMock, moduleContext,Vertx.vertx()).createClient();
         S3ClientRxImpl s3ClientRx = new S3ClientRxImpl(

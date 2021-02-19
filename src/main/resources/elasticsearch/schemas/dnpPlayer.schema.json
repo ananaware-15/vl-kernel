@@ -20,8 +20,8 @@
     "schemaId": {
       "es_type": "text"
     },
-    "schemaVersion": {
-      "es_type": "integer"
+    "objectType": {
+      "es_type": "text"
     },
     "objectTypeSchemaVersion": {
       "es_type": "integer"
@@ -47,6 +47,9 @@
     "dnpPlayer": {
       "es_type": "object",
       "properties": {
+        "partnerNodeId": {
+          "es_type": "text"
+        },
         "firstName": {
           "es_type": "text"
         },
@@ -169,6 +172,14 @@
       "dataType": "long",
       "fields": [
         "/dnpPlayer/address/zip"
+      ]
+    },
+    {
+      "indexName": "index-normal-partnerNodeId",
+      "category": "NORMAL",
+      "dataType": "string",
+      "fields": [
+        "/dnpPlayer/partnerNodeId"
       ]
     }
   ]

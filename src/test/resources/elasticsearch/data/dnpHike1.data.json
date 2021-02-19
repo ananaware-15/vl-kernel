@@ -3,6 +3,7 @@
   "schemaId": "dnpHike",
   "objectTypeSchemaVersion": 1,
   "dataVersion": 0,
+  "objectType": "dnpHike",
   "dnpHike": {
     "name": {
       "local": "Preikestolen",
@@ -21,6 +22,7 @@
         "value": "604"
       },
       "safetyMeasures": "false"
-    }
+    },
+    "partnerNodeId": "partnerNodeId1"
   }
 }

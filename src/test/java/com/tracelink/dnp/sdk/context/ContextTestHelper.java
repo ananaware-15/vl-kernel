@@ -24,6 +24,7 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
@@ -141,7 +142,9 @@ public class ContextTestHelper {
                     any(Vertx.class),
                     any(EventHeaders.class),
                     any(ContextLogger.class),
-                    any(ModuleContext.class));
+                    any(ModuleContext.class),
+                    any(TLAuthzTokenClient.class),
+                    any(DnpContextImpl.class));
         });
     }
 
@@ -165,7 +168,9 @@ public class ContextTestHelper {
                     any(Vertx.class),
                     any(EventHeaders.class),
                     any(ContextLogger.class),
-                    any(ModuleContext.class));
+                    any(ModuleContext.class),
+                    any(TLAuthzTokenClient.class),
+                    any(DnpContextRxImpl.class));
         });
     }
 

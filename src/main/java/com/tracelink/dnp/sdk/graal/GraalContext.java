@@ -37,7 +37,7 @@ public class GraalContext {
                 Path dir = Path.of(source.getName()).toAbsolutePath().normalize().getParent();
                 moduleIO.setCwd(dir.toString());
                 var bindings = context.getBindings(JsUtils.LANG);
-                if (source.getName().contains(JsUtils.CODE_NAME)) {
+                if (source.getName().equals(JsUtils.CODE_NAME)) {
                     var loader = bindings.getMember("runtime").getMember("_loadScript");
                     return loader.execute(source.getName(), source.getCharacters());
                 } else {

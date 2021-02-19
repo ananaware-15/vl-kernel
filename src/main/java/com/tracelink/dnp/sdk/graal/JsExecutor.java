@@ -180,6 +180,12 @@ public class JsExecutor {
             } else {
                 throw new UnsupportedOperationException("Unable to find JavaScript function: " + funcName);
             }
+        }).andThen(value -> {
+            if (value.hasMember("then")) {
+                value.invokeMember("then", onResolve, onReject);
+            } else {
+                onResolve.execute(value);
+            }
         }).recoverWith(ex -> {
             Throwable throwable = ex;
             if (ex instanceof PolyglotException) {
@@ -208,13 +214,7 @@ public class JsExecutor {
             }
 
             return Try.failure(throwable);
-        }).andThen(value -> {
-            if (value.hasMember("then")) {
-                value.invokeMember("then", onResolve, onReject);
-            } else {
-                onResolve.execute(value);
-            }
-        }).andFinally(context::close);
+        }).andFinally(context::leave);
     }
 
     /**

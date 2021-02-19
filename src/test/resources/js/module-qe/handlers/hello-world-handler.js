@@ -6,7 +6,7 @@ import { Worker } from '../common/Worker'
  * @param {*} context - DNP context
  * @param {*} event   - Incoming event
  */
-exports.handleEvent = function (context, event) {
+function handleEvent(context, event) {
     const id = Math.floor((Math.random() * 100) + 1);
 
     console.log('Handler1 "' + event.message + '" : ' + id)

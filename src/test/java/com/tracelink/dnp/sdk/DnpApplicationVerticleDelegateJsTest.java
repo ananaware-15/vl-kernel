@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
@@ -45,6 +44,7 @@ import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
+import com.tracelink.dnp.sdk.utils.ConsoleContextLogger;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.JsUtils;
@@ -92,6 +92,7 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.matchesPattern;
+import static org.hamcrest.Matchers.startsWith;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
@@ -233,6 +234,7 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
 
         AtomicReference<DnpContextJs> dnpContextJsSpy = new AtomicReference<>();
         AtomicReference<ContextLogger> loggerSpy = new AtomicReference<>();
+        ContextLogger childLoggerSpy = Mockito.spy(new ConsoleContextLogger(getClass()));
         appScanner.performScan()
                 .flatMapCompletable(results -> jsVerticleDelegate.registerHandlersAndAppModules(moduleContext, results))
                 .andThen(Completable.fromRunnable(() -> {
@@ -242,11 +244,12 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                     jsVerticleDelegate.startupContext = dnpContextJsSpy.get();
 
                     loggerSpy.set(Mockito.spy(jsVerticleDelegate.defaultLogger));
+                    PowerMockito.when(loggerSpy.get().createChildLogger()).thenReturn(childLoggerSpy);
                     Whitebox.setInternalState(jsVerticleDelegate, "defaultLogger", loggerSpy.get());
                 }))
                 .test()
                 .assertNoErrors()
-                .awaitDone(5, TimeUnit.SECONDS);
+                .awaitDone(10, TimeUnit.SECONDS);
 
         assertThat(jsVerticleDelegate.appModuleHolders.size(), is(1));
 
@@ -283,7 +286,7 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
 
         // module-qe onConfigChange function logs a special message
         ArgumentCaptor<String> infoLog = ArgumentCaptor.forClass(String.class);
-        Mockito.verify(loggerSpy.get(), Mockito.times(1)).info(infoLog.capture());
+        Mockito.verify(childLoggerSpy, Mockito.times(1)).info(infoLog.capture());
         assertThat(infoLog.getValue(), is("***** New config for module1 key1=" + config.get("key1")));
     }
 
@@ -296,6 +299,10 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                 new TLAppScanner(coreVertx, moduleContext, annotationProcessor, getBasePackage(), contextLogger);
 
         AtomicReference<DnpContextJs> dnpContextJsSpy = new AtomicReference<>();
+        ContextLogger childLoggerSpy = Mockito.spy(new ConsoleContextLogger(getClass()));
+        ContextLogger logger = Mockito.spy(new ConsoleContextLogger(getClass()));
+        PowerMockito.when(logger.createChildLogger()).thenReturn(childLoggerSpy);
+
         appScanner.performScan()
                 .map(result -> result.withProxyHandlers(Collections.emptyList()))
                 .flatMapCompletable(results -> jsVerticleDelegate.registerHandlersAndAppModules(moduleContext, results))
@@ -303,10 +310,11 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                     //wrapping the startupContext of the jsVerticleDelegate into a Spy
                     // so that we can spy on the methods being called on it
                     dnpContextJsSpy.set(Mockito.spy((DnpContextJs) jsVerticleDelegate.startupContext));
+                    PowerMockito.when(dnpContextJsSpy.get().log()).thenReturn(logger);
                     jsVerticleDelegate.startupContext = dnpContextJsSpy.get();
                 }))
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS);
+                .awaitDone(10, TimeUnit.SECONDS);
 
         // the /src/test/resources/js/module-qe directory is a module with 2 handlers
         assertEquals(2, jsVerticleDelegate.eventProcessors.size());
@@ -314,12 +322,15 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
         jsVerticleDelegate.rxUnRegisterConsumers()
                 .doOnError(err -> fail(err.getMessage()))
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS);
+                .awaitDone(10, TimeUnit.SECONDS);
 
         // the jsVerticleDelegate.rxUnRegisterConsumers has to call the preDestroy method of each handler.
         // One of the handlers invokes context.transport() in its preDestroy function, so to verify preDestroy was
         // called we check the context.
-        Mockito.verify(dnpContextJsSpy.get(), Mockito.times(1)).transport();
+        ArgumentCaptor<String> infoLog = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(childLoggerSpy, Mockito.times(2)).info(infoLog.capture());
+        assertThat(infoLog.getAllValues().get(0), is("***** Pre-Destroy handler2"));
+        assertThat(infoLog.getAllValues().get(1), startsWith("Transport Instance ="));
     }
 
     @Test

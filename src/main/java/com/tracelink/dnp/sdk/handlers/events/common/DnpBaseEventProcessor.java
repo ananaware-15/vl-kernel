@@ -363,7 +363,10 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                                           Message<String> event,
                                                           String topic) {
         return Try.ofNullable(contextPayload.getLeft().headers().event())
-                .map(EventHeaders::eventTopic)
+                .map(eventHeaders -> {
+                    contextPayload.getLeft().log().info("/*-+-*/Topic to match: " + eventHeaders.eventTopic());
+                    return eventHeaders.eventTopic();
+                })
                 .filter(eventTopic -> StringUtils.isNoneEmpty(eventTopic) && eventTopic.equals(topic))
                 .map(x -> contextPayload)
                 .recover(ex -> handleMismatchedTopic(contextPayload, event, topic))

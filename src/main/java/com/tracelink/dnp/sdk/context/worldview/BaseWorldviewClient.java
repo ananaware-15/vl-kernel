@@ -12,7 +12,7 @@ public abstract class BaseWorldviewClient {
     public static final String PROCESS_NETWORK_ID = "processNetworkId";
     public static final String OBJECT_TYPE = "objectType";
     public static final String SCHEMA_ID = "schemaId";
-    public static final String SCHEMA_VERSION = "objectTypeSchemaVersion";
+    public static final String SCHEMA_VERSION = "schemaVersion";
     public static final String APP_NAME = "appName";
     public static final String DATASPACE = "dataspace";
 

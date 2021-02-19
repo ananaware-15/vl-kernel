@@ -14,7 +14,7 @@ import org.junit.runners.Suite;
 /**
  * Test suite to run all S3 related tests. Before running it, please comment out
  * the @Ignore annotation when present in any of the classes in the SuiteClasses list below.
- * Also please comment out the line that contains .range method in {@link BaseS3Client}
+ * Also please comment out the lines that contains .range method call in {@link BaseS3Client}
  */
 @RunWith(Suite.class)
 @Suite.SuiteClasses({S3ClientRxBuilderTest.class, S3ClientRxImplTest.class, S3ClientRxFactoryTest.class,

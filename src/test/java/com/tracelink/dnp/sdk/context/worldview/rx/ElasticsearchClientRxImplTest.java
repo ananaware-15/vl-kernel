@@ -221,7 +221,7 @@ public class ElasticsearchClientRxImplTest {
 
                 doc.put("schemaId", schemaId);
                 doc.put("objectType", schemaId);
-                doc.put("objectTypeSchemaVersion", 1);
+                doc.put("schemaVersion", 1);
                 Map<String, Object> data = new HashMap<>();
                 data.put("id", a[0].replace("\"", ""));
                 data.put("city", a[1].replace("\"", ""));
@@ -240,7 +240,7 @@ public class ElasticsearchClientRxImplTest {
 
     public static SchemaValidator loadSchemaValidator() throws Exception {
         // initialize the schema validator
-        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.S3);
+        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.ELASTICSEARCH);
         List<String> schemas = new ArrayList<>();
 
         // load the schemas for these tests
@@ -649,7 +649,7 @@ public class ElasticsearchClientRxImplTest {
         MultiGetResponse getResponse = defaultElasticsearchClientRx
                 .get(ESIndexTypeEnum.MUTABLE, List.of("dnpPlayer00002", "dnpPlayer00003"))
                 .blockingGet();
-        Assert.assertEquals(1, getResponse.getResponses()[0].getResponse().getSourceAsMap().get("objectTypeSchemaVersion"));
+        Assert.assertEquals(1, getResponse.getResponses()[0].getResponse().getSourceAsMap().get("schemaVersion"));
         Assert.assertTrue(getResponse.getResponses()[0].getResponse().isExists());
         Assert.assertTrue(getResponse.getResponses()[1].getResponse().isExists());
         Assert.assertEquals(2, getResponse.getResponses().length);
@@ -1150,7 +1150,7 @@ public class ElasticsearchClientRxImplTest {
                         defaultElasticsearchClientRx.update(ESIndexTypeEnum.MUTABLE, payloadOld).blockingGet();
                     }
                 });
-        assertException(updateOperation, BadRequestException.class, "Invalid objectTypeSchemaVersion=1");
+        assertException(updateOperation, BadRequestException.class, "Invalid schemaVersion=1");
         deleteData(defaultElasticsearchClientRx, List.of("dnpPlayer00004"));
     }
 

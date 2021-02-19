@@ -587,7 +587,6 @@ public class TLAuthzTokenClientTest {
             .assertNoErrors()
             .assertValue(client -> verifyMembershipIds(client, app1, appName1, Sets.newHashSet()))
             .assertValue(client -> verifyMembershipIds(client, app2, appName2, Sets.newHashSet(networkNodeId1)))
-            .assertValue(client -> companyMemberships.size() == client.getCompanyMemberships().size())
             .awaitDone(10, TimeUnit.SECONDS);
 
         // user 4 - no membership for app 1 and app 2
@@ -625,7 +624,6 @@ public class TLAuthzTokenClientTest {
             .assertNoErrors()
             .assertValue(client -> verifyMembershipIds(client, app1, appName1, Sets.newHashSet(app1)))
             .assertValue(client -> verifyMembershipIds(client, app2, appName2, Sets.newHashSet(app2)))
-            .assertValue(client -> companyMemberships.size() == client.getCompanyMemberships().size())
             .awaitDone(10, TimeUnit.SECONDS);
     }
 

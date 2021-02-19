@@ -61,7 +61,7 @@ public class JsExecutor {
                                               String funcName,
                                               Object... funcArgs) {
         return graalContextPool.borrowContext()
-                .onSuccess(ctx -> dnpContextJs.log().debug("JsExecutor allocated context '{}' from pool {} for {}",
+                .onSuccess(ctx -> dnpContextJs.log().trace("JsExecutor allocated context '{}' from pool {} for {}",
                         ctx.hashCode(), graalContextPool.getName(), funcName))
                 .onFailure(ex -> graalContextPool.logInfo(dnpContextJs.log()))
                 .toSingle()
@@ -70,7 +70,7 @@ public class JsExecutor {
                 .doOnEvent((val, ex) -> {
                     var ctx = dnpContextJs.getContext();
                     if (Objects.nonNull(ctx)) {
-                        dnpContextJs.log().debug("JsExecutor returning context '{}' to pool {} for {}",
+                        dnpContextJs.log().trace("JsExecutor returning context '{}' to pool {} for {}",
                                 ctx.hashCode(), graalContextPool.getName(), funcName);
                         graalContextPool.returnContext(ctx);
                     } else {
@@ -171,7 +171,7 @@ public class JsExecutor {
         };
 
         return Try.of(() -> {
-            context.enter();
+            context.enter(logger);
             Value mainFile = context.eval(sourceCode);//this is evaluated the first time then it is used from cache.
             Optional<Value> jsFunction = Optional.ofNullable(mainFile.getMember(funcName));
 
@@ -214,7 +214,7 @@ public class JsExecutor {
             } else {
                 onResolve.execute(value);
             }
-        }).andFinally(context::leave);
+        }).andFinally(context::close);
     }
 
     /**

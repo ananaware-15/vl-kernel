@@ -89,7 +89,7 @@ public class DnpContextJs implements TLContext {
      */
     public DnpContextJs init(GraalContext context) {
         try {
-            context.enter();
+            context.enter(logger);
 
             context.getBindings(JsUtils.LANG).putMember("log", logger);
             Source consoleSource = Source.newBuilder(JsUtils.LANG,
@@ -102,7 +102,7 @@ public class DnpContextJs implements TLContext {
             this.context = context;
             return this;
         } finally {
-            context.leave();
+            context.leave(logger);
         }
     }
 

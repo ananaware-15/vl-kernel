@@ -5,7 +5,7 @@ import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.utils.JsUtils;
-import com.tracelink.dnp.sdk.utils.Schedulers;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.Before;
 import org.junit.Test;

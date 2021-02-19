@@ -135,7 +135,7 @@ public class VaultKeyLoader {
      * @return The newly loaded public key
      */
     public Single<PublicKey> loadSecretFromVault() {
-        logger.info("getSecretFromVault(): start");
+        logger.info("Start secret load from vault");
         return getKey(secretClient, logger);
     }
 

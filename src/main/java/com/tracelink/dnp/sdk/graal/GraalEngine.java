@@ -373,6 +373,7 @@ public class GraalEngine {
      * @return New Graal Context
      */
     public GraalContext newContext(Map<String, String> buildOptions, String deployedAt) {
+        loggerJs.trace("Creating new GraalContext...");
         final List<Pattern> allowedClasses = createHostClassAllowedFilters(Lists.newArrayList(
                 "java.lang.System",
                 "java.net.URI",
@@ -434,7 +435,7 @@ public class GraalEngine {
         // that root by using ../../...
         // In other words, it behaves as is the root folder was the root of the filesystem.
         Path rootDirectory = Path.of(deployedAt).toAbsolutePath().normalize();
-        loggerJs.debug("Setting root directory to {}", rootDirectory);
+        loggerJs.trace("Setting root directory to {}", rootDirectory);
         var io = new ESModuleIO(vertx, rootDirectory.toString());
 
         // Override the default load function to allow proper mapping of file for debugging

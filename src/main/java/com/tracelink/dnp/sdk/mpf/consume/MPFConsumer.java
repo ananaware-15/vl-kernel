@@ -194,7 +194,7 @@ public class MPFConsumer {
     public Completable stopPoll() {
         return Completable.fromRunnable(() -> {
             shuttingdown = true;
-            if (!processing) {
+            if (processing) {
                 stop();
             }
             Try.run(() -> shutdownLatch.await());

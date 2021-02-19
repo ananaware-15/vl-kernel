@@ -22,18 +22,15 @@ import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
+import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
-import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
-import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
-import com.tracelink.dnp.sdk.utils.SchedulerHolder;
-import com.tracelink.dnp.sdk.utils.Schedulers;
 import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -44,6 +41,7 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.Handler;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
@@ -68,10 +66,9 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
-import static org.powermock.api.mockito.PowerMockito.when;
 
 @PrepareForTest({DnpContextImpl.class, DnpContextRxImpl.class, BackendRegistries.class, DefaultMetricRegistry.class,
-        MPFConfigRetrieverRegistry.class, ProducerRegistry.class, Schedulers.class, SchedulerHolder.class,
+        MPFConfigRetrieverRegistry.class, ProducerRegistry.class, Schedulers.class,
         KafkaProducer.class, MPFMessagePipelineManagerRegistry.class, SMClientRxFactory.class,
         SolutionIdCache.class})
 public class ContextTestHelper {
@@ -118,9 +115,6 @@ public class ContextTestHelper {
 
     @Mock
     protected Timer processEvent;
-
-    @Mock
-    protected SchedulerHolder holder;
 
     public static void mockAWSClient() {
         mockAWSClient(PowerMockito.mock(S3Client.class),
@@ -200,15 +194,8 @@ public class ContextTestHelper {
         vertx = mock(Vertx.class);
         coreVertx = mock(io.vertx.core.Vertx.class);
 
-        holder = mock(SchedulerHolder.class);
-
-        when(holder.computation()).thenReturn(io.reactivex.schedulers.Schedulers.trampoline());
-        when(holder.event()).thenReturn(io.reactivex.schedulers.Schedulers.trampoline());
-        when(holder.worker()).thenReturn(io.reactivex.schedulers.Schedulers.trampoline());
-
         mockStatic(Schedulers.class);
-        BDDMockito.given(Schedulers.get(anyString())).willReturn(holder);
-        BDDMockito.given(Schedulers.get(any(ModuleContext.class))).willReturn(holder);
+        BDDMockito.given(Schedulers.io()).willReturn(Schedulers.trampoline());
 
         mockAWSClient();
         mockAWSClientRx();

@@ -4,6 +4,7 @@ import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.utils.RxUtils;
 import io.reactivex.plugins.RxJavaPlugins;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.RxHelper;
 import org.mockito.BDDMockito;
 import org.powermock.reflect.Whitebox;
@@ -31,15 +32,8 @@ public class TestUtils {
     }
 
     public static void setupThreading() {
-        var holder = new SchedulerHolder();
-        holder.setEventScheduler(io.reactivex.schedulers.Schedulers.trampoline());
-        holder.setJsScheduler(io.reactivex.schedulers.Schedulers.trampoline());
-        holder.setWorkerScheduler(io.reactivex.schedulers.Schedulers.trampoline());
-        holder.setVertxEventLoopScheduler(io.reactivex.schedulers.Schedulers.trampoline());
-
         mockStatic(Schedulers.class);
-        BDDMockito.given(Schedulers.get(anyString())).willReturn(holder);
-        BDDMockito.given(Schedulers.get(any(ModuleContext.class))).willReturn(holder);
+        BDDMockito.given(Schedulers.io()).willReturn(Schedulers.trampoline());
 
         RxJavaPlugins.setIoSchedulerHandler(s -> io.reactivex.schedulers.Schedulers.trampoline());
     }

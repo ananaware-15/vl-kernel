@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.graal;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Source;
@@ -61,14 +62,18 @@ public class GraalContext {
         return context;
     }
 
-    public void enter() {
+    public void enter(ContextLogger logger) {
+        logger.info("Aquiring Lock");
         contextLock.lock();
+        logger.info("Lock aquired Lock");
         context.enter();
     }
 
-    public void leave() {
+    public void leave(ContextLogger logger) {
         context.leave();
+        logger.info("Left Context");
         contextLock.unlock();
+        logger.info("Released Lock");
     }
 
     public void close() {

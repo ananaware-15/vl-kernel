@@ -24,6 +24,9 @@ import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.sdk.utils.TitleBanner;
+import io.reactivex.BackpressureStrategy;
+import io.reactivex.Flowable;
 import io.reactivex.schedulers.Schedulers;
 import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -159,8 +162,11 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     @Override
     public Completable registerConsumers() {
+        baseLogger.info("Create Opa client");
         opaClient = new TLOpaClient(vertx);
         opaClient.init();
+
+        TitleBanner.logSection(baseLogger, "REGISTER EVENTS/MESSAGES");
 
         return createDelegatesAndRegisterConsumers()
                 .doOnError(err -> baseLogger.error("Failed to register handlers and modules", err))
@@ -188,46 +194,58 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     private Completable createDelegatesAndRegisterConsumers() {
-        baseLogger.info(StringUtils.join("Module Context Formed For Module: ", moduleContext.getModuleName(),
-                ", applicationName: ", moduleContext.getAppName(),
-                ", applicationId: ", moduleContext.getApplicationId(),
-                ", manifestId: ", moduleContext.getManifestId(),
-                ", appversionId: ", moduleContext.getAppversionId(),
-                ", deploymentName: ", moduleContext.getDeploymentName()));
+
         if (!this.disableRouting) {
             baseLogger.info("Routing is enabled, prefix is: " + moduleContext.getPrefix());
         }
 
         // Legacy and DnpRx delegates needed for all module types
+        baseLogger.info("Creating Delegates");
+        baseLogger.info("Creating Legacy Delegate");
         legacyDelegate = new LegacyApplicationVerticleDelegate(this);
         this.internalDelegates.add(legacyDelegate);
+        baseLogger.info("Creating Rx Delegate");
         this.internalDelegates.add(new DnpApplicationVerticleDelegateRx(this));
 
         if (moduleContext.getModuleType() == ModuleType.JAVASCRIPT) {
             // DnpJs delegate only needed for JavaScript modules
+            baseLogger.info("Creating JS Delegate");
             this.internalDelegates.add(new DnpApplicationVerticleDelegateJs(this));
         } else {
             // Dnp delegate only needed for Java modules
+            baseLogger.info("Creating Non JS Delegate");
             this.internalDelegates.add(new DnpApplicationVerticleDelegate(this));
         }
 
+        TitleBanner.logSection(baseLogger, "SCANNING ANNOTATIONS");
         AnnotationProcessor annotationProcessor =
                 new AnnotationProcessor(this.getClass().getClassLoader(), moduleContext);
         annotationProcessor.setDeployedAt(moduleContext.getDeployedAt());
 
+        baseLogger.debug("Creating scanners for JS, Annotations, and proxy");
         TLAppScanner appScanner =
                 new TLAppScanner(vertx, moduleContext, annotationProcessor, getBasePackageForEvents(), baseLogger);
 
+        // Scan for annotations, JS, and proxy Handlers
         var scanResultAndDelegates =
                 appScanner.performScan()
+                        .doOnSuccess(scanResults -> TitleBanner.logSection(baseLogger, scanResults.toString()))
                         .map(results -> internalDelegates.stream()
                                 .map(delegate -> Pair.of(delegate,
                                         TLAppScannerResultsHelper.getSubset(results, delegate.getClass())))
                                 .collect(Collectors.toList()))
                         .flatMapObservable(Observable::fromIterable);
 
+        // After scanning setup each delegate
+        // Then setup secret key and policy loading
         var initializeDelegates =
-                scanResultAndDelegates.flatMap(this::setupDelegate)
+                scanResultAndDelegates
+                        .doOnComplete(() -> TitleBanner.logSection(baseLogger, "SETUP DELEGATES"))
+                        .toFlowable(BackpressureStrategy.BUFFER)
+                        .parallel()
+                        .runOn(Schedulers.io())
+                        .flatMap(this::setupDelegate)
+                        .sequential()
                         .toList()
                         .flatMap(pairList -> loadAuthzSecretKeyFromVault()
                                 .andThen(Completable.defer(this::createPolicyLoader))
@@ -243,23 +261,32 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     private Completable loadAuthzSecretKeyFromVault() {
+        baseLogger.info("Setup secret manager");
         if (vaultKeyLoader != null) {
+            TitleBanner.logAlert(baseLogger, "NO VAULT KEY LOADED DECLARED!!");
             return Completable.complete();
         }
 
+        TitleBanner.logAlert(baseLogger, "SKIP VAULT INIT ["
+                + (propertiesUtils.skipVaultInit() ? "ENABLED" : "DISABLED") + "]");
         if (propertiesUtils.debugVaultInst()) {
+            TitleBanner.logAlert(baseLogger, "DEBUG VAULT INST: [ENABLED]");
             this.vaultKeyLoader = TestInjector.getVaultKeyLoader();
             return vaultKeyLoader.loadSecretFromVault()
                     .ignoreElement();
         } else if (!propertiesUtils.skipVaultInit()) {
             return legacyDelegate.createContext()
                     .map(context -> vaultKeyLoader = new VaultKeyLoader(vertx, context))
+                    .doOnSuccess(ign -> baseLogger.info("Vault Key Loader Created!"))
                     .flatMap(VaultKeyLoader::initialize)
+                    .doOnSuccess(ign -> baseLogger.info("Vault Key Loader Initialized!"))
                     .flatMap(s -> vaultKeyLoader.loadSecretFromVault())
+                    .doOnSuccess(ign -> baseLogger.info("Vault Key Loadeded!"))
                     .ignoreElement();
         } else {
             return legacyDelegate.createContext()
                     .map(context -> vaultKeyLoader = new VaultKeyLoader(vertx, context))
+                    .doOnSuccess(ign -> baseLogger.info("Vault Key Loader Created!"))
                     .ignoreElement();
         }
     }
@@ -277,13 +304,12 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         return Completable.complete();
     }
 
-    private Observable<Pair<InternalDelegate, TLAppScannerResults>> setupDelegate(
+    private Flowable<Pair<InternalDelegate, TLAppScannerResults>> setupDelegate(
             Pair<InternalDelegate, TLAppScannerResults> pair) {
 
         return pair.getKey().initialize(moduleContext)
-                .flatMap(delegate -> delegate.loadSchemasToCacheRepo(moduleContext, pair.getValue()))
-                .map(delegate -> pair)
-                .toObservable();
+                .flatMapSingle(delegate -> delegate.loadSchemasToCacheRepo(moduleContext, pair.getValue()))
+                .map(delegate -> pair);
     }
 
     private Single<Pair<InternalDelegate, TLAppScannerResults>> registerDelegateConsumers(
@@ -348,9 +374,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
         protected abstract ApplicationVerticleType getType();
 
-        Single<InternalDelegate> initialize(ModuleContext moduleContext) {
-            return Single.just(moduleContext)
-                    .doOnSuccess(ctx -> defaultLogger.info("Initializing delegate " + this.getClass().getName()))
+        Flowable<InternalDelegate> initialize(ModuleContext moduleContext) {
+            return Flowable.just(moduleContext)
+                    .doOnEach(ctx -> defaultLogger.info("Initializing delegate " + this.getClass().getSimpleName()))
                     .map(ctx -> new InitialSettings(moduleContext.getConfigMap(), moduleContext))
                     .map(settings -> {
                         if (Objects.isNull(settings.getInternalHeader())) {
@@ -373,7 +399,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         Single<InternalDelegate> loadSchemasToCacheRepo(ModuleContext moduleContext,
                                                         TLAppScannerResults scannerResults) {
             return Single.just(scannerResults)
-                    .doOnSuccess(res -> defaultLogger.info("Loading schemas for " + this.getClass().getName()))
+                    .doOnSuccess(res -> defaultLogger.info("Loading schemas for " + this.getClass().getSimpleName()))
                     .map(TLAppScannerResults::getAppModules)
                     .flatMapCompletable(scanRecords -> loadSchemasToCacheRepo(moduleContext, scanRecords))
                     .toSingleDefault(this);

@@ -209,7 +209,7 @@ public class TLAuthzTokenClient {
 
                             // NOTE: A user should never be associated with more than one company.
                             if (companiesInfo != null && companiesInfo.size() > 1) {
-                                defaultLogger.error("Authz Token contains more than one company information. "
+                                defaultLogger.warn("Authz Token contains more than one company information. "
                                         + "User id: " + userId);
                                 throw new InternalServerErrorException(
                                         "Authz Token contains more than one company information");

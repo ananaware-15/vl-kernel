@@ -22,6 +22,7 @@ import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.utils.CommonEventHandlerHelper;
+import com.tracelink.dnp.sdk.utils.TitleBanner;
 import io.reactivex.Flowable;
 import io.reactivex.parallel.ParallelFlowable;
 import io.reactivex.schedulers.Schedulers;
@@ -127,6 +128,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     protected abstract Maybe<TLContext> createStartupContext(ModuleContext moduleContext, JsonObject config);
 
     private Completable registerEventHandlers(JsonObject config, List<ScanRecord> scanRecords) {
+        TitleBanner.logSection(defaultLogger, "REGISTER EVENT HANDLERS");
         return Flowable.fromIterable(scanRecords)
                 .parallel()
                 .runOn(Schedulers.io())
@@ -154,7 +156,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
     private Completable registerProxyEventHandlers(JsonObject config, List<ScanRecord> scanRecords) {
         int eventHandlerCount = eventProcessors.size();
-
+        TitleBanner.logSection(defaultLogger, "REGISTER PROXY EVENT HANDLERS");
         return Single.just(scanRecords)
                 .flatMapCompletable(records -> Observable.fromIterable(records)
                         .flatMapCompletable(record -> createProxyEventProcessor(record, config)
@@ -205,6 +207,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     }
 
     private Completable registerMessageHandlers(JsonObject config, List<ScanRecord> scanRecords) {
+        TitleBanner.logSection(defaultLogger, "REGISTER MESSAGE HANDLERS");
         return Single.just(scanRecords)
                 .flatMapCompletable(records -> Observable.fromIterable(records)
                         .flatMapCompletable(record -> createMessageProcessor(record, config)

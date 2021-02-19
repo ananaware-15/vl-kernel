@@ -131,6 +131,10 @@
     };
 
     function Require(id, parent) {
+        if (global[id]) {
+            return global[id]
+        }
+
         const uri = Require.resolve(id, parent);
 
         if (!uri) {

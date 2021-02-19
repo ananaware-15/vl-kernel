@@ -3,9 +3,9 @@ package com.tracelink.dnp.sdk.graal;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.utils.JsUtils;
-import com.tracelink.dnp.sdk.utils.Schedulers;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import org.graalvm.polyglot.Source;
 
 import java.util.List;
@@ -74,7 +74,7 @@ public class JsEntity {
                                        String funcName,
                                        Object... funcArgs) {
         return Single.just(new DnpContextJs(dnpContextJs, dnpContextJs.log().createChildLogger()))
-                .observeOn(Schedulers.get(moduleContext).js())
+                .observeOn(Schedulers.io())
                 .flatMap(ctx -> JsExecutor.asyncExecute(this.sourceCode, graalContextPool, moduleContext,
                         ctx, funcName, funcArgs));
     }

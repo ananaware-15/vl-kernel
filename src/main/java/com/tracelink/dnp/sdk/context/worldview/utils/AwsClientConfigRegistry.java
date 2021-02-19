@@ -22,18 +22,18 @@ public class AwsClientConfigRegistry {
      * @param moduleContext Module context {@link ModuleContext}
      * @return AwsClientConfiguration
      */
-    public static AwsClientConfiguration getConfig(ContextLogger contextLogger, ModuleContext moduleContext) {
+    public synchronized static AwsClientConfiguration getConfig(ContextLogger contextLogger, ModuleContext moduleContext) {
         if (awsConfig == null) {
-            contextLogger.debug("Registering AWS Configuration");
+            contextLogger.debug("Registering AWS Configuration - {}", moduleContext.getModuleName());
             registerAwsConfig(contextLogger, moduleContext)
                     .onSuccess(config -> awsConfig = config);
-            contextLogger.debug("Creating New AWS ClientConfiguration");
+            contextLogger.trace("Creating New AWS ClientConfiguration");
             clientConfig = loadClientConfig(contextLogger);
         }
 
         // Weird corner case?
         if (clientConfig == null) {
-            contextLogger.debug("Creating New AWS ClientConfiguration");
+            contextLogger.trace("Creating New AWS ClientConfiguration");
             clientConfig = loadClientConfig(contextLogger);
         }
 
@@ -54,7 +54,7 @@ public class AwsClientConfigRegistry {
                 .map(ModuleContext::getAws)
                 .filter(StringUtils::isNotEmpty)
                 .recoverWith(throwable -> getDefaultAwsConfig())
-                .onSuccess(config -> contextLogger.info("AWS Client Configuration: " + config))
+                .onSuccess(config -> contextLogger.trace("AWS Client Configuration: " + config))
                 .onFailure(throwable -> contextLogger.error("Failed to load AWS Client Configuration"))
                 .flatMap(config -> Yaml.decodeValue(config, AwsConfigSchema.class))
                 .onFailure(throwable -> contextLogger.error("Failed to decode AWS Client Configuration"));

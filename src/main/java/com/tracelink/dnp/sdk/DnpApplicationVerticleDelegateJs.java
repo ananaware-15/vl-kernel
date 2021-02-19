@@ -26,6 +26,7 @@ import com.tracelink.dnp.sdk.models.js.ConditionEventHandlerInfo;
 import com.tracelink.dnp.sdk.models.js.TransitionEventHandlerInfo;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.js.DnpApplicationModuleHolderJs;
+import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -65,6 +66,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                 .onFailure(ex -> defaultLogger.error("Failed to create FileMonitor for "
                         + parent.moduleContext.getDeployedAt(), ex));
 
+        defaultLogger.info("Load JS Delegate Config Settings");
         processConfigChange(parent.moduleContext.getConfigMap());
     }
 
@@ -85,9 +87,10 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
 //        }
 
         poolType = GraalContextPoolBuilder.PoolType.SINGLETON;
+        TitleBanner.logAlert(defaultLogger, String.format("GRAAL POOL TYPE [%s]", poolType.toString()));
 
         Optional.ofNullable(fileMonitor).ifPresent(mon -> mon.enable(hotReload));
-        defaultLogger.info("JS application verticle configured : hotReload=[{}]", hotReload);
+        TitleBanner.logAlert(defaultLogger, String.format("HOT RELOAD [%s]", hotReload ? "ENABLED" : "DISABLED"));
 
         var poolOverrides = configMap.entrySet().stream()
                 .filter(es -> es.getKey().startsWith("jsContext"))
@@ -95,7 +98,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                 .collect(Collectors.toList());
 
         if (!poolOverrides.isEmpty()) {
-            defaultLogger.info("Using JS context pool config overrides: " + String.join(", ", poolOverrides));
+            TitleBanner.logAlert(defaultLogger, "JS POOL OVERRIDES: " + String.join(", ", poolOverrides));
         }
 
         this.configMapWithoutDebugOptions = createConfigMapWithoutDebugOptions(configMap);
@@ -109,10 +112,15 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
 
     @Override
     protected Completable loadSchemasToCacheRepo(ModuleContext moduleContext, List<ScanRecord> scanRecords) {
-        return Completable.defer(() ->
-                SchemasRepo.getInstance(parent.getRxVertx(), defaultLogger).loadJsSchemasToCacheRepo(moduleContext))
+        return SchemasRepo.getInstance(parent.getRxVertx(), defaultLogger)
+                .loadJsSchemasToCacheRepo(moduleContext)
                 .doOnError(error -> defaultLogger.error("Failed to load " + getType() + " schemas", error))
-                .doOnComplete(() -> defaultLogger.info("Successfully loaded {} schemas", getType()));
+                .doOnSuccess(schemasForApp ->
+                        defaultLogger.info("{} schemas loaded for app:{} from {} module:{}",
+                                schemasForApp.size(), moduleContext.getAppName(),
+                                getType(), moduleContext.getModuleName()
+                        )
+                ).ignoreElement();
     }
 
     @Override

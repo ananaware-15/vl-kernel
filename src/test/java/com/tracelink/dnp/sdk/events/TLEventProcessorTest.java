@@ -96,7 +96,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 @PrepareForTest({BackendRegistries.class, DefaultMetricRegistry.class, ApplicationHealthCheck.class,
-        EventUtils.class, TLAuthzClient.class, com.tracelink.dnp.sdk.utils.Schedulers.class})
+        EventUtils.class, TLAuthzClient.class, Schedulers.class})
 public class TLEventProcessorTest {
 
     private static final long TIMEOUT = 10000;

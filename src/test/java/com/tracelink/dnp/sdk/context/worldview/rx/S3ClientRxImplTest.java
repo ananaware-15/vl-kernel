@@ -1039,6 +1039,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                         .put("phone", "1234567890")
                         .put("ext-email", "donald@duck.com")
                         .put("address", new JsonObject()
+                                .put("ext-doorNumber", "10A")
                                 .put("addressLine1", "123 New Street")
                                 .put("addressLine2", "Suite 100")
                                 .put("city", "Boston")
@@ -1089,6 +1090,45 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertTrue(out2[0].containsKey("objectTypeSchemaVersion"));
         Assert.assertTrue(out2[0].containsKey("dataVersion"));
         Assert.assertTrue(out2[0].containsKey("description"));
+    }
+
+    @Test
+    public void testPutModeledData_ExtendedSchema_InvalidData() {
+        String testKey = "testPutModeledData_ExtendedSchema_InvalidData";
+
+        JsonObject jsonObject = new JsonObject()
+                .put("schemaId", "user-schema-ext.json")
+                .put("objectTypeSchemaVersion", 1)
+                .put("dataVersion", 123)
+                .put("description", "hello world")
+                .put("data", new JsonObject()
+                        .put("firstName", "Donald")
+                        .put("lastName", "Duck")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+
+        // put the object   -> should fail as the validation against the extended schema will fail
+        final Object[] out1 = {null};
+        final Throwable[] err1 = {null};
+        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
+                .doOnSuccess(response -> {
+                    out1[0] = response;
+                    Assert.fail();
+                })
+                .doOnError(throwable -> {
+                    err1[0] = throwable;
+                })
+                .test().awaitCount(1);
+        Assert.assertNull(out1[0]);
+        Assert.assertNotNull(err1[0]);
     }
 
     @Test
@@ -1368,8 +1408,13 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     }
 
     @Test
-    public void testUpdateModeledData_InvalidKey() {
-        String testKey = "invalid-json-object";
+    public void testUpdateModeledData_InvalidKey() throws Exception {
+        String testKey = "testUpdateModeledData_InvalidKey";
+
+        // update the mock metadata to throw no such key exception
+        PowerMockito.doReturn(Single.error(NoSuchKeyException.builder().build()))
+                .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
+
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "user-schema.json")
                 .put("objectTypeSchemaVersion", 1)
@@ -1400,6 +1445,194 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .test().awaitCount(1);
         Assert.assertNull(out1[0]);
         Assert.assertNotNull(err1[0]);      // expecting to fail
+
+        // put back the mock metadata to use schemaId = "user-schema.json"
+        Map<String, String> metadata = new HashMap<>();
+        metadata.put("ownerId", ownerId);
+        metadata.put("schemaId", "user-schema.json");
+        metadata.put("objectTypeSchemaVersion", "1");
+        PowerMockito.doReturn(Single.just(metadata))
+                .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
+    }
+
+    @Test
+    public void testPutAndUpdateModeledData_ExtendedSchema() throws Exception {
+        String testKey = "testPutAndUpdateModeledData_ExtendedSchema";
+
+        // update the mock metadata to use schemaId = "user-schema-ext.json"
+        Map<String, String> metadata = new HashMap<>();
+        metadata.put("ownerId", ownerId);
+        metadata.put("schemaId", "user-schema-ext.json");
+        metadata.put("objectTypeSchemaVersion", "1");
+        PowerMockito.doReturn(Single.just(metadata))
+                .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
+
+        JsonObject jsonObject = new JsonObject()
+                .put("schemaId", "user-schema-ext.json")
+                .put("objectTypeSchemaVersion", 1)
+                .put("dataVersion", 123)
+                .put("description", "hello world")
+                .put("data", new JsonObject()
+                        .put("firstName", "Donald")
+                        .put("lastName", "Duck")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("ext-doorNumber", "10A")
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+
+        // put the object
+        final Object[] out1 = {null};
+        final Throwable[] err1 = {null};
+        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
+                .doOnSuccess(response -> {
+                    out1[0] = response;
+                    Assert.assertNotNull(response);
+                })
+                .doOnError(throwable -> {
+                    err1[0] = throwable;
+                    Assert.fail();
+                })
+                .test().awaitCount(1);
+        Assert.assertNotNull(out1[0]);
+        Assert.assertNull(err1[0]);
+
+        JsonObject jsonObject2 = new JsonObject()
+                .put("schemaId", "user-schema-ext.json")
+                .put("objectTypeSchemaVersion", 1)
+                .put("dataVersion", 123)
+                .put("description", "hi there!")
+                .put("data", new JsonObject()
+                        .put("firstName", "Donald")
+                        .put("lastName", "Duck")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("ext-doorNumber", "20A")
+                                .put("addressLine1", "456 New Street")
+                                .put("addressLine2", "Suite 200")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+
+        // update the object
+        final PutObjectResponse[] out2 = {null};
+        final Throwable[] err2 = {null};
+        s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject2)
+                .doOnSuccess(response -> {
+                    out2[0] = response;
+                })
+                .doOnError(throwable -> {
+                    err2[0] = throwable;
+                })
+                .test().awaitCount(1);
+        Assert.assertNotNull(out2[0]);          // expecting the result
+        Assert.assertNull(err2[0]);
+
+        // put back the mock metadata to use schemaId = "user-schema.json"
+        metadata.put("ownerId", ownerId);
+        metadata.put("schemaId", "user-schema.json");
+        metadata.put("objectTypeSchemaVersion", "1");
+        PowerMockito.doReturn(Single.just(metadata))
+                .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
+    }
+
+    @Test
+    public void testUpdateModeledData_ExtendedSchema_InvalidData() throws Exception {
+        String testKey = "testUpdateModeledData_ExtendedSchema_InvalidData";
+
+        // update the mock metadata to use schemaId = "user-schema-ext.json"
+        Map<String, String> metadata = new HashMap<>();
+        metadata.put("ownerId", ownerId);
+        metadata.put("schemaId", "user-schema-ext.json");
+        metadata.put("objectTypeSchemaVersion", "1");
+        PowerMockito.doReturn(Single.just(metadata))
+                .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
+
+        JsonObject jsonObject = new JsonObject()
+                .put("schemaId", "user-schema-ext.json")
+                .put("objectTypeSchemaVersion", 1)
+                .put("dataVersion", 123)
+                .put("description", "hello world")
+                .put("data", new JsonObject()
+                        .put("firstName", "Donald")
+                        .put("lastName", "Duck")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("ext-doorNumber", "10A")
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+
+        // put the object
+        final Object[] out1 = {null};
+        final Throwable[] err1 = {null};
+        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
+                .doOnSuccess(response -> {
+                    out1[0] = response;
+                    Assert.assertNotNull(response);
+                })
+                .doOnError(throwable -> {
+                    err1[0] = throwable;
+                    Assert.fail();
+                })
+                .test().awaitCount(1);
+        Assert.assertNotNull(out1[0]);
+        Assert.assertNull(err1[0]);
+
+        JsonObject jsonObject2 = new JsonObject()
+                .put("schemaId", "user-schema-ext.json")
+                .put("objectTypeSchemaVersion", 1)
+                .put("dataVersion", 123)
+                .put("description", "hello world")
+                .put("data", new JsonObject()
+                        .put("firstName", "Donald")
+                        .put("lastName", "Duck")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+
+        // update the object   -> should fail as the validation against the extended schema will fail
+        final Object[] out2 = {null};
+        final Throwable[] err2 = {null};
+        s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject2)
+                .doOnSuccess(response -> {
+                    out2[0] = response;
+                    Assert.fail();
+                })
+                .doOnError(throwable -> {
+                    err2[0] = throwable;
+                })
+                .test().awaitCount(1);
+        Assert.assertNull(out2[0]);
+        Assert.assertNotNull(err2[0]);
+
+        // put back the mock metadata to use schemaId = "user-schema.json"
+        metadata.put("ownerId", ownerId);
+        metadata.put("schemaId", "user-schema.json");
+        metadata.put("objectTypeSchemaVersion", "1");
+        PowerMockito.doReturn(Single.just(metadata))
+                .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
     }
 
     @Test

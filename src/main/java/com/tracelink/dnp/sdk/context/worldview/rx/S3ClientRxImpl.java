@@ -557,68 +557,54 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     convertMetadataKeysToCamelCase(metadataFromS3);
                             metadataFromS3 = removeSchemaPrefixFromMetadata(metadataFromS3WithPrefix);
 
+                            String schemaId = getSchemaIdFromJsonObject(jsonObject);
+                            int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
+                            // check if this is a valid schemaId and schemaVersion to update
+                            isValidSchemaIdAndVersionForUpdate(schemaId, schemaVersion, metadataFromS3);
+
                             // validate jsonObject
-                            String schemaId;
-                            int schemaVersion;
-                            try {
-                                schemaId = getSchemaIdFromJsonObject(jsonObject);
-                                schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
-
-                                // check if this is a valid schemaId and schemaVersion to update
-                                isValidSchemaIdAndVersionForUpdate(schemaId, schemaVersion, metadataFromS3);
-
-                                Schema schema = schemaValidator.getSchema(schemaId, schemaVersion);
-                                if (schema == null) {
-                                    return Single.error(schemaNotFoundException(schemaId, schemaVersion));
-                                }
-                                schemaValidator.validateData(schema, JsonUtils.fromString(jsonObject.toString()))
-                                        .get();
-
-                            } catch (Exception e) {
-                                contextLogger.error(
-                                        String.format("Schema validation failed for key:%s", keyRelative), e);
-                                return Single.error(e);
-                            }
-
-                            // extract metadata
-                            Map<String, String> metadata = new HashMap<>();
-                            jsonObject.getMap().keySet()
-                                    .forEach(key -> {
-                                        if (key.equals("data")) {
-                                            // try to search for partnerNodeId in "data" element
-                                            String dataStr = jsonObject.getMap().get("data").toString();
-                                            if (!(StringUtils.isEmpty(dataStr) && StringUtils.isBlank(dataStr))) {
-                                                String partnerNodeId =
-                                                        JsonObject.fromJson(dataStr).get()
-                                                                .getString(PARTNER_NODE_ID);
-                                                // if found, add it to metadata
-                                                if (!(StringUtils.isEmpty(partnerNodeId)
-                                                        && StringUtils.isBlank(partnerNodeId))) {
-                                                    metadata.put(PARTNER_NODE_ID, partnerNodeId);
+                            return validateJsonObject(jsonObject, solutionClientRx, eventClientRx).flatMap(isValid -> {
+                                // extract metadata
+                                Map<String, String> metadata = new HashMap<>();
+                                jsonObject.getMap().keySet()
+                                        .forEach(key -> {
+                                            if (key.equals("data")) {
+                                                // try to search for partnerNodeId in "data" element
+                                                String dataStr = jsonObject.getMap().get("data").toString();
+                                                if (!(StringUtils.isEmpty(dataStr) && StringUtils.isBlank(dataStr))) {
+                                                    String partnerNodeId =
+                                                            JsonObject.fromJson(dataStr).get()
+                                                                    .getString(PARTNER_NODE_ID);
+                                                    // if found, add it to metadata
+                                                    if (!(StringUtils.isEmpty(partnerNodeId)
+                                                            && StringUtils.isBlank(partnerNodeId))) {
+                                                        metadata.put(PARTNER_NODE_ID, partnerNodeId);
+                                                    }
                                                 }
+                                            } else {
+                                                // add to metadata
+                                                // prefix with "schema-" to differentiate from system-defined metadata
+                                                metadata.put("schema-" + key,
+                                                        String.valueOf(jsonObject.getMap().get(key)));
                                             }
-                                        } else {
-                                            // add to metadata
-                                            // prefix with "schema-" to differentiate from system-defined metadata
-                                            metadata.put("schema-" + key,
-                                                    String.valueOf(jsonObject.getMap().get(key)));
-                                        }
-                                    });
+                                        });
 
-                            // put ownerId
-                            metadata.put(OWNER_ID, ownerId);
+                                // put ownerId
+                                metadata.put(OWNER_ID, ownerId);
 
-                            // prepare metadata to store in s3
-                            Map<String, String> metadataToS3 = convertMetadataKeysToSnakeCase(metadata);
+                                // prepare metadata to store in s3
+                                Map<String, String> metadataToS3 = convertMetadataKeysToSnakeCase(metadata);
 
-                            // get bytes
-                            byte[] bytes = jsonObject.getJsonObject("data") != null
-                                    ? jsonObject.getJsonObject("data").toBytes().get()
-                                    : new JsonObject().toBytes().get();
+                                // get bytes
+                                byte[] bytes = jsonObject.getJsonObject("data") != null
+                                        ? jsonObject.getJsonObject("data").toBytes().get()
+                                        : new JsonObject().toBytes().get();
 
-                            return putObjectInternal(s3TypeEnum, keyRelative, bytes,
-                                    "application/octet-stream", metadataToS3, true);
+                                return putObjectInternal(s3TypeEnum, keyRelative, bytes,
+                                        "application/octet-stream", metadataToS3, true);
+                            });
                         });
+
 
         return wrapInMetricsSingle(action, S3MetricRegistry.S3MetricsEnum.UPDATE_MODELED_OBJECT);
     }

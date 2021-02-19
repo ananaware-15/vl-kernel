@@ -99,7 +99,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.5.0</version>
+            <version>1.6.0-integration-TLNK-29106-enhance-header-context-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>
@@ -691,29 +691,6 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-checkstyle-plugin</artifactId>
-            </plugin>
-            <!--            Json 2 pojo plugin-->
-            <plugin>
-                <groupId>org.jsonschema2pojo</groupId>
-                <artifactId>jsonschema2pojo-maven-plugin</artifactId>
-                <version>1.0.2</version>
-                <configuration>
-                    <outputDirectory>${project.build.directory}/generated-sources</outputDirectory>
-                    <useLongIntegers>true</useLongIntegers>
-                    <generateBuilders>true</generateBuilders>
-                </configuration>
-                <executions>
-                    <execution>
-                        <id>generate-tokenv2</id>
-                        <goals>
-                            <goal>generate</goal>
-                        </goals>
-                        <configuration>
-                            <targetPackage>com.tracelink.dnp.pojos.authorizationmanager.tokenv2</targetPackage>
-                            <sourceDirectory>${basedir}/src/main/resources/schemas/events/tokenv2</sourceDirectory>
-                        </configuration>
-                    </execution>
-                </executions>
             </plugin>
             <plugin>
                 <groupId>com.tracelink</groupId>

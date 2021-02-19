@@ -2,10 +2,10 @@ package com.tracelink.dnp.sdk.authzclient.token;
 
 import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
-import com.tracelink.dnp.api.context.headers.membership.AccessRole;
+import com.tracelink.dnp.api.context.headers.membership.accessrole.AccessRole;
 import com.tracelink.dnp.api.context.headers.membership.ApplicationMembership;
 import com.tracelink.dnp.api.context.headers.membership.CompanyMembership;
-import com.tracelink.dnp.api.context.headers.membership.Permission;
+import com.tracelink.dnp.api.context.headers.membership.accessrole.Permission;
 import com.tracelink.dnp.api.context.headers.membership.ProcessNetworkMembership;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;

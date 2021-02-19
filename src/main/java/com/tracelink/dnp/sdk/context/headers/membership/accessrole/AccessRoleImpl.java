@@ -1,7 +1,8 @@
-package com.tracelink.dnp.sdk.context.headers.membership;
+package com.tracelink.dnp.sdk.context.headers.membership.accessrole;
 
-import com.tracelink.dnp.api.context.headers.membership.AccessRole;
-import com.tracelink.dnp.api.context.headers.membership.Permission;
+import com.tracelink.dnp.api.context.headers.membership.accessrole.AccessRole;
+import com.tracelink.dnp.api.context.headers.membership.accessrole.Permission;
+import org.graalvm.polyglot.HostAccess;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -13,6 +14,8 @@ public class AccessRoleImpl implements AccessRole {
     private String networkNodeId;
     private List<Permission> permissions = new ArrayList<>();
 
+    @Override
+    @HostAccess.Export
     public String id() {
         return id;
     }
@@ -26,6 +29,8 @@ public class AccessRoleImpl implements AccessRole {
         return this;
     }
 
+    @Override
+    @HostAccess.Export
     public String name() {
         return name;
     }
@@ -39,6 +44,8 @@ public class AccessRoleImpl implements AccessRole {
         return this;
     }
 
+    @Override
+    @HostAccess.Export
     public String networkNodeId() {
         return networkNodeId;
     }
@@ -52,6 +59,8 @@ public class AccessRoleImpl implements AccessRole {
         return this;
     }
 
+    @Override
+    @HostAccess.Export
     public List<Permission> permissions() {
         return permissions;
     }

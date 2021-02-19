@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.headers.membership;
 
 import com.tracelink.dnp.api.context.headers.membership.CompanyMembership;
+import org.graalvm.polyglot.HostAccess;
 
 public class CompanyMembershipImpl implements CompanyMembership {
 
@@ -9,6 +10,8 @@ public class CompanyMembershipImpl implements CompanyMembership {
     private String networkNodeId;
     private Boolean active;
 
+    @Override
+    @HostAccess.Export
     public String id() {
         return id;
     }
@@ -22,6 +25,8 @@ public class CompanyMembershipImpl implements CompanyMembership {
         return this;
     }
 
+    @Override
+    @HostAccess.Export
     public String name() {
         return name;
     }
@@ -35,6 +40,8 @@ public class CompanyMembershipImpl implements CompanyMembership {
         return this;
     }
 
+    @Override
+    @HostAccess.Export
     public String networkNodeId() {
         return networkNodeId;
     }
@@ -45,19 +52,6 @@ public class CompanyMembershipImpl implements CompanyMembership {
 
     public CompanyMembershipImpl withNetworkNodeId(String networkNodeId) {
         this.networkNodeId = networkNodeId;
-        return this;
-    }
-
-    public Boolean active() {
-        return active;
-    }
-
-    public void setActive(Boolean active) {
-        this.active = active;
-    }
-
-    public CompanyMembershipImpl withActive(Boolean active) {
-        this.active = active;
         return this;
     }
 }

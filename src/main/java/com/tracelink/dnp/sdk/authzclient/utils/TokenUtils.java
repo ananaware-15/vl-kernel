@@ -1,14 +1,14 @@
 package com.tracelink.dnp.sdk.authzclient.utils;
 
-import com.tracelink.dnp.api.context.headers.membership.AccessRole;
+import com.tracelink.dnp.api.context.headers.membership.accessrole.AccessRole;
 import com.tracelink.dnp.api.context.headers.membership.ApplicationMembership;
 import com.tracelink.dnp.api.context.headers.membership.CompanyMembership;
-import com.tracelink.dnp.api.context.headers.membership.Permission;
+import com.tracelink.dnp.api.context.headers.membership.accessrole.Permission;
 import com.tracelink.dnp.api.context.headers.membership.ProcessNetworkMembership;
-import com.tracelink.dnp.sdk.context.headers.membership.AccessRoleImpl;
+import com.tracelink.dnp.sdk.context.headers.membership.accessrole.AccessRoleImpl;
 import com.tracelink.dnp.sdk.context.headers.membership.ApplicationMembershipImpl;
 import com.tracelink.dnp.sdk.context.headers.membership.CompanyMembershipImpl;
-import com.tracelink.dnp.sdk.context.headers.membership.PermissionImpl;
+import com.tracelink.dnp.sdk.context.headers.membership.accessrole.PermissionImpl;
 import com.tracelink.dnp.sdk.context.headers.membership.ProcessNetworkMembershipImpl;
 
 import java.util.stream.Collectors;
@@ -25,12 +25,11 @@ public class TokenUtils {
      * @return Company Membership in API flavor
      */
     public static CompanyMembership mapAuthzToApiCompanyMembership(
-            com.tracelink.dnp.pojos.authorizationmanager.tokenv2.CompanyMembership authzCompanyMembership) {
+            com.tracelink.dnp.pojos.authorization.tokenv2.CompanyMembership authzCompanyMembership) {
         return new CompanyMembershipImpl()
                 .withId(authzCompanyMembership.getId())
                 .withName(authzCompanyMembership.getName())
-                .withNetworkNodeId(authzCompanyMembership.getNetworkNodeId())
-                .withActive(authzCompanyMembership.getActive());
+                .withNetworkNodeId(authzCompanyMembership.getNetworkNodeId());
     }
 
     /**
@@ -40,14 +39,13 @@ public class TokenUtils {
      * @return Application Membership in API flavor
      */
     public static ApplicationMembership mapAuthzToApiAppMembership(
-            com.tracelink.dnp.pojos.authorizationmanager.tokenv2.ApplicationMembership authzAppMembership) {
+            com.tracelink.dnp.pojos.authorization.tokenv2.ApplicationMembership authzAppMembership) {
         return new ApplicationMembershipImpl()
                 .withId(authzAppMembership.getId())
                 .withServiceId(authzAppMembership.getServiceId())
                 .withNetworkNodeId(authzAppMembership.getNetworkNodeId())
                 .withApplicationName(authzAppMembership.getApplicationName())
                 .withApplicationOwnerNetworkNodeId(authzAppMembership.getApplicationOwnerNetworkNodeId())
-                .withActive(authzAppMembership.getActive())
                 .withRoles(authzAppMembership.getRoles()
                         .stream().map(TokenUtils::mapAuthzToApiAccessRole).collect(Collectors.toList()));
     }
@@ -59,20 +57,19 @@ public class TokenUtils {
      * @return Process Network Membership in API flavor
      */
     public static ProcessNetworkMembership mapAuthzToApiProcessNetworkMembership(
-            com.tracelink.dnp.pojos.authorizationmanager.tokenv2.ProcessNetworkMembership authzPnMembership) {
+            com.tracelink.dnp.pojos.authorization.tokenv2.ProcessNetworkMembership authzPnMembership) {
         return new ProcessNetworkMembershipImpl()
                 .withId(authzPnMembership.getId())
                 .withProcessNetworkId(authzPnMembership.getProcessNetworkId())
                 .withProcessNetworkName(authzPnMembership.getProcessNetworkName())
                 .withNetworkNodeId(authzPnMembership.getNetworkNodeId())
                 .withProcessNetworkOwnerNetworkNodeId(authzPnMembership.getProcessNetworkOwnerNetworkNodeId())
-                .withActive(authzPnMembership.getActive())
                 .withRoles(authzPnMembership.getRoles()
                         .stream().map(TokenUtils::mapAuthzToApiAccessRole).collect(Collectors.toList()));
     }
 
     private static AccessRole mapAuthzToApiAccessRole(
-            com.tracelink.dnp.pojos.authorizationmanager.tokenv2.AccessRole authzAccessRole) {
+            com.tracelink.dnp.pojos.authorization.tokenv2.AccessRole authzAccessRole) {
         return new AccessRoleImpl()
                 .withId(authzAccessRole.getId())
                 .withName(authzAccessRole.getName())
@@ -82,7 +79,7 @@ public class TokenUtils {
     }
 
     private static Permission mapAuthzToApiPermission(
-            com.tracelink.dnp.pojos.authorizationmanager.tokenv2.Permission authzPermission) {
+            com.tracelink.dnp.pojos.authorization.tokenv2.Permission authzPermission) {
         return new PermissionImpl()
                 .withDisplayName(authzPermission.getDisplayName())
                 .withPermissionName(authzPermission.getPermissionName())

@@ -1,7 +1,8 @@
 package com.tracelink.dnp.sdk.context.headers.membership;
 
-import com.tracelink.dnp.api.context.headers.membership.AccessRole;
+import com.tracelink.dnp.api.context.headers.membership.accessrole.AccessRole;
 import com.tracelink.dnp.api.context.headers.membership.ApplicationMembership;
+import org.graalvm.polyglot.HostAccess;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -16,6 +17,8 @@ public class ApplicationMembershipImpl implements ApplicationMembership {
     private Boolean active;
     private List<AccessRole> roles = new ArrayList<>();
 
+    @Override
+    @HostAccess.Export
     public String id() {
         return id;
     }
@@ -29,6 +32,8 @@ public class ApplicationMembershipImpl implements ApplicationMembership {
         return this;
     }
 
+    @Override
+    @HostAccess.Export
     public String serviceId() {
         return serviceId;
     }
@@ -42,6 +47,8 @@ public class ApplicationMembershipImpl implements ApplicationMembership {
         return this;
     }
 
+    @Override
+    @HostAccess.Export
     public String networkNodeId() {
         return networkNodeId;
     }
@@ -55,6 +62,8 @@ public class ApplicationMembershipImpl implements ApplicationMembership {
         return this;
     }
 
+    @Override
+    @HostAccess.Export
     public String applicationName() {
         return applicationName;
     }
@@ -68,6 +77,8 @@ public class ApplicationMembershipImpl implements ApplicationMembership {
         return this;
     }
 
+    @Override
+    @HostAccess.Export
     public String applicationOwnerNetworkNodeId() {
         return applicationOwnerNetworkNodeId;
     }
@@ -81,19 +92,8 @@ public class ApplicationMembershipImpl implements ApplicationMembership {
         return this;
     }
 
-    public Boolean active() {
-        return active;
-    }
-
-    public void setActive(Boolean active) {
-        this.active = active;
-    }
-
-    public ApplicationMembershipImpl withActive(Boolean active) {
-        this.active = active;
-        return this;
-    }
-
+    @Override
+    @HostAccess.Export
     public List<AccessRole> roles() {
         return roles;
     }

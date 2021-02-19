@@ -1,6 +1,7 @@
-package com.tracelink.dnp.sdk.context.headers.membership;
+package com.tracelink.dnp.sdk.context.headers.membership.accessrole;
 
-import com.tracelink.dnp.api.context.headers.membership.Permission;
+import com.tracelink.dnp.api.context.headers.membership.accessrole.Permission;
+import org.graalvm.polyglot.HostAccess;
 
 public class PermissionImpl implements Permission {
 
@@ -9,6 +10,8 @@ public class PermissionImpl implements Permission {
     private Boolean isAdministrationOnly;
     private String permissionType;
 
+    @Override
+    @HostAccess.Export
     public String displayName() {
         return displayName;
     }
@@ -22,6 +25,8 @@ public class PermissionImpl implements Permission {
         return this;
     }
 
+    @Override
+    @HostAccess.Export
     public String permissionName() {
         return permissionName;
     }
@@ -35,6 +40,8 @@ public class PermissionImpl implements Permission {
         return this;
     }
 
+    @Override
+    @HostAccess.Export
     public Boolean isAdministrationOnly() {
         return isAdministrationOnly;
     }
@@ -48,6 +55,8 @@ public class PermissionImpl implements Permission {
         return this;
     }
 
+    @Override
+    @HostAccess.Export
     public String permissionType() {
         return permissionType;
     }

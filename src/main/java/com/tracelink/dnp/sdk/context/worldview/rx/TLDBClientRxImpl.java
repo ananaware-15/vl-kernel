@@ -345,6 +345,14 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     }
 
     @Override
+    protected Set<String> getProcessNetworkMemberships() {
+        return Try.ofNullable(tokenClient)
+                .map(client -> tokenClient.getProcessNetworkMembershipNetworkNodeIds(getProcessNetworkId()))
+                .filter(Objects::nonNull)
+                .orElse(Sets.newHashSet());
+    }
+
+    @Override
     protected String getAppName() {
         return Optional.ofNullable(dnpContext)
                 .map(DnpContextRx::headers)

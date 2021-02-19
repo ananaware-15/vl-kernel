@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.database.worldview;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.Sets;
+import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
@@ -29,6 +30,7 @@ import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.Tra
 import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.WorkflowManagerReadWorkflowVersionResponseV1;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.TLDBClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.database.worldview.util.MockDnpContextRx;
@@ -571,6 +573,40 @@ public class TLDBClientRxPositiveTest {
     }
 
     @Test
+    public void processNetworkMembershipTest() throws Exception {
+        // client without dnp context
+        TLDBClientRxImpl client1 = new TLDBClientRxImpl(delegator);
+        assertEquals(Sets.newHashSet(), Whitebox.invokeMethod(client1, "getProcessNetworkMemberships"));
+
+        // mock owner id
+        String processNetworkId = Guid.type1();
+        String appName = RandomStringUtils.randomAlphabetic(5);
+        DnpContextRx dnpContext = mockProcessNetworkId(processNetworkId, appName);
+        // request as owner
+        TLAuthzTokenClient tokenClient = mockProcessNetworkMemberships(processNetworkId,
+                Sets.newHashSet(processNetworkId));
+        TLDBClientRxImpl client2 = new TLDBClientRxImpl(delegator);
+        client2.setContext(dnpContext);
+        client2.setAccessControlContext(tokenClient, false, null);
+        assertEquals(Sets.newHashSet(processNetworkId), Whitebox.invokeMethod(client2,
+                "getProcessNetworkMemberships"));
+
+        // multiple partners
+        String nwkNodeId1 = Guid.type1();
+        String nwkNodeId2 = Guid.type1();
+        tokenClient = mockProcessNetworkMemberships(processNetworkId, Sets.newHashSet(nwkNodeId1, nwkNodeId2));
+        client2.setAccessControlContext(tokenClient, false, null);
+        assertEquals(Sets.newHashSet(nwkNodeId1, nwkNodeId2), Whitebox.invokeMethod(client2,
+                "getProcessNetworkMemberships"));
+
+        // no membership
+        tokenClient = mockProcessNetworkMemberships(processNetworkId, Sets.newHashSet());
+        client2.setAccessControlContext(tokenClient, false, null);
+        assertEquals(Sets.newHashSet(), Whitebox.invokeMethod(client2,
+                "getProcessNetworkMemberships"));
+    }
+
+    @Test
     public void contextLinkingTest() throws Exception {
         TLDBClientRxImpl client = new TLDBClientRxImpl(delegator);
         client.setAccessControlContext(null, true, Set.of("xde:screen"));
@@ -626,6 +662,12 @@ public class TLDBClientRxPositiveTest {
     private TLAuthzTokenClient mockMemberships(String appOwnerId, String appName, Set<String> memberships) {
         TLAuthzTokenClient tokenClient = mock(TLAuthzTokenClient.class);
         when(tokenClient.getMembershipNetworkNodeId(appOwnerId, appName)).thenReturn(memberships);
+        return tokenClient;
+    }
+
+    private TLAuthzTokenClient mockProcessNetworkMemberships(String processNetwork, Set<String> memberships) {
+        TLAuthzTokenClient tokenClient = mock(TLAuthzTokenClient.class);
+        when(tokenClient.getProcessNetworkMembershipNetworkNodeIds(processNetwork)).thenReturn(memberships);
         return tokenClient;
     }
 }

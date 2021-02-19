@@ -451,6 +451,40 @@ public class TLDBClientPositiveTest {
     }
 
     @Test
+    public void processNetworkMembershipTest() throws Exception {
+        // client without dnp context
+        TLDBClientImpl client1 = new TLDBClientImpl(delegator);
+        assertEquals(Sets.newHashSet(), Whitebox.invokeMethod(client1, "getProcessNetworkMemberships"));
+
+        // mock owner id
+        String processNetworkId = Guid.type1();
+        String appName = RandomStringUtils.randomAlphabetic(5);
+        DnpContext dnpContext = mockProcessNetworkId(processNetworkId, appName);
+        // request as owner
+        TLAuthzTokenClient tokenClient = mockProcessNetworkMemberships(processNetworkId,
+                Sets.newHashSet(processNetworkId));
+        TLDBClientImpl client2 = new TLDBClientImpl(delegator);
+        client2.setContext(dnpContext);
+        client2.setAccessControlContext(tokenClient, false, null);
+        assertEquals(Sets.newHashSet(processNetworkId), Whitebox.invokeMethod(client2,
+                "getProcessNetworkMemberships"));
+
+        // multiple partners
+        String nwkNodeId1 = Guid.type1();
+        String nwkNodeId2 = Guid.type1();
+        tokenClient = mockProcessNetworkMemberships(processNetworkId, Sets.newHashSet(nwkNodeId1, nwkNodeId2));
+        client2.setAccessControlContext(tokenClient, false, null);
+        assertEquals(Sets.newHashSet(nwkNodeId1, nwkNodeId2), Whitebox.invokeMethod(client2,
+                "getProcessNetworkMemberships"));
+
+        // no membership
+        tokenClient = mockProcessNetworkMemberships(processNetworkId, Sets.newHashSet());
+        client2.setAccessControlContext(tokenClient, false, null);
+        assertEquals(Sets.newHashSet(), Whitebox.invokeMethod(client2,
+                "getProcessNetworkMemberships"));
+    }
+
+    @Test
     public void contextLinkingTest() throws Exception {
         TLDBClientImpl client = new TLDBClientImpl(delegator);
         client.setAccessControlContext(null, true, Set.of("xde:screen"));
@@ -506,6 +540,12 @@ public class TLDBClientPositiveTest {
     private TLAuthzTokenClient mockMemberships(String appOwnerId, String appName, Set<String> memberships) {
         TLAuthzTokenClient tokenClient = mock(TLAuthzTokenClient.class);
         when(tokenClient.getMembershipNetworkNodeId(appOwnerId, appName)).thenReturn(memberships);
+        return tokenClient;
+    }
+
+    private TLAuthzTokenClient mockProcessNetworkMemberships(String processNetwork, Set<String> memberships) {
+        TLAuthzTokenClient tokenClient = mock(TLAuthzTokenClient.class);
+        when(tokenClient.getProcessNetworkMembershipNetworkNodeIds(processNetwork)).thenReturn(memberships);
         return tokenClient;
     }
 }

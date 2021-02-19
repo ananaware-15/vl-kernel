@@ -51,6 +51,8 @@ public abstract class TLDBClientBase {
 
     protected abstract String getProcessNetworkId();
 
+    protected abstract Set<String> getProcessNetworkMemberships();
+
     protected abstract String getAppName();
 
     protected abstract Set<String> getRequesterMemberships();
@@ -77,6 +79,7 @@ public abstract class TLDBClientBase {
                 .setOwnerId(getOwnerId())
                 .setContextualOwnerId(getContextualOwnerId())
                 .setProcessNetworkId(getProcessNetworkId())
+                .setProcessNetworkMemberships(getProcessNetworkMemberships())
                 .setRequesterMemberships(getRequesterMemberships())
                 .setLinking(isLinking())
                 .setLinkingOff(getLinkingOff());
@@ -90,6 +93,7 @@ public abstract class TLDBClientBase {
                 .setOwnerId(getOwnerId())
                 .setContextualOwnerId(getContextualOwnerId())
                 .setProcessNetworkId(getProcessNetworkId())
+                .setProcessNetworkMemberships(getProcessNetworkMemberships())
                 .setRequesterMemberships(getRequesterMemberships())
                 .setLinking(isLinking())
                 .setLinkingOff(getLinkingOff());

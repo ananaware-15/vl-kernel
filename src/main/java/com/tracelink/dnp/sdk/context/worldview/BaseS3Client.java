@@ -676,7 +676,7 @@ public abstract class BaseS3Client {
             GetObjectRequest request = GetObjectRequest.builder()
                     .bucket(bucket)
                     .key(fullKey)
-//                    .range("bytes=-1")
+                    .range("bytes=-1")
                     .build();
 
             return ScheduledRxUtils
@@ -703,7 +703,7 @@ public abstract class BaseS3Client {
             GetObjectRequest request = GetObjectRequest.builder()
                     .bucket(bucket)
                     .key(fullKey)
-//                    .range("bytes=-1")
+                    .range("bytes=-1")
                     .build();
 
             return ScheduledRxUtils

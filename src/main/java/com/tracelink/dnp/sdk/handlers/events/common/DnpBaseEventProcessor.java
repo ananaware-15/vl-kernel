@@ -363,11 +363,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                                           Message<String> event,
                                                           String topic) {
         return Try.ofNullable(contextPayload.getLeft().headers().event())
-                .map(eventHeaders -> {
-                    contextPayload.getLeft().log().debug("Do event topics match: " + eventHeaders.eventTopic()
-                            + " = " + topic);
-                    return eventHeaders.eventTopic();
-                })
+                .map(EventHeaders::eventTopic)
                 .filter(eventTopic -> StringUtils.isNoneEmpty(eventTopic) && eventTopic.equals(topic))
                 .map(x -> contextPayload)
                 .recover(ex -> handleMismatchedTopic(contextPayload, event, topic))
@@ -402,7 +398,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .map(EventHeaders::eventTopic)
                 .filter(StringUtils::isNotEmpty)
                 .map(eventTopic -> {
-                    String errMsg = className + " can not handle event '" + eventTopic + "': Failed to match topic";
+                    String errMsg = className + " can not handle event '" + eventTopic + "': Failed to match topic: "
+                            + topic;
                     contextPayload.getLeft().log().warn(errMsg);
                     return exceptionUtils.createDnpError(new BadRequestException(errMsg), event, topic);
                 })

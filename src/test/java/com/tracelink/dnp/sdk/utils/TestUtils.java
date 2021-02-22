@@ -1,11 +1,8 @@
 package com.tracelink.dnp.sdk.utils;
 
 import com.tracelink.dnp.sdk.TLApplicationVerticle;
-import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.utils.RxUtils;
 import io.reactivex.plugins.RxJavaPlugins;
 import io.reactivex.schedulers.Schedulers;
-import io.vertx.reactivex.core.RxHelper;
 import org.mockito.BDDMockito;
 import org.powermock.reflect.Whitebox;
 
@@ -13,8 +10,6 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.util.concurrent.Executors;
 
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 public class TestUtils {
@@ -32,9 +27,14 @@ public class TestUtils {
     }
 
     public static void setupThreading() {
-        mockStatic(Schedulers.class);
-        BDDMockito.given(Schedulers.io()).willReturn(Schedulers.trampoline());
+        var trampoline = Schedulers.trampoline();
 
-        RxJavaPlugins.setIoSchedulerHandler(s -> io.reactivex.schedulers.Schedulers.trampoline());
+        mockStatic(Schedulers.class);
+        BDDMockito.given(Schedulers.trampoline()).willCallRealMethod();
+        BDDMockito.given(Schedulers.io()).willReturn(trampoline);
+        BDDMockito.given(Schedulers.computation()).willReturn(trampoline);
+        BDDMockito.given(Schedulers.newThread()).willReturn(trampoline);
+
+        RxJavaPlugins.setIoSchedulerHandler(s -> trampoline);
     }
 }

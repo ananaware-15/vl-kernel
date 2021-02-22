@@ -31,6 +31,7 @@ import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -48,7 +49,6 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.junit.Before;
-import org.mockito.BDDMockito;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.powermock.api.mockito.PowerMockito;
@@ -65,7 +65,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.powermock.api.mockito.PowerMockito.mock;
-import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 @PrepareForTest({DnpContextImpl.class, DnpContextRxImpl.class, BackendRegistries.class, DefaultMetricRegistry.class,
         MPFConfigRetrieverRegistry.class, ProducerRegistry.class, Schedulers.class,
@@ -183,8 +182,7 @@ public class ContextTestHelper {
     }
 
     @Before
-    public void beforeEach()
-            throws Exception {
+    public void beforeEach() throws Exception {
         System.setProperty("local", "true");
         defaultConfig = new JsonObject();
         defaultConfig.put("initialOwner", "test");
@@ -194,8 +192,7 @@ public class ContextTestHelper {
         vertx = mock(Vertx.class);
         coreVertx = mock(io.vertx.core.Vertx.class);
 
-        mockStatic(Schedulers.class);
-        BDDMockito.given(Schedulers.io()).willReturn(Schedulers.trampoline());
+        TestUtils.setupThreading();
 
         mockAWSClient();
         mockAWSClientRx();

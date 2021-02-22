@@ -171,7 +171,7 @@ public class JsExecutor {
         };
 
         return Try.of(() -> {
-            context.enter(logger);
+            context.enter();
             Value mainFile = context.eval(sourceCode);//this is evaluated the first time then it is used from cache.
             Optional<Value> jsFunction = Optional.ofNullable(mainFile.getMember(funcName));
 
@@ -214,7 +214,7 @@ public class JsExecutor {
             }
 
             return Try.failure(throwable);
-        }).andFinally(() -> context.leave(logger));
+        }).andFinally(context::leave);
     }
 
     /**

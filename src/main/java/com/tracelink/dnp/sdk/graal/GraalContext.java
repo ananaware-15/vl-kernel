@@ -65,28 +65,23 @@ public class GraalContext {
     /**
      * Explicitly enters the context on the current thread.
      * A context needs to be entered and left for any operation to be performed.
-     *
-     * @param logger - Context logger
      */
-    public void enter(ContextLogger logger) {
-        logger.info("GraalContext: contextLock.lock()...");
+    public void enter() {
         contextLock.lock();
-        logger.info("GraalContext: context.enter()...");
         context.enter();
     }
 
     /**
      * Explicitly leaves the context on the current thread. The context must be entered before calling this method.
-     *
-     * @param logger - Context logger
      */
-    public void leave(ContextLogger logger) {
+    public void leave() {
         context.leave();
-        logger.info("GraalContext: context.leave()");
         contextLock.unlock();
-        logger.info("GraalContext: contextLock.unlock()");
     }
 
+    /**
+     * Closes this context and frees up potentially allocated native resources.
+     */
     public void close() {
         context.close();
         cachedSource.clear();

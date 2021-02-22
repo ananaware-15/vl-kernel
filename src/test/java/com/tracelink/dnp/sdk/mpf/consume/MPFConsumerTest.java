@@ -172,7 +172,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 public class MPFConsumerTest extends MPFTestBaseHelper {
 
     private static final String PREFIX = "prefix";
-    public static final int TIME_TO_SLEEP = 3000;
+    public static final int TIME_TO_SLEEP = 5000;
     public static final long TIME_TO_AWAIT = 6L;
 
     private static ModuleContext moduleContext;

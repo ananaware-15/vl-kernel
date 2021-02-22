@@ -312,6 +312,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     }
 
     private Completable processEvent(Message<String> request, String topic, String replyTopic) {
+        defaultLogger.info("*** Enter processEvent");
         Maybe<DnpIntermediateRequest<String>> extractedRequest = extractHeadersAndBuildContext(request, topic);
         return extractedRequest
                 .onErrorResumeNext(
@@ -398,7 +399,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .map(EventHeaders::eventTopic)
                 .filter(StringUtils::isNotEmpty)
                 .map(eventTopic -> {
-                    String errMsg = className + " can not handle event '" + eventTopic + "': Failed to match topic";
+                    String errMsg = className + " can not handle event '" + eventTopic + "': Failed to match topic: "
+                            + topic;
                     contextPayload.getLeft().log().warn(errMsg);
                     return exceptionUtils.createDnpError(new BadRequestException(errMsg), event, topic);
                 })

@@ -8,10 +8,10 @@ import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
-import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBaseAC;
+import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
@@ -45,6 +45,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
 
     static String appName = "s3ClientApp-Tester";
     static String dataspace = "default";
+    static String ownerId = "tracelink";
 
     private static S3ClientRxImpl clientUnderTest1, clientUnderTest2;
 
@@ -56,6 +57,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
     public static void createS3ClientsUnderTest() throws Exception {
         createS3ClientsUnderTest(true);
     }
+
     public static void createS3ClientsUnderTest(boolean hasOwnerId) throws Exception {
         MeterRegistry registry = Mockito.mock(MeterRegistry.class);
         MicrometerMetricsOptions options = new MicrometerMetricsOptions(); //(MicrometerMetricsOptions.class);
@@ -99,14 +101,19 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
         Mockito.when(dnpContextRxMock.policy()).thenReturn(dnpPolicyClientRxImplMock);
 
 
-        TLAuthzTokenClient tokenClientMock = mockOwnerMemberships(ownerId, appName);
+        TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null);
         boolean isLinkingOn = true;
         Set<String> linkingOffObjectTypes = new HashSet<>();
 
         WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn,
                 linkingOffObjectTypes, contextLogger);
 
-        S3ClientRxImpl client = new S3ClientRxImpl(
+        WvAccessControls deniedWvAccessControls = PowerMockito.spy(wvAccessControls);
+        PowerMockito.doReturn(false)
+                .when(deniedWvAccessControls, "hasAccess", Mockito.anyString(), Mockito.anyMap(),
+                        Mockito.any(), Mockito.anyBoolean(), Mockito.any());
+
+        clientUnderTest1 = new S3ClientRxImpl(
                 Vertx.vertx(),
                 DnpHeaderDataAdapter.from(eventHeadersMock),
                 awsClientConfiguration,
@@ -119,12 +126,18 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 contextLogger,
                 moduleContext);
 
-        clientUnderTest1 = PowerMockito.spy(client);
-
-        clientUnderTest2 = PowerMockito.spy(client);
-        PowerMockito.doReturn(false)
-                .when((BaseS3Client) clientUnderTest2, "hasAccess", Mockito.anyString(), Mockito.anyMap());
-
+        clientUnderTest2 = new S3ClientRxImpl(
+                Vertx.vertx(),
+                DnpHeaderDataAdapter.from(eventHeadersMock),
+                awsClientConfiguration,
+                awsS3Client,
+                awsAsyncS3Client,
+                s3MetricRegistry,
+                schemaValidator,
+                dnpPolicyClientRxImplMock,
+                deniedWvAccessControls,
+                contextLogger,
+                moduleContext);
     }
 
     @Test
@@ -829,7 +842,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
     public JsonObject getJsonObject() {
         return new JsonObject()
                 .put("schemaId", "user-schema.json")
-                .put("objectTypeSchemaVersion", 1)
+                .put("schemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("partnerNodeId", ownerId)
                         .put("firstName", "Mickey")

@@ -19,6 +19,7 @@ import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient;
+import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.factory.ClientFactory;
@@ -91,8 +92,6 @@ import java.util.HashMap;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 /**
  * Tests for the {@link ElasticsearchClientRxImpl} class
@@ -174,11 +173,11 @@ public class ElasticsearchClientRxImplTest {
         Mockito.when(eventHeaders.ownerId()).thenReturn(defaultOwnerId);
 
         ownerWvAccessControlsMock = WvAccessControls.create(
-                mockOwnerMemberships(defaultOwnerId, defaultAppName, null),
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, null),
                 true,
                 Sets.newHashSet(),
                 contextLogger
-                );
+        );
 
         // default client is owner membership with linking enabled
         defaultElasticsearchClientRx = new ElasticsearchClientRxImpl(contextLogger,
@@ -221,7 +220,7 @@ public class ElasticsearchClientRxImplTest {
 
                 doc.put("schemaId", schemaId);
                 doc.put("objectType", schemaId);
-                doc.put("objectTypeSchemaVersion", 1);
+                doc.put("schemaVersion", 1);
                 Map<String, Object> data = new HashMap<>();
                 data.put("id", a[0].replace("\"", ""));
                 data.put("city", a[1].replace("\"", ""));
@@ -240,7 +239,7 @@ public class ElasticsearchClientRxImplTest {
 
     public static SchemaValidator loadSchemaValidator() throws Exception {
         // initialize the schema validator
-        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.S3);
+        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.ELASTICSEARCH);
         List<String> schemas = new ArrayList<>();
 
         // load the schemas for these tests
@@ -326,7 +325,7 @@ public class ElasticsearchClientRxImplTest {
         System.out.println("***** " + name.getMethodName() + " *****");
 
         WvAccessControls wvAccessControls = WvAccessControls.create(
-                mockOwnerMemberships(defaultOwnerId, defaultAppName, null),
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, null),
                 false,
                 Sets.newHashSet(),
                 contextLogger
@@ -361,7 +360,7 @@ public class ElasticsearchClientRxImplTest {
     public void testSearchWithLinkingOffAsPartner(boolean isLinkingOn, Set<String> linkingOffObjectTypes) throws InterruptedException {
 
         WvAccessControls partner1WvAccessControl = WvAccessControls.create(
-                mockPartnerMemberships(defaultOwnerId, defaultAppName, "partnerNodeId1", defaultProcessNetworkId),
+                WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName, "partnerNodeId1", defaultProcessNetworkId),
                 isLinkingOn,
                 linkingOffObjectTypes,
                 contextLogger);
@@ -387,7 +386,7 @@ public class ElasticsearchClientRxImplTest {
         System.out.println("***** " + name.getMethodName() + " *****");
 
         WvAccessControls partner1WvAccessControl = WvAccessControls.create(
-                mockPartnerMemberships(defaultOwnerId, defaultAppName, "partnerNodeId1", defaultProcessNetworkId),
+                WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName, "partnerNodeId1", defaultProcessNetworkId),
                 true,
                 Sets.newHashSet(),
                 contextLogger
@@ -397,7 +396,7 @@ public class ElasticsearchClientRxImplTest {
                 defaultDataspace, defaultOwnerId, partner1WvAccessControl, null);
 
         WvAccessControls partner2WvAccessControl = WvAccessControls.create(
-                mockPartnerMemberships(defaultOwnerId, defaultAppName, "partnerNodeId2", defaultProcessNetworkId),
+                WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName, "partnerNodeId2", defaultProcessNetworkId),
                 true,
                 Sets.newHashSet(),
                 contextLogger
@@ -429,14 +428,14 @@ public class ElasticsearchClientRxImplTest {
         String processNetworkId2 = "processNetworkId2";
 
         WvAccessControls wvAccessControlsMock1 = WvAccessControls.create(
-                mockPartnerMemberships(defaultOwnerId, defaultAppName, defaultPartnerNodeId, defaultProcessNetworkId),
+                WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName, defaultPartnerNodeId, defaultProcessNetworkId),
                 true,
                 Sets.newHashSet(),
                 contextLogger
         );
 
         WvAccessControls wvAccessControlsMock2 = WvAccessControls.create(
-                mockPartnerMemberships(defaultOwnerId, defaultAppName, defaultPartnerNodeId, processNetworkId2),
+                WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName, defaultPartnerNodeId, processNetworkId2),
                 true,
                 Sets.newHashSet(),
                 contextLogger
@@ -470,7 +469,7 @@ public class ElasticsearchClientRxImplTest {
 
         String nonMatchingOwnerId = "owner2";
         WvAccessControls owner2WvAccessControls = WvAccessControls.create(
-                mockOwnerMemberships(nonMatchingOwnerId, defaultAppName, null),
+                WorldviewClientTestUtil.mockOwnerMemberships(nonMatchingOwnerId, defaultAppName, null),
                 true,
                 Sets.newHashSet(),
                 contextLogger
@@ -649,7 +648,7 @@ public class ElasticsearchClientRxImplTest {
         MultiGetResponse getResponse = defaultElasticsearchClientRx
                 .get(ESIndexTypeEnum.MUTABLE, List.of("dnpPlayer00002", "dnpPlayer00003"))
                 .blockingGet();
-        Assert.assertEquals(1, getResponse.getResponses()[0].getResponse().getSourceAsMap().get("objectTypeSchemaVersion"));
+        Assert.assertEquals(1, getResponse.getResponses()[0].getResponse().getSourceAsMap().get("schemaVersion"));
         Assert.assertTrue(getResponse.getResponses()[0].getResponse().isExists());
         Assert.assertTrue(getResponse.getResponses()[1].getResponse().isExists());
         Assert.assertEquals(2, getResponse.getResponses().length);
@@ -701,7 +700,7 @@ public class ElasticsearchClientRxImplTest {
 
         String partnerNodeId = "unauthorizedPartnerNodeId1";
         WvAccessControls wvAccessControls = WvAccessControls.create(
-                mockPartnerMemberships(defaultOwnerId, defaultAppName, partnerNodeId, defaultProcessNetworkId),
+                WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName, partnerNodeId, defaultProcessNetworkId),
                 true,
                 Sets.newHashSet(),
                 contextLogger
@@ -755,13 +754,13 @@ public class ElasticsearchClientRxImplTest {
         String processNetworkId2 = "processNetworkId2";
 
         WvAccessControls wvAccessControlsMock1 = WvAccessControls.create(
-                mockOwnerMemberships(defaultOwnerId, defaultAppName, processNetworkId1),
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, processNetworkId1),
                 true,
                 Sets.newHashSet(),
                 contextLogger
         );
         WvAccessControls wvAccessControlsMock2 = WvAccessControls.create(
-                mockOwnerMemberships(defaultOwnerId, defaultAppName, processNetworkId2),
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, processNetworkId2),
                 true,
                 Sets.newHashSet(),
                 contextLogger
@@ -814,7 +813,7 @@ public class ElasticsearchClientRxImplTest {
         assertException(action, AccessDeniedException.class, "User doesn't have permission to doc");
 
         WvAccessControls wvAccessControlsMock = WvAccessControls.create(
-                mockOwnerMemberships(defaultOwnerId, defaultAppName, defaultProcessNetworkId),
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, defaultProcessNetworkId),
                 true,
                 Sets.newHashSet(),
                 contextLogger
@@ -848,13 +847,14 @@ public class ElasticsearchClientRxImplTest {
     @Test
     public void testAppOwnerUpdatePartnerNodeIdWhenEmptyAllowed() throws InterruptedException {
         System.out.println("***** " + name.getMethodName() + " *****");
-        testUpdatePartnerNodeIdWhenEmpty(mockOwnerMemberships(defaultOwnerId, defaultAppName, null));
+        testUpdatePartnerNodeIdWhenEmpty(WorldviewClientTestUtil
+                .mockOwnerMemberships(defaultOwnerId, defaultAppName, null));
     }
 
     @Test
     public void testAppOwnerUpdatePartnerNodeIdWhenEmptyNotAllowed() throws InterruptedException {
         System.out.println("***** " + name.getMethodName() + " *****");
-        testUpdatePartnerNodeIdWhenEmpty(mockPartnerMemberships(defaultOwnerId, defaultAppName,
+        testUpdatePartnerNodeIdWhenEmpty(WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName,
                 defaultPartnerNodeId, null));
     }
 
@@ -1055,13 +1055,13 @@ public class ElasticsearchClientRxImplTest {
         String processNetworkId2 = "processNetworkId2";
 
         WvAccessControls wvAccessControlsMock1 = WvAccessControls.create(
-                mockOwnerMemberships(defaultOwnerId, defaultAppName, defaultProcessNetworkId),
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, defaultProcessNetworkId),
                 true,
                 Sets.newHashSet(),
                 contextLogger
         );
         WvAccessControls wvAccessControlsMock2 = WvAccessControls.create(
-                mockOwnerMemberships(defaultOwnerId, defaultAppName, processNetworkId2),
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, processNetworkId2),
                 true,
                 Sets.newHashSet(),
                 contextLogger
@@ -1108,7 +1108,7 @@ public class ElasticsearchClientRxImplTest {
     public void testUpdateAsPartner(boolean isLinkingOn) throws InterruptedException {
 
         WvAccessControls partner1WvAccessControls = WvAccessControls.create(
-                mockPartnerMemberships(defaultOwnerId, defaultAppName, defaultPartnerNodeId, defaultProcessNetworkId),
+                WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName, defaultPartnerNodeId, defaultProcessNetworkId),
                 isLinkingOn,
                 Sets.newHashSet(),
                 contextLogger
@@ -1150,7 +1150,7 @@ public class ElasticsearchClientRxImplTest {
                         defaultElasticsearchClientRx.update(ESIndexTypeEnum.MUTABLE, payloadOld).blockingGet();
                     }
                 });
-        assertException(updateOperation, BadRequestException.class, "Invalid objectTypeSchemaVersion=1");
+        assertException(updateOperation, BadRequestException.class, "Invalid schemaVersion=1");
         deleteData(defaultElasticsearchClientRx, List.of("dnpPlayer00004"));
     }
 
@@ -1226,7 +1226,7 @@ public class ElasticsearchClientRxImplTest {
         String appName = "deleteByApp";
 
         WvAccessControls ownerWvAccessControlsMock = WvAccessControls.create(
-                mockOwnerMemberships(defaultOwnerId, appName, defaultProcessNetworkId),
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, appName, defaultProcessNetworkId),
                 true,
                 Sets.newHashSet(),
                 contextLogger
@@ -1267,7 +1267,7 @@ public class ElasticsearchClientRxImplTest {
         String appName = "deleteByDataspace";
 
         WvAccessControls ownerWvAccessControlsMock = WvAccessControls.create(
-                mockOwnerMemberships(defaultOwnerId, appName, defaultProcessNetworkId),
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, appName, defaultProcessNetworkId),
                 true,
                 Sets.newHashSet(),
                 contextLogger
@@ -1360,26 +1360,6 @@ public class ElasticsearchClientRxImplTest {
                         .getString("city"));
         deleteData(defaultElasticsearchClientRx, List.of("dnpUser123"));
 
-    }
-
-    public static TLAuthzTokenClient mockOwnerMemberships(String appOwnerId, String appName, String processNetworkId) {
-        TLAuthzTokenClient tokenClient = mock(TLAuthzTokenClient.class);
-        when(tokenClient.getMembershipNetworkNodeId(appOwnerId, appName)).thenReturn(Sets.newHashSet(appOwnerId));
-        if (processNetworkId != null) {
-            when(tokenClient.getProcessNetworkMembershipNetworkNodeIds(processNetworkId)).thenReturn(Sets.newHashSet(appOwnerId));
-        }
-        when(tokenClient.getNetworkNodeId()).thenReturn(appOwnerId);
-        return tokenClient;
-    }
-
-    public static TLAuthzTokenClient mockPartnerMemberships(String appOwnerId, String appName, String partnerNodeId, String processNetworkId) {
-        TLAuthzTokenClient tokenClient = mock(TLAuthzTokenClient.class);
-        when(tokenClient.getMembershipNetworkNodeId(appOwnerId, appName)).thenReturn(Sets.newHashSet(partnerNodeId));
-        if (processNetworkId != null) {
-            when(tokenClient.getProcessNetworkMembershipNetworkNodeIds(processNetworkId)).thenReturn(Sets.newHashSet(partnerNodeId));
-        }
-        when(tokenClient.getNetworkNodeId()).thenReturn(partnerNodeId);
-        return tokenClient;
     }
 
     private void printPrettyJson(String inputJson) {

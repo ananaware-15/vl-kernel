@@ -1,7 +1,7 @@
 {
   "id": "12345",
   "schemaId": "dnpPlayer",
-  "objectTypeSchemaVersion": 1,
+  "schemaVersion": 1,
   "dataVersion": 0,
   "objectType": "dnpPlayer",
   "dnpPlayer": {

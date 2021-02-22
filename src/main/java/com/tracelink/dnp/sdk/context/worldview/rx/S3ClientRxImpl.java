@@ -420,12 +420,16 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             // validate jsonObject
                             String schemaId;
                             int schemaVersion;
+                            boolean processNetworkIdExists = false;
                             try {
                                 schemaId = getSchemaIdFromJsonObject(jsonObject);
                                 schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
                                 Schema schema = schemaValidator.getSchema(schemaId, schemaVersion);
                                 if (schema == null) {
                                     return Single.error(schemaNotFoundException(schemaId, schemaVersion));
+                                }
+                                if (schema.getDataNode().get(PROCESS_NETWORK_ID) != null) {
+                                    processNetworkIdExists = true;
                                 }
                                 schemaValidator.validateData(schema, JsonUtils.fromString(jsonObject.toString()))
                                         .get();
@@ -439,9 +443,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             // extract metadata
                             Map<String, String> metadata = new HashMap<>();
                             jsonObject.getMap().keySet().forEach(key -> {
-                                if (key.equals("data")) {
+                                if (key.equals(DATA_NODE)) {
                                     // try to search for partnerNodeId in "data" element
-                                    String dataStr = jsonObject.getMap().get("data").toString();
+                                    String dataStr = jsonObject.getMap().get(DATA_NODE).toString();
                                     if (!(StringUtils.isEmpty(dataStr) && StringUtils.isBlank(dataStr))) {
                                         String partnerNodeId =
                                                 JsonObject.fromJson(dataStr).get()
@@ -462,13 +466,17 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
                             // put ownerId
                             metadata.put(OWNER_ID, ownerId);
+                            if (processNetworkIdExists && processNetworkId != null) {
+                                metadata.put(PROCESS_NETWORK_ID, processNetworkId);
+                            }
+
 
                             // prepare metadata to store in s3
                             Map<String, String> metadataToS3 = convertMetadataKeysToSnakeCase(metadata);
 
                             // get bytes
-                            byte[] bytes = jsonObject.getJsonObject("data") != null
-                                    ? jsonObject.getJsonObject("data").toBytes().get()
+                            byte[] bytes = jsonObject.getJsonObject(DATA_NODE) != null
+                                    ? jsonObject.getJsonObject(DATA_NODE).toBytes().get()
                                     : new JsonObject().toBytes().get();
 
                             return putObjectInternal(s3TypeEnum, keyRelative, bytes,
@@ -548,7 +556,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             // access control
                             metadataFromS3 = convertMetadataKeysToCamelCase(metadataFromS3);
                             // throw exception if user does not have access
-                            if (!hasAccess(keyRelative, metadataFromS3)) {
+                            if (!hasAccess(keyRelative, metadataFromS3, true)) {
                                 return Single.error(accessDeniedException());
                             }
 
@@ -560,6 +568,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             // validate jsonObject
                             String schemaId;
                             int schemaVersion;
+                            boolean processNetworkIdExists = false;
                             try {
                                 schemaId = getSchemaIdFromJsonObject(jsonObject);
                                 schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
@@ -570,6 +579,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 Schema schema = schemaValidator.getSchema(schemaId, schemaVersion);
                                 if (schema == null) {
                                     return Single.error(schemaNotFoundException(schemaId, schemaVersion));
+                                }
+                                if (schema.getDataNode().get(PROCESS_NETWORK_ID) != null) {
+                                    processNetworkIdExists = true;
                                 }
                                 schemaValidator.validateData(schema, JsonUtils.fromString(jsonObject.toString()))
                                         .get();
@@ -607,6 +619,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
                             // put ownerId
                             metadata.put(OWNER_ID, ownerId);
+                            if (processNetworkIdExists && processNetworkId != null) {
+                                metadata.put(PROCESS_NETWORK_ID, processNetworkId);
+                            }
 
                             // prepare metadata to store in s3
                             Map<String, String> metadataToS3 = convertMetadataKeysToSnakeCase(metadata);

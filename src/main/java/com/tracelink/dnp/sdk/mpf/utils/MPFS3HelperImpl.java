@@ -21,7 +21,6 @@ import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxBuilder;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
-
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
@@ -102,8 +101,7 @@ public class MPFS3HelperImpl implements MPFS3Helper {
                                 mpfKafkaMessageInternal.getDnpMessageHeaderInternal(),
                                 moduleContext))
                         .withVaultKeyLoader(contextReqs.getVaultKeyLoader())
-                        .withOpaClient(contextReqs.getTlOpaClient())
-                        .withPolicyLoader(contextReqs.getTlPolicyLoader()))
+                        .withOpaClient(contextReqs.getTlOpaClient()))
                 .flatMap(tokenClient -> Single.just(new S3ClientRxBuilder().withVertx(vertx)
                                 .withModuleContext(moduleContext)
                                 .withDnpHeaderData(DnpHeaderDataAdapter

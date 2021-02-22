@@ -18,18 +18,16 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
-import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
+import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
-import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
-import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.SchedulerHolder;
@@ -97,9 +95,6 @@ public class ContextTestHelper {
 
     @Mock
     protected TLOpaClient opaClient;
-
-    @Mock
-    protected TLPolicyLoader policyLoader;
 
     @Spy
     protected Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
@@ -220,8 +215,6 @@ public class ContextTestHelper {
 
         eventBus = mock(EventBus.class);
         vaultKeyLoader = mock(VaultKeyLoader.class);
-        policyLoader = mock(TLPolicyLoader.class);
-        opaClient = mock(TLOpaClient.class);
         memcachedClientDelegateMap = Maps.newConcurrentMap();
         PowerMockito.when(vertx.eventBus()).thenReturn(eventBus);
 
@@ -282,11 +275,11 @@ public class ContextTestHelper {
     protected static void mockSolutionClient() {
         PowerMockito.mockStatic(SolutionIdCache.class);
         PowerMockito.when(SolutionIdCache.getSolutionId(any(), any(), any(), any(EventClient.class),
-                                                        any(ContextLogger.class)))
-                    .thenReturn(Try.success(SOLUTION_ID));
+                any(ContextLogger.class)))
+                .thenReturn(Try.success(SOLUTION_ID));
         PowerMockito.when(SolutionIdCache.getSolutionId(any(), any(), any(), any(EventClientRx.class),
-                                                        any(ContextLogger.class)))
-                    .thenReturn(Single.just(SOLUTION_ID));
+                any(ContextLogger.class)))
+                .thenReturn(Single.just(SOLUTION_ID));
     }
 
     protected DnpContextBuilder fillContextBuilder(DnpContextBuilder builder) {
@@ -296,7 +289,6 @@ public class ContextTestHelper {
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
                 .withOpaClient(opaClient)
-                .withPolicyLoader(policyLoader)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withVertx(vertx);
     }

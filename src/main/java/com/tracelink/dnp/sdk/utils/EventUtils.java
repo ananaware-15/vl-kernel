@@ -5,7 +5,6 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.networknt.schema.JsonSchemaException;
 import com.tracelink.dnp.api.context.EventHeaders;
-import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.database.Database;
 import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
@@ -18,6 +17,7 @@ import com.tracelink.dnp.pojos.headers.externalresponseheaderv1.HeadersExternalR
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.TLAuthzClient;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.DefaultClients;
@@ -42,13 +42,10 @@ import io.reactivex.functions.Function;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Date;
 import java.util.List;
 
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.PROMETHEUS_OWNER_ID;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.apache.commons.lang3.StringUtils.defaultIfEmpty;
@@ -65,6 +62,7 @@ public class EventUtils {
 
     /**
      * Constructor
+     *
      * @param builder - The context builder
      */
     public EventUtils(DnpContextBuilder builder) {
@@ -76,6 +74,7 @@ public class EventUtils {
 
     /**
      * Constructor
+     *
      * @param builder - The context builder
      * @param logger  - override logger
      */
@@ -125,7 +124,7 @@ public class EventUtils {
      */
     public HeadersInternalRequestHeaderV2 createHeaderV2(HeadersInternalRequestHeaderV2 existingHeader,
                                                          String appName, String topic) {
-        return  Json.convertValue(existingHeader, HeadersInternalRequestHeaderV2.class)
+        return Json.convertValue(existingHeader, HeadersInternalRequestHeaderV2.class)
                 .onSuccess(hdr -> {
                     // TODO Discussion to be done on handling the AUTHZ Token
                     hdr.getContext()
@@ -355,7 +354,7 @@ public class EventUtils {
      * @return Clients for context
      */
     public Maybe<DefaultClients> createClients(HeadersInternalRequestHeaderV2 headers,
-                                        WorldviewClientsCache wvClients, ContextLogger contextLogger) {
+                                               WorldviewClientsCache wvClients, ContextLogger contextLogger) {
         var builder = DefaultClients.builder();
         Try.of(() ->
                 new TLEventClient(this.builder, PrefixLookupRegistry.getPrefixLookupManager(), headers, contextLogger))
@@ -389,16 +388,15 @@ public class EventUtils {
                 .map(bld -> builder.withSecretClientRx(SMClientRxFactory.getSecretClientRx()));
 
         Maybe<DefaultClients.DefaultClientsBuilder> authzBuilder =
-                    createTLAuthzClient(headers, contextLogger)
-                                .map(builder::withAuthzClient)
-                                .doOnError(e -> contextLogger.error("Failed to construct authz client", e))
-                                .onErrorResumeNext((Function<? super Throwable,
-                                            ? extends MaybeSource<? extends DefaultClients.DefaultClientsBuilder>>)
-                                            ex -> Maybe.error(
-                                                        new DnpContextInitializationException(
-                                                                    DnpContextBuilder.BuilderType.NON_RX, ex)
-                                            )
-                                );
+                createTLAuthzClient(contextLogger)
+                        .map(builder::withAuthzClient)
+                        .onErrorResumeNext((Function<? super Throwable,
+                                ? extends MaybeSource<? extends DefaultClients.DefaultClientsBuilder>>)
+                                ex -> Maybe.error(
+                                        new DnpContextInitializationException(
+                                                DnpContextBuilder.BuilderType.NON_RX, ex)
+                                )
+                        );
 
 
         return secretBuilder
@@ -415,7 +413,7 @@ public class EventUtils {
      * @return Clients for context
      */
     public Maybe<DefaultClients> createClients(HeadersInternalRequestHeaderV2 headers, Database wvDatabase,
-                                        ContextLogger contextLogger) {
+                                               ContextLogger contextLogger) {
         var builder = DefaultClients.builder();
         Try.of(() -> new TLEventClient(this.builder, PrefixLookupRegistry.getPrefixLookupManager(),
                 headers, contextLogger))
@@ -428,9 +426,9 @@ public class EventUtils {
             builder.withDatabase(wvDatabase);
         }
 
-        return createTLAuthzClient(headers, contextLogger)
-                    .map(builder::withAuthzClient)
-                    .map(b -> builder.build());
+        return createTLAuthzClient(contextLogger)
+                .map(builder::withAuthzClient)
+                .map(b -> builder.build());
 
     }
 
@@ -450,9 +448,9 @@ public class EventUtils {
         TLAwsRegistry.getClient(contextLogger, this.builder.getModuleContext())
                 .onSuccess(builder::withAWSClient);
 
-        return createTLAuthzClient(headers, contextLogger)
-                    .map(builder::withAuthzClient)
-                    .map(b -> builder.build());
+        return createTLAuthzClient(contextLogger)
+                .map(builder::withAuthzClient)
+                .map(b -> builder.build());
     }
 
     /**
@@ -483,14 +481,14 @@ public class EventUtils {
     }
 
     public Completable validateJson(Vertx vertx, String appName, String json,
-            String topic, ContextLogger contextLogger) {
+                                    String topic, ContextLogger contextLogger) {
         return schemaManager.validateJson(vertx, appName, json, topic, contextLogger);
     }
 
     /**
-     * @param input the input message.
+     * @param input         the input message.
      * @param moduleContext the module context.
-     * @param <T>   the input message type.
+     * @param <T>           the input message type.
      * @return the input message if the application health check is healthy.
      *         Otherwise throws a ServiceUnavailableException.
      */
@@ -501,12 +499,11 @@ public class EventUtils {
                 "The service is unavailable at this time. Please try again later"));
     }
 
-    private Maybe<TLAuthzClient> createTLAuthzClient(HeadersInternalRequestHeaderV2 headers,
-                ContextLogger contextLogger) {
-        var client = new TLAuthzClient(contextLogger, this.builder);
-        return client.initialize(defaultIfEmpty(headers.getContext().getAuthzToken(), "Authz"),
-                defaultIfEmpty(headers.getFromMethod(),
-                        createFromMethod(headers.getContext().getAppName(), headers.getEventName())));
+    private Maybe<TLAuthzClient> createTLAuthzClient(ContextLogger contextLogger) {
+        return Maybe.defer(() -> TLAuthzTokenFactory.getInstance().getTokenClient(builder)
+                .flatMapMaybe(tokenClient -> new TLAuthzClient(contextLogger, this.builder, tokenClient)
+                        .initialize())
+                .doOnError(e -> contextLogger.error("Failed to construct authz client", e)));
     }
 
     public static class FromMethodInfo {
@@ -544,6 +541,7 @@ public class EventUtils {
         BROWSE("browse");
 
         private final String prefix;
+
         DataObjectEventType(String prefix) {
             this.prefix = prefix + "-";
         }
@@ -563,8 +561,8 @@ public class EventUtils {
     public static String constructRequestEvent(String dataObject, DataObjectEventType eventType) {
         String[] parts = dataObject.split(":");
         return parts.length == 3
-                ? String.join(":", parts[0], eventType.prefix() + parts[1], parts[2])
-                : "";
+               ? String.join(":", parts[0], eventType.prefix() + parts[1], parts[2])
+               : "";
     }
 
     /**
@@ -577,8 +575,8 @@ public class EventUtils {
     public static String constructResponseEvent(String dataObject, DataObjectEventType eventType) {
         String[] parts = dataObject.split(":");
         return parts.length == 3
-                ? String.join(":", parts[0], eventType.prefix() + parts[1] + "-response", parts[2])
-                : "";
+               ? String.join(":", parts[0], eventType.prefix() + parts[1] + "-response", parts[2])
+               : "";
     }
 
     /**
@@ -613,8 +611,8 @@ public class EventUtils {
      */
     public static int extractSchemaVersionFromDataObject(String dataObject) {
         return Try.of(() -> StringUtils.substringAfterLast(dataObject, ":v"))
-                  .map(Integer::parseInt)
-                  .orElse(1);
+                .map(Integer::parseInt)
+                .orElse(1);
     }
 
     /**

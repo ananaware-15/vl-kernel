@@ -133,7 +133,6 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(parent.getVaultKeyLoader())
                 .withOpaClient(parent.getOpaClient())
-                .withPolicyLoader(parent.getPolicyLoader())
                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
                 .buildJs();
     }
@@ -154,7 +153,6 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                         .withVaultKeyLoader(parent.getVaultKeyLoader())
                         .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
                         .withLicensePlate(defaultLogger.getLicensePlate())
-                        .withPolicyLoader(parent.getPolicyLoader())
                         .buildJs(parent.moduleContext.getPrefix()));
     }
 

@@ -20,7 +20,6 @@ import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.authzclient.TLAuthzClient;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
-import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
@@ -49,6 +48,7 @@ import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.MultiMap;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
+import org.apache.commons.lang3.reflect.FieldUtils;
 import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.Before;
@@ -57,6 +57,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
@@ -87,7 +88,6 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.when;
 
@@ -149,7 +149,6 @@ public class TLEventProcessorTest {
         metricTestUtils.mockTimers();
 
         TLAuthzClient tlAuthzClient = PowerMockito.mock(TLAuthzClient.class);
-        PowerMockito.when(tlAuthzClient.initialize(anyString(), anyString())).thenReturn(Maybe.just(tlAuthzClient));
         PowerMockito.whenNew(TLAuthzClient.class).withAnyArguments().thenReturn(tlAuthzClient);
         io.vertx.core.Vertx vertx = io.vertx.core.Vertx.vertx();
         io.vertx.core.Context context = PowerMockito.mock(io.vertx.core.Context.class);
@@ -174,7 +173,6 @@ public class TLEventProcessorTest {
                 .withModuleConfigMap(moduleConfigMap)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withPolicyLoader(mock(TLPolicyLoader.class))
                 .withOpaClient(opaClient)
                 .build()
                 .blockingGet();
@@ -192,7 +190,6 @@ public class TLEventProcessorTest {
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
                 .withOpaClient(opaClient)
-                .withPolicyLoader(mock(TLPolicyLoader.class))
                 .build()
                 .blockingGet();
 
@@ -221,7 +218,6 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withPolicyLoader(mock(TLPolicyLoader.class))
                 .withOpaClient(opaClient)
                 .build()
                 .blockingGet();
@@ -251,10 +247,11 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withPolicyLoader(mock(TLPolicyLoader.class))
                 .withOpaClient(opaClient)
                 .build()
                 .blockingGet();
+
+        mockTLAuthzClient(processor);
 
         // Create dummy header
         HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2();
@@ -319,7 +316,6 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withPolicyLoader(mock(TLPolicyLoader.class))
                 .withOpaClient(opaClient)
                 .build()
                 .blockingGet();
@@ -386,7 +382,6 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withPolicyLoader(mock(TLPolicyLoader.class))
                 .withOpaClient(opaClient)
                 .build()
                 .blockingGet();
@@ -438,7 +433,6 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withPolicyLoader(mock(TLPolicyLoader.class))
                 .withOpaClient(opaClient)
                 .build()
                 .blockingGet();
@@ -499,7 +493,6 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withPolicyLoader(mock(TLPolicyLoader.class))
                 .withOpaClient(opaClient)
                 .build()
                 .blockingGet();
@@ -570,7 +563,6 @@ public class TLEventProcessorTest {
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
                 .withOpaClient(opaClient)
-                .withPolicyLoader(mock(TLPolicyLoader.class))
                 .build()
                 .blockingGet();
 
@@ -673,7 +665,6 @@ public class TLEventProcessorTest {
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
                 .withOpaClient(opaClient)
-                .withPolicyLoader(mock(TLPolicyLoader.class))
                 .build()
                 .blockingGet();
 
@@ -760,7 +751,6 @@ public class TLEventProcessorTest {
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
                 .withOpaClient(opaClient)
-                .withPolicyLoader(mock(TLPolicyLoader.class))
                 .build()
                 .blockingGet();
 
@@ -835,7 +825,6 @@ public class TLEventProcessorTest {
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
                 .withOpaClient(opaClient)
-                .withPolicyLoader(mock(TLPolicyLoader.class))
                 .build()
                 .blockingGet();
 
@@ -927,10 +916,11 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withPolicyLoader(mock(TLPolicyLoader.class))
                 .withOpaClient(opaClient)
                 .build()
                 .blockingGet();
+
+        mockTLAuthzClient(processor);
 
         processor.register();
 
@@ -1015,9 +1005,10 @@ public class TLEventProcessorTest {
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
                 .withOpaClient(opaClient)
-                .withPolicyLoader(mock(TLPolicyLoader.class))
                 .build()
                 .blockingGet();
+
+        mockTLAuthzClient(processor);
 
         processor.register();
 
@@ -1107,10 +1098,11 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withPolicyLoader(mock(TLPolicyLoader.class))
                 .withOpaClient(opaClient)
                 .build()
                 .blockingGet();
+
+        mockTLAuthzClient(processor);
 
         processor.register();
 
@@ -1230,6 +1222,15 @@ public class TLEventProcessorTest {
         })
                 .onFailure(Throwable::printStackTrace)
                 .orElse((EventHandlerData) null);
+    }
+
+    private void mockTLAuthzClient(TLEventProcessor processor) {
+        Try.run(() -> {
+            EventUtils eventUtils = (EventUtils) FieldUtils.readDeclaredField(processor, "eventUtils", true);
+            EventUtils eventUtilsSpy = PowerMockito.spy(eventUtils);
+            PowerMockito.doReturn(Maybe.just(mock(TLAuthzClient.class))).when(eventUtilsSpy, "createTLAuthzClient", ArgumentMatchers.any(ContextLogger.class));
+            FieldUtils.writeDeclaredField(processor, "eventUtils", eventUtilsSpy, true);
+        }).onFailure(Throwable::printStackTrace);
     }
 
     public static class TLEventHandlerBad extends TLEventHandler<HelloRequest, HelloResponse> {

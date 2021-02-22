@@ -3,15 +3,10 @@ package com.tracelink.dnp.sdk.prefixlookup;
 import com.github.fppt.jedismock.RedisServer;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.pojos.headers.HeaderContextV2;
-import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
-import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.utils.EventUtils;
-import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.redisclient.api.TLRedisClient;
 import com.tracelink.redisclient.exception.TLRedisClientException;
@@ -76,7 +71,6 @@ public class PrefixLookupManagerVertexTest {
                 .withVertx(vertx)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(mock(VaultKeyLoader.class))
-                .withPolicyLoader(mock(TLPolicyLoader.class))
                 .withOpaClient(opaClient)
                 .withLogger(contextLogger);
     }

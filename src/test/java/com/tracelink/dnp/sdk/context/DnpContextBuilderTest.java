@@ -73,7 +73,7 @@ public class DnpContextBuilderTest extends ContextTestHelper {
     public void testBuildByTypeRx() {
         PowerMockito.mockStatic(EnvironmentUtils.class);
         BDDMockito.given(EnvironmentUtils.isWvEnabled())
-                  .willReturn(true);
+                .willReturn(true);
         //TLDBDelegatorsCache mocks
         TLDBDelegatorsCache tldbDelegatorsCache = Mockito.mock(TLDBDelegatorsCache.class);
         PowerMockito.mockStatic(TLDBDelegatorsCache.class);
@@ -110,14 +110,14 @@ public class DnpContextBuilderTest extends ContextTestHelper {
 
         //verify that the delegator was provided with a cacheAdapter
         Mockito.verify(delegator, times(1)).setCacheAdapter(any(TLDBClientRxCacheAdapter.class));
-        
+
     }
 
     @Test
     public void testBuildByTypeNonRx() {
         PowerMockito.mockStatic(EnvironmentUtils.class);
         BDDMockito.given(EnvironmentUtils.isWvEnabled())
-                  .willReturn(true);
+                .willReturn(true);
         //TLDBDelegatorsCache mocks
         TLDBDelegatorsCache tldbDelegatorsCache = Mockito.mock(TLDBDelegatorsCache.class);
         PowerMockito.mockStatic(TLDBDelegatorsCache.class);
@@ -143,7 +143,7 @@ public class DnpContextBuilderTest extends ContextTestHelper {
                 .doOnSuccess(dnpContext -> {
                     assertThat(dnpContext, is(not(nullValue())));
                     assertThat(dnpContext.log(), is(contextLogger));
-                    assertThat(((DnpContext) dnpContext).worldview(),is(not(nullValue())));
+                    assertThat(((DnpContext) dnpContext).worldview(), is(not(nullValue())));
                     worldviewClient[0] = (WorldviewClientImpl) ((DnpContext) dnpContext).worldview();
                 })
                 .test()
@@ -223,7 +223,6 @@ public class DnpContextBuilderTest extends ContextTestHelper {
                 .withVertx(vertx)
                 .withVaultKeyLoader(vaultKeyLoader)
                 .withOpaClient(opaClient)
-                .withPolicyLoader(policyLoader)
                 .build("test")
                 .blockingGet();
     }

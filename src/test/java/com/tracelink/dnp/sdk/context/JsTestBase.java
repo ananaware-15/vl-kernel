@@ -2,19 +2,16 @@ package com.tracelink.dnp.sdk.context;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.VertxUtils;
-import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
-import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
-import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
@@ -34,7 +31,6 @@ import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.reactivex.Single;
 import io.vertx.core.Handler;
 import io.vertx.core.file.FileSystem;
-import io.vertx.reactivex.RxHelper;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
@@ -43,7 +39,6 @@ import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.runners.BlockJUnit4ClassRunner;
-import org.mockito.BDDMockito;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.Spy;
@@ -60,9 +55,7 @@ import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
-import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.when;
 import static org.powermock.api.mockito.PowerMockito.whenNew;
 
@@ -84,12 +77,9 @@ public class JsTestBase extends ContextTestHelper {
     @Mock
     protected static TLOpaClient opaClient;
 
-    @Mock
-    protected static TLPolicyLoader policyLoader;
-
     @Spy
     protected static Map<WVCacheConfigurationSettings, MemcachedClientDelegate>
-        memcachedClientDelegateMap = Maps.newConcurrentMap();
+            memcachedClientDelegateMap = Maps.newConcurrentMap();
 
     protected DnpContextJs dnpContextJs;
     protected DnpContextRx dnpContext;
@@ -174,7 +164,6 @@ public class JsTestBase extends ContextTestHelper {
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
                 .withOpaClient(opaClient)
-                .withPolicyLoader(policyLoader)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .buildRx()
                 .blockingGet();
@@ -217,7 +206,8 @@ public class JsTestBase extends ContextTestHelper {
                 .withContext(createHeaderContext("foo"))
                 .withDataspace("default")
                 .withEventName("foo:foo-bar:v1")
-                .withLicensePlate("XXYY");
+                .withLicensePlate("XXYY")
+                .withFromMethod("pre-foo:pre-foo-bar:v1");
     }
 
     protected HeadersInternalResponseHeaderV2 createResponseHeader(String appName) {

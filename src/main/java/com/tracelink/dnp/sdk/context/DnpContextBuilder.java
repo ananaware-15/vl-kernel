@@ -6,7 +6,6 @@ import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
-import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
@@ -16,15 +15,14 @@ import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
-
-import java.util.Map;
-
 import io.reactivex.Maybe;
 import io.reactivex.MaybeSource;
 import io.reactivex.functions.Function;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.builder.EqualsBuilder;
 import org.apache.commons.lang3.builder.HashCodeBuilder;
+
+import java.util.Map;
 
 @SuppressWarnings("rawtypes")
 public class DnpContextBuilder {
@@ -35,7 +33,6 @@ public class DnpContextBuilder {
     private ContextLogger logger;
     private ModuleContext moduleContext;
     private VaultKeyLoader vaultKeyLoader;
-    private TLPolicyLoader policyLoader;
     private TLOpaClient opaClient;
     private Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
     private Vertx vertx;
@@ -107,7 +104,6 @@ public class DnpContextBuilder {
                 .withVertx(getVertx())
                 .withOpaClient(getOpaClient())
                 .withVaultKeyLoader(getVaultKeyLoader())
-                .withPolicyLoader(getPolicyLoader())
                 .withMemcachedClientDelegateMap(getMemcachedClientDelegateMap())
                 .withMpfContext(getMpfContext());
     }
@@ -156,7 +152,7 @@ public class DnpContextBuilder {
         this.vertx = vertx;
         return this;
     }
-    
+
     public DnpContextBuilder withOpaClient(TLOpaClient opaClient) {
         this.opaClient = opaClient;
         return this;
@@ -172,15 +168,6 @@ public class DnpContextBuilder {
 
     public DnpContextBuilder withVaultKeyLoader(VaultKeyLoader vaultKeyLoader) {
         this.vaultKeyLoader = vaultKeyLoader;
-        return this;
-    }
-
-    public TLPolicyLoader getPolicyLoader() {
-        return policyLoader;
-    }
-
-    public DnpContextBuilder withPolicyLoader(TLPolicyLoader policyLoader) {
-        this.policyLoader = policyLoader;
         return this;
     }
 
@@ -291,7 +278,6 @@ public class DnpContextBuilder {
                 .append(logger, builder.logger)
                 .append(moduleContext, builder.moduleContext)
                 .append(vaultKeyLoader, builder.vaultKeyLoader)
-                .append(policyLoader, builder.policyLoader)
                 .append(opaClient, builder.opaClient)
                 .append(vertx, builder.vertx)
                 .isEquals();
@@ -311,7 +297,6 @@ public class DnpContextBuilder {
                 .append(logger)
                 .append(moduleContext)
                 .append(vaultKeyLoader)
-                .append(policyLoader)
                 .append(opaClient)
                 .append(vertx)
                 .toHashCode();

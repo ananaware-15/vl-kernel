@@ -47,10 +47,8 @@ import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
-import io.reactivex.schedulers.Schedulers;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.sdk.utils.Utils;
-import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.micrometer.core.instrument.Counter;
@@ -61,6 +59,7 @@ import io.reactivex.MaybeSource;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
 import io.reactivex.functions.Function;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.eventbus.ReplyException;
 import io.vertx.core.json.Json;
@@ -81,7 +80,6 @@ import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
@@ -162,7 +160,6 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject>
                 .withVertx(vertx)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(builder.getVaultKeyLoader())
-                .withPolicyLoader(builder.getPolicyLoader())
                 .withOpaClient(builder.getOpaClient())
                 .withLogger(defaultLogger);
         this.eventUtils = new EventUtils(ctxBuilder);
@@ -260,6 +257,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject>
 
     /**
      * Unregister and dispose of eventBus
+     *
      * @return the result of unregister action
      */
     public Completable unregister() {
@@ -346,8 +344,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject>
                                                                 String replyTopic, Throwable exception) {
         defaultLogger.error("Error while extracting header information", exception);
         Throwable cause = exception instanceof DnpContextInitializationException
-                ? exception.getCause()
-                : exception;
+                          ? exception.getCause()
+                          : exception;
 
         if (cause instanceof DnpException) {
             cause = exceptionUtils.createDnpError((DnpException) cause, request, topic);
@@ -462,8 +460,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject>
      * @return Single of IntermediateRequest
      */
     private Maybe<IntermediateRequest<String>> createIntermediateRequest(Message<String> event,
-                                                                       HeadersInternalRequestHeaderV2 headers,
-                                                                       String topic) {
+                                                                         HeadersInternalRequestHeaderV2 headers,
+                                                                         String topic) {
         // Sanitize input and get body
         return Try.ofNullable(event)
                 .map(Message::body)
@@ -476,7 +474,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject>
     }
 
     private Maybe<IntermediateRequest<String>> buildRequest(Message<String> event,
-                                                          Pair<Context, String> contextPayload) {
+                                                            Pair<Context, String> contextPayload) {
         return Try.of(() -> IntermediateRequest.<String>builder()
                 .withEvent(event)
                 .withHandlerContext(contextPayload.getLeft())
@@ -541,7 +539,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject>
     }
 
     protected Single<IntermediateRequest<V>> handleException(IntermediateRequest<String> input, Throwable err,
-            String topic) {
+                                                             String topic) {
         // TODO Backward Compatibility for Edison 2 need to remove this in Edison 3,
         if (err instanceof HttpCodedException) {
             return Single.error(exceptionUtils.createError((HttpCodedException) err,
@@ -587,7 +585,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject>
             String policyName = input.handlerContext().eventHeaders().appName().replace("-", ".");
             return input.handlerContext().client()
                     .authzClient().rxPolicyClient().verify(policyName,
-                            input.handlerContext(),payload)
+                            input.handlerContext(), payload)
                     .doOnError(err -> defaultLogger.error("policy validation could not be performed", err));
         } else {
             return Single.just(true);
@@ -595,7 +593,6 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject>
     }
 
     /**
-     *
      * @param input input IntermediateRequest request
      * @return Single of true/false
      */
@@ -607,7 +604,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject>
             String policyName = input.handlerContext().eventHeaders().appName().replace("-", ".");
             return Single.fromCallable(() -> input.handlerContext().client()
                     .authzClient().policyClient().verify(policyName,
-                            input.handlerContext(),payload));
+                            input.handlerContext(), payload));
         } else {
             return Single.just(true);
         }
@@ -652,7 +649,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject>
      *
      * @param input   IntermediateRequest
      * @param request Message request
-     * @param topic Topic of incoming message
+     * @param topic   Topic of incoming message
      * @return Single of Intermediate Request
      */
     private Single<IntermediateRequest<V>> handleRxEvent(IntermediateRequest<String> input, T request, String topic) {
@@ -760,8 +757,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject>
     }
 
     private Maybe<Pair<Context, String>> doesTopicMatch(Pair<Context, String> contextPayload,
-                                                      Message<String> event,
-                                                      String topic) {
+                                                        Message<String> event,
+                                                        String topic) {
         return Try.ofNullable(contextPayload.getLeft().eventHeaders())
                 .map(EventHeaders::eventTopic)
                 .filter(messageType -> StringUtils.isNotEmpty(messageType) && messageType

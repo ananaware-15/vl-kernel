@@ -2,9 +2,10 @@ package com.tracelink.dnp.sdk.authzclient;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
+import com.tracelink.dnp.pojos.headers.HeaderContextV2;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyClientImpl;
-import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.authzclient.policy.TLRxPolicyClientImpl;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -100,10 +101,12 @@ public class TLAuthzClientTest {
         PowerMockito.when(jwtParser.parseClaimsJws(anyString())).thenReturn(jwsClaims);
 
         ctxBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
+                .withHeader(new HeadersInternalRequestHeaderV2()
+                        .withFromMethod("src")
+                        .withContext(new HeaderContextV2().withAuthzToken("token")))
                 .withVertx(Vertx.vertx())
                 .withModuleContext(ModuleContext.builder().build())
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withPolicyLoader(mock(TLPolicyLoader.class))
                 .withOpaClient(opaClient)
                 .withLogger(logger);
     }
@@ -113,33 +116,31 @@ public class TLAuthzClientTest {
         Claims claims = new DefaultClaims(Map.of("exp", 1591198212, "iat", 1591194612));
         PowerMockito.when(jwsClaims.getBody()).thenReturn(claims);
 
-        Maybe<TLAuthzClient> authzClientTry = new TLAuthzClient(logger, ctxBuilder)
-                .initialize("token", "src");
+        Maybe<TLAuthzClient> authzClientTry = new TLAuthzClient(logger, ctxBuilder, mock(TLAuthzTokenClient.class)).initialize();
 
         authzClientTry
-                    .doOnSuccess(authzClient -> {
-                        assertThat(authzClient.policyClient(), is(not(nullValue())));
-                        assertThat(authzClient.rxPolicyClient(), is(not(nullValue())));
-                    })
-                    .test()
-                    .assertNoErrors()
-                    .awaitDone(10, TimeUnit.SECONDS);
+                .doOnSuccess(authzClient -> {
+                    assertThat(authzClient.policyClient(), is(not(nullValue())));
+                    assertThat(authzClient.rxPolicyClient(), is(not(nullValue())));
+                })
+                .test()
+                .assertNoErrors()
+                .awaitDone(10, TimeUnit.SECONDS);
     }
 
     @Test
     public void testInitializeFailExpired() {
         PowerMockito.when(jwsClaims.getBody()).thenThrow(new ExpiredJwtException(null, null, "Expected"));
 
-        Maybe<TLAuthzClient> authzClientTry = new TLAuthzClient(logger, ctxBuilder)
-                    .initialize("token", "src");
+        Maybe<TLAuthzClient> authzClientTry = new TLAuthzClient(logger, ctxBuilder, mock(TLAuthzTokenClient.class)).initialize();
 
         authzClientTry
-                    .doOnError(err -> {
-                        assertThat(err, is(instanceOf(AccessDeniedException.class)));
-                    })
-                    .test()
-                    .assertError(AccessDeniedException.class)
-                    .awaitDone(10, TimeUnit.SECONDS);
+                .doOnError(err -> {
+                    assertThat(err, is(instanceOf(AccessDeniedException.class)));
+                })
+                .test()
+                .assertError(AccessDeniedException.class)
+                .awaitDone(10, TimeUnit.SECONDS);
     }
 
     @Test
@@ -147,17 +148,16 @@ public class TLAuthzClientTest {
         Claims claims = new DefaultClaims(Map.of("exp", 1591198212, "iat", 1591194612));
         PowerMockito.when(jwsClaims.getBody()).thenThrow(new SignatureException("Expected")).thenReturn(claims);
 
-        Maybe<TLAuthzClient> authzClientTry = new TLAuthzClient(logger, ctxBuilder)
-                    .initialize("token", "src");
+        Maybe<TLAuthzClient> authzClientTry = new TLAuthzClient(logger, ctxBuilder, mock(TLAuthzTokenClient.class)).initialize();
 
         authzClientTry
-                    .doOnSuccess(authzClient -> {
-                        assertThat(authzClient.policyClient(), is(not(nullValue())));
-                        assertThat(authzClient.rxPolicyClient(), is(not(nullValue())));
-                    })
-                    .test()
-                    .assertNoErrors()
-                    .awaitDone(10, TimeUnit.SECONDS);
+                .doOnSuccess(authzClient -> {
+                    assertThat(authzClient.policyClient(), is(not(nullValue())));
+                    assertThat(authzClient.rxPolicyClient(), is(not(nullValue())));
+                })
+                .test()
+                .assertNoErrors()
+                .awaitDone(10, TimeUnit.SECONDS);
 
         ArgumentCaptor<String> messageCaptor = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Throwable> causeCaptor = ArgumentCaptor.forClass(Throwable.class);
@@ -171,15 +171,14 @@ public class TLAuthzClientTest {
     public void testInitializeFailSignatureTwice() {
         PowerMockito.when(jwsClaims.getBody()).thenThrow(new SignatureException("Expected")).thenThrow(new SignatureException("Expected"));
 
-        Maybe<TLAuthzClient> authzClientTry = new TLAuthzClient(logger, ctxBuilder)
-                    .initialize("token", "src");
+        Maybe<TLAuthzClient> authzClientTry = new TLAuthzClient(logger, ctxBuilder, mock(TLAuthzTokenClient.class)).initialize();
 
         authzClientTry
-                    .doOnError(err -> {
-                        assertThat(err, is(instanceOf(InternalKeyMismatchException.class)));
-                    })
-                    .test()
-                    .assertError(InternalKeyMismatchException.class)
-                    .awaitDone(10, TimeUnit.SECONDS);
+                .doOnError(err -> {
+                    assertThat(err, is(instanceOf(InternalKeyMismatchException.class)));
+                })
+                .test()
+                .assertError(InternalKeyMismatchException.class)
+                .awaitDone(10, TimeUnit.SECONDS);
     }
 }

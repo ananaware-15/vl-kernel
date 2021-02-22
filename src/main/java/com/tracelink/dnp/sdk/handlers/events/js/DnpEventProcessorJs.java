@@ -55,7 +55,8 @@ public class DnpEventProcessorJs
         var moduleContext = builder.getModuleContext();
         var poolSupplier = builder.getJsContextPoolSupplier();
 
-        this.handler = new JsHandler<>(moduleContext, handlerInfo, poolSupplier) {};
+        this.handler = new JsHandler<>(moduleContext, handlerInfo, poolSupplier) {
+        };
         this.requestClass = handler.getRequestType();
         this.responseClass = handler.getResponseType();
 
@@ -76,7 +77,7 @@ public class DnpEventProcessorJs
         return super.onConfigChange(configMap)
                 .andThen(Completable.fromAction(handler::reloadGraalContextPool));
     }
-    
+
     /**
      * Register with the event bus.
      *
@@ -123,7 +124,6 @@ public class DnpEventProcessorJs
                 .withVertx(vertx)
                 .withVaultKeyLoader(vaultKeyLoader)
                 .withOpaClient(opaClient)
-                .withPolicyLoader(policyLoader)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .buildJs();
     }
@@ -165,7 +165,7 @@ public class DnpEventProcessorJs
 
     private static String getHandlerClassNameFromTopic(String topic) {
         String[] pieces = topic.split(":");
-        return pascalCase(new String[] {pieces[1], pieces[0], pieces[2]}).trim() + "Handler";
+        return pascalCase(new String[]{pieces[1], pieces[0], pieces[2]}).trim() + "Handler";
     }
 
     private static class JsHandler<T extends TLObject, V extends TLObject> extends JsEntity {

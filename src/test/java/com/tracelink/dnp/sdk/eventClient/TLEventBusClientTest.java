@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.eventClient;
 
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
@@ -13,7 +12,6 @@ import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloResponseSchema;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloSchema;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
-import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -286,7 +284,6 @@ public class TLEventBusClientTest {
                 .withLogger(contextLogger)
                 .withVaultKeyLoader(mock(VaultKeyLoader.class))
                 .withOpaClient(opaClient)
-                .withPolicyLoader(mock(TLPolicyLoader.class))
                 .withHeader(headers)
                 .withMemcachedClientDelegateMap(Maps.newHashMap())
                 .withConfig(new com.tracelink.dnp.utils.parser.JsonObject())

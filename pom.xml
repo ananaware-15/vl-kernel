@@ -700,9 +700,6 @@
                     <sourceDirectory>${basedir}</sourceDirectory>
                     <schemas>
                         <param>schemas/types/system:tldbQueryScope:v1</param>
-                        <param>schemas/events/authorization-manager:get-policies-for-application:v1</param>
-                        <param>schemas/events/authorization-manager:get-policies-for-application-response:v1</param>
-
                         <param>schemas/events/application-manager:fetch-message-services-response:v1</param>
                         <param>schemas/events/application-manager:fetch-message-types-response:v1</param>
                         <param>schemas/events/application-manager:fetch-message-topics-response:v1</param>
@@ -712,7 +709,6 @@
                         <param>schemas/events/workflow-manager:read-workflow-version-response:v1</param>
                         <param>schemas/events/network-administration:get-solutionId:v1</param>
                         <param>schemas/events/network-administration:get-solutionId-response:v1</param>
-
                         <param>schemas/types/message-service-manager:timerMessagePayload:v1</param>
                     </schemas>
                 </configuration>

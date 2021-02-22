@@ -130,7 +130,7 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
 
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "dog-schema.json")
-                .put("objectTypeSchemaVersion", 1)
+                .put("schemaVersion", 1)
                 .put("objectType", "dog-schema")
                 .put("data", new JsonObject()
                         .put("partnerNodeId", ownerId)

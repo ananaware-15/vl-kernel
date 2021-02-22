@@ -21,8 +21,11 @@ public class NetworkAdminClient {
      * @param logger            - Context logger
      * @return The Solution ID
      */
-    public static Try<String> getSolutionId(String appName, EventClient eventClient, ContextLogger logger) {
-        return Try.success(generateRequest(appName))
+    public static Try<String> getSolutionId(String appName,
+                                            String ownerId,
+                                            EventClient eventClient,
+                                            ContextLogger logger) {
+        return Try.success(generateRequest(appName, ownerId))
                   .peek(req -> logger.debug("Sending request to NOS: {}", req))
                   .flatMap(req -> eventClient.send(EVENT_NAME, APP_NAME, req,
                                                    NetworkAdministrationGetSolutionIdResponseV1.class))
@@ -39,8 +42,11 @@ public class NetworkAdminClient {
      * @param logger            - Context logger
      * @return The Solution ID
      */
-    public static Single<String> getSolutionId(String appName, EventClientRx eventClientRx, ContextLogger logger) {
-        return Single.fromCallable(() -> generateRequest(appName))
+    public static Single<String> getSolutionId(String appName,
+                                               String ownerId,
+                                               EventClientRx eventClientRx,
+                                               ContextLogger logger) {
+        return Single.fromCallable(() -> generateRequest(appName, ownerId))
                      .doOnSuccess(req -> logger.debug("Sending request to NOS: {}" + req.toString()))
                      .flatMap(req -> eventClientRx.send(EVENT_NAME, APP_NAME, req,
                                                         NetworkAdministrationGetSolutionIdResponseV1.class))
@@ -49,7 +55,7 @@ public class NetworkAdminClient {
                      .doOnError(ex -> logger.error("Failed to retrieve Solution ID", ex));
     }
 
-    private static NetworkAdministrationGetSolutionIdV1 generateRequest(String appName) {
-        return new NetworkAdministrationGetSolutionIdV1().withApplicationName(appName);
+    private static NetworkAdministrationGetSolutionIdV1 generateRequest(String appName, String ownerId) {
+        return new NetworkAdministrationGetSolutionIdV1().withApplicationName(appName).withOwnerId(ownerId);
     }
 }

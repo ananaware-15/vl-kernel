@@ -290,6 +290,13 @@
             <version>1.0.1</version>
         </dependency>
 
+        <!-- https://mvnrepository.com/artifact/com.uber.rxdogtag/rxdogtag -->
+        <dependency>
+            <groupId>com.uber.rxdogtag</groupId>
+            <artifactId>rxdogtag</artifactId>
+            <version>1.0.1</version>
+        </dependency>
+
         <dependency>
             <groupId>io.micrometer</groupId>
             <artifactId>micrometer-registry-prometheus</artifactId>

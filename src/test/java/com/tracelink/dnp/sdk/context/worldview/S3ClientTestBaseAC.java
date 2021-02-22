@@ -116,6 +116,8 @@ public class S3ClientTestBaseAC {
         contextLogger = Utils.createStartUpLogger(S3ClientImplTest.class, moduleContext);
         //create the AwsClientConfiguration
         awsClientConfiguration = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
+
+        TestUtils.setupThreading();
     }
 
     @Rule
@@ -128,13 +130,6 @@ public class S3ClientTestBaseAC {
      */
     public String getTestName() {
         return testName.getMethodName();
-    }
-
-    public static TLAuthzTokenClient mockOwnerMemberships(String appOwnerId, String appName) {
-        TLAuthzTokenClient tokenClient = mock(TLAuthzTokenClient.class);
-        when(tokenClient.getMembershipNetworkNodeId(appOwnerId, appName)).thenReturn(Sets.newHashSet(appOwnerId));
-        when(tokenClient.getNetworkNodeId()).thenReturn(appOwnerId);
-        return tokenClient;
     }
 
     protected class TestResult {

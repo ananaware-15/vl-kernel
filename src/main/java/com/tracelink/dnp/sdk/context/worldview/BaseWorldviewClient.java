@@ -15,6 +15,7 @@ public abstract class BaseWorldviewClient {
     public static final String SCHEMA_VERSION = "schemaVersion";
     public static final String APP_NAME = "appName";
     public static final String DATASPACE = "dataspace";
+    public static final String DATA_NODE = "data";
 
     protected final DnpHeaderData dnpHeaderData;
     protected final String dataspace;

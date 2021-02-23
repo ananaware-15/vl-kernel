@@ -9,7 +9,7 @@ import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBaseAC;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
-import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -46,7 +46,7 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
         BackendRegistries.setupBackend(options);
 
         // init s3 metric registry
-        s3MetricRegistry = new S3MetricRegistry(S3ClientRxImplTestAC_LinkingDisabled.class, appName);
+        worldviewMetricRegistry = new WorldviewMetricRegistry(S3ClientRxImplTestAC_LinkingDisabled.class, appName);
 
         // load schemas
         List<String> schemas = new ArrayList<>();
@@ -60,6 +60,7 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
             // init schema validator
             schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(schemas).get());
         }).onFailure(throwable -> {
+            Assert.fail("Unable to load schemas to schema validator");
         });
 
         // mock event headers
@@ -80,14 +81,13 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
                 awsClientConfiguration,
                 awsS3Client,
                 awsAsyncS3Client,
-                s3MetricRegistry,
+                worldviewMetricRegistry,
                 schemaValidator,
                 dnpPolicyClientRxImplMock,
                 wvAccessControls,
                 contextLogger,
                 moduleContext);
     }
-
 
     @Test
     public void testPutAndGetModeledObject_LinkingOnTrue_hasNoAccess() {
@@ -96,7 +96,6 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
         Assert.assertTrue(testResult.getEmpty());
         Assert.assertNull(testResult.getException());
 
-        // need separate client since the client under test doesn't have access to the object
         S3ClientRx cleanUpS3Client = createS3ClientsUnderTest(false, Sets.newHashSet());
         cleanUpS3Client.deleteObject(S3TypeEnum.DYNAMIC, testKey)
                 .test().awaitCount(1).assertValue(true);
@@ -125,7 +124,10 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
         Assert.assertNull(testResult.getException());
 
         clientUnderTest.deleteObject(S3TypeEnum.DYNAMIC, testKey)
-                .test().awaitCount(1).assertValue(true);
+                .test()
+                .awaitCount(1)
+                .assertValue(true);
+
     }
 
     private TestResult testPutAndGetModeledObject(S3ClientRx clientUnderTest) {
@@ -156,7 +158,6 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
         Assert.assertNotNull(out1[0]);
         Assert.assertNull(err1[0]);
 
-        // try to get the object -> should return null
         final Object[] out2 = {null};
         final Throwable[] err2 = {null};
         final Boolean[] empty2 = {false};

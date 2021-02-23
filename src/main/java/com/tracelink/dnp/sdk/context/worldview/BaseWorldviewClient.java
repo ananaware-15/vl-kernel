@@ -2,8 +2,12 @@ package com.tracelink.dnp.sdk.context.worldview;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricsEnum;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.wv.utils.schema.SchemaValidator;
+import io.reactivex.Maybe;
+import io.reactivex.Single;
 
 public abstract class BaseWorldviewClient {
 
@@ -25,12 +29,14 @@ public abstract class BaseWorldviewClient {
     protected final ContextLogger contextLogger;
     protected final SchemaValidator schemaValidator;
     protected final WvAccessControls wvAccessControls;
+    protected final WorldviewMetricRegistry worldviewMetricRegistry;
 
     protected BaseWorldviewClient(
             ContextLogger contextLogger,
             DnpHeaderData dnpHeaderData,
             SchemaValidator schemaValidator,
-            WvAccessControls wvAccessControls) {
+            WvAccessControls wvAccessControls,
+            WorldviewMetricRegistry worldviewMetricRegistry) {
         this.dnpHeaderData = dnpHeaderData;
         this.ownerId = dnpHeaderData.getOwnerId();
         this.dataspace = dnpHeaderData.getDataSpace();
@@ -39,6 +45,41 @@ public abstract class BaseWorldviewClient {
         this.contextLogger = contextLogger;
         this.schemaValidator = schemaValidator;
         this.wvAccessControls = wvAccessControls;
+        this.worldviewMetricRegistry = worldviewMetricRegistry;
+    }
+
+    /**
+     * Wrapper to wrap the result of the APIs in their respective metrics
+     *
+     * @param action action
+     * @param metric metric
+     * @param <T>    Generic type T
+     * @return Maybe T
+     */
+    protected <T> Maybe<T> wrapInMetricsMaybe(Maybe<T> action, WorldviewMetricsEnum metric) {
+        return Maybe.fromCallable(io.micrometer.core.instrument.Timer::start)
+                .flatMap(sample ->
+                        action.doFinally(() -> {
+                            sample.stop(worldviewMetricRegistry.getTimer(metric).get());
+                            worldviewMetricRegistry.getCounter(metric).get().increment();
+                        }));
+    }
+
+    /**
+     * Wrapper to wrap the result of the APIs in their respective metrics
+     *
+     * @param action action
+     * @param metric metric
+     * @param <T>    Generic type T
+     * @return Single T
+     */
+    protected <T> Single<T> wrapInMetricsSingle(Single<T> action, WorldviewMetricsEnum metric) {
+        return Single.fromCallable(io.micrometer.core.instrument.Timer::start)
+                .flatMap(sample ->
+                        action.doFinally(() -> {
+                            sample.stop(worldviewMetricRegistry.getTimer(metric).get());
+                            worldviewMetricRegistry.getCounter(metric).get().increment();
+                        }));
     }
 
 }

@@ -7,6 +7,7 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchValidationException;
@@ -50,8 +51,9 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
     protected BaseElasticsearchClient(ContextLogger contextLogger,
                                       DnpHeaderData dnpHeaderData,
                                       SchemaValidator schemaValidator,
-                                      WvAccessControls wvAccessControls) {
-        super(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls);
+                                      WvAccessControls wvAccessControls,
+                                      WorldviewMetricRegistry worldviewMetricRegistry) {
+        super(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls, worldviewMetricRegistry);
     }
 
     /**

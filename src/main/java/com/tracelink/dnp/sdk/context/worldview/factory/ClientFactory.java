@@ -177,7 +177,7 @@ public abstract class ClientFactory {
             PutMappingRequest request = new PutMappingRequest(BaseElasticsearchClient.getIndexByType(type));
             request.source(mapping, XContentType.JSON);
             return restHighLevelClient.indices().putMapping(request, RequestOptions.DEFAULT);
-        }).getOrElseGet(ex -> {
+        }).orElseThrow(ex -> {
             throw new ElasticsearchInitializationException("Cannot initialize Elasticsearch mappings", ex);
         });
     }
@@ -203,7 +203,7 @@ public abstract class ClientFactory {
                 CreateIndexRequest indexCreateRequest = new CreateIndexRequest(indexName);
                 restHighLevelClient.indices().create(indexCreateRequest, RequestOptions.DEFAULT);
             }
-        }).getOrElseGet(ex -> {
+        }).orElseThrow(ex -> {
             throw new ElasticsearchInitializationException("Cannot create Elasticsearch index: " + indexName, ex);
         });
     }
@@ -222,7 +222,7 @@ public abstract class ClientFactory {
                 DeleteIndexRequest indexDeleteRequest = new DeleteIndexRequest(indexName);
                 restHighLevelClient.indices().delete(indexDeleteRequest, RequestOptions.DEFAULT);
             }
-        }).getOrElseGet(ex -> {
+        }).orElseThrow(ex -> {
             throw new ElasticsearchInitializationException("Cannot delete Elasticsearch index: " + indexName, ex);
         });
     }
@@ -282,7 +282,7 @@ public abstract class ClientFactory {
         }).andFinally(() -> {
             final Properties props = System.getProperties();
             props.setProperty("jdk.internal.httpclient.disableHostnameVerification", Boolean.FALSE.toString());
-        }).getOrElseGet(ex -> {
+        }).orElseThrow(ex -> {
             throw new ElasticsearchInitializationException(
                     "Cannot create Elasticsearch indices", ex);
         });
@@ -312,7 +312,7 @@ public abstract class ClientFactory {
                         }
                 )
                 .flatMap(schemaRegistryInfo -> Try.run(() -> schemaValidator.loadSchema(schemaRegistryInfo)))
-                .getOrElseGet(ex -> {
+                .orElseThrow(ex -> {
                     throw new ElasticsearchInitializationException("Cannot load Elasticsearch schemas", ex);
                 });
     }
@@ -325,7 +325,7 @@ public abstract class ClientFactory {
                         .stream()
                         .map(Pair::getRight)
                         .collect(Collectors.toList())
-                ).getOrElseGet(ex -> {
+                ).orElseThrow(ex -> {
                     throw new ElasticsearchInitializationException("Cannot initialize Elasticsearch mappings", ex);
                 });
     }
@@ -338,7 +338,7 @@ public abstract class ClientFactory {
                                 .uri(new URI(componentUrl))
                                 .PUT(HttpRequest.BodyPublishers.ofString(componentDef))
                                 .build())
-                                .getOrElseGet(ex -> {
+                                .orElseThrow(ex -> {
                                     throw new ElasticsearchInitializationException(
                                             "Cannot load Elasticsearch " + componentType, ex);
                                 }))
@@ -356,7 +356,7 @@ public abstract class ClientFactory {
                                         httpResponse.body()));
                             }
                         })
-                        .getOrElseGet(ex -> {
+                        .orElseThrow(ex -> {
                             throw new ElasticsearchInitializationException(
                                     "Cannot create Elasticsearch " + componentType, ex);
                         }));
@@ -375,8 +375,7 @@ public abstract class ClientFactory {
                         .filter(policy -> policy.getLeft().equals(policyFile))
                         .findFirst()
                         .map(Pair::getRight)
-                ).getOrElseGet(ex -> {
-                    contextLogger.error("Exception thrown when loading Elasticsearch " + fileType, ex);
+                ).orElseThrow(ex -> {
                     throw new ElasticsearchInitializationException("Cannot load Elasticsearch " + fileType + " file",
                             ex);
                 });
@@ -417,7 +416,7 @@ public abstract class ClientFactory {
                                         this.getClass().getResourceAsStream(directoryPath + "/" + fileName),
                                         Charset.defaultCharset());
                                 return Pair.of(fileName, fileContent);
-                            }).getOrElseGet(ex -> {
+                            }).orElseThrow(ex -> {
                                 throw new ElasticsearchInitializationException(
                                         "Cannot load Elasticsearch schemas or mappings", ex);
                             })

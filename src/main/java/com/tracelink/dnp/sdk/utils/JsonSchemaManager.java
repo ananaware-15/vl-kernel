@@ -10,7 +10,6 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
-import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -86,19 +85,21 @@ public class JsonSchemaManager {
                         }
                         contextLogger.debug("Looking for schema : " + typeName);
                         if (mapOfSchemas.get(eventName) != null) {
-                            contextLogger.debug(String.format("Schema %s was found under events for topic %s",
-                                    mapOfSchemas.get(eventName), topic));
+                            contextLogger.debug("Schema type [event] found for topic: [{}] and application: [{}]",
+                                    topic, appName);
                             return mapOfSchemas.get(eventName);
                         } else if (mapOfSchemas.get(typeName) != null) {
-                            contextLogger.debug(String.format("Schema %s was found under types for topic %s",
-                                    mapOfSchemas.get(typeName), topic));
+                            contextLogger.debug("Schema type [type] found for topic: [{}] and application: [{}]",
+                                    topic, appName);
                             return mapOfSchemas.get(typeName);
                         } else if (mapOfSchemas.get(relationshipName) != null) {
-                            contextLogger.debug(String.format("Schema %s was found under relationships for topic %s",
-                                    mapOfSchemas.get(relationshipName), topic));
+                            contextLogger.debug("Schema type [relationship] found for topic: [{}] and "
+                                    + "application: [{}]", topic, appName);
                             return mapOfSchemas.get(relationshipName);
                         }
-                        throw new InternalException("Failed to find schema for topic : " + topic);
+                        String errMsg = String.format("Failed to find schema for topic %s and application %s",
+                                topic, appName);
+                        throw new BadRequestException(errMsg);
                     }))
                     .map(schema -> getJsonSchemaFactory().getSchema(schema));
             }

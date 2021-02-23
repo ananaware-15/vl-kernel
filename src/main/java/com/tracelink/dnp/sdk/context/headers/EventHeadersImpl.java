@@ -2,6 +2,9 @@ package com.tracelink.dnp.sdk.context.headers;
 
 import com.tracelink.dnp.api.context.headers.CallStackEntry;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
+import com.tracelink.dnp.api.context.headers.membership.ApplicationMembership;
+import com.tracelink.dnp.api.context.headers.membership.CompanyMembership;
+import com.tracelink.dnp.api.context.headers.membership.ProcessNetworkMembership;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
@@ -120,6 +123,39 @@ public class EventHeadersImpl implements EventHeaders {
     @HostAccess.Export
     public String contextualOwner() {
         return eventHeaders.getContextualOwner();
+    }
+
+    /**
+     * The Company Memberships.
+     *
+     * @return The company memberships.
+     */
+    @Override
+    @HostAccess.Export
+    public List<CompanyMembership> companyMemberships() {
+        return tokenClient.getCompanyMemberships();
+    }
+
+    /**
+     * The Application Memberships.
+     *
+     * @return The application memberships.
+     */
+    @Override
+    @HostAccess.Export
+    public List<ApplicationMembership> applicationMemberships() {
+        return tokenClient.getApplicationMemberships();
+    }
+
+    /**
+     * The Process Network Memberships.
+     *
+     * @return The process network memberships.
+     */
+    @Override
+    @HostAccess.Export
+    public List<ProcessNetworkMembership> processNetworkMemberships() {
+        return tokenClient.getProcessNetworkMemberships();
     }
 
     /**

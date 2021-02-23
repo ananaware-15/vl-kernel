@@ -132,11 +132,4 @@ public class S3ClientTestBase {
     public String getTestName() {
         return testName.getMethodName();
     }
-
-    public static TLAuthzTokenClient mockOwnerMemberships(String appOwnerId, String appName) {
-        TLAuthzTokenClient tokenClient = mock(TLAuthzTokenClient.class);
-        when(tokenClient.getMembershipNetworkNodeId(appOwnerId, appName)).thenReturn(Sets.newHashSet(appOwnerId));
-        when(tokenClient.getNetworkNodeId()).thenReturn(appOwnerId);
-        return tokenClient;
-    }
 }

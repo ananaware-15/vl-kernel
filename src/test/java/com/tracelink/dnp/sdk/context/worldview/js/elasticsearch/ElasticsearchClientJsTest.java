@@ -14,6 +14,7 @@ import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
+import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.factory.ClientFactory;
@@ -145,7 +146,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
         BDDMockito.given(AwsClientConfigRegistry.getConfig(contextLogger, moduleContext))
                 .willReturn(Mockito.mock(AwsClientConfiguration.class));
         WvAccessControls wvAccessControlsMock = WvAccessControls.create(
-                ElasticsearchClientRxImplTest.mockOwnerMemberships(ownerId, appName, null),
+                WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null),
                 true,
                 Sets.newHashSet(),
                 contextLogger
@@ -183,7 +184,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
         String ownerId = "prometheus";
         Mockito.when(eventHeaders.ownerId()).thenReturn(ownerId);
         WvAccessControls wvAccessControlsMock = WvAccessControls.create(
-                ElasticsearchClientRxImplTest.mockOwnerMemberships(ownerId, appName, null),
+                WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null),
                 true,
                 Sets.newHashSet(),
                 contextLogger

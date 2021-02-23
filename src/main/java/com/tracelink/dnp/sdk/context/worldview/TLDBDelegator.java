@@ -246,7 +246,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
     private Single<DeleteResult> deleteOneWithDb(
             TLDatabaseRx db, Pair<String, com.tracelink.wv.common.model.context.WriteContext> params) {
-        WriteDataWrapper dataWrapper = WriteDataWrapper.createForKeyList(List.of(params.getLeft()),defaultLogger);
+        WriteDataWrapper dataWrapper = WriteDataWrapper.createForKeyList(List.of(toEffectiveKey(params.getLeft())),
+                                                                         defaultLogger);
         if (! cacheAdapter.isDataCacheEnabled()) {
             return Single.just(dataWrapper)
                          .flatMap(dw -> deleteOneWithDbOnly(db, params)
@@ -315,7 +316,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
             TLDatabaseRx db, Pair<String, com.tracelink.wv.common.model.context.ReadContext> params) {
         TLDBDataLoader loader = createDataLoader(db,params.getRight());
 
-        return cacheAdapter.getWithLoader(params.getLeft(),
+        return cacheAdapter.getWithLoader(toEffectiveKey(params.getLeft()),
                                           loader,
                                           defaultLogger)
                            .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
@@ -372,7 +373,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
             TLDatabaseRx db, Pair<List<String>, com.tracelink.wv.common.model.context.ReadContext> params) {
         TLDBDataLoader loader = createDataLoader(db,params.getRight());
 
-        return cacheAdapter.getWithLoader(Set.copyOf(params.getLeft()),
+        return cacheAdapter.getWithLoader(Set.copyOf(toEffectiveKeys(params.getLeft())),
                                           loader,
                                           defaultLogger)
                            .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
@@ -460,7 +461,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
     private Single<DeleteResult> deleteManyWithDb(
             TLDatabaseRx db, Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params) {
-        WriteDataWrapper dataWrapper = WriteDataWrapper.createForKeyList(params.getLeft(),defaultLogger);
+        WriteDataWrapper dataWrapper =
+                WriteDataWrapper.createForKeyList(toEffectiveKeys(params.getLeft()),defaultLogger);
         if (! cacheAdapter.isDataCacheEnabled()) {
             return Single.just(dataWrapper)
                          .flatMap(dw -> deleteManyWithDbOnly(db, params)

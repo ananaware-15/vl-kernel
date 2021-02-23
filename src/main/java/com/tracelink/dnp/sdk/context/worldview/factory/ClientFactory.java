@@ -178,8 +178,7 @@ public abstract class ClientFactory {
             request.source(mapping, XContentType.JSON);
             return restHighLevelClient.indices().putMapping(request, RequestOptions.DEFAULT);
         }).getOrElseGet(ex -> {
-            contextLogger.error("Exception thrown when writing Elasticsearch mapping " + mapping, ex);
-            throw new ElasticsearchInitializationException("Cannot initialize Elasticsearch mappings");
+            throw new ElasticsearchInitializationException("Cannot initialize Elasticsearch mappings", ex);
         });
     }
 
@@ -205,9 +204,7 @@ public abstract class ClientFactory {
                 restHighLevelClient.indices().create(indexCreateRequest, RequestOptions.DEFAULT);
             }
         }).getOrElseGet(ex -> {
-            contextLogger.error("Exception thrown when creating Elasticsearch index: " + indexName,
-                    ex);
-            throw new ElasticsearchInitializationException("Cannot create Elasticsearch index: " + indexName);
+            throw new ElasticsearchInitializationException("Cannot create Elasticsearch index: " + indexName, ex);
         });
     }
 
@@ -226,9 +223,7 @@ public abstract class ClientFactory {
                 restHighLevelClient.indices().delete(indexDeleteRequest, RequestOptions.DEFAULT);
             }
         }).getOrElseGet(ex -> {
-            contextLogger.error("Exception thrown when deleting Elasticsearch index: " + indexName,
-                    ex);
-            throw new ElasticsearchInitializationException("Cannot delete Elasticsearch index: " + indexName);
+            throw new ElasticsearchInitializationException("Cannot delete Elasticsearch index: " + indexName, ex);
         });
     }
 
@@ -288,10 +283,8 @@ public abstract class ClientFactory {
             final Properties props = System.getProperties();
             props.setProperty("jdk.internal.httpclient.disableHostnameVerification", Boolean.FALSE.toString());
         }).getOrElseGet(ex -> {
-            contextLogger.error("Exception thrown when creating Elasticsearch indices",
-                    ex);
             throw new ElasticsearchInitializationException(
-                    "Cannot create Elasticsearch indices");
+                    "Cannot create Elasticsearch indices", ex);
         });
     }
 
@@ -320,8 +313,7 @@ public abstract class ClientFactory {
                 )
                 .flatMap(schemaRegistryInfo -> Try.run(() -> schemaValidator.loadSchema(schemaRegistryInfo)))
                 .getOrElseGet(ex -> {
-                    contextLogger.error("Exception thrown when loading Elasticsearch schemas", ex);
-                    throw new ElasticsearchInitializationException("Cannot load Elasticsearch schemas");
+                    throw new ElasticsearchInitializationException("Cannot load Elasticsearch schemas", ex);
                 });
     }
 
@@ -334,8 +326,7 @@ public abstract class ClientFactory {
                         .map(Pair::getRight)
                         .collect(Collectors.toList())
                 ).getOrElseGet(ex -> {
-                    contextLogger.error("Exception thrown when loading Elasticsearch mapping", ex);
-                    throw new ElasticsearchInitializationException("Cannot initialize Elasticsearch mappings");
+                    throw new ElasticsearchInitializationException("Cannot initialize Elasticsearch mappings", ex);
                 });
     }
 
@@ -348,10 +339,8 @@ public abstract class ClientFactory {
                                 .PUT(HttpRequest.BodyPublishers.ofString(componentDef))
                                 .build())
                                 .getOrElseGet(ex -> {
-                                    contextLogger.error("Exception thrown when loading "
-                                            + "Elasticsearch " + componentType, ex);
                                     throw new ElasticsearchInitializationException(
-                                            "Cannot load Elasticsearch " + componentType);
+                                            "Cannot load Elasticsearch " + componentType, ex);
                                 }))
                 .map(request -> Try.of(() -> HttpClient.newBuilder()
                         .build()
@@ -368,10 +357,8 @@ public abstract class ClientFactory {
                             }
                         })
                         .getOrElseGet(ex -> {
-                            contextLogger.error("Exception thrown when creating "
-                                    + "Elasticsearch " + componentType, ex);
                             throw new ElasticsearchInitializationException(
-                                    "Cannot create Elasticsearch " + componentType);
+                                    "Cannot create Elasticsearch " + componentType, ex);
                         }));
 
     }
@@ -390,7 +377,8 @@ public abstract class ClientFactory {
                         .map(Pair::getRight)
                 ).getOrElseGet(ex -> {
                     contextLogger.error("Exception thrown when loading Elasticsearch " + fileType, ex);
-                    throw new ElasticsearchInitializationException("Cannot load Elasticsearch " + fileType + " file");
+                    throw new ElasticsearchInitializationException("Cannot load Elasticsearch " + fileType + " file",
+                            ex);
                 });
     }
 
@@ -430,10 +418,8 @@ public abstract class ClientFactory {
                                         Charset.defaultCharset());
                                 return Pair.of(fileName, fileContent);
                             }).getOrElseGet(ex -> {
-                                contextLogger.error("Exception thrown when loading file "
-                                        + fileName, ex);
                                 throw new ElasticsearchInitializationException(
-                                        "Cannot load Elasticsearch schemas or mappings");
+                                        "Cannot load Elasticsearch schemas or mappings", ex);
                             })
                     )
                     .collect(Collectors.toList());

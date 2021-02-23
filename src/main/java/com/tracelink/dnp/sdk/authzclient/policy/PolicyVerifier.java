@@ -79,14 +79,16 @@ public class PolicyVerifier {
         public Single<Boolean> verify(DnpOpaInput opaInputJson, String... policyNames) {
             if (opaInputJson.hasPrometheusAsOwner()) {
                 return opaClient.getAllPolicies()
-                        .doOnSuccess(policies -> {
+                        .flatMap(policies -> {
                             int count = ObjectUtils.defaultIfNull(policies.getJsonArray("result").size(), 0);
                             if (count > 0) {
                                 //opa now has policies so switching parent internal verifier to the default verifier
                                 parent.internalVerifier = parent::doVerify;
+                                return parent.doVerify(opaInputJson, policyNames);
+                            } else {
+                                return Single.just(true);
                             }
-                        })
-                        .flatMap(dd -> parent.doVerify(opaInputJson, policyNames));
+                        });
             }
             //the operating app is not owned by Prometheus therefore
             //switching parent internal verifier to the default verifier

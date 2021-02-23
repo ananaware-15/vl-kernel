@@ -82,16 +82,16 @@ public class JsonSchemaManager {
                         mapOfSchemas.forEach((name, schemaDesc) -> contextLogger.debug("Schema name : " + name));
                         contextLogger.debug("Looking for schema : " + typeName);
                         if (mapOfSchemas.get(eventName) != null) {
-                            contextLogger.debug(String.format("Schema %s was found under events for topic %s"
-                                    + mapOfSchemas.get(eventName), topic));
+                            contextLogger.debug(String.format("Schema %s was found under events for topic %s",
+                                    mapOfSchemas.get(eventName), topic));
                             return mapOfSchemas.get(eventName);
                         } else if (mapOfSchemas.get(typeName) != null) {
-                            contextLogger.debug(String.format("Schema %s was found under types for topic %s"
-                                    + mapOfSchemas.get(typeName), topic));
+                            contextLogger.debug(String.format("Schema %s was found under types for topic %s",
+                                    mapOfSchemas.get(typeName), topic));
                             return mapOfSchemas.get(typeName);
                         } else if (mapOfSchemas.get(relationshipName) != null) {
-                            contextLogger.debug(String.format("Schema %s was found under relationships for topic %s"
-                                    + mapOfSchemas.get(relationshipName), topic));
+                            contextLogger.debug(String.format("Schema %s was found under relationships for topic %s",
+                                    mapOfSchemas.get(relationshipName), topic));
                             return mapOfSchemas.get(relationshipName);
                         }
                         throw new RuntimeException("Failed to find schema for topic : " + topic);

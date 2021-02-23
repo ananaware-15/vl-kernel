@@ -241,5 +241,8 @@
         "/data/birthday/day"
       ]
     }
-  ]
+  ],
+  "queryCacheScopeFields" : [
+  "index-username"
+]
 }

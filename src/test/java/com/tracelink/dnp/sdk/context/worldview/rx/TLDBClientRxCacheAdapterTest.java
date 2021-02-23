@@ -144,7 +144,7 @@ public class TLDBClientRxCacheAdapterTest {
     public void testGetWithLoader() {
         TLDBClientRxCacheAdapterImpl.Builder builder = TLDBClientRxCacheAdapter.builder();
         tldbClientRxCacheAdapter = builder.withWvCachingEnabled(true)
-                                          .withTldbDataCacheConfig(getCacheConfig(true))
+                                          .withWvCacheConfig(getCacheConfig(true, false))
                                           .withLogger(logger)
                                           .withMemcachedClient(memcachedClientRx)
                                           .withMetricRegistry(metricRegistry).build();
@@ -202,10 +202,11 @@ public class TLDBClientRxCacheAdapterTest {
         Assert.assertNull(err1[0]);
     }
     
-    private TLDBDataCacheConfig getCacheConfig(boolean cacheEnabled) {
+    private WvCacheConfig getCacheConfig(boolean dataCacheEnabled, boolean queryCacheEnabled) {
         JsonObject configMap = JsonObject.fromJson(CONFIG_MAP).get();
-        configMap.put("enableTLDBDataCache",cacheEnabled);
-        TLDBDataCacheConfig dataCacheConfig = TLDBDataCacheConfig.builder().from(configMap).build();
+        configMap.put("enableTLDBDataCache",dataCacheEnabled);
+        configMap.put("enableTLDBQueryCache",queryCacheEnabled);
+        WvCacheConfig dataCacheConfig = WvCacheConfig.builder().from(configMap).build();
         return dataCacheConfig;
     }
 
@@ -215,7 +216,7 @@ public class TLDBClientRxCacheAdapterTest {
         CacheInvalidator cacheInvalidator = CacheInvalidator.newInstance(this.logger);
 
         tldbClientRxCacheAdapter = builder.withWvCachingEnabled(true)
-                                          .withTldbDataCacheConfig(getCacheConfig(true))
+                                          .withWvCacheConfig(getCacheConfig(true, false))
                                           .withLogger(logger)
                                           .withMemcachedClient(memcachedClientRx)
                                           .withCacheInvalidator(cacheInvalidator)
@@ -256,7 +257,7 @@ public class TLDBClientRxCacheAdapterTest {
         CacheInvalidator cacheInvalidator = CacheInvalidator.newInstance(this.logger);
 
         tldbClientRxCacheAdapter = builder.withWvCachingEnabled(true)
-                                          .withTldbDataCacheConfig(getCacheConfig(true))
+                                          .withWvCacheConfig(getCacheConfig(true, false))
                                           .withLogger(logger)
                                           .withMemcachedClient(memcachedClientRx)
                                           .withCacheInvalidator(cacheInvalidator)
@@ -305,7 +306,7 @@ public class TLDBClientRxCacheAdapterTest {
         CacheInvalidator cacheInvalidator = CacheInvalidator.newInstance(this.logger);
 
         tldbClientRxCacheAdapter = builder.withWvCachingEnabled(true)
-                                          .withTldbDataCacheConfig(getCacheConfig(true))
+                                          .withWvCacheConfig(getCacheConfig(true, false))
                                           .withLogger(logger)
                                           .withMemcachedClient(memcachedClientRx)
                                           .withCacheInvalidator(cacheInvalidator)
@@ -388,7 +389,7 @@ public class TLDBClientRxCacheAdapterTest {
     public void testDeleteFromCache_withCacheEnabled_withDeleteError() {
         TLDBClientRxCacheAdapterImpl.Builder builder = TLDBClientRxCacheAdapter.builder();
         tldbClientRxCacheAdapter = builder.withWvCachingEnabled(true)
-                                          .withTldbDataCacheConfig(getCacheConfig(true))
+                                          .withWvCacheConfig(getCacheConfig(true, false))
                                           .withLogger(logger)
                                           .withMemcachedClient(memcachedClientRx)
                                           .withCacheInvalidator(CacheInvalidator.newInstance(logger))

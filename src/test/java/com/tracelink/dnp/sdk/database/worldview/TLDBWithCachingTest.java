@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.database.worldview;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.configuration.LoggingConfiguration;
 import com.tracelink.dnp.api.configuration.LoggingLevel;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -9,6 +10,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.query.Filters;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultEntryImpl;
@@ -16,7 +18,7 @@ import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapterImpl;
-import com.tracelink.dnp.sdk.context.worldview.rx.TLDBDataCacheConfig;
+import com.tracelink.dnp.sdk.context.worldview.rx.WvCacheConfig;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.TestUtils;
@@ -35,11 +37,9 @@ import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections.CollectionUtils;
 import org.junit.Assert;
 import org.junit.Before;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
-import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -59,6 +59,7 @@ import static com.tracelink.dnp.sdk.utils.TLDBUtils.insertSchemas;
 import static com.tracelink.dnp.sdk.utils.TLDBUtils.newTLDatabaseRx;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.Mockito.mock;
 
 /*
  * Class was created as a testing utility, for running against a real memcached instance and tldb instance running
@@ -68,7 +69,7 @@ import static org.junit.Assert.assertTrue;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PrepareForTest({BackendRegistries.class,com.tracelink.dnp.sdk.utils.Schedulers.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@Ignore
+//@Ignore
 public class TLDBWithCachingTest implements QueryBuilder {
     private static final String DATASPACE = "EndToEndTest";
     private static final String APP = "wv";
@@ -134,23 +135,30 @@ public class TLDBWithCachingTest implements QueryBuilder {
         System.out.println("Creating new metric registry " + metricRegistry);
 
         //the tldb cache config...
-        TLDBDataCacheConfig tldbDataCacheConfig =
-                TLDBDataCacheConfig.builder().withEnableTLDBDataCache(true)
+        WvCacheConfig wvCacheConfig =
+                WvCacheConfig.builder().withEnableTLDBDataCache(true)
+                                   .withEnableTLDBQueryCache(true)
                                    .withCacheTestMode(true)
                                    .withTldbDataCacheTTL(300)
                                    .build();
 
         //and then the cache adapter
         TLDBClientRxCacheAdapter cacheAdapter = new TLDBClientRxCacheAdapterImpl.Builder().withWvCachingEnabled(true)
-                                                                                        .withTldbDataCacheConfig(tldbDataCacheConfig)
-                                                                                        .withLogger(logger)
-                                                                                        .withMemcachedClient(memcachedClientRx)
-                                                                                        .withMetricRegistry(metricRegistry).build();
+                                                                                    .withWvCacheConfig(wvCacheConfig)
+                                                                                    .withLogger(logger)
+                                                                                    .withMemcachedClient(memcachedClientRx)
+                                                                                    .withMetricRegistry(metricRegistry)
+                                                                                    .withCacheInvalidator(CacheInvalidator.newInstance(logger)).build();
         System.out.println("Creating new cache adapter " + cacheAdapter);
+
+
 
         //and finally the delegator
         tldbDelegator = buildTLDBDelegator(tlDatabaseRx1, cacheAdapter);
-        System.out.println("Creating new tldbDelegator " + tldbDelegator);
+        System.out.println("Created new tldbDelegator " + tldbDelegator);
+
+        System.out.println("Setting up scheduler threading");
+        TestUtils.setupThreading();
     }
 
     /*
@@ -221,10 +229,10 @@ public class TLDBWithCachingTest implements QueryBuilder {
     }
 
     @Test
-    public void testQueryOne() {
+    public void testQueryOne_DataCache() {
         System.out.println("Running testQueryOne");
 
-        ReadContext readContext = Mockito.mock(ReadContext.class);
+        ReadContext readContext = mock(ReadContext.class);
 
         TLDBDelegator.ReadContextPack pack = new TLDBDelegator.ReadContextPack();
         pack.setContextLogger(logger)
@@ -234,7 +242,6 @@ public class TLDBWithCachingTest implements QueryBuilder {
             .setRequesterMemberships(new HashSet<>())
             .setReadContext(readContext);
         String schemaId = "wv:dnp-user-schema";
-
 
         String pagingInfo = null;
         Query query = Filters.query(Filters.equal(schemaId, "index-username", "sam"));
@@ -256,13 +263,63 @@ public class TLDBWithCachingTest implements QueryBuilder {
     }
 
     @Test
+    public void saveOne() {
+        String DNP_USER_TO_INVALIDATE = ResourceUtils.loadResource("/data/cache/dnp-user-to-invalidate.json");
+        TLDBDelegator.WriteContextPack contextPack = new TLDBDelegator.WriteContextPack();
+        // create context pack
+        com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext
+                writeContext =
+                com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext.builder().setSkipVerChk(true).build();
+        contextPack.setOwnerId(Guid.type1());
+        contextPack.setRequesterMemberships(Sets.newHashSet(Guid.type1(), Guid.type1()));
+        contextPack.setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class));
+        contextPack.setWriteContext(writeContext);
+
+        Single<com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult> saveOneSingle = tldbDelegator.saveOne(DNP_USER_TO_INVALIDATE, contextPack);
+
+        com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult batch = saveOneSingle.blockingGet();
+    }
+
+    @Test
+    public void test_QueryCache() {
+        System.out.println("Running testQueryOne");
+
+        ReadContext readContext = mock(ReadContext.class);
+
+        TLDBDelegator.ReadContextPack pack = new TLDBDelegator.ReadContextPack();
+        pack.setContextLogger(logger)
+            .setLinking(false)
+            .setLinkingOff(new HashSet<>())
+            .setOwnerId("pfizer")
+            .setRequesterMemberships(new HashSet<>())
+            .setReadContext(readContext);
+        String schemaId = "wv:dnp-user-schema";
+
+        String pagingInfo = null;
+        Query query = Filters.query(Filters.equal(schemaId, "index-username", "sam"));
+        query.setMaximumResults(5);
+        do {
+            query.setPagingInfo(pagingInfo);
+
+            Single<ReadResult> readResult = tldbDelegator.query(query, pack.setReadContext(readContext));
+            ReadResult queryResult = readResult.blockingGet();
+            for(com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry entry: queryResult.documents()) {
+                WorldviewReadResultEntryImpl wventry = (WorldviewReadResultEntryImpl) entry;
+                System.out.println(wventry.payload().get());
+            }
+            pagingInfo = queryResult.pagingInfo();
+        } while (pagingInfo != null);
+
+    }
+
+    @Test
     public void testGetOne_usingLoader() throws JsonProcessingException {
         System.out.println("Running testGetOne_usingCache");
         //write one record to tldb
         List<String> pks = writeDnpUserRecords(tlDatabaseRx1, 1, null);
 
         //read record from TLDB
-        ReadContext readContext = Mockito.mock(ReadContext.class);
+        ReadContext readContext = mock(ReadContext.class);
 
         TLDBDelegator.ReadContextPack pack = new TLDBDelegator.ReadContextPack();
         pack.setContextLogger(logger)
@@ -351,7 +408,7 @@ public class TLDBWithCachingTest implements QueryBuilder {
         List<String> pks = writeDnpUserRecords(tlDatabaseRx1, 10, null);
 
         //read record from TLDB
-        ReadContext readContext = Mockito.mock(ReadContext.class);
+        ReadContext readContext = mock(ReadContext.class);
 
         TLDBDelegator.ReadContextPack pack = new TLDBDelegator.ReadContextPack();
         pack.setContextLogger(logger)
@@ -443,7 +500,7 @@ public class TLDBWithCachingTest implements QueryBuilder {
         List<String> pks = writeDnpUserRecords(tlDatabaseRx1, 1, null);
 
         //read record from TLDB
-        ReadContext readContext = Mockito.mock(ReadContext.class);
+        ReadContext readContext = mock(ReadContext.class);
 
         TLDBDelegator.ReadContextPack pack = new TLDBDelegator.ReadContextPack();
         pack.setContextLogger(logger)
@@ -519,7 +576,7 @@ public class TLDBWithCachingTest implements QueryBuilder {
         List<String> pks = writeDnpUserRecords(tlDatabaseRx1, 10, null);
 
         //read record from TLDB
-        ReadContext readContext = Mockito.mock(ReadContext.class);
+        ReadContext readContext = mock(ReadContext.class);
 
         TLDBDelegator.ReadContextPack pack = new TLDBDelegator.ReadContextPack();
         pack.setContextLogger(logger)

@@ -2,8 +2,10 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
-import com.tracelink.wvcache.rx.datacache.DataCacheRxLoader;
 import com.tracelink.wvcache.rx.datacache.DataLoader;
+import com.tracelink.wvcache.rx.querycache.QueryLoader;
+import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
+import com.tracelink.wvcache.rx.querycache.QueryCacheResult;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 
 import java.util.Map;
@@ -43,6 +45,13 @@ public class MemcachedClientRxImpl implements MemcachedClientRx {
 
     public Single<Map<String,String>> getWithLoader(Set<String> keys, DataLoader loader, ContextLogger logger) {
         return memcachedClientDelegate.getWithLoad(keys, loader, logger);
+    }
+
+
+    public Single<QueryCacheResult> getQueryWithLoader(QueryCacheRequest queryCacheRequest,
+                                                       QueryLoader loader,
+                                                       ContextLogger logger) {
+        return memcachedClientDelegate.getQueryWithLoad(queryCacheRequest, loader, logger);
     }
 
     @Override

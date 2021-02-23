@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
+import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -76,10 +77,13 @@ public class JsonSchemaManager {
                 String eventName = format("%s/%s.json", EVENTS_KEY, topic);
                 String typeName = format("%s/%s.json", TYPES_KEY, topic);
                 String relationshipName =  format("%s/%s.json", RELATIONSHIPS_KEY, topic);
-                contextLogger.debug("Finding schemas for app : " + appName);
                 return SchemasRepo.getInstance(vertx, contextLogger).getSchemasForApp(appName)
                     .flatMap(mapOfSchemas -> Maybe.fromCallable(() -> {
-                        mapOfSchemas.forEach((name, schemaDesc) -> contextLogger.debug("Schema name : " + name));
+                        if (contextLogger.isTraceEnabled()) {
+                            contextLogger.trace("Found {} schemas for app: {}", mapOfSchemas.size(), appName);
+                            mapOfSchemas.forEach((name, schemaDesc) ->
+                                    contextLogger.trace("-- Schema name : {}", name));
+                        }
                         contextLogger.debug("Looking for schema : " + typeName);
                         if (mapOfSchemas.get(eventName) != null) {
                             contextLogger.debug(String.format("Schema %s was found under events for topic %s",
@@ -94,7 +98,7 @@ public class JsonSchemaManager {
                                     mapOfSchemas.get(relationshipName), topic));
                             return mapOfSchemas.get(relationshipName);
                         }
-                        throw new RuntimeException("Failed to find schema for topic : " + topic);
+                        throw new InternalException("Failed to find schema for topic : " + topic);
                     }))
                     .map(schema -> getJsonSchemaFactory().getSchema(schema));
             }

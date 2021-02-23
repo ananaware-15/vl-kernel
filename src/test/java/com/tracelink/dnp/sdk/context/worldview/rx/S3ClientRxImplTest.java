@@ -18,7 +18,7 @@ import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBase;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
-import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.utils.SchedulerHolder;
 import com.tracelink.dnp.sdk.utils.Schedulers;
@@ -102,8 +102,8 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Mockito.when(eventHeadersMock.ownerId()).thenReturn(ownerId);
 
         // init s3 metric registry
-        S3MetricRegistry s3MetricRegistry =
-                new S3MetricRegistry(S3ClientImpl.class, appName);
+        WorldviewMetricRegistry worldviewMetricRegistry =
+                new WorldviewMetricRegistry(S3ClientImpl.class, appName);
 
         // load schemas
         List<String> schemas = new ArrayList<>();
@@ -145,7 +145,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 awsClientConfiguration,
                 awsS3Client,
                 awsAsyncS3Client,
-                s3MetricRegistry,
+                worldviewMetricRegistry,
                 schemaValidator,
                 dnpPolicyClientRxImplMock,
                 wvAccessControls,

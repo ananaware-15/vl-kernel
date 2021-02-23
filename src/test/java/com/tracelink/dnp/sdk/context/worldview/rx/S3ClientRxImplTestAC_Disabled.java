@@ -8,7 +8,7 @@ import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBaseAC;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
-import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -48,7 +48,7 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
         BackendRegistries.setupBackend(options);
 
         // init s3 metric registry
-        s3MetricRegistry = new S3MetricRegistry(S3ClientRxImplTestAC_Disabled.class, appName);
+        worldviewMetricRegistry = new WorldviewMetricRegistry(S3ClientRxImplTestAC_Disabled.class, appName);
 
         // load schemas
         List<String> schemas = new ArrayList<>();
@@ -85,7 +85,7 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
                 awsClientConfiguration,
                 awsS3Client,
                 awsAsyncS3Client,
-                s3MetricRegistry,
+                worldviewMetricRegistry,
                 schemaValidator,
                 dnpPolicyClientRxImplMock,
                 wvAccessControls,
@@ -118,7 +118,6 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
         // make sure that the ownerId in the metadata exists even if AC is disabled
         Assert.assertTrue(((Map<String, String>) testResult.getResult()).containsKey("ownerId"));
         Assert.assertEquals(ownerId, ((Map<String, String>) testResult.getResult()).get("ownerId"));
-
         clientUnderTest.deleteObject(S3TypeEnum.DYNAMIC, testKey)
                 .test()
                 .awaitCount(1)

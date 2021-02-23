@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.factory;
 
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
-import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxBuilder;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.wv.utils.schema.SchemaType;
@@ -37,14 +37,14 @@ public class S3ClientRxFactory extends ClientFactory {
                     s3ClientRxBuilder.getDnpHeaderData().getDataSpace());
 
         // init s3 metric registry
-        S3MetricRegistry s3MetricRegistry =
-                new S3MetricRegistry(S3ClientRxImpl.class,  s3ClientRxBuilder.getDnpHeaderData().getAppName());
+        WorldviewMetricRegistry worldviewMetricRegistry =
+                new WorldviewMetricRegistry(S3ClientRxImpl.class,  s3ClientRxBuilder.getDnpHeaderData().getAppName());
 
         software.amazon.awssdk.services.s3.S3Client awsS3Client =
                 (software.amazon.awssdk.services.s3.S3Client) coreClients.get(S3Client.class);
         S3AsyncClient awsS3AsyncClient = (S3AsyncClient) coreClients.get(S3AsyncClient.class);
         
-        return s3ClientRxBuilder.withS3MetricRegistry(s3MetricRegistry)
+        return s3ClientRxBuilder.withWorldviewMetricRegistry(worldviewMetricRegistry)
                                 .withSchemaValidator(this.awsHub.getSchemaValidator(SchemaType.S3))
                                 .withAwsClientConfiguration(this.awsClientConfiguration)
                                 .withS3Client(awsS3Client)

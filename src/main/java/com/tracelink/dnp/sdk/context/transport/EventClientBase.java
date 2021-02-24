@@ -62,8 +62,7 @@ public class EventClientBase {
     private final PropertiesUtils propertiesUtils = new PropertiesUtils();
     private final ErrorHandlingUtils errorUtils = new ErrorHandlingUtils();
 
-    protected EventClientBase(DnpContextBuilder builder,
-                              PrefixLookupManager prefixLookupManager) {
+    protected EventClientBase(DnpContextBuilder builder) {
 
         this.vertx = builder.getVertx();
         this.header = builder.getHeader();
@@ -317,8 +316,8 @@ public class EventClientBase {
         HeadersInternalRequestHeaderV2 eventHeaderForPrefix = utils.createHeaderV2(header, appName, topic);
         HeadersInternalRequestHeaderV2 eventHeader = utils.createHeaderV2(header, appName, eventName);
         logger.debug("Created header using altered key {}:{} [{}:{}]", appName, topic, id(header), id(eventHeader));
-        return getPrefixHeader(eventHeaderForPrefix, (pair) -> getAlteredHeaderInfo(pair, eventHeader, topic, appName,
-                eventName),
+        return getPrefixHeader(eventHeaderForPrefix,
+                (pair) -> getAlteredHeaderInfo(pair, eventHeader, topic, appName, eventName),
                 (prefix) -> getAlteredHeaderInfo(Pair.of(eventHeaderForPrefix, prefix), eventHeader, topic, appName,
                         eventName)
                 );

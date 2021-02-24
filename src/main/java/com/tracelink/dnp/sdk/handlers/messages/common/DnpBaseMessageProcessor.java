@@ -14,8 +14,10 @@ import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.FileMonitor;
+import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
+import com.tracelink.dnp.sdk.models.js.MessageHandler;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
@@ -33,6 +35,7 @@ import org.apache.commons.lang3.tuple.Triple;
 
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
+import java.util.function.Function;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PAYLOAD_KEY;
 
@@ -53,6 +56,10 @@ abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     protected final TLActivityMessageHandlerRx activityMessageHandlerRx;
     protected final TLNotificationMessageHandler notificationMessageHandler;
     protected final TLNotificationMessageHandlerRx notificationMessageHandlerRx;
+    protected final MessageHandlerType messageHandlerType;
+    protected final MessageHandler jsMessageHandlerInfo;
+    protected final Function<String, GraalContextPool> jsContextPoolSupplier;
+    protected final FileMonitor fileMonitor;
 
     DnpBaseMessageProcessor(DnpMessageProcessorBuilder builder) {
         this.vertx = builder.getVertx();
@@ -66,6 +73,10 @@ abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
         this.activityMessageHandlerRx = builder.getActivityMessageHandlerRx();
         this.deciderMessageHandlerRx = builder.getDeciderMessageHandlerRx();
         this.notificationMessageHandlerRx = builder.getNotificationMessageHandlerRx();
+        this.messageHandlerType = builder.getMessageHandlerType();
+        this.jsMessageHandlerInfo = builder.getJsMessageHandlerInfo();
+        this.jsContextPoolSupplier = builder.getJsContextPoolSupplier();
+        this.fileMonitor = builder.getFileMonitor();
 
     }
 

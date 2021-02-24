@@ -34,9 +34,9 @@ public class DnpDeciderProcessorJs extends DnpBaseDeciderProcessor {
     public DnpDeciderProcessorJs(DnpMessageProcessorBuilder builder) {
 
         super(builder);
-        this.messageHandler = new MessageHandlerJs<>(moduleContext, builder.getJsMessageHandlerInfo(),
-                builder.getJsContextPoolSupplier());
-        setFileMonitorSource(builder.getFileMonitor(), messageHandler.getSourceCodeLocation(),
+        this.messageHandler = new MessageHandlerJs<>(moduleContext, jsMessageHandlerInfo,
+                jsContextPoolSupplier);
+        setFileMonitorSource(fileMonitor, messageHandler.getSourceCodeLocation(),
                 messageHandler::reloadSourceFile);
         initMessageServiceAndType();
     }

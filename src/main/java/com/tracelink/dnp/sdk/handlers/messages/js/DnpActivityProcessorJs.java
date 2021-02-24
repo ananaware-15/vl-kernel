@@ -33,9 +33,9 @@ public class DnpActivityProcessorJs extends DnpBaseActivityProcessor {
      */
     public DnpActivityProcessorJs(DnpMessageProcessorBuilder builder) {
         super(builder);
-        this.messageHandler = new MessageHandlerJs<>(moduleContext, builder.getJsMessageHandlerInfo(),
-                builder.getJsContextPoolSupplier());
-        setFileMonitorSource(builder.getFileMonitor(), messageHandler.getSourceCodeLocation(),
+        this.messageHandler = new MessageHandlerJs<>(moduleContext, jsMessageHandlerInfo,
+                jsContextPoolSupplier);
+        setFileMonitorSource(fileMonitor, messageHandler.getSourceCodeLocation(),
                 messageHandler::reloadSourceFile);
         initMessageServiceAndType();
     }

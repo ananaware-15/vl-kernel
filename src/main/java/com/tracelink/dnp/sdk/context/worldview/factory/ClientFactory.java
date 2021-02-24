@@ -13,7 +13,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
-import com.tracelink.dnp.sdk.exceptions.ElasticsearchMappingLoadingException;
+import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
 import com.tracelink.dnp.sdk.utils.AWSRequestSigningInterceptor;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.utils.schema.SchemaType;
@@ -22,9 +22,14 @@ import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.elasticsearch.action.admin.indices.alias.get.GetAliasesRequest;
+import org.elasticsearch.action.admin.indices.delete.DeleteIndexRequest;
 import org.elasticsearch.action.support.master.AcknowledgedResponse;
 import org.elasticsearch.client.RequestOptions;
 import org.elasticsearch.client.RestHighLevelClient;
+import org.elasticsearch.client.indices.CreateIndexRequest;
+import org.elasticsearch.client.indices.GetIndexRequest;
+import org.elasticsearch.client.indices.IndexTemplatesExistRequest;
 import org.elasticsearch.client.indices.PutMappingRequest;
 import org.elasticsearch.common.xcontent.XContentType;
 import software.amazon.awssdk.auth.signer.Aws4Signer;
@@ -32,6 +37,10 @@ import software.amazon.awssdk.auth.signer.params.Aws4PresignerParams;
 
 import java.io.File;
 import java.io.InputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -39,6 +48,8 @@ import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Properties;
 import java.util.concurrent.ConcurrentMap;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
@@ -166,9 +177,8 @@ public abstract class ClientFactory {
             PutMappingRequest request = new PutMappingRequest(BaseElasticsearchClient.getIndexByType(type));
             request.source(mapping, XContentType.JSON);
             return restHighLevelClient.indices().putMapping(request, RequestOptions.DEFAULT);
-        }).getOrElseGet(ex -> {
-            contextLogger.error("Exception thrown when writing Elasticsearch mapping " + mapping, ex);
-            throw new ElasticsearchMappingLoadingException("Cannot initialize Elasticsearch mappings");
+        }).orElseThrow(ex -> {
+            throw new ElasticsearchInitializationException("Cannot initialize Elasticsearch mappings", ex);
         });
     }
 
@@ -182,6 +192,100 @@ public abstract class ClientFactory {
         // TODO: remove the call to getTestElasticsearchMapping once actual mapping has been created
         esMapping.addAll(getTestElasticsearchMapping());
         return esMapping;
+    }
+
+    protected void createIndex(RestHighLevelClient restHighLevelClient, String indexName) {
+        Try.run(() -> {
+            GetIndexRequest indexGetRequest = new GetIndexRequest(indexName);
+            boolean indexExists = restHighLevelClient.indices().exists(indexGetRequest, RequestOptions.DEFAULT);
+
+            if (!indexExists) {
+                CreateIndexRequest indexCreateRequest = new CreateIndexRequest(indexName);
+                restHighLevelClient.indices().create(indexCreateRequest, RequestOptions.DEFAULT);
+            }
+        }).orElseThrow(ex -> {
+            throw new ElasticsearchInitializationException("Cannot create Elasticsearch index: " + indexName, ex);
+        });
+    }
+
+    protected void deleteIndex(RestHighLevelClient restHighLevelClient, String indexName) {
+        Try.run(() -> {
+            GetIndexRequest indexGetRequest = new GetIndexRequest(indexName);
+            boolean indexExists = restHighLevelClient.indices().exists(indexGetRequest, RequestOptions.DEFAULT);
+
+            GetAliasesRequest indexAliasGetRequest = new GetAliasesRequest(indexName);
+            boolean indexAliasExists = restHighLevelClient.indices().existsAlias(indexAliasGetRequest,
+                    RequestOptions.DEFAULT);
+
+            // if index exists but not an alias, we delete it
+            if (indexExists && !indexAliasExists) {
+                DeleteIndexRequest indexDeleteRequest = new DeleteIndexRequest(indexName);
+                restHighLevelClient.indices().delete(indexDeleteRequest, RequestOptions.DEFAULT);
+            }
+        }).orElseThrow(ex -> {
+            throw new ElasticsearchInitializationException("Cannot delete Elasticsearch index: " + indexName, ex);
+        });
+    }
+
+    /**
+     * Create index for mutable and index template for write_once
+     *
+     * @param restHighLevelClient   Elasticsearch REST High Level Client
+     */
+    protected void createIndices(RestHighLevelClient restHighLevelClient) {
+        Try.run(() -> {
+            final Properties props = System.getProperties();
+            props.setProperty("jdk.internal.httpclient.disableHostnameVerification", Boolean.TRUE.toString());
+
+            String writeOnceIndex = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.WRITE_ONCE);
+            String writeOnceInitialIndex = writeOnceIndex + "-000001";
+            String writeOnceIndexTemplate = writeOnceIndex + "_template";
+            String writeOncePolicy = writeOnceIndex + "_policy";
+            String mutableIndex = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE);
+
+            String policyUrl = getElasticsearchEndpoint() + "/_opendistro/_ism/policies/" + writeOncePolicy;
+            String templateUrl = getElasticsearchEndpoint() + "/_template/" + writeOnceIndexTemplate;
+
+            // create mutable index
+            createIndex(restHighLevelClient, mutableIndex);
+
+            // create policy for write_once
+            HttpRequest policyGetRequest = HttpRequest.newBuilder()
+                    .uri(new URI(policyUrl))
+                    .GET()
+                    .build();
+
+            HttpResponse<String> policyGetResponse = HttpClient.newBuilder()
+                    .build()
+                    .send(policyGetRequest, HttpResponse.BodyHandlers.ofString());
+
+            if (policyGetResponse.statusCode() == 404) {
+                createElasticsearchISMComponent("policy", policyUrl);
+            }
+
+            // delete write_once index if exists to be replaced by write_once index template
+            deleteIndex(restHighLevelClient, writeOnceIndex);
+
+            // create index template with alias & initial index for write_once
+            IndexTemplatesExistRequest indexTemplatesExistRequest =
+                    new IndexTemplatesExistRequest(writeOnceIndexTemplate);
+            boolean writeOnceExists = restHighLevelClient.indices().existsTemplate(indexTemplatesExistRequest,
+                    RequestOptions.DEFAULT);
+
+            if (!writeOnceExists) {
+                createElasticsearchISMComponent("template", templateUrl);
+
+                CreateIndexRequest createIndexRequest = new CreateIndexRequest(writeOnceInitialIndex);
+                restHighLevelClient.indices().create(createIndexRequest, RequestOptions.DEFAULT);
+
+            }
+        }).andFinally(() -> {
+            final Properties props = System.getProperties();
+            props.setProperty("jdk.internal.httpclient.disableHostnameVerification", Boolean.FALSE.toString());
+        }).orElseThrow(ex -> {
+            throw new ElasticsearchInitializationException(
+                    "Cannot create Elasticsearch indices", ex);
+        });
     }
 
     protected void loadTestElasticsearchSchema() {
@@ -208,14 +312,12 @@ public abstract class ClientFactory {
                         }
                 )
                 .flatMap(schemaRegistryInfo -> Try.run(() -> schemaValidator.loadSchema(schemaRegistryInfo)))
-                .getOrElseGet(ex -> {
-                    contextLogger.error("Exception thrown when loading Elasticsearch schemas", ex);
-                    throw new ElasticsearchMappingLoadingException("Cannot load Elasticsearch schemas");
+                .orElseThrow(ex -> {
+                    throw new ElasticsearchInitializationException("Cannot load Elasticsearch schemas", ex);
                 });
     }
 
     private List<String> getTestElasticsearchMapping() {
-
         String filePath = "/elasticsearch/mappings";
 
         return loadFilesInDirectory(filePath)
@@ -223,11 +325,60 @@ public abstract class ClientFactory {
                         .stream()
                         .map(Pair::getRight)
                         .collect(Collectors.toList())
-                ).getOrElseGet(ex -> {
-                    contextLogger.error("Exception thrown when loading Elasticsearch mapping", ex);
-                    throw new ElasticsearchMappingLoadingException("Cannot initialize Elasticsearch mappings");
+                ).orElseThrow(ex -> {
+                    throw new ElasticsearchInitializationException("Cannot initialize Elasticsearch mappings", ex);
                 });
+    }
 
+    private void createElasticsearchISMComponent(String componentType, String componentUrl) {
+        getElasticsearchFile(componentType)
+                .map(componentDef ->
+                        Try.of(() -> HttpRequest.newBuilder()
+                                .header("Content-Type", "application/json")
+                                .uri(new URI(componentUrl))
+                                .PUT(HttpRequest.BodyPublishers.ofString(componentDef))
+                                .build())
+                                .orElseThrow(ex -> {
+                                    throw new ElasticsearchInitializationException(
+                                            "Cannot load Elasticsearch " + componentType, ex);
+                                }))
+                .map(request -> Try.of(() -> HttpClient.newBuilder()
+                        .build()
+                        .send(request, HttpResponse.BodyHandlers.ofString()))
+                        .map(httpResponse -> {
+                            if (httpResponse.statusCode() / 100 == 2) {
+                                return httpResponse;
+                            } else {
+                                throw new ElasticsearchInitializationException(String.format(
+                                        "Cannot create Elasticsearch %s: Http Code %s: %s",
+                                        componentType,
+                                        httpResponse.statusCode(),
+                                        httpResponse.body()));
+                            }
+                        })
+                        .orElseThrow(ex -> {
+                            throw new ElasticsearchInitializationException(
+                                    "Cannot create Elasticsearch " + componentType, ex);
+                        }));
+
+    }
+
+    private Optional<String> getElasticsearchFile(String fileType) {
+        String filePath = fileType.equals("policy")
+                ? "/elasticsearch/policies" : String.format("/elasticsearch/%ss", fileType);
+        String policyFile = BaseElasticsearchClient
+                .getIndexByType(ESIndexTypeEnum.WRITE_ONCE) + "_" + fileType + ".json";
+
+        return loadFilesInDirectory(filePath)
+                .map(pairList -> pairList
+                        .stream()
+                        .filter(policy -> policy.getLeft().equals(policyFile))
+                        .findFirst()
+                        .map(Pair::getRight)
+                ).orElseThrow(ex -> {
+                    throw new ElasticsearchInitializationException("Cannot load Elasticsearch " + fileType + " file",
+                            ex);
+                });
     }
 
     private Try<List<Pair<String, String>>> loadFilesInDirectory(String directoryPath) {
@@ -265,11 +416,9 @@ public abstract class ClientFactory {
                                         this.getClass().getResourceAsStream(directoryPath + "/" + fileName),
                                         Charset.defaultCharset());
                                 return Pair.of(fileName, fileContent);
-                            }).getOrElseGet(ex -> {
-                                contextLogger.error("Exception thrown when loading file "
-                                        + fileName, ex);
-                                throw new ElasticsearchMappingLoadingException(
-                                        "Cannot load Elasticsearch schemas or mappings");
+                            }).orElseThrow(ex -> {
+                                throw new ElasticsearchInitializationException(
+                                        "Cannot load Elasticsearch schemas or mappings", ex);
                             })
                     )
                     .collect(Collectors.toList());

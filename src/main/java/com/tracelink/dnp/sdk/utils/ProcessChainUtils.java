@@ -41,6 +41,26 @@ public class ProcessChainUtils {
     }
 
     /**
+     * extract schemaVersion from TLDB request payload
+     *
+     * @param jsonNode jsonNode of TLDB request payload
+     * @return id
+     */
+    public static Try<Integer> extractSchemaVersion(JsonNode jsonNode) {
+        return Try.of(() -> {
+            JsonNode idNode = jsonNode.get(JsonAttributes.SCHEMA_VERSION);
+            if (idNode != null) {
+                return jsonNode.get(JsonAttributes.SCHEMA_VERSION).asInt();
+            }
+            return 0;
+        });
+    }
+
+    public static Try<Integer> extractSchemaVersion(JsonObject jsonObject) throws Exception {
+        return extractDataVersion(convertToJsonNodeFromJsonObject(jsonObject));
+    }
+
+    /**
      * extract objectType from TLDB request payload
      *
      * @param jsonNode jsonNode of TLDB request payload

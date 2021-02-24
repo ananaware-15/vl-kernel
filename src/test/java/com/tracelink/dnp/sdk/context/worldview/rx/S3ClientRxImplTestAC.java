@@ -22,6 +22,7 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
@@ -39,6 +40,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 
 /**
  * Tests for the S3ClientImpl class with Access Controls enabled
@@ -116,6 +120,12 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 .when(deniedWvAccessControls, "hasAccess", Mockito.anyString(), Mockito.anyMap(),
                         Mockito.any(), Mockito.anyBoolean(), Mockito.any());
 
+        MessageClientRx messageClientRxMock = Mockito.mock(MessageClientRx.class);
+        PowerMockito.when(messageClientRxMock.publishFact(anyString(), any()))
+                .thenAnswer(invocation -> {
+                    return Completable.complete();
+                });
+
         client1 = new S3ClientRxImpl(
                 Vertx.vertx(),
                 DnpHeaderDataAdapter.from(eventHeadersMock),
@@ -125,7 +135,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 s3MetricRegistry,
                 schemaValidator,
                 dnpPolicyClientRxImplMock,
-                Mockito.mock(MessageClientRx.class),
+                messageClientRxMock,
                 false,
                 wvAccessControls,
                 contextLogger,
@@ -141,7 +151,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 s3MetricRegistry,
                 schemaValidator,
                 dnpPolicyClientRxImplMock,
-                Mockito.mock(MessageClientRx.class),
+                messageClientRxMock,
                 false,
                 deniedWvAccessControls,
                 contextLogger,

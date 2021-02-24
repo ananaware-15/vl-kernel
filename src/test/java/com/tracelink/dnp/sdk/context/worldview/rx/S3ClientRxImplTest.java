@@ -26,6 +26,7 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
@@ -58,6 +59,8 @@ import java.util.Random;
 import java.util.Set;
 
 import static org.junit.Assert.assertNotNull;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 
 /**
  * Tests for the S3ClientRxImpl class
@@ -73,6 +76,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     private static MeterRegistry registry;
     private static DnpContextRx dnpContextRxMock;
     private static DnpPolicyClientRxImpl dnpPolicyClientRxImplMock;
+    private static MessageClientRx messageClientRxMock;
     private static S3ClientRxImpl s3ClientRx;
 
     public static final String AWS_SERVICE_EXCEPTION = "aws service exception.";
@@ -131,7 +135,12 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn, linkingOffObjectTypes, contextLogger);
 
-        // s3ClientRxUnderTest = new S3ClientRxFactory(dnpContextRxMock, moduleContext,Vertx.vertx()).createClient();
+        messageClientRxMock = Mockito.mock(MessageClientRx.class);
+        PowerMockito.when(messageClientRxMock.publishFact(anyString(), any()))
+                .thenAnswer(invocation -> {
+                    return Completable.complete();
+                });
+
         S3ClientRxImpl s3ClientRx = new S3ClientRxImpl(
                 Vertx.vertx(),
                 DnpHeaderDataAdapter.from(eventHeadersMock),
@@ -141,7 +150,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 s3MetricRegistry,
                 schemaValidator,
                 dnpPolicyClientRxImplMock,
-                Mockito.mock(MessageClientRx.class),
+                messageClientRxMock,
                 false,
                 wvAccessControls,
                 contextLogger,
@@ -151,15 +160,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         s3ClientRxUnderTest = PowerMockito.spy(s3ClientRx);
         unauthorizedS3ClientRxUnderTest = PowerMockito.spy(s3ClientRx);
 
-//        Map<String, String> metadata = new HashMap<>();
-//        metadata.put("ownerId", ownerId);
-//        metadata.put("schemaId", "user-schema.json");
-//        metadata.put("schemaVersion", "1");
-//        PowerMockito.doReturn(Single.just(metadata))
-//                .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
-//
-//        PowerMockito.doReturn(Single.just(metadata))
-//                .when(unauthorizedS3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
         PowerMockito.doReturn(false)
                 .when((BaseS3Client) unauthorizedS3ClientRxUnderTest, "hasAccess", Mockito.anyString(),
                         Mockito.anyMap());

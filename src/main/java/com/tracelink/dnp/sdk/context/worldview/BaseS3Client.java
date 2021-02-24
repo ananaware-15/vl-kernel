@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -44,6 +45,7 @@ import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.security.AccessControlHelper;
 import com.tracelink.wv.utils.util.json.JsonAttributes;
 import com.tracelink.wv.utils.util.json.JsonUtils;
+import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -1203,18 +1205,30 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         pack.setContextLogger(contextLogger);
 
         // todo: need to replace the below with the actual model that is fetched from MDM
-        JsonNode dataModel = ProcessChainUtils.createEmptyNode();
+        JsonNode dataModel = new ObjectMapper().readTree("{\"data\":{\"dataMesh\":{\"isDataMeshFact\":true}}}");
+
+        // populate the required fields
+        JsonObject jsonObject = action == FactGenerator.Action.DELETE ? objectFromStore : objectFromRequest;
+        String objectId = ProcessChainUtils.extractId(jsonObject).get();
+        String schemaId = ProcessChainUtils.extractSchemaId(jsonObject).get();
+        int schemaVersion = ProcessChainUtils.extractSchemaVersion(jsonObject).get();
+
+        JsonNode payloadFromRequest = ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromRequest);
+        JsonNode payloadFromStore = ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromStore);
+
+        String onBehalfOfApplication = "";
+        String reasonForChange = "";
 
         PipelineRequestContext context = PipelineRequestContext.builder()
                 .setDataModel(dataModel)
-                .setObjectId(ProcessChainUtils.extractId(dataModel).get())
-                .setObjectSchemaName(ProcessChainUtils.extractObjectType(dataModel).get())
-                .setObjectSchemaVersion(ProcessChainUtils.extractDataVersion(dataModel).get())
-                .setOnBehalfOfApplication("onBehalfOfApplication")
-                .setPayloadFromRequest(ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromRequest))
-                .setPayloadFromStore(ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromStore))
+                .setObjectId(objectId)
+                .setObjectSchemaName(schemaId)
+                .setObjectSchemaVersion(schemaVersion)
+                .setOnBehalfOfApplication(onBehalfOfApplication)
+                .setPayloadFromRequest(payloadFromRequest)
+                .setPayloadFromStore(payloadFromStore)
                 .setAction(action)
-                .setReasonForChange("")
+                .setReasonForChange(reasonForChange)
                 .build();
         pack.setPipelineRequestContextList(Arrays.asList(context));
 
@@ -1290,11 +1304,11 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     /**
      * Publish fact message using MessageClientRx
      *
-     * @param contextPack contextPack
-     * @return PipelineRequestContextPack
+     * @param factMessage factMessage
+     * @return Completable
      * @throws WvClientException in case of MessageClientRx is not initialized
      */
-    public PipelineRequestContextPack publishFactMessageRx(PipelineRequestContextPack contextPack)
+    public Completable publishFactMessageRx(DatameshPipelineManagerDataMeshFactV1 factMessage)
             throws WvClientException {
         if (messageClientRx == null) {
             String message = "Unable to publish fact message: MessageClientRx passed to S3ClientRx instance is null";
@@ -1302,44 +1316,13 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             throw new WvClientException(message);
         }
 
-        contextPack.getPipelineRequestContextList()
-                .stream()
-                .filter(context -> context.getDataMeshFactMessage() != null)
-                .forEach(context -> {
-                    DatameshPipelineManagerDataMeshFactV1 factMessage = context.getDataMeshFactMessage();
-                    this.messageClientRx.publishFact(ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE, factMessage)
-                            .doOnComplete(() -> contextLogger.info("Successfully published fact message"))
-                            .doOnError(e -> contextLogger.error("Failed to publish fact message", e));
+        return this.messageClientRx.publishFact(
+                ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE, factMessage)
+                .doOnComplete(() -> {
+                    contextLogger.info("Successfully published fact message");
+                })
+                .doOnError(e -> {
+                    contextLogger.error("Failed to publish fact message", e);
                 });
-
-        return contextPack;
-    }
-
-    /**
-     * Publish fact message using MessageClient (non-rx)
-     *
-     * @param contextPack contextPack
-     * @return PipelineRequestContextPack
-     * @throws WvClientException in case of MessageClient is not initialized
-     */
-    public PipelineRequestContextPack publishFactMessage(PipelineRequestContextPack contextPack)
-            throws WvClientException {
-        if (messageClient == null) {
-            String message = "Unable to publish fact message: MessageClient passed to S3Client instance is null";
-            contextLogger.info(message);
-            throw new WvClientException(message);
-        }
-
-        contextPack.getPipelineRequestContextList()
-                .stream()
-                .filter(context -> context.getDataMeshFactMessage() != null)
-                .forEach(context -> {
-                    DatameshPipelineManagerDataMeshFactV1 factMessage = context.getDataMeshFactMessage();
-                    this.messageClientRx.publishFact(ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE, factMessage)
-                            .doOnComplete(() -> contextLogger.info("Successfully published fact message"))
-                            .doOnError(e -> contextLogger.error("Failed to publish fact message", e));
-                });
-
-        return contextPack;
     }
 }

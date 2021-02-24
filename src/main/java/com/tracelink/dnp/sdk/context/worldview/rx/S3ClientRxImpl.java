@@ -21,7 +21,7 @@ import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.factgen.FactGenerator;
-import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
+import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.util.json.JsonAttributes;
@@ -46,6 +46,7 @@ import software.amazon.awssdk.services.s3.model.CompletedPart;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadRequest;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
+import software.amazon.awssdk.services.s3.model.DeleteObjectResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
@@ -561,7 +562,11 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             Map<String, String> metadata = pair.getRight();
                             if (hasAccess(keyRelative, metadata)) {
                                 return deleteObjectInternal(s3TypeEnum, keyRelative, metadata)
-                                        .map(isDeleted -> Pair.of(keyRelative, isDeleted));
+                                        .map(isDeleted -> Pair.of(keyRelative, isDeleted))
+                                        .onErrorResumeNext(e -> {
+                                            contextLogger.debug("Failed to delete object with id: {}", keyRelative, e);
+                                            return Single.just(Pair.of(keyRelative, false));
+                                        });
                             } else {
                                 contextLogger.debug("The user does not have access to delete key: {}", keyRelative);
                                 return Single.just(Pair.of(keyRelative, false));
@@ -892,17 +897,22 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             action = FactGenerator.Action.UPDATE;
                         }
                         return processPipelineRequest(jsonObject, new JsonObject(), action)
-                                .map(contextPack -> {
-                                    if (isFactGenerationDisabled) {
-                                        contextLogger.info("Fact generation is disabled");
-                                        return contextPack;
+                                .flatMap(contextPack -> {
+                                    var factMessage = contextPack.getPipelineRequestContextList().stream()
+                                            .filter(context -> context.getDataMeshFactMessage() != null)
+                                            .findFirst()
+                                            .map(PipelineRequestContext::getDataMeshFactMessage)
+                                            .orElse(null);
+                                    if (isFactGenerationDisabled || factMessage == null) {
+                                        contextLogger.info("Factgen is disabled or fact message is null");
+                                        return putObjectInternal(s3TypeEnum, keyRelative, bytes,
+                                                "application/octet-stream", metadataToS3, update);
                                     } else {
-                                        return publishFactMessageRx(contextPack);
+                                        return publishFactMessageRx(factMessage)
+                                                .andThen(putObjectInternal(s3TypeEnum, keyRelative, bytes,
+                                                        "application/octet-stream", metadataToS3, update));
                                     }
-                                })
-                                .map(PipelineRequestContextPack::getPipelineRequestContextList)
-                                .flatMap(contexts -> putObjectInternal(s3TypeEnum, keyRelative, bytes,
-                                        "application/octet-stream", metadataToS3, false));
+                                });
                     }
                 });
     }
@@ -963,6 +973,21 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             S3TypeEnum s3TypeEnum,
             String keyRelative,
             Map<String, String> metadata) {
+
+        boolean isModeledObject = metadata.containsKey(JsonAttributes.SCHEMA_ID);
+        return (isModeledObject
+                ? deleteModeledObjectInternal(s3TypeEnum, keyRelative)
+                : deleteUnmodeledObjectInternal(s3TypeEnum, keyRelative))
+                .map(deleteObjectResponse -> {
+                    contextLogger.debug("Successfully deleted object with key: {}", keyRelative);
+                    return true;
+                }).onErrorResumeNext(e -> {
+                    contextLogger.debug("Failed to deleted object with key: {}", keyRelative, e);
+                    return Single.error(e);
+                });
+    }
+
+    private Single<DeleteObjectResponse> deleteModeledObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
         String bucket = getBucketByType(s3TypeEnum);
         String fullKey = generateKey(s3TypeEnum, keyRelative);
 
@@ -971,56 +996,41 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 .key(fullKey)
                 .build();
 
-        if (metadata.containsKey(JsonAttributes.SCHEMA_ID)) {
-            // modeled object
-            return getModeledObjectInternal(s3TypeEnum, keyRelative).toSingle()
-                    .flatMap(objectFromStore -> {
-                        if (isDeltaCalculationNeeded(objectFromStore)) {
-                            return processPipelineRequest(new JsonObject(), objectFromStore,
-                                    FactGenerator.Action.DELETE)
-                                    .map(contextPack -> {
-                                        if (isFactGenerationDisabled) {
-                                            contextLogger.info("Fact generation is disabled");
-                                            return contextPack;
-                                        } else {
-                                            return publishFactMessageRx(contextPack);
-                                        }
-                                    })
-                                    .map(PipelineRequestContextPack::getPipelineRequestContextList)
-                                    .map(contexts -> ScheduledRxUtils.singleFromFuture(
-                                            s3AsyncClient.deleteObject(request)))
-                                    .map(deleteObjectResponse -> {
-                                        contextLogger.debug("Successfully deleted object with key: {}", keyRelative);
-                                        return true;
-                                    })
-                                    .onErrorResumeNext(e -> {
-                                        contextLogger.debug("Failed to deleted object with key: {}", keyRelative, e);
-                                        return Single.just(false);
-                                    });
-                        } else {
-                            return ScheduledRxUtils.singleFromFuture(s3AsyncClient.deleteObject(request))
-                                    .map(deleteObjectResponse -> {
-                                        contextLogger.debug("Successfully deleted object with key: {}", keyRelative);
-                                        return true;
-                                    })
-                                    .onErrorResumeNext(e -> {
-                                        contextLogger.debug("Failed to deleted object with key: {}", keyRelative, e);
-                                        return Single.just(false);
-                                    });
-                        }
-                    });
-        } else {
-            // unmodeled object
-            return ScheduledRxUtils.singleFromFuture(s3AsyncClient.deleteObject(request))
-                    .map(deleteObjectResponse -> {
-                        contextLogger.debug("Successfully deleted object with key: {}", keyRelative);
-                        return true;
-                    })
-                    .onErrorResumeNext(e -> {
-                        contextLogger.debug("Failed to deleted object with key: {}", keyRelative, e);
-                        return Single.just(false);
-                    });
-        }
+        return getModeledObjectInternal(s3TypeEnum, keyRelative).toSingle()
+                .flatMap(objectFromStore -> {
+                    if (isDeltaCalculationNeeded(objectFromStore)) {
+                        return processPipelineRequest(new JsonObject(), objectFromStore,
+                                FactGenerator.Action.DELETE)
+                                .flatMap(contextPack -> {
+                                    var factMessage = contextPack.getPipelineRequestContextList().stream()
+                                            .filter(context -> context.getDataMeshFactMessage() != null)
+                                            .findFirst()
+                                            .map(PipelineRequestContext::getDataMeshFactMessage)
+                                            .orElse(null);
+                                    if (isFactGenerationDisabled || factMessage == null) {
+                                        contextLogger.info("Factgen is disabled or fact message is null");
+                                        return ScheduledRxUtils.singleFromFuture(s3AsyncClient.deleteObject(request));
+                                    } else {
+                                        return publishFactMessageRx(factMessage).andThen(ScheduledRxUtils
+                                                .singleFromFuture(s3AsyncClient.deleteObject(request)));
+                                    }
+                                });
+                    } else {
+                        return ScheduledRxUtils.singleFromFuture(s3AsyncClient.deleteObject(request));
+                    }
+                });
+    }
+
+    private Single<DeleteObjectResponse> deleteUnmodeledObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
+        String bucket = getBucketByType(s3TypeEnum);
+        String fullKey = generateKey(s3TypeEnum, keyRelative);
+
+        DeleteObjectRequest request = DeleteObjectRequest.builder()
+                .bucket(bucket)
+                .key(fullKey)
+                .build();
+
+        return ScheduledRxUtils.singleFromFuture(s3AsyncClient.deleteObject(request));
     }
 
     /**

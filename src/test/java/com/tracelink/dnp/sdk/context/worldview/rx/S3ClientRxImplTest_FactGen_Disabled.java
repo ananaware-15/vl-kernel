@@ -17,10 +17,11 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.reactivex.Completable;
+import io.reactivex.Single;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
@@ -29,15 +30,18 @@ import org.junit.BeforeClass;
 import org.junit.Ignore;
 import org.junit.Test;
 import org.mockito.Mockito;
+import org.powermock.api.mockito.PowerMockito;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.spy;
-import static org.powermock.api.mockito.PowerMockito.doAnswer;
 
 @Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 public class S3ClientRxImplTest_FactGen_Disabled extends S3ClientTestBase {
@@ -50,6 +54,7 @@ public class S3ClientRxImplTest_FactGen_Disabled extends S3ClientTestBase {
     private static MeterRegistry registry;
     private static DnpContextRx dnpContextRxMock;
     private static DnpPolicyClientRxImpl dnpPolicyClientRxImplMock;
+    private static MessageClientRx messageClientRxMock;
     private static TLAuthzTokenClient tokenClientMock;
     private static EventHeaders eventHeadersMock;
 
@@ -97,10 +102,12 @@ public class S3ClientRxImplTest_FactGen_Disabled extends S3ClientTestBase {
 
         s3ClientRxUnderTest = spy(s3ClientRx);
 
-        doAnswer(invocationOnMock -> {
-            totalFactMessagesPublished++;
-            return invocationOnMock.getArgument(0);
-        }).when(s3ClientRxUnderTest).publishFactMessageRx(any(PipelineRequestContextPack.class));
+        Map<String, String> metadata = new HashMap<>();
+        metadata.put("ownerId", ownerId);
+        metadata.put("schemaId", "user-schema.json");
+        metadata.put("schemaVersion", "1");
+        PowerMockito.doReturn(Single.just(metadata))
+                .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
     }
 
     @Test
@@ -371,6 +378,13 @@ public class S3ClientRxImplTest_FactGen_Disabled extends S3ClientTestBase {
 
         tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null);
         Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
+
+        messageClientRxMock = Mockito.mock(MessageClientRx.class);
+        PowerMockito.when(messageClientRxMock.publishFact(anyString(), any()))
+                .thenAnswer(invocation -> {
+                    totalFactMessagesPublished++;
+                    return Completable.complete();
+                });
     }
 
 }

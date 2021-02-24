@@ -6,8 +6,10 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBase;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
@@ -17,10 +19,11 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.reactivex.Completable;
+import io.reactivex.Single;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
@@ -29,20 +32,23 @@ import org.junit.BeforeClass;
 import org.junit.Ignore;
 import org.junit.Test;
 import org.mockito.Mockito;
+import org.powermock.api.mockito.PowerMockito;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.spy;
-import static org.powermock.api.mockito.PowerMockito.doAnswer;
 
 @Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
 
-    static S3ClientRxImpl s3ClientRxUnderTest;
+    static S3ClientRxImpl s3ClientRxUnderTest, s3ClientRxUnderTestFailing;
     static String appName = "s3ClientAppRx-Tester";
     static String dataspace = "default";
     static String ownerId = "tracelink";
@@ -50,6 +56,7 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
     private static MeterRegistry registry;
     private static DnpContextRx dnpContextRxMock;
     private static DnpPolicyClientRxImpl dnpPolicyClientRxImplMock;
+    private static MessageClientRx messageClientRxMock, messageClientRxFailingMock;
     private static TLAuthzTokenClient tokenClientMock;
     private static EventHeaders eventHeadersMock;
 
@@ -90,17 +97,38 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
                 s3MetricRegistry,
                 schemaValidator,
                 dnpPolicyClientRxImplMock,
-                Mockito.mock(MessageClientRx.class),
+                messageClientRxMock,
                 false,
                 wvAccessControls,
                 contextLogger, moduleContext);
 
         s3ClientRxUnderTest = spy(s3ClientRx);
 
-        doAnswer(invocationOnMock -> {
-            totalFactMessagesPublished++;
-            return invocationOnMock.getArgument(0);
-        }).when(s3ClientRxUnderTest).publishFactMessageRx(any(PipelineRequestContextPack.class));
+        Map<String, String> metadata = new HashMap<>();
+        metadata.put("ownerId", ownerId);
+        metadata.put("schemaId", "user-schema.json");
+        metadata.put("schemaVersion", "1");
+        PowerMockito.doReturn(Single.just(metadata))
+                .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
+
+        S3ClientRxImpl s3ClientRxFailing = new S3ClientRxImpl(
+                Vertx.vertx(),
+                DnpHeaderDataAdapter.from(eventHeadersMock),
+                awsClientConfiguration,
+                awsS3Client,
+                awsAsyncS3Client,
+                s3MetricRegistry,
+                schemaValidator,
+                dnpPolicyClientRxImplMock,
+                messageClientRxFailingMock,
+                false,
+                wvAccessControls,
+                contextLogger, moduleContext);
+
+        s3ClientRxUnderTestFailing = spy(s3ClientRxFailing);
+
+        PowerMockito.doReturn(Single.just(metadata))
+                .when(s3ClientRxUnderTestFailing, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
     }
 
     @Test
@@ -138,6 +166,28 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
                 .test().awaitCount(1).assertNoErrors();
 
         int expectedFactMessagesPublishedInThisTest = 1;
+        Assert.assertEquals(factMessagesPublishedPriorToThisTest + expectedFactMessagesPublishedInThisTest, totalFactMessagesPublished);
+    }
+
+    @Test
+    public void testPutObject_Failing() {
+        String testKey = "testPutObject_Failing";
+        int factMessagesPublishedPriorToThisTest = totalFactMessagesPublished;
+
+        JsonObject jsonObject = getTestObject();
+
+        // put the object
+        s3ClientRxUnderTestFailing.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
+                .doOnSuccess(response -> {
+                    Assert.fail();
+                })
+                .doOnError(throwable -> {
+                    Assert.assertNotNull(throwable);
+
+                })
+                .test().awaitCount(1);
+
+        int expectedFactMessagesPublishedInThisTest = 0;
         Assert.assertEquals(factMessagesPublishedPriorToThisTest + expectedFactMessagesPublishedInThisTest, totalFactMessagesPublished);
     }
 
@@ -192,6 +242,48 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
     }
 
     @Test
+    public void testPutAndUpdateObject_Failing() throws Exception {
+        String testKey = "testPutAndUpdateObject_Failing";
+        int factMessagesPublishedPriorToThisTest = totalFactMessagesPublished;
+
+        JsonObject jsonObject1 = getTestObject();
+
+        // disable fact generation for put
+        PowerMockito.doReturn(false)
+                .when((BaseS3Client) s3ClientRxUnderTestFailing, "isDeltaCalculationNeeded", any(JsonObject.class));
+
+        // put the object
+        s3ClientRxUnderTestFailing.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject1, S3Options.builder().build())
+                .doOnSuccess(response -> {
+                    Assert.assertNotNull(response);
+                })
+                .doOnError(throwable -> {
+                    Assert.fail();
+                })
+                .test().awaitCount(1).assertNoErrors();
+
+        JsonObject jsonObject2 = getTestObject2();
+
+        // enable fact generation for update -> fails to publish fact message
+        PowerMockito.doReturn(true)
+                .when((BaseS3Client) s3ClientRxUnderTestFailing, "isDeltaCalculationNeeded", any(JsonObject.class));
+
+        // update the object
+        s3ClientRxUnderTestFailing.updateModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject2, S3Options.builder().build())
+                .doOnSuccess(response -> {
+                    Assert.fail();
+                })
+                .doOnError(throwable -> {
+                    Assert.assertNotNull(throwable);
+
+                })
+                .test().awaitCount(1);
+
+        int expectedFactMessagesPublishedInThisTest = 0;
+        Assert.assertEquals(factMessagesPublishedPriorToThisTest + expectedFactMessagesPublishedInThisTest, totalFactMessagesPublished);
+    }
+
+    @Test
     public void testPutAndDeleteObject() {
         String testKey = "testPutAndDeleteObject";
         int factMessagesPublishedPriorToThisTest = totalFactMessagesPublished;
@@ -235,6 +327,45 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
                 .test().awaitCount(1).assertNoErrors();
 
         int expectedFactMessagesPublishedInThisTest = 2;
+        Assert.assertEquals(factMessagesPublishedPriorToThisTest + expectedFactMessagesPublishedInThisTest, totalFactMessagesPublished);
+    }
+
+    @Test
+    public void testPutAndDeleteObject_Failing() throws Exception {
+        String testKey = "testPutAndDeleteObject_Failing";
+        int factMessagesPublishedPriorToThisTest = totalFactMessagesPublished;
+
+        JsonObject jsonObject1 = getTestObject();
+
+        // disable fact generation for put
+        PowerMockito.doReturn(false)
+                .when((BaseS3Client) s3ClientRxUnderTestFailing, "isDeltaCalculationNeeded", any(JsonObject.class));
+
+        // put the object
+        s3ClientRxUnderTestFailing.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject1, S3Options.builder().build())
+                .doOnSuccess(response -> {
+                    Assert.assertNotNull(response);
+                })
+                .doOnError(throwable -> {
+                    Assert.fail();
+                })
+                .test().awaitCount(1).assertNoErrors();
+
+        // enable fact generation for delete -> fails to publish fact message
+        PowerMockito.doReturn(true)
+                .when((BaseS3Client) s3ClientRxUnderTestFailing, "isDeltaCalculationNeeded", any(JsonObject.class));
+
+        // update the object
+        s3ClientRxUnderTestFailing.deleteObject(S3TypeEnum.DYNAMIC, testKey)
+                .doOnSuccess(response -> {
+                    Assert.fail();
+                })
+                .doOnError(throwable -> {
+                    Assert.assertNotNull(throwable);
+                })
+                .test().awaitCount(1);
+
+        int expectedFactMessagesPublishedInThisTest = 0;
         Assert.assertEquals(factMessagesPublishedPriorToThisTest + expectedFactMessagesPublishedInThisTest, totalFactMessagesPublished);
     }
 
@@ -284,6 +415,63 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
                 .test().awaitCount(1);
 
         int expectedFactMessagesPublishedInThisTest = 20;
+        Assert.assertEquals(factMessagesPublishedPriorToThisTest + expectedFactMessagesPublishedInThisTest, totalFactMessagesPublished);
+    }
+
+    @Test
+    public void testPutAndDeleteObjects_Failing() throws Exception {
+        List<String> testKeys = new ArrayList<>();
+        int factMessagesPublishedPriorToThisTest = totalFactMessagesPublished;
+
+        // disable fact generation for put
+        PowerMockito.doReturn(false)
+                .when((BaseS3Client) s3ClientRxUnderTestFailing, "isDeltaCalculationNeeded", any(JsonObject.class));
+
+        // put 10 test objects
+        for (int i = 0; i < 10; i++) {
+            String key = "my-test-key-2-" + i;
+            testKeys.add(key);
+            s3ClientRxUnderTestFailing.putModeledObject(S3TypeEnum.DYNAMIC, key, getTestObject(), S3Options.builder().build())
+                    .doOnSuccess(response -> {
+                        Assert.assertNull(response);
+                    })
+                    .doOnError(throwable -> {
+                        Assert.assertNull(throwable);
+                    })
+                    .test().awaitCount(1);
+        }
+
+        // enable fact generation for delete -> fails to publish fact message
+        PowerMockito.doReturn(true)
+                .when((BaseS3Client) s3ClientRxUnderTestFailing, "isDeltaCalculationNeeded", any(JsonObject.class));
+
+        // delete the test objects
+        s3ClientRxUnderTestFailing.deleteObjects(S3TypeEnum.DYNAMIC, testKeys)
+                .doOnSuccess(response -> {
+                    Assert.assertNotNull(response);
+                    Assert.assertEquals(0, response.size());
+                })
+                .doOnError(throwable -> {
+                    Assert.assertNull(throwable);
+                })
+                .test().awaitCount(1);
+
+        // try to get a deleted object - expecting to fail (key not found)
+        s3ClientRxUnderTestFailing.getUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, testKeys.get(0))
+                .doOnSuccess(result -> {
+                    Assert.assertNotNull(result);
+                })
+                .doOnError(throwable -> {
+                    Assert.assertNull(throwable);
+                })
+                .isEmpty()
+                .map(isEmpty -> {
+                    Assert.assertFalse(isEmpty);
+                    return isEmpty;
+                })
+                .test().awaitCount(1);
+
+        int expectedFactMessagesPublishedInThisTest = 0;
         Assert.assertEquals(factMessagesPublishedPriorToThisTest + expectedFactMessagesPublishedInThisTest, totalFactMessagesPublished);
     }
 
@@ -349,7 +537,6 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
                 );
     }
 
-
     private static void initMocks() {
 
         registry = Mockito.mock(MeterRegistry.class);
@@ -372,6 +559,19 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
 
         tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null);
         Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
+
+        messageClientRxMock = Mockito.mock(MessageClientRx.class);
+        PowerMockito.when(messageClientRxMock.publishFact(anyString(), any()))
+                .thenAnswer(invocation -> {
+                    totalFactMessagesPublished++;
+                    return Completable.complete();
+                });
+
+        messageClientRxFailingMock = Mockito.mock(MessageClientRx.class);
+        PowerMockito.when(messageClientRxFailingMock.publishFact(anyString(), any()))
+                .thenAnswer(invocation -> {
+                    return Completable.error(new BadRequestException("Failed to publish fact message"));
+                });
     }
 
 }

@@ -18,6 +18,8 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.reactivex.Completable;
+import io.reactivex.Single;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
@@ -25,11 +27,17 @@ import org.junit.Assert;
 import org.junit.Ignore;
 import org.junit.Test;
 import org.mockito.Mockito;
+import org.powermock.api.mockito.PowerMockito;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 
 /**
  * Tests for the S3ClientImpl class with Access Controls enabled
@@ -41,7 +49,7 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
     private final String dataspace = "default";
     private final String testKey = "testPutAndGetModeledObject_Linking";
 
-    public S3ClientRx createS3ClientsUnderTest(boolean isLinkingOn, Set<String> linkingOffObjectTypes) {
+    public S3ClientRx createS3ClientsUnderTest(boolean isLinkingOn, Set<String> linkingOffObjectTypes) throws Exception {
         MeterRegistry registry = Mockito.mock(MeterRegistry.class);
         MicrometerMetricsOptions options = new MicrometerMetricsOptions(); //(MicrometerMetricsOptions.class);
         BackendRegistries.setupBackend(options);
@@ -75,7 +83,13 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
 
         DnpPolicyClientRxImpl dnpPolicyClientRxImplMock = Mockito.mock(DnpPolicyClientRxImpl.class);
 
-        return new S3ClientRxImpl(
+        MessageClientRx messageClientRxMock = Mockito.mock(MessageClientRx.class);
+        PowerMockito.when(messageClientRxMock.publishFact(anyString(), any()))
+                .thenAnswer(invocation -> {
+                    return Completable.complete();
+                });
+
+        S3ClientRxImpl s3ClientRx = new S3ClientRxImpl(
                 Vertx.vertx(),
                 DnpHeaderDataAdapter.from(eventHeadersMock),
                 awsClientConfiguration,
@@ -84,16 +98,28 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
                 s3MetricRegistry,
                 schemaValidator,
                 dnpPolicyClientRxImplMock,
-                Mockito.mock(MessageClientRx.class),
+                messageClientRxMock,
                 false,
                 wvAccessControls,
                 contextLogger,
                 moduleContext);
+
+        S3ClientRxImpl s3ClientRxMock = Mockito.spy(s3ClientRx);
+
+        Map<String, String> metadata = new HashMap<>();
+        metadata.put("schemaId", "dog-schema.json");
+        metadata.put("schemaVersion", "1");
+        metadata.put("objectType", "dog-schema");
+        metadata.put("ownerId", ownerId);
+        PowerMockito.doReturn(Single.just(metadata))
+                .when(s3ClientRxMock, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
+
+        return s3ClientRxMock;
     }
 
 
     @Test
-    public void testPutAndGetModeledObject_LinkingOnTrue_hasNoAccess() {
+    public void testPutAndGetModeledObject_LinkingOnTrue_hasNoAccess() throws Exception {
         S3ClientRx clientUnderTest = createS3ClientsUnderTest(true, Sets.newHashSet());
         TestResult testResult = testPutAndGetModeledObject(clientUnderTest);
         Assert.assertTrue(testResult.getEmpty());
@@ -106,7 +132,7 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
     }
 
     @Test
-    public void testPutAndGetModeledObject_LinkingOnFalse_hasAccess() {
+    public void testPutAndGetModeledObject_LinkingOnFalse_hasAccess() throws Exception {
         S3ClientRx clientUnderTest = createS3ClientsUnderTest(false, Sets.newHashSet());
         TestResult testResult = testPutAndGetModeledObject(clientUnderTest);
         Assert.assertNotNull(testResult.getResult());
@@ -118,7 +144,7 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
     }
 
     @Test
-    public void testPutAndGetModeledObject_LinkingOffObject_hasAccess() {
+    public void testPutAndGetModeledObject_LinkingOffObject_hasAccess() throws Exception {
         Set<String> linkingOffObjectTypes = new HashSet<>();
         linkingOffObjectTypes.add("dog-schema.json");
 

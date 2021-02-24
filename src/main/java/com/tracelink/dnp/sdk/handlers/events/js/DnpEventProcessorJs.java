@@ -153,11 +153,14 @@ public class DnpEventProcessorJs
     private Single<Boolean> verifyPolicy(DnpIntermediateRequest<String> input, GenericTLObject request) {
         JsonObject payload = JsonObject.mapFrom(request).orElse(new JsonObject());
         if (handlerEnforcement) {
-            String policyName = getPolicyName(input);
             return getContext(input.context())
-                    .flatMap(ctx -> ctx.policy().nativeClient().verify(policyName, payload))
-                    .doOnError(ex ->
-                            input.context().log().error("Policy verify failed [" + policyName + "]", ex));
+                    .flatMap(ctx -> ctx.contextRx().solution().id()
+                            .flatMap(id -> ctx.policy().nativeClient().verify(getPolicyName(id,
+                                    ctx.headers().event().eventTopic()), payload)
+                            )
+                    )
+                    .doOnError(ex -> input.context().log().error("Policy verify failed ["
+                            + input.context().headers().event().eventTopic() + "]", ex));
         } else {
             return Single.just(true);
         }

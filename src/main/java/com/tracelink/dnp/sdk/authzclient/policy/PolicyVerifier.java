@@ -3,31 +3,36 @@ package com.tracelink.dnp.sdk.authzclient.policy;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.authzclient.opa.DnpOpaInput;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
-import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import org.apache.commons.lang3.ArrayUtils;
-import org.apache.commons.lang3.ObjectUtils;
 
 import java.util.List;
 import java.util.Objects;
 
 public class PolicyVerifier {
-    private static final String EMPTY_OPA_RESPONSE = "{}";
     private static final String OPA_RESPONSE_KEY = "result";
-    private ContextLogger logger;
-    private TLOpaClient opaClient;
+    private static PolicyVerifier INSTANCE;
+    private final ContextLogger logger;
+    private final TLOpaClient opaClient;
     private InternalVerifier internalVerifier;
 
     /**
      * @param opa    the opa client
      * @param logger the logger
      */
-    public PolicyVerifier(TLOpaClient opa, ContextLogger logger) {
+    private PolicyVerifier(TLOpaClient opa, ContextLogger logger) {
         this.logger = logger;
         opaClient = opa;
         this.internalVerifier = new StartupVerifier(this);
+    }
 
+    public static synchronized void init(TLOpaClient opa, ContextLogger logger) {
+        INSTANCE = new PolicyVerifier(opa, logger);
+    }
+
+    public static PolicyVerifier getInstance() {
+        return INSTANCE;
     }
 
     public Single<Boolean> verify(DnpOpaInput opaInputJson, String... policyNames) {
@@ -46,17 +51,15 @@ public class PolicyVerifier {
 
     private Single<Boolean> verifySinglePolicy(String policyPackageName, String data) {
         logger.debug("verifySinglePolicy: policy input payload data {}", data);
-        return opaClient.getDataWithInput(policyPackageName + ".allow", data)
+        return opaClient.queryDataWithInput(policyPackageName + ".allow", data)
                 .map(response -> {
-                    if (response.equals(EMPTY_OPA_RESPONSE)) {
+                    if (response.isEmpty()) {
                         logger.debug("Policy not found, deny by default");
                         return false;
                     } else {
                         //result will be in the format of: {"result":true}
                         logger.debug("Policy verification result of {} {}", policyPackageName, response);
-                        return JsonObject.fromJson(response)
-                                .map(res -> res.getBoolean(OPA_RESPONSE_KEY))
-                                .orElse(false);
+                        return response.getBoolean(OPA_RESPONSE_KEY, false);
                     }
                 });
     }
@@ -78,20 +81,23 @@ public class PolicyVerifier {
         @Override
         public Single<Boolean> verify(DnpOpaInput opaInputJson, String... policyNames) {
             if (opaInputJson.hasPrometheusAsOwner()) {
-                return opaClient.getAllPolicies()
+                return opaClient.getDataForPath("localId")
                         .flatMap(policies -> {
-                            int count = ObjectUtils.defaultIfNull(policies.getJsonArray("result").size(), 0);
-                            if (count > 0) {
+                            if (!policies.isEmpty() && !policies.getJsonObject("result").isEmpty()) {
                                 //opa now has policies so switching parent internal verifier to the default verifier
+                                logger.info("Switching to default policy verifier");
                                 parent.internalVerifier = parent::doVerify;
                                 return parent.doVerify(opaInputJson, policyNames);
                             } else {
+                                logger.warn("There are still no policies in OPA");
                                 return Single.just(true);
                             }
-                        });
+                        })
+                        .doOnError(error -> logger.error("Startup verifier failed ", error));
             }
             //the operating app is not owned by Prometheus therefore
             //switching parent internal verifier to the default verifier
+            logger.info("Switching to default policy verifier");
             parent.internalVerifier = parent::doVerify;
             return parent.doVerify(opaInputJson, policyNames);
         }

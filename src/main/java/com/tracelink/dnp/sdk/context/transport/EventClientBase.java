@@ -294,7 +294,7 @@ public class EventClientBase {
         return sb.toString();
     }
 
-    private Single<HeaderInfo> createHeaderInfo(String topic, String appName) {
+    protected Single<HeaderInfo> createHeaderInfo(String topic, String appName) {
         HeadersInternalRequestHeaderV2 eventHeader = utils.createHeaderV2(header, appName, topic);
         logger.debug("Header address info {}:{} [{}:{}]", appName, topic, id(header), id(eventHeader));
         var lookUpMan = (PrefixLookupManagerVertex) PrefixLookupRegistry.getPrefixLookupManager();
@@ -322,14 +322,16 @@ public class EventClientBase {
      * @param eventName - name of the event
      * @return Single of HeaderInfo
      */
-    private Single<HeaderInfo> createHeaderInfoUsingAlteredPrefixKey(String topic, String appName, String eventName) {
+    protected Single<HeaderInfo> createHeaderInfoUsingAlteredPrefixKey(String topic, String appName, String eventName) {
         HeadersInternalRequestHeaderV2 eventHeaderForPrefix = utils.createHeaderV2(header, appName, topic);
         HeadersInternalRequestHeaderV2 eventHeader = utils.createHeaderV2(header, appName, eventName);
+        logger.debug("Header address info {}:{} [{}:{}]", appName, topic, id(header), id(eventHeader));
         var lookUpMan = (PrefixLookupManagerVertex) PrefixLookupRegistry.getPrefixLookupManager();
         return lookUpMan.resolvePrefix(eventHeaderForPrefix, logger)
                 .map(prefix -> {
-                    String decodedHeader = Json.encode(prefix.getKey()).orElse("");
-                    logger.trace("Decoded header: " + decodedHeader);
+                    logger.info("Header address info 2 {}:{} [{}:{}]", appName, topic, prefix, id(prefix.getKey()));
+                    String decodedHeader = Json.encode(eventHeader).orElse("");
+                    logger.trace("Decoded header [{}]: {}", id(prefix.getKey()), decodedHeader);
                     return new HeaderInfo(eventName,
                             decodedHeader,
                             eventHeader.getHeaderVersion(),

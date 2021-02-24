@@ -10,12 +10,13 @@ import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
-import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBaseAC;
+import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
-import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -51,6 +52,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
 
     static String appName = "s3ClientApp-Tester";
     static String dataspace = "default";
+    static String ownerId = "tracelink";
     static String solutionId = "solutionId";
 
     private static S3ClientRxImpl clientUnderTest1, clientUnderTest2;
@@ -69,7 +71,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
         BackendRegistries.setupBackend(options);
 
         // init s3 metric registry
-        s3MetricRegistry = new S3MetricRegistry(S3ClientImpl.class, appName);
+        worldviewMetricRegistry = new WorldviewMetricRegistry(S3ClientImpl.class, appName);
 
         // load schemas
         List<String> schemas = new ArrayList<>();
@@ -106,7 +108,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
         Mockito.when(dnpContextRxMock.policy()).thenReturn(dnpPolicyClientRxImplMock);
 
 
-        TLAuthzTokenClient tokenClientMock = mockOwnerMemberships(ownerId, appName);
+        TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null);
         boolean isLinkingOn = true;
         Set<String> linkingOffObjectTypes = new HashSet<>();
 
@@ -118,13 +120,18 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
         WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn,
                 linkingOffObjectTypes, contextLogger);
 
-        S3ClientRxImpl client = new S3ClientRxImpl(
+        WvAccessControls deniedWvAccessControls = PowerMockito.spy(wvAccessControls);
+        PowerMockito.doReturn(false)
+                .when(deniedWvAccessControls, "hasAccess", Mockito.anyString(), Mockito.anyMap(),
+                        Mockito.any(), Mockito.anyBoolean(), Mockito.any());
+
+        S3ClientRxImpl client1 = new S3ClientRxImpl(
                 Vertx.vertx(),
                 DnpHeaderDataAdapter.from(eventHeadersMock),
                 awsClientConfiguration,
                 awsS3Client,
                 awsAsyncS3Client,
-                s3MetricRegistry,
+                worldviewMetricRegistry,
                 schemaValidator,
                 dnpPolicyClientRxImplMock,
                 solutionClientRxMock,
@@ -132,12 +139,38 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 wvAccessControls,
                 contextLogger,
                 moduleContext);
+        clientUnderTest1 = PowerMockito.spy(client1);
 
-        clientUnderTest1 = PowerMockito.spy(client);
+        S3ClientRxImpl client2 = new S3ClientRxImpl(
+                Vertx.vertx(),
+                DnpHeaderDataAdapter.from(eventHeadersMock),
+                awsClientConfiguration,
+                awsS3Client,
+                awsAsyncS3Client,
+                worldviewMetricRegistry,
+                schemaValidator,
+                dnpPolicyClientRxImplMock,
+                solutionClientRxMock,
+                eventClientRxMock,
+                deniedWvAccessControls,
+                contextLogger,
+                moduleContext);
+        clientUnderTest2 = PowerMockito.spy(client2);
 
-        clientUnderTest2 = PowerMockito.spy(client);
-        PowerMockito.doReturn(false)
-                .when((BaseS3Client) clientUnderTest2, "hasAccess", Mockito.anyString(), Mockito.anyMap());
+        clientUnderTest2 = new S3ClientRxImpl(
+                Vertx.vertx(),
+                DnpHeaderDataAdapter.from(eventHeadersMock),
+                awsClientConfiguration,
+                awsS3Client,
+                awsAsyncS3Client,
+                worldviewMetricRegistry,
+                schemaValidator,
+                dnpPolicyClientRxImplMock,
+                solutionClientRxMock,
+                eventClientRxMock,
+                deniedWvAccessControls,
+                contextLogger,
+                moduleContext);
 
         Pair<Map<Pair<String, String>, TLCustomizationCache.Customization>, List<String>> mockResultFromTLCache = new MutablePair<>();
         PowerMockito.doReturn(Single.just(mockResultFromTLCache))
@@ -147,7 +180,6 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
         PowerMockito.doReturn(Single.just(mockResultFromTLCache))
                 .when((BaseS3Client) clientUnderTest2, "getLatestCustomizationFromCache",
                         Mockito.anyString(), Mockito.anyString(), Mockito.any(EventClientRx.class));
-
     }
 
     @Test
@@ -852,7 +884,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
     public JsonObject getJsonObject() {
         return new JsonObject()
                 .put("schemaId", "user-schema.json")
-                .put("objectTypeSchemaVersion", 1)
+                .put("schemaVersion", 1)
                 .put("data", new JsonObject()
                         .put("partnerNodeId", ownerId)
                         .put("firstName", "Mickey")

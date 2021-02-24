@@ -4,16 +4,17 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.utils.AWSRequestSigningInterceptor;
+import com.tracelink.wv.utils.schema.SchemaType;
 import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.http.HttpHost;
 import org.elasticsearch.client.RestClient;
 
 import java.util.Arrays;
-import java.util.Collections;
 
 /**
  * Factory class to create rx Elasticsearch client
@@ -47,13 +48,19 @@ public class ElasticsearchClientRxFactory extends ClientFactory {
     public ElasticsearchClientRx createClient() {
 
         loadClients(contextLogger, dnpHeaderData.getDataSpace());
+
+        // init metric registry
+        WorldviewMetricRegistry worldviewMetricRegistry =
+                new WorldviewMetricRegistry(ElasticsearchClientRxImpl.class, dnpHeaderData.getAppName());
+
         return new ElasticsearchClientRxImpl(contextLogger,
                 dnpHeaderData,
-                awsHub.getSchemaValidator(),
+                awsHub.getSchemaValidator(SchemaType.ELASTICSEARCH),
                 wvAccessControls,
                 (RestHighLevelClient) coreClients.get(RestHighLevelClient.class),
                 (org.elasticsearch.client.RestHighLevelClient)
-                        coreClients.get(org.elasticsearch.client.RestHighLevelClient.class));
+                        coreClients.get(org.elasticsearch.client.RestHighLevelClient.class),
+                worldviewMetricRegistry);
     }
 
     /**

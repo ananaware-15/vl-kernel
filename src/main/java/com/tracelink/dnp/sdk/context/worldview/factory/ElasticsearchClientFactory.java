@@ -5,8 +5,10 @@ import com.tracelink.dnp.api.context.worldview.ElasticsearchClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.ElasticsearchClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.utils.AWSRequestSigningInterceptor;
+import com.tracelink.wv.utils.schema.SchemaType;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.http.HttpHost;
 import org.elasticsearch.client.RestClient;
@@ -35,11 +37,17 @@ public class ElasticsearchClientFactory extends ClientFactory {
     public ElasticsearchClient createClient() {
 
         loadClients(contextLogger, dnpHeaderData.getDataSpace());
+
+        // init metric registry
+        WorldviewMetricRegistry worldviewMetricRegistry =
+                new WorldviewMetricRegistry(ElasticsearchClientImpl.class, dnpHeaderData.getAppName());
+
         return new ElasticsearchClientImpl(contextLogger,
                 dnpHeaderData,
-                awsHub.getSchemaValidator(),
+                awsHub.getSchemaValidator(SchemaType.ELASTICSEARCH),
                 wvAccessControls,
-                (RestHighLevelClient) coreClients.get(RestHighLevelClient.class));
+                (RestHighLevelClient) coreClients.get(RestHighLevelClient.class),
+                worldviewMetricRegistry);
     }
 
     /**

@@ -15,7 +15,8 @@ import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
-import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.common.S3MetricsEnum;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -93,7 +94,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * @param clientConfig     {@link AwsClientConfiguration}
      * @param s3Client         Aws S3 client
      * @param s3AsyncClient    Aws S3 async client
-     * @param s3MetricRegistry S3 Metric Registry
+     * @param worldviewMetricRegistry S3 Metric Registry
      * @param schemaValidator  SchemaValidator instance to validate modeled objects against the provided schema
      * @param policyClientRx   The policyClient to use when checking authz policies
      * @param solutionClientRx The solutionClientRx to get the solutionId
@@ -107,7 +108,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             AwsClientConfiguration clientConfig,
             S3Client s3Client,
             S3AsyncClient s3AsyncClient,
-            S3MetricRegistry s3MetricRegistry,
+            WorldviewMetricRegistry worldviewMetricRegistry,
             SchemaValidator schemaValidator,
             PolicyClientRx policyClientRx,
             SolutionClientRx solutionClientRx,
@@ -116,7 +117,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             ContextLogger contextLogger,
             ModuleContext moduleContext) {
         super(vertx, headers, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
-                s3MetricRegistry, wvAccessControls, moduleContext);
+                worldviewMetricRegistry, wvAccessControls, moduleContext);
         this.policyClientRx = policyClientRx;
         this.solutionClientRx = solutionClientRx;
         this.eventClientRx = eventClientRx;
@@ -148,7 +149,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 builder.getAwsClientConfiguration(),
                 builder.getS3Client(),
                 builder.getS3AsyncClient(),
-                builder.getS3MetricRegistry(),
+                builder.getWorldviewMetricRegistry(),
                 builder.getSchemaValidator(),
                 builder.getPolicyClientRx(),
                 builder.getSolutionClientRx(),
@@ -167,7 +168,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 s3TypeEnum, keyRelative);
         Single<Boolean> action =
                 doesObjectExistInternal(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative));
-        return wrapInMetricsSingle(action, S3MetricRegistry.S3MetricsEnum.DOES_OBJECT_EXISTS);
+        return wrapInMetricsSingle(action, S3MetricsEnum.DOES_OBJECT_EXISTS);
     }
 
     /**
@@ -199,7 +200,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 finalMaxKeysToList,
                 null).toMaybe();
 
-        return wrapInMetricsMaybe(action, S3MetricRegistry.S3MetricsEnum.LIST_OBJECTS);
+        return wrapInMetricsMaybe(action, S3MetricsEnum.LIST_OBJECTS);
     }
 
     /**
@@ -234,7 +235,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 finalMaxKeysToList,
                 continuationToken).toMaybe();
 
-        return wrapInMetricsMaybe(action, S3MetricRegistry.S3MetricsEnum.LIST_NEXT_BATCH_OF_OBJECTS);
+        return wrapInMetricsMaybe(action, S3MetricsEnum.LIST_NEXT_BATCH_OF_OBJECTS);
     }
 
     /**
@@ -285,7 +286,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     return Maybe.error(ex);
                 });
 
-        return wrapInMetricsMaybe(action, S3MetricRegistry.S3MetricsEnum.GET_MODELED_OBJECT);
+        return wrapInMetricsMaybe(action, S3MetricsEnum.GET_MODELED_OBJECT);
     }
 
     /**
@@ -331,7 +332,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     return Maybe.error(ex);
                 });
 
-        return wrapInMetricsMaybe(action, S3MetricRegistry.S3MetricsEnum.GET_UNMODELED_OBJECT_AS_BYTES);
+        return wrapInMetricsMaybe(action, S3MetricsEnum.GET_UNMODELED_OBJECT_AS_BYTES);
     }
 
     /**
@@ -377,7 +378,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             }
                         });
 
-        return wrapInMetricsMaybe(action, S3MetricRegistry.S3MetricsEnum.GET_METADATA);
+        return wrapInMetricsMaybe(action, S3MetricsEnum.GET_METADATA);
     }
 
     /**
@@ -406,7 +407,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     }
                 });
 
-        return wrapInMetricsMaybe(action, S3MetricRegistry.S3MetricsEnum.GET_TAGS);
+        return wrapInMetricsMaybe(action, S3MetricsEnum.GET_TAGS);
     }
 
     /**
@@ -476,7 +477,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     });
                         });
 
-        return wrapInMetricsSingle(action, S3MetricRegistry.S3MetricsEnum.PUT_MODELED_OBJECT);
+        return wrapInMetricsSingle(action, S3MetricsEnum.PUT_MODELED_OBJECT);
     }
 
     /**
@@ -517,7 +518,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     convertMetadataKeysToSnakeCase(metadata), false);
                         });
 
-        return wrapInMetricsSingle(action, S3MetricRegistry.S3MetricsEnum.PUT_UNMODELED_OBJECT_AS_BYTES);
+        return wrapInMetricsSingle(action, S3MetricsEnum.PUT_UNMODELED_OBJECT_AS_BYTES);
     }
 
     /**
@@ -548,7 +549,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             // access control
                             metadataFromS3 = convertMetadataKeysToCamelCase(metadataFromS3);
                             // throw exception if user does not have access
-                            if (!hasAccess(keyRelative, metadataFromS3)) {
+                            if (!hasAccess(keyRelative, metadataFromS3, true)) {
                                 return Single.error(accessDeniedException());
                             }
 
@@ -605,8 +606,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             });
                         });
 
-
-        return wrapInMetricsSingle(action, S3MetricRegistry.S3MetricsEnum.UPDATE_MODELED_OBJECT);
+        return wrapInMetricsSingle(action, S3MetricsEnum.UPDATE_MODELED_OBJECT);
     }
 
     /**
@@ -655,7 +655,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     "application/octet-stream", metadataToS3, true);
                         });
 
-        return wrapInMetricsSingle(action, S3MetricRegistry.S3MetricsEnum.UPDATE_UNMODELED_OBJECT_AS_BYTES);
+        return wrapInMetricsSingle(action, S3MetricsEnum.UPDATE_UNMODELED_OBJECT_AS_BYTES);
     }
 
     /**
@@ -688,7 +688,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     return deleteObjectInternal(s3TypeEnum, keyRelative);
                 });
 
-        return wrapInMetricsSingle(action, S3MetricRegistry.S3MetricsEnum.DELETE_OBJECT);
+        return wrapInMetricsSingle(action, S3MetricsEnum.DELETE_OBJECT);
     }
 
     /**
@@ -707,7 +707,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         .map(Pair::getLeft)
                         .toList());
 
-        return wrapInMetricsSingle(action, S3MetricRegistry.S3MetricsEnum.DELETE_OBJECTS);
+        return wrapInMetricsSingle(action, S3MetricsEnum.DELETE_OBJECTS);
     }
 
     /**
@@ -730,7 +730,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 s3Options
         );
 
-        return wrapInMetricsSingle(action, S3MetricRegistry.S3MetricsEnum.GET_PRE_SIGNED_URL);
+        return wrapInMetricsSingle(action, S3MetricsEnum.GET_PRE_SIGNED_URL);
     }
 
     /**
@@ -753,7 +753,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             action = Single.error(new BadRequestException("Invalid S3PresignedRequest"));
         }
 
-        return wrapInMetricsSingle(action, S3MetricRegistry.S3MetricsEnum.GENERATE_PRESIGNED_URL);
+        return wrapInMetricsSingle(action, S3MetricsEnum.GENERATE_PRESIGNED_URL);
     }
 
     /**
@@ -773,7 +773,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 .flatMap(access -> copyObjectInternal(sourceS3Type, sourceKeyRelative,
                         destinationS3Type, destinationKeyRelative));
 
-        return wrapInMetricsSingle(action, S3MetricRegistry.S3MetricsEnum.COPY_OBJECT);
+        return wrapInMetricsSingle(action, S3MetricsEnum.COPY_OBJECT);
     }
 
     /**
@@ -788,7 +788,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         Single<PutObjectResponse> action = copyPresignedUrlObjectInternal(sourcePresignedUrl,
                 destinationS3Type, destinationKeyRelative);
 
-        return wrapInMetricsSingle(action, S3MetricRegistry.S3MetricsEnum.COPY_PRESIGNED_URL_OBJECT);
+        return wrapInMetricsSingle(action, S3MetricsEnum.COPY_PRESIGNED_URL_OBJECT);
     }
 
     private Single<String> getPresignedUrlWithAuthzCheck(S3TypeEnum s3TypeEnum, String keyRelative,
@@ -833,7 +833,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             return IOUtils.toByteArray(response.get().body());
         });
 
-        return wrapInMetricsSingle(action, S3MetricRegistry.S3MetricsEnum.GET_PRE_SIGNED_OBJECT_AS_BYTES);
+        return wrapInMetricsSingle(action, S3MetricsEnum.GET_PRE_SIGNED_OBJECT_AS_BYTES);
     }
 
     /**
@@ -852,7 +852,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
         Single<CreateMultipartUploadResponse> action = ScheduledRxUtils.singleFromFuture(response);
 
-        return wrapInMetricsSingle(action, S3MetricRegistry.S3MetricsEnum.CREATE_MULTIPART_UPLOAD);
+        return wrapInMetricsSingle(action, S3MetricsEnum.CREATE_MULTIPART_UPLOAD);
     }
 
     /**
@@ -882,7 +882,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
         Single<CompletedPart> action = ScheduledRxUtils.singleFromFuture(part);
 
-        return wrapInMetricsSingle(action, S3MetricRegistry.S3MetricsEnum.UPLOAD_PART);
+        return wrapInMetricsSingle(action, S3MetricsEnum.UPLOAD_PART);
     }
 
     /**
@@ -910,7 +910,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
         Single<CompleteMultipartUploadResponse> action = ScheduledRxUtils.singleFromFuture(response);
 
-        return wrapInMetricsSingle(action, S3MetricRegistry.S3MetricsEnum.COMPLETE_MULTIPART_UPLOAD);
+        return wrapInMetricsSingle(action, S3MetricsEnum.COMPLETE_MULTIPART_UPLOAD);
     }
 
     /**
@@ -936,7 +936,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
         Single<AbortMultipartUploadResponse> action = ScheduledRxUtils.singleFromFuture(response);
 
-        return wrapInMetricsSingle(action, S3MetricRegistry.S3MetricsEnum.ABORT_MULTIPART_UPLOAD);
+        return wrapInMetricsSingle(action, S3MetricsEnum.ABORT_MULTIPART_UPLOAD);
     }
 
     /**
@@ -1061,38 +1061,38 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         return solutionClientRx.id();
     }
 
-    /**
-     * Wrapper to wrap the result of the APIs in their respective metrics
-     *
-     * @param action action
-     * @param metric metric
-     * @param <T>    Generic type T
-     * @return Maybe T
-     */
-    private <T> Maybe<T> wrapInMetricsMaybe(Maybe<T> action, S3MetricRegistry.S3MetricsEnum metric) {
-        return Maybe.fromCallable(io.micrometer.core.instrument.Timer::start)
-                .flatMap(sample ->
-                        action.doFinally(() -> {
-                            sample.stop(s3MetricRegistry.getTimer(metric).get());
-                            s3MetricRegistry.getCounter(metric).get().increment();
-                        }));
-    }
-
-    /**
-     * Wrapper to wrap the result of the APIs in their respective metrics
-     *
-     * @param action action
-     * @param metric metric
-     * @param <T>    Generic type T
-     * @return Single T
-     */
-    private <T> Single<T> wrapInMetricsSingle(Single<T> action, S3MetricRegistry.S3MetricsEnum metric) {
-        return Single.fromCallable(io.micrometer.core.instrument.Timer::start)
-                .flatMap(sample ->
-                        action.doFinally(() -> {
-                            sample.stop(s3MetricRegistry.getTimer(metric).get());
-                            s3MetricRegistry.getCounter(metric).get().increment();
-                        }));
-    }
+//    /**
+//     * Wrapper to wrap the result of the APIs in their respective metrics
+//     *
+//     * @param action action
+//     * @param metric metric
+//     * @param <T>    Generic type T
+//     * @return Maybe T
+//     */
+//    private <T> Maybe<T> wrapInMetricsMaybe(Maybe<T> action, S3MetricsEnum metric) {
+//        return Maybe.fromCallable(io.micrometer.core.instrument.Timer::start)
+//                .flatMap(sample ->
+//                        action.doFinally(() -> {
+//                            sample.stop(WorldviewMetricRegistry. .getTimer(metric).get());
+//                            s3MetricRegistry.getCounter(metric).get().increment();
+//                        }));
+//    }
+//
+//    /**
+//     * Wrapper to wrap the result of the APIs in their respective metrics
+//     *
+//     * @param action action
+//     * @param metric metric
+//     * @param <T>    Generic type T
+//     * @return Single T
+//     */
+//    private <T> Single<T> wrapInMetricsSingle(Single<T> action, S3MetricRegistry.S3MetricsEnum metric) {
+//        return Single.fromCallable(io.micrometer.core.instrument.Timer::start)
+//                .flatMap(sample ->
+//                        action.doFinally(() -> {
+//                            sample.stop(s3MetricRegistry.getTimer(metric).get());
+//                            s3MetricRegistry.getCounter(metric).get().increment();
+//                        }));
+//    }
 
 }

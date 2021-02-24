@@ -5,7 +5,6 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
@@ -53,9 +52,6 @@ public class ProcessorTestBase extends ContextTestHelper {
     @Mock
     protected EventBus eventBus;
 
-    @Mock
-    protected TLOpaClient opaClient;
-
     @Spy
     protected Map<WVCacheConfigurationSettings, MemcachedClientDelegate>
             memcachedClientDelegateMap = Maps.newConcurrentMap();
@@ -82,8 +78,6 @@ public class ProcessorTestBase extends ContextTestHelper {
         eventBus = mock(EventBus.class);
         PowerMockito.when(vertx.eventBus()).thenReturn(eventBus);
 
-        opaClient = mock(TLOpaClient.class);
-
         vaultKeyLoader = mock(VaultKeyLoader.class);
 
         defaultConfig = new JsonObject();
@@ -92,7 +86,7 @@ public class ProcessorTestBase extends ContextTestHelper {
         defaultConfig.put("initialOutboundDataSpace", "test");
 
         TLDBDelegatorsCache.getInstance().init(vertx);
-        ProcessorTestHelper.init(vertx, defaultConfig, vaultKeyLoader, opaClient, memcachedClientDelegateMap);
+        ProcessorTestHelper.init(vertx, defaultConfig, vaultKeyLoader, memcachedClientDelegateMap);
 
     }
 

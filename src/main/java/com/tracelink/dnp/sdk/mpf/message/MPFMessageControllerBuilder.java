@@ -160,7 +160,6 @@ public class MPFMessageControllerBuilder {
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
                 .withVaultKeyLoader(contextReqs.getVaultKeyLoader())
-                .withOpaClient(contextReqs.getTlOpaClient())
                 // TODO(TLNK-22453) use MemcachedClientDelegateMap from TLApplicationVerticle
                 //  to support memcache client
                 .withMemcachedClientDelegateMap(new ConcurrentHashMap<>())

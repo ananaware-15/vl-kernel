@@ -3,7 +3,7 @@ package com.tracelink.dnp.sdk.context.policy;
 import com.tracelink.dnp.api.context.policy.PolicyClient;
 import com.tracelink.dnp.sdk.authzclient.opa.DnpOpaInput;
 import com.tracelink.dnp.sdk.authzclient.opa.EventInfo;
-import com.tracelink.dnp.sdk.authzclient.policy.PolicyVerifier;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.utils.functional.Try;

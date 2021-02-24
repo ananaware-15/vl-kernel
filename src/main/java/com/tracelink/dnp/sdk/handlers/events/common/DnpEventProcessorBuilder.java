@@ -4,7 +4,6 @@ import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.FileMonitor;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
@@ -42,7 +41,6 @@ public class DnpEventProcessorBuilder {
     private FileMonitor fileMonitor;
     private ModuleContext moduleContext;
     private VaultKeyLoader vaultKeyLoader;
-    private TLOpaClient opaClient;
     private Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
     private String prefix;
 
@@ -132,11 +130,6 @@ public class DnpEventProcessorBuilder {
         return this;
     }
 
-    public DnpEventProcessorBuilder withOpaClient(TLOpaClient opaClient) {
-        this.opaClient = opaClient;
-        return this;
-    }
-
     public DnpEventProcessorBuilder withMemcachedClientDelegateMap(
             Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap) {
         this.memcachedClientDelegateMap = memcachedClientDelegateMap;
@@ -181,10 +174,6 @@ public class DnpEventProcessorBuilder {
 
     public VaultKeyLoader getVaultKeyLoader() {
         return vaultKeyLoader;
-    }
-
-    public TLOpaClient getOpaClient() {
-        return opaClient;
     }
 
     public Map<WVCacheConfigurationSettings, MemcachedClientDelegate> getMemcachedClientDelegateMap() {
@@ -293,9 +282,6 @@ public class DnpEventProcessorBuilder {
                 }
                 if (isNull(vaultKeyLoader)) {
                     missing.add("vaultKeyLoader");
-                }
-                if (isNull(opaClient)) {
-                    missing.add("opaClient");
                 }
                 if (isNull(memcachedClientDelegateMap)) {
                     missing.add("memcachedClientDelegateMap");

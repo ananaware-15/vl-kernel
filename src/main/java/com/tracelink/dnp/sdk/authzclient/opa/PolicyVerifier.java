@@ -1,11 +1,16 @@
-package com.tracelink.dnp.sdk.authzclient.policy;
+package com.tracelink.dnp.sdk.authzclient.opa;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.authzclient.opa.DnpOpaInput;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.vertx.core.json.JsonObject;
+import io.vertx.reactivex.core.Vertx;
+import io.vertx.reactivex.core.buffer.Buffer;
+import io.vertx.reactivex.ext.web.client.HttpResponse;
+import io.vertx.reactivex.ext.web.client.WebClient;
+import io.vertx.reactivex.ext.web.codec.BodyCodec;
 import org.apache.commons.lang3.ArrayUtils;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
 import java.util.Objects;
@@ -16,6 +21,7 @@ public class PolicyVerifier {
     private final ContextLogger logger;
     private final TLOpaClient opaClient;
     private InternalVerifier internalVerifier;
+    private static boolean initialized = false;
 
     /**
      * @param opa    the opa client
@@ -27,8 +33,15 @@ public class PolicyVerifier {
         this.internalVerifier = new StartupVerifier(this);
     }
 
-    public static synchronized void init(TLOpaClient opa, ContextLogger logger) {
-        INSTANCE = new PolicyVerifier(opa, logger);
+    /**
+     * @param vertx  the vertex
+     * @param logger the logger
+     */
+    public static synchronized void init(Vertx vertx, ContextLogger logger) {
+        if (!initialized) {
+            INSTANCE = new PolicyVerifier(new TLOpaClient(vertx), logger);
+            initialized = true;
+        }
     }
 
     public static PolicyVerifier getInstance() {
@@ -100,6 +113,51 @@ public class PolicyVerifier {
             logger.info("Switching to default policy verifier");
             parent.internalVerifier = parent::doVerify;
             return parent.doVerify(opaInputJson, policyNames);
+        }
+    }
+
+    private static class TLOpaClient {
+        private static final int OPA_CLIENT_PORT = 8181;
+        private static final String OPA_CLIENT_HOST = "localhost";
+        private static final String VERSION_PREFIX = "/v1";
+        private static final String DATA_OPERATION = "/data";
+        private final WebClient httpClient;
+
+        private TLOpaClient(Vertx vertx) {
+            httpClient = WebClient.create(vertx);
+        }
+
+        /**
+         * Get a document that requires input.
+         *
+         * @param dataPath path of requested document
+         * @param input    input (must be in json format)
+         * @return calculated document
+         */
+        public Single<JsonObject> queryDataWithInput(String dataPath, String input) {
+            return Single.fromCallable(() -> httpClient
+                    .post(OPA_CLIENT_PORT, OPA_CLIENT_HOST, buildFullOpaDataPath(dataPath))
+                    .as(BodyCodec.string()))
+                    .flatMap(request -> request.rxSendBuffer(Buffer.buffer(input)))
+                    .map(HttpResponse::body)
+                    .map(JsonObject::new);
+        }
+
+        /**
+         * @param dataPath the data path.
+         * @return a json object contained at the specified data path.
+         */
+        public Single<JsonObject> getDataForPath(String dataPath) {
+            return Single.fromCallable(() -> httpClient
+                    .get(OPA_CLIENT_PORT, OPA_CLIENT_HOST, buildFullOpaDataPath(dataPath))
+                    .as(BodyCodec.string()))
+                    .flatMap(request -> request.rxSendBuffer(Buffer.buffer(StringUtils.EMPTY)))
+                    .map(HttpResponse::body)
+                    .map(JsonObject::new);
+        }
+
+        private String buildFullOpaDataPath(String partialDataPath) {
+            return VERSION_PREFIX + DATA_OPERATION + "/" + partialDataPath.replaceAll("\\.", "/");
         }
     }
 }

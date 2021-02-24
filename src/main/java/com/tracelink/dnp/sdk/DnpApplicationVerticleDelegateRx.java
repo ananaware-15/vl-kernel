@@ -22,7 +22,6 @@ import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
@@ -67,7 +66,6 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
                 .withHeader(createStartupHeaders(moduleContext, configMapAsJsonObject))
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(parent.getVaultKeyLoader())
-                .withOpaClient(parent.getOpaClient())
                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
                 .buildRx();
     }
@@ -130,7 +128,7 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
 
     @Override
     protected Single<Map<TransitionKey, Object>> buildConditionMap(ModuleContext moduleContext,
-                                                                  List<ScanRecord> scanRecords) {
+                                                                   List<ScanRecord> scanRecords) {
         return Single.just(scanRecords)
                 .flatMap(records -> Observable.fromIterable(records)
                         .flatMapSingle(record -> JavaApplicationVerticleDelegateHelper
@@ -140,7 +138,7 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
 
     @Override
     protected Single<Map<TransitionKey, Object>> buildTransitionMap(ModuleContext moduleContext,
-                                                                  List<ScanRecord> scanRecords) {
+                                                                    List<ScanRecord> scanRecords) {
         return Single.just(scanRecords)
                 .flatMap(records -> Observable.fromIterable(records)
                         .flatMapSingle(record -> JavaApplicationVerticleDelegateHelper

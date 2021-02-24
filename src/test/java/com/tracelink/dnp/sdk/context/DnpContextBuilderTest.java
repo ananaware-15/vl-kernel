@@ -38,8 +38,6 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.mockTLDBClientRxInit;
@@ -56,8 +54,6 @@ import static org.mockito.Mockito.times;
 @PrepareForTest({TLDBDelegator.class, TLDBDelegatorsCache.class, EnvironmentUtils.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class DnpContextBuilderTest extends ContextTestHelper {
-
-    private static final ExecutorService threadPool = Executors.newFixedThreadPool(1);
 
     @Before
     public void beforeEach() throws Exception {
@@ -222,7 +218,6 @@ public class DnpContextBuilderTest extends ContextTestHelper {
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withOpaClient(opaClient)
                 .build("test")
                 .blockingGet();
     }

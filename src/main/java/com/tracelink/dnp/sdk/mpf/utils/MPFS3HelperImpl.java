@@ -100,8 +100,7 @@ public class MPFS3HelperImpl implements MPFS3Helper {
                         .withHeader(MessageUtils.getHeadersFromMessage(
                                 mpfKafkaMessageInternal.getDnpMessageHeaderInternal(),
                                 moduleContext))
-                        .withVaultKeyLoader(contextReqs.getVaultKeyLoader())
-                        .withOpaClient(contextReqs.getTlOpaClient()))
+                        .withVaultKeyLoader(contextReqs.getVaultKeyLoader()))
                 .flatMap(tokenClient -> Single.just(new S3ClientRxBuilder().withVertx(vertx)
                                 .withModuleContext(moduleContext)
                                 .withDnpHeaderData(DnpHeaderDataAdapter

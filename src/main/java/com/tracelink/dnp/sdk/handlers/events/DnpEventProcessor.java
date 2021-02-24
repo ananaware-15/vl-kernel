@@ -89,7 +89,6 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
                 .withLogger(logger)
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
-                .withOpaClient(opaClient)
                 .withVaultKeyLoader(vaultKeyLoader)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .build();

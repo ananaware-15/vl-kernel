@@ -11,7 +11,6 @@ import com.tracelink.dnp.sdk.annotations.testCases.schema.FooBarSchema;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloResponseSchema;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloSchema;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -81,7 +80,6 @@ public class TLEventBusClientTest {
     private static final List<String> SYSTEM_PROPERTIES =
             Arrays.asList("local", "disableRouting", "skipVaultInit", "debugVaultInst");
     private static Vertx vertx;
-    private static TLOpaClient opaClient;
     private ModuleContext moduleContext;
     private PrefixLookupManagerVertex prefixLookupManager;
     private ContextLogger contextLogger;
@@ -97,7 +95,6 @@ public class TLEventBusClientTest {
 
         SYSTEM_PROPERTIES.forEach(prop -> System.setProperty(prop, "true"));
         Try.run(() -> zkServer = new TestingServer(2181, true));
-        opaClient = mock(TLOpaClient.class);
     }
 
     @AfterClass
@@ -283,7 +280,6 @@ public class TLEventBusClientTest {
                 .withModuleContext(moduleContext)
                 .withLogger(contextLogger)
                 .withVaultKeyLoader(mock(VaultKeyLoader.class))
-                .withOpaClient(opaClient)
                 .withHeader(headers)
                 .withMemcachedClientDelegateMap(Maps.newHashMap())
                 .withConfig(new com.tracelink.dnp.utils.parser.JsonObject())

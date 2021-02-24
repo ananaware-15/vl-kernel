@@ -11,7 +11,6 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.TLApplicationVerticle;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.models.HelloRequest;
@@ -83,9 +82,6 @@ public class EventClientRxImplTest {
     @Mock
     private ContextLogger logger;
 
-    @Mock
-    private TLOpaClient opaClient;
-
     private JsonObject defaultConfig;
     private ModuleContext moduleContext;
 
@@ -98,7 +94,6 @@ public class EventClientRxImplTest {
         eventBus = mock(EventBus.class);
 
         vertx = mock(Vertx.class);
-        opaClient = mock(TLOpaClient.class);
         PowerMockito.when(vertx.eventBus()).thenReturn(eventBus);
 
         logger = mock(ContextLogger.class);
@@ -131,8 +126,7 @@ public class EventClientRxImplTest {
                 .withHeader(header)
                 .withLogger(logger)
                 .withModuleContext(moduleContext)
-                .withVertx(vertx)
-                .withOpaClient(opaClient);
+                .withVertx(vertx);
     }
 
     @Test

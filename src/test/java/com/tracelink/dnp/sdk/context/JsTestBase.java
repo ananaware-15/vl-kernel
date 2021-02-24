@@ -7,7 +7,6 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
@@ -74,9 +73,6 @@ public class JsTestBase extends ContextTestHelper {
     @Mock
     protected static EventBus eventBus;
 
-    @Mock
-    protected static TLOpaClient opaClient;
-
     @Spy
     protected static Map<WVCacheConfigurationSettings, MemcachedClientDelegate>
             memcachedClientDelegateMap = Maps.newConcurrentMap();
@@ -115,7 +111,6 @@ public class JsTestBase extends ContextTestHelper {
         when(vertx.getDelegate()).thenReturn(delegate);
         VertxUtils.getInstance().init(vertx);
 
-        opaClient = PowerMockito.mock(TLOpaClient.class);
         when(vertx.eventBus()).thenReturn(eventBus);
         PowerMockito.doAnswer(inv -> {
             Handler<Void> handler = inv.getArgument(0);
@@ -163,7 +158,6 @@ public class JsTestBase extends ContextTestHelper {
                 .withLogger(contextLogger)
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
-                .withOpaClient(opaClient)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .buildRx()
                 .blockingGet();

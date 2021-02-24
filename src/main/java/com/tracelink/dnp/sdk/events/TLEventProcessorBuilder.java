@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.events;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.events.impl.EventHandlerData;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
@@ -22,7 +21,6 @@ public class TLEventProcessorBuilder {
     private String licensePlate;
     private ModuleContext moduleContext;
     private VaultKeyLoader vaultKeyLoader;
-    private TLOpaClient opaClient;
 
     TLEventProcessorBuilder() {
     }
@@ -57,11 +55,6 @@ public class TLEventProcessorBuilder {
         return this;
     }
 
-    public TLEventProcessorBuilder withOpaClient(TLOpaClient opaClient) {
-        this.opaClient = opaClient;
-        return this;
-    }
-
     /**
      * Builds the event processor.
      *
@@ -90,16 +83,11 @@ public class TLEventProcessorBuilder {
             return Try.failure(new IllegalArgumentException("Must specify vault key loader"));
         }
 
-        if (isNull(opaClient)) {
-            return Try.failure(new IllegalArgumentException("Must specify the opa client"));
-        }
-
         DnpEventProcessorBuilder builder = new DnpEventProcessorBuilder()
                 .withVertx(vertx)
                 .withLicensePlate(licensePlate)
                 .withModuleContext(moduleContext)
-                .withVaultKeyLoader(vaultKeyLoader)
-                .withOpaClient(opaClient);
+                .withVaultKeyLoader(vaultKeyLoader);
 
         var tlEventProcessor = new TLEventProcessor<>(builder, moduleConfiguration);
 

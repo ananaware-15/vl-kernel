@@ -4,7 +4,6 @@ import com.github.fppt.jedismock.RedisServer;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -18,7 +17,6 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mock;
-import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
@@ -47,9 +45,6 @@ public class PrefixLookupManagerVertexTest {
     @Mock
     private static ContextLogger contextLogger;
 
-    @Mock
-    private static TLOpaClient opaClient;
-
     private static DnpContextBuilder ctxBuilder;
 
     @BeforeClass
@@ -65,13 +60,11 @@ public class PrefixLookupManagerVertexTest {
         prefixLookupManager = new PrefixLookupManagerVertex
                 .PrefixLookupManagerVertexBuilder(SERVERADDR, PORT, vertx, contextLogger)
                 .build().initializeRedisClient().blockingGet();
-        opaClient = PowerMockito.mock(TLOpaClient.class);
 
         ctxBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withVertx(vertx)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(mock(VaultKeyLoader.class))
-                .withOpaClient(opaClient)
                 .withLogger(contextLogger);
     }
 

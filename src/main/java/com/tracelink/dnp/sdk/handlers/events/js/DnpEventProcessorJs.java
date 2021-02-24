@@ -123,7 +123,6 @@ public class DnpEventProcessorJs
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withOpaClient(opaClient)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .buildJs();
     }

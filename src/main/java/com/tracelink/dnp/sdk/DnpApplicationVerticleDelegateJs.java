@@ -132,7 +132,6 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                 .withHeader(createStartupHeaders(moduleContext, configMapAsJsonObject))
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(parent.getVaultKeyLoader())
-                .withOpaClient(parent.getOpaClient())
                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
                 .buildJs();
     }
@@ -147,7 +146,6 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                         .withJsContextPoolSupplier(this::createGraalContextPool)
                         .withFileMonitor(fileMonitor)
                         .withVertx(getVertex())
-                        .withOpaClient(parent.getOpaClient())
                         .withModuleConfig(config)
                         .withModuleContext(parent.moduleContext)
                         .withVaultKeyLoader(parent.getVaultKeyLoader())

@@ -90,7 +90,6 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
                 .withVertx(vertx)
-                .withOpaClient(opaClient)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .build();
     }

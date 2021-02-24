@@ -77,7 +77,6 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                 .withVertx(parent.getRxVertx())
                 .withModuleContext(parent.moduleContext)
                 .withVaultKeyLoader(parent.getVaultKeyLoader())
-                .withOpaClient(parent.getOpaClient())
                 .withHeader(createStartupHeaders(parent.moduleContext,
                         com.tracelink.dnp.utils.parser.JsonObject.of(parent.moduleContext.getConfigMap())))
                 .withLogger(defaultLogger);
@@ -315,7 +314,6 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                 .withModuleContext(parent.moduleContext)
                 .withLicensePlate(defaultLogger.getLicensePlate())
                 .withVaultKeyLoader(parent.getVaultKeyLoader())
-                .withOpaClient(parent.getOpaClient())
                 .build()
                 .doOnSuccess(eventProcessors::add)
                 .flatMap(TLEventProcessor::register)

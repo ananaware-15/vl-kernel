@@ -4,7 +4,6 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyClientImpl;
 import com.tracelink.dnp.sdk.authzclient.policy.TLRxPolicyClientImpl;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
@@ -54,7 +53,7 @@ import static org.powermock.api.mockito.PowerMockito.mock;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({TLAuthzClient.class, TLOpaClient.class,
+@PrepareForTest({TLAuthzClient.class,
         TLPolicyClientImpl.class, TLRxPolicyClientImpl.class,
         VaultKeyLoader.class, Jwts.class})
 public class TLAuthzClientTest {
@@ -66,9 +65,6 @@ public class TLAuthzClientTest {
     private VaultKeyLoader vaultKeyLoader;
 
     @Mock
-    private TLOpaClient opaClient;
-
-    @Mock
     private Jws<Claims> jwsClaims;
 
     private DnpContextBuilder ctxBuilder;
@@ -77,8 +73,6 @@ public class TLAuthzClientTest {
     @Before
     public void beforeEach() throws Exception {
         logger = PowerMockito.mock(ContextLogger.class);
-
-        opaClient = PowerMockito.mock(TLOpaClient.class);
 
         TLPolicyClientImpl policyClient = PowerMockito.mock(TLPolicyClientImpl.class);
         PowerMockito.whenNew(TLPolicyClientImpl.class).withAnyArguments().thenReturn(policyClient);
@@ -107,7 +101,6 @@ public class TLAuthzClientTest {
                 .withVertx(Vertx.vertx())
                 .withModuleContext(ModuleContext.builder().build())
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withOpaClient(opaClient)
                 .withLogger(logger);
     }
 

@@ -5,7 +5,6 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
@@ -30,8 +29,6 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.hamcrest.Matchers.instanceOf;
@@ -53,14 +50,10 @@ public class DnpEventProcessorBuilderTest {
 
     @Mock
     private Vertx vertx;
-    
-    @Mock
-    private TLOpaClient opaClient;
 
     @Before
     public void beforeEach() {
         vertx = mock(Vertx.class);
-        opaClient = mock(TLOpaClient.class);
         EventBus eventBus = mock(EventBus.class);
         when(vertx.eventBus()).thenReturn(eventBus);
         vaultKeyLoader = mock(VaultKeyLoader.class);
@@ -81,7 +74,6 @@ public class DnpEventProcessorBuilderTest {
 
         new DnpEventProcessorBuilder()
                 .withVertx(null)
-                .withOpaClient(opaClient)
                 .withModuleConfig(new JsonObject())
                 .withModuleContext(moduleContext)
                 .buildNonRx("test")
@@ -109,7 +101,6 @@ public class DnpEventProcessorBuilderTest {
 
         DnpEventProcessorBuilder.forHandler(new MyDnpEventHandler())
                 .withVertx(vertx)
-                .withOpaClient(opaClient)
                 .withModuleConfig(new JsonObject())
                 .withModuleContext(moduleContext)
                 .withLicensePlate("12345")
@@ -142,7 +133,6 @@ public class DnpEventProcessorBuilderTest {
 
         DnpEventProcessorBuilder.forHandler(new MyDnpEventHandlerRx())
                 .withVertx(vertx)
-                .withOpaClient(opaClient)
                 .withModuleConfig(new JsonObject())
                 .withModuleContext(moduleContext)
                 .withLicensePlate("12345")
@@ -174,7 +164,6 @@ public class DnpEventProcessorBuilderTest {
 
         DnpEventProcessorBuilder.forHandler(new MyDnpEventHandlerRx())
                 .withVertx(vertx)
-                .withOpaClient(opaClient)
                 .withModuleConfig(new JsonObject())
                 .withModuleContext(moduleContext)
                 .withLicensePlate("12345")
@@ -209,7 +198,6 @@ public class DnpEventProcessorBuilderTest {
 
         DnpEventProcessorBuilder.forHandler(handler)
                 .withVertx(vertx)
-                .withOpaClient(opaClient)
                 .withModuleConfig(new JsonObject())
                 .withModuleContext(moduleContext)
                 .withLicensePlate("12345")

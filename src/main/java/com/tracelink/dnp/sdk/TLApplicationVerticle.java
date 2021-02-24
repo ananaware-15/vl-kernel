@@ -7,8 +7,7 @@ import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.appregister.TLAppScanner;
 import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
-import com.tracelink.dnp.sdk.authzclient.policy.PolicyVerifier;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
@@ -50,7 +49,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private LegacyApplicationVerticleDelegate legacyDelegate;
     private final List<InternalDelegate> internalDelegates = Collections.synchronizedList(new ArrayList<>());
     protected VaultKeyLoader vaultKeyLoader = null;
-    private TLOpaClient opaClient;
     private final Map<WVCacheConfigurationSettings, MemcachedClientDelegate>
             memcachedClientDelegateMap = Maps.newConcurrentMap();
 
@@ -74,10 +72,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     public VaultKeyLoader getVaultKeyLoader() {
         return vaultKeyLoader;
-    }
-
-    public TLOpaClient getOpaClient() {
-        return opaClient;
     }
 
     public Map<WVCacheConfigurationSettings, MemcachedClientDelegate> getMemcachedClientDelegateMap() {
@@ -149,9 +143,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     @Override
     public Completable registerConsumers() {
-        opaClient = new TLOpaClient(vertx);
-        opaClient.init();
-        PolicyVerifier.init(opaClient, baseLogger);
+        PolicyVerifier.init(vertx, baseLogger);
 
         return createDelegatesAndRegisterConsumers()
                 .doOnError(err -> baseLogger.error("Failed to register handlers and modules", err))

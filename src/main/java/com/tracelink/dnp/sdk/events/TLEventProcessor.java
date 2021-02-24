@@ -29,7 +29,6 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -114,7 +113,6 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject>
     private Counter processEventFailed;
     private Timer processEventTimer;
     private VaultKeyLoader vaultKeyLoader;
-    private TLOpaClient opaClient;
 
     private static final ParseContext PARSE_CONTEXT;
 
@@ -154,13 +152,11 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject>
         this.exceptionUtils = new ErrorHandlingUtils(defaultLogger);
         this.businessContextCfg = parseBusinessContextConfiguration(this.moduleConfigMap);
         this.vaultKeyLoader = builder.getVaultKeyLoader();
-        this.opaClient = builder.getOpaClient();
 
         DnpContextBuilder ctxBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withVertx(vertx)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(builder.getVaultKeyLoader())
-                .withOpaClient(builder.getOpaClient())
                 .withLogger(defaultLogger);
         this.eventUtils = new EventUtils(ctxBuilder);
 

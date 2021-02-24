@@ -19,7 +19,6 @@ import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalR
 import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.authzclient.TLAuthzClient;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
@@ -107,9 +106,6 @@ public class TLEventProcessorTest {
     private ContextLogger contextLogger;
 
     @Mock
-    private TLOpaClient opaClient;
-
-    @Mock
     private Counter processEventSuccess;
 
     @Mock
@@ -141,7 +137,6 @@ public class TLEventProcessorTest {
         processEventFailed = PowerMockito.mock(Counter.class);
 
         vaultKeyLoader = mock(VaultKeyLoader.class);
-        opaClient = mock(TLOpaClient.class);
 
         MetricTestUtils metricTestUtils = new MetricTestUtils();
         metricTestUtils.addCounter(processEventSuccess, "success");
@@ -173,7 +168,6 @@ public class TLEventProcessorTest {
                 .withModuleConfigMap(moduleConfigMap)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withOpaClient(opaClient)
                 .build()
                 .blockingGet();
 
@@ -189,7 +183,6 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(badHandler))
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withOpaClient(opaClient)
                 .build()
                 .blockingGet();
 
@@ -218,7 +211,6 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withOpaClient(opaClient)
                 .build()
                 .blockingGet();
 
@@ -247,7 +239,6 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withOpaClient(opaClient)
                 .build()
                 .blockingGet();
 
@@ -316,7 +307,6 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withOpaClient(opaClient)
                 .build()
                 .blockingGet();
 
@@ -382,7 +372,6 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withOpaClient(opaClient)
                 .build()
                 .blockingGet();
 
@@ -433,7 +422,6 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withOpaClient(opaClient)
                 .build()
                 .blockingGet();
 
@@ -493,7 +481,6 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withOpaClient(opaClient)
                 .build()
                 .blockingGet();
 
@@ -562,7 +549,6 @@ public class TLEventProcessorTest {
                 .withModuleConfigMap(configObj.getMap())
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withOpaClient(opaClient)
                 .build()
                 .blockingGet();
 
@@ -664,7 +650,6 @@ public class TLEventProcessorTest {
                 .withModuleConfigMap(moduleConfig)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withOpaClient(opaClient)
                 .build()
                 .blockingGet();
 
@@ -750,7 +735,6 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withOpaClient(opaClient)
                 .build()
                 .blockingGet();
 
@@ -824,7 +808,6 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withOpaClient(opaClient)
                 .build()
                 .blockingGet();
 
@@ -916,7 +899,6 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withOpaClient(opaClient)
                 .build()
                 .blockingGet();
 
@@ -1004,7 +986,6 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(badHandler))
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withOpaClient(opaClient)
                 .build()
                 .blockingGet();
 
@@ -1098,7 +1079,6 @@ public class TLEventProcessorTest {
                 .withEventHandlerData(createEventHandlerData(goodHandler))
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withOpaClient(opaClient)
                 .build()
                 .blockingGet();
 
@@ -1295,7 +1275,6 @@ public class TLEventProcessorTest {
         @Override
         public Single<HelloResponse> processEvent(Context context, HelloRequest event) {
             return Single.error(new HttpCodedException(HandlerErrorCode._400_BAD_REQUEST, "DEMO"));
-//            throw new HttpCodedException(HandlerErrorCode._400_BAD_REQUEST, "DEMO");
         }
     }
 }

@@ -15,7 +15,6 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.appregister.TLAppScanner;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
@@ -112,9 +111,6 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
     private static final String moduleName = "module-qe";
 
     @Mock
-    protected static TLOpaClient opaClient;
-
-    @Mock
     private io.vertx.core.Vertx vertx;
 
     @Mock
@@ -199,8 +195,6 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
         parentVerticle.vaultKeyLoader = mock(VaultKeyLoader.class);
         parentVerticle.setMessageRegistries(new MPFMessagePipelineManagerRegistry(), new TLMessageHandlerRegistry());
         setupThreading(parentVerticle);
-
-        opaClient = PowerMockito.mock(TLOpaClient.class);
 
         coreVertx = new io.vertx.reactivex.core.Vertx(vertx);
         TLDBDelegatorsCache.getInstance().init(new io.vertx.reactivex.core.Vertx(vertx));
@@ -713,7 +707,6 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                 .withModuleContext(moduleContext)
                 .withHeader(createRequestHeader(eventInputName))
                 .withLogger(contextLogger)
-                .withOpaClient(opaClient)
                 .withConfig(defaultConfig)
                 .withVertx(jsVerticleDelegate.getVertex());
 

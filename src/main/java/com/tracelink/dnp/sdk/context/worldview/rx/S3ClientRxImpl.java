@@ -301,6 +301,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     Map<String, String> metadata =
                             convertMetadataKeysToCamelCase(getObjectResponse.response().metadata());
                     // return empty if user does not have access
+                    if (!hasAccess(keyRelative, metadata)) {
+                        return Maybe.empty();
+                    }
                     return Maybe.just(getObjectResponse.asByteArray());
                 }).onErrorResumeNext(ex -> {
                     contextLogger.debug(

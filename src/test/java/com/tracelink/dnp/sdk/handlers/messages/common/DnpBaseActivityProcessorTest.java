@@ -135,8 +135,7 @@ public class DnpBaseActivityProcessorTest {
             .withModuleContext(moduleContext)
             .withLicensePlate(licensePlate);
         DnpBaseActivityProcessor dnpBaseActivityProcessor1 =
-                new DnpBaseActivityProcessorTest.ActivityTestProcessor(vertx, threadPool, moduleConfig,
-                        moduleContext, licensePlate, "a1");
+                new DnpBaseActivityProcessorTest.ActivityTestProcessor(messageProcessorBuilder, "a1");
         PowerMockito.mockStatic(System.class);
         PowerMockito.when(System.getProperty("disableRouting", "false")).thenReturn("false");
                 new DnpBaseActivityProcessorTest.ActivityTestProcessor(messageProcessorBuilder, "a1");

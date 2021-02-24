@@ -17,6 +17,7 @@ public class NetworkAdminClient {
      * Call the get-solution-id handler in NAA (RX).
      *
      * @param appName           - App Name
+     * @param ownerId           - Owner ID
      * @param eventClient       - Non-RX Event Client
      * @param logger            - Context logger
      * @return The Solution ID
@@ -38,6 +39,7 @@ public class NetworkAdminClient {
      * Call the get-solution-id handler in NAA (RX).
      *
      * @param appName           - App Name
+     * @param ownerId           - Owner ID
      * @param eventClientRx     - RX Event Client
      * @param logger            - Context logger
      * @return The Solution ID

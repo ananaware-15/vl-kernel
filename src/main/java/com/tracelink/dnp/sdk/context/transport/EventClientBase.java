@@ -35,6 +35,7 @@ import com.tracelink.redisclient.exception.KeyNotFoundException;
 import io.reactivex.Flowable;
 import io.reactivex.Single;
 import io.reactivex.functions.BiFunction;
+import io.reactivex.functions.Function;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.eventbus.ReplyException;
@@ -294,24 +295,16 @@ public class EventClientBase {
         return sb.toString();
     }
 
+    /**
+     * Creates a header from the topic.
+     * @param topic     - The topic.
+     * @param appName   - application name.
+     * @return Single of HeaderInfo
+     */
     protected Single<HeaderInfo> createHeaderInfo(String topic, String appName) {
         HeadersInternalRequestHeaderV2 eventHeader = utils.createHeaderV2(header, appName, topic);
-        logger.debug("Header address info {}:{} [{}:{}]", appName, topic, id(header), id(eventHeader));
-        var lookUpMan = (PrefixLookupManagerVertex) PrefixLookupRegistry.getPrefixLookupManager();
-        return lookUpMan.resolvePrefix(eventHeader, logger)
-                .map(pair -> {
-                    var hdr = pair.getKey();
-                    var prefix = pair.getValue();
-                    logger.info("Header address info 2 {}:{} [{}:{}]", appName, topic, prefix, id(hdr));
-                    String decodedHeader = Json.encode(hdr).orElse("");
-                    logger.trace("Decoded header [{}]: {}", id(hdr), decodedHeader);
-                    return new HeaderInfo(pair.getKey().getEventName(),
-                            decodedHeader,
-                            hdr.getHeaderVersion(),
-                            hdr.getContext().getAppName(),
-                            hdr.getContextualOwner(),
-                            prefix);
-                });
+        logger.debug("Created header address {}:{} [{}:{}]", appName, topic, id(header), id(eventHeader));
+        return getPrefixHeader(eventHeader, (pair) -> getHeaderInfo(pair, topic, appName));
     }
 
     /**
@@ -325,20 +318,9 @@ public class EventClientBase {
     protected Single<HeaderInfo> createHeaderInfoUsingAlteredPrefixKey(String topic, String appName, String eventName) {
         HeadersInternalRequestHeaderV2 eventHeaderForPrefix = utils.createHeaderV2(header, appName, topic);
         HeadersInternalRequestHeaderV2 eventHeader = utils.createHeaderV2(header, appName, eventName);
-        logger.debug("Header address info {}:{} [{}:{}]", appName, topic, id(header), id(eventHeader));
-        var lookUpMan = (PrefixLookupManagerVertex) PrefixLookupRegistry.getPrefixLookupManager();
-        return lookUpMan.resolvePrefix(eventHeaderForPrefix, logger)
-                .map(prefix -> {
-                    logger.info("Header address info 2 {}:{} [{}:{}]", appName, topic, prefix, id(prefix.getKey()));
-                    String decodedHeader = Json.encode(eventHeader).orElse("");
-                    logger.trace("Decoded header [{}]: {}", id(prefix.getKey()), decodedHeader);
-                    return new HeaderInfo(eventName,
-                            decodedHeader,
-                            eventHeader.getHeaderVersion(),
-                            eventHeader.getContext().getAppName(),
-                            eventHeader.getContextualOwner(),
-                            prefix.getValue());
-                });
+        logger.debug("Created header using altered key {}:{} [{}:{}]", appName, topic, id(header), id(eventHeader));
+        return getPrefixHeader(eventHeaderForPrefix, (pair) -> getAlteredHeaderInfo(pair, eventHeader, topic, appName,
+                eventName));
     }
 
     /**
@@ -400,5 +382,55 @@ public class EventClientBase {
             DeliveryOptions options = new DeliveryOptions().setHeaders(eventHeaders.getDelegate());
             return new TopicAndDeliveryOptions(topic, prefix, options);
         });
+    }
+
+    private Single<HeaderInfo> getPrefixHeader(HeadersInternalRequestHeaderV2 headerV2,
+                                               Function<Pair<HeadersInternalRequestHeaderV2, String>,
+                                                       HeaderInfo> mapper) {
+        if (propertiesUtils.disableRouting()) {
+            String decodedHeader = Json.encode(headerV2).orElse(StringUtils.EMPTY);
+            var localHeader = new HeaderInfo(headerV2.getEventName(),
+                    decodedHeader,
+                     headerV2.getHeaderVersion(),
+                     headerV2.getContext().getAppName(),
+                     headerV2.getContextualOwner(),
+                     StringUtils.EMPTY);
+            logger.debug("Created local header without prefix {}:{} [{}:{}]", localHeader.appName(),
+                    localHeader.topic(), localHeader.prefix(), id(headerV2));
+            return Single.just(localHeader);
+        } else {
+            var lookUpMan = (PrefixLookupManagerVertex) PrefixLookupRegistry.getPrefixLookupManager();
+            return lookUpMan.resolvePrefix(headerV2, logger)
+                    .map(pair -> mapper.apply(pair));
+        }
+    }
+
+    private HeaderInfo getHeaderInfo(Pair<HeadersInternalRequestHeaderV2, String> pair, String topic, String appName) {
+        var hdr = pair.getKey();
+        var prefix = pair.getValue();
+        logger.debug("Created header with prefix {}:{} [{}:{}]", appName, topic, prefix, id(hdr));
+        String decodedHeader = Json.encode(hdr).orElse(StringUtils.EMPTY);
+        logger.trace("Decoded create header [{}]: {}", id(hdr), decodedHeader);
+        return new HeaderInfo(pair.getKey().getEventName(),
+                decodedHeader,
+                hdr.getHeaderVersion(),
+                hdr.getContext().getAppName(),
+                hdr.getContextualOwner(),
+                prefix);
+    }
+
+    private HeaderInfo getAlteredHeaderInfo(
+            Pair<HeadersInternalRequestHeaderV2, String> pair,
+            HeadersInternalRequestHeaderV2 eventHeader,
+            String topic, String appName, String eventName) {
+        logger.debug("Created header using altered prefix {}:{} [{}:{}]", appName, topic, pair, id(pair.getKey()));
+        String decodedHeader = Json.encode(eventHeader).orElse(StringUtils.EMPTY);
+        logger.trace("Decoded altered prefix header [{}]: {}", id(pair.getKey()), decodedHeader);
+        return new HeaderInfo(eventName,
+                decodedHeader,
+                eventHeader.getHeaderVersion(),
+                eventHeader.getContext().getAppName(),
+                eventHeader.getContextualOwner(),
+                pair.getValue());
     }
 }

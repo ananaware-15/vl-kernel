@@ -29,6 +29,8 @@ import static org.apache.commons.lang3.StringUtils.join;
 
 public class JsonSchemaManager {
     private static final String EVENTS_KEY = "events";
+    private static final String TYPES_KEY = "types";
+    private static final String RELATIONSHIPS_KEY = "relationships";
     private static final Map<String, JsonSchemaManager> INSTANCES = Maps.newConcurrentMap();
     private JsonSchemaFactory jsonSchemaFactoryInternal = null;
     private final Map<String, JsonSchema> topicToHeadersMap = Maps.newHashMap();
@@ -68,12 +70,38 @@ public class JsonSchemaManager {
 
             // If not header load event from cache or populate cache
             if (!topic.contains("headers:")) {
-                String eventName = format("%s/%s.json", EVENTS_KEY, topic);
                 if (StringUtils.isEmpty(appName)) {
                     return Maybe.error(new BadRequestException("appName cannot be null or empty"));
                 }
-                return SchemasRepo.getInstance(vertx, contextLogger).getSchemaForEventAndApp(appName, eventName)
-                        .map(schema -> getJsonSchemaFactory().getSchema(schema));
+                String eventName = format("%s/%s.json", EVENTS_KEY, topic);
+                String typeName = format("%s/%s.json", TYPES_KEY, topic);
+                String relationshipName =  format("%s/%s.json", RELATIONSHIPS_KEY, topic);
+                return SchemasRepo.getInstance(vertx, contextLogger).getSchemasForApp(appName)
+                    .flatMap(mapOfSchemas -> Maybe.fromCallable(() -> {
+                        if (contextLogger.isTraceEnabled()) {
+                            contextLogger.trace("Found {} schemas for app: {}", mapOfSchemas.size(), appName);
+                            mapOfSchemas.forEach((name, schemaDesc) ->
+                                    contextLogger.trace("-- Schema name : {}", name));
+                        }
+                        contextLogger.debug("Looking for schema : " + typeName);
+                        if (mapOfSchemas.get(eventName) != null) {
+                            contextLogger.debug("Schema type [event] found for topic: [{}] and application: [{}]",
+                                    topic, appName);
+                            return mapOfSchemas.get(eventName);
+                        } else if (mapOfSchemas.get(typeName) != null) {
+                            contextLogger.debug("Schema type [type] found for topic: [{}] and application: [{}]",
+                                    topic, appName);
+                            return mapOfSchemas.get(typeName);
+                        } else if (mapOfSchemas.get(relationshipName) != null) {
+                            contextLogger.debug("Schema type [relationship] found for topic: [{}] and "
+                                    + "application: [{}]", topic, appName);
+                            return mapOfSchemas.get(relationshipName);
+                        }
+                        String errMsg = String.format("Failed to find schema for topic %s and application %s",
+                                topic, appName);
+                        throw new BadRequestException(errMsg);
+                    }))
+                    .map(schema -> getJsonSchemaFactory().getSchema(schema));
             }
 
             // If header load header

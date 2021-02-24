@@ -313,7 +313,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     }
 
     private Completable processEvent(Message<String> request, String topic, String replyTopic) {
-        defaultLogger.info("*** Enter processEvent");
         Maybe<DnpIntermediateRequest<String>> extractedRequest = extractHeadersAndBuildContext(request, topic);
         return extractedRequest
                 .onErrorResumeNext(

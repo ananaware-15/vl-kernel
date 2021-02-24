@@ -7,12 +7,13 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImplTest;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
-import com.tracelink.dnp.sdk.exceptions.ElasticsearchMappingLoadingException;
+import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -99,12 +100,17 @@ public class ClientFactoryTest {
         eventHeaders = Mockito.mock(EventHeaders.class);
         wvAccessControlsMock = Mockito.mock(WvAccessControls.class);
 
+        // init metric registry
+        WorldviewMetricRegistry worldviewMetricRegistry =
+                new WorldviewMetricRegistry(ElasticsearchClientRxImpl.class, "appName");
+
         ElasticsearchClientRxImpl elasticsearchClientRx = new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 schemaValidator,
                 wvAccessControlsMock,
                 restHighLevelClientRx,
-                restHighLevelClient);
+                restHighLevelClient,
+                worldviewMetricRegistry);
 
     }
 
@@ -148,7 +154,7 @@ public class ClientFactoryTest {
                 .getJsonObject("username").getString("type"));
     }
 
-    @Test(expected = ElasticsearchMappingLoadingException.class)
+    @Test(expected = ElasticsearchInitializationException.class)
     public void testLoadMappingsFieldWithConflictingType() throws Exception {
 
         String dnpUserMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUser.mapping.json");
@@ -160,7 +166,7 @@ public class ClientFactoryTest {
 
         try {
             clientFactoryMock.loadElasticsearchMapping(restHighLevelClient);
-        } catch (ElasticsearchMappingLoadingException exception) {
+        } catch (ElasticsearchInitializationException exception) {
             assert(exception.getMessage().contains("Cannot initialize elasticsearch mappings"));
             throw exception;
         }

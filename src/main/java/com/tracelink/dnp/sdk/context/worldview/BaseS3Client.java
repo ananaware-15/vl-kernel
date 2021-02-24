@@ -13,7 +13,7 @@ import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
-import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.WvConfigException;
@@ -29,13 +29,10 @@ import com.tracelink.dnp.sdk.utils.CaseUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
-import com.tracelink.wv.utils.security.AccessControlHelper;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
-import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -83,7 +80,6 @@ import java.util.stream.Collectors;
 
 import static java.util.Objects.isNull;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
-import static org.apache.commons.lang3.StringUtils.isNotEmpty;
 import static org.apache.commons.lang3.StringUtils.join;
 
 /**
@@ -95,8 +91,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected String defaultBucketName;
 
     protected final S3Presigner presigner;
-
-    protected final S3MetricRegistry s3MetricRegistry;
     protected final S3Configuration s3Configuration;
     protected final S3Client s3Client;
     protected final S3AsyncClient s3AsyncClient;
@@ -123,15 +117,14 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                            AwsClientConfiguration clientConfig,
                            ContextLogger contextLogger,
                            SchemaValidator schemaValidator,
-                           S3MetricRegistry s3MetricRegistry,
+                           WorldviewMetricRegistry worldviewMetricRegistry,
                            WvAccessControls wvAccessControls,
                            ModuleContext moduleContext) {
-        super(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls);
+        super(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls, worldviewMetricRegistry);
         this.vertx = vertx;
         this.s3Configuration = clientConfig.getS3Configuration();
         this.s3Client = s3Client;
         this.s3AsyncClient = s3AsyncClient;
-        this.s3MetricRegistry = s3MetricRegistry;
         this.moduleContext = moduleContext;
 
         this.isLinkingOn = wvAccessControls.isLinkingOn();

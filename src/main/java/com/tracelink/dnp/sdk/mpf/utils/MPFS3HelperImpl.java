@@ -115,6 +115,7 @@ public class MPFS3HelperImpl implements MPFS3Helper {
                                         tokenClient,
                                         moduleContext.isLinking(),
                                         moduleContext.getLinkingOff(),
+                                        contextLogger,
                                         true
                                         )
                                 )
@@ -141,6 +142,7 @@ public class MPFS3HelperImpl implements MPFS3Helper {
                 .withWvAccessControls(WvAccessControls.create(null,
                         moduleContext.isLinking(),
                         moduleContext.getLinkingOff(),
+                        contextLogger,
                         true));
 
         S3ClientRx s3Client = new S3ClientRxFactory(bldr).createClient();

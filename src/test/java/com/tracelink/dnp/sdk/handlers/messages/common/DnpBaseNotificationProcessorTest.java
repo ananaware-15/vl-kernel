@@ -15,6 +15,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
+import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
@@ -25,7 +26,11 @@ import org.junit.Assert;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
+import org.junit.runner.RunWith;
 import org.mockito.Mockito;
+import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -34,6 +39,8 @@ import java.util.concurrent.Executors;
  * The test class for DnpBaseNotificationProcessor
  *
  */
+@RunWith(PowerMockRunner.class)
+@PrepareForTest({System.class, PropertiesUtils.class})
 public class DnpBaseNotificationProcessorTest {
 
     public Vertx vertx;
@@ -126,9 +133,9 @@ public class DnpBaseNotificationProcessorTest {
             .withModuleContext(moduleContext)
             .withLicensePlate(licensePlate);
         DnpBaseNotificationProcessor dnpBaseNotificationProcessor1 =
-                new DnpBaseNotificationProcessorTest.NotificationTestProcessor(messageProcessorBuilder, "n1");
-
-        System.setProperty("disableRouting", "false");
+            new DnpBaseNotificationProcessorTest.NotificationTestProcessor(messageProcessorBuilder, "n1");
+        PowerMockito.mockStatic(System.class);
+        PowerMockito.when(System.getProperty("disableRouting", "false")).thenReturn("false");
         String prefix = dnpBaseNotificationProcessor1.getPrefix();
         String fqn = dnpBaseNotificationProcessor1.getFQN();
         String name = dnpBaseNotificationProcessor1.getName();
@@ -136,10 +143,9 @@ public class DnpBaseNotificationProcessorTest {
         Assert.assertEquals(prefix, moduleContext.getPrefix());
         Assert.assertEquals(fqn, moduleContext.getPrefix() +  name);
 
-        System.setProperty("disableRouting", "true");
+        PowerMockito.when(System.getProperty("disableRouting", "false")).thenReturn("true");
 
         fqn = dnpBaseNotificationProcessor1.getFQN();
         Assert.assertEquals(fqn, name);
-
     }
 }

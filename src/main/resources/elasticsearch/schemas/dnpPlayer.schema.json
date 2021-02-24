@@ -14,16 +14,22 @@
   ],
   "additionalProperties": false,
   "properties": {
+    "ownerId": {
+      "es_type": "text"
+    },
+    "contextualOwnerId": {
+      "es_type": "text"
+    },
     "id": {
       "es_type": "text"
     },
     "schemaId": {
       "es_type": "text"
     },
-    "schemaVersion": {
-      "es_type": "integer"
+    "objectType": {
+      "es_type": "text"
     },
-    "objectTypeSchemaVersion": {
+    "schemaVersion": {
       "es_type": "integer"
     },
     "dataVersion": {
@@ -47,6 +53,9 @@
     "dnpPlayer": {
       "es_type": "object",
       "properties": {
+        "partnerNodeId": {
+          "es_type": "text"
+        },
         "firstName": {
           "es_type": "text"
         },
@@ -60,7 +69,7 @@
           "es_type": "text"
         },
         "address": {
-          "type": "object",
+          "es_type": "object",
           "properties": {
             "addressLine1": {
               "es_type": "text"
@@ -92,6 +101,14 @@
   },
   "indexes": [
     {
+      "indexName": "index-contextualOwnerId",
+      "category": "ELASTICSEARCH_NORMAL",
+      "dataType": "string",
+      "fields": [
+        "/contextualOwnerId"
+      ]
+    },
+    {
       "indexName": "index-fts-firstName",
       "category": "ELASTICSEARCH_FTS",
       "dataType": "string",
@@ -109,7 +126,7 @@
     },
     {
       "indexName": "index-fts-age",
-      "category": "NORMAL",
+      "category": "ELASTICSEARCH_NORMAL",
       "dataType": "long",
       "fields": [
         "/dnpPlayer/age"
@@ -117,7 +134,7 @@
     },
     {
       "indexName": "index-fts-phone",
-      "category": "NORMAL",
+      "category": "ELASTICSEARCH_NORMAL",
       "dataType": "text",
       "fields": [
         "/dnpPlayer/phone"
@@ -165,10 +182,18 @@
     },
     {
       "indexName": "index-normal-address-zip",
-      "category": "NORMAL",
+      "category": "ELASTICSEARCH_NORMAL",
       "dataType": "long",
       "fields": [
         "/dnpPlayer/address/zip"
+      ]
+    },
+    {
+      "indexName": "index-normal-partnerNodeId",
+      "category": "ELASTICSEARCH_NORMAL",
+      "dataType": "string",
+      "fields": [
+        "/dnpPlayer/partnerNodeId"
       ]
     }
   ]

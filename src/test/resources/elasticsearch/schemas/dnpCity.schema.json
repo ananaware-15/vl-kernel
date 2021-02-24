@@ -20,7 +20,10 @@
     "schemaId": {
       "es_type": "text"
     },
-    "objectTypeSchemaVersion": {
+    "objectType": {
+      "es_type": "text"
+    },
+    "schemaVersion": {
       "es_type": "integer"
     },
     "dataVersion": {
@@ -66,7 +69,7 @@
   "indexes": [
     {
       "indexName": "index-normal-id",
-      "category": "NORMAL",
+      "category": "ELASTICSEARCH_NORMAL",
       "dataType": "integer",
       "fields": [
         "/dnpCity/id"
@@ -90,7 +93,7 @@
     },
     {
       "indexName": "index-normal-zip",
-      "category": "NORMAL",
+      "category": "ELASTICSEARCH_NORMAL",
       "dataType": "long",
       "fields": [
         "/dnpCity/zip"

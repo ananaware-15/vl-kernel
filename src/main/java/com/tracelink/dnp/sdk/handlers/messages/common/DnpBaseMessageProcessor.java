@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.handlers.messages.common;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.handlers.messages.TLActivityMessageHandler;
@@ -12,22 +13,28 @@ import com.tracelink.dnp.api.handlers.messages.rx.TLActivityMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.FileMonitor;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
+import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.FilenameUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Triple;
 
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
+
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.PAYLOAD_KEY;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PAYLOAD_KEY;
 
@@ -119,6 +126,25 @@ abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
                                         FileMonitor.UpdateNotificationCallback reloadFileMethod) {
         Optional.ofNullable(fileMonitor)
                 .ifPresent(fm -> fm.notifyOnUpdate(sourceCodeLocation, reloadFileMethod));
+    }
+
+    protected Single<MPFIntermidateMessage> pushMessageToCallStack(MPFIntermidateMessage imMessage) {
+        return imMessage.getContext()
+                .switchIfEmpty(Single.error(new MPFInternalServerErrorException("Failed to get DnpContextRx")))
+                .map(TLContext::log)
+                .map(logger -> {
+                    String messageService =
+                            getAnnotationInformation().map(TLMessageHandler::messageService).orElse(StringUtils.EMPTY);
+
+                    MPFHeaderInternal headerInternal = new MPFHeaderInternal();
+                    headerInternal.setInputMessageType(
+                            imMessage.getMessageInternal().getMpfHeaderInternal().getInputMessageType());
+                    headerInternal.setDestinationMessageService(messageService);
+
+                    CallStackUtils.pushMessageToCallStack(moduleContext, logger,
+                            imMessage.getMessageInternal(), headerInternal);
+                    return imMessage;
+                });
     }
 
     @Override

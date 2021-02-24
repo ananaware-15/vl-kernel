@@ -12,8 +12,8 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
-import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.handlers.messages.TLNotificationMessageHandler;
@@ -79,16 +79,16 @@ public class DnpNotificationProcessorNonRxTest extends MPFTestBaseHelper {
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** Begin Test %s", DnpNotificationProcessorNonRxTest.class));
+        System.out.println("**** Begin Test " + DnpNotificationProcessorNonRxTest.class);
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
         moduleContext = ConfigUtilsForTest.getGeneralModuleContext();
-        JsonObject moduleConfig = new JsonObject(moduleContext.getConfigMap());
     }
+
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** End Test %s", DnpNotificationProcessorNonRxTest.class));
+        System.out.println("**** End Test " + DnpNotificationProcessorNonRxTest.class);
         System.out.println("*************************************************************");
     }
 
@@ -111,6 +111,8 @@ public class DnpNotificationProcessorNonRxTest extends MPFTestBaseHelper {
         notificationMessageHandlerRx = mock(Notification.class);
         messageInternal = MPFBaseUtil.createMockActivityRequestMessageInternal();
         context = mock(DnpContext.class);
+        ContextLogger logger = mock(ContextLogger.class);
+        Mockito.when(context.log()).thenReturn(logger);
         mpfContext = mock(MPFContext.class);
         mpfIntermidateMessage = new MPFIntermidateMessage(messageInternal, Maybe.just(context),
                 mpfContext);

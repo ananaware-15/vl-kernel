@@ -58,13 +58,14 @@ public class DnpNotificationProcessor extends DnpBaseNotificationProcessor {
 
     private Try<TLNotificationMessageReturnSuccess> handleMessageNonRx(MPFIntermidateMessage mpfIntermidateMessage) {
 
-        DnpContext dnpContext = (DnpContext) (mpfIntermidateMessage.getContext().blockingGet());
         MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
 
-        return Try.of(() ->
-                notificationMessageHandler
-                        .processMessage(dnpContext, mpfContext, mpfIntermidateMessage.getPayload())
-        ).mapException(err -> new MessageProcessException(err.getMessage(), err))
+        return Try.of(() -> mpfIntermidateMessage.getContext().blockingGet())
+                .mapException(Throwable::getCause)
+                .map(DnpContext.class::cast)
+                .map(dnpContext -> notificationMessageHandler
+                        .processMessage(dnpContext, mpfContext, mpfIntermidateMessage.getPayload()))
+                .mapException(err -> new MessageProcessException(err.getMessage(), err))
                 .flatMap(notificationMessageReturn -> {
                     if (!notificationMessageReturn.isError()) {
                         return Try.success(notificationMessageReturn)

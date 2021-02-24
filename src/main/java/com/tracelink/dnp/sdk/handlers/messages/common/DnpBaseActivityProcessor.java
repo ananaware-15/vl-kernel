@@ -37,7 +37,7 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
     /**
      * Register activity processor
      *
-     * @param context                - TLContext
+     * @param context - TLContext
      * @param messageHandlerRegistry Registry of all the app's message handlers
      * @return Completable
      */
@@ -52,7 +52,7 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
     /**
      * Un-Register activity processor
      *
-     * @param context                - TLContext
+     * @param context - TLContext
      * @param messageHandlerRegistry Registry of all the app's message handlers
      * @return Completable
      */
@@ -85,6 +85,7 @@ public abstract class DnpBaseActivityProcessor extends DnpBaseMessageProcessor {
     @Override
     public Single<List<MessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         return Single.just(mpfIntermidateMessage)
+                .flatMap(this::pushMessageToCallStack)
                 .flatMap(this::preProcess)
                 .flatMap(this::handleMessage)
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(defaultLogger))

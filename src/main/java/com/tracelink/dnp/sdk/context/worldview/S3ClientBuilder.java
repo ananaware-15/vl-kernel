@@ -75,7 +75,7 @@ public class S3ClientBuilder extends BaseS3ClientBuilder<S3ClientBuilder> {
                 + ", policyClient=" + this.getPolicyClient()
                 + ", vertx=" + this.getVertx()
                 + ", schemaValidator=" + this.getSchemaValidator()
-                + ", s3MetricRegistry=" + this.getS3MetricRegistry()
+                + ", worldviewMetricRegistry=" + this.getWorldviewMetricRegistry()
                 + ", s3Client=" + this.getS3Client()
                 + ", s3AsyncClient=" + this.getS3AsyncClient()
                 + ", awsClientConfiguration=" + this.getAwsClientConfiguration()

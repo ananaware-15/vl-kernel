@@ -58,13 +58,14 @@ public class DnpActivityProcessor extends DnpBaseActivityProcessor {
 
     private Try<TLActivityMessageReturnSuccess> handleMessageNonRx(MPFIntermidateMessage mpfIntermidateMessage) {
 
-        DnpContext dnpContext = (DnpContext) (mpfIntermidateMessage.getContext().blockingGet());
         MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
 
-        return Try.of(() ->
-                activityMessageHandler
-                        .processMessage(dnpContext, mpfContext, mpfIntermidateMessage.getPayload())
-        ).mapException(err -> new MessageProcessException(err.getMessage(), err))
+        return Try.of(() -> mpfIntermidateMessage.getContext().blockingGet())
+                .mapException(Throwable::getCause)
+                .map(DnpContext.class::cast)
+                .map(dnpContext -> activityMessageHandler
+                        .processMessage(dnpContext, mpfContext, mpfIntermidateMessage.getPayload()))
+                .mapException(err -> new MessageProcessException(err.getMessage(), err))
                 .flatMap(activityMessageReturn -> {
                     if (!activityMessageReturn.isError()) {
                         return Try.success(activityMessageReturn)

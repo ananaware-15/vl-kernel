@@ -4,8 +4,9 @@
   "ownerId": "123456",
   "id": "123",
   "schemaId": "dnpDummyUser",
-  "objectTypeSchemaVersion": 1,
+  "schemaVersion": 1,
   "dataVersion": 0,
+  "objectType": "dnpUser",
   "dnpUser": {
     "username": "john",
     "age": 20,

@@ -33,13 +33,15 @@ import java.util.stream.Collectors;
 public class SchemasRepo implements TLCache {
     public static final String TYPES_KEY = "types";
     public static final String RELATIONSHIPS_KEY = "relationships";
-    public static final String ES_MAPPINGS_KEY = "es_mappings";
+    public static final String ES_MAPPINGS_KEY = "esmappings";
+    public static final String ES_SCHEMAS_KEY = "esschemas";
     private static final List<String> SCHEMA_DIRS = Collections.unmodifiableList(
             Lists.newArrayList(
                     "/schemas/types",
                     "/schemas/relationships",
                     "/schemas/events",
-                    "/schemas/es_mappings"));
+                    "/schemas/esmappings",
+                    "/schemas/esschemas"));
     private final ConcurrentHashMap<String, ConcurrentMap<String, String>> schemasCache;
     private final ContextLogger contextLogger;
     private static SchemasRepo INSTANCE = null;
@@ -150,7 +152,7 @@ public class SchemasRepo implements TLCache {
      * Method to get list of elasticsearch mappings
      *
      *  We extract mappings for documents to be indexed into elasticsearch
-     *    Path require is schemas/es_mappings
+     *    Path require is schemas/esmappings
      *
      * @param appName app name
      * @return List of Json Schemas as strings
@@ -183,6 +185,20 @@ public class SchemasRepo implements TLCache {
                         .map(Map.Entry::getValue)
                         .collect(Collectors.toList())
                 );
+    }
+
+    /**
+     * Method to get list of schemas for Elasticsearch only
+     *
+     * @param appName app name
+     * @return List of Json Schemas as strings
+     */
+    public List<String> getListOfESSchemasForAppNonRx(String appName) {
+        return schemasCache.getOrDefault(appName, Maps.newConcurrentMap())
+                .entrySet().stream()
+                .filter(entry -> entry.getKey().startsWith(ES_SCHEMAS_KEY))
+                .map(Map.Entry::getValue)
+                .collect(Collectors.toList());
     }
 
     /**

@@ -76,22 +76,30 @@ public class JsonSchemaManager {
                 String eventName = format("%s/%s.json", EVENTS_KEY, topic);
                 String typeName = format("%s/%s.json", TYPES_KEY, topic);
                 String relationshipName =  format("%s/%s.json", RELATIONSHIPS_KEY, topic);
-                contextLogger.debug("Finding schemas for app : " + appName);
                 return SchemasRepo.getInstance(vertx, contextLogger).getSchemasForApp(appName)
                     .flatMap(mapOfSchemas -> Maybe.fromCallable(() -> {
-                        mapOfSchemas.forEach((name, schemaDesc) -> contextLogger.debug("Schema name : " + name));
+                        if (contextLogger.isTraceEnabled()) {
+                            contextLogger.trace("Found {} schemas for app: {}", mapOfSchemas.size(), appName);
+                            mapOfSchemas.forEach((name, schemaDesc) ->
+                                    contextLogger.trace("-- Schema name : {}", name));
+                        }
                         contextLogger.debug("Looking for schema : " + typeName);
                         if (mapOfSchemas.get(eventName) != null) {
-                            contextLogger.info("Found schema under events/ for topic " + topic);
+                            contextLogger.debug("Schema type [event] found for topic: [{}] and application: [{}]",
+                                    topic, appName);
                             return mapOfSchemas.get(eventName);
                         } else if (mapOfSchemas.get(typeName) != null) {
-                            contextLogger.info("Found schema under types/ for topic " + topic);
+                            contextLogger.debug("Schema type [type] found for topic: [{}] and application: [{}]",
+                                    topic, appName);
                             return mapOfSchemas.get(typeName);
                         } else if (mapOfSchemas.get(relationshipName) != null) {
-                            contextLogger.info("Found schema under relationships/ for topic " + topic);
+                            contextLogger.debug("Schema type [relationship] found for topic: [{}] and "
+                                    + "application: [{}]", topic, appName);
                             return mapOfSchemas.get(relationshipName);
                         }
-                        throw new RuntimeException("Failed to find schema for topic : " + topic);
+                        String errMsg = String.format("Failed to find schema for topic %s and application %s",
+                                topic, appName);
+                        throw new BadRequestException(errMsg);
                     }))
                     .map(schema -> getJsonSchemaFactory().getSchema(schema));
             }

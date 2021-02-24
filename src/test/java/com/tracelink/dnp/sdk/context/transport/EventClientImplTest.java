@@ -14,6 +14,7 @@ import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.events.client.models.HeaderInfo;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
@@ -28,6 +29,8 @@ import io.vertx.reactivex.core.MultiMap;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import io.vertx.reactivex.core.eventbus.Message;
+
+import org.apache.commons.lang.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.Before;
 import org.junit.Test;
@@ -221,6 +224,35 @@ public class EventClientImplTest {
         assertThat(cause, is(instanceOf(InternalServerErrorException.class)));
         assertThat(cause.getCause(), is(not(nullValue())));
         assertThat(cause.getCause().getMessage(), is(EVENT_BUS_FAIL_MSG));
+    }
+
+    @Test
+    public void testCreateHeaderInfo() {
+        String eventName = "foo:foo-bar:v1";
+        HeadersInternalRequestHeaderV2 header = createRequestHeader(eventName);
+        mockEventBusForResponseSuccess(eventName);
+
+        EventClient eventClient = createClient(header);
+        ((EventClientImpl) eventClient).createHeaderInfo(eventName, "foo")
+                .test()
+                .assertNoErrors()
+                .assertValue(headerInfo -> StringUtils.equals(headerInfo.topic(), eventName))
+                .assertValue(headerInfo -> StringUtils.equals(headerInfo.prefix(), "foo:"));
+    }
+
+    @Test
+    public void testCreateHeaderInfoUsingAlteredPrefixKey() {
+        String eventName = "foo:foo-bar:v1";
+        HeadersInternalRequestHeaderV2 header = createRequestHeader(eventName);
+        mockEventBusForResponseSuccess(eventName);
+
+        EventClient eventClient = createClient(header);
+        ((EventClientImpl) eventClient)
+                .createHeaderInfoUsingAlteredPrefixKey("condition:from:to:type", "foo", eventName)
+                .test()
+                .assertNoErrors()
+                .assertValue(headerInfo -> StringUtils.equals(headerInfo.topic(), eventName))
+                .assertValue(headerInfo -> StringUtils.equals(headerInfo.prefix(), "foo:"));
     }
 
     private void mockEventBusForResponseSuccess(String eventName) {

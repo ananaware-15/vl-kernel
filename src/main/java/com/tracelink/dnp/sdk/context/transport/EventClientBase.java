@@ -17,7 +17,6 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.events.client.models.HeaderInfo;
 import com.tracelink.dnp.sdk.events.client.models.TopicAndDeliveryOptions;
 import com.tracelink.dnp.sdk.events.client.models.VertxEvent;
@@ -57,23 +56,19 @@ public class EventClientBase {
     private static final String INVALID_EVENT = "Invalid Event";
 
     private final Vertx vertx;
-    private final PrefixLookupManager prefixLookupManager;
     private final HeadersInternalRequestHeaderV2 header;
     private final ContextLogger logger;
     private final EventUtils utils;
     private final PropertiesUtils propertiesUtils = new PropertiesUtils();
     private final ErrorHandlingUtils errorUtils = new ErrorHandlingUtils();
-    private final ModuleContext moduleContext;
 
     protected EventClientBase(DnpContextBuilder builder,
                               PrefixLookupManager prefixLookupManager) {
 
         this.vertx = builder.getVertx();
-        this.prefixLookupManager = prefixLookupManager;
         this.header = builder.getHeader();
         this.logger = builder.getLogger();
         this.utils = new EventUtils(builder);
-        this.moduleContext = builder.getModuleContext();
     }
 
     protected Single<String> getAppName(String topic) {
@@ -304,7 +299,10 @@ public class EventClientBase {
     protected Single<HeaderInfo> createHeaderInfo(String topic, String appName) {
         HeadersInternalRequestHeaderV2 eventHeader = utils.createHeaderV2(header, appName, topic);
         logger.debug("Created header address {}:{} [{}:{}]", appName, topic, id(header), id(eventHeader));
-        return getPrefixHeader(eventHeader, (pair) -> getHeaderInfo(pair, topic, appName));
+        return getPrefixHeader(eventHeader,
+                (pair) -> getHeaderInfo(pair, topic, appName),
+                (prefix) -> getHeaderInfo(Pair.of(eventHeader, prefix), topic, appName)
+                );
     }
 
     /**
@@ -320,7 +318,10 @@ public class EventClientBase {
         HeadersInternalRequestHeaderV2 eventHeader = utils.createHeaderV2(header, appName, eventName);
         logger.debug("Created header using altered key {}:{} [{}:{}]", appName, topic, id(header), id(eventHeader));
         return getPrefixHeader(eventHeaderForPrefix, (pair) -> getAlteredHeaderInfo(pair, eventHeader, topic, appName,
-                eventName));
+                eventName),
+                (prefix) -> getAlteredHeaderInfo(Pair.of(eventHeaderForPrefix, prefix), eventHeader, topic, appName,
+                        eventName)
+                );
     }
 
     /**
@@ -386,18 +387,16 @@ public class EventClientBase {
 
     private Single<HeaderInfo> getPrefixHeader(HeadersInternalRequestHeaderV2 headerV2,
                                                Function<Pair<HeadersInternalRequestHeaderV2, String>,
-                                                       HeaderInfo> mapper) {
+                                                       HeaderInfo> mapper,
+                                               Function<String,
+                                                       HeaderInfo> localMapper) {
         if (propertiesUtils.disableRouting()) {
-            String decodedHeader = Json.encode(headerV2).orElse(StringUtils.EMPTY);
-            var localHeader = new HeaderInfo(headerV2.getEventName(),
-                    decodedHeader,
-                     headerV2.getHeaderVersion(),
-                     headerV2.getContext().getAppName(),
-                     headerV2.getContextualOwner(),
-                     StringUtils.EMPTY);
-            logger.debug("Created local header without prefix {}:{} [{}:{}]", localHeader.appName(),
-                    localHeader.topic(), localHeader.prefix(), id(headerV2));
-            return Single.just(localHeader);
+            try {
+                return Single.just(localMapper.apply(StringUtils.EMPTY));
+            } catch (Exception e) {
+                logger.error("Local routing failed", e);
+                return Single.error(e);
+            }
         } else {
             var lookUpMan = (PrefixLookupManagerVertex) PrefixLookupRegistry.getPrefixLookupManager();
             return lookUpMan.resolvePrefix(headerV2, logger)

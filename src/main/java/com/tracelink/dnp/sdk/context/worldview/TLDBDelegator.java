@@ -590,13 +590,14 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                  blender.setDbReadResult((WorldviewReadResultImpl)readResult);
                                  return blender;
                              }))
-                     //now we have keys, pagingInfo, and facets - go get hydrated records from cache (or loader)
+                     //now we have keys, pagingInfo, and facets - get docs from cache (or use loader to get from db)
                      .flatMap(blender -> cacheAdapter.getWithLoader(Set.copyOf(blender.getRequestedPks()),
                                                                     loader,
                                                                     defaultLogger)
                              .doOnError(t -> defaultLogger.error("getWithLoader err", t))
                              .flatMap(rr -> {
-                                 //inject the documents found in the cache into the "keyOnly" readResult
+                                 // to ensure we retain the pagingInfo and facets, inject the documents found
+                                 // in the cache into the "keyOnly" readResult
                                  return Single.<ReadResult>just(blender.dbReadResult.setDocuments(rr.documents()));
                              }))
                      .onErrorResumeNext(TLDBDelegator::toSingleDnpException);

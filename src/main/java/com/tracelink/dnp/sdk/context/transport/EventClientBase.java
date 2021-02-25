@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.context.transport;
 
 import com.tracelink.dnp.api.TLObject;
-import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
@@ -137,7 +136,6 @@ public class EventClientBase {
                 }
                 return resp;
             }));
-
     }
 
     private Single<VertxEvent> createEvent(String topic, String appName, TLObject payload) {
@@ -222,7 +220,6 @@ public class EventClientBase {
                                         return Flowable.<String>error(pair.getLeft());
                                     }
                                 })
-
                 );
     }
 
@@ -390,12 +387,8 @@ public class EventClientBase {
                                                Function<String,
                                                        HeaderInfo> localMapper) {
         if (propertiesUtils.disableRouting()) {
-            try {
-                return Single.just(localMapper.apply(StringUtils.EMPTY));
-            } catch (Exception e) {
-                logger.error("Local routing failed", e);
-                return Single.error(e);
-            }
+            return Single.fromCallable(() -> localMapper.apply(StringUtils.EMPTY))
+                    .doOnError(error -> logger.error("Local routing failed", error));
         } else {
             var lookUpMan = (PrefixLookupManagerVertex) PrefixLookupRegistry.getPrefixLookupManager();
             return lookUpMan.resolvePrefix(headerV2, logger)

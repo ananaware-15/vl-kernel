@@ -5,6 +5,8 @@ import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.transport.EventClientImpl;
 import com.tracelink.dnp.utils.functional.Try;
 import org.graalvm.polyglot.HostAccess;
 
@@ -19,18 +21,16 @@ public class SolutionClientImpl implements SolutionClient {
     /**
      * Construct a SolutionClientImpl.
      *
-     * @param header        - Internal request header
-     * @param eventClient   - Event client (Non-RX)
+     * @param builder       - DNP Context Builder
      * @param logger        - Context logger
      */
-    public SolutionClientImpl(HeadersInternalRequestHeaderV2 header,
-                              EventClient eventClient,
-                              ContextLogger logger) {
+    public SolutionClientImpl(DnpContextBuilder builder, ContextLogger logger) {
+        HeadersInternalRequestHeaderV2 header = builder.getHeader();
         this.processNetworkId = header.getProcessNetworkId();
         HeaderContextV2 headerContext = header.getContext();
         this.appName = headerContext.getAppName();
         this.ownerId = headerContext.getOwnerId();
-        this.eventClient = eventClient;
+        this.eventClient = new EventClientImpl(builder);
         this.logger = logger;
     }
 

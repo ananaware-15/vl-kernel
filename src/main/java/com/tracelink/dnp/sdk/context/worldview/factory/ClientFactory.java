@@ -148,10 +148,8 @@ public abstract class ClientFactory {
                 CreateIndexRequest indexCreateRequest = new CreateIndexRequest(indexName);
                 restHighLevelClient.indices().create(indexCreateRequest, RequestOptions.DEFAULT);
             }
-        }).getOrElseGet(ex -> {
-            contextLogger.error("Exception thrown when creating Elasticsearch index: " + indexName,
-                    ex);
-            throw new ElasticsearchInitializationException("Cannot create Elasticsearch index: " + indexName);
+        }).orElseThrow(ex -> {
+            throw new ElasticsearchInitializationException("Cannot create Elasticsearch index: " + indexName, ex);
         });
     }
 
@@ -169,10 +167,8 @@ public abstract class ClientFactory {
                 DeleteIndexRequest indexDeleteRequest = new DeleteIndexRequest(indexName);
                 restHighLevelClient.indices().delete(indexDeleteRequest, RequestOptions.DEFAULT);
             }
-        }).getOrElseGet(ex -> {
-            contextLogger.error("Exception thrown when deleting Elasticsearch index: " + indexName,
-                    ex);
-            throw new ElasticsearchInitializationException("Cannot delete Elasticsearch index: " + indexName);
+        }).orElseThrow(ex -> {
+            throw new ElasticsearchInitializationException("Cannot delete Elasticsearch index: " + indexName, ex);
         });
     }
 
@@ -231,11 +227,9 @@ public abstract class ClientFactory {
         }).andFinally(() -> {
             final Properties props = System.getProperties();
             props.setProperty("jdk.internal.httpclient.disableHostnameVerification", Boolean.FALSE.toString());
-        }).getOrElseGet(ex -> {
-            contextLogger.error("Exception thrown when creating Elasticsearch indices",
-                    ex);
+        }).orElseThrow(ex -> {
             throw new ElasticsearchInitializationException(
-                    "Cannot create Elasticsearch indices");
+                    "Cannot create Elasticsearch indices", ex);
         });
     }
 
@@ -247,11 +241,9 @@ public abstract class ClientFactory {
                                 .uri(new URI(componentUrl))
                                 .PUT(HttpRequest.BodyPublishers.ofString(componentDef))
                                 .build())
-                                .getOrElseGet(ex -> {
-                                    contextLogger.error("Exception thrown when loading "
-                                            + "Elasticsearch " + componentType, ex);
+                                .orElseThrow(ex -> {
                                     throw new ElasticsearchInitializationException(
-                                            "Cannot load Elasticsearch " + componentType);
+                                            "Cannot load Elasticsearch " + componentType, ex);
                                 }))
                 .map(request -> Try.of(() -> HttpClient.newBuilder()
                         .build()
@@ -267,11 +259,9 @@ public abstract class ClientFactory {
                                         httpResponse.body()));
                             }
                         })
-                        .getOrElseGet(ex -> {
-                            contextLogger.error("Exception thrown when creating "
-                                    + "Elasticsearch " + componentType, ex);
+                        .orElseThrow(ex -> {
                             throw new ElasticsearchInitializationException(
-                                    "Cannot create Elasticsearch " + componentType);
+                                    "Cannot create Elasticsearch " + componentType, ex);
                         }));
 
     }
@@ -288,9 +278,9 @@ public abstract class ClientFactory {
                         .filter(policy -> policy.getLeft().equals(policyFile))
                         .findFirst()
                         .map(Pair::getRight)
-                ).getOrElseGet(ex -> {
-                    contextLogger.error("Exception thrown when loading Elasticsearch " + fileType, ex);
-                    throw new ElasticsearchInitializationException("Cannot load Elasticsearch " + fileType + " file");
+                ).orElseThrow(ex -> {
+                    throw new ElasticsearchInitializationException("Cannot load Elasticsearch " + fileType + " file",
+                            ex);
                 });
     }
 

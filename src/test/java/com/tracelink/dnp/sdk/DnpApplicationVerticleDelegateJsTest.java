@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
@@ -720,7 +719,7 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                 .withConfig(defaultConfig)
                 .withVertx(jsVerticleDelegate.getVertex());
 
-        return EventClientImplTest.createClient(contextBuilder, prefixLookupManager);
+        return EventClientImplTest.createClient(contextBuilder);
     }
 
     private ModuleContext createModuleContext() {

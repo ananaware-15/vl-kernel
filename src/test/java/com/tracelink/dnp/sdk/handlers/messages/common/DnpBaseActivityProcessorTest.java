@@ -80,8 +80,8 @@ public class DnpBaseActivityProcessorTest {
     static class ActivityTestProcessor extends DnpBaseActivityProcessor {
 
         String name;
-        protected ActivityTestProcessor(Vertx vertx, ExecutorService threadPool, JsonObject moduleConfig, ModuleContext moduleContext, String licensePlate, String name) {
-            super(vertx, threadPool, moduleConfig, moduleContext, licensePlate);
+        protected ActivityTestProcessor(DnpMessageProcessorBuilder builder, String name) {
+            super(builder);
             this.name = name;
         }
 
@@ -105,13 +105,16 @@ public class DnpBaseActivityProcessorTest {
     public void registerUnregisterTest() {
 
         TLContext tlContext = Mockito.mock(TLContext.class);
-
+        DnpMessageProcessorBuilder messageProcessorBuilder = new DnpMessageProcessorBuilder()
+                .withVertx(vertx)
+                .withThreadPool(threadPool)
+                .withModuleConfig(moduleConfig)
+                .withModuleContext(moduleContext)
+                .withLicensePlate(licensePlate);
         DnpBaseActivityProcessor dnpBaseActivityProcessor1 =
-                new DnpBaseActivityProcessorTest.ActivityTestProcessor(vertx, threadPool, moduleConfig,
-                        moduleContext, licensePlate, "a1");
+                new DnpBaseActivityProcessorTest.ActivityTestProcessor(messageProcessorBuilder, "a1");
         DnpBaseActivityProcessor dnpBaseActivityProcessor2 =
-                new DnpBaseActivityProcessorTest.ActivityTestProcessor(vertx, threadPool, moduleConfig,
-                        moduleContext, licensePlate, "a2");
+                new DnpBaseActivityProcessorTest.ActivityTestProcessor(messageProcessorBuilder, "a2");
 
         Assert.assertEquals(dnpBaseActivityProcessor1.getPrefix(), moduleContext.getPrefix());
         dnpBaseActivityProcessor1.register(tlContext, handlerRegistry).test();
@@ -125,11 +128,17 @@ public class DnpBaseActivityProcessorTest {
     @Test
     public void prefixFQNTest() {
 
+        DnpMessageProcessorBuilder messageProcessorBuilder = new DnpMessageProcessorBuilder()
+            .withVertx(vertx)
+            .withThreadPool(threadPool)
+            .withModuleConfig(moduleConfig)
+            .withModuleContext(moduleContext)
+            .withLicensePlate(licensePlate);
         DnpBaseActivityProcessor dnpBaseActivityProcessor1 =
-                new DnpBaseActivityProcessorTest.ActivityTestProcessor(vertx, threadPool, moduleConfig,
-                        moduleContext, licensePlate, "a1");
+                new DnpBaseActivityProcessorTest.ActivityTestProcessor(messageProcessorBuilder, "a1");
         PowerMockito.mockStatic(System.class);
         PowerMockito.when(System.getProperty("disableRouting", "false")).thenReturn("false");
+                new DnpBaseActivityProcessorTest.ActivityTestProcessor(messageProcessorBuilder, "a1");
 
         String prefix = dnpBaseActivityProcessor1.getPrefix();
         String fqn = dnpBaseActivityProcessor1.getFQN();

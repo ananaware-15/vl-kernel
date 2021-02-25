@@ -45,6 +45,7 @@ import static java.util.Objects.isNull;
 /**
  * The builder class to create different types of message handler processors
  */
+
 public class DnpMessageProcessorBuilder {
     private Vertx vertx;
     private ExecutorService threadPool;
@@ -254,6 +255,67 @@ public class DnpMessageProcessorBuilder {
         return this;
     }
 
+
+    public Vertx getVertx() {
+        return vertx;
+    }
+
+    public ExecutorService getThreadPool() {
+        return threadPool;
+    }
+
+    public JsonObject getConfig() {
+        return config;
+    }
+
+    public String getLicensePlate() {
+        return licensePlate;
+    }
+
+    public TLDeciderMessageHandler getDeciderMessageHandler() {
+        return deciderMessageHandler;
+    }
+
+    public TLDeciderMessageHandlerRx getDeciderMessageHandlerRx() {
+        return deciderMessageHandlerRx;
+    }
+
+    public TLActivityMessageHandler getActivityMessageHandler() {
+        return activityMessageHandler;
+    }
+
+    public TLActivityMessageHandlerRx getActivityMessageHandlerRx() {
+        return activityMessageHandlerRx;
+    }
+
+    public TLNotificationMessageHandler getNotificationMessageHandler() {
+        return notificationMessageHandler;
+    }
+
+    public TLNotificationMessageHandlerRx getNotificationMessageHandlerRx() {
+        return notificationMessageHandlerRx;
+    }
+
+    public MessageHandlerType getMessageHandlerType() {
+        return messageHandlerType;
+    }
+
+    public ModuleContext getModuleContext() {
+        return moduleContext;
+    }
+
+    public MessageHandler getJsMessageHandlerInfo() {
+        return jsMessageHandlerInfo;
+    }
+
+    public Function<String, GraalContextPool> getJsContextPoolSupplier() {
+        return jsContextPoolSupplier;
+    }
+
+    public FileMonitor getFileMonitor() {
+        return fileMonitor;
+    }
+
     /**
      * Build non-reactive message processor
      *
@@ -272,16 +334,13 @@ public class DnpMessageProcessorBuilder {
         TLMessageProcessor messageProcessor;
         switch (messageHandlerType) {
             case DECIDER:
-                messageProcessor = new DnpDeciderProcessor(vertx, threadPool, config,
-                        moduleContext, deciderMessageHandler, licensePlate);
+                messageProcessor = new DnpDeciderProcessor(this);
                 break;
             case ACTIVITY:
-                messageProcessor = new DnpActivityProcessor(vertx, threadPool, config,
-                        moduleContext, activityMessageHandler, licensePlate);
+                messageProcessor = new DnpActivityProcessor(this);
                 break;
             case NOTIFICATION:
-                messageProcessor = new DnpNotificationProcessor(vertx, threadPool, config,
-                        moduleContext, notificationMessageHandler, licensePlate);
+                messageProcessor = new DnpNotificationProcessor(this);
                 break;
             default:
                 throw new IllegalArgumentException("Invalid messageHandlerType: " + messageHandlerType);
@@ -307,16 +366,13 @@ public class DnpMessageProcessorBuilder {
         TLMessageProcessor messageProcessor;
         switch (messageHandlerType) {
             case DECIDER_RX:
-                messageProcessor = new DnpDeciderProcessorRx(vertx, threadPool, config,
-                        moduleContext, deciderMessageHandlerRx, licensePlate);
+                messageProcessor = new DnpDeciderProcessorRx(this);
                 break;
             case ACTIVITY_RX:
-                messageProcessor = new DnpActivityProcessorRx(vertx, threadPool, config,
-                        moduleContext, activityMessageHandlerRx, licensePlate);
+                messageProcessor = new DnpActivityProcessorRx(this);
                 break;
             case NOTIFICATION_RX:
-                messageProcessor = new DnpNotificationProcessorRx(vertx, threadPool, config,
-                        moduleContext, notificationMessageHandlerRx, licensePlate);
+                messageProcessor = new DnpNotificationProcessorRx(this);
                 break;
             default:
                 throw new IllegalArgumentException("Invalid messageHandlerType: " + messageHandlerType);
@@ -333,16 +389,13 @@ public class DnpMessageProcessorBuilder {
         TLMessageProcessor messageProcessor;
         switch (messageHandlerType) {
             case DECIDER_JS:
-                messageProcessor = new DnpDeciderProcessorJs(vertx, threadPool, config,
-                        moduleContext, licensePlate, jsMessageHandlerInfo, jsContextPoolSupplier, fileMonitor);
+                messageProcessor = new DnpDeciderProcessorJs(this);
                 break;
             case ACTIVITY_JS:
-                messageProcessor = new DnpActivityProcessorJs(vertx, threadPool, config,
-                        moduleContext, licensePlate, jsMessageHandlerInfo, jsContextPoolSupplier, fileMonitor);
+                messageProcessor = new DnpActivityProcessorJs(this);
                 break;
             case NOTIFICATION_JS:
-                messageProcessor = new DnpNotificationProcessorJs(vertx, threadPool, config,
-                        moduleContext, licensePlate, jsMessageHandlerInfo, jsContextPoolSupplier, fileMonitor);
+                messageProcessor = new DnpNotificationProcessorJs(this);
                 break;
             default:
                 throw new IllegalArgumentException("Invalid messageHandlerType: " + messageHandlerType);

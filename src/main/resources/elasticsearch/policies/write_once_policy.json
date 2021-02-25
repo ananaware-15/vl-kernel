@@ -1,0 +1,40 @@
+{
+  "policy": {
+    "description": "Hot to warm workflow",
+    "default_state": "hot",
+    "schema_version": 1,
+    "states": [
+      {
+        "name": "hot",
+        "actions": [
+          {
+            "rollover": {
+              "min_size": "30gb"
+            }
+          }
+        ],
+        "transitions": [
+          {
+            "state_name": "warm",
+            "conditions": {
+              "min_size": "30gb"
+            }
+          }
+        ]
+      },
+      {
+        "name": "warm",
+        "actions": [
+          {
+            "warm_migration": {},
+            "timeout": "24h",
+            "retry": {
+              "count": 5,
+              "delay": "1h"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

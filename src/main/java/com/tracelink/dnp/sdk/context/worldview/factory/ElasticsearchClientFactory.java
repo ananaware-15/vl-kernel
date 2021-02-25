@@ -2,9 +2,12 @@ package com.tracelink.dnp.sdk.context.worldview.factory;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.ElasticsearchClient;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.ElasticsearchClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.utils.AWSRequestSigningInterceptor;
 import com.tracelink.wv.utils.schema.SchemaType;
@@ -36,11 +39,17 @@ public class ElasticsearchClientFactory extends ClientFactory {
     public ElasticsearchClient createClient() {
 
         loadClients(contextLogger, dnpHeaderData.getDataSpace());
+
+        // init metric registry
+        WorldviewMetricRegistry worldviewMetricRegistry =
+                new WorldviewMetricRegistry(ElasticsearchClientImpl.class, dnpHeaderData.getAppName());
+
         return new ElasticsearchClientImpl(contextLogger,
                 dnpHeaderData,
                 awsHub.getSchemaValidator(SchemaType.ELASTICSEARCH),
                 wvAccessControls,
-                (RestHighLevelClient) coreClients.get(RestHighLevelClient.class));
+                (RestHighLevelClient) coreClients.get(RestHighLevelClient.class),
+                worldviewMetricRegistry);
     }
 
     /**
@@ -66,6 +75,13 @@ public class ElasticsearchClientFactory extends ClientFactory {
             loadTestElasticsearchSchema();
 
             if (!esEndpoint.equals("disabled")) {
+                if (esEndpoint.equals(DEFAULT_ES_ENDPOINT)) {
+                    createIndices(restHighLevelClient);
+                } else {
+                    createIndex(restHighLevelClient, BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE));
+                    createIndex(restHighLevelClient,
+                            BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.WRITE_ONCE));
+                }
                 loadElasticsearchMapping(restHighLevelClient);
             }
             return clientClass.cast(restHighLevelClient);

@@ -206,7 +206,7 @@ public class CallStackUtilsTest {
     }
 
     private HeadersInternalRequestHeaderV2 messageToHeader(MessageInternal messageInternal) {
-        return MessageUtils.getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal(), context);
+        return MessageUtils.getHeadersFromMessage(messageInternal, context);
     }
 
     private static String joinName(String... parts) {

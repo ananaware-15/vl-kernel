@@ -8,7 +8,6 @@
 
 package com.tracelink.dnp.sdk.mpf.message;
 
-import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.utils.parser.Json;
 

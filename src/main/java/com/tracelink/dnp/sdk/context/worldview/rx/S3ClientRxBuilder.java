@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
 import com.tracelink.dnp.api.context.solution.rx.SolutionClientRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3ClientBuilder;
@@ -26,6 +27,7 @@ public class S3ClientRxBuilder extends BaseS3ClientBuilder<S3ClientRxBuilder> {
     private PolicyClientRx policyClientRx;
     private SolutionClientRx solutionClientRx;
     private EventClientRx eventClientRx;
+    private MessageClientRx messageClientRx;
 
     public S3ClientRxBuilder(Vertx vertx, ModuleContext moduleContext, DnpHeaderData dnpHeaderData,
                              ContextLogger contextLogger, WvAccessControls wvAccessControls) {
@@ -48,6 +50,12 @@ public class S3ClientRxBuilder extends BaseS3ClientBuilder<S3ClientRxBuilder> {
         return this;
     }
 
+    public S3ClientRxBuilder withMessageClientRx(MessageClientRx messageClientRx) {
+        this.messageClientRx = messageClientRx;
+        return this;
+    }
+
+    //getters
     public PolicyClientRx getPolicyClientRx() {
         return policyClientRx;
     }
@@ -82,6 +90,10 @@ public class S3ClientRxBuilder extends BaseS3ClientBuilder<S3ClientRxBuilder> {
         return eventClientRx;
     }
 
+    public MessageClientRx getMessageClientRx() {
+        return messageClientRx;
+    }
+
     /**
      * Builds an S3ClientRx instance by passing this builder object to the
      * S3ClientRxImpl.build method.
@@ -100,6 +112,7 @@ public class S3ClientRxBuilder extends BaseS3ClientBuilder<S3ClientRxBuilder> {
                 + ", policyClientRx=" + this.getPolicyClientRx()
                 + ", solutionClientRx=" + this.getSolutionClientRx()
                 + ", eventClientRx=" + this.getEventClientRx()
+                + ", messageClientRx=" + this.getMessageClientRx()
                 + ", vertx=" + this.getVertx()
                 + ", schemaValidator=" + this.getSchemaValidator()
                 + ", worldviewMetricRegistry=" + this.getWorldviewMetricRegistry()

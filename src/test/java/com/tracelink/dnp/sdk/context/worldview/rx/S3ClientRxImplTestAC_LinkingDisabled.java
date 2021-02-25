@@ -4,6 +4,7 @@ import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.solution.rx.SolutionClientRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
@@ -21,6 +22,7 @@ import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
@@ -34,10 +36,14 @@ import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 
 /**
  * Tests for the S3ClientImpl class with Access Controls enabled
@@ -90,6 +96,12 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
 
         DnpPolicyClientRxImpl dnpPolicyClientRxImplMock = Mockito.mock(DnpPolicyClientRxImpl.class);
 
+        MessageClientRx messageClientRxMock = Mockito.mock(MessageClientRx.class);
+        PowerMockito.when(messageClientRxMock.publishFact(anyString(), any()))
+                .thenAnswer(invocation -> {
+                    return Completable.complete();
+                });
+
         S3ClientRxImpl s3ClientRx = new S3ClientRxImpl(
                 Vertx.vertx(),
                 DnpHeaderDataAdapter.from(eventHeadersMock),
@@ -101,6 +113,8 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
                 dnpPolicyClientRxImplMock,
                 solutionClientRxMock,
                 eventClientRxMock,
+                messageClientRxMock,
+                false,
                 wvAccessControls,
                 contextLogger,
                 moduleContext);
@@ -112,7 +126,17 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
                 .when((BaseS3Client) clientUnderTest, "getLatestCustomizationFromCache",
                         Mockito.anyString(), Mockito.anyString(), Mockito.any(EventClientRx.class));
 
-        return clientUnderTest;
+        S3ClientRxImpl s3ClientRxMock = Mockito.spy(s3ClientRx);
+
+        Map<String, String> metadata = new HashMap<>();
+        metadata.put("schemaId", "dog-schema.json");
+        metadata.put("schemaVersion", "1");
+        metadata.put("objectType", "dog-schema");
+        metadata.put("ownerId", ownerId);
+        PowerMockito.doReturn(Single.just(metadata))
+                .when(s3ClientRxMock, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
+
+        return s3ClientRxMock;
     }
 
     @Test
@@ -150,10 +174,7 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
         Assert.assertNull(testResult.getException());
 
         clientUnderTest.deleteObject(S3TypeEnum.DYNAMIC, testKey)
-                .test()
-                .awaitCount(1)
-                .assertValue(true);
-
+                .test().awaitCount(1).assertValue(true);
     }
 
     private TestResult testPutAndGetModeledObject(S3ClientRx clientUnderTest) {
@@ -184,6 +205,7 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
         Assert.assertNotNull(out1[0]);
         Assert.assertNull(err1[0]);
 
+        // try to get the object -> should return null
         final Object[] out2 = {null};
         final Throwable[] err2 = {null};
         final Boolean[] empty2 = {false};
@@ -203,6 +225,5 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
 
         return new TestResult(out2[0], err2[0], empty2[0]);
     }
-
 
 }

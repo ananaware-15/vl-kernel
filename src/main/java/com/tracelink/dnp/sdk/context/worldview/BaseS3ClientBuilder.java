@@ -23,17 +23,19 @@ public abstract class BaseS3ClientBuilder<T extends BaseS3ClientBuilder<T>> exte
     private WorldviewMetricRegistry worldviewMetricRegistry;
     private S3Client s3Client;
     private S3AsyncClient s3AsyncClient;
-    private static final Set<String> REQUIRED_FIELDS = Sets.newHashSet("worldviewMetricRegistry",
+    private boolean isFactGenerationDisabled = false;
+    private static final Set<String> REQUIRED_FIELDS = Sets.newHashSet(
+            "worldviewMetricRegistry",
             "s3Client", "s3AsyncClient");
 
     /**
      * Construct an S3Client builder.
      * These fields are minimally required to create a valid builder instance.
      *
-     * @param vertx the vertx
-     * @param moduleContext the moduleContext
-     * @param dnpHeaderData the dnpHeaderData
-     * @param contextLogger the contextLogger
+     * @param vertx            the vertx
+     * @param moduleContext    the moduleContext
+     * @param dnpHeaderData    the dnpHeaderData
+     * @param contextLogger    the contextLogger
      * @param wvAccessControls the wvAccessControls
      */
     protected BaseS3ClientBuilder(Vertx vertx,
@@ -68,6 +70,11 @@ public abstract class BaseS3ClientBuilder<T extends BaseS3ClientBuilder<T>> exte
         return (T) this;
     }
 
+    public T withFactGenerationDisabled(boolean val) {
+        this.isFactGenerationDisabled = val;
+        return (T) this;
+    }
+
     public abstract AwsClient build();
 
     public WorldviewMetricRegistry getWorldviewMetricRegistry() {
@@ -82,5 +89,7 @@ public abstract class BaseS3ClientBuilder<T extends BaseS3ClientBuilder<T>> exte
         return s3AsyncClient;
     }
 
-
+    public boolean isFactGenerationDisabled() {
+        return isFactGenerationDisabled;
+    }
 }

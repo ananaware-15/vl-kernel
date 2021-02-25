@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.policy.PolicyClient;
+import com.tracelink.dnp.api.context.transport.MessageClient;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
@@ -24,6 +25,7 @@ public class S3ClientBuilder extends BaseS3ClientBuilder<S3ClientBuilder> {
 
     //fields specific to S3Client
     private PolicyClient policyClient;
+    private MessageClient messageClient;
     private SolutionClient solutionClient;
     private EventClient eventClient;
 
@@ -58,6 +60,12 @@ public class S3ClientBuilder extends BaseS3ClientBuilder<S3ClientBuilder> {
         return this;
     }
 
+    public S3ClientBuilder withMessageClient(MessageClient messageClient) {
+        this.messageClient = messageClient;
+        return this;
+    }
+
+    //getters
     public PolicyClient getPolicyClient() {
         return policyClient;
     }
@@ -92,6 +100,9 @@ public class S3ClientBuilder extends BaseS3ClientBuilder<S3ClientBuilder> {
         return eventClient;
     }
 
+    public MessageClient getMessageClient() {
+        return messageClient;
+    }
 
     /**
      * Builds an S3Client instance by passing this builder object to the
@@ -110,6 +121,7 @@ public class S3ClientBuilder extends BaseS3ClientBuilder<S3ClientBuilder> {
         return "S3ClientBuilder{"
                 + " contextLogger=" + this.getContextLogger()
                 + ", policyClient=" + this.getPolicyClient()
+                + ", messageClient=" + this.getMessageClient()
                 + ", solutionClient=" + this.getSolutionClient()
                 + ", eventClient=" + this.getEventClient()
                 + ", vertx=" + this.getVertx()

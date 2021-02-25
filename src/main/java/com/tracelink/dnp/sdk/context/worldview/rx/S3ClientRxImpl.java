@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
 import com.tracelink.dnp.api.context.solution.rx.SolutionClientRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedRequest;
@@ -23,11 +24,13 @@ import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.factgen.FactGenerator;
+import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
-import com.tracelink.wv.utils.util.json.JsonUtils;
+import com.tracelink.wv.utils.util.json.JsonAttributes;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -35,9 +38,8 @@ import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
-import software.amazon.awssdk.core.ResponseBytes;
+import org.apache.commons.lang3.tuple.Triple;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
-import software.amazon.awssdk.core.async.AsyncResponseTransformer;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -51,8 +53,6 @@ import software.amazon.awssdk.services.s3.model.CreateMultipartUploadRequest;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.DeleteObjectResponse;
-import software.amazon.awssdk.services.s3.model.GetObjectRequest;
-import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
@@ -71,8 +71,10 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -89,18 +91,18 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     /**
      * Package-private Constructor. Use S3ClientRxBuilder with build() method
      *
-     * @param vertx            Vertx instance
-     * @param headers          event headers
-     * @param clientConfig     {@link AwsClientConfiguration}
-     * @param s3Client         Aws S3 client
-     * @param s3AsyncClient    Aws S3 async client
+     * @param vertx                   Vertx instance
+     * @param headers                 event headers
+     * @param clientConfig            {@link AwsClientConfiguration}
+     * @param s3Client                Aws S3 client
+     * @param s3AsyncClient           Aws S3 async client
      * @param worldviewMetricRegistry S3 Metric Registry
-     * @param schemaValidator  SchemaValidator instance to validate modeled objects against the provided schema
-     * @param policyClientRx   The policyClient to use when checking authz policies
-     * @param solutionClientRx The solutionClientRx to get the solutionId
-     * @param eventClientRx    The eventClientRx to fetch schemas, models and business rules from MDM
-     * @param wvAccessControls The access control parameters
-     * @param contextLogger    context logger {@link ContextLogger}
+     * @param schemaValidator         SchemaValidator instance to validate modeled objects against the provided schema
+     * @param policyClientRx          The policyClient to use when checking authz policies
+     * @param solutionClientRx        The solutionClientRx to get the solutionId
+     * @param eventClientRx           The eventClientRx to fetch schemas, models and business rules from MDM
+     * @param wvAccessControls        The access control parameters
+     * @param contextLogger           context logger {@link ContextLogger}
      */
     S3ClientRxImpl(
             Vertx vertx,
@@ -113,11 +115,13 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             PolicyClientRx policyClientRx,
             SolutionClientRx solutionClientRx,
             EventClientRx eventClientRx,
+            MessageClientRx messageClientRx,
+            boolean isFactGenerationDisabled,
             WvAccessControls wvAccessControls,
             ContextLogger contextLogger,
             ModuleContext moduleContext) {
         super(vertx, headers, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
-                worldviewMetricRegistry, wvAccessControls, moduleContext);
+                worldviewMetricRegistry, messageClientRx, isFactGenerationDisabled, wvAccessControls, moduleContext);
         this.policyClientRx = policyClientRx;
         this.solutionClientRx = solutionClientRx;
         this.eventClientRx = eventClientRx;
@@ -154,6 +158,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 builder.getPolicyClientRx(),
                 builder.getSolutionClientRx(),
                 builder.getEventClientRx(),
+                builder.getMessageClientRx(),
+                builder.isFactGenerationDisabled(),
                 builder.getWvAccessControls(),
                 builder.getContextLogger(),
                 builder.getModuleContext());
@@ -251,35 +257,13 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             return Maybe.error(emptyKeyRelativeException());
         }
 
-        String bucket = getBucketByType(s3TypeEnum);
-        String fullKey = generateKey(s3TypeEnum, keyRelative);
-        GetObjectRequest request = GetObjectRequest.builder()
-                .bucket(bucket)
-                .key(fullKey)
-                .build();
-
-        CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
-                s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes());
-
-        Maybe<JsonObject> action = ScheduledRxUtils.maybeFromFuture(completableFuture)
-                .flatMap(getObjectResponse -> {
-                    // access control
-                    Map<String, String> metadata =
-                            convertMetadataKeysToCamelCase(getObjectResponse.response().metadata());
-                    // return empty if user does not have access
-                    if (!hasAccess(keyRelative, metadata)) {
-                        return Maybe.empty();
-                    }
-
-                    // construct and return the json object (with metadata and data)
-                    JsonObject jsonObject =
-                            constructJsonObjectInternal(metadata, getObjectResponse.asUtf8String());
-                    return Maybe.just(jsonObject);
-                })
+        Maybe<JsonObject> action = getObjectMetadata(s3TypeEnum, keyRelative)
+                .filter(metadata -> hasAccess(keyRelative, metadata))
+                .switchIfEmpty(Maybe.empty())
+                .flatMap(metadata -> getModeledObjectInternal(s3TypeEnum, keyRelative))
                 .onErrorResumeNext(ex -> {
-                    contextLogger.debug(
-                            String.format("Error when getting ModeledObject for key relative %s",
-                                    keyRelative), ex);
+                    contextLogger.debug(String.format("Error when getting ModeledObject for key relative %s",
+                            keyRelative), ex);
                     if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
                         return Maybe.empty();
                     }
@@ -302,17 +286,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             return Maybe.error(emptyKeyRelativeException());
         }
 
-        String bucket = getBucketByType(s3TypeEnum);
-        String fullKey = generateKey(s3TypeEnum, keyRelative);
-        GetObjectRequest request = GetObjectRequest.builder()
-                .bucket(bucket)
-                .key(fullKey)
-                .build();
-
-        CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
-                s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes());
-
-        Maybe<byte[]> action = ScheduledRxUtils.maybeFromFuture(completableFuture)
+        Maybe<byte[]> action = getObjectInternal(s3TypeEnum, keyRelative).toMaybe()
                 .flatMap(getObjectResponse -> {
                     // access control
                     Map<String, String> metadata =
@@ -349,17 +323,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         .flatMap(metadataFromS3 -> {
                             // access control
                             Map<String, String> metadataWithPrefix = convertMetadataKeysToCamelCase(metadataFromS3);
-                            Map<String, String> metadata = new HashMap<>();
-                            for (String key : metadataWithPrefix.keySet()) {
-                                // schema-defined attributes will have "schema" prefix
-                                // need to remove the prefix before returning
-                                if (key.startsWith("schema-")) {
-                                    String keyWithoutPrefix = key.substring("schema-".length());
-                                    metadata.put(keyWithoutPrefix, metadataWithPrefix.get(key));
-                                } else {
-                                    metadata.put(key, metadataWithPrefix.get(key));
-                                }
-                            }
+                            Map<String, String> metadata = removeSchemaPrefixFromMetadata(metadataWithPrefix);
 
                             // return empty if user does not have access
                             if (!hasAccess(keyRelative, metadata)) {
@@ -428,55 +392,17 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         }
 
         // check if object already exists
-        Single<PutObjectResponse> action =
-                doesObjectExistInternal(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative))
-                        .flatMap(objectExists -> {
-                            if (objectExists) {
-                                return Single.error(keyAlreadyExistsException(keyRelative));
-                            }
-                            // validate jsonObject
-                            return validateJsonObject(jsonObject, solutionClientRx, eventClientRx)
-                                    .flatMap(isValid -> {
-                                        // extract metadata
-                                        Map<String, String> metadata = new HashMap<>();
-                                        jsonObject.getMap().keySet().forEach(key -> {
-                                            if (key.equals("data")) {
-                                                // try to search for partnerNodeId in "data" element
-                                                String dataStr = jsonObject.getMap().get("data").toString();
-                                                if (!(StringUtils.isEmpty(dataStr) && StringUtils.isBlank(dataStr))) {
-                                                    String partnerNodeId =
-                                                            JsonObject.fromJson(dataStr).get()
-                                                                    .getString(PARTNER_NODE_ID);
-                                                    // if found, add it to metadata
-                                                    if (!(StringUtils.isEmpty(partnerNodeId)
-                                                            && StringUtils.isBlank(partnerNodeId))) {
-                                                        metadata.put(PARTNER_NODE_ID, partnerNodeId);
-                                                    }
-                                                }
-                                            } else {
-                                                // add to metadata
-                                                // prefix with "schema-" to differentiate from system-defined metadata
-                                                metadata.put("schema-" + key,
-                                                        String.valueOf(jsonObject.getMap().get(key)));
-                                            }
-                                        });
-
-                                        // put ownerId
-                                        metadata.put(OWNER_ID, ownerId);
-
-                                        // prepare metadata to store in s3
-                                        Map<String, String> metadataToS3 = convertMetadataKeysToSnakeCase(metadata);
-
-                                        // get bytes
-                                        byte[] bytes = jsonObject.getJsonObject("data") != null
-                                                ? jsonObject.getJsonObject("data").toBytes().get()
-                                                : new JsonObject().toBytes().get();
-
-                                        return putObjectInternal(s3TypeEnum, keyRelative, bytes,
-                                                "application/octet-stream", metadataToS3, false);
-                                    });
-                        });
-
+        Single<PutObjectResponse> action = doesObjectExistInternal(s3TypeEnum, keyRelative)
+                .flatMap(exists -> {
+                    if (exists) {
+                        throw keyAlreadyExistsException(keyRelative);
+                    }
+                    return putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject, false);
+                })
+                .onErrorResumeNext(e -> {
+                    contextLogger.error("Error in putModeledObject: {}", e.getMessage(), e);
+                    return Single.error(e);
+                });
         return wrapInMetricsSingle(action, S3MetricsEnum.PUT_MODELED_OBJECT);
     }
 
@@ -537,74 +463,26 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         if (isEmpty(keyRelative)) {
             return Single.error(emptyKeyRelativeException());
         }
-
-        // check if object exists
-        Single<PutObjectResponse> action =
-                getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative))
-                        .flatMap(metadataFromS3 -> {
-                            if (metadataFromS3 == null) {
-                                return Single.error(keyRelativeNotFoundException(keyRelative));
-                            }
-
-                            // access control
-                            metadataFromS3 = convertMetadataKeysToCamelCase(metadataFromS3);
-                            // throw exception if user does not have access
-                            if (!hasAccess(keyRelative, metadataFromS3, true)) {
-                                return Single.error(accessDeniedException());
-                            }
-
-                            // need to remove the prefix "schema" in schema-defined attributes
-                            Map<String, String> metadataFromS3WithPrefix =
-                                    convertMetadataKeysToCamelCase(metadataFromS3);
-                            metadataFromS3 = removeSchemaPrefixFromMetadata(metadataFromS3WithPrefix);
-
-                            String schemaId = getSchemaIdFromJsonObject(jsonObject);
-                            int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
-                            // check if this is a valid schemaId and schemaVersion to update
-                            isValidSchemaIdAndVersionForUpdate(schemaId, schemaVersion, metadataFromS3);
-
-                            // validate jsonObject
-                            return validateJsonObject(jsonObject, solutionClientRx, eventClientRx).flatMap(isValid -> {
-                                // extract metadata
-                                Map<String, String> metadata = new HashMap<>();
-                                jsonObject.getMap().keySet()
-                                        .forEach(key -> {
-                                            if (key.equals("data")) {
-                                                // try to search for partnerNodeId in "data" element
-                                                String dataStr = jsonObject.getMap().get("data").toString();
-                                                if (!(StringUtils.isEmpty(dataStr) && StringUtils.isBlank(dataStr))) {
-                                                    String partnerNodeId =
-                                                            JsonObject.fromJson(dataStr).get()
-                                                                    .getString(PARTNER_NODE_ID);
-                                                    // if found, add it to metadata
-                                                    if (!(StringUtils.isEmpty(partnerNodeId)
-                                                            && StringUtils.isBlank(partnerNodeId))) {
-                                                        metadata.put(PARTNER_NODE_ID, partnerNodeId);
-                                                    }
-                                                }
-                                            } else {
-                                                // add to metadata
-                                                // prefix with "schema-" to differentiate from system-defined metadata
-                                                metadata.put("schema-" + key,
-                                                        String.valueOf(jsonObject.getMap().get(key)));
-                                            }
-                                        });
-
-                                // put ownerId
-                                metadata.put(OWNER_ID, ownerId);
-
-                                // prepare metadata to store in s3
-                                Map<String, String> metadataToS3 = convertMetadataKeysToSnakeCase(metadata);
-
-                                // get bytes
-                                byte[] bytes = jsonObject.getJsonObject("data") != null
-                                        ? jsonObject.getJsonObject("data").toBytes().get()
-                                        : new JsonObject().toBytes().get();
-
-                                return putObjectInternal(s3TypeEnum, keyRelative, bytes,
-                                        "application/octet-stream", metadataToS3, true);
-                            });
-                        });
+        Single<PutObjectResponse> action = getObjectMetadata(s3TypeEnum, keyRelative)
+                .map(metadata -> {
+                    boolean hasAccess = hasAccess(keyRelative, metadata);
+                    if (!hasAccess) {
+                        throw accessDeniedException();
+                    }
+                    String schemaId = getSchemaIdFromJsonObject(jsonObject);
+                    int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
+                    isValidSchemaIdAndVersionForUpdate(schemaId, schemaVersion, metadata);
+                    return metadata;
+                }).flatMap(metadata -> {
+                    return putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject, true);
+                })
+                .onErrorResumeNext(e -> {
+                    if (e instanceof NoSuchKeyException || e.getMessage().contains("NoSuchKeyException")) {
+                        return Single.error(keyAlreadyExistsException(keyRelative));
+                    }
+                    contextLogger.error("Error in putModeledObject: {}", e.getMessage(), e);
+                    return Single.error(e);
+                });
 
         return wrapInMetricsSingle(action, S3MetricsEnum.UPDATE_MODELED_OBJECT);
     }
@@ -672,20 +550,16 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         }
 
         // check if object exists
-        Single<Boolean> action = getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative))
-                .flatMap(metadataFromS3 -> {
-                    if (metadataFromS3 == null) {
-                        throw keyRelativeNotFoundException(keyRelative);
+        Single<Boolean> action = getObjectMetadata(s3TypeEnum, keyRelative)
+                .flatMap(metadata -> {
+                    if (Objects.isNull(metadata)) {
+                        return Single.error(keyRelativeNotFoundException(keyRelative));
                     }
-
-                    // access control
-                    metadataFromS3 = convertMetadataKeysToCamelCase(metadataFromS3);
-                    // throw exception if user does not have access
-                    if (!hasAccess(keyRelative, metadataFromS3)) {
-                        throw accessDeniedException();
+                    if (!hasAccess(keyRelative, metadata)) {
+                        contextLogger.debug("The user does not have access to delete key: {}", keyRelative);
+                        return Single.error(accessDeniedException());
                     }
-
-                    return deleteObjectInternal(s3TypeEnum, keyRelative);
+                    return deleteObjectInternal(s3TypeEnum, keyRelative, metadata);
                 });
 
         return wrapInMetricsSingle(action, S3MetricsEnum.DELETE_OBJECT);
@@ -699,10 +573,23 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         contextLogger.debug("Invoked deleteObjects on S3ClientRx, s3TypeEnum:{}, keyRelatives:{}",
                 s3TypeEnum, keyRelatives);
 
-        Single<List<String>> action = hasAccessToDeleteObjects(s3TypeEnum, keyRelatives)
-                .flatMap(keysToDelete -> Observable.fromIterable(keysToDelete)
-                        .flatMapSingle(keyToDelete -> deleteObjectInternal(s3TypeEnum, keyToDelete)
-                                .map(isDeleted -> Pair.of(keyToDelete, isDeleted)))
+        Single<List<String>> action = getObjectsMetadata(s3TypeEnum, keyRelatives)
+                .flatMap(listOfPairs -> Observable.fromIterable(listOfPairs)
+                        .flatMapSingle(pair -> {
+                            String keyRelative = pair.getLeft();
+                            Map<String, String> metadata = pair.getRight();
+                            if (hasAccess(keyRelative, metadata)) {
+                                return deleteObjectInternal(s3TypeEnum, keyRelative, metadata)
+                                        .map(isDeleted -> Pair.of(keyRelative, isDeleted))
+                                        .onErrorResumeNext(e -> {
+                                            contextLogger.debug("Failed to delete object with id: {}", keyRelative, e);
+                                            return Single.just(Pair.of(keyRelative, false));
+                                        });
+                            } else {
+                                contextLogger.debug("The user does not have access to delete key: {}", keyRelative);
+                                return Single.just(Pair.of(keyRelative, false));
+                            }
+                        })
                         .filter(Pair::getRight)
                         .map(Pair::getLeft)
                         .toList());
@@ -940,6 +827,106 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     }
 
     /**
+     * Inernal method to get modeled object
+     *
+     * @param s3TypeEnum  s3TypeEnum
+     * @param keyRelative keyRelative
+     * @return JsonObject
+     */
+    private Maybe<JsonObject> getModeledObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
+        return getObjectInternal(s3TypeEnum, keyRelative).toMaybe()
+                .flatMap(getObjectResponse -> {
+                    // access control
+                    Map<String, String> metadata = getObjectResponse.response().metadata();
+                    // construct and return the json object (with metadata and data)
+                    JsonObject jsonObject = constructJsonObjectInternal(convertMetadataKeysToCamelCase(metadata),
+                            getObjectResponse.asUtf8String());
+                    return Maybe.just(jsonObject);
+                });
+    }
+
+    /**
+     * Internal method to put modeled object
+     *
+     * @param s3TypeEnum  s3TypeEnum
+     * @param keyRelative keyRelative
+     * @param jsonObject  jsonObject
+     * @param update      update
+     * @return PutObjectResponse
+     */
+    private Single<PutObjectResponse> putModeledObjectInternal(
+            S3TypeEnum s3TypeEnum,
+            String keyRelative,
+            JsonObject jsonObject,
+            boolean update) {
+
+        AtomicBoolean processNetworkIdExists = new AtomicBoolean(false);
+
+        return validateJsonObject(jsonObject, solutionClientRx, eventClientRx)
+                .map(isValid -> extractMetadataFromJsonObject(jsonObject))
+                // prepare metadata to store in S3
+                .map(metadata -> {
+                    metadata.put(OWNER_ID, ownerId);
+                    if (processNetworkIdExists.get() && processNetworkId != null) {
+                        metadata.put(PROCESS_NETWORK_ID, processNetworkId);
+                    }
+                    jsonObject.forEach(entry -> {
+                        String key = entry.getKey();
+                        if (key.equals(JsonAttributes.DATA)) {
+                            String dataStr = entry.getValue().toString();
+                            if (!(StringUtils.isEmpty(dataStr) && StringUtils.isBlank(dataStr))) {
+                                String partnerNodeId = JsonObject.fromJson(dataStr).get().getString(PARTNER_NODE_ID);
+                                metadata.put(PARTNER_NODE_ID, partnerNodeId);
+                            }
+                        } else {
+                            metadata.put("schema-" + key, entry.getValue().toString());
+                        }
+                    });
+                    return metadata;
+                })
+                .map(this::convertMetadataKeysToSnakeCase)
+                .map(metadataToS3 -> {
+                    byte[] bytes = jsonObject.getJsonObject(JsonAttributes.DATA) != null
+                            ? jsonObject.getJsonObject(JsonAttributes.DATA).toBytes().get()
+                            : new JsonObject().toBytes().get();
+                    return Triple.of(metadataToS3, bytes, isDeltaCalculationNeeded(jsonObject));
+                })
+                .flatMap(triple -> {
+                    Map<String, String> metadataToS3 = triple.getLeft();
+                    byte[] bytes = triple.getMiddle();
+                    boolean isDeltaCalculationNeeded = triple.getRight();
+                    if (!isDeltaCalculationNeeded) {
+                        // if delta calculation is not required
+                        return putObjectInternal(s3TypeEnum, keyRelative, bytes,
+                                "application/octet-stream", metadataToS3, false);
+                    } else {
+                        // if delta calculation is required
+                        FactGenerator.Action action = FactGenerator.Action.CREATE;
+                        if (update) {
+                            action = FactGenerator.Action.UPDATE;
+                        }
+                        return processPipelineRequest(jsonObject, new JsonObject(), action)
+                                .flatMap(contextPack -> {
+                                    var factMessage = contextPack.getPipelineRequestContextList().stream()
+                                            .filter(context -> context.getDataMeshFactMessage() != null)
+                                            .findFirst()
+                                            .map(PipelineRequestContext::getDataMeshFactMessage)
+                                            .orElse(null);
+                                    if (isFactGenerationDisabled || factMessage == null) {
+                                        contextLogger.info("Factgen is disabled or fact message is null");
+                                        return putObjectInternal(s3TypeEnum, keyRelative, bytes,
+                                                "application/octet-stream", metadataToS3, update);
+                                    } else {
+                                        return publishFactMessageRx(factMessage)
+                                                .andThen(putObjectInternal(s3TypeEnum, keyRelative, bytes,
+                                                        "application/octet-stream", metadataToS3, update));
+                                    }
+                                });
+                    }
+                });
+    }
+
+    /**
      * internal implementation (should be used for internal calls)
      *
      * @param s3TypeEnum      s3TypeEnum
@@ -987,65 +974,72 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     /**
      * internal implementation (should be used for internal calls)
      *
-     * @param s3TypeEnum   s3TypeEnum
-     * @param keyRelatives a list of keys to check if the user has delete access
-     * @return returns a list of keys the user has delete access
-     */
-    private Single<List<String>> hasAccessToDeleteObjects(S3TypeEnum s3TypeEnum, List<String> keyRelatives) {
-        return Observable.fromIterable(keyRelatives)
-                .filter(keyRelative -> {
-                    if (isEmpty(keyRelative)) {
-                        throw emptyKeyRelativeException();
-                    }
-                    return true;
-                })
-                .flatMap(keyRelative -> {
-                    String bucket = getBucketByType(s3TypeEnum);
-                    String fullKey = generateKey(s3TypeEnum, keyRelative);
-                    return getObjectMetadata(bucket, fullKey)
-                            .map(metadata -> Pair.of(keyRelative, convertMetadataKeysToCamelCase(metadata)))
-                            .filter(pair -> pair.getRight() != null)
-                            .map(pair -> {
-                                String key = pair.getLeft();
-                                Map<String, String> metadata = pair.getRight();
-                                return Pair.of(key, hasAccess(key, metadata));
-                            })
-                            .filter(Pair::getRight)
-                            .map(Pair::getLeft).toObservable();
-                }).toList();
-    }
-
-
-    /**
-     * internal implementation (should be used for internal calls)
-     *
      * @param s3TypeEnum  s3TypeEnum
      * @param keyRelative keyRelative
      * @return {@code Single<Boolean>}
      */
-    private Single<Boolean> deleteObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
-        // handle empty relativeKey
-        if (isEmpty(keyRelative)) {
-            return Single.error(emptyKeyRelativeException());
-        }
+    private Single<Boolean> deleteObjectInternal(
+            S3TypeEnum s3TypeEnum,
+            String keyRelative,
+            Map<String, String> metadata) {
 
+        boolean isModeledObject = metadata.containsKey(JsonAttributes.SCHEMA_ID);
+        return (isModeledObject
+                ? deleteModeledObjectInternal(s3TypeEnum, keyRelative)
+                : deleteUnmodeledObjectInternal(s3TypeEnum, keyRelative))
+                .map(deleteObjectResponse -> {
+                    contextLogger.debug("Successfully deleted object with key: {}", keyRelative);
+                    return true;
+                }).onErrorResumeNext(e -> {
+                    contextLogger.debug("Failed to deleted object with key: {}", keyRelative, e);
+                    return Single.error(e);
+                });
+    }
+
+    private Single<DeleteObjectResponse> deleteModeledObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
         String bucket = getBucketByType(s3TypeEnum);
         String fullKey = generateKey(s3TypeEnum, keyRelative);
-        return doesObjectExistInternal(bucket, fullKey)
-                .flatMap(objectExists -> {
-                    if (objectExists) {
-                        DeleteObjectRequest request = DeleteObjectRequest.builder()
-                                .bucket(bucket)
-                                .key(fullKey)
-                                .build();
 
-                        CompletableFuture<DeleteObjectResponse> completableFuture = s3AsyncClient.deleteObject(request);
-                        return ScheduledRxUtils.singleFromFuture(completableFuture)
-                                .map(deleteObjectResponse -> true);
+        DeleteObjectRequest request = DeleteObjectRequest.builder()
+                .bucket(bucket)
+                .key(fullKey)
+                .build();
+
+        return getModeledObjectInternal(s3TypeEnum, keyRelative).toSingle()
+                .flatMap(objectFromStore -> {
+                    if (isDeltaCalculationNeeded(objectFromStore)) {
+                        return processPipelineRequest(new JsonObject(), objectFromStore,
+                                FactGenerator.Action.DELETE)
+                                .flatMap(contextPack -> {
+                                    var factMessage = contextPack.getPipelineRequestContextList().stream()
+                                            .filter(context -> context.getDataMeshFactMessage() != null)
+                                            .findFirst()
+                                            .map(PipelineRequestContext::getDataMeshFactMessage)
+                                            .orElse(null);
+                                    if (isFactGenerationDisabled || factMessage == null) {
+                                        contextLogger.info("Factgen is disabled or fact message is null");
+                                        return ScheduledRxUtils.singleFromFuture(s3AsyncClient.deleteObject(request));
+                                    } else {
+                                        return publishFactMessageRx(factMessage).andThen(ScheduledRxUtils
+                                                .singleFromFuture(s3AsyncClient.deleteObject(request)));
+                                    }
+                                });
                     } else {
-                        return Single.error(keyRelativeNotFoundException(keyRelative));
+                        return ScheduledRxUtils.singleFromFuture(s3AsyncClient.deleteObject(request));
                     }
                 });
+    }
+
+    private Single<DeleteObjectResponse> deleteUnmodeledObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
+        String bucket = getBucketByType(s3TypeEnum);
+        String fullKey = generateKey(s3TypeEnum, keyRelative);
+
+        DeleteObjectRequest request = DeleteObjectRequest.builder()
+                .bucket(bucket)
+                .key(fullKey)
+                .build();
+
+        return ScheduledRxUtils.singleFromFuture(s3AsyncClient.deleteObject(request));
     }
 
     /**
@@ -1060,39 +1054,5 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         }
         return solutionClientRx.id();
     }
-
-//    /**
-//     * Wrapper to wrap the result of the APIs in their respective metrics
-//     *
-//     * @param action action
-//     * @param metric metric
-//     * @param <T>    Generic type T
-//     * @return Maybe T
-//     */
-//    private <T> Maybe<T> wrapInMetricsMaybe(Maybe<T> action, S3MetricsEnum metric) {
-//        return Maybe.fromCallable(io.micrometer.core.instrument.Timer::start)
-//                .flatMap(sample ->
-//                        action.doFinally(() -> {
-//                            sample.stop(WorldviewMetricRegistry. .getTimer(metric).get());
-//                            s3MetricRegistry.getCounter(metric).get().increment();
-//                        }));
-//    }
-//
-//    /**
-//     * Wrapper to wrap the result of the APIs in their respective metrics
-//     *
-//     * @param action action
-//     * @param metric metric
-//     * @param <T>    Generic type T
-//     * @return Single T
-//     */
-//    private <T> Single<T> wrapInMetricsSingle(Single<T> action, S3MetricRegistry.S3MetricsEnum metric) {
-//        return Single.fromCallable(io.micrometer.core.instrument.Timer::start)
-//                .flatMap(sample ->
-//                        action.doFinally(() -> {
-//                            sample.stop(s3MetricRegistry.getTimer(metric).get());
-//                            s3MetricRegistry.getCounter(metric).get().increment();
-//                        }));
-//    }
 
 }

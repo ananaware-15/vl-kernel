@@ -238,6 +238,8 @@ public class DnpContextRxImpl implements DnpContextRx {
                 .withDnpHeaderData(DnpHeaderDataAdapter.from(dnpContextRx.headers().event()))
                 .withContextLogger(dnpContextRx.log())
                 .withPolicyClientRx(dnpContextRx.policy())
+                .withMessageClientRx(dnpContextRx.transport().messages())
+                .withFactGenerationDisabled(false)
                 .withSolutionClientRx(dnpContextRx.solution())
                 .withEventClientRx(dnpContextRx.transport().events())
                 .withWvAccessControls(WvAccessControls.create(tokenClient,

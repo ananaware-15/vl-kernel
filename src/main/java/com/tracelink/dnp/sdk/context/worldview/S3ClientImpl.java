@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.policy.PolicyClient;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.EventClient;
+import com.tracelink.dnp.api.context.transport.MessageClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
@@ -91,16 +92,18 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
             AwsClientConfiguration clientConfig,
             software.amazon.awssdk.services.s3.S3Client s3Client,
             S3AsyncClient s3AsyncClient,
-            WorldviewMetricRegistry metricRegistry,
+            WorldviewMetricRegistry worldviewMetricRegistry,
             SchemaValidator schemaValidator,
             PolicyClient policyClient,
             SolutionClient solutionClient,
             EventClient eventClient,
+            MessageClient messageClient,
+            boolean isFactGenerationDisabled,
             WvAccessControls wvAccessControls,
             ContextLogger contextLogger,
             ModuleContext moduleContext) {
-        super(vertx, headers, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator, metricRegistry,
-                wvAccessControls, moduleContext);
+        super(vertx, headers, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
+                worldviewMetricRegistry, messageClient, isFactGenerationDisabled, wvAccessControls, moduleContext);
         this.policyClient = policyClient;
         this.solutionClient = solutionClient;
         this.eventClient = eventClient;
@@ -137,6 +140,8 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                 builder.getPolicyClient(),
                 builder.getSolutionClient(),
                 builder.getEventClient(),
+                builder.getMessageClient(),
+                builder.isFactGenerationDisabled(),
                 builder.getWvAccessControls(),
                 builder.getContextLogger(),
                 builder.getModuleContext());

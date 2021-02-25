@@ -138,6 +138,7 @@ public class S3ClientTestBaseAC {
             this.exception = exception;
             this.isEmpty = isEmpty;
         }
+
         public Object getResult() {
             return result;
         }

@@ -44,11 +44,12 @@ public class S3ClientFactory extends ClientFactory {
         S3AsyncClient awsS3AsyncClient = (S3AsyncClient) coreClients.get(S3AsyncClient.class);
 
         return s3ClientBuilder.withWorldviewMetricRegistry(worldviewMetricRegistry)
-                              .withSchemaValidator(this.awsHub.getSchemaValidator(SchemaType.S3))
-                              .withAwsClientConfiguration(this.awsClientConfiguration)
-                              .withS3Client(awsS3Client)
-                              .withS3AsyncClient(awsS3AsyncClient)
-                                .build();
+                .withSchemaValidator(this.awsHub.getSchemaValidator(SchemaType.S3))
+                .withAwsClientConfiguration(this.awsClientConfiguration)
+                .withS3Client(awsS3Client)
+                .withS3AsyncClient(awsS3AsyncClient)
+                .withMessageClient(this.s3ClientBuilder.getMessageClient())
+                .build();
     }
 
     /**

@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.solution.rx.SolutionClientRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
@@ -20,6 +21,7 @@ import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
@@ -33,9 +35,13 @@ import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 
 /**
  * Tests for the S3ClientImpl class with Access Controls enabled
@@ -87,10 +93,17 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
                 new HashSet<>(), contextLogger, isAccessControlsDisabled);
 
         DnpPolicyClientRxImpl dnpPolicyClientRxImplMock = Mockito.mock(DnpPolicyClientRxImpl.class);
+
         EventClientRx eventClientRxMock = Mockito.mock(EventClientRx.class);
         SolutionClientRx solutionClientRxMock = Mockito.mock(SolutionClientRx.class);
         Mockito.when(solutionClientRxMock.id())
                 .thenReturn(Single.just(solutionId));
+
+        MessageClientRx messageClientRxMock = Mockito.mock(MessageClientRx.class);
+        PowerMockito.when(messageClientRxMock.publishFact(anyString(), any()))
+                .thenAnswer(invocation -> {
+                    return Completable.complete();
+                });
 
         S3ClientRxImpl s3ClientRx = new S3ClientRxImpl(
                 Vertx.vertx(),
@@ -103,6 +116,8 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
                 dnpPolicyClientRxImplMock,
                 solutionClientRxMock,
                 eventClientRxMock,
+                messageClientRxMock,
+                false,
                 wvAccessControls,
                 contextLogger,
                 moduleContext);
@@ -113,6 +128,14 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
         PowerMockito.doReturn(Single.just(mockResultFromTLCache))
                 .when((BaseS3Client) clientUnderTest, "getLatestCustomizationFromCache",
                         Mockito.anyString(), Mockito.anyString(), Mockito.any(EventClientRx.class));
+
+        Map<String, String> metadata = new HashMap<>();
+        metadata.put("schemaId", "dog-schema.json");
+        metadata.put("schemaVersion", "1");
+        metadata.put("objectType", "dog-schema");
+        metadata.put("ownerId", ownerId);
+        PowerMockito.doReturn(Single.just(metadata))
+                .when(clientUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
 
         return clientUnderTest;
     }

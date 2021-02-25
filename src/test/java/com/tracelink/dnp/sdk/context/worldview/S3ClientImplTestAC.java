@@ -6,6 +6,8 @@ import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.policy.PolicyClient;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.EventClient;
+import com.tracelink.dnp.api.context.transport.MessageClient;
+import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
@@ -120,6 +122,8 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
                 dnpPolicyClientImplMock,
                 solutionClientRxMock,
                 eventClientRxMock,
+                Mockito.mock(MessageClient.class),
+                false,
                 wvAccessControls,
                 contextLogger,
                 moduleContext);

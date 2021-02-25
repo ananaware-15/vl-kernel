@@ -39,12 +39,14 @@ import com.tracelink.wv.common.util.Guid;
 import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.observers.TestObserver;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.mockito.invocation.InvocationOnMock;
 import org.mockito.stubbing.Answer;
@@ -54,7 +56,9 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
+import javax.xml.bind.ValidationException;
 import java.util.*;
+import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.MOCKING_MULTIPLE_READ_RESULT;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.randomKey;
@@ -226,6 +230,34 @@ public class TLDBDelegatorTest {
         verify(internalTLDB).getMany(any(List.class), any(
                 com.tracelink.wv.common.model.context.ReadContext.class));
     }
+
+    @Test
+    public void getManyTest_withEmptyKeyList() throws InterruptedException {
+        TLDBDelegator.ReadContextPack readContextPack = new TLDBDelegator.ReadContextPack()
+                .setReadContext(mockReadContext())
+                .setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class))
+                .setOwnerId("prometheus")
+                .setRequesterMemberships(Set.of())
+                .setLinking(false)
+                .setLinkingOff(Set.of());
+
+        when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
+
+        when(cacheAdapter.getWithLoader(any(Set.class),any(TLDBDataLoader.class),any(ContextLogger.class)))
+                .thenReturn(Single.just(MOCKING_MULTIPLE_READ_RESULT));
+
+        Single<ReadResult> result = delegator.getMany(List.of(),
+                readContextPack);
+
+        TestObserver to = result.test();
+        to.awaitTerminalEvent();
+        to.assertError(t -> t instanceof com.tracelink.dnp.api.exceptions.ValidationException);
+
+        verify(cacheAdapter, times(0)).getWithLoader(any(Set.class), any(TLDBDataLoader.class), any(ContextLogger.class));
+        verify(internalTLDB, times(0)).getMany(any(List.class), any(
+                com.tracelink.wv.common.model.context.ReadContext.class));
+    }
+
 
     @Test
     public void query_keysOnly_keyFormat_is_primary_key() {
@@ -465,7 +497,13 @@ public class TLDBDelegatorTest {
                 delegator.saveMany(jsonsToSave, contextPack);
         writeResult.test().assertNoErrors();
 
-        verify(cacheAdapter, times(2)).invalidateByKeys(keysToSave);
+        ArgumentCaptor<List> argument = ArgumentCaptor.forClass(List.class);
+
+        verify(cacheAdapter, times(2)).invalidateByKeys(argument.capture());
+        List<String> actual = new ArrayList<String>(argument.getValue());
+        Collections.sort(actual);
+        Collections.sort(keysToSave);
+        assertEquals(keysToSave, actual);
         verify(internalTLDB, times(1)).saveMany(any(TLDBWriteBatch.class),
                                                                any(com.tracelink.wv.common.model.context.WriteContext.class));
 
@@ -550,7 +588,14 @@ public class TLDBDelegatorTest {
                 delegator.insertMany(jsonsToSave, contextPack);
         writeResult.test().assertNoErrors();
 
-        verify(cacheAdapter, times(2)).invalidateByKeys(keysToSave);
+        ArgumentCaptor<List> argument = ArgumentCaptor.forClass(List.class);
+
+        verify(cacheAdapter, times(2)).invalidateByKeys(argument.capture());
+        List<String> actual = new ArrayList<String>(argument.getValue());
+        Collections.sort(actual);
+        Collections.sort(keysToSave);
+        assertEquals(keysToSave, actual);
+
         verify(internalTLDB, times(1)).insertMany(eq(jsonsToSave),
                                                                   any(com.tracelink.wv.common.model.context.WriteContext.class));
 
@@ -595,7 +640,13 @@ public class TLDBDelegatorTest {
         writeResult.test().assertNoErrors();
 
         //verify calls that were made
-        verify(cacheAdapter, times(2)).invalidateByKeys(keysToSave);
+        ArgumentCaptor<List> argument = ArgumentCaptor.forClass(List.class);
+
+        verify(cacheAdapter, times(2)).invalidateByKeys(argument.capture());
+        List<String> actual = new ArrayList<String>(argument.getValue());
+        Collections.sort(actual);
+        Collections.sort(keysToSave);
+        assertEquals(keysToSave, actual);
         verify(internalTLDB, times(1)).saveMany(any(TLDBWriteBatch.class),
                                                                   any(com.tracelink.wv.common.model.context.WriteContext.class));
 

@@ -20,6 +20,9 @@
     "ownerId": {
       "es_type": "text"
     },
+    "contextualOwnerId": {
+      "es_type": "text"
+    },
     "dataspace": {
       "es_type": "text"
     },
@@ -29,10 +32,10 @@
     "schemaId": {
       "es_type": "text"
     },
-    "schemaVersion": {
-      "es_type": "integer"
+    "objectType": {
+      "es_type": "text"
     },
-    "objectTypeSchemaVersion": {
+    "schemaVersion": {
       "es_type": "integer"
     },
     "dataVersion": {
@@ -52,9 +55,18 @@
     "description": {
       "es_type": "text"
     },
+    "unmappedField": {
+      "es_type": "text"
+    },
     "dnpHike": {
       "es_type": "object",
       "properties": {
+        "partnerNodeId": {
+          "es_type": "text"
+        },
+        "processNetworkId": {
+          "es_type": "text"
+        },
         "name": {
           "es_type": "object",
           "properties": {
@@ -97,14 +109,6 @@
   },
   "indexes": [
     {
-      "indexName": "index-name",
-      "category": "NORMAL",
-      "dataType": "string",
-      "fields": [
-        "/dnpHike/name"
-      ]
-    },
-    {
       "indexName": "index-schemaId",
       "category": "ELASTICSEARCH_FTS",
       "dataType": "string",
@@ -114,23 +118,15 @@
     },
     {
       "indexName": "index-schemaVersion",
-      "category": "NORMAL",
+      "category": "ELASTICSEARCH_NORMAL",
       "dataType": "string",
       "fields": [
         "schemaVersion"
       ]
     },
     {
-      "indexName": "index-fts-name",
-      "category": "ELASTICSEARCH_FTS",
-      "dataType": "string",
-      "fields": [
-        "/dnpHike/name/*/local"
-      ]
-    },
-    {
       "indexName": "index-language",
-      "category": "NORMAL",
+      "category": "ELASTICSEARCH_NORMAL",
       "dataType": "string",
       "fields": [
         "/dnpHike/name/translations/*/language"
@@ -142,12 +138,13 @@
       "analyzer": "",
       "dataType": "string",
       "fields": [
-        "/dnpHike/name/*/local"
+        "/dnpHike/name/local"
       ]
     },
     {
       "indexName": "index-translations",
-      "category": "NORMAL",
+      "category": "ELASTICSEARCH_NORMAL",
+      "dataType": "string",
       "fields": [
         "/dnpHike/name/translations/*/value"
       ]
@@ -158,13 +155,14 @@
       "dataType": "string",
       "fields": [
         "/dnpHike/notes/level",
-        "/dnpHike/notes/height/*/value",
+        "/dnpHike/notes/height/value",
         "/dnpHike/notes/safetyMeasures"
       ]
     },
     {
       "indexName": "index-stored-address",
       "category": "ELASTICSEARCH_STORED_FIELDS",
+      "dataType": "string",
       "fields": [
         "/dnpHike/address"
       ]

@@ -1,18 +1,22 @@
 package com.tracelink.dnp.sdk.context.worldview.factory;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.utils.AWSRequestSigningInterceptor;
+import com.tracelink.wv.utils.schema.SchemaType;
 import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.http.HttpHost;
 import org.elasticsearch.client.RestClient;
 
 import java.util.Arrays;
-import java.util.Collections;
 
 /**
  * Factory class to create rx Elasticsearch client
@@ -26,12 +30,14 @@ public class ElasticsearchClientRxFactory extends ClientFactory {
      * @param dnpHeaderData header data
      * @param moduleContext The module context
      * @param vertx         Vertx instance
+     * @param wvAccessControls access control wrapper object
      */
     public ElasticsearchClientRxFactory(ContextLogger contextLogger,
                                         DnpHeaderData dnpHeaderData,
                                         ModuleContext moduleContext,
-                                        Vertx vertx) {
-        super(contextLogger, dnpHeaderData, moduleContext, vertx);
+                                        Vertx vertx,
+                                        WvAccessControls wvAccessControls) {
+        super(contextLogger, dnpHeaderData, moduleContext, vertx, wvAccessControls);
         super.clientClasses = Arrays.asList(
                 org.elasticsearch.client.RestHighLevelClient.class,
                 RestHighLevelClient.class);
@@ -44,12 +50,19 @@ public class ElasticsearchClientRxFactory extends ClientFactory {
     public ElasticsearchClientRx createClient() {
 
         loadClients(contextLogger, dnpHeaderData.getDataSpace());
+
+        // init metric registry
+        WorldviewMetricRegistry worldviewMetricRegistry =
+                new WorldviewMetricRegistry(ElasticsearchClientRxImpl.class, dnpHeaderData.getAppName());
+
         return new ElasticsearchClientRxImpl(contextLogger,
-                                             dnpHeaderData,
-                awsHub.getSchemaValidator(),
+                dnpHeaderData,
+                awsHub.getSchemaValidator(SchemaType.ELASTICSEARCH),
+                wvAccessControls,
                 (RestHighLevelClient) coreClients.get(RestHighLevelClient.class),
                 (org.elasticsearch.client.RestHighLevelClient)
-                        coreClients.get(org.elasticsearch.client.RestHighLevelClient.class));
+                        coreClients.get(org.elasticsearch.client.RestHighLevelClient.class),
+                worldviewMetricRegistry);
     }
 
     /**
@@ -88,6 +101,13 @@ public class ElasticsearchClientRxFactory extends ClientFactory {
             loadTestElasticsearchSchema();
 
             if (!esEndpoint.equals("disabled")) {
+                if (esEndpoint.equals(DEFAULT_ES_ENDPOINT)) {
+                    createIndices(restHighLevelClient);
+                } else {
+                    createIndex(restHighLevelClient, BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE));
+                    createIndex(restHighLevelClient,
+                            BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.WRITE_ONCE));
+                }
                 loadElasticsearchMapping(restHighLevelClient);
             }
             return clientClass.cast(restHighLevelClient);

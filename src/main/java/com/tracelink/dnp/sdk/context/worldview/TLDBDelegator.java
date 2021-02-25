@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
+import com.google.common.base.Strings;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
@@ -36,7 +37,6 @@ import com.tracelink.dnp.sdk.context.worldview.rx.TLDBDataLoader;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBQueryLoader;
 import com.tracelink.dnp.sdk.context.worldview.utils.ContextUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
-import com.tracelink.dnp.sdk.utils.RetryWithDelay;
 import io.reactivex.schedulers.Schedulers;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.admin.TLDBAdminClientRxImpl;
@@ -68,6 +68,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 
+import javax.persistence.PersistenceException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -226,7 +227,6 @@ public class TLDBDelegator implements SchemaRepoObserver {
         }
         com.tracelink.wv.common.model.context.ReadContext rc = new com.tracelink.wv.common.model.context.ReadContext();
         return getManyWithDbOnly(db, toEffectiveKeys(pks), rc)
-                .toSingle()
                 .flatMap(rr -> {
                     return Single.just(rr.documents().stream()
                                          .map(rre -> rre.payload().get()).collect(Collectors.toList()));
@@ -361,6 +361,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private TLDBDataLoader createDataLoader(TLDatabaseRx db,
                                             com.tracelink.wv.common.model.context.ReadContext readContext) {
         return new TLDBDataLoader(cacheAdapter.getWvCacheConfig()) {
+
             ReadResult readResult;
             @Override
             public Single<Map<String, String>> load(Set<String> keys) {
@@ -467,7 +468,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
             TLDatabaseRx db, Pair<String, com.tracelink.wv.common.model.context.ReadContext> params) {
         TLDBDataLoader loader = createDataLoader(db,params.getRight());
 
-        return cacheAdapter.getWithLoader(params.getLeft(),
+        return cacheAdapter.getWithLoader(toEffectiveKey(params.getLeft()),
                                           loader,
                                           defaultLogger)
                            .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
@@ -510,25 +511,38 @@ public class TLDBDelegator implements SchemaRepoObserver {
     /*
      * Attempts to read a list of pks from the db and returns the results as a Maybe.
      */
-    private Maybe<ReadResult> getManyWithDbOnly(
+    private Single<ReadResult> getManyWithDbOnly(
             TLDatabaseRx db, List<String> pkList, com.tracelink.wv.common.model.context.ReadContext readContext) {
-        if (CollectionUtils.isEmpty(pkList)) {
-            return Maybe.empty();
-        }
-        return Maybe.fromCallable(() -> pkList)
-                    .flatMap(list -> db.getMany(toEffectiveKeys(pkList), ContextUtils.getChildReadContext(readContext))
-                                       .map(WorldviewReadResultImpl::new)
-                                       .toMaybe());
+        return db.getMany(toEffectiveKeys(pkList), ContextUtils.getChildReadContext(readContext))
+                .map(WorldviewReadResultImpl::new)
+                .map(res -> (ReadResult) res)
+                .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }
 
     private Single<ReadResult> getManyWithCacheAndDb(
             TLDatabaseRx db, Pair<List<String>, com.tracelink.wv.common.model.context.ReadContext> params) {
+        Try validation = Try.of(
+                () -> {
+                    validate(CollectionUtils.isNotEmpty(params.getLeft()), "keys cannot be empty");
+                    return true;
+                }
+        );
+        if (validation.isFailure()) {
+            defaultLogger.error("invalid getMany request.", validation.getCause());
+            return toSingleDnpException(new WvReadException(WvReadException.Code.VALIDATION_ERROR, "invalid getMany request", validation.getCause()));
+        }
+
         TLDBDataLoader loader = createDataLoader(db,params.getRight());
 
-        return cacheAdapter.getWithLoader(Set.copyOf(params.getLeft()),
+        return cacheAdapter.getWithLoader(Set.copyOf(toEffectiveKeys(params.getLeft())),
                                           loader,
                                           defaultLogger)
                            .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
+    }
+    private static void validate(boolean isSatisfied, String errMsg) {
+        if (!isSatisfied) {
+            throw new PersistenceException(errMsg);
+        }
     }
 
     /*
@@ -540,7 +554,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
             TLDatabaseRx db, Pair<List<String>, com.tracelink.wv.common.model.context.ReadContext> params) {
         if (! cacheAdapter.isDataCacheEnabled() || params.getRight().isKeyOnly()
                 || params.getRight().getConsistencyMode().equals(ConsistencyMode.LATEST)) {
-            return this.getManyWithDbOnly(db, params.getLeft(), params.getRight()).toSingle();
+            return this.getManyWithDbOnly(db, params.getLeft(), params.getRight());
         }
         return this.getManyWithCacheAndDb(db, params);
     }
@@ -737,16 +751,22 @@ public class TLDBDelegator implements SchemaRepoObserver {
                      })
                      //get the pks that satisfy the query
                      .flatMap(blender -> queryWithDbOnly(db, blender.queryWithScope, blender.readContext)
+                             .doOnError(t -> defaultLogger.error("queryWithDbOnly err", t))
                              .map(readResult -> {
                                  blender.setRequestedPks(getPksFrom((WorldviewReadResultImpl) readResult));
                                  blender.setDbReadResult((WorldviewReadResultImpl)readResult);
                                  return blender;
-                             }).toMaybe()
-                             .switchIfEmpty(Single.just(blender)))
-                     //now that we have the keys, get records from cache (or loader if key not found in cache)
+                             }))
+                     //now we have keys, pagingInfo, and facets - get docs from cache (or use loader to get from db)
                      .flatMap(blender -> cacheAdapter.getWithLoader(Set.copyOf(blender.getRequestedPks()),
                                                                     loader,
-                                                                    defaultLogger))
+                                                                    defaultLogger)
+                             .doOnError(t -> defaultLogger.error("getWithLoader err", t))
+                             .flatMap(rr -> {
+                                 // to ensure we retain the pagingInfo and facets, inject the documents found
+                                 // in the cache into the "keyOnly" readResult
+                                 return Single.<ReadResult>just(blender.dbReadResult.setDocuments(rr.documents()));
+                             }))
                      .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }
 

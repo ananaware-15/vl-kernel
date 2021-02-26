@@ -66,7 +66,7 @@ public class TLDBWorkflowHelper {
     private static final String GET_NEXT_STATE = "workflow-manager:get-next-workflow-state-transitions:v2";
     private static final String NO_WORKFLOW_VERSION_FOUND_IN_CACHE = "No Workflow Version found in cache";
     private static final String GET_CONDITION_JS = "workflow-manager:get-transition-conditions:v1";
-    private static final String GET_TRANSITION_JS = "workflow-manager:get-transition-actions:v0";
+    private static final String GET_TRANSITION_JS = "workflow-manager:get-transition-actions:v1";
 
 
     /**

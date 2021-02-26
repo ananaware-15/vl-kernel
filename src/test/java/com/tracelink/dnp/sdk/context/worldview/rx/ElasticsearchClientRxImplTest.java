@@ -27,6 +27,7 @@ import com.tracelink.dnp.sdk.context.worldview.factory.ClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchValidationException;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
@@ -210,10 +211,7 @@ public class ElasticsearchClientRxImplTest {
         BDDMockito.given(AwsClientConfigRegistry.getConfig(contextLogger, moduleContext))
                 .willReturn(Mockito.mock(AwsClientConfiguration.class));
 
-        ClientFactory clientFactoryMock = new ElasticsearchClientFactory(contextLogger, DnpHeaderDataAdapter.from(eventHeaders),
-                moduleContext, vertx, ownerWvAccessControlsMock);
-
-        WhiteboxImpl.invokeMethod(clientFactoryMock, "loadElasticsearchMapping", restHighLevelClient);
+        ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, vertx, defaultAppName, contextLogger);
 
     }
 
@@ -1408,7 +1406,7 @@ public class ElasticsearchClientRxImplTest {
         assertEquals(false, response.hasFailures());
 
         //Sleep for 1 sec to ensure that the indexing is done
-        Thread.sleep(1000);
+        Thread.sleep(3000);
         return response;
     }
 

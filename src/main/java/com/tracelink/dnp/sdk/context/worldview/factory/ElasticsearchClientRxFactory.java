@@ -8,6 +8,7 @@ import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.utils.AWSRequestSigningInterceptor;
 import com.tracelink.wv.utils.schema.SchemaType;
@@ -96,9 +97,6 @@ public class ElasticsearchClientRxFactory extends ClientFactory {
                                                     .setSSLHostnameVerifier((hostname, sslSession) -> true)
                                     )
                     );
-            // TODO: remove the call to loadTestElasticsearchSchema once actual schemas have been created
-            //  https://tracelink.jira.com/browse/TLNK-26450
-            loadTestElasticsearchSchema();
 
             if (!esEndpoint.equals("disabled")) {
                 if (esEndpoint.equals(DEFAULT_ES_ENDPOINT)) {
@@ -108,7 +106,8 @@ public class ElasticsearchClientRxFactory extends ClientFactory {
                     createIndex(restHighLevelClient,
                             BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.WRITE_ONCE));
                 }
-                loadElasticsearchMapping(restHighLevelClient);
+                ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, vertx, dnpHeaderData.getAppName(),
+                        contextLogger);
             }
             return clientClass.cast(restHighLevelClient);
         } else {

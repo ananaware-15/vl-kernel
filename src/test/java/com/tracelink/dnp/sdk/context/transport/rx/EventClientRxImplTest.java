@@ -1,11 +1,9 @@
 package com.tracelink.dnp.sdk.context.transport.rx;
 
-import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
-import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
 import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
@@ -17,12 +15,10 @@ import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
-import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.Schedulers;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.redisclient.exception.KeyNotFoundException;
@@ -31,7 +27,6 @@ import io.reactivex.Single;
 import io.vertx.core.Context;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
-import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.MultiMap;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
@@ -49,7 +44,6 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.List;
-import java.util.NoSuchElementException;
 import java.util.Objects;
 
 import static com.tracelink.dnp.sdk.utils.TestUtils.setupThreading;
@@ -584,7 +578,7 @@ public class EventClientRxImplTest {
     }
 
     private EventClientRx createClient(DnpContextBuilder builder) {
-        return new EventClientRxImpl(builder, prefixLookupManager);
+        return new EventClientRxImpl(builder);
     }
 
     private CommonConditionV1 mockCommonConditionEvent() {

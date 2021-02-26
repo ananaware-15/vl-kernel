@@ -9,16 +9,12 @@ import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
-import com.tracelink.dnp.sdk.context.worldview.BaseS3ClientBuilder;
-import com.tracelink.dnp.sdk.context.worldview.S3ClientImplTest;
-import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
-import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
-import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -26,12 +22,9 @@ import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.Assert;
 import org.junit.Before;
-import org.junit.BeforeClass;
 import org.junit.Ignore;
 import org.junit.Test;
 import org.mockito.Mock;
-import org.mockito.Mockito;
-import org.testcontainers.shaded.org.yaml.snakeyaml.events.Event;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
 
@@ -64,7 +57,7 @@ public class S3ClientRxBuilderTest  {
     private static Headers headersMock;
     private static EventHeaders eventHeadersMock;
     private static ContextLogger loggerMock;
-    private static S3MetricRegistry s3MetricRegistryMock;
+    private static WorldviewMetricRegistry worldviewMetricRegistryMock;
     private static SchemaValidator schemaValidatorMock;
     private static AwsClientConfiguration awsClientConfigurationMock;
     private static S3Configuration s3ConfigurationMock;
@@ -90,7 +83,7 @@ public class S3ClientRxBuilderTest  {
         headersMock = mock(Headers.class);
         eventHeadersMock = mock(EventHeaders.class);
         loggerMock = mock(ContextLogger.class);
-        s3MetricRegistryMock = mock(S3MetricRegistry.class);
+        worldviewMetricRegistryMock = mock(WorldviewMetricRegistry.class);
         schemaValidatorMock = mock(SchemaValidator.class);
         vertxMock = mock(Vertx.class);
         s3ClientMock = mock(S3Client.class);
@@ -111,8 +104,9 @@ public class S3ClientRxBuilderTest  {
                                                            DnpHeaderDataAdapter.from(eventHeadersMock),
                                                            loggerMock,
                                                            WvAccessControls.create(tlAuthzTokenClientMock,
-                                                                                   false,
-                                                                                   Set.<String>of()));
+                                                                   false,
+                                                                   Set.<String>of(),
+                                                                   loggerMock));
     }
 
     @Test
@@ -126,8 +120,8 @@ public class S3ClientRxBuilderTest  {
         temp = temp.withPolicyClientRx(dnpPolicyClientRxImplMock);
         Assert.assertEquals(false, temp.isReady());
 
-        temp = temp.withS3MetricRegistry(s3MetricRegistryMock);
-        Assert.assertEquals(temp.getS3MetricRegistry(),s3MetricRegistryMock);
+        temp = temp.withWorldviewMetricRegistry(worldviewMetricRegistryMock);
+        Assert.assertEquals(temp.getWorldviewMetricRegistry(), worldviewMetricRegistryMock);
         Assert.assertEquals(false, temp.isReady());
 
         temp = temp.withS3Client(s3ClientMock);
@@ -146,8 +140,9 @@ public class S3ClientRxBuilderTest  {
         temp = temp.withModuleContext(moduleContextMock);
         temp = temp.withDnpHeaderData(DnpHeaderDataAdapter.from(eventHeadersMock));
         temp = temp.withWvAccessControls(WvAccessControls.create(tlAuthzTokenClientMock,
-                                                                 false,
-                                                                 Set.<String>of()));
+                false,
+                Set.<String>of(),
+                loggerMock));
         Assert.assertEquals(false, temp.isReady());
 
         //add final required fields, isReady should return true
@@ -211,11 +206,12 @@ public class S3ClientRxBuilderTest  {
                                                        DnpHeaderDataAdapter.from(eventHeadersMock),
                                                        loggerMock,
                                                        WvAccessControls.create(tlAuthzTokenClientMock,
-                                                                               false,
-                                                                               Set.<String>of()));
+                                                               false,
+                                                               Set.<String>of(),
+                                                               loggerMock));
         bldr.withPolicyClientRx(dnpPolicyClientRxImplMock)
             .withSchemaValidator(schemaValidatorMock)
-               .withS3MetricRegistry(s3MetricRegistryMock)
+               .withWorldviewMetricRegistry(worldviewMetricRegistryMock)
                .withS3Client(s3ClientMock)
                .withS3AsyncClient(s3AsyncClientMock)
                .withAwsClientConfiguration(awsClientConfigurationMock);

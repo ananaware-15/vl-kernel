@@ -53,7 +53,7 @@ public class ApplicationHealthCheckTest {
         HealthCheck<?> badHealthCheck = createHealthCheck(vertx, false, "badHealthCheck");
         ApplicationHealthCheck.register(badHealthCheck);
 
-        Try.run(() -> Thread.sleep(updateFrequency + 100));
+        Try.run(() -> Thread.sleep(updateFrequency + 1000));
         //the ApplicationHealthCheck should not be healthy because of the badHealthCheck
         assertFalse(ApplicationHealthCheck.isHealthy());
         assertFalse(ApplicationHealthCheck.isHealthy(badHealthCheck.id));

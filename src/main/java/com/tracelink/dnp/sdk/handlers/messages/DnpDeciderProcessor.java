@@ -12,49 +12,31 @@ import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
-import com.tracelink.dnp.api.handlers.messages.TLDeciderMessageHandler;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnError;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseDeciderProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
-import io.vertx.reactivex.core.Vertx;
-
-import java.util.concurrent.ExecutorService;
 
 /**
  * The class for non-reactive decider processor
  */
 public class DnpDeciderProcessor extends DnpBaseDeciderProcessor {
 
-    private final TLDeciderMessageHandler deciderMessageHandler;
-
     /**
      * Constructor for DnpDeciderProcessor
      *
-     * @param vertx                 - vertx
-     * @param threadPool            - thread pool to execute non-reactive message handlers
-     * @param moduleConfig          - module configs
-     * @param moduleContext         - module context
-     * @param deciderMessageHandler - decider handler
-     * @param licensePlate          - license plate
+     * @param builder   - DnpMessageProcessorBuilder
      */
-    public DnpDeciderProcessor(Vertx vertx,
-                               ExecutorService threadPool,
-                               JsonObject moduleConfig,
-                               ModuleContext moduleContext,
-                               TLDeciderMessageHandler deciderMessageHandler,
-                               String licensePlate) {
+    public DnpDeciderProcessor(DnpMessageProcessorBuilder builder) {
 
-        super(vertx, threadPool, moduleConfig, moduleContext, licensePlate);
-        this.deciderMessageHandler = deciderMessageHandler;
+        super(builder);
         initMessageServiceAndType();
     }
 
@@ -75,13 +57,15 @@ public class DnpDeciderProcessor extends DnpBaseDeciderProcessor {
     }
 
     private Try<TLDeciderMessageReturnSuccess> handleMessageNonRx(MPFIntermidateMessage mpfIntermidateMessage) {
-        DnpContext dnpContext = (DnpContext) (mpfIntermidateMessage.getContext().blockingGet());
+
         MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
 
-        return Try.of(() ->
-                deciderMessageHandler
-                        .processMessage(dnpContext, mpfContext, mpfIntermidateMessage.getPayload())
-        ).mapException(err -> new MessageProcessException(err.getMessage(), err))
+        return Try.of(() -> mpfIntermidateMessage.getContext().blockingGet())
+                .mapException(Throwable::getCause)
+                .map(DnpContext.class::cast)
+                .map(dnpContext -> deciderMessageHandler
+                        .processMessage(dnpContext, mpfContext, mpfIntermidateMessage.getPayload()))
+                .mapException(err -> new MessageProcessException(err.getMessage(), err))
                 .flatMap(deciderMessageReturn -> {
                     if (!deciderMessageReturn.isError()) {
                         return Try.success(deciderMessageReturn)

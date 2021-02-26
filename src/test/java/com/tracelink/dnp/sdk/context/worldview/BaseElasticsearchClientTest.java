@@ -1,0 +1,330 @@
+package com.tracelink.dnp.sdk.context.worldview;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.google.common.collect.Sets;
+import com.tracelink.dnp.api.context.headers.EventHeaders;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.SchemasRepo;
+import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.factory.ClientFactory;
+import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientFactory;
+import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
+import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImplTest;
+import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
+import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
+import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.utils.ResourceUtils;
+import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.schema.ElasticsearchSchema;
+import com.tracelink.wv.utils.schema.SchemaValidator;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.vertx.micrometer.MicrometerMetricsOptions;
+import io.vertx.micrometer.backends.BackendRegistries;
+import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.io.IOUtils;
+import org.apache.commons.lang3.tuple.Pair;
+import org.apache.http.HttpHost;
+import org.apache.http.auth.AuthScope;
+import org.apache.http.auth.UsernamePasswordCredentials;
+import org.apache.http.client.CredentialsProvider;
+import org.apache.http.impl.client.BasicCredentialsProvider;
+import org.elasticsearch.action.DocWriteRequest;
+import org.elasticsearch.action.support.master.AcknowledgedResponse;
+import org.elasticsearch.client.RequestOptions;
+import org.elasticsearch.client.RestClient;
+import org.elasticsearch.client.RestHighLevelClient;
+import org.elasticsearch.client.indices.CreateIndexRequest;
+import org.elasticsearch.client.indices.PutMappingRequest;
+import org.elasticsearch.common.xcontent.XContentType;
+import org.junit.Assert;
+import org.junit.BeforeClass;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TestName;
+import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.BDDMockito;
+import org.mockito.Mockito;
+import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+import org.powermock.reflect.internal.WhiteboxImpl;
+import org.testcontainers.elasticsearch.ElasticsearchContainer;
+
+import java.io.File;
+import java.io.InputStream;
+import java.nio.charset.Charset;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Enumeration;
+import java.util.List;
+import java.util.Map;
+import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
+import java.util.stream.Collectors;
+
+import static org.junit.Assert.assertTrue;
+
+@RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
+@PrepareForTest({ClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class})
+public class BaseElasticsearchClientTest {
+
+    @Rule
+    public final TestName name = new TestName();
+
+    public static final String ELASTICSEARCH_DOCKER_IMAGE = "docker.elastic.co/elasticsearch/elasticsearch:7.4.0";
+    public static final String ELASTICSEARCH_USERNAME = "elastic";
+    public static final String ELASTICSEARCH_PASSWORD = "changeme";
+
+    private static org.elasticsearch.client.RestHighLevelClient restHighLevelClient;
+    private static io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient restHighLevelClientRx;
+    private static ElasticsearchClientRxImpl defaultElasticsearchClientRx;
+    private static ContextLogger contextLogger;
+    private static final Vertx vertx = Vertx.vertx();
+    private static SchemaValidator schemaValidator;
+    private static WvAccessControls ownerWvAccessControlsMock;
+    private List<String> defaultData = List.of("/elasticsearch/data/dnpPlayer1.data.json",
+            "/elasticsearch/data/dnpPlayer2.data.json",
+            "/elasticsearch/data/dnpPlayer3.data.json");
+    private List<String> defaultDocIds = List.of("dnpPlayer00001", "dnpPlayer00002", "dnpPlayer00003");
+
+
+    @BeforeClass
+    public static void before() throws Exception {
+        System.out.println("*************************************************************");
+        System.out.printf("**** Begin Test %s%n", com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImplTest.class.getSimpleName());
+        System.out.println("**** Any warning and errors after this point are expected");
+        System.out.println("*************************************************************");
+
+        ElasticsearchContainer container = new ElasticsearchContainer(ELASTICSEARCH_DOCKER_IMAGE);
+        container.start();
+
+        final CredentialsProvider credentialsProvider = new BasicCredentialsProvider();
+        credentialsProvider.setCredentials(AuthScope.ANY,
+                new UsernamePasswordCredentials(ELASTICSEARCH_USERNAME, ELASTICSEARCH_PASSWORD));
+
+        restHighLevelClient = new org.elasticsearch.client.RestHighLevelClient(RestClient.builder(
+                HttpHost.create(container.getHttpHostAddress())));
+
+        // Create elasticsearch indices
+        CreateIndexRequest createMutableIndexRequest =
+                new CreateIndexRequest(BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE));
+        CreateIndexRequest createWriteOnceIndexRequest =
+                new CreateIndexRequest(BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.WRITE_ONCE));
+        restHighLevelClient.indices().create(createMutableIndexRequest, RequestOptions.DEFAULT);
+        restHighLevelClient.indices().create(createWriteOnceIndexRequest, RequestOptions.DEFAULT);
+
+        schemaValidator = ElasticsearchClientRxImplTest.loadSchemaValidator();
+
+        //create the module context
+        ModuleContext moduleContext = Mockito.mock(ModuleContext.class); //ModuleContext.fromConfig(vertxJsonObject);
+        contextLogger = Utils.createStartUpLogger(ElasticsearchClientRxImpl.class, moduleContext);
+
+        restHighLevelClientRx = io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient
+                .create(vertx, RestClient.builder(
+                        HttpHost.create(container.getHttpHostAddress())));
+
+        // default setting for ES client, if need to test things like access control with different ownerId
+        // or token membership, please create an ES client with different params
+        EventHeaders eventHeaders = Mockito.mock(EventHeaders.class);
+        String appName = "ESClientAppRx-Tester";
+        Mockito.when(eventHeaders.appName()).thenReturn(appName);
+        String dataspace = "default";
+        Mockito.when(eventHeaders.dataSpace()).thenReturn(dataspace);
+        String ownerId = "prometheus";
+        Mockito.when(eventHeaders.ownerId()).thenReturn(ownerId);
+        ownerWvAccessControlsMock = WvAccessControls.create(
+                WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null),
+                true,
+                Sets.newHashSet(),
+                contextLogger
+        );
+
+        MeterRegistry registry = Mockito.mock(MeterRegistry.class);
+        MicrometerMetricsOptions options = new MicrometerMetricsOptions();
+        BackendRegistries.setupBackend(options);
+
+        // init metric registry
+        WorldviewMetricRegistry worldviewMetricRegistry =
+                new WorldviewMetricRegistry(ElasticsearchClientRxImpl.class, appName);
+
+        defaultElasticsearchClientRx = new ElasticsearchClientRxImpl(contextLogger,
+                DnpHeaderDataAdapter.from(eventHeaders),
+                schemaValidator,
+                ownerWvAccessControlsMock,
+                restHighLevelClientRx,
+                restHighLevelClient,
+                worldviewMetricRegistry);
+
+        PowerMockito.mockStatic(AwsHub.class);
+        BDDMockito.given(AwsHub.getInstance(vertx, moduleContext, contextLogger))
+                .willReturn(Mockito.mock(AwsHub.class));
+        PowerMockito.mockStatic(AwsClientConfigRegistry.class);
+        BDDMockito.given(AwsClientConfigRegistry.getConfig(contextLogger, moduleContext))
+                .willReturn(Mockito.mock(AwsClientConfiguration.class));
+
+        ClientFactory clientFactoryMock = new ElasticsearchClientFactory(contextLogger, DnpHeaderDataAdapter.from(eventHeaders),
+                moduleContext, vertx, ownerWvAccessControlsMock);
+
+        ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, vertx, appName, contextLogger);
+    }
+
+    @Test
+    public void testValidateWithValidDocuments() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        // load a user object from a local json file
+        String userDataStr = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer.data.json");
+        JsonNode userData = Json.decodeValue(userDataStr, JsonNode.class).get();
+
+        //add it to our list of documents to be validated
+        List<String> docs = new ArrayList<>();
+        docs.add(userData.toString());
+
+        try {
+            Map<Boolean, List<ElasticsearchValidationResult>> results = defaultElasticsearchClientRx
+                    .validateDocs(docs, DocWriteRequest.OpType.INDEX)
+                    .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
+            Assert.assertEquals(1, results.get(Boolean.TRUE).size());
+        } catch (Throwable t) {
+            Assert.fail("Unexpected Exception thrown: " + t.toString());
+        }
+    }
+
+    @Test
+    public void testValidateWithValidCity() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        // load a user object from a local json file
+        String userDataStr = ResourceUtils.loadResource("/elasticsearch/data/dnpCity.data.json");
+        JsonNode userData = Json.decodeValue(userDataStr, JsonNode.class).get();
+
+        //add it to our list of documents to be validated
+        List<String> docs = new ArrayList<>();
+        docs.add(userData.toString());
+
+        try {
+            Map<Boolean, List<ElasticsearchValidationResult>> results = defaultElasticsearchClientRx
+                    .validateDocs(docs, DocWriteRequest.OpType.INDEX)
+                    .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
+            Assert.assertEquals(1, results.get(Boolean.TRUE).size());
+        } catch (Throwable t) {
+            Assert.fail("Unexpected Exception thrown: " + t.toString());
+        }
+    }
+
+    @Test
+    public void testValidateWithBothGoodAndBad() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        // load a user object from a local json file
+        String badDataStr = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer.bad.data.json");
+        // JsonNode badData = Json.decodeValue(userDataStr, JsonNode.class).get();
+
+        String goodDataStr = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer.data.json");
+        // JsonNode goodData = Json.decodeValue(userDataStr, JsonNode.class).get();
+
+        //add it to our list of documents to be validated
+        List<String> docs = new ArrayList<>();
+        docs.add(goodDataStr);
+        docs.add(badDataStr);
+
+        Map<Boolean, List<ElasticsearchValidationResult>> results = defaultElasticsearchClientRx
+                .validateDocs(docs, DocWriteRequest.OpType.INDEX)
+                .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
+
+        Assert.assertEquals(1, results.get(Boolean.TRUE).size());
+        Assert.assertEquals(1, results.get(Boolean.FALSE).size());
+    }
+
+    @Test
+    public void testValidateWithInvalidDocuments() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        // load a user object from a local json file
+        String userDataStr = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer.bad.data.json");
+        JsonNode userData = Json.decodeValue(userDataStr, JsonNode.class).get();
+
+        //add it to our list of documents to be validated
+        List<String> docs = new ArrayList<>();
+        docs.add(userData.toString());
+
+        Map<Boolean, List<ElasticsearchValidationResult>> results = defaultElasticsearchClientRx
+                .validateDocs(docs, DocWriteRequest.OpType.INDEX)
+                .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
+        Assert.assertEquals(0, results.get(Boolean.TRUE).size());
+        Assert.assertEquals(1, results.get(Boolean.FALSE).size());
+    }
+
+    @Test
+    public void testValidateDocumentWithMissingSchemaVersion() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        // load a user object from a local json file
+        String userDataStr = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.missing_schemaVersion.data.json");
+        JsonNode userData = Json.decodeValue(userDataStr, JsonNode.class).get();
+
+        //add it to our list of documents to be validated
+        List<String> docs = new ArrayList<>();
+        docs.add(userData.toString());
+
+        Map<Boolean, List<ElasticsearchValidationResult>> results = defaultElasticsearchClientRx
+                .validateDocs(docs, DocWriteRequest.OpType.INDEX)
+                .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
+
+        Assert.assertEquals(0, results.get(Boolean.TRUE).size());
+        Assert.assertEquals(1, results.get(Boolean.FALSE).size());
+        try {
+            results.get(Boolean.FALSE).get(0).getResult().get();
+        } catch (Exception e) {
+            assertTrue(e.getCause() instanceof NoSuchFieldException);
+            assertTrue(e.getCause().getMessage().contains("schemaVersion"));
+        }
+    }
+
+    @Test
+    public void testValidateDocumentWithInvalidSchemaId() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        // load a user object from a local json file
+        String userDataStr = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.invalid_schemaId.data.json");
+        JsonNode userData = Json.decodeValue(userDataStr, JsonNode.class).get();
+
+        //add it to our list of documents to be validated
+        List<String> docs = new ArrayList<>();
+        docs.add(userData.toString());
+
+        Map<Boolean, List<ElasticsearchValidationResult>> results = defaultElasticsearchClientRx
+                .validateDocs(docs, DocWriteRequest.OpType.INDEX)
+                .stream().collect(Collectors.partitioningBy(r -> r.getResult().isSuccess()));
+        Assert.assertEquals(0, results.get(Boolean.TRUE).size());
+        Assert.assertEquals(1, results.get(Boolean.FALSE).size());
+    }
+
+    @Test
+    public void testValidateContentWithOlderSchemaVersion() {
+
+        String schemaVersion2Payload = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer4.schemaVersion2.data.json");
+        String schemaVersion1Payload = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer4.schemaVersion1.data.json");
+
+        ElasticsearchValidationResult elasticsearchValidationResult = defaultElasticsearchClientRx.validateContent(
+                JsonObject.fromJson(schemaVersion2Payload).get().getMap(),
+                JsonObject.fromJson(schemaVersion1Payload).get().getMap());
+
+        try {
+            elasticsearchValidationResult.getResult().get();
+        } catch (Exception e) {
+            assertTrue(e.getCause() instanceof BadRequestException);
+            assertTrue(e.getCause().getMessage().contains("Invalid schemaVersion=1"));
+        }
+    }
+}

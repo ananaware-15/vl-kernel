@@ -142,7 +142,12 @@ public class DnpContextRxImpl implements DnpContextRx {
                              Pair.of(WorldviewClientRxImpl.builder()
                                     .withMemcached(memcachedClientRx)
                                     .withS3(getS3(vertx, moduleContext, tokenClient, this))
-                                    .withElasticsearch(getElasticsearch(vertx, headers.event(), logger, moduleContext)),
+                                    .withElasticsearch(getElasticsearch(vertx,
+                                            headers.event(),
+                                            logger,
+                                            moduleContext,
+                                            tokenClient,
+                                            this)),
                                      memcachedClientRx))
                 .flatMapMaybe(pair -> {
                     WorldviewClientRxImpl.WALRxClientBuilder builder = pair.getLeft();
@@ -237,7 +242,9 @@ public class DnpContextRxImpl implements DnpContextRx {
                 .withPolicyClientRx(dnpContextRx.policy())
                 .withWvAccessControls(WvAccessControls.create(tokenClient,
                         moduleContext.isLinking(),
-                        moduleContext.getLinkingOff(), true));
+                        moduleContext.getLinkingOff(),
+                        dnpContextRx.log(),
+                        true));
 
         return new S3ClientRxFactory(bldr).createClient();
     }
@@ -246,9 +253,18 @@ public class DnpContextRxImpl implements DnpContextRx {
             Vertx vertx,
             EventHeaders eventHeaders,
             ContextLogger logger,
-            ModuleContext moduleContext) {
-        return new ElasticsearchClientRxFactory(logger, DnpHeaderDataAdapter.from(eventHeaders),
-                moduleContext, vertx).createClient();
+            ModuleContext moduleContext,
+            TLAuthzTokenClient tokenClient,
+            DnpContextRx dnpContextRx) {
+        return new ElasticsearchClientRxFactory(logger,
+                DnpHeaderDataAdapter.from(eventHeaders),
+                moduleContext,
+                vertx,
+                WvAccessControls.create(tokenClient,
+                        moduleContext.isLinking(),
+                        moduleContext.getLinkingOff(),
+                        dnpContextRx.log())).createClient();
+
     }
 
     @Override

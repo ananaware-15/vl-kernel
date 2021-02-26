@@ -1,9 +1,9 @@
 {
   "id": "00001",
   "schemaId": "dnpPlayer",
-  "objectTypeSchemaVersion": 1,
+  "schemaVersion": 1,
   "dataVersion": 1,
-  "lastUpdatedDateTime": 1588702416919,
+  "objectType": "dnpPlayer",
   "dnpPlayer": {
     "firstName": "Carlos",
     "lastName": "Moya",
@@ -16,6 +16,7 @@
       "state": "MA",
       "country": "US",
       "zip": 12345
-    }
+    },
+    "partnerNodeId": "partnerNodeId1"
   }
 }

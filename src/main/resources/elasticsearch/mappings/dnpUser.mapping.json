@@ -54,6 +54,11 @@
     },
     "dnpUser": {
       "properties": {
+        "partnerNodeId": {
+          "type": "text",
+          "index": true,
+          "store": true
+        },
         "username": {
           "type": "text",
           "analyzer": "standard",

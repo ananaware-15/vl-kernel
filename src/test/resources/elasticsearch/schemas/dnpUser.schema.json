@@ -57,6 +57,9 @@
     "dnpUser": {
       "es_type": "object",
       "properties": {
+        "partnerNodeId": {
+          "es_type": "text"
+        },
         "username": {
           "es_type": "text"
         },

@@ -32,9 +32,9 @@ import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsre
 import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsresponsev1.NextTransition;
 import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsresponsev1.WorkflowManagerGetNextWorkflowStateTransitionsResponseV1;
 import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsv2.WorkflowManagerGetNextWorkflowStateTransitionsV2;
-import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev0.ActionGetTransitionActionsResponseData;
-import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev0.WorkflowManagerGetTransitionActionsResponseV0;
-import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsv0.WorkflowManagerGetTransitionActionsV0;
+import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.ActionGetTransitionActionsResponseData;
+import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.WorkflowManagerGetTransitionActionsResponseV1;
+import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsv1.WorkflowManagerGetTransitionActionsV1;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1.CodeSnippetTypeDefinition;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1.GetTransitionConditionsResponseData;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1.WorkflowManagerGetTransitionConditionsResponseV1;
@@ -200,8 +200,8 @@ public class TLDBClientRxPositiveTest {
             any(WorkflowManagerGetTransitionConditionsV1.class),
             eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
         when(dnpContext.transport().events().send(anyString(), anyString(),
-            any(WorkflowManagerGetTransitionActionsV0.class),
-            eq(WorkflowManagerGetTransitionActionsResponseV0.class))).thenReturn(mockGetTransitionActionSnippetResponse());
+            any(WorkflowManagerGetTransitionActionsV1.class),
+            eq(WorkflowManagerGetTransitionActionsResponseV1.class))).thenReturn(mockGetTransitionActionSnippetResponse());
         when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse());
 
         WriteResult writeResult = clientRx
@@ -272,8 +272,8 @@ public class TLDBClientRxPositiveTest {
             any(WorkflowManagerGetTransitionConditionsV1.class),
             eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
         when(dnpContext.transport().events().send(anyString(), anyString(),
-            any(WorkflowManagerGetTransitionActionsV0.class),
-            eq(WorkflowManagerGetTransitionActionsResponseV0.class))).thenReturn(mockGetTransitionActionSnippetResponse());
+            any(WorkflowManagerGetTransitionActionsV1.class),
+            eq(WorkflowManagerGetTransitionActionsResponseV1.class))).thenReturn(mockGetTransitionActionSnippetResponse());
         when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse());
         WriteResult writeResult = clientRx.saveOne(TLDBTestUtils.jsonWithState("TestSecondState", "newSub"), mockContext).blockingGet();
 
@@ -621,11 +621,11 @@ public class TLDBClientRxPositiveTest {
                 .withCustomTransitionConditionSnippets(snippets)));
     }
 
-    private Single<WorkflowManagerGetTransitionActionsResponseV0> mockGetTransitionActionSnippetResponse() {
-        List<com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev0.CodeSnippetTypeDefinition> snippets = new ArrayList<>();
-        snippets.add(new com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev0.CodeSnippetTypeDefinition()
+    private Single<WorkflowManagerGetTransitionActionsResponseV1> mockGetTransitionActionSnippetResponse() {
+        List<com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.CodeSnippetTypeDefinition> snippets = new ArrayList<>();
+        snippets.add(new com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.CodeSnippetTypeDefinition()
             .withCodeSnippet("mockSnippet"));
-        return Single.just(new WorkflowManagerGetTransitionActionsResponseV0()
+        return Single.just(new WorkflowManagerGetTransitionActionsResponseV1()
             .withData(new ActionGetTransitionActionsResponseData().withCustomTransitionActionSnippets(snippets)));
     }
 

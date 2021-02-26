@@ -1,5 +1,7 @@
 package com.tracelink.dnp.sdk.context.headers;
 
+import com.fasterxml.jackson.annotation.JsonGetter;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.tracelink.dnp.api.context.headers.CallStackEntry;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.membership.ApplicationMembership;
@@ -19,6 +21,7 @@ public class EventHeadersImpl implements EventHeaders {
     private final HeadersInternalRequestHeaderV2 eventHeaders;
     private final TLAuthzTokenClient tokenClient;
     private final CallStackUtils callStackUtils;
+    @JsonDeserialize(contentAs = CallStackEntryImpl.class)
     private List<CallStackEntry> stack = null;
 
     /**
@@ -130,6 +133,7 @@ public class EventHeadersImpl implements EventHeaders {
      *
      * @return The company memberships.
      */
+    @JsonGetter("companyMemberships")
     @Override
     @HostAccess.Export
     public List<CompanyMembership> companyMemberships() {

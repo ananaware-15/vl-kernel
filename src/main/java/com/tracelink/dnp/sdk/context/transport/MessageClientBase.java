@@ -76,6 +76,7 @@ public class MessageClientBase {
         if (StringUtils.isEmpty(messageType) || payload == null) {
             throw new IllegalArgumentException("messageType or payload is empty");
         }
+        logger.info("PROCESS NETWORK ID = " + header.getProcessNetworkId());
         return NotificationMessageUtils.createFactMessageInternal(
                 MessageUtils.createDNPMessageHeader(header), messageType, payload)
                 .flatMapCompletable(this::sendKafkaMessage);

@@ -244,7 +244,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
     private Single<DeleteResult> deleteOneWithDb(
             TLDatabaseRx db, Pair<String, com.tracelink.wv.common.model.context.WriteContext> params) {
-        WriteDataWrapper dataWrapper = WriteDataWrapper.createForKeyList(List.of(params.getLeft()),defaultLogger);
+        WriteDataWrapper dataWrapper = WriteDataWrapper.createForKeyList(List.of(toEffectiveKey(params.getLeft())),
+                                                                         defaultLogger);
         if (! cacheAdapter.isDataCacheEnabled()) {
             return Single.just(dataWrapper)
                          .flatMap(dw -> deleteOneWithDbOnly(db, params)
@@ -290,6 +291,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
      */
     private TLDBDataLoader createDataLoader(TLDatabaseRx db,
                                             com.tracelink.wv.common.model.context.ReadContext readContext) {
+
         return new TLDBDataLoader(cacheAdapter.getTldbDataCacheConfig()) {
             ReadResult readResult;
             @Override
@@ -313,7 +315,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
             TLDatabaseRx db, Pair<String, com.tracelink.wv.common.model.context.ReadContext> params) {
         TLDBDataLoader loader = createDataLoader(db,params.getRight());
 
-        return cacheAdapter.getWithLoader(params.getLeft(),
+        return cacheAdapter.getWithLoader(toEffectiveKey(params.getLeft()),
                                           loader,
                                           defaultLogger)
                            .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
@@ -370,7 +372,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
             TLDatabaseRx db, Pair<List<String>, com.tracelink.wv.common.model.context.ReadContext> params) {
         TLDBDataLoader loader = createDataLoader(db,params.getRight());
 
-        return cacheAdapter.getWithLoader(Set.copyOf(params.getLeft()),
+        return cacheAdapter.getWithLoader(Set.copyOf(toEffectiveKeys(params.getLeft())),
                                           loader,
                                           defaultLogger)
                            .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
@@ -458,7 +460,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
     private Single<DeleteResult> deleteManyWithDb(
             TLDatabaseRx db, Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params) {
-        WriteDataWrapper dataWrapper = WriteDataWrapper.createForKeyList(params.getLeft(),defaultLogger);
+        WriteDataWrapper dataWrapper =
+                WriteDataWrapper.createForKeyList(toEffectiveKeys(params.getLeft()),defaultLogger);
         if (! cacheAdapter.isDataCacheEnabled()) {
             return Single.just(dataWrapper)
                          .flatMap(dw -> deleteManyWithDbOnly(db, params)
@@ -579,16 +582,22 @@ public class TLDBDelegator implements SchemaRepoObserver {
                      })
                      //get the pks that satisfy the query
                      .flatMap(blender -> queryWithDbOnly(db, blender.queryWithScope, blender.readContext)
+                             .doOnError(t -> defaultLogger.error("queryWithDbOnly err", t))
                              .map(readResult -> {
                                  blender.setRequestedPks(getPksFrom((WorldviewReadResultImpl) readResult));
                                  blender.setDbReadResult((WorldviewReadResultImpl)readResult);
                                  return blender;
-                             }).toMaybe()
-                             .switchIfEmpty(Single.just(blender)))
-                     //now that we have the keys, get records from cache (or loader if key not found in cache)
+                             }))
+                     //now we have keys, pagingInfo, and facets - get docs from cache (or use loader to get from db)
                      .flatMap(blender -> cacheAdapter.getWithLoader(Set.copyOf(blender.getRequestedPks()),
                                                                     loader,
-                                                                    defaultLogger))
+                                                                    defaultLogger)
+                             .doOnError(t -> defaultLogger.error("getWithLoader err", t))
+                             .flatMap(rr -> {
+                                 // to ensure we retain the pagingInfo and facets, inject the documents found
+                                 // in the cache into the "keyOnly" readResult
+                                 return Single.<ReadResult>just(blender.dbReadResult.setDocuments(rr.documents()));
+                             }))
                      .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }
 

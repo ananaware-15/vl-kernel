@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.context.worldview.factory;
 
-import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -10,23 +9,18 @@ import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.policy.DnpPolicyClientImpl;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
-import com.tracelink.dnp.sdk.context.worldview.S3ClientBuilder;
-import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
-import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
-import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
-import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxBuilder;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.utils.ResourceUtils;
+import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
-import io.micrometer.core.instrument.MeterRegistry;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.Assert;
@@ -65,7 +59,7 @@ public class S3ClientRxFactoryTest {
     private static Headers headersMock;
     private static EventHeaders eventHeadersMock;
     private static ContextLogger loggerMock;
-    private static S3MetricRegistry s3MetricRegistryMock;
+    private static WorldviewMetricRegistry worldviewMetricRegistryMock;
     private static SchemaValidator schemaValidatorMock;
     private static AwsClientConfiguration awsClientConfigurationMock;
     private static S3Configuration s3ConfigurationMock;
@@ -92,7 +86,7 @@ public class S3ClientRxFactoryTest {
         headersMock = mock(Headers.class);
         eventHeadersMock = mock(EventHeaders.class);
         loggerMock = mock(ContextLogger.class);
-        s3MetricRegistryMock = mock(S3MetricRegistry.class);
+        worldviewMetricRegistryMock = mock(WorldviewMetricRegistry.class);
         schemaValidatorMock = mock(SchemaValidator.class);
         vertxMock = mock(Vertx.class);
         awsS3ClientMock = mock(software.amazon.awssdk.services.s3.S3Client.class);
@@ -125,7 +119,7 @@ public class S3ClientRxFactoryTest {
                                   Mockito.eq(S3Client.class), Mockito.any(ContextLogger.class))).thenReturn(awsS3ClientMock);
 
         //ensure the hub returns the schemaValidator when asked
-        when(awsHubMock.getSchemaValidator()).thenReturn(schemaValidatorMock);
+        when(awsHubMock.getSchemaValidator(SchemaType.S3)).thenReturn(schemaValidatorMock);
 
         //make the static factory method return our awsHub instance when asked.
         PowerMockito.mockStatic(AwsHub.class);
@@ -141,8 +135,10 @@ public class S3ClientRxFactoryTest {
             .withContextLogger(dnpContextMock.log())
             .withPolicyClientRx(dnpContextMock.policy())
             .withWvAccessControls(WvAccessControls.create(tlAuthzTokenClientMock,
-                                                          moduleContextMock.isLinking(),
-                                                          moduleContextMock.getLinkingOff()))
+                    moduleContextMock.isLinking(),
+                    moduleContextMock.getLinkingOff(),
+                    dnpContextMock.log()
+                    ))
         ;
 
         try {

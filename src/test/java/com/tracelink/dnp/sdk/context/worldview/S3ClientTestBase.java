@@ -1,8 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
-import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
@@ -20,9 +18,7 @@ import org.junit.Rule;
 import org.junit.rules.TestName;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
-import org.mockito.BDDMockito;
 import org.mockito.Mock;
-import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -36,11 +32,6 @@ import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
 
 import static java.lang.String.format;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
-import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.testcontainers.containers.localstack.LocalStackContainer.Service.S3;
 
 /**
@@ -138,10 +129,4 @@ public class S3ClientTestBase {
         return testName.getMethodName();
     }
 
-    public static TLAuthzTokenClient mockOwnerMemberships(String appOwnerId, String appName) {
-        TLAuthzTokenClient tokenClient = mock(TLAuthzTokenClient.class);
-        when(tokenClient.getMembershipNetworkNodeId(appOwnerId, appName)).thenReturn(Sets.newHashSet(appOwnerId));
-        when(tokenClient.getNetworkNodeId()).thenReturn(appOwnerId);
-        return tokenClient;
-    }
 }

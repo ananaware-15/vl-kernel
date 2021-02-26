@@ -141,7 +141,9 @@ public class ContextTestHelper {
                     any(Vertx.class),
                     any(EventHeaders.class),
                     any(ContextLogger.class),
-                    any(ModuleContext.class));
+                    any(ModuleContext.class),
+                    any(TLAuthzTokenClient.class),
+                    any(DnpContextImpl.class));
         });
     }
 
@@ -165,7 +167,9 @@ public class ContextTestHelper {
                     any(Vertx.class),
                     any(EventHeaders.class),
                     any(ContextLogger.class),
-                    any(ModuleContext.class));
+                    any(ModuleContext.class),
+                    any(TLAuthzTokenClient.class),
+                    any(DnpContextRxImpl.class));
         });
     }
 

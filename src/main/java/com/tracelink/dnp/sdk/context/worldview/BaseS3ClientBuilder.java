@@ -5,7 +5,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.AwsClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
-import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import io.vertx.reactivex.core.Vertx;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
@@ -20,10 +20,11 @@ import java.util.Set;
  */
 public abstract class BaseS3ClientBuilder<T extends BaseS3ClientBuilder<T>> extends BaseClientBuilder<T> {
     //fields specific to S3 Clients
-    private S3MetricRegistry s3MetricRegistry;
+    private WorldviewMetricRegistry worldviewMetricRegistry;
     private S3Client s3Client;
     private S3AsyncClient s3AsyncClient;
-    private static final Set<String> REQUIRED_FIELDS = Sets.newHashSet("s3MetricRegistry", "s3Client", "s3AsyncClient");
+    private static final Set<String> REQUIRED_FIELDS = Sets.newHashSet("worldviewMetricRegistry",
+            "s3Client", "s3AsyncClient");
 
     /**
      * Construct an S3Client builder.
@@ -62,15 +63,15 @@ public abstract class BaseS3ClientBuilder<T extends BaseS3ClientBuilder<T>> exte
         return (T) this;
     }
 
-    public T withS3MetricRegistry(S3MetricRegistry s3MetricRegistry) {
-        this.s3MetricRegistry = s3MetricRegistry;
+    public T withWorldviewMetricRegistry(WorldviewMetricRegistry worldviewMetricRegistry) {
+        this.worldviewMetricRegistry = worldviewMetricRegistry;
         return (T) this;
     }
 
     public abstract AwsClient build();
 
-    public S3MetricRegistry getS3MetricRegistry() {
-        return s3MetricRegistry;
+    public WorldviewMetricRegistry getWorldviewMetricRegistry() {
+        return worldviewMetricRegistry;
     }
 
     public S3Client getS3Client() {

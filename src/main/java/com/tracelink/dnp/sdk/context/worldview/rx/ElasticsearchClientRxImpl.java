@@ -7,13 +7,14 @@ import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
+import com.tracelink.dnp.sdk.context.worldview.common.ElasticsearchMetricsEnum;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
-import com.tracelink.dnp.sdk.exceptions.ElasticsearchValidationException;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
 import io.reactivex.Single;
-import org.apache.commons.lang3.tuple.Pair;
 import org.apache.lucene.search.join.ScoreMode;
 import org.elasticsearch.action.DocWriteRequest;
 import org.elasticsearch.action.bulk.BulkRequest;
@@ -35,16 +36,17 @@ import org.elasticsearch.index.reindex.BulkByScrollResponse;
 import org.elasticsearch.index.reindex.DeleteByQueryRequest;
 import org.elasticsearch.search.SearchModule;
 import org.elasticsearch.search.builder.SearchSourceBuilder;
+import org.elasticsearch.search.fetch.subphase.FetchSourceContext;
 
-import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static org.apache.commons.lang3.StringUtils.isEmpty;
+import static org.apache.commons.lang3.StringUtils.isNotEmpty;
 
 /**
  * An Elasticsearch client reactive based api.
@@ -60,16 +62,19 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @param contextLogger the contextLogger
      * @param dnpHeaderData the dnpHeaderData
      * @param schemaValidator the schemaValidator to use
+     * @param wvAccessControls access control wrapper object
      * @param restHighLevelClientRx restHighLevelClientRx used to communicate with ES
      * @param restHighLevelClient non-rx restHighLevelClient used to communicate with ES
+     * @param worldviewMetricRegistry worldviewRegistry
      */
     public ElasticsearchClientRxImpl(ContextLogger contextLogger,
                                      DnpHeaderData dnpHeaderData,
                                      SchemaValidator schemaValidator,
+                                     WvAccessControls wvAccessControls,
                                      RestHighLevelClient restHighLevelClientRx,
-                                     org.elasticsearch.client.RestHighLevelClient restHighLevelClient
-    ) {
-        super(contextLogger, dnpHeaderData, schemaValidator);
+                                     org.elasticsearch.client.RestHighLevelClient restHighLevelClient,
+                                     WorldviewMetricRegistry worldviewMetricRegistry) {
+        super(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls, worldviewMetricRegistry);
         this.restHighLevelClientRx = restHighLevelClientRx;
         this.restHighLevelClient = restHighLevelClient;
     }
@@ -98,7 +103,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      *     the index request.
      */
     public Single<BulkResponse> index(ESIndexTypeEnum indexType, List<String> payload) {
-        return indexInternal(indexType, payload, DocWriteRequest.OpType.INDEX);
+        Single<BulkResponse> action = indexInternal(indexType, payload, DocWriteRequest.OpType.INDEX);
+        return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.INDEX);
     }
 
     /**
@@ -106,7 +112,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      */
     @Override
     public Single<BulkResponse> update(ESIndexTypeEnum indexType, List<String> payload) {
-        return indexInternal(indexType, payload, DocWriteRequest.OpType.UPDATE);
+        Single<BulkResponse> action = indexInternal(indexType, payload, DocWriteRequest.OpType.UPDATE);
+        return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.UPDATE);
     }
 
     /**
@@ -114,28 +121,44 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      */
     @Override
     public Single<BulkResponse> create(ESIndexTypeEnum indexType, List<String> payload) {
-        return indexInternal(indexType, payload, DocWriteRequest.OpType.CREATE);
+        Single<BulkResponse> action = indexInternal(indexType, payload, DocWriteRequest.OpType.CREATE);
+        return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.CREATE);
     }
 
     /**
      * {@inheritDoc}
      */
     public Single<MultiGetResponse> get(ESIndexTypeEnum indexType, List<String> keys) {
-        return Single.fromCallable(() -> {
+        Single<MultiGetResponse> action = Single.fromCallable(() -> {
+            var indexedDocs = getInternal(restHighLevelClient, indexType, new HashSet<>(keys));
+            var accessControlCheckResult = getAccessControlValidationResult(indexedDocs);
+            var accessControlFailures = accessControlCheckResult.getOrDefault(Boolean.FALSE, Collections.emptyList());
+            handleValidationFailures(accessControlFailures);
+
             MultiGetRequest request = new MultiGetRequest();
             String indexName = getIndexByType(indexType);
             keys.stream()
-                    .map(key -> new MultiGetRequest.Item(indexName, key))
+                    .map(key -> new MultiGetRequest.Item(indexName, key)
+                            .fetchSourceContext(new FetchSourceContext(
+                                    true,
+                                    new String[]{},
+                                    new String[]{APP_NAME, DATASPACE, OWNER_ID, CONTEXTUAL_OWNER_ID})))
                     .forEach(request::add);
             return request;
         }).flatMap(request -> restHighLevelClientRx.rxMgetAsync(request, RequestOptions.DEFAULT));
+
+        return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.GET);
     }
 
     /**
      * {@inheritDoc}
      */
     public Single<BulkResponse> delete(ESIndexTypeEnum indexType, List<String> keys) {
-        return Single.fromCallable(() -> {
+        Single<BulkResponse> action = Single.fromCallable(() -> {
+            var indexedDocs = getInternal(restHighLevelClient, indexType, new HashSet<>(keys));
+            var accessControlCheckResult = getAccessControlValidationResult(indexedDocs);
+            var accessControlFailures = accessControlCheckResult.getOrDefault(Boolean.FALSE, Collections.emptyList());
+            handleValidationFailures(accessControlFailures);
             BulkRequest request = new BulkRequest();
             String indexName = getIndexByType(indexType);
             keys.stream()
@@ -143,6 +166,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     .forEach(request::add);
             return request;
         }).flatMap(request -> restHighLevelClientRx.rxBulkAsync(request, RequestOptions.DEFAULT));
+        return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.DELETE);
     }
 
     /**
@@ -150,18 +174,22 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      */
     @Override
     public Single<SearchResponse> search(ESIndexTypeEnum indexType, QueryObject queryObject) {
-        return Single.fromCallable(() -> {
+        Single<SearchResponse> action = Single.fromCallable(() -> {
             var queryStringSB = new StringBuilder();
 
-            if (!isEmpty(queryObject.getSchemaId())) {
-                queryStringSB.append(SCHEMA_ID).append(":\"").append(queryObject.getSchemaId()).append("\"");
-            } else {
+            if (isEmpty(queryObject.getSchemaId())) {
                 throw new BadRequestException(SCHEMA_ID + " cannot be empty");
+            } else if (schemaValidator.getSchema(queryObject.getSchemaId()) == null) {
+                throw new BadRequestException("Schema for " + SCHEMA_ID + " is not found");
+            } else {
+                queryStringSB.append(SCHEMA_ID).append(":\"").append(queryObject.getSchemaId()).append("\"");
             }
 
             if (!isEmpty(queryObject.getQueryStringQuery())) {
                 queryStringSB.append(" AND (").append(queryObject.getQueryStringQuery()).append(")");
             }
+
+            queryStringSB.append(injectAccessControl(queryObject.getSchemaId()));
 
             var queryStringBuilder =
                     constructQueryStringParams(
@@ -197,6 +225,9 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 searchSourceBuilder.parseXContent(parser);
             }
 
+            searchSourceBuilder.fetchSource(new String[]{}, new String[]{APP_NAME, DATASPACE, OWNER_ID,
+                    CONTEXTUAL_OWNER_ID});
+
             var searchRequest = new SearchRequest()
                     .indices(getIndexByType(indexType))
                     .source(searchSourceBuilder);
@@ -204,6 +235,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             return searchRequest;
         }).flatMap(searchRequest -> restHighLevelClientRx.rxSearchAsync(searchRequest, RequestOptions.DEFAULT));
 
+        return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.SEARCH);
     }
 
     /**
@@ -241,84 +273,77 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
             List<ElasticsearchValidationResult> successes =
                     toJson.getOrDefault(Boolean.TRUE, Collections.emptyList());
-            List<ElasticsearchValidationResult> validationFailures =
+            List<ElasticsearchValidationResult> schemaValidationFailures =
                     toJson.getOrDefault(Boolean.FALSE, Collections.emptyList());
 
-            // filter for all the documents that have id field
-            List<String> docIds = successes.stream()
-                    .map(s -> s.getResult().get().getMap())
-                    .filter(mapItem -> mapItem.get("id") != null)
-                    .map(mapItem -> String.format("%s%s", mapItem.get(SCHEMA_ID), mapItem.get("id")))
-                    .collect(Collectors.toList());
+            // filter for all the documents that have id field. For documents that have already existed
+            // this would be an update operation. We'd need to check for schema version and access control
+            var docsWithId = getDocMapWithLookupKey(successes);
 
+            List<ElasticsearchValidationResult> accessControlFailures = Collections.emptyList();
             List<ElasticsearchValidationResult> schemaVersionFailures = Collections.emptyList();
 
-            if (docIds.size() > 0) {
-                MultiGetRequest multiGetRequest = new MultiGetRequest();
-                String indexName = getIndexByType(indexType);
-                docIds.stream()
-                        .map(key -> new MultiGetRequest.Item(indexName, key))
-                        .forEach(multiGetRequest::add);
-
-                // perform a multiget and for those comes back with matching documents, we do version check
-                Map<String, Integer> schemaVersionMap =
-                        Arrays.stream(restHighLevelClient.mget(multiGetRequest, RequestOptions.DEFAULT).getResponses())
-                                .filter(resp -> resp.getResponse().isExists())
-                                .collect(Collectors.toMap(
-                                        resp -> resp.getResponse().getId(),
-                                        resp -> (Integer) resp.getResponse()
-                                                .getSourceAsMap()
-                                                .get(SCHEMA_VERSION)
-                                ));
-
-                Map<Boolean, List<ElasticsearchValidationResult>> schemaVersionCheck = successes.stream()
-                        .map(validationResult -> {
-                            JsonObject docJsonObject = validationResult.getResult().get();
-                            Map<String, Object> docMap = docJsonObject.getMap();
-                            String docId = String.format("%s%s", docMap.get(SCHEMA_ID), docMap.get("id"));
-                            return Pair.of(docId, docJsonObject.toString());
-                        })
-                        .filter(pair -> schemaVersionMap.get(pair.getLeft()) != null)
-                        .map(pair -> validateVersion(pair.getRight(), schemaVersionMap.get(pair.getLeft())))
-                        .collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess()));
-
-
-                schemaVersionFailures = schemaVersionCheck.getOrDefault(Boolean.FALSE, Collections.emptyList());
+            if (docsWithId.size() > 0) {
+                var indexedDocMap = getInternal(restHighLevelClient, indexType, docsWithId.keySet());
+                if (indexedDocMap.size() > 0) {
+                    var accessControlCheckResult = getAccessControlValidationResult(indexedDocMap, docsWithId);
+                    accessControlFailures = accessControlCheckResult.getOrDefault(Boolean.FALSE,
+                            Collections.emptyList());
+                    var accessControlSuccess = accessControlCheckResult.getOrDefault(
+                            Boolean.TRUE, Collections.emptyList());
+                    schemaVersionFailures = getContentValidationFailures(
+                            indexedDocMap,
+                            getDocMapWithLookupKey(accessControlSuccess));
+                }
             }
 
-            List<ElasticsearchValidationResult> failures = Stream
-                    .concat(validationFailures.stream(), schemaVersionFailures.stream())
+            List<ElasticsearchValidationResult> failures = Stream.concat(
+                    Stream.concat(schemaValidationFailures.stream(), schemaVersionFailures.stream()),
+                    accessControlFailures.stream())
                     .collect(Collectors.toList());
 
-            if (failures.size() > 0) {
-                List<String> failureMessages = new ArrayList<>();
-                failures.stream().map(failure -> failure.getResult()
-                        .getOrElseGet(ex -> {
-                            failureMessages.add(String.format("Input: %s -- %s: %s",
-                                    failure.getInputToValidateSummary(100),
-                                    ex.getClass().getSimpleName(),
-                                    ex.getMessage()));
-                            return new JsonObject();
-                        })).collect(Collectors.toList());
+            handleValidationFailures(failures);
 
-                String errorMessage = String.format("unable to validate 1 or more supplied docs: %s",
-                        Arrays.toString(failureMessages.toArray()));
-                throw new BadRequestException(errorMessage,
-                        new ElasticsearchValidationException(errorMessage, failures));
-            }
-
-            successes.stream().map(s -> s.getResult().get().getMap())
-                    .map(mitem -> {
-                        mitem.put(APP_NAME, dnpHeaderData.getAppName());
-                        mitem.put(DATASPACE, dnpHeaderData.getDataSpace());
-                        DocWriteRequest<?> req =
-                                opType == DocWriteRequest.OpType.UPDATE
-                                        ? toUpdateRequest(getIndexByType(indexType), mitem) :
-                                        toIndexRequest(getIndexByType(indexType), mitem, opType);
-                        return req;
-                    })
+            successes.stream().map(s -> {
+                var docMap = s.getResult().get().getMap();
+                if (s.processNetworkIdExists() && dnpHeaderData.getProcessNetworkId() != null) {
+                    ((Map<String, String>) docMap.get(docMap.get(SCHEMA_ID)))
+                            .put(PROCESS_NETWORK_ID, dnpHeaderData.getProcessNetworkId());
+                }
+                return docMap;
+            }).map(mitem -> {
+                mitem.put(APP_NAME, dnpHeaderData.getAppName());
+                mitem.put(DATASPACE, dnpHeaderData.getDataSpace());
+                mitem.put(OWNER_ID, dnpHeaderData.getOwnerId());
+                mitem.put(CONTEXTUAL_OWNER_ID, dnpHeaderData.getContextualOwner());
+                DocWriteRequest<?> req =
+                        opType == DocWriteRequest.OpType.UPDATE
+                                ? toUpdateRequest(getIndexByType(indexType), mitem) :
+                                toIndexRequest(getIndexByType(indexType), mitem, opType);
+                return req;
+            })
                     .forEachOrdered(request::add);
             return request;
         }).flatMap(request -> restHighLevelClientRx.rxBulkAsync(request, RequestOptions.DEFAULT));
+    }
+
+    private Map<String, Map<String, Object>> getDocMapWithLookupKey(
+            List<ElasticsearchValidationResult> validationResults) {
+        return validationResults.stream()
+                .map(s -> s.getResult().get().getMap())
+                .filter(mapItem -> mapItem.get("id") != null)
+                .collect(Collectors.toMap(
+                        mapItem -> String.format("%s%s", mapItem.get(SCHEMA_ID), mapItem.get("id")),
+                        mapItem -> {
+                            // need to convert JsonObject to map in the data node as well
+                            var docMap = mapItem;
+                            if (mapItem.get(mapItem.get(SCHEMA_ID)) instanceof JsonObject) {
+                                var dataMap = ((JsonObject) mapItem.get(mapItem.get(SCHEMA_ID)))
+                                        .getMap();
+                                docMap.put(mapItem.get(SCHEMA_ID).toString(), dataMap);
+                            }
+                            return docMap;
+                        }
+                ));
     }
 }

@@ -8,6 +8,8 @@
 
 package com.tracelink.dnp.sdk.mpf.message;
 
+import java.util.Map;
+
 /**
  * The class for dnp message header
  */
@@ -22,6 +24,9 @@ public class DNPMessageHeaderInternal {
     private String processNetworkId;
     private String contextualOwner;
     private String authzToken;
+    private String spanId;
+    private String traceId;
+    private Map<String, Object> stack;
 
     public String getLicensePlate() {
         return licensePlate;
@@ -95,6 +100,30 @@ public class DNPMessageHeaderInternal {
         this.authzToken = authzToken;
     }
 
+    public String getSpanId() {
+        return spanId;
+    }
+
+    public void setSpanId(String spanId) {
+        this.spanId = spanId;
+    }
+
+    public String getTraceId() {
+        return traceId;
+    }
+
+    public void setTraceId(String traceId) {
+        this.traceId = traceId;
+    }
+
+    public Map<String, Object> getStack() {
+        return stack;
+    }
+
+    public void setStack(Map<String, Object> stack) {
+        this.stack = stack;
+    }
+
     /**
      * ToString that ignores AuthZ Token to prevent printing sensitive info
      *
@@ -111,6 +140,8 @@ public class DNPMessageHeaderInternal {
                 + ", dataSpace='" + dataSpace + '\''
                 + ", processNetworkId='" + processNetworkId + '\''
                 + ", contextualOwner='" + contextualOwner + '\''
+                + ", spanId='" + spanId + '\''
+                + ", traceId='" + traceId + '\''
                 + '}';
     }
 }

@@ -62,6 +62,7 @@ import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.MOCKING_MULTIPLE_READ_RESULT;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.randomKey;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.junit.Assert.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -326,7 +327,7 @@ public class TLDBDelegatorTest {
     }
 
 
-    //@Test
+    @Test
     public void queryWithTrueQueryCacheTest() {
         TLDBDelegator.ReadContextPack readContextPack = new TLDBDelegator.ReadContextPack()
                 .setReadContext(mockReadContext())
@@ -356,7 +357,7 @@ public class TLDBDelegatorTest {
         query.setMaximumResults(5);
 
         when(internalTLDB.getScopeIndexesFromQuery(any(Query.class), eq("qc-scope")))
-                .thenReturn(Single.just(List.of()));
+                .thenReturn(Single.just(List.of("qc-scope")));
 
         Single<ReadResult> result = delegator.query(query, readContextPack);
         result.doOnSuccess(r -> {
@@ -366,6 +367,8 @@ public class TLDBDelegatorTest {
 
         verify(internalTLDB, times(1)).getScopeIndexesFromQuery(
                 any(com.tracelink.dnp.api.context.worldview.tldb.query.Query.class), eq("qc-scope"));
+        verify(cacheAdapter, times(1)).getQueryWithLoader(
+                any(QueryCacheRequest.class), any(TLDBQueryLoader.class), any(ContextLogger.class));
         verify(cacheAdapter, times(1)).getQueryWithLoader(
                 any(QueryCacheRequest.class), any(TLDBQueryLoader.class), any(ContextLogger.class));
     }

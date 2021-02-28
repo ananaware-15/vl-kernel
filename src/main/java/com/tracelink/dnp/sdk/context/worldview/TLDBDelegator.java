@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
-import com.google.common.base.Strings;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
@@ -37,6 +36,7 @@ import com.tracelink.dnp.sdk.context.worldview.rx.TLDBDataLoader;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBQueryLoader;
 import com.tracelink.dnp.sdk.context.worldview.utils.ContextUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
+import com.tracelink.wvcache.rx.querycache.*;
 import io.reactivex.schedulers.Schedulers;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.admin.TLDBAdminClientRxImpl;
@@ -55,9 +55,6 @@ import com.tracelink.wv.common.model.misc.ConsistencyMode;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.WorldviewDatabaseUtils;
 import com.tracelink.wv.common.util.schema.SchemaUtils;
-import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
-import com.tracelink.wvcache.rx.querycache.QueryCacheResult;
-import com.tracelink.wvcache.rx.querycache.QueryScopeField;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -234,21 +231,18 @@ public class TLDBDelegator implements SchemaRepoObserver {
     }
 
     /*
-     * Otherwise, returns a WriteBatch that pulls the scope keys from the supplied
-     * payloads and updates them in the db.
+     * returns a WriteBatch that updates the provided scopeKeys in the db.
      * The update does not change the records except for incrementing the txSeq in the metadata.
      */
-    Single<WriteBatch> getBatchUpdateForQueryScopes(TLDatabaseRx db, List<String> payloads, ContextLogger logger) {
+    Single<WriteBatch> getBatchUpdateForQueryScopes(TLDatabaseRx db, List<String> queryScopeKeys, ContextLogger logger) {
         WriteOptions writeOptions = new WriteOptions();
         writeOptions.setSkipVerChk(true);
         writeOptions.setCreateIfNotExist(true);
 
-        return Observable.fromIterable(payloads)
-                .flatMapSingle(payload -> db.getScopeIndexesFromPayload(payload, "qc-scope"))
-                .flatMapIterable(s -> s)
-                .flatMap(s -> {
-                    String pk = s.replaceAll(":v[0-9]+.json:",":");
-                    String qcso = SchemaUtils.getNewQueryCacheScopeObject("qc-scope", pk);
+        return Observable.fromIterable(queryScopeKeys)
+                .flatMap(qsk -> {
+                    String pk = qsk.replaceAll(":v[0-9]+.json:",":");
+                    String qcso = SchemaUtils.getNewQueryCacheScopeObject("system:tldbQueryScope", pk);
                     return Observable.just(qcso);
                 }).distinct()
                   .toList()
@@ -278,10 +272,19 @@ public class TLDBDelegator implements SchemaRepoObserver {
                   if (!cacheAdapter.isQueryCacheEnabled()) {
                       return Single.just(dw);
                   }
-                  return getBatchUpdateForQueryScopes(db, dw.objectsForUpdateAsJson, defaultLogger)
-                          .doOnError(t -> logger.error("invalidate: updateQueryScopeKeys: err", t))
-                          .flatMap(batch -> batchWriteWithDbOnly(db, Pair.of(batch, writeContext)))
-                          .flatMap(bwr -> Single.just(dw));
+                  return Observable.fromIterable(dw.objectsForUpdateAsJson)
+                          .flatMapSingle(payload -> db.getScopeIndexesFromPayload(payload, "system:tldbQueryScope"))
+                          .flatMapIterable(l -> l)
+                          .toList()
+                          .flatMap(lis -> {
+                              if (lis.size() > 0) {
+                                  return getBatchUpdateForQueryScopes(db, lis, defaultLogger)
+                                          .doOnError(t -> logger.error("invalidate: updateQueryScopeKeys: err", t))
+                                          .flatMap(batch -> batchWriteWithDbOnly(db, Pair.of(batch, writeContext)))
+                                          .flatMap(bwr -> Single.just(dw));
+                              }
+                              return Single.just(dw);
+                          });
               });
     }
 
@@ -376,90 +379,6 @@ public class TLDBDelegator implements SchemaRepoObserver {
                          })
                          .flatMap(rr -> Single.just(toDocumentsAsJson(rr.documents())))
                          .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
-            }
-        };
-    }
-
-    /*
-     * Creates a QueryLoader instance for use with the wvcache-client getQueryWithLoad method
-     */
-    private TLDBQueryLoader createQueryLoader(TLDatabaseRx db,
-                                              com.tracelink.wv.common.model.context.ReadContext readContext,
-                                              List<String> queryScopeStrings) {
-        return new TLDBQueryLoader(cacheAdapter.getWvCacheConfig()) {
-            ReadResult readResult;
-
-            @Override
-            public Single<QueryCacheResult> load(QueryCacheRequest queryRequest) {
-                defaultLogger.debug("QueryLoader: querying db");
-                return  db.query(com.tracelink.wv.common.model.query.Query.fromJson(queryRequest.getQuery()),
-                                 readContext)
-                          .map(WorldviewReadResultImpl::new)
-                          .map(rr -> readResult = rr)
-                          .map(rr -> {
-                              defaultLogger.debug("QueryLoader fetched {} from db", rr.documents().size());
-                              return rr;
-                          })
-                          //include the txId and queryScopeStrings in the QueryCacheResult
-                          //so they get saved to the cache too
-                          .map(rr -> {
-                              List<QueryScopeField> scopeFields =
-                                      queryScopeStrings.stream()
-                                                       .map(s -> new QueryScopeField(s, rr.getDbTxId()))
-                                                       .collect(Collectors.toList());
-                              return new QueryCacheResult(Json.encode(rr),null, scopeFields);
-                          });
-            }
-
-            @Override
-            public Single<List<QueryScopeField>> load() {
-                return Single.just(queryScopeStrings.stream()
-                                                    .map(s -> new QueryScopeField(s,0))
-                                                    .collect(Collectors.toList()))
-                             .flatMap(qsfs -> {
-                                 defaultLogger.debug("getMany: reading scope keys: begin");
-                                 return db.getMany(queryScopeStrings, readContext)
-                                   .map(WorldviewReadResultImpl::new)
-                                   .flatMap(wri -> Single.just(Pair.of(qsfs, wri)));
-                             })
-                             .flatMap(pr -> Single.fromCallable(() -> {
-                                 List<QueryScopeField> scopes = pr.getLeft();
-                                 Map<String, Long> scopeValues = SchemaUtils.getTransactionId(pr.getRight());
-                                 scopes.forEach(qsf -> qsf.setTxSeq(scopeValues.getOrDefault(qsf.getScopeIdentifier(),
-                                                                                             0L)));
-                                 defaultLogger.debug("getMany: {} scope keys w/ {} persisted txSeq vals found: end",
-                                                     scopes.size(), scopeValues.entrySet().size());
-                                 return scopes;
-                             }));
-            }
-
-            @Override
-            public Single<Boolean> isFresh(List<QueryScopeField> cachedQueryScopes,
-                                           List<QueryScopeField> latestQueryScopes) {
-                if (defaultLogger.isDebugEnabled()) {
-                    for (QueryScopeField qs : cachedQueryScopes) {
-                        defaultLogger.debug("cached scope: {} = {}", qs.getScopeIdentifier(), qs.getTxSeq());
-                    }
-                    for (QueryScopeField qs : latestQueryScopes) {
-                        defaultLogger.debug("latest scope: {} = {}", qs.getScopeIdentifier(), qs.getTxSeq());
-                    }
-                }
-                Map<String, Long> cachedScopeValues =
-                        cachedQueryScopes.stream().collect(Collectors.toMap(QueryScopeField::getScopeIdentifier,
-                                                                            QueryScopeField::getTxSeq));
-                Map<String, Long> dbScopeValues =
-                        latestQueryScopes.stream().collect(Collectors.toMap(QueryScopeField::getScopeIdentifier,
-                                                                            QueryScopeField::getTxSeq));
-                for (Map.Entry<String, Long> entry: cachedScopeValues.entrySet()) {
-                    defaultLogger.debug("cached scope: {}:{} vs db scope {}:{}", entry.getKey(), entry.getValue(),
-                                        entry.getKey(), dbScopeValues.getOrDefault(entry.getKey(),0L));
-                    Long dbScopeTxSeq = dbScopeValues.getOrDefault(entry.getKey(),0L);
-                    Long caScopeTxSeq = entry.getValue();
-                    if (dbScopeTxSeq > caScopeTxSeq) {
-                        return Single.just(false);
-                    }
-                }
-                return Single.just(true);
             }
         };
     }
@@ -731,7 +650,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         queryCacheRequest.setQuery(queryWithScope.toJson());
         queryCacheRequest.setAttrib(null);
 
-        TLDBQueryLoader loader = createQueryLoader(db, readContext, queryScopeStrings);
+        QueryLoader loader = new TLDBQueryLoader(cacheAdapter.getWvCacheConfig(), queryWithScope, db, readContext, queryScopeStrings, defaultLogger);
 
         return cacheAdapter.getQueryWithLoader(queryCacheRequest, loader, defaultLogger);
     }
@@ -1327,10 +1246,11 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                          .map(qws -> Pair.of(qws, context))
                                          .mapException(e -> new ValidationException("Bad query content.", e))
                                          .toSingle()
-                                         .flatMap(pr -> database.getScopeIndexesFromQuery(query, "qc-scope")
-                                                                .flatMap(siq -> Single.just(Triple.of(pr.getLeft(),
-                                                                                                      pr.getRight(),
-                                                                                                      siq))))
+                                         .flatMap(pr -> database.getScopeIndexesFromQuery(query, "system:tldbQueryScope")
+                                                 .map(ls -> ls.stream().map(s -> s.replaceAll(":v[0-9]+.json:",":")).collect(Collectors.toList()))
+                                                 .flatMap(siq -> Single.just(Triple.of(pr.getLeft(),
+                                                         pr.getRight(),
+                                                         siq))))
                                          .flatMap(params -> chainAsync(database, params, this::queryWithDb))
                 );
     }

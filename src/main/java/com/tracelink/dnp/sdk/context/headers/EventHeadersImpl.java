@@ -133,7 +133,6 @@ public class EventHeadersImpl implements EventHeaders {
      *
      * @return The company memberships.
      */
-    @JsonGetter("companyMemberships")
     @Override
     @HostAccess.Export
     public List<CompanyMembership> companyMemberships() {

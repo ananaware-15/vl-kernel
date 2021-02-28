@@ -128,8 +128,8 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
                     assertThat(dnpContext.worldview(), is(not(nullValue())));
                     assertThat(dnpContext.metric(), is(not(nullValue())));
                     assertThat(dnpContext.solution(), is(not(nullValue())));
-                    dnpContext.solution().id().onSuccess(id -> assertThat(id, is(SOLUTION_ID)))
-                                              .toSingle().test().assertNoErrors();
+                    dnpContext.solution().idTry().onSuccess(id -> assertThat(id, is(SOLUTION_ID)))
+                                                 .toSingle().test().assertNoErrors();
                 })
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)
@@ -184,7 +184,8 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
                     assertThat(dnpContext.worldview(), is(not(nullValue())));
                     assertThat(dnpContext.metric(), is(not(nullValue())));
                     assertThat(dnpContext.solution(), is(not(nullValue())));
-                    dnpContext.solution().id().doOnSuccess(id -> assertThat(id, is(SOLUTION_ID)));
+                    dnpContext.solution().idSingle().doOnSuccess(id -> assertThat(id, is(SOLUTION_ID)))
+                                                    .test().assertNoErrors();
                 })
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)

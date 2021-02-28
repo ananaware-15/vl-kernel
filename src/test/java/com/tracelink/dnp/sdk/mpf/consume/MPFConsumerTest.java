@@ -638,8 +638,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
                     assertThat(dnpContext.worldview(), is(not(nullValue())));
                     assertThat(dnpContext.metric(), is(not(nullValue())));
                     assertThat(dnpContext.solution(), is(not(nullValue())));
-                    dnpContext.solution().id().doOnSuccess(id -> assertThat(id, is(solutionId)))
-                                              .test().assertNoErrors();
+                    dnpContext.solution().idSingle().doOnSuccess(id -> assertThat(id, is(solutionId)))
+                                                    .test().assertNoErrors();
                 })
                 .flatMap(MPFMessageController::processMessage)
                 .test()

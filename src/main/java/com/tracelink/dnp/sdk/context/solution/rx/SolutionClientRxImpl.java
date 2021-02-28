@@ -9,6 +9,7 @@ import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import io.reactivex.Single;
 import org.graalvm.polyglot.HostAccess;
 
+@Deprecated
 public class SolutionClientRxImpl implements SolutionClientRx {
 
     private final String processNetworkId;

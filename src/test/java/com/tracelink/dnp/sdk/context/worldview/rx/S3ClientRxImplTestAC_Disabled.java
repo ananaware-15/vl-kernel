@@ -15,24 +15,26 @@ import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.utils.ResourceUtils;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.pipeline.businessRule.BusinessRuleValidatorManager;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
+import com.tracelink.wv.utils.schema.SchemaRegistryInfo;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
+import com.tracelink.wv.utils.util.json.JsonAttributes;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
-import org.apache.commons.lang3.tuple.MutablePair;
-import org.apache.commons.lang3.tuple.Pair;
 import org.junit.Assert;
 import org.junit.Ignore;
 import org.junit.Test;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
+import org.testcontainers.shaded.com.fasterxml.jackson.databind.JsonNode;
+import org.testcontainers.shaded.com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -66,19 +68,13 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
         worldviewMetricRegistry = new WorldviewMetricRegistry(S3ClientRxImplTestAC_Disabled.class, appName);
 
         // load schemas
-        List<String> schemas = new ArrayList<>();
-        String userSchemaStr = ResourceUtils.loadResource("s3/schemas/user-schema.json");
-        String dogSchemaStr = ResourceUtils.loadResource("s3/schemas/dog-schema.json");
-        schemas.add(userSchemaStr);
-        schemas.add(dogSchemaStr);
+        List<String> schemas = List.of(
+                ResourceUtils.loadResource("s3/schemas/user-schema.json"),
+                ResourceUtils.loadResource("s3/schemas/user-schema-v2.json"),
+                ResourceUtils.loadResource("s3/schemas/user-schema-ext.json"),
+                ResourceUtils.loadResource("s3/schemas/dog-schema.json"));
 
         schemaValidator = new SchemaValidator(SchemaType.S3);
-        Try.run(() -> {
-            // init schema validator
-            schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(schemas).get());
-        }).onFailure(throwable -> {
-            Assert.fail("Unable to load schemas to schema validator");
-        });
 
         // mock event headers
         EventHeaders eventHeadersMock = Mockito.mock(EventHeaders.class);
@@ -124,10 +120,25 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
 
         S3ClientRxImpl clientUnderTest = Mockito.spy(s3ClientRx);
 
-        Pair<Map<Pair<String, String>, TLCustomizationCache.Customization>, List<String>> mockResultFromTLCache = new MutablePair<>();
-        PowerMockito.doReturn(Single.just(mockResultFromTLCache))
-                .when((BaseS3Client) clientUnderTest, "getLatestCustomizationFromCache",
-                        Mockito.anyString(), Mockito.anyString(), Mockito.any(EventClientRx.class));
+        PowerMockito.doAnswer(invocation -> {
+            TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
+            String model = ResourceUtils.loadResource("s3/models/test-model.json");
+            customization.setModel(model);
+            String schemaId = invocation.getArgument(1);
+            ObjectMapper mapper = new ObjectMapper();
+            List<String> schemasMatched = new ArrayList<>();
+            for (String schemaStr : schemas) {
+                JsonNode schema = mapper.readTree(schemaStr);
+                if (schema.get(JsonAttributes.OBJECT_TYPE).asText().equals(schemaId.split(".json")[0])) {
+                    schemasMatched.add(schemaStr);
+                }
+            }
+            List<SchemaRegistryInfo> schemaRegistryInfoList = schemaValidator.toRegistryInfoList(schemasMatched).get();
+            schemaValidator.loadSchema(schemaRegistryInfoList);
+            customization.setSchemaRegistryInfo(schemaRegistryInfoList.get(0));
+            customization.setBusinessRuleValidatorManager(null);
+            return Single.just(customization);
+        }).when((BaseS3Client) clientUnderTest, "getLatestCustomizationFromCache", anyString(), anyString(), any(EventClientRx.class));
 
         Map<String, String> metadata = new HashMap<>();
         metadata.put("schemaId", "dog-schema.json");

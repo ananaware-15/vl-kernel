@@ -26,6 +26,7 @@ public abstract class BaseWorldviewClient {
     protected final String application;
     protected final String ownerId;
     protected final String processNetworkId;
+    protected final String contextualOwnerId;
     protected final ContextLogger contextLogger;
     protected final SchemaValidator schemaValidator;
     protected final WvAccessControls wvAccessControls;
@@ -41,6 +42,7 @@ public abstract class BaseWorldviewClient {
         this.ownerId = dnpHeaderData.getOwnerId();
         this.dataspace = dnpHeaderData.getDataSpace();
         this.processNetworkId = dnpHeaderData.getProcessNetworkId();
+        this.contextualOwnerId = dnpHeaderData.getContextualOwnerId();
         this.application = dnpHeaderData.getAppName();
         this.contextLogger = contextLogger;
         this.schemaValidator = schemaValidator;

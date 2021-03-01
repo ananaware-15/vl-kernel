@@ -1,13 +1,11 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.solution.rx.SolutionClientRx;
-import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.MessageClient;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetRequest;
@@ -36,17 +34,19 @@ import com.tracelink.dnp.sdk.utils.CaseUtils;
 import com.tracelink.dnp.sdk.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
-import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.factgen.FactGenerator;
+import com.tracelink.wv.utils.pipeline.businessRule.BusinessRuleValidatorManager;
+import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChain;
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
-import com.tracelink.wv.utils.util.json.JsonUtils;
 import com.tracelink.wv.utils.util.json.JsonAttributes;
+import com.tracelink.wv.utils.util.json.JsonUtils;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
@@ -700,7 +700,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             GetObjectRequest request = GetObjectRequest.builder()
                     .bucket(bucket)
                     .key(fullKey)
-                    .range("bytes=-1")
+//                    .range("bytes=-1")
                     .build();
 
             return ScheduledRxUtils
@@ -731,7 +731,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             GetObjectRequest request = GetObjectRequest.builder()
                     .bucket(bucket)
                     .key(fullKey)
-                    .range("bytes=-1")
+//                    .range("bytes=-1")
                     .build();
 
             return ScheduledRxUtils
@@ -1125,9 +1125,12 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      *
      * @return if true if delta calculation is needed, else return false
      */
-    protected boolean isDeltaCalculationNeeded(JsonObject jsonObject) {
-        // todo: use ProcessChainUtils.isDeltaCalculationNeeded() once available
-        return true;
+    protected boolean isDeltaCalculationNeeded(TLCustomizationCache.Customization customization) throws Exception {
+        if (Objects.nonNull(customization)) {
+            JsonNode model = ProcessChainUtils.convertToJsonNode(customization.getModel());
+            return ProcessChainUtils.isDeltaCalculationNeeded(customization.getBusinessRuleValidatorManager(), model);
+        }
+        return false;
     }
 
     /**
@@ -1139,33 +1142,60 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @param objectFromRequest objectFromRequest
      * @param objectFromStore   objectFromStore
      * @param action            action
+     * @param customization     customization
      * @return PipelineRequestContextPack
      */
     protected Single<PipelineRequestContextPack> processPipelineRequest(
-            JsonObject objectFromRequest, JsonObject objectFromStore, FactGenerator.Action action) throws Exception {
+            String fullKey, JsonObject objectFromRequest, JsonObject objectFromStore, FactGenerator.Action action,
+            TLCustomizationCache.Customization customization) throws Exception {
 
         // build the Pipeline Context
         PipelineRequestContextPack pack = new PipelineRequestContextPack();
         pack.setContextLogger(contextLogger);
 
-        // todo: need to replace the below with the actual model that is fetched from MDM
-        JsonNode dataModel = new ObjectMapper().readTree("{\"data\":{\"dataMesh\":{\"isDataMeshFact\":true}}}");
+        // get model from customization
+        String modelInString = customization.getModel();
+        JsonNode model = ProcessChainUtils.convertToJsonNode(modelInString);
+
+        // get business rule validator from customization
+        BusinessRuleValidatorManager businessRuleValidatorManager = customization.getBusinessRuleValidatorManager();
 
         // populate the required fields
-        JsonObject jsonObject = action == FactGenerator.Action.DELETE ? objectFromStore : objectFromRequest;
-        String objectId = ProcessChainUtils.extractId(jsonObject).get();
-        String schemaId = ProcessChainUtils.extractSchemaId(jsonObject).get();
-        int schemaVersion = ProcessChainUtils.extractSchemaVersion(jsonObject).get();
-
-        JsonNode payloadFromRequest = ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromRequest);
-        JsonNode payloadFromStore = ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromStore);
-
-        String onBehalfOfApplication = "";
+        String schemaId = null;
+        String onBehalfOfApplication = StringUtils.isNotEmpty(contextualOwnerId) && !contextualOwnerId.equals(ownerId)
+                ? application
+                : "";
         String reasonForChange = "";
+        int schemaVersion = 0;
+        JsonNode payloadFromRequest = null;
+        JsonNode payloadFromStore = null;
+
+        if (action == FactGenerator.Action.DELETE) {
+            if (objectFromStore == null) {
+                contextLogger.debug("ProcessPipelineRequest: Object from store is null");
+                throw new BadRequestException("ProcessPipelineRequest: Object from store is null");
+            }
+            schemaId = getSchemaIdFromJsonObject(objectFromStore);
+            schemaVersion = getSchemaVersionFromJsonObject(objectFromStore);
+            payloadFromRequest = ProcessChainUtils.createEmptyNode();
+            payloadFromStore = ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromStore)
+                    .get(JsonAttributes.DATA);
+        } else {
+            if (objectFromRequest == null) {
+                contextLogger.debug("ProcessPipelineRequest: Object from request is null");
+                throw new BadRequestException("ProcessPipelineRequest: Object from request is null");
+            }
+            schemaId = getSchemaIdFromJsonObject(objectFromRequest);
+            schemaVersion = getSchemaVersionFromJsonObject(objectFromRequest);
+            payloadFromRequest = ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromRequest)
+                    .get(JsonAttributes.DATA);
+            payloadFromStore = ProcessChainUtils.createEmptyNode();
+        }
 
         PipelineRequestContext context = PipelineRequestContext.builder()
-                .setDataModel(dataModel)
-                .setObjectId(objectId)
+                .setDataModel(model)
+                .setBusinessRuleValidatorManager(businessRuleValidatorManager)
+                .setObjectId(fullKey)
                 .setObjectSchemaName(schemaId)
                 .setObjectSchemaVersion(schemaVersion)
                 .setOnBehalfOfApplication(onBehalfOfApplication)
@@ -1179,42 +1209,28 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         WriteRequestProcessorChain writeRequestProcessorChain = new WriteRequestProcessorChain(contextLogger);
         return writeRequestProcessorChain.handle(pack)
                 .doOnSuccess(contextPack -> {
-                    contextLogger.info("Successfully processed pipeline request");
+                    contextLogger.info("ProcessPipelineRequest: Successfully processed pipeline request");
                 })
                 .doOnError(e -> {
-                    contextLogger.error("Failed to process pipeline request", e);
+                    contextLogger.error("ProcessPipelineRequest: Failed to process pipeline request", e);
                 });
     }
 
     /**
      * Validate JsonObject
      *
-     * @param jsonObject       jsonObject
-     * @param solutionClientRx solutionClientRx
-     * @param eventClientRx    eventClientRx
+     * @param jsonObject jsonObject
      * @return true if valid
      */
-    protected Single<Boolean> validateJsonObject(
-            JsonObject jsonObject,
-            SolutionClientRx solutionClientRx,
-            EventClientRx eventClientRx) {
-
-        // load latest schema from cache
-        return solutionClientRx.id()
-                .flatMap(solutionId -> {
-                    String schemaId = getSchemaIdFromJsonObject(jsonObject);
-                    int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
-                    return getLatestCustomizationFromCache(solutionId, schemaId, eventClientRx)
-                            .map(res -> {
-                                Schema schema = schemaValidator.getSchema(schemaId, schemaVersion);
-                                if (schema == null) {
-                                    throw schemaNotFoundException(schemaId, schemaVersion);
-                                }
-                                return schemaValidator.validateData(schema, JsonUtils.fromString(jsonObject.toString()))
-                                        .map(() -> true)
-                                        .get();
-                            });
-                });
+    protected Try<Boolean> validateJsonObject(JsonObject jsonObject) throws Exception {
+        String schemaId = getSchemaIdFromJsonObject(jsonObject);
+        int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
+        Schema schema = schemaValidator.getSchema(schemaId, schemaVersion);
+        if (schema == null) {
+            throw schemaNotFoundException(schemaId, schemaVersion);
+        }
+        return schemaValidator.validateData(schema, JsonUtils.fromString(jsonObject.toString()))
+                .map(() -> true);
     }
 
     /**
@@ -1223,10 +1239,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @param solutionId    solutionId
      * @param schemaId      schemaId
      * @param eventClientRx eventClientRx
-     * @return boolean flag to indicate if fetching latest customization was successful
+     * @return Customization
      * @throws WvClientException in case of event or solution client is null
      */
-    protected Single<Pair<Map<Pair<String, String>, TLCustomizationCache.Customization>, List<String>>>
+    protected Single<TLCustomizationCache.Customization>
             getLatestCustomizationFromCache(String solutionId, String schemaId, EventClientRx eventClientRx)
             throws WvClientException {
         if (eventClientRx == null) {
@@ -1234,7 +1250,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         }
         Set<String> schemaIds = Stream.of(schemaId).collect(Collectors.toSet());
         return TLCustomizationCache.getInstance()
-                .getCustomization(solutionId, schemaIds, eventClientRx, contextLogger);
+                .getCustomization(solutionId, schemaIds, eventClientRx, contextLogger)
+                .map(resPair -> resPair.getLeft().get(Pair.of(solutionId, schemaId)));
     }
 
     /*

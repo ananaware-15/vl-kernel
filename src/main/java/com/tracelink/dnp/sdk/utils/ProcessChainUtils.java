@@ -241,7 +241,7 @@ public class ProcessChainUtils {
      * @throws Exception if unable to convert
      */
     public static JsonNode convertToJsonNodeFromJsonObject(JsonObject jsonObject) throws Exception {
-        return convertToJsonNode(jsonObject.toString());
+        return convertToJsonNode(jsonObject == null ? "{}" : jsonObject.toString());
     }
 
     /**

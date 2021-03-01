@@ -43,7 +43,7 @@ public class S3ClientRxFactory extends ClientFactory {
         software.amazon.awssdk.services.s3.S3Client awsS3Client =
                 (software.amazon.awssdk.services.s3.S3Client) coreClients.get(S3Client.class);
         S3AsyncClient awsS3AsyncClient = (S3AsyncClient) coreClients.get(S3AsyncClient.class);
-        
+
         return s3ClientRxBuilder.withWorldviewMetricRegistry(worldviewMetricRegistry)
                                 .withSchemaValidator(this.awsHub.getSchemaValidator(SchemaType.S3))
                                 .withAwsClientConfiguration(this.awsClientConfiguration)

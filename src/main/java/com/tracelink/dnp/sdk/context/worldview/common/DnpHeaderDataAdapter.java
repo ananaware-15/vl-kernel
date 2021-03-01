@@ -93,5 +93,11 @@ public class DnpHeaderDataAdapter implements DnpHeaderData {
                 messageHeaderInternal.getProcessNetworkId();
     }
 
+    @Override
+    public String getContextualOwnerId() {
+        return notNull(eventHeaders) ? eventHeaders.contextualOwner() :
+                messageHeaderInternal.getContextualOwner();
+    }
+
 
 }

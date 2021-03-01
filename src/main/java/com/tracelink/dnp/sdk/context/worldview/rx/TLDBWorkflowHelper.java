@@ -387,7 +387,6 @@ public class TLDBWorkflowHelper {
                         NextTransition transition = response.getData().getTransitions().get(0);
                         context.log().debug("NextStateBaseState: " + transition.getBaseState());
                         context.log().debug("NextStateSubState: " + transition.getSubState());
-                        //TODO: Test to make sure substate is null for base workflow
                         if (StringUtils.isEmpty(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))
                                 || (StringUtils.equals(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE),
                                 transition.getBaseState())

@@ -23,15 +23,14 @@ import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.utils.CommonEventHandlerHelper;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
-import io.reactivex.Flowable;
-import io.reactivex.parallel.ParallelFlowable;
-import io.reactivex.schedulers.Schedulers;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
+import io.reactivex.Flowable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 
@@ -109,15 +108,13 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     }
 
     private Completable registerApplicationModules(ModuleContext moduleContext, List<ScanRecord> scanRecords) {
-        return Single.just(scanRecords)
-                .flatMapCompletable(records -> Observable.fromIterable(records)
-                        .flatMapCompletable(record -> createModule(record)
-                                .doOnSuccess(e -> appModuleHolders.add(e))
-                                .doOnError(err -> defaultLogger.error("Error While Creating Module Holder "
-                                        + "Record",err))
-                                .ignoreElement()
-                                // Ignore error if module fails to register
-                                .onErrorComplete()))
+        return Flowable.fromIterable(scanRecords)
+                .flatMapCompletable(record -> createModule(record)
+                        .doOnSuccess(e -> appModuleHolders.add(e))
+                        .doOnError(err -> defaultLogger.error("Error While Creating Module Holder Record",err))
+                        .ignoreElement()
+                        // Ignore error if module fails to register
+                        .onErrorComplete())
                 .doOnComplete(() ->
                         defaultLogger.debug("Registered {} {} Application Modules for module {}",
                                 appModuleHolders.size(), getType(), moduleContext.getModuleName()));
@@ -135,17 +132,14 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .flatMap(record -> createEventProcessor(record, config)
                         .doOnSuccess(eventProcessors::add)
                         .doOnError(ex -> defaultLogger.error("Failed to create " + getType()
-                                + " event handler", ex)
-                        )
-                        .toFlowable()
-                )
+                                + " event handler", ex))
+                        .toFlowable())
                 .flatMap(processor -> processor.register(startupContext)
                                 .doOnComplete(() -> defaultLogger.info("Registered {} event handler [{}]",
                                         getType(), processor.getInput()))
                                 .doOnError(ex -> defaultLogger.error("Failed to register " + getType()
                                         + " event handler [" + processor.getInput() + "]", ex))
-                        .toFlowable()
-                )
+                        .toFlowable())
                 .sequential()
                 .doOnComplete(() -> defaultLogger.info("Total {} Event Handlers registered: {}",
                         getType(), eventProcessors.size()))
@@ -157,21 +151,18 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     private Completable registerProxyEventHandlers(JsonObject config, List<ScanRecord> scanRecords) {
         int eventHandlerCount = eventProcessors.size();
         TitleBanner.logSection(defaultLogger, "REGISTER PROXY EVENT HANDLERS");
-        return Single.just(scanRecords)
-                .flatMapCompletable(records -> Observable.fromIterable(records)
-                        .flatMapCompletable(record -> createProxyEventProcessor(record, config)
-                                .doOnSuccess(eventProcessors::add)
-                                .doOnError(ex -> defaultLogger.error("Failed to create " + getType()
-                                        + " proxy event handler", ex))
-                                .flatMapCompletable(processor -> processor.register(startupContext)
-                                        .doOnComplete(() -> defaultLogger.info(
-                                                "Registered {} proxy event handler [{}]",
-                                                getType(), processor.getInput()))
-                                        .doOnError(ex -> defaultLogger.error("Failed to register "
-                                                + getType() + " proxy event handler ["
-                                                + processor.getInput() + "]", ex)))
-                                // Ignore error if event handler fails to register
-                                .onErrorComplete()))
+        return Flowable.fromIterable(scanRecords)
+                .flatMapCompletable(record -> createProxyEventProcessor(record, config)
+                        .doOnSuccess(eventProcessors::add)
+                        .doOnError(ex -> defaultLogger.error("Failed to create " + getType()
+                                + " proxy event handler", ex))
+                        .flatMapCompletable(processor -> processor.register(startupContext)
+                                .doOnComplete(() -> defaultLogger.info("Registered {} proxy event handler [{}]",
+                                        getType(), processor.getInput()))
+                                .doOnError(ex -> defaultLogger.error("Failed to register " + getType()
+                                        + " proxy event handler [" + processor.getInput() + "]", ex)))
+                        // Ignore error if event handler fails to register
+                        .onErrorComplete())
                 .doOnComplete(() -> defaultLogger.info("Total {} Proxy Event Handlers registered: {}",
                         getType(), eventProcessors.size() - eventHandlerCount));
     }
@@ -208,22 +199,25 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
     private Completable registerMessageHandlers(JsonObject config, List<ScanRecord> scanRecords) {
         TitleBanner.logSection(defaultLogger, "REGISTER MESSAGE HANDLERS");
-        return Single.just(scanRecords)
-                .flatMapCompletable(records -> Observable.fromIterable(records)
-                        .flatMapCompletable(record -> createMessageProcessor(record, config)
-                                .doOnSuccess(messageProcessors::add)
-                                .doOnError(ex -> defaultLogger.error("Failed to create " + getType()
-                                        + " message handler", ex))
-                                .flatMapCompletable(processor -> processor.register(startupContext,
-                                        parent.getMessageHandlerRegistry())
-                                        .doOnComplete(() -> defaultLogger.info("Registered {} message handler [{}]",
-                                                getType(), processor.getName()))
-                                        .doOnError(ex -> defaultLogger.error("Failed to register " + getType()
-                                                + " message handler [" + processor.getName() + "]", ex)))
-                                // Ignore error if message handler fails to register
-                                .onErrorComplete()))
+        return Flowable.fromIterable(scanRecords)
+                .parallel()
+                .runOn(Schedulers.io())
+                .flatMap(record -> createMessageProcessor(record, config)
+                        .doOnSuccess(messageProcessors::add)
+                        .doOnError(ex -> defaultLogger.error("Failed to create " + getType()
+                                + " message handler", ex))
+                        .toFlowable())
+                .flatMap(processor -> processor.register(startupContext, parent.getMessageHandlerRegistry())
+                        .doOnComplete(() -> defaultLogger.info("Registered {} message handler [{}]",
+                                getType(), processor.getName()))
+                        .doOnError(ex -> defaultLogger.error("Failed to register " + getType()
+                                + " message handler [" + processor.getName() + "]", ex))
+                        // Ignore error if message handler fails to register
+                        .toFlowable())
+                .sequential()
                 .doOnComplete(() -> defaultLogger.info("Total {} Message Handlers registered: {}",
-                        getType(), messageProcessors.size()));
+                        getType(), messageProcessors.size()))
+                .ignoreElements();
     }
 
     protected abstract Single<TLMessageProcessor> createMessageProcessor(ScanRecord scanRecord, JsonObject config);
@@ -362,16 +356,15 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
         var appStarters = appModuleHolders.stream()
                 .peek(moduleHolder -> defaultLogger.info("Starting {}", moduleHolder.toString()))
-                .map(moduleHolder ->
-                        startModule(moduleHolder)
-                                .doOnError(ex -> defaultLogger.error("Failed to start " + getType()
-                                        + " " + moduleHolder.toString(), ex))
-                                .andThen(Completable.defer(() -> createAndRegisterModuleHealthCheck(moduleHolder)
-                                        .doOnError(ex ->
-                                                defaultLogger.error("Failed to create or start health check on "
-                                                        + getType() + " " + moduleHolder.toString(), ex))
-                                        .doOnComplete(() -> defaultLogger.info("Successfully started health check on "
-                                                + getType() + " " + moduleHolder.toString())))))
+                .map(moduleHolder -> startModule(moduleHolder)
+                        .doOnError(ex -> defaultLogger.error("Failed to start " + getType()
+                                + " " + moduleHolder.toString(), ex))
+                        .andThen(Completable.defer(() -> createAndRegisterModuleHealthCheck(moduleHolder)
+                                .doOnError(ex ->
+                                        defaultLogger.error("Failed to create or start health check on "
+                                                + getType() + " " + moduleHolder.toString(), ex))
+                                .doOnComplete(() -> defaultLogger.info("Successfully started health check on "
+                                        + getType() + " " + moduleHolder.toString())))))
                 .collect(Collectors.toList());
 
         return Completable.merge(appStarters)

@@ -98,9 +98,7 @@ public class MPFS3HelperImpl implements MPFS3Helper {
                 DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                         .withLogger(contextLogger)
                         .withModuleContext(moduleContext)
-                        .withHeader(MessageUtils.getHeadersFromMessage(
-                                mpfKafkaMessageInternal.getDnpMessageHeaderInternal(),
-                                moduleContext))
+                        .withHeader(MessageUtils.getHeadersFromMessage(mpfKafkaMessageInternal, moduleContext))
                         .withVaultKeyLoader(contextReqs.getVaultKeyLoader())
                         .withOpaClient(contextReqs.getTlOpaClient())
                         .withPolicyLoader(contextReqs.getTlPolicyLoader()))

@@ -47,6 +47,7 @@ import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.JsUtils;
+import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.sdk.utils.Schedulers;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -107,7 +108,7 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 @PrepareForTest({MPFConfigRetrieverRegistry.class, ProducerRegistry.class, KafkaProducer.class, ApplicationHealthCheck.class,
-        EnvironmentUtils.class, TLDBDelegatorsCache.class, PojoSchemaUtils.class, Schedulers.class})
+        EnvironmentUtils.class, TLDBDelegatorsCache.class, PojoSchemaUtils.class, Schedulers.class, JsonSchemaManager.class})
 public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
     private static final String appName = "qe";
     private static final String moduleName = "module-qe";
@@ -494,6 +495,11 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
     private MPFIntermidateMessage registerMessageHandlersAndCreateDeciderInputMessage(String messagePayloadName) {
         registerMessageHandlersForTest();
 
+        JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
+        PowerMockito.mockStatic(JsonSchemaManager.class);
+        Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
+        Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any())).thenReturn(Completable.complete());
+
         MPFBaseUtil.MessagePayload messagePayload = new MPFBaseUtil.MessagePayload();
         messagePayload.setId("testId");
         messagePayload.setName(messagePayloadName);
@@ -541,6 +547,11 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
 
     private MPFIntermidateMessage registerMessageHandlersAndCreateActivityInputMessage(String messagePayloadName) {
         registerMessageHandlersForTest();
+
+        JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
+        PowerMockito.mockStatic(JsonSchemaManager.class);
+        Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
+        Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any())).thenReturn(Completable.complete());
 
         MPFBaseUtil.MessagePayload messagePayload = new MPFBaseUtil.MessagePayload();
         messagePayload.setId("testId");
@@ -590,6 +601,11 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
 
     private MPFIntermidateMessage registerMessageHandlersAndCreateNotificationInputMessage(String messagePayloadName) {
         registerMessageHandlersForTest();
+
+        JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
+        PowerMockito.mockStatic(JsonSchemaManager.class);
+        Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
+        Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any())).thenReturn(Completable.complete());
 
         MPFBaseUtil.MessagePayload messagePayload = new MPFBaseUtil.MessagePayload();
         messagePayload.setId("testId");

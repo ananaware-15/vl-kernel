@@ -42,6 +42,7 @@ import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryImpl;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryInternal;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackImpl;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
+import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
@@ -117,14 +118,48 @@ public class MessageUtils {
     }
 
     /**
-     * The method to create HeadersInternalRequestHeaderV2 based on DNP message header
-     * @param dnpMessageHeaderInternal  - dnp message header
-     * @param moduleContext             - module context
-     * @return  HeadersInternalRequestHeaderV2
+     * The method to create HeadersInternalRequestHeaderV2 based on DNP message header.
+     *
+     * @param messageInternal - Internal message
+     * @param moduleContext   - Module context
+     * @return HeadersInternalRequestHeaderV2
      */
-    public static HeadersInternalRequestHeaderV2 getHeadersFromMessage(DNPMessageHeaderInternal
-                                                                               dnpMessageHeaderInternal,
+    public static HeadersInternalRequestHeaderV2 getHeadersFromMessage(MessageInternal messageInternal,
                                                                        ModuleContext moduleContext) {
+        return getHeadersFromMessage(
+                messageInternal.getDnpMessageHeaderInternal(),
+                messageInternal.getMpfHeaderInternal(),
+                moduleContext);
+    }
+
+    /**
+     * The method to create HeadersInternalRequestHeaderV2 based on DNP message header.
+     *
+     * @param messageInternal - Internal Kafka message
+     * @param moduleContext   - Module context
+     * @return HeadersInternalRequestHeaderV2
+     */
+    public static HeadersInternalRequestHeaderV2 getHeadersFromMessage(MPFKafkaMessageInternal messageInternal,
+                                                                       ModuleContext moduleContext) {
+        return getHeadersFromMessage(
+                messageInternal.getDnpMessageHeaderInternal(),
+                messageInternal.getMpfHeaderInternal(),
+                moduleContext);
+    }
+
+    /**
+     * The method to create HeadersInternalRequestHeaderV2 based on DNP message header.
+     *
+     * @param dnpMessageHeaderInternal - dnp message header
+     * @param mpfHeaderInternal        - MPF header
+     * @param moduleContext            - module context
+     * @return HeadersInternalRequestHeaderV2
+     */
+    private static HeadersInternalRequestHeaderV2 getHeadersFromMessage(
+            DNPMessageHeaderInternal dnpMessageHeaderInternal,
+            MPFHeaderInternal mpfHeaderInternal,
+            ModuleContext moduleContext) {
+
         HeaderContextV2 contextV2 = new HeaderContextV2()
                 .withAuthzToken(dnpMessageHeaderInternal.getAuthzToken())
                 .withEventId(uuid())
@@ -149,7 +184,8 @@ public class MessageUtils {
                 .withContextualOwner(dnpMessageHeaderInternal.getContextualOwner())
                 .withProcessNetworkId(dnpMessageHeaderInternal.getProcessNetworkId())
                 .withContext(contextV2)
-                .withIsMock(false);
+                .withIsMock(false)
+                .withAdditionalProperty(EventUtils.HEADER_MESSAGE_TYPE_KEY, mpfHeaderInternal.getInputMessageType());
     }
 
     /**

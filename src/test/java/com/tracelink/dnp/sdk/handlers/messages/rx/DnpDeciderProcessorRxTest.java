@@ -19,6 +19,7 @@ import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
 import com.tracelink.dnp.sdk.handlers.messages.DnpDeciderProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.DnpDeciderProcessorTest;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseDeciderProcessorTest;
+import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import io.reactivex.Single;
 import org.junit.After;
@@ -73,8 +74,14 @@ public class DnpDeciderProcessorRxTest extends DnpBaseDeciderProcessorTest {
 
     @Test
     public void createDnpDeciderProcessorTest() {
-        DnpDeciderProcessorRx deciderProcessorRx = new DnpDeciderProcessorRx(vertx, threadPool, moduleConfig,
-                moduleContext, new DnpDeciderProcessorRxTest.Decider1Rx(), licensePlate);
+        DnpMessageProcessorBuilder messageProcessorBuilder = new DnpMessageProcessorBuilder()
+                .withVertx(vertx)
+                .withThreadPool(threadPool)
+                .withModuleConfig(moduleConfig)
+                .withModuleContext(moduleContext)
+                .withMessageHandler(new DnpDeciderProcessorRxTest.Decider1Rx())
+                .withLicensePlate(licensePlate);
+        DnpDeciderProcessorRx deciderProcessorRx = new DnpDeciderProcessorRx(messageProcessorBuilder);
 
         Assert.assertEquals(deciderProcessorRx.getName(), PROCESSOR_MSG_SERVICE + ":" +PROCESSOR_MSG_TYPE);
     }

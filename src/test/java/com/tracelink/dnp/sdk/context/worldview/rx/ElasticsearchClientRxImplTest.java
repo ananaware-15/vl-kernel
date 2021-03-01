@@ -27,6 +27,7 @@ import com.tracelink.dnp.sdk.context.worldview.factory.ClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchValidationException;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
@@ -38,7 +39,6 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.security.AccessControlHelper;
-import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.reactivex.Single;
 import io.vertx.micrometer.MicrometerMetricsOptions;
@@ -97,6 +97,7 @@ import java.util.HashMap;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertNull;
 
 /**
  * Tests for the {@link ElasticsearchClientRxImpl} class
@@ -130,6 +131,7 @@ public class ElasticsearchClientRxImplTest {
     private static final String defaultAppName = "ESClientAppRx-Tester";
     private static final String defaultDataspace = "default";
     private static final String defaultOwnerId = "prometheus";
+    private static final String defaultContextualOwnerId = "contextualOwnerId";
     private static final String defaultPartnerNodeId = "partnerNodeId1";
     private static final String defaultProcessNetworkId = "processNetworkId1";
 
@@ -176,6 +178,7 @@ public class ElasticsearchClientRxImplTest {
         Mockito.when(eventHeaders.appName()).thenReturn(defaultAppName);
         Mockito.when(eventHeaders.dataSpace()).thenReturn(defaultDataspace);
         Mockito.when(eventHeaders.ownerId()).thenReturn(defaultOwnerId);
+        Mockito.when(eventHeaders.contextualOwner()).thenReturn(defaultContextualOwnerId);
 
         ownerWvAccessControlsMock = WvAccessControls.create(
                 WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, null),
@@ -208,10 +211,7 @@ public class ElasticsearchClientRxImplTest {
         BDDMockito.given(AwsClientConfigRegistry.getConfig(contextLogger, moduleContext))
                 .willReturn(Mockito.mock(AwsClientConfiguration.class));
 
-        ClientFactory clientFactoryMock = new ElasticsearchClientFactory(contextLogger, DnpHeaderDataAdapter.from(eventHeaders),
-                moduleContext, vertx, ownerWvAccessControlsMock);
-
-        WhiteboxImpl.invokeMethod(clientFactoryMock, "loadElasticsearchMapping", restHighLevelClient);
+        ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, vertx, defaultAppName, contextLogger);
 
     }
 
@@ -935,10 +935,16 @@ public class ElasticsearchClientRxImplTest {
                 BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE) + "/_count");
         Response countResponse = restHighLevelClient.getLowLevelClient().performRequest(countRequest);
 
-        // Step #3: Get dnpUser document
+        // Step #3: Get dnpUser document through ES API to check if the access control related fields are populated
         Request getRequest = new Request("GET",
                 BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE) + "/_doc/dnpUser123");
         Response getResponse = restHighLevelClient.getLowLevelClient().performRequest(getRequest);
+        JsonObject source = JsonObject.fromJson(EntityUtils.toString(getResponse.getEntity())).get()
+                .getJsonObject("_source");
+        assertEquals(defaultOwnerId, source.getString(BaseWorldviewClient.OWNER_ID));
+        assertEquals(defaultContextualOwnerId, source.getString(BaseWorldviewClient.CONTEXTUAL_OWNER_ID));
+        assertEquals(defaultDataspace, source.getString(BaseWorldviewClient.DATASPACE));
+        assertEquals(defaultAppName, source.getString(BaseWorldviewClient.APP_NAME));
         printPrettyJson(EntityUtils.toString(getResponse.getEntity()));
 
         // Step #4: Search dnpUser documents
@@ -949,7 +955,12 @@ public class ElasticsearchClientRxImplTest {
                 .build();
         SearchResponse dnpUserSearchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, dnpUserQueryObject).blockingGet();
         assertEquals(1, dnpUserSearchResponse.getHits().getTotalHits().value);
-        printPrettyJson(dnpUserSearchResponse.getHits().getAt(0).getSourceAsString());
+        String sourceAsString = dnpUserSearchResponse.getHits().getAt(0).getSourceAsString();
+        assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.OWNER_ID));
+        assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CONTEXTUAL_OWNER_ID));
+        assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.DATASPACE));
+        assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.APP_NAME));
+        printPrettyJson(sourceAsString);
 
         // Step #5: Search documents with invalid schema param
         QueryObject dnpQueryObject = QueryObject.builder(
@@ -1392,9 +1403,10 @@ public class ElasticsearchClientRxImplTest {
 
         BulkResponse response = elasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, payloads).blockingGet();
         assertEquals(200, response.status().getStatus());
+        assertEquals(false, response.hasFailures());
 
         //Sleep for 1 sec to ensure that the indexing is done
-        Thread.sleep(1000);
+        Thread.sleep(3000);
         return response;
     }
 

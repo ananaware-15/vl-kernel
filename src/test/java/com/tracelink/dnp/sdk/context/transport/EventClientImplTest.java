@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.context.transport;
 
-import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
@@ -14,7 +13,6 @@ import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.events.client.models.HeaderInfo;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
@@ -319,11 +317,10 @@ public class EventClientImplTest {
                 .withOpaClient(opaClient)
                 .withLogger(logger)
                 .withHeader(header);
-        return createClient(ctxBuilder, prefixLookupManager);
+        return createClient(ctxBuilder);
     }
 
-    public static EventClient createClient(DnpContextBuilder ctxBuilder,
-                                           PrefixLookupManager prefixLookupManager) {
-        return new EventClientImpl(ctxBuilder, prefixLookupManager);
+    public static EventClient createClient(DnpContextBuilder ctxBuilder) {
+        return new EventClientImpl(ctxBuilder);
     }
 }

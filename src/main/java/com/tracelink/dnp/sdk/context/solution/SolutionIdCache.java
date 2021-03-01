@@ -52,7 +52,7 @@ public class SolutionIdCache {
         } else {
             String cacheKey = generateCacheKey(appName, ownerId, processNetworkId);
             return Try.ofNullable(INSTANCE.solutionIdCache.getIfPresent(cacheKey))
-                      .recoverWith(ex -> NetworkAdminClient.getSolutionId(appName, eventClient, logger)
+                      .recoverWith(ex -> NetworkAdminClient.getSolutionId(appName, ownerId, eventClient, logger)
                                                            .onSuccess(id -> INSTANCE.solutionIdCache.put(cacheKey, id)))
                       .onFailure(ex -> logger.error("Failed to retrieve Solution ID", ex));
         }
@@ -79,7 +79,7 @@ public class SolutionIdCache {
             String cacheKey = generateCacheKey(appName, ownerId, processNetworkId);
             return Maybe.just(cacheKey)
                     .flatMap(key -> Maybe.fromCallable(() -> INSTANCE.solutionIdCache.getIfPresent(key)))
-                    .switchIfEmpty(NetworkAdminClient.getSolutionId(appName, eventClientRx, logger)
+                    .switchIfEmpty(NetworkAdminClient.getSolutionId(appName, ownerId, eventClientRx, logger)
                                                      .doOnSuccess(id -> INSTANCE.solutionIdCache.put(cacheKey, id)))
                     .doOnError(ex -> logger.error("Failed to retrieve Solution ID", ex));
         }

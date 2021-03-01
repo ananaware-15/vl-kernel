@@ -218,7 +218,7 @@ public class TLDBWithCachingTest implements QueryBuilder {
 
     @Test
     public void writeOneTest() {
-        writeDnpUserRecords(tlDatabaseRx1, 1, null);
+        writeDnpUserRecords(tlDatabaseRx1, 15, null);
     }
 
     @Test
@@ -238,8 +238,8 @@ public class TLDBWithCachingTest implements QueryBuilder {
 
 
         String pagingInfo = null;
-        Query query = Filters.query(Filters.equal(schemaId, "index-username", "sam"));
-        query.setMaximumResults(5);
+        Query query = Filters.query(Filters.equal(schemaId, "index-username", "NAME_PLACEHOLDER"));
+        query.setMaximumResults(6);
 
         do {
             query.setPagingInfo(pagingInfo);
@@ -252,6 +252,7 @@ public class TLDBWithCachingTest implements QueryBuilder {
                 System.out.println(wventry.payload());
             }
             pagingInfo = queryResult.pagingInfo();
+            System.out.println("paging info: " + pagingInfo);
         } while (pagingInfo != null);
 
     }

@@ -56,6 +56,7 @@ import static org.apache.commons.lang3.StringUtils.defaultIfEmpty;
 public class EventUtils {
 
     public static final String VERTX_EVENT_BUS_HEADER_KEY = "headerJson";
+    public static final String HEADER_MESSAGE_TYPE_KEY = "inputMessageType";
     private static final String FROM_METHOD_DELIMITER = ":";
     private static final String ENVIRONMENT = EnvironmentUtils.getNamespace();
     private final Vertx vertx;
@@ -125,23 +126,29 @@ public class EventUtils {
      */
     public HeadersInternalRequestHeaderV2 createHeaderV2(HeadersInternalRequestHeaderV2 existingHeader,
                                                          String appName, String topic) {
-        return  Json.convertValue(existingHeader, HeadersInternalRequestHeaderV2.class)
+
+        String authz = defaultIfEmpty(existingHeader.getContext().getAuthzToken(), "Authz");
+        String fromEvent = defaultIfEmpty(existingHeader.getEventName(),
+                defaultIfEmpty((String) existingHeader.getAdditionalProperties().get(HEADER_MESSAGE_TYPE_KEY),
+                        "none"));
+
+        return Json.convertValue(existingHeader, HeadersInternalRequestHeaderV2.class)
                 .onSuccess(hdr -> {
                     // TODO Discussion to be done on handling the AUTHZ Token
                     hdr.getContext()
-                            .withAuthzToken(defaultIfEmpty(existingHeader.getContext().getAuthzToken(), "Authz"))
+                            .withAuthzToken(authz)
                             .withEventId(uuid())
                             .withAppName(appName)
                             .withTimestamp(utcNow());
 
                     hdr.withEventName(topic)
-                            .withFromMethod(createFromMethod(appName, existingHeader.getEventName()))
+                            .withFromMethod(createFromMethod(appName, fromEvent))
                             .withIsMock(false);
                 })
                 .getOrElseGet(ex -> {
                     // TODO Discussion to be done on handling the AUTHZ Token
                     HeaderContextV2 contextV2 = new HeaderContextV2()
-                            .withAuthzToken(defaultIfEmpty(existingHeader.getContext().getAuthzToken(), "Authz"))
+                            .withAuthzToken(authz)
                             .withEventId(uuid())
                             .withAppName(appName)
                             .withOwnerId(existingHeader.getContext().getOwnerId())
@@ -154,7 +161,7 @@ public class EventUtils {
                             .withLicensePlate(existingHeader.getLicensePlate())
                             .withLocalizationCode(existingHeader.getLocalizationCode())
                             .withDataspace(existingHeader.getDataspace())
-                            .withFromMethod(createFromMethod(appName, existingHeader.getEventName()))
+                            .withFromMethod(createFromMethod(appName, fromEvent))
                             .withStack(existingHeader.getStack())
                             .withSpanId(existingHeader.getSpanId())
                             .withTraceId(existingHeader.getTraceId())

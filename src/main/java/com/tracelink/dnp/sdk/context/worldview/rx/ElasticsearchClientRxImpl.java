@@ -46,6 +46,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static org.apache.commons.lang3.StringUtils.isEmpty;
+import static org.apache.commons.lang3.StringUtils.isNotEmpty;
 
 /**
  * An Elasticsearch client reactive based api.
@@ -141,7 +142,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             .fetchSourceContext(new FetchSourceContext(
                                     true,
                                     new String[]{},
-                                    new String[]{APP_NAME, DATASPACE, OWNER_ID})))
+                                    new String[]{APP_NAME, DATASPACE, OWNER_ID, CONTEXTUAL_OWNER_ID})))
                     .forEach(request::add);
             return request;
         }).flatMap(request -> restHighLevelClientRx.rxMgetAsync(request, RequestOptions.DEFAULT));
@@ -224,7 +225,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 searchSourceBuilder.parseXContent(parser);
             }
 
-            searchSourceBuilder.fetchSource(new String[]{}, new String[]{APP_NAME, DATASPACE, OWNER_ID});
+            searchSourceBuilder.fetchSource(new String[]{}, new String[]{APP_NAME, DATASPACE, OWNER_ID,
+                    CONTEXTUAL_OWNER_ID});
 
             var searchRequest = new SearchRequest()
                     .indices(getIndexByType(indexType))
@@ -313,6 +315,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 mitem.put(APP_NAME, dnpHeaderData.getAppName());
                 mitem.put(DATASPACE, dnpHeaderData.getDataSpace());
                 mitem.put(OWNER_ID, dnpHeaderData.getOwnerId());
+                mitem.put(CONTEXTUAL_OWNER_ID, dnpHeaderData.getContextualOwner());
                 DocWriteRequest<?> req =
                         opType == DocWriteRequest.OpType.UPDATE
                                 ? toUpdateRequest(getIndexByType(indexType), mitem) :

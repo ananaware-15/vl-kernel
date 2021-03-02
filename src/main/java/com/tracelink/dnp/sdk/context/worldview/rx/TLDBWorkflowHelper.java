@@ -238,7 +238,7 @@ public class TLDBWorkflowHelper {
     private static Completable invokeTransitionMessage(CommonConditionV1 condition, DnpContextRx context) {
         WorkflowManagerActionTransitionMessageV1 transitionMessage = new WorkflowManagerActionTransitionMessageV1()
                 .withData(new com.tracelink.dnp.pojos.workflowmanager.actiontransitionmessagev1.Data()
-                        .withTransitionDateTimeMillis(Long.valueOf(Instant.now().toEpochMilli()).intValue())
+                        .withTransitionDateTimeMillis(Instant.now().toEpochMilli())
                         .withObjectType(condition.getData().getObjectType())
                         .withTransitionPayload(condition.getData().getPayloadRef())
                         .withTransitionFromState(new com.tracelink.dnp.pojos.workflowmanager

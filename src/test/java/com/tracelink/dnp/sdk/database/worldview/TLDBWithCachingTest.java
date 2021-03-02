@@ -37,6 +37,7 @@ import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections.CollectionUtils;
 import org.junit.Assert;
 import org.junit.Before;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -69,7 +70,7 @@ import static org.mockito.Mockito.mock;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PrepareForTest({BackendRegistries.class,com.tracelink.dnp.sdk.utils.Schedulers.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-//@Ignore
+@Ignore
 public class TLDBWithCachingTest implements QueryBuilder {
     private static final String DATASPACE = "EndToEndTest";
     private static final String APP = "wv";

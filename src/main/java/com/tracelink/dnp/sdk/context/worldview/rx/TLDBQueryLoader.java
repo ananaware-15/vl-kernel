@@ -8,7 +8,12 @@ import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.common.model.context.ReadContext;
 import com.tracelink.wv.common.model.query.QueryWithScope;
 import com.tracelink.wv.common.util.schema.SchemaUtils;
-import com.tracelink.wvcache.rx.querycache.*;
+import com.tracelink.wvcache.rx.querycache.CacheReadMetadata;
+import com.tracelink.wvcache.rx.querycache.QueryCacheConfig;
+import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
+import com.tracelink.wvcache.rx.querycache.QueryCacheResult;
+import com.tracelink.wvcache.rx.querycache.QueryLoader;
+import com.tracelink.wvcache.rx.querycache.QueryScopeField;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import org.apache.commons.lang3.StringUtils;
@@ -32,6 +37,15 @@ public class TLDBQueryLoader implements QueryLoader {
     private List<String> queryScopeStrings;
     private ContextLogger logger;
 
+    /**
+     * Constructor
+     * @param queryCacheConfig Custom config for the query cache
+     * @param queryWithScope the query being executed
+     * @param db the db from which to load data
+     * @param readContext the readContext to use when loading data
+     * @param queryScopeStrings the set of queryScopeStrings that are used to evaluate invalidation rules
+     * @param logger the logger
+     */
     public TLDBQueryLoader(QueryCacheConfig queryCacheConfig,
                            QueryWithScope queryWithScope,
                            TLDatabaseRx db,
@@ -98,7 +112,7 @@ public class TLDBQueryLoader implements QueryLoader {
     private boolean isPageTokenExpiring(long creationTime) {
         long pageTokenAgeSecs = ((System.currentTimeMillis() / 1000L) - creationTime);
         if (pageTokenAgeSecs > MAX_CACHE_PAGE_AGE) {
-            logger.debug("old page token: age {} mins",pageTokenAgeSecs/60);
+            logger.debug("old page token: age {} mins",pageTokenAgeSecs / 60);
             return true;
         }
         return false;
@@ -111,10 +125,12 @@ public class TLDBQueryLoader implements QueryLoader {
 
         if (StringUtils.isNotEmpty(queryWithScope.getPagingInfo())
                 && isPageTokenExpiring(readMetadata.getCreationTime())) {
-                isFreshResult = false;
+            isFreshResult = false;
         } else {
-            List<QueryScopeField> cachedQueryScopes = Try.ofNullable(readMetadata.getCachedQueryScopes()).orElse(List.of());
-            List<QueryScopeField> currentQueryScopes = Try.ofNullable(readMetadata.getCurrentQueryScopes()).orElse(List.of());
+            List<QueryScopeField> cachedQueryScopes = Try.ofNullable(readMetadata.getCachedQueryScopes())
+                    .orElse(List.of());
+            List<QueryScopeField> currentQueryScopes = Try.ofNullable(readMetadata.getCurrentQueryScopes())
+                    .orElse(List.of());
 
             Map<String, Long> cachedScopeValues =
                     cachedQueryScopes.stream().collect(Collectors.toMap(QueryScopeField::getScopeIdentifier,

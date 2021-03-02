@@ -18,7 +18,10 @@ import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
 import com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.result.WorldviewDeleteResultImpl;
+import com.tracelink.dnp.sdk.context.worldview.result.WorldviewWriteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
+import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.wv.common.model.misc.Metadata;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
@@ -59,6 +62,9 @@ import java.util.Set;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.buildSimpleDnpUserNameEQQuery;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.generateRandomDnpUsers;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.randomDnpUser;
+import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.MOCKING_BATCH_WRITE_RESULT;
+import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.MOCKING_SINGLE_BATCH_DELETE_RESULT;
+import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.MOCKING_SINGLE_BATCH_WRITE_RESULT;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.assertTargetDeleteBatchResult;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.assertTargetDeleteResult;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.assertTargetReadResult;
@@ -73,7 +79,10 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 /**
@@ -96,7 +105,7 @@ public class TLDBClientPositiveTest {
     private DbConfig dbConfig;
     private TLDBDelegator delegator;
     private TLDBClient client;
-    private TLDatabaseRx internalTLDB = new TLDatabaseRxPositiveTestImp();
+    private TLDatabaseRx internalTLDB = spy(new TLDatabaseRxPositiveTestImp());
     private MemcachedClientRx memcachedClient = Mockito.mock(MemcachedClientRx.class);
 
     @Before
@@ -145,8 +154,10 @@ public class TLDBClientPositiveTest {
 
     @Test
     public void insertOnePositiveTest() {
+        doReturn(Single.just(MOCKING_SINGLE_BATCH_WRITE_RESULT)).when(internalTLDB).saveMany(any(),any());
+        WriteResult expectedResult = new WorldviewWriteResultImpl(MOCKING_SINGLE_BATCH_WRITE_RESULT, true);
         WriteResult writeResult = client.insertOne(randomDnpUser(), mockWriteContext()).get();
-        assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
+        assertEquals(expectedResult, writeResult);
     }
 
     private ReadResultEntry getOneReadResultEntry() {
@@ -176,14 +187,20 @@ public class TLDBClientPositiveTest {
 
     @Test
     public void deleteOnePositiveTest() {
-        DeleteResult deleteResult = client.deleteOne(randomKey(), mockWriteContext()).get();
-        assertTargetDeleteResult(deleteResult, TLDatabaseRxPositiveTestImp.MOCKING_DELETE_RESULT);
+        doReturn(Single.just(MOCKING_SINGLE_BATCH_DELETE_RESULT)).when(internalTLDB).saveMany(any(),any());
+        DeleteResult expectedResult = new WorldviewDeleteResultImpl(MOCKING_SINGLE_BATCH_DELETE_RESULT);
+        String deleteKey = MOCKING_SINGLE_BATCH_DELETE_RESULT.getDeletedKeys().get(0);
+
+        DeleteResult deleteResult = client.deleteOne(deleteKey, mockWriteContext()).get();
+        assertEquals(expectedResult, deleteResult);
     }
 
     @Test
     public void saveOnePositiveTest() {
-        WriteResult writeResult = client.saveOne(randomKey(), mockWriteContext()).get();
-        assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
+        doReturn(Single.just(MOCKING_SINGLE_BATCH_WRITE_RESULT)).when(internalTLDB).saveMany(any(),any());
+        WriteResult expectedResult = new WorldviewWriteResultImpl(MOCKING_SINGLE_BATCH_WRITE_RESULT, true);
+        WriteResult actualResult = client.saveOne(TLDBTestUtils.getRegularJson(), mockWriteContext()).get();
+        assertEquals(expectedResult, actualResult);
     }
 
     @Test
@@ -233,8 +250,12 @@ public class TLDBClientPositiveTest {
     @Test
     public void insertManyPositiveTest() {
         List<String> docs = generateRandomDnpUsers(2);
+
+        doReturn(Single.just(MOCKING_BATCH_WRITE_RESULT)).when(internalTLDB).saveMany(any(),any());
+        WriteResult expectedResult = new WorldviewWriteResultImpl(MOCKING_BATCH_WRITE_RESULT, true);
+
         WriteResult writeResult = client.insertMany(docs, mockWriteContext()).get();
-        assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_MULTIPLE_WRITE_RESULT);
+        assertEquals(expectedResult, writeResult);
     }
 
     @Test

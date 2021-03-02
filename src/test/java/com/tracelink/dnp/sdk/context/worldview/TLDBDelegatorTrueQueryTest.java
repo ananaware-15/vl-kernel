@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.collect.ImmutableCollection;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
@@ -20,16 +21,19 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultEntryImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
+import com.tracelink.dnp.sdk.context.worldview.result.WorldviewWriteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapterImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBDataLoader;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBQueryLoader;
+import com.tracelink.dnp.sdk.context.worldview.utils.ContextUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.database.worldview.TLDBDelegatorTest;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
@@ -40,7 +44,10 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.api.TLDBWriteBatch;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.client.database.TLDBWriteBatchImpl;
+import com.tracelink.wv.client.result.WorldviewBatchWriteResult;
+import com.tracelink.wv.client.result.WriteResultEntry;
 import com.tracelink.wv.common.internal.communication.DataWrapper;
+import com.tracelink.wv.common.model.misc.Metadata;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.Guid;
 import com.tracelink.wv.common.util.schema.SchemaUtils;
@@ -66,6 +73,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -208,15 +216,27 @@ public class TLDBDelegatorTrueQueryTest {
 
         TLDBDelegator spiedDelegator = spy(delegator);
 
-        WriteBatch writeBatch = mock(WriteBatch.class);
         WriteBatchImpl writeBatchImpl = mock(WriteBatchImpl.class);
-        when(spiedDelegator.createWriteBatch()).thenReturn(writeBatchImpl);
+        doReturn(writeBatchImpl).when(spiedDelegator).createWriteBatch();
 
         ArgumentCaptor<List> captor = ArgumentCaptor.forClass(List.class);
         ArgumentCaptor<WriteOptions> captorOptions = ArgumentCaptor.forClass(WriteOptions.class);
 
+        when(writeBatchImpl.save(any(List.class),
+                                   any(WriteOptions.class))).thenReturn(Try.of(() -> writeBatchImpl));
         when(writeBatchImpl.update(any(List.class),
-                                   any(WriteOptions.class))).thenReturn(Try.of(() -> writeBatch));
+                any(WriteOptions.class))).thenReturn(Try.of(() -> writeBatchImpl));
+        when(writeBatchImpl.save(any(List.class))).thenReturn(Try.of(() -> writeBatchImpl));
+
+        WorldviewBatchWriteResult mockBatchWriteResult = mock(WorldviewBatchWriteResult.class);
+        WriteResultEntry mockRre1 = mock(WriteResultEntry.class);
+        WriteResultEntry mockRre2 = mock(WriteResultEntry.class);
+        when(mockBatchWriteResult.getDocuments()).thenReturn(List.of(mockRre1, mockRre2));
+
+        when(mockRre1.getMetadata()).thenReturn(Metadata.builder().setDbTxId(1).setSchemaId(WvUtils.QUERY_SCOPE_SCHEMA_ID).build());
+        when(mockRre2.getMetadata()).thenReturn(Metadata.builder().setDbTxId(1).setSchemaId("someOtherSchema").build());
+
+        when(internalTLDB.saveMany(any(), any())).thenReturn(Single.just(mockBatchWriteResult));
 
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult> saveSingle =
                 spiedDelegator.saveOne(DNP_USER_TO_INVALIDATE, contextPack);
@@ -225,9 +245,9 @@ public class TLDBDelegatorTrueQueryTest {
         TestObserver<WriteResult> writeResult = saveSingle.test().assertNoErrors();
 
                 //two calls, one before and one after saving payload to db
-        verify(writeBatchImpl,times(2)).update(captor.capture(), captorOptions.capture());
+        verify(writeBatchImpl,times(1)).update(captor.capture(), captorOptions.capture());
 
-        String qscopeObj = "{\"schemaId\":\"qc-scope\",\"schemaVersion\":1," +
+        String qscopeObj = "{\"schemaId\":\"system:tldbQueryScope\",\"schemaVersion\":1," +
         "\"dataVersion\":0,\"id\":\"qc-scope#wv:dnp-user-schema:index-username:sam\",\"data\":\"{}\"}";
 
         List<List> actualArgs = captor.getAllValues();
@@ -269,15 +289,27 @@ public class TLDBDelegatorTrueQueryTest {
 
         TLDBDelegator spiedDelegator = spy(delegator);
 
-        WriteBatch writeBatch = mock(WriteBatch.class);
         WriteBatchImpl writeBatchImpl = mock(WriteBatchImpl.class);
-        when(spiedDelegator.createWriteBatch()).thenReturn(writeBatchImpl);
+        doReturn(writeBatchImpl).when(spiedDelegator).createWriteBatch();
 
         ArgumentCaptor<List> captor = ArgumentCaptor.forClass(List.class);
         ArgumentCaptor<WriteOptions> captorOptions = ArgumentCaptor.forClass(WriteOptions.class);
 
+        when(writeBatchImpl.save(any(List.class),
+                any(WriteOptions.class))).thenReturn(Try.of(() -> writeBatchImpl));
         when(writeBatchImpl.update(any(List.class),
-                                   any(WriteOptions.class))).thenReturn(Try.of(() -> writeBatch));
+                any(WriteOptions.class))).thenReturn(Try.of(() -> writeBatchImpl));
+        when(writeBatchImpl.save(any(List.class))).thenReturn(Try.of(() -> writeBatchImpl));
+
+        WorldviewBatchWriteResult mockBatchWriteResult = mock(WorldviewBatchWriteResult.class);
+        WriteResultEntry mockRre1 = mock(WriteResultEntry.class);
+        WriteResultEntry mockRre2 = mock(WriteResultEntry.class);
+        when(mockBatchWriteResult.getDocuments()).thenReturn(List.of(mockRre1, mockRre2));
+
+        when(mockRre1.getMetadata()).thenReturn(Metadata.builder().setDbTxId(1).setSchemaId(WvUtils.QUERY_SCOPE_SCHEMA_ID).build());
+        when(mockRre2.getMetadata()).thenReturn(Metadata.builder().setDbTxId(1).setSchemaId("someOtherSchema").build());
+
+        when(internalTLDB.saveMany(any(), any())).thenReturn(Single.just(mockBatchWriteResult));
 
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult> saveSingle =
                 spiedDelegator.saveMany(usersToInvalidate, contextPack);
@@ -285,11 +317,11 @@ public class TLDBDelegatorTrueQueryTest {
         TestObserver<WriteResult> writeResult = saveSingle.test().assertNoErrors();
 
         //two calls, one before and one after saving payload to db
-        verify(writeBatchImpl,times(2)).update(captor.capture(), captorOptions.capture());
+        verify(writeBatchImpl,times(1)).update(captor.capture(), captorOptions.capture());
 
-        String qscopeObj1 = "{\"schemaId\":\"qc-scope\",\"schemaVersion\":1," +
+        String qscopeObj1 = "{\"schemaId\":\"system:tldbQueryScope\",\"schemaVersion\":1," +
                 "\"dataVersion\":0,\"id\":\"qc-scope#wv:dnp-user-schema:index-username:sam\",\"data\":\"{}\"}";
-        String qscopeObj2 = "{\"schemaId\":\"qc-scope\",\"schemaVersion\":1," +
+        String qscopeObj2 = "{\"schemaId\":\"system:tldbQueryScope\",\"schemaVersion\":1," +
                 "\"dataVersion\":0,\"id\":\"qc-scope#wv:dnp-user-schema:index-username:jay\",\"data\":\"{}\"}";
 
         List<List> actualArgs = captor.getAllValues();
@@ -325,15 +357,28 @@ public class TLDBDelegatorTrueQueryTest {
 
         TLDBDelegator spiedDelegator = spy(delegator);
 
-        WriteBatch writeBatch = mock(WriteBatch.class);
         WriteBatchImpl writeBatchImpl = mock(WriteBatchImpl.class);
-        when(spiedDelegator.createWriteBatch()).thenReturn(writeBatchImpl);
+        doReturn(writeBatchImpl).when(spiedDelegator).createWriteBatch();
 
         ArgumentCaptor<List> captor = ArgumentCaptor.forClass(List.class);
         ArgumentCaptor<WriteOptions> captorOptions = ArgumentCaptor.forClass(WriteOptions.class);
 
+        when(writeBatchImpl.save(any(List.class),
+                any(WriteOptions.class))).thenReturn(Try.of(() -> writeBatchImpl));
         when(writeBatchImpl.update(any(List.class),
-                                   any(WriteOptions.class))).thenReturn(Try.of(() -> writeBatch));
+                any(WriteOptions.class))).thenReturn(Try.of(() -> writeBatchImpl));
+        when(writeBatchImpl.create(any(List.class))).thenReturn(Try.of(() -> writeBatchImpl));
+
+        WorldviewBatchWriteResult mockBatchWriteResult = mock(WorldviewBatchWriteResult.class);
+        WriteResultEntry mockRre1 = mock(WriteResultEntry.class);
+        WriteResultEntry mockRre2 = mock(WriteResultEntry.class);
+        when(mockBatchWriteResult.getDocuments()).thenReturn(List.of(mockRre1, mockRre2));
+
+        when(mockRre1.getMetadata()).thenReturn(Metadata.builder().setDbTxId(1).setSchemaId(WvUtils.QUERY_SCOPE_SCHEMA_ID).build());
+        when(mockRre2.getMetadata()).thenReturn(Metadata.builder().setDbTxId(1).setSchemaId("someOtherSchema").build());
+
+        when(internalTLDB.saveMany(any(), any())).thenReturn(Single.just(mockBatchWriteResult));
+
 
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult> saveSingle =
                 spiedDelegator.insertOne(DNP_USER_TO_INVALIDATE, contextPack);
@@ -342,9 +387,9 @@ public class TLDBDelegatorTrueQueryTest {
         TestObserver<WriteResult> writeResult = saveSingle.test().assertNoErrors();
 
         //two calls, one before and one after saving payload to db
-        verify(writeBatchImpl,times(2)).update(captor.capture(), captorOptions.capture());
+        verify(writeBatchImpl,times(1)).update(captor.capture(), captorOptions.capture());
 
-        String qscopeObj = "{\"schemaId\":\"qc-scope\",\"schemaVersion\":1," +
+        String qscopeObj = "{\"schemaId\":\"system:tldbQueryScope\",\"schemaVersion\":1," +
                 "\"dataVersion\":0,\"id\":\"qc-scope#wv:dnp-user-schema:index-username:sam\",\"data\":\"{}\"}";
 
         List<List> actualArgs = captor.getAllValues();
@@ -386,15 +431,28 @@ public class TLDBDelegatorTrueQueryTest {
 
         TLDBDelegator spiedDelegator = spy(delegator);
 
-        WriteBatch writeBatch = mock(WriteBatch.class);
         WriteBatchImpl writeBatchImpl = mock(WriteBatchImpl.class);
-        when(spiedDelegator.createWriteBatch()).thenReturn(writeBatchImpl);
+        doReturn(writeBatchImpl).when(spiedDelegator).createWriteBatch();
 
         ArgumentCaptor<List> captor = ArgumentCaptor.forClass(List.class);
         ArgumentCaptor<WriteOptions> captorOptions = ArgumentCaptor.forClass(WriteOptions.class);
 
+        when(writeBatchImpl.save(any(List.class),
+                any(WriteOptions.class))).thenReturn(Try.of(() -> writeBatchImpl));
         when(writeBatchImpl.update(any(List.class),
-                                   any(WriteOptions.class))).thenReturn(Try.of(() -> writeBatch));
+                any(WriteOptions.class))).thenReturn(Try.of(() -> writeBatchImpl));
+        when(writeBatchImpl.create(any(List.class))).thenReturn(Try.of(() -> writeBatchImpl));
+
+        WorldviewBatchWriteResult mockBatchWriteResult = mock(WorldviewBatchWriteResult.class);
+        WriteResultEntry mockRre1 = mock(WriteResultEntry.class);
+        WriteResultEntry mockRre2 = mock(WriteResultEntry.class);
+        when(mockBatchWriteResult.getDocuments()).thenReturn(List.of(mockRre1, mockRre2));
+
+        when(mockRre1.getMetadata()).thenReturn(Metadata.builder().setDbTxId(1).setSchemaId(WvUtils.QUERY_SCOPE_SCHEMA_ID).build());
+        when(mockRre2.getMetadata()).thenReturn(Metadata.builder().setDbTxId(1).setSchemaId("someOtherSchema").build());
+
+        when(internalTLDB.saveMany(any(), any())).thenReturn(Single.just(mockBatchWriteResult));
+
 
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult> saveSingle =
                 spiedDelegator.insertMany(usersToInvalidate, contextPack);
@@ -402,11 +460,11 @@ public class TLDBDelegatorTrueQueryTest {
         TestObserver<WriteResult> writeResult = saveSingle.test().assertNoErrors();
 
         //two calls, one before and one after saving payload to db
-        verify(writeBatchImpl,times(2)).update(captor.capture(), captorOptions.capture());
+        verify(writeBatchImpl,times(1)).update(captor.capture(), captorOptions.capture());
 
-        String qscopeObj1 = "{\"schemaId\":\"qc-scope\",\"schemaVersion\":1," +
+        String qscopeObj1 = "{\"schemaId\":\"system:tldbQueryScope\",\"schemaVersion\":1," +
                 "\"dataVersion\":0,\"id\":\"qc-scope#wv:dnp-user-schema:index-username:sam\",\"data\":\"{}\"}";
-        String qscopeObj2 = "{\"schemaId\":\"qc-scope\",\"schemaVersion\":1," +
+        String qscopeObj2 = "{\"schemaId\":\"system:tldbQueryScope\",\"schemaVersion\":1," +
                 "\"dataVersion\":0,\"id\":\"qc-scope#wv:dnp-user-schema:index-username:jay\",\"data\":\"{}\"}";
 
         List<List> actualArgs = captor.getAllValues();
@@ -453,38 +511,43 @@ public class TLDBDelegatorTrueQueryTest {
         mainWriteBatch.create(List.of(DNP_USER_TO_INVALIDATE_1));
         mainWriteBatch.update(List.of(DNP_USER_TO_INVALIDATE_2));
 
-        //create the batch that happens as part of invalidation
-        WriteBatch invalidationWriteBatch = mock(WriteBatch.class);
-        WriteBatchImpl invalidationWriteBatchImpl = mock(WriteBatchImpl.class);
-        when(spiedDelegator.createWriteBatch()).thenReturn(invalidationWriteBatchImpl);
+        WriteBatch spiedMainWriteBatch = spy(mainWriteBatch);
 
         //capture the arguments passed to the invalidation batch
         ArgumentCaptor<List> captor = ArgumentCaptor.forClass(List.class);
         ArgumentCaptor<WriteOptions> captorOptions = ArgumentCaptor.forClass(WriteOptions.class);
 
-        when(invalidationWriteBatchImpl.update(
-                any(List.class), any(WriteOptions.class))).thenReturn(Try.of(() -> invalidationWriteBatch));
+        doReturn(Try.of(() -> spiedMainWriteBatch)).when(spiedMainWriteBatch).save(any(List.class), any(WriteOptions.class));
+        doReturn(Try.of(() -> spiedMainWriteBatch)).when(spiedMainWriteBatch).update(any(List.class),
+                any(WriteOptions.class));
+        doReturn(Try.of(() -> spiedMainWriteBatch)).when(spiedMainWriteBatch).save(any(List.class));
+
+
+        WorldviewBatchWriteResult mockBatchWriteResult = mock(WorldviewBatchWriteResult.class);
+        WriteResultEntry mockRre1 = mock(WriteResultEntry.class);
+        WriteResultEntry mockRre2 = mock(WriteResultEntry.class);
+        when(mockBatchWriteResult.getDocuments()).thenReturn(List.of(mockRre1, mockRre2));
+
+        when(mockRre1.getMetadata()).thenReturn(Metadata.builder().setDbTxId(1).setSchemaId(WvUtils.QUERY_SCOPE_SCHEMA_ID).build());
+        when(mockRre2.getMetadata()).thenReturn(Metadata.builder().setDbTxId(1).setSchemaId("someOtherSchema").build());
+
+        when(internalTLDB.saveMany(any(), any())).thenReturn(Single.just(mockBatchWriteResult));
 
         Single<BatchWriteResult> saveSingle =
-                spiedDelegator.batchWrite(mainWriteBatch, contextPack);
+                spiedDelegator.batchWrite(spiedMainWriteBatch, contextPack);
 
         TestObserver<BatchWriteResult> writeResult = saveSingle.test().assertNoErrors();
 
-        //two calls, one before and one after main batch update
-        verify(invalidationWriteBatchImpl,
-               times(2)).update(captor.capture(), captorOptions.capture());
+        verify(internalTLDB, times(2)).getScopeIndexesFromPayload(anyString(), anyString());
+        verify(spiedMainWriteBatch, times(1)).update(captor.capture(), captorOptions.capture());
 
-        String qscopeObj1 = "{\"schemaId\":\"qc-scope\",\"schemaVersion\":1," +
+        String qscopeObj1 = "{\"schemaId\":\"system:tldbQueryScope\",\"schemaVersion\":1," +
                 "\"dataVersion\":0,\"id\":\"qc-scope#wv:dnp-user-schema:index-username:sam\",\"data\":\"{}\"}";
-        String qscopeObj2 = "{\"schemaId\":\"qc-scope\",\"schemaVersion\":1," +
+        String qscopeObj2 = "{\"schemaId\":\"system:tldbQueryScope\",\"schemaVersion\":1," +
                 "\"dataVersion\":0,\"id\":\"qc-scope#wv:dnp-user-schema:index-username:jay\",\"data\":\"{}\"}";
 
         List<List> actualArgs = captor.getAllValues();
-        //call 1
-        assertEquals(List.of(qscopeObj1, qscopeObj2), actualArgs.get(0));
-        //call 2
-        assertEquals(List.of(qscopeObj1, qscopeObj2), actualArgs.get(0));
-
+        assertEquals(List.of(qscopeObj1,qscopeObj2), actualArgs.get(0));
     }
 
     private List<String> mockedScopeIndexValues(String value) {
@@ -500,11 +563,8 @@ public class TLDBDelegatorTrueQueryTest {
     @Test
     public void deleteOne_InvalidatesQueryScopes() {
         String DNP_USER_TO_INVALIDATE_1 = ResourceUtils.loadResource("/data/cache/dnp-user-to-invalidate.json");
-        String DNP_USER_TO_INVALIDATE_2 = ResourceUtils.loadResource("/data/cache/dnp-user-to-invalidate-2.json");
         String key1 = "wv:dnp-user-schema#50c06e16-56c0-11eb-b848-3772d23fb898";
-        String key2 = "wv:dnp-user-schema#80006e16-56c0-11eb-b848-3772d23fb898";
         String scopeIndex1 = "qc-scope#wv:dnp-user-schema:index-username:sam";
-        String scopeIndex2 = "qc-scope#wv:dnp-user-schema:index-username:jay";
 
         when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
         when(cacheAdapter.isQueryCacheEnabled()).thenReturn(true);
@@ -513,14 +573,13 @@ public class TLDBDelegatorTrueQueryTest {
                 .thenReturn(Single.just(List.of(scopeIndex1)));
 
         when(cacheAdapter.invalidateByKeys(any()))
-                .thenReturn(Observable.just(CacheInvalidator.Result.newInstance(key1),
-                                            CacheInvalidator.Result.newInstance(key2)));
+                .thenReturn(Observable.just(CacheInvalidator.Result.newInstance(key1)));
 
         TLDBDelegator.WriteContextPack contextPack = new TLDBDelegator.WriteContextPack();
         com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext
                 writeContext = com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext.builder()
-                                                                                                .setSkipVerChk(true)
-                                                                                                .build();
+                .setSkipVerChk(true)
+                .build();
         contextPack.setOwnerId(Guid.type1());
         contextPack.setRequesterMemberships(Sets.newHashSet(Guid.type1(), Guid.type1()));
         contextPack.setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class));
@@ -529,38 +588,46 @@ public class TLDBDelegatorTrueQueryTest {
         TLDBDelegator spiedDelegator = spy(delegator);
 
         //create the batch that happens as part of invalidation
-        WriteBatch invalidationWriteBatch = mock(WriteBatch.class);
-        WriteBatchImpl invalidationWriteBatchImpl = mock(WriteBatchImpl.class);
-        when(spiedDelegator.createWriteBatch()).thenReturn(invalidationWriteBatchImpl);
+        WriteBatchImpl writeBatchImpl = mock(WriteBatchImpl.class);
+        doReturn(writeBatchImpl).when(spiedDelegator).createWriteBatch();
 
         //capture the arguments passed to the invalidation batch
         ArgumentCaptor<List> captor = ArgumentCaptor.forClass(List.class);
         ArgumentCaptor<WriteOptions> captorOptions = ArgumentCaptor.forClass(WriteOptions.class);
 
-        when(invalidationWriteBatchImpl.update(
-                any(List.class), any(WriteOptions.class))).thenReturn(Try.of(() -> invalidationWriteBatch));
+        when(writeBatchImpl.save(any(List.class),
+                any(WriteOptions.class))).thenReturn(Try.of(() -> writeBatchImpl));
+        when(writeBatchImpl.update(any(List.class),
+                any(WriteOptions.class))).thenReturn(Try.of(() -> writeBatchImpl));
+        when(writeBatchImpl.delete(any(List.class))).thenReturn(Try.of(() -> writeBatchImpl));
+
+        WorldviewBatchWriteResult mockBatchWriteResult = mock(WorldviewBatchWriteResult.class);
+        WriteResultEntry mockRre1 = mock(WriteResultEntry.class);
+        WriteResultEntry mockRre2 = mock(WriteResultEntry.class);
+        when(mockBatchWriteResult.getDocuments()).thenReturn(List.of(mockRre1, mockRre2));
+
+        when(mockRre1.getMetadata()).thenReturn(Metadata.builder().setDbTxId(1).setSchemaId(WvUtils.QUERY_SCOPE_SCHEMA_ID).build());
+        when(mockRre2.getMetadata()).thenReturn(Metadata.builder().setDbTxId(1).setSchemaId("someOtherSchema").build());
 
         when(spiedDelegator.getDocumentsAsStrings(any(), anyList(), any()))
                 .thenReturn(Single.just(List.of(DNP_USER_TO_INVALIDATE_1)));
 
+        when(internalTLDB.saveMany(any(), any())).thenReturn(Single.just(mockBatchWriteResult));
+
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult> saveSingle =
-                spiedDelegator.deleteOne(key1, contextPack);
+                spiedDelegator.deleteMany(List.of(DNP_USER_TO_INVALIDATE_1), contextPack);
 
         TestObserver<DeleteResult> writeResult = saveSingle.test().assertNoErrors();
 
         //two calls, one before and one after main batch update
-        verify(invalidationWriteBatchImpl,
-               times(2)).update(captor.capture(), captorOptions.capture());
+        verify(writeBatchImpl,times(1)).update(captor.capture(), captorOptions.capture());
 
-        String qscopeObj1 = "{\"schemaId\":\"qc-scope\",\"schemaVersion\":1," +
+        String qscopeObj1 = "{\"schemaId\":\"system:tldbQueryScope\",\"schemaVersion\":1," +
                 "\"dataVersion\":0,\"id\":\"qc-scope#wv:dnp-user-schema:index-username:sam\",\"data\":\"{}\"}";
-        String qscopeObj2 = "{\"schemaId\":\"qc-scope\",\"schemaVersion\":1," +
-                "\"dataVersion\":0,\"id\":\"qc-scope#wv:dnp-user-schema:index-username:jay\",\"data\":\"{}\"}";
+
 
         List<List> actualArgs = captor.getAllValues();
         //call 1
-        assertEquals(List.of(qscopeObj1), actualArgs.get(0));
-        //call 2
         assertEquals(List.of(qscopeObj1), actualArgs.get(0));
     }
 
@@ -596,20 +663,31 @@ public class TLDBDelegatorTrueQueryTest {
         TLDBDelegator spiedDelegator = spy(delegator);
 
         //create the batch that happens as part of invalidation
-        WriteBatch invalidationWriteBatch = mock(WriteBatch.class);
-        WriteBatchImpl invalidationWriteBatchImpl = mock(WriteBatchImpl.class);
-        when(spiedDelegator.createWriteBatch()).thenReturn(invalidationWriteBatchImpl);
+        WriteBatchImpl writeBatchImpl = mock(WriteBatchImpl.class);
+        doReturn(writeBatchImpl).when(spiedDelegator).createWriteBatch();
 
         //capture the arguments passed to the invalidation batch
         ArgumentCaptor<List> captor = ArgumentCaptor.forClass(List.class);
         ArgumentCaptor<WriteOptions> captorOptions = ArgumentCaptor.forClass(WriteOptions.class);
 
-        when(invalidationWriteBatchImpl.update(
-                any(List.class), any(WriteOptions.class))).thenReturn(Try.of(() -> invalidationWriteBatch));
+        when(writeBatchImpl.save(any(List.class),
+                any(WriteOptions.class))).thenReturn(Try.of(() -> writeBatchImpl));
+        when(writeBatchImpl.update(any(List.class),
+                any(WriteOptions.class))).thenReturn(Try.of(() -> writeBatchImpl));
+        when(writeBatchImpl.delete(any(List.class))).thenReturn(Try.of(() -> writeBatchImpl));
+
+        WorldviewBatchWriteResult mockBatchWriteResult = mock(WorldviewBatchWriteResult.class);
+        WriteResultEntry mockRre1 = mock(WriteResultEntry.class);
+        WriteResultEntry mockRre2 = mock(WriteResultEntry.class);
+        when(mockBatchWriteResult.getDocuments()).thenReturn(List.of(mockRre1, mockRre2));
+
+        when(mockRre1.getMetadata()).thenReturn(Metadata.builder().setDbTxId(1).setSchemaId(WvUtils.QUERY_SCOPE_SCHEMA_ID).build());
+        when(mockRre2.getMetadata()).thenReturn(Metadata.builder().setDbTxId(1).setSchemaId("someOtherSchema").build());
 
         when(spiedDelegator.getDocumentsAsStrings(any(), anyList(), any()))
-                .thenReturn(Single.just(List.of(DNP_USER_TO_INVALIDATE_1,
-                                                DNP_USER_TO_INVALIDATE_2)));
+                .thenReturn(Single.just(List.of(DNP_USER_TO_INVALIDATE_1, DNP_USER_TO_INVALIDATE_2)));
+
+        when(internalTLDB.saveMany(any(), any())).thenReturn(Single.just(mockBatchWriteResult));
 
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult> saveSingle =
                 spiedDelegator.deleteMany(List.of(DNP_USER_TO_INVALIDATE_1,
@@ -618,12 +696,11 @@ public class TLDBDelegatorTrueQueryTest {
         TestObserver<DeleteResult> writeResult = saveSingle.test().assertNoErrors();
 
         //two calls, one before and one after main batch update
-        verify(invalidationWriteBatchImpl,
-               times(2)).update(captor.capture(), captorOptions.capture());
+        verify(writeBatchImpl,times(1)).update(captor.capture(), captorOptions.capture());
 
-        String qscopeObj1 = "{\"schemaId\":\"qc-scope\",\"schemaVersion\":1," +
+        String qscopeObj1 = "{\"schemaId\":\"system:tldbQueryScope\",\"schemaVersion\":1," +
                 "\"dataVersion\":0,\"id\":\"qc-scope#wv:dnp-user-schema:index-username:sam\",\"data\":\"{}\"}";
-        String qscopeObj2 = "{\"schemaId\":\"qc-scope\",\"schemaVersion\":1," +
+        String qscopeObj2 = "{\"schemaId\":\"system:tldbQueryScope\",\"schemaVersion\":1," +
                 "\"dataVersion\":0,\"id\":\"qc-scope#wv:dnp-user-schema:index-username:jay\",\"data\":\"{}\"}";
 
         List<List> actualArgs = captor.getAllValues();

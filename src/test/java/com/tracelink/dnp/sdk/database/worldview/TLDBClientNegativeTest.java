@@ -110,7 +110,7 @@ public class TLDBClientNegativeTest {
             client.insertOne(randomDnpUser(), mockWriteContext()).get();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
-            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.INSERT_ONE_ERROR_MSG));
+            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.SAVE_MANY_ERROR_MSG));
         }
     }
 
@@ -120,7 +120,7 @@ public class TLDBClientNegativeTest {
             client.saveOne(randomDnpUser(), mockWriteContext()).get();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
-            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.SAVE_ONE_ERROR_MSG));
+            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.SAVE_MANY_ERROR_MSG));
         }
     }
 
@@ -130,7 +130,7 @@ public class TLDBClientNegativeTest {
             client.deleteOne(randomDnpUser(), mockWriteContext()).get();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
-            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.DELETE_ONE_ERROR_MSG));
+            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.SAVE_MANY_ERROR_MSG));
         }
     }
 
@@ -180,7 +180,7 @@ public class TLDBClientNegativeTest {
             client.insertMany(generateRandomDnpUsers(3), mockWriteContext()).get();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
-            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.INSERT_MANY_ERROR_MSG));
+            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.SAVE_MANY_ERROR_MSG));
         }
     }
 

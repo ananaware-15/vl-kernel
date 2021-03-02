@@ -19,6 +19,7 @@ import com.tracelink.dnp.api.context.messages.MPFStack;
 import com.tracelink.dnp.api.context.messages.MPFStackEntry;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
+import com.tracelink.dnp.api.messages.TLMessageTimerHeaderInfo;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev1.MessageType;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
@@ -210,6 +211,23 @@ public class MessageUtils {
         dnpMessageHeaderInternal.setSpanId(headerV2.getSpanId());
         dnpMessageHeaderInternal.setTraceId(headerV2.getTraceId());
         dnpMessageHeaderInternal.setStack(headerV2.getStack());
+        return dnpMessageHeaderInternal;
+    }
+
+    /**
+     * The method to create DNP message header based on HeadersInternalRequestHeaderV2
+     *
+     * @param headerV2  HeadersInternalRequestHeaderV2
+     * @param timerInfo Header info from a message timer, to replace the default from headerV2
+     * @return DNP Message header
+     */
+    public static DNPMessageHeaderInternal createDNPTimerMessageHeader(HeadersInternalRequestHeaderV2 headerV2,
+                                                                       TLMessageTimerHeaderInfo timerInfo) {
+        DNPMessageHeaderInternal dnpMessageHeaderInternal = createDNPMessageHeader(headerV2);
+
+        dnpMessageHeaderInternal.setAuthzToken(timerInfo.getAuthZToken());
+        dnpMessageHeaderInternal.setLocalizationCode(timerInfo.getLocalizationCode());
+        dnpMessageHeaderInternal.setLicensePlate(timerInfo.getLicensePlate());
         return dnpMessageHeaderInternal;
     }
 

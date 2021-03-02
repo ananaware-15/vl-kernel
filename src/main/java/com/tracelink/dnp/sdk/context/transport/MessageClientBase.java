@@ -10,6 +10,7 @@ package com.tracelink.dnp.sdk.context.transport;
 
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.messages.TLMessageTimerHeaderInfo;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
@@ -24,6 +25,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
+
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -45,6 +47,9 @@ public class MessageClientBase {
     protected final MPFS3Helper mpfs3Helper;
     protected final ModuleContext moduleContext;
     protected final Vertx vertx;
+
+    protected static String CANCEL_MESSAGE_TIMER_TYPE = "message-service-manager:cancel-message-timer:v1";
+    protected static String MESSAGE_SERVICE_MANAGER_APP = "message-service-manager";
 
     /**
      * The constructor for MessageClientBase
@@ -100,6 +105,24 @@ public class MessageClientBase {
     }
 
     /**
+     * The general method to publish Fact via a timer.
+     * Also sets the inherited timer values
+     *
+     * @param messageType - message type
+     * @param payload     - payload
+     * @return - Completable
+     */
+    protected Completable timerPublishFactBase(String messageType, TLObject payload,
+                                               TLMessageTimerHeaderInfo timerInfo) {
+        if (StringUtils.isEmpty(messageType) || payload == null) {
+            throw new IllegalArgumentException("messageType or payload is empty");
+        }
+        return NotificationMessageUtils.createFactMessageInternal(
+                MessageUtils.createDNPTimerMessageHeader(header, timerInfo), messageType, payload)
+                .flatMapCompletable(this::sendKafkaMessage);
+    }
+
+    /**
      * The general method to start a message processing, which can be used by both rx and nonRx message client
      *
      * @param messageType    - message type
@@ -138,16 +161,16 @@ public class MessageClientBase {
         String topicName = FilenameUtils.removeExtension(messageInternal
                 .getMpfHeaderInternal()
                 .getPayloadSchemaName());
-        return  JsonSchemaManager.getInstance(moduleContext)
-            .validateJson(vertx, appName, messageInternal.getPayload(), topicName, logger)
-            .andThen(mpfs3Helper.saveMPFMessageToS3(messageInternal)
-                .flatMap(MessageUtils::getKafkaProducerRecord)
-                .zipWith(kafkaProducer, (record, producer) -> Pair.of(producer, record))
-                .flatMap(producerRecordPair -> {
-                    KafkaProducer producer = producerRecordPair.getLeft();
-                    KafkaProducerRecord record = producerRecordPair.getRight();
-                    return producer.rxSend(record);
-                }))
+        return JsonSchemaManager.getInstance(moduleContext)
+                .validateJson(vertx, appName, messageInternal.getPayload(), topicName, logger)
+                .andThen(mpfs3Helper.saveMPFMessageToS3(messageInternal)
+                        .flatMap(MessageUtils::getKafkaProducerRecord)
+                        .zipWith(kafkaProducer, (record, producer) -> Pair.of(producer, record))
+                        .flatMap(producerRecordPair -> {
+                            KafkaProducer producer = producerRecordPair.getLeft();
+                            KafkaProducerRecord record = producerRecordPair.getRight();
+                            return producer.rxSend(record);
+                        }))
                 .ignoreElement();
     }
 }

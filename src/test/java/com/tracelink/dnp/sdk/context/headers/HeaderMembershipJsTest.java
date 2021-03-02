@@ -52,6 +52,7 @@ public class HeaderMembershipJsTest extends JsTestBase {
 
         var eventHeaders = Mockito.mock(EventHeadersImpl.class);
         Mockito.when(eventHeaders.companyMemberships()).thenReturn(companyMemberships);
+        Mockito.when(eventHeaders.companyMembershipsJs()).thenCallRealMethod();
         Mockito.when(eventHeaders.stack()).thenReturn(callStack);
 
         var headers = Mockito.mock(HeadersImpl.class);

@@ -12,9 +12,12 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
+import com.tracelink.dnp.sdk.utils.JsUtils;
 import org.graalvm.polyglot.HostAccess;
+import org.graalvm.polyglot.Value;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 public class EventHeadersImpl implements EventHeaders {
 
@@ -136,8 +139,22 @@ public class EventHeadersImpl implements EventHeaders {
     @Override
     @HostAccess.Export
     public List<CompanyMembership> companyMemberships() {
+        System.out.println("in company memberships");
         return tokenClient.getCompanyMemberships();
     }
+
+    /**
+     * The Company Memberships (IS).
+     *
+     * @return The company memberships.
+     */
+    @HostAccess.Export
+    public Value companyMembershipsJs() {
+        List<CompanyMembership> companyMemberships = companyMemberships();
+        List<Object> objects = companyMemberships.stream().map(Object.class::cast).collect(Collectors.toList());
+        return JsUtils.wrapObjectForJavaScript(objects);
+    }
+
 
     /**
      * The Application Memberships.

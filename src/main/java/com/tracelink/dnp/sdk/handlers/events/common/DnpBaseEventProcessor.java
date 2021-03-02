@@ -460,8 +460,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                                                      String topic);
 
     protected String getPolicyName(String solutionId, String topic) {
-        return StringUtils.joinWith(".", solutionId, topic, "handler.ep")
-                .replace(":", ".").replace("-", ".");
+        return StringUtils.joinWith(".", solutionId, topic, "handler.ep");
     }
 
     protected Single<DnpIntermediateRequest<V>> handleException(DnpIntermediateRequest<String> input, Throwable err,

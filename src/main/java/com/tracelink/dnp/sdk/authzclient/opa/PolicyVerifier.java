@@ -14,6 +14,7 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicReference;
 
 public class PolicyVerifier {
     private static final String OPA_RESPONSE_KEY = "result";
@@ -121,6 +122,8 @@ public class PolicyVerifier {
         private static final String OPA_CLIENT_HOST = "localhost";
         private static final String VERSION_PREFIX = "/v1";
         private static final String DATA_OPERATION = "/data";
+        private static final List<String> RESERVED_REGO_KEYWORDS = List.of("as", "default", "else", "false", "import",
+                "package", "not", "null", "true", "with", "some");
         private final WebClient httpClient;
 
         private TLOpaClient(Vertx vertx) {
@@ -157,7 +160,19 @@ public class PolicyVerifier {
         }
 
         private String buildFullOpaDataPath(String partialDataPath) {
-            return VERSION_PREFIX + DATA_OPERATION + "/" + partialDataPath.replaceAll("\\.", "/");
+            return VERSION_PREFIX + DATA_OPERATION + "/" + normalizeDataPath(partialDataPath);
+        }
+
+        static String normalizeDataPath(String dataPath) {
+            AtomicReference<String> resultRef = new AtomicReference<>(
+                    dataPath.replace(':', '.')
+                            .replace('-', '.'));
+
+            //this will append "_" at the end of each reserved rego keyword found in the policyName
+            RESERVED_REGO_KEYWORDS.forEach(keyWord -> resultRef.set(resultRef.get()
+                    .replaceAll("(\\.*" + keyWord + ")", "$1_")
+                    .replaceAll("(\\.*" + keyWord + ")\\.{1}", "$1_.")));
+            return resultRef.get().replaceAll("\\.", "/");
         }
     }
 }

@@ -161,6 +161,13 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         mockStatic(ProducerRegistry.class);
         when(ProducerRegistry.getInstance()).thenReturn(producerRegistry);
 
+        clients = mock(TransportClientRx.class);
+        eventClient = mock(EventClientRx.class);
+        context = mock(DnpContextRx.class);
+
+        doReturn(clients).when(context).transport();
+        doReturn(eventClient).when(clients).events();
+
         vertx = mock(Vertx.class);
         messageClientRx = new MessageClientRxImpl(contextLogger,
                 createMockHeadersInternalRequestHeaderV2(),
@@ -174,13 +181,6 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
         Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any()))
                 .thenReturn(Completable.complete());
-
-        clients = mock(TransportClientRx.class);
-        eventClient = mock(EventClientRx.class);
-        context = mock(DnpContextRx.class);
-
-        doReturn(clients).when(context).transport();
-        doReturn(eventClient).when(clients).events();
     }
 
     @Test

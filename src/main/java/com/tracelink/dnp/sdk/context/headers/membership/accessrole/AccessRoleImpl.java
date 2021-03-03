@@ -2,8 +2,8 @@ package com.tracelink.dnp.sdk.context.headers.membership.accessrole;
 
 import com.tracelink.dnp.api.context.headers.membership.accessrole.AccessRole;
 import com.tracelink.dnp.api.context.headers.membership.accessrole.Permission;
-import com.tracelink.dnp.api.module.TLCollection;
-import com.tracelink.dnp.sdk.module.TLCollectionImpl;
+import com.tracelink.dnp.api.util.TLCollection;
+import com.tracelink.dnp.sdk.utils.TLCollectionImpl;
 import org.graalvm.polyglot.HostAccess;
 
 import java.util.ArrayList;

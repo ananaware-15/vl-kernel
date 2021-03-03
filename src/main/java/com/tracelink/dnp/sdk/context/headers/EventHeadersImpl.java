@@ -7,11 +7,11 @@ import com.tracelink.dnp.api.context.headers.membership.ApplicationMembership;
 import com.tracelink.dnp.api.context.headers.membership.CompanyMembership;
 import com.tracelink.dnp.api.context.headers.membership.ProcessNetworkMembership;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.module.TLCollection;
+import com.tracelink.dnp.api.util.TLCollection;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.module.TLCollectionImpl;
+import com.tracelink.dnp.sdk.utils.TLCollectionImpl;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import org.graalvm.polyglot.HostAccess;
 

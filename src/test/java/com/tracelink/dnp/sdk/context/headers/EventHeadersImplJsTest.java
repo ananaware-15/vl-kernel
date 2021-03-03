@@ -7,7 +7,7 @@ import com.tracelink.dnp.api.context.headers.membership.ProcessNetworkMembership
 import com.tracelink.dnp.api.context.headers.membership.accessrole.AccessRole;
 import com.tracelink.dnp.api.context.headers.membership.accessrole.Permission;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.module.TLCollection;
+import com.tracelink.dnp.api.util.TLCollection;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
@@ -18,7 +18,7 @@ import com.tracelink.dnp.sdk.context.headers.membership.accessrole.AccessRoleImp
 import com.tracelink.dnp.sdk.context.headers.membership.accessrole.PermissionImpl;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.models.HelloRequest;
-import com.tracelink.dnp.sdk.module.TLCollectionImpl;
+import com.tracelink.dnp.sdk.utils.TLCollectionImpl;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;

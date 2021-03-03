@@ -167,6 +167,8 @@ public class EventUtils {
                             .withTraceId(existingHeader.getTraceId())
                             .withContextualOwner(existingHeader.getContextualOwner())
                             .withProcessNetworkId(existingHeader.getProcessNetworkId())
+                            .withPartnerNetworkNodeId(existingHeader.getPartnerNetworkNodeId())
+                            .withBusinessObjectTypeId(existingHeader.getBusinessObjectTypeId())
                             .withContext(contextV2)
                             .withIsMock(false);
                 });

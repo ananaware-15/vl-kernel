@@ -205,6 +205,8 @@ public class MessageUtils {
         dnpMessageHeaderInternal.setAppName(contextV2.getAppName());
         dnpMessageHeaderInternal.setDataSpace(headerV2.getDataspace());
         dnpMessageHeaderInternal.setProcessNetworkId(headerV2.getProcessNetworkId());
+        dnpMessageHeaderInternal.setPartnerNetworkNodeId(headerV2.getPartnerNetworkNodeId());
+        dnpMessageHeaderInternal.setBusinessProcessTypeId(headerV2.getBusinessObjectTypeId());
         dnpMessageHeaderInternal.setContextualOwner(headerV2.getContextualOwner());
         dnpMessageHeaderInternal.setAuthzToken(contextV2.getAuthzToken());
         dnpMessageHeaderInternal.setSpanId(headerV2.getSpanId());

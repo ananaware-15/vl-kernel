@@ -19,7 +19,6 @@ import com.tracelink.dnp.api.context.messages.MPFStack;
 import com.tracelink.dnp.api.context.messages.MPFStackEntry;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
-import com.tracelink.dnp.api.messages.TLMessageTimerHeaderInfo;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev1.MessageType;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
@@ -217,17 +216,20 @@ public class MessageUtils {
     /**
      * The method to create DNP message header based on HeadersInternalRequestHeaderV2
      *
-     * @param headerV2  HeadersInternalRequestHeaderV2
-     * @param timerInfo Header info from a message timer, to replace the default from headerV2
+     * @param headerV2         HeadersInternalRequestHeaderV2
+     * @param authzToken       AuthzToken for a message timer
+     * @param licensePlate     LicensePlate for a message timer
+     * @param localizationCode LocalizationCode for a message timer
      * @return DNP Message header
      */
     public static DNPMessageHeaderInternal createDNPTimerMessageHeader(HeadersInternalRequestHeaderV2 headerV2,
-                                                                       TLMessageTimerHeaderInfo timerInfo) {
+                                                                       String authzToken, String licensePlate,
+                                                                       String localizationCode) {
         DNPMessageHeaderInternal dnpMessageHeaderInternal = createDNPMessageHeader(headerV2);
 
-        dnpMessageHeaderInternal.setAuthzToken(timerInfo.getAuthZToken());
-        dnpMessageHeaderInternal.setLocalizationCode(timerInfo.getLocalizationCode());
-        dnpMessageHeaderInternal.setLicensePlate(timerInfo.getLicensePlate());
+        dnpMessageHeaderInternal.setAuthzToken(authzToken);
+        dnpMessageHeaderInternal.setLicensePlate(licensePlate);
+        dnpMessageHeaderInternal.setLocalizationCode(localizationCode);
         return dnpMessageHeaderInternal;
     }
 

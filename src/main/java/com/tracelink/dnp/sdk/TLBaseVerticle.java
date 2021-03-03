@@ -137,6 +137,11 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
             return client.publishFactBaseUnsafe(messageType, payload);
         };
 
+        com.tracelink.dnp.adminutils.MessageClient.timerPublishFact = (messageClient, messageType, payload, authzToken,
+                                                                       licensePlate, localizationCode) ->
+            ((MessageClientRxImpl) messageClient).timerPublishFact(messageType, payload,
+                    authzToken, licensePlate, localizationCode);
+
         com.tracelink.dnp.adminutils.EventUtils.createFromMethod = EventUtils::createFromMethod;
 
         if (isLocal && disableRouting) {

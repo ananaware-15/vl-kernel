@@ -12,14 +12,12 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.MessageClient;
-import com.tracelink.dnp.api.messages.TLMessageTimerHeaderInfo;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerresponsev1.MessageServiceManagerCancelMessageTimerResponseV1;
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerv1.MessageServiceManagerCancelMessageTimerV1;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.utils.functional.Try;
 
-import io.reactivex.Completable;
 import io.vertx.reactivex.core.Vertx;
 
 import org.apache.commons.lang3.NotImplementedException;
@@ -157,24 +155,6 @@ public class MessageClientImpl extends MessageClientBase implements MessageClien
                             .doOnError(err -> logger.error("Fail to publish fact", err))
                             .blockingAwait();
                 }
-        );
-    }
-
-    /**
-     * ONLY FOR SYSTEM USAGE, DO NOT INVOKE THIS FROM A MODULE.
-     * Publish a fact message to the current environment, using fields from a message timer.
-     *
-     * @param messageType Message Type of payload
-     * @param payload     Payload to publish
-     * @param timerInfo   Fields that a message timer passes along
-     * @return Try that indicates success or failure of the operation
-     */
-    @Override
-    public Try<Void> timerPublishFact(String messageType, TLObject payload, TLMessageTimerHeaderInfo timerInfo) {
-        return Try.run(() ->
-                super.timerPublishFactBase(messageType, payload, timerInfo)
-                        .doOnError(err -> logger.error("Fail to publish fact from timer", err))
-                        .blockingAwait()
         );
     }
 

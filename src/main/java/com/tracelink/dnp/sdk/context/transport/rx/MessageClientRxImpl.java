@@ -12,7 +12,6 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
-import com.tracelink.dnp.api.messages.TLMessageTimerHeaderInfo;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerresponsev1.MessageServiceManagerCancelMessageTimerResponseV1;
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerv1.MessageServiceManagerCancelMessageTimerV1;
@@ -146,21 +145,6 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
     }
 
     /**
-     * ONLY FOR SYSTEM USAGE, DO NOT INVOKE THIS FROM A MODULE.
-     * Publish a fact message to the current environment, using fields from a message timer.
-     *
-     * @param messageType Message Type of payload
-     * @param payload     Payload to publish
-     * @param timerInfo   Fields that a message timer passes along
-     * @return Try that indicates success or failure of the operation
-     */
-    @Override
-    public Completable timerPublishFact(String messageType, TLObject payload, TLMessageTimerHeaderInfo timerInfo) {
-        return super.timerPublishFactBase(messageType, payload, timerInfo)
-                .doOnError(err -> logger.error("Fail to publish fact from timer", err));
-    }
-
-    /**
      * Cancels a previously submitted message timer.
      *
      * @param timerName Name of the timer being canceled
@@ -173,5 +157,22 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
                         new MessageServiceManagerCancelMessageTimerV1().withTimerName(timerName),
                         MessageServiceManagerCancelMessageTimerResponseV1.class)
                 .flatMapCompletable(response -> Completable.complete());
+    }
+
+    /**
+     * ONLY FOR TIMER MANAGER USAGE.
+     * Publish a fact message to the current environment, using fields from a message timer.
+     *
+     * @param messageType      Message Type of payload
+     * @param payload          Payload to publish
+     * @param authzToken       AuthzToken for a message timer
+     * @param licensePlate     LicensePlate for a message timer
+     * @param localizationCode LocalizationCode for a message timer
+     * @return Try that indicates success or failure of the operation
+     */
+    public Completable timerPublishFact(String messageType, TLObject payload,
+                                        String authzToken, String licensePlate, String localizationCode) {
+        return super.timerPublishFactBase(messageType, payload, authzToken, licensePlate, localizationCode)
+                .doOnError(err -> logger.error("Fail to publish fact from timer", err));
     }
 }

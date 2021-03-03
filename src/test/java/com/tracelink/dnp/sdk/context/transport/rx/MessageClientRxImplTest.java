@@ -14,7 +14,6 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
-import com.tracelink.dnp.api.messages.TLMessageTimerHeaderInfo;
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerresponsev1.MessageServiceManagerCancelMessageTimerResponseV1;
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerv1.MessageServiceManagerCancelMessageTimerV1;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
@@ -172,7 +171,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
         PowerMockito.mockStatic(JsonSchemaManager.class);
         Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
-        Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any())).thenReturn(Completable.complete());
+        Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any()))
+                .thenReturn(Completable.complete());
 
         clients = mock(TransportClientRx.class);
         eventClient = mock(EventClientRx.class);
@@ -234,11 +234,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
     @Test
     public void timerPublishFactSuccessTest() {
         TLObject tlObject = new HelloRequest();
-        spiedMessageClientRx.timerPublishFact(FACT_MESSAGE_TYPE, tlObject,
-                new TLMessageTimerHeaderInfo()
-                        .withAuthZToken("Tolkien")
-                        .withLicensePlate("PL8")
-                        .withLocalizationCode("CANADA"))
+        spiedMessageClientRx.timerPublishFact(FACT_MESSAGE_TYPE, tlObject, "Tolkien", "PL8", "CANADA")
                 .doOnComplete(() -> System.out.println("publish fact succeeded."))
                 .doOnError(e -> System.out.println("publish fact error encountered: " + e))
                 .test()

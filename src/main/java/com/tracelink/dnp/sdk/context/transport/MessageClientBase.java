@@ -10,7 +10,6 @@ package com.tracelink.dnp.sdk.context.transport;
 
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.messages.TLMessageTimerHeaderInfo;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
@@ -108,17 +107,21 @@ public class MessageClientBase {
      * The general method to publish Fact via a timer.
      * Also sets the inherited timer values
      *
-     * @param messageType - message type
-     * @param payload     - payload
+     * @param messageType      Message type
+     * @param payload          Payload
+     * @param authzToken       AuthzToken for a message timer
+     * @param licensePlate     LicensePlate for a message timer
+     * @param localizationCode LocalizationCode for a message timer
      * @return - Completable
      */
     protected Completable timerPublishFactBase(String messageType, TLObject payload,
-                                               TLMessageTimerHeaderInfo timerInfo) {
+                                               String authzToken, String licensePlate, String localizationCode) {
         if (StringUtils.isEmpty(messageType) || payload == null) {
             throw new IllegalArgumentException("messageType or payload is empty");
         }
         return NotificationMessageUtils.createFactMessageInternal(
-                MessageUtils.createDNPTimerMessageHeader(header, timerInfo), messageType, payload)
+                MessageUtils.createDNPTimerMessageHeader(header, authzToken, licensePlate, localizationCode),
+                messageType, payload)
                 .flatMapCompletable(this::sendKafkaMessage);
     }
 

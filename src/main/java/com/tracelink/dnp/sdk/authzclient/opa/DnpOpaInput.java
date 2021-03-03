@@ -13,6 +13,7 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 public class DnpOpaInput {
@@ -110,15 +111,9 @@ public class DnpOpaInput {
     }
 
     private static JsonObject generateStackInfo(Map<String, Object> stackMap) {
-        JsonObject stackJson = new JsonObject();
-        if (stackMap == null) {
-            return stackJson;
-        }
-        for (int i = 0; i < stackMap.size(); ++i) {
-            String index = String.valueOf(i);
-            stackJson.put(index, stackMap.get(index));
-        }
-        return stackJson;
+        return Objects.isNull(stackMap)
+            ? new JsonObject()
+            : JsonObject.of(stackMap);
     }
 
     private static JsonObject generateEnvironmentInfo(EventInfo info, Map<String, Object> configMap) {

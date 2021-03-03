@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
+import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -138,7 +139,7 @@ public class JsonSchemaManager {
      * @return String of updated schema
      */
     private String updateTldbRequiredFields(String schema) {
-        Try<JsonObject> schemaObject =  JsonObject.fromJson(schema)
+        return JsonObject.fromJson(schema)
                 .map(jsonSchema -> {
                     String schemaType = jsonSchema.getString("schemaType");
                     if (schemaType != null && schemaType.equals("TLDB")) {
@@ -148,9 +149,8 @@ public class JsonSchemaManager {
                         }
                     }
                     return jsonSchema;
-                });
-
-        return schemaObject.get().toString();
+                }).map(Object::toString)
+                .orElseThrow(ex -> new InternalException("Failed to remove TLDB fields from schema", ex));
     }
 
     private Try<Void> processValidationReport(Set<ValidationMessage> errorList) {

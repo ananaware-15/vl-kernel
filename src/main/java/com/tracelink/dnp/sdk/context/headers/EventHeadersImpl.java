@@ -121,6 +121,18 @@ public class EventHeadersImpl implements EventHeaders {
 
     @Override
     @HostAccess.Export
+    public String partnerNetworkNodeId() {
+        return eventHeaders.getPartnerNetworkNodeId();
+    }
+
+    @Override
+    @HostAccess.Export
+    public String businessObjectTypeId() {
+        return eventHeaders.getBusinessObjectTypeId();
+    }
+
+    @Override
+    @HostAccess.Export
     public String contextualOwner() {
         return eventHeaders.getContextualOwner();
     }

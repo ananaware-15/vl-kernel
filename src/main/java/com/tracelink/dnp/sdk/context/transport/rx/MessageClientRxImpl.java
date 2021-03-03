@@ -34,6 +34,10 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
         super(logger, header, moduleContext, vertx);
     }
 
+    public Completable cancelMessageTimer(String id) {
+        return Completable.complete();
+    }
+
     /**
      * Cannot be called from message handlers.
      * Publish a fact message to the current environment.

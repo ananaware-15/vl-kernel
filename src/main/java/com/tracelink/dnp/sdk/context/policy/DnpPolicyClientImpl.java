@@ -1,8 +1,8 @@
 package com.tracelink.dnp.sdk.context.policy;
 
 import com.tracelink.dnp.api.context.policy.PolicyClient;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.opa.DnpOpaInput;
-import com.tracelink.dnp.sdk.authzclient.opa.EventInfo;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -19,13 +19,10 @@ public class DnpPolicyClientImpl implements PolicyClient {
      * @param tokenClient auth token client
      */
     public DnpPolicyClientImpl(DnpContextBuilder builder, TLAuthzTokenClient tokenClient) {
-        EventInfo eventInfo = EventInfo.builder().withCurrentEventTopic(builder.getHeader().getEventName())
-                .withCallingMethod(builder.getHeader().getFromMethod())
-                .withRequestDataspace(builder.getHeader().getDataspace()).build();
         JsonObject tokenJson = tokenClient.getAuthzClaims();
+        HeadersInternalRequestHeaderV2 headers = builder.getHeader();
         Map<String, Object> moduleConfig = builder.getModuleContext().getConfigMap();
-        Map<String, Object> stackInfo = builder.getHeader().getStack();
-        this.dnpOpaInput = DnpOpaInput.generate(tokenJson, eventInfo, moduleConfig, stackInfo);
+        this.dnpOpaInput = DnpOpaInput.generate(tokenJson, headers, moduleConfig);
     }
 
     @Override

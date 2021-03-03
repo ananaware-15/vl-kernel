@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.authzclient.opa;
 
 
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
@@ -82,31 +83,32 @@ public class DnpOpaInput {
     }
 
     public static DnpOpaInput generate(JsonObject authzToken,
-                                       EventInfo eventInfo,
-                                       Map<String, Object> configMap,
-                                       Map<String, Object> stackInfo) {
-        return new DnpOpaInput(generateAuthorizationSection(authzToken, eventInfo, configMap, stackInfo), null);
+                                       HeadersInternalRequestHeaderV2 headers,
+                                       Map<String, Object> configMap) {
+        return new DnpOpaInput(generateAuthorizationSection(authzToken, headers, configMap), null);
     }
 
     /**
      * Generate full authorization info from context and current environment, application info
      *
      * @param authzToken - authzToken from incoming request
-     * @param eventInfo  - Event information instance
+     * @param headers    - Headers (Internal request header V2)
      * @param configMap  - Module configuration
-     * @param stackMap   - Stack information
      * @return full authorization info in json format
      */
     static JsonObject generateAuthorizationSection(JsonObject authzToken,
-                                                   EventInfo eventInfo,
-                                                   Map<String, Object> configMap,
-                                                   Map<String, Object> stackMap) {
+                                                   HeadersInternalRequestHeaderV2 headers,
+                                                   Map<String, Object> configMap) {
         JsonObject policyPayload = new JsonObject();
+        EventInfo eventInfo = EventInfo.builder().withCurrentEventTopic(headers.getEventName())
+                .withCallingMethod(headers.getFromMethod())
+                .withRequestDataspace(headers.getDataspace()).build();
+
         policyPayload.put("environment", generateEnvironmentInfo(eventInfo, configMap));
         policyPayload.put("action", generateActionInfo(eventInfo));
         policyPayload.put("principal", authzToken);
         policyPayload.put("origin", generateOriginInformation(eventInfo.getCallingMethod()));
-        policyPayload.put("stack", generateStackInfo(stackMap));
+        policyPayload.put("stack", generateStackInfo(headers.getStack()));
         return policyPayload;
     }
 

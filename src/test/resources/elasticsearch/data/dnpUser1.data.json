@@ -54,6 +54,7 @@
         ]
       },
       {"name": "ski", "location":  "resort", "tag": "ski"}
-    ]
+    ],
+    "partnerNodeId": "partnerNodeId1"
   }
 }

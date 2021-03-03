@@ -4,7 +4,6 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.AwsClient;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.BaseClientBuilder;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3ClientBuilder;
@@ -12,48 +11,33 @@ import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
 import com.tracelink.dnp.sdk.utils.AWSRequestSigningInterceptor;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.wv.utils.schema.SchemaType;
-import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.vertx.reactivex.core.Vertx;
-import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.elasticsearch.action.admin.indices.alias.get.GetAliasesRequest;
 import org.elasticsearch.action.admin.indices.delete.DeleteIndexRequest;
-import org.elasticsearch.action.support.master.AcknowledgedResponse;
 import org.elasticsearch.client.RequestOptions;
 import org.elasticsearch.client.RestHighLevelClient;
 import org.elasticsearch.client.indices.CreateIndexRequest;
 import org.elasticsearch.client.indices.GetIndexRequest;
 import org.elasticsearch.client.indices.IndexTemplatesExistRequest;
-import org.elasticsearch.client.indices.PutMappingRequest;
-import org.elasticsearch.common.xcontent.XContentType;
 import software.amazon.awssdk.auth.signer.Aws4Signer;
 import software.amazon.awssdk.auth.signer.params.Aws4PresignerParams;
 
-import java.io.File;
-import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.nio.charset.Charset;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
-import java.util.concurrent.ConcurrentMap;
-import java.util.jar.JarEntry;
-import java.util.jar.JarFile;
-import java.util.stream.Collectors;
 
 /**
  * Abstract class that specifies common method to create different
@@ -155,45 +139,6 @@ public abstract class ClientFactory {
         return esEndpoint;
     }
 
-    /**
-     * Load elasticsearch mapping from the cache into ES cluster
-     *
-     * @param restHighLevelClient The rest high level api client
-     * @return Responses for mapping loading operations {@code Single<{@link AcknowledgedResponse}>}
-     */
-    protected List<AcknowledgedResponse> loadElasticsearchMapping(RestHighLevelClient restHighLevelClient) {
-        return getElasticsearchMapping().stream()
-                .flatMap(mapping ->
-                        Arrays.stream(ESIndexTypeEnum.values()).distinct()
-                        .map(type -> this.makeMappingRequest(type, mapping, restHighLevelClient)))
-                .collect(Collectors.toList());
-
-    }
-
-    private AcknowledgedResponse makeMappingRequest(ESIndexTypeEnum type,
-                                                    String mapping,
-                                                    RestHighLevelClient restHighLevelClient) {
-        return Try.of(() -> {
-            PutMappingRequest request = new PutMappingRequest(BaseElasticsearchClient.getIndexByType(type));
-            request.source(mapping, XContentType.JSON);
-            return restHighLevelClient.indices().putMapping(request, RequestOptions.DEFAULT);
-        }).orElseThrow(ex -> {
-            throw new ElasticsearchInitializationException("Cannot initialize Elasticsearch mappings", ex);
-        });
-    }
-
-    private List<String> getElasticsearchMapping() {
-        List<String> esMapping = SchemasRepo.getInstance(vertx, contextLogger)
-                .getESMappingsForApp(dnpHeaderData.getAppName());
-
-        // disable indexing fields not yet specified in the mapping
-        esMapping.add("{\"dynamic\": \"strict\"}");
-
-        // TODO: remove the call to getTestElasticsearchMapping once actual mapping has been created
-        esMapping.addAll(getTestElasticsearchMapping());
-        return esMapping;
-    }
-
     protected void createIndex(RestHighLevelClient restHighLevelClient, String indexName) {
         Try.run(() -> {
             GetIndexRequest indexGetRequest = new GetIndexRequest(indexName);
@@ -288,48 +233,6 @@ public abstract class ClientFactory {
         });
     }
 
-    protected void loadTestElasticsearchSchema() {
-
-        SchemaValidator schemaValidator = awsHub.getSchemaValidator(SchemaType.ELASTICSEARCH);
-        String filePath = "/elasticsearch/schemas";
-
-        loadFilesInDirectory(filePath)
-                .flatMap(pairList -> {
-                            ConcurrentMap<String, String> testMapping = pairList
-                                    .stream()
-                                    .collect(Collectors.toConcurrentMap(
-                                            pair -> SchemasRepo.ES_SCHEMAS_KEY + "/" + pair.getLeft(),
-                                            pair -> pair.getRight())
-                                    );
-
-                            SchemasRepo schemasRepo = SchemasRepo.getInstance(vertx, contextLogger);
-                            schemasRepo.appendSchemasForAppNonRx(dnpHeaderData.getAppName(), testMapping);
-
-                            List<String> schemas = schemasRepo
-                                    .getListOfESSchemasForAppNonRx(dnpHeaderData.getAppName());
-
-                            return schemaValidator.toRegistryInfoList(schemas);
-                        }
-                )
-                .flatMap(schemaRegistryInfo -> Try.run(() -> schemaValidator.loadSchema(schemaRegistryInfo)))
-                .orElseThrow(ex -> {
-                    throw new ElasticsearchInitializationException("Cannot load Elasticsearch schemas", ex);
-                });
-    }
-
-    private List<String> getTestElasticsearchMapping() {
-        String filePath = "/elasticsearch/mappings";
-
-        return loadFilesInDirectory(filePath)
-                .map(pairList -> pairList
-                        .stream()
-                        .map(Pair::getRight)
-                        .collect(Collectors.toList())
-                ).orElseThrow(ex -> {
-                    throw new ElasticsearchInitializationException("Cannot initialize Elasticsearch mappings", ex);
-                });
-    }
-
     private void createElasticsearchISMComponent(String componentType, String componentUrl) {
         getElasticsearchFile(componentType)
                 .map(componentDef ->
@@ -369,7 +272,7 @@ public abstract class ClientFactory {
         String policyFile = BaseElasticsearchClient
                 .getIndexByType(ESIndexTypeEnum.WRITE_ONCE) + "_" + fileType + ".json";
 
-        return loadFilesInDirectory(filePath)
+        return ElasticsearchUtils.loadFilesInDirectory(filePath, contextLogger)
                 .map(pairList -> pairList
                         .stream()
                         .filter(policy -> policy.getLeft().equals(policyFile))
@@ -381,48 +284,4 @@ public abstract class ClientFactory {
                 });
     }
 
-    private Try<List<Pair<String, String>>> loadFilesInDirectory(String directoryPath) {
-
-        return Try.of(() -> {
-            File jarFile = new File(getClass()
-                    .getProtectionDomain()
-                    .getCodeSource()
-                    .getLocation()
-                    .getPath());
-
-            List<String> fileNames = new ArrayList<>();
-            if (jarFile.isFile()) {  // Run with JAR file
-                JarFile jar = new JarFile(jarFile);
-                Enumeration<JarEntry> entries = jar.entries(); //gives ALL entries in jar
-                while (entries.hasMoreElements()) {
-                    String name = entries.nextElement().getName();
-                    if (name.startsWith(directoryPath.replaceAll("^/+", "") + "/")
-                            && name.endsWith(".json")) { //filter according to the path
-                        fileNames.add(name.substring(name.lastIndexOf("/") + 1));
-                    }
-                }
-                jar.close();
-            } else {
-                try (InputStream resourceStream = this.getClass().getResourceAsStream(directoryPath)) {
-                    fileNames = IOUtils.readLines(resourceStream, Charset.defaultCharset());
-                }
-            }
-
-            return fileNames
-                    .stream()
-                    .map(fileName ->
-                            Try.of(() -> {
-                                String fileContent = IOUtils.toString(
-                                        this.getClass().getResourceAsStream(directoryPath + "/" + fileName),
-                                        Charset.defaultCharset());
-                                return Pair.of(fileName, fileContent);
-                            }).orElseThrow(ex -> {
-                                throw new ElasticsearchInitializationException(
-                                        "Cannot load Elasticsearch schemas or mappings", ex);
-                            })
-                    )
-                    .collect(Collectors.toList());
-        });
-
-    }
 }

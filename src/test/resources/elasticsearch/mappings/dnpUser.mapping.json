@@ -149,6 +149,7 @@
           }
         },
         "phones": {
+          "type": "nested",
           "properties": {
             "phoneNumberType": {
               "type": "text",

@@ -22,8 +22,6 @@ import com.tracelink.dnp.sdk.module.TLCollectionImpl;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
-import org.hamcrest.Matchers;
-import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -40,26 +38,40 @@ import java.util.List;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.is;
-import static org.junit.Assert.*;
+import static org.junit.Assert.assertThat;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 @PrepareForTest({TLAuthzTokenFactory.class})
-public class HeadersImplTest extends JsTestBase {
+public class EventHeadersImplJsTest extends JsTestBase {
 
     private static final String SCRIPT_LOCATION = "src/test/resources/js/context/headers/headersImplTest.js";
     private static final String CM_1_NODE_ID = uuid();
     private static final String CM_2_NODE_ID = uuid();
+    private static final String AM_APP_NAME = "pim";
+    private static final String PN_NAME = "pn";
+    private static final String AM_ROLE_1_NODE_ID = uuid();
+    private static final String AM_ROLE_2_NODE_ID = uuid();
+    private static final String PERM_NAME = "permission";
+    private static final String STACK_APP_NAME = "pie";
+    private static final String STACK_EVENT_TOPIC = "pie:verify:v1";
+
+    private static final CallStackEntry.CallStackEntryType STACK_ENTRY_TYPE = CallStackEntry.CallStackEntryType.EVENT;
 
     private static final int CM_SIZE = 2;
+    private static final int AM_SIZE = 1;
+    private static final int PNM_SIZE = 1;
+    private static final int ROLE_SIZE = 2;
+    private static final int PERM_SIZE = 1;
+    private static final int STACK_SIZE = 1;
 
     @Spy
     private DnpContextRx contextSpy;
 
     private JsTestEntity jsEntity;
 
-    public HeadersImplTest() {
+    public EventHeadersImplJsTest() {
         super(SCRIPT_LOCATION);
     }
 
@@ -75,29 +87,33 @@ public class HeadersImplTest extends JsTestBase {
 
         // Mock permissions
         List<Permission> permissions = new ArrayList<>();
-        permissions.add(new PermissionImpl().withPermissionName("permission"));
+        permissions.add(new PermissionImpl().withPermissionName(PERM_NAME));
 
         // Mock roles
         List<AccessRole> appRoles = new ArrayList<>();
-        appRoles.add(new AccessRoleImpl().withNetworkNodeId("12347").withPermissions(permissions));
-        appRoles.add(new AccessRoleImpl().withNetworkNodeId("12348").withPermissions(permissions));
+        appRoles.add(new AccessRoleImpl().withNetworkNodeId(AM_ROLE_1_NODE_ID).withPermissions(permissions));
+        appRoles.add(new AccessRoleImpl().withNetworkNodeId(AM_ROLE_2_NODE_ID).withPermissions(permissions));
 
         // Mock application memberships
         List<ApplicationMembership> applicationMemberships = new ArrayList<>();
-        applicationMemberships.add(new ApplicationMembershipImpl().withApplicationName("pim").withRoles(appRoles));
+        applicationMemberships.add(new ApplicationMembershipImpl()
+                .withApplicationName(AM_APP_NAME).withRoles(appRoles));
         TLCollection<ApplicationMembership> applicationMembershipCollection =
                 new TLCollectionImpl<>(applicationMemberships);
 
         // Mock process network memberships
         List<ProcessNetworkMembership> processNetworkMemberships = new ArrayList<>();
-        processNetworkMemberships.add(new ProcessNetworkMembershipImpl().withProcessNetworkName("pn")
+        processNetworkMemberships.add(new ProcessNetworkMembershipImpl().withProcessNetworkName(PN_NAME)
                 .withRoles(appRoles));
         TLCollection<ProcessNetworkMembership> processNetworkMembershipCollection =
                 new TLCollectionImpl<>(processNetworkMemberships);
 
         // Mock call stack
         List<CallStackEntry> callStack = new ArrayList<>();
-        callStack.add(new CallStackEntryImpl().withAppName("pie"));
+        callStack.add(new CallStackEntryImpl()
+                .withAppName(STACK_APP_NAME)
+                .withEventTopic(STACK_EVENT_TOPIC)
+                .withType(STACK_ENTRY_TYPE));
         TLCollection<CallStackEntry> callStackCollection = new TLCollectionImpl<>(callStack);
 
         var eventHeaders = Mockito.mock(EventHeadersImpl.class);
@@ -116,7 +132,7 @@ public class HeadersImplTest extends JsTestBase {
     }
 
     @Test
-    public void testGetCompanyMemberships() {
+    public void testCompanyMemberships() {
         String message = "getCompanyMemberships";
         HelloRequest request = new HelloRequest(message);
 
@@ -132,23 +148,57 @@ public class HeadersImplTest extends JsTestBase {
     }
 
     @Test
-    public void testGetApplicationMemberships() {
+    public void testApplicationMemberships() {
         String message = "getApplicationMemberships";
         HelloRequest request = new HelloRequest(message);
 
-        asyncExecute(request).doOnSuccess(resp -> {
-            assertThat(1, is(1)); // todo put values in response
-        }).test().assertNoErrors();
+        asyncExecute(request)
+                .doOnSuccess(resp -> JsonObject.fromJson(resp)
+                        .onSuccess(json -> {
+                            assertThat(json.getInteger("size"), is(AM_SIZE));
+                            assertThat(json.getString("name"), is(AM_APP_NAME));
+                            assertThat(json.getInteger("rolesSize"), is(ROLE_SIZE));
+                            assertThat(json.getString("roleNodeId1"), is(AM_ROLE_1_NODE_ID));
+                            assertThat(json.getString("roleNodeId2"), is(AM_ROLE_2_NODE_ID));
+                            assertThat(json.getInteger("permissionsSize"), is(PERM_SIZE));
+                            assertThat(json.getString("permissionName"), is(PERM_NAME));
+                        }))
+                .test().assertNoErrors();
     }
 
     @Test
-    public void testGetProcessNetworkMemberships() {
+    public void testProcessNetworkMemberships() {
         String message = "getProcessNetworkMemberships";
         HelloRequest request = new HelloRequest(message);
 
-        asyncExecute(request).doOnSuccess(resp -> {
-            assertThat(1, is(1)); // todo put values in response
-        }).test().assertNoErrors();
+        asyncExecute(request)
+                .doOnSuccess(resp -> JsonObject.fromJson(resp)
+                        .onSuccess(json -> {
+                            assertThat(json.getInteger("size"), is(PNM_SIZE));
+                            assertThat(json.getString("name"), is(PN_NAME));
+                            assertThat(json.getInteger("rolesSize"), is(ROLE_SIZE));
+                            assertThat(json.getString("roleNodeId1"), is(AM_ROLE_1_NODE_ID));
+                            assertThat(json.getString("roleNodeId2"), is(AM_ROLE_2_NODE_ID));
+                            assertThat(json.getInteger("permissionsSize"), is(PERM_SIZE));
+                            assertThat(json.getString("permissionName"), is(PERM_NAME));
+                        }))
+                .test().assertNoErrors();
+    }
+
+    @Test
+    public void testCallStack() {
+        String message = "getCallStack";
+        HelloRequest request = new HelloRequest(message);
+
+        asyncExecute(request)
+                .doOnSuccess(resp -> JsonObject.fromJson(resp)
+                        .onSuccess(json -> {
+                            assertThat(json.getInteger("size"), is(STACK_SIZE));
+                            assertThat(json.getString("appName"), is(STACK_APP_NAME));
+                            assertThat(json.getString("eventTopic"), is(STACK_EVENT_TOPIC));
+                            assertThat(json.getString("type"), is(STACK_ENTRY_TYPE.toString()));
+                        }))
+                .test().assertNoErrors();
     }
 
     private Single<String> asyncExecute(HelloRequest request) {

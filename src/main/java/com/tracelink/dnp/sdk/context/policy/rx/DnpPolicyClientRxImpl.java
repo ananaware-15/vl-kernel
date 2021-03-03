@@ -24,7 +24,8 @@ public class DnpPolicyClientRxImpl implements PolicyClientRx {
                 .withRequestDataspace(builder.getHeader().getDataspace()).build();
         JsonObject tokenJson = tokenClient.getAuthzClaims();
         Map<String, Object> moduleConfig = builder.getModuleContext().getConfigMap();
-        this.dnpOpaInput = DnpOpaInput.generate(tokenJson, eventInfo, moduleConfig);
+        Map<String, Object> stackInfo = builder.getHeader().getStack();
+        this.dnpOpaInput = DnpOpaInput.generate(tokenJson, eventInfo, moduleConfig, stackInfo);
     }
 
     @Override

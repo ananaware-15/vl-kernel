@@ -82,8 +82,9 @@ public class DnpOpaInput {
 
     public static DnpOpaInput generate(JsonObject authzToken,
                                        EventInfo eventInfo,
-                                       Map<String, Object> configMap) {
-        return new DnpOpaInput(generateAuthorizationSection(authzToken, eventInfo, configMap), null);
+                                       Map<String, Object> configMap,
+                                       Map<String, Object> stackInfo) {
+        return new DnpOpaInput(generateAuthorizationSection(authzToken, eventInfo, configMap, stackInfo), null);
     }
 
     /**
@@ -92,17 +93,32 @@ public class DnpOpaInput {
      * @param authzToken - authzToken from incoming request
      * @param eventInfo  - Event information instance
      * @param configMap  - Module configuration
+     * @param stackMap   - Stack information
      * @return full authorization info in json format
      */
     static JsonObject generateAuthorizationSection(JsonObject authzToken,
                                                    EventInfo eventInfo,
-                                                   Map<String, Object> configMap) {
+                                                   Map<String, Object> configMap,
+                                                   Map<String, Object> stackMap) {
         JsonObject policyPayload = new JsonObject();
         policyPayload.put("environment", generateEnvironmentInfo(eventInfo, configMap));
         policyPayload.put("action", generateActionInfo(eventInfo));
         policyPayload.put("principal", authzToken);
         policyPayload.put("origin", generateOriginInformation(eventInfo.getCallingMethod()));
+        policyPayload.put("stack", generateStackInfo(stackMap));
         return policyPayload;
+    }
+
+    private static JsonObject generateStackInfo(Map<String, Object> stackMap) {
+        JsonObject stackJson = new JsonObject();
+        if (stackMap == null) {
+            return stackJson;
+        }
+        for (int i = 0; i < stackMap.size(); ++i) {
+            String index = String.valueOf(i);
+            stackJson.put(index, stackMap.get(index));
+        }
+        return stackJson;
     }
 
     private static JsonObject generateEnvironmentInfo(EventInfo info, Map<String, Object> configMap) {

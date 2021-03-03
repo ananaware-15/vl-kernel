@@ -33,6 +33,12 @@ public class MessageClientImpl extends MessageClientBase implements MessageClien
         super(logger, header, moduleContext, vertx);
     }
 
+    // TODO remove, adding so this compiles
+    @Override
+    public Try<Void> cancelMessageTimer(String id) {
+        return Try.success(null);
+    }
+
     /**
      * Cannot be called from message handlers.
      * Publish a fact message to the current environment.

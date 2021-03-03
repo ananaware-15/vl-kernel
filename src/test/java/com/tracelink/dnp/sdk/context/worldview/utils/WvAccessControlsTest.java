@@ -152,7 +152,7 @@ public class WvAccessControlsTest {
     @Ignore
     @Test
     public void testPartnerUpdateProcessNetworkIdWhenEmptyAllowed() throws Exception {
-        //FIXME: due to change of Access Control requestAccessControl constructor, this test failed, need to fix it
+        // FIXME: need to fix this unit test since access control removed immutability check
         assertTrue(testUpdateProcessNetworkIdWhenEmpty(WorldviewClientTestUtil.mockPartnerMemberships(
                 ownerId, appName, partnerId, processNetworkId), processNetworkId));
     }

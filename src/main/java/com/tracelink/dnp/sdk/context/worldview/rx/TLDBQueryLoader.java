@@ -109,7 +109,10 @@ public class TLDBQueryLoader implements QueryLoader {
                 }));
     }
 
-    private boolean isPageTokenExpiring(long creationTime) {
+    private boolean isPageTokenExpired(String pageToken, long creationTime) {
+        if (StringUtils.isEmpty(pageToken)) {
+            return false;
+        }
         long pageTokenAgeSecs = ((System.currentTimeMillis() / 1000L) - creationTime);
         if (pageTokenAgeSecs > MAX_CACHE_PAGE_AGE) {
             logger.debug("old page token: age {} mins",pageTokenAgeSecs / 60);
@@ -121,35 +124,39 @@ public class TLDBQueryLoader implements QueryLoader {
     @Override
     public Single<Boolean> isFresh(CacheReadMetadata readMetadata) {
         logger.debug("QueryLoader: entry freshness: start");
-        boolean isFreshResult = true;
+        boolean pageTokenExpired = false;
+        boolean scopesExpired = false;
 
-        if (StringUtils.isNotEmpty(queryWithScope.getPagingInfo())
-                && isPageTokenExpiring(readMetadata.getCreationTime())) {
-            isFreshResult = false;
-        } else {
-            List<QueryScopeField> cachedQueryScopes = Try.ofNullable(readMetadata.getCachedQueryScopes())
-                    .orElse(List.of());
-            List<QueryScopeField> currentQueryScopes = Try.ofNullable(readMetadata.getCurrentQueryScopes())
-                    .orElse(List.of());
+        pageTokenExpired = isPageTokenExpired(queryWithScope.getPagingInfo(), readMetadata.getCreationTime());
+        scopesExpired = isScopesExpired(readMetadata);
 
-            Map<String, Long> cachedScopeValues =
-                    cachedQueryScopes.stream().collect(Collectors.toMap(QueryScopeField::getScopeIdentifier,
-                            QueryScopeField::getTxSeq));
-            Map<String, Long> dbScopeValues =
-                    currentQueryScopes.stream().collect(Collectors.toMap(QueryScopeField::getScopeIdentifier,
-                            QueryScopeField::getTxSeq));
-            for (Map.Entry<String, Long> entry : cachedScopeValues.entrySet()) {
-                logger.debug("cached scope: {}:{} vs db scope {}:{}", entry.getKey(), entry.getValue(),
-                        entry.getKey(), dbScopeValues.getOrDefault(entry.getKey(), 0L));
-                Long dbScopeTxSeq = dbScopeValues.getOrDefault(entry.getKey(), 0L);
-                Long caScopeTxSeq = entry.getValue();
-                if (dbScopeTxSeq > caScopeTxSeq) {
-                    isFreshResult = false;
-                }
+        boolean isFresh = !pageTokenExpired && !scopesExpired;
+        logger.debug("QueryLoader: entry freshness={}: end", isFresh);
+
+        return Single.just(isFresh);
+    }
+
+    private boolean isScopesExpired(CacheReadMetadata readMetadata) {
+        List<QueryScopeField> cachedQueryScopes = Try.ofNullable(readMetadata.getCachedQueryScopes())
+                .orElse(List.of());
+        List<QueryScopeField> currentQueryScopes = Try.ofNullable(readMetadata.getCurrentQueryScopes())
+                .orElse(List.of());
+
+        Map<String, Long> cachedScopeValues =
+                cachedQueryScopes.stream().collect(Collectors.toMap(QueryScopeField::getScopeIdentifier,
+                        QueryScopeField::getTxSeq));
+        Map<String, Long> dbScopeValues =
+                currentQueryScopes.stream().collect(Collectors.toMap(QueryScopeField::getScopeIdentifier,
+                        QueryScopeField::getTxSeq));
+        for (Map.Entry<String, Long> entry : cachedScopeValues.entrySet()) {
+            logger.debug("cached scope: {}:{} vs db scope {}:{}", entry.getKey(), entry.getValue(),
+                    entry.getKey(), dbScopeValues.getOrDefault(entry.getKey(), 0L));
+            Long dbScopeTxSeq = dbScopeValues.getOrDefault(entry.getKey(), 0L);
+            Long caScopeTxSeq = entry.getValue();
+            if (dbScopeTxSeq > caScopeTxSeq) {
+                return true;
             }
         }
-
-        logger.debug("QueryLoader: entry freshness={}: end", isFreshResult);
-        return Single.just(isFreshResult);
+        return false;
     }
 }

@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.context.headers.membership.ProcessNetworkMembership
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.api.module.TLCollection;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.vault.PublicKeyFactory;
 import com.tracelink.dnp.sdk.exceptions.InternalKeyMismatchException;
@@ -736,7 +737,7 @@ public class TLAuthzTokenClientTest {
         actualMemberships.forEach(membership -> verifyRoles(expectedRoles, membership.roles()));
     }
 
-    private void verifyRoles(List<Map<String, Object>> expectedRoles, List<AccessRole> actualRoles) {
+    private void verifyRoles(List<Map<String, Object>> expectedRoles, TLCollection<AccessRole> actualRoles) {
         // Verify Names
         List<String> expectedNames = expectedRoles.stream()
                 .map(membership -> (String) membership.get(TLAuthzTokenClient.COMPANY_NAME))
@@ -757,11 +758,11 @@ public class TLAuthzTokenClientTest {
 
         // Verify Permissions - Note: in this case, each role contains the same list of permissions
         List<Map<String, Object>> expectedPermissions = (List<Map<String, Object>>) expectedRoles.get(0).get(PERMISSIONS);
-        actualRoles.forEach(role -> verifyPermissions(expectedPermissions, role.permissions()));
+        actualRoles.stream().forEach(role -> verifyPermissions(expectedPermissions, role.permissions()));
     }
 
     private void verifyPermissions(List<Map<String, Object>> expectedPermissions,
-                                   List<Permission> actualPermissions) {
+                                   TLCollection<Permission> actualPermissions) {
         // Verify Display Names
         List<String> expectedDisplayNames = expectedPermissions.stream()
                 .map(membership -> (String) membership.get(DISPLAY_NAME))

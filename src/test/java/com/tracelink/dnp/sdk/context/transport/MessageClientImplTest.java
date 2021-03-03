@@ -171,7 +171,8 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         messageClient = new MessageClientImpl(contextLogger,
                 createMockHeadersInternalRequestHeaderV2(),
                 moduleContext,
-                vertx);
+                vertx,
+                eventClient);
         spiedMessageClient = spy(messageClient);
 
         JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
@@ -236,7 +237,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         doReturn(Try.ofNullable(new MessageServiceManagerCancelMessageTimerResponseV1())).when(eventClient)
                 .send(anyString(), anyString(), any(MessageServiceManagerCancelMessageTimerV1.class), any(Class.class));
 
-        spiedMessageClient.cancelMessageTimer(context, "TimerToCancel");
+        spiedMessageClient.cancelMessageTimer("TimerToCancel");
         verify(eventClient, times(1))
                 .send(anyString(), anyString(), any(MessageServiceManagerCancelMessageTimerV1.class), any(Class.class));
     }
@@ -246,7 +247,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         doReturn(Try.failure(new NotFoundException("Endpoint not found or something"))).when(eventClient)
                 .send(anyString(), anyString(), any(MessageServiceManagerCancelMessageTimerV1.class), any(Class.class));
 
-        spiedMessageClient.cancelMessageTimer(context, "TimerToCancel");
+        spiedMessageClient.cancelMessageTimer("TimerToCancel");
         verify(eventClient, times(1))
                 .send(anyString(), anyString(), any(MessageServiceManagerCancelMessageTimerV1.class), any(Class.class));
     }

@@ -9,8 +9,8 @@
 package com.tracelink.dnp.sdk.context.transport;
 
 import com.tracelink.dnp.api.TLObject;
-import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.MessageClient;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerresponsev1.MessageServiceManagerCancelMessageTimerResponseV1;
@@ -31,9 +31,12 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.CROSS_REGION_HAS_NOT_B
  */
 public class MessageClientImpl extends MessageClientBase implements MessageClient {
 
+    private EventClient eventClient;
+
     public MessageClientImpl(ContextLogger logger, HeadersInternalRequestHeaderV2 header,
-                             ModuleContext moduleContext, Vertx vertx) {
+                             ModuleContext moduleContext, Vertx vertx, EventClient eventClient) {
         super(logger, header, moduleContext, vertx);
+        this.eventClient = eventClient;
     }
 
     /**
@@ -165,9 +168,8 @@ public class MessageClientImpl extends MessageClientBase implements MessageClien
      * @return Completable will indicate successful canceling of message timer
      */
     @Override
-    public Try<Void> cancelMessageTimer(DnpContext context, String timerName) {
-        return Try.run(() -> context.transport().events()
-                .send(CANCEL_MESSAGE_TIMER_TYPE, MESSAGE_SERVICE_MANAGER_APP,
+    public Try<Void> cancelMessageTimer(String timerName) {
+        return Try.run(() -> eventClient.send(CANCEL_MESSAGE_TIMER_TYPE, MESSAGE_SERVICE_MANAGER_APP,
                         new MessageServiceManagerCancelMessageTimerV1().withTimerName(timerName),
                         MessageServiceManagerCancelMessageTimerResponseV1.class)
                 .onFailure(ex -> logger.error("Failed to retrieve Solution ID", ex)));

@@ -10,7 +10,7 @@ package com.tracelink.dnp.sdk.context.transport.rx;
 
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerresponsev1.MessageServiceManagerCancelMessageTimerResponseV1;
@@ -32,9 +32,12 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.CROSS_REGION_HAS_NOT_B
  */
 public class MessageClientRxImpl extends MessageClientBase implements MessageClientRx {
 
+    private EventClientRx eventClient;
+
     public MessageClientRxImpl(ContextLogger logger, HeadersInternalRequestHeaderV2 header,
-                               ModuleContext moduleContext, Vertx vertx) {
+                               ModuleContext moduleContext, Vertx vertx, EventClientRx eventClient) {
         super(logger, header, moduleContext, vertx);
+        this.eventClient = eventClient;
     }
 
     /**
@@ -151,9 +154,8 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
      * @return Completable will indicate successful canceling of message timer
      */
     @Override
-    public Completable cancelMessageTimer(DnpContextRx context, String timerName) {
-        return context.transport().events()
-                .send(CANCEL_MESSAGE_TIMER_TYPE, MESSAGE_SERVICE_MANAGER_APP,
+    public Completable cancelMessageTimer(String timerName) {
+        return eventClient.send(CANCEL_MESSAGE_TIMER_TYPE, MESSAGE_SERVICE_MANAGER_APP,
                         new MessageServiceManagerCancelMessageTimerV1().withTimerName(timerName),
                         MessageServiceManagerCancelMessageTimerResponseV1.class)
                 .flatMapCompletable(response -> Completable.complete());

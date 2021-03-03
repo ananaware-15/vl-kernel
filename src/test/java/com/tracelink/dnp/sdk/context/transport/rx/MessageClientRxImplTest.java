@@ -165,7 +165,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         messageClientRx = new MessageClientRxImpl(contextLogger,
                 createMockHeadersInternalRequestHeaderV2(),
                 moduleContext,
-                vertx);
+                vertx,
+                eventClient);
         spiedMessageClientRx = spy(messageClientRx);
 
         JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
@@ -248,7 +249,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         doReturn(Single.just(new MessageServiceManagerCancelMessageTimerResponseV1())).when(eventClient)
                 .send(anyString(), anyString(), any(MessageServiceManagerCancelMessageTimerV1.class), any(Class.class));
 
-        spiedMessageClientRx.cancelMessageTimer(context, "TimerToCancel")
+        spiedMessageClientRx.cancelMessageTimer("TimerToCancel")
                 .doOnComplete(() -> System.out.println("publish fact succeeded."))
                 .doOnError(e -> System.out.println("publish fact error encountered: " + e))
                 .test()
@@ -262,7 +263,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         doReturn(Single.error(new NotFoundException("Endpoint not found or something"))).when(eventClient)
                 .send(anyString(), anyString(), any(MessageServiceManagerCancelMessageTimerV1.class), any(Class.class));
 
-        spiedMessageClientRx.cancelMessageTimer(context, "TimerToCancel")
+        spiedMessageClientRx.cancelMessageTimer("TimerToCancel")
                 .doOnComplete(() -> System.out.println("publish fact succeeded."))
                 .doOnError(e -> System.out.println("publish fact error encountered: " + e))
                 .test()

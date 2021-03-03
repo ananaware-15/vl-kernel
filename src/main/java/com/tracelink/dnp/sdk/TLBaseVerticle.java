@@ -133,7 +133,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
                     header.getLicensePlate(),
                     moduleContext
             );
-            var client = new MessageClientRxImpl(logger, header, moduleContext, vertx);
+            var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null);
             return client.publishFactBaseUnsafe(messageType, payload);
         };
 

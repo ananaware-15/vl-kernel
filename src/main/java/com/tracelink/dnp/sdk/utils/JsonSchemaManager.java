@@ -106,12 +106,12 @@ public class JsonSchemaManager {
                             contextLogger.debug("Schema type [type] found for topic: [{}] and application: [{}]",
                                     topic, appName);
                             String schema = mapOfSchemas.get(typeName);
-                            return updateTldbRequiredFields(schema);
+                            return removeTldbRequiredFields(schema);
                         } else if (mapOfSchemas.get(relationshipName) != null) {
                             contextLogger.debug("Schema type [relationship] found for topic: [{}] and "
                                     + "application: [{}]", topic, appName);
                             String schema = mapOfSchemas.get(relationshipName);
-                            return updateTldbRequiredFields(schema);
+                            return removeTldbRequiredFields(schema);
                         }
                         String errMsg = String.format("Failed to find schema for topic %s and application %s",
                                 topic, appName);
@@ -138,7 +138,7 @@ public class JsonSchemaManager {
      * @param schema schema to be updated
      * @return String of updated schema
      */
-    private String updateTldbRequiredFields(String schema) {
+    private String removeTldbRequiredFields(String schema) {
         return JsonObject.fromJson(schema)
                 .map(jsonSchema -> {
                     String schemaType = jsonSchema.getString("schemaType");

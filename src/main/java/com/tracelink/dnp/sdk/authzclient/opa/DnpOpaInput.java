@@ -100,14 +100,10 @@ public class DnpOpaInput {
                                                    HeadersInternalRequestHeaderV2 headers,
                                                    Map<String, Object> configMap) {
         JsonObject policyPayload = new JsonObject();
-        EventInfo eventInfo = EventInfo.builder().withCurrentEventTopic(headers.getEventName())
-                .withCallingMethod(headers.getFromMethod())
-                .withRequestDataspace(headers.getDataspace()).build();
-
-        policyPayload.put("environment", generateEnvironmentInfo(eventInfo, configMap));
-        policyPayload.put("action", generateActionInfo(eventInfo));
+        policyPayload.put("environment", generateEnvironmentInfo(headers, configMap));
+        policyPayload.put("action", generateActionInfo(headers));
         policyPayload.put("principal", authzToken);
-        policyPayload.put("origin", generateOriginInformation(eventInfo.getCallingMethod()));
+        policyPayload.put("origin", generateOriginInformation(headers));
         policyPayload.put("stack", generateStackInfo(headers.getStack()));
         return policyPayload;
     }
@@ -118,30 +114,33 @@ public class DnpOpaInput {
             : JsonObject.of(stackMap);
     }
 
-    private static JsonObject generateEnvironmentInfo(EventInfo info, Map<String, Object> configMap) {
-        return Try.of(() -> buildEnvironmentObject(configMap, info)).orElse(new JsonObject());
+    private static JsonObject generateEnvironmentInfo(HeadersInternalRequestHeaderV2 headers,
+                                                      Map<String, Object> configMap) {
+        return Try.of(() -> buildEnvironmentObject(configMap, headers)).orElse(new JsonObject());
     }
 
-    private static JsonObject buildEnvironmentObject(Map<String, Object> config, EventInfo info) {
+    private static JsonObject buildEnvironmentObject(Map<String, Object> config,
+                                                     HeadersInternalRequestHeaderV2 headers) {
         JsonObject envJson = new JsonObject();
         envJson.put("environment", Optional.ofNullable(ENVIRONMENT).orElse(EMPTY));
         envJson.put("cluster", Optional.ofNullable(config.get(CLUSTER)).orElse(EMPTY).toString());
         envJson.put("applicationName", config.get("appName"));
-        envJson.put("dataspace", info.getRequestDataspace());
+        envJson.put("dataspace", headers.getDataspace());
         envJson.put("currentTimeMillis", System.currentTimeMillis());
         envJson.put("applicationId", Optional.ofNullable(config.get(APPLICATION_ID)).orElse(EMPTY).toString());
         return envJson;
 
     }
 
-    private static JsonObject generateActionInfo(EventInfo info) {
+    private static JsonObject generateActionInfo(HeadersInternalRequestHeaderV2 headers) {
         JsonObject actionJson = new JsonObject();
-        actionJson.put("currentMethod", info.getCurrentEventTopic());
+        actionJson.put("currentMethod", headers.getEventName());
         return actionJson;
     }
 
-    private static JsonObject generateOriginInformation(String origin) {
+    private static JsonObject generateOriginInformation(HeadersInternalRequestHeaderV2 headers) {
         JsonObject originJson = new JsonObject();
+        String origin = headers.getFromMethod();
         if (StringUtils.isNotEmpty(origin)) {
             EventUtils.FromMethodInfo fromMethodInfo = EventUtils.parseFromMethod(origin);
             originJson.put("fromMethod", fromMethodInfo.getEventName());

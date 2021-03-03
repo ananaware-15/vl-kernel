@@ -2,8 +2,7 @@ package com.tracelink.dnp.sdk.context;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.VertxUtils;
-import com.tracelink.dnp.api.context.PrefixLookupManager;
-import com.tracelink.dnp.api.context.headers.membership.CompanyMembership;
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
@@ -11,14 +10,11 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
-import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
-import com.tracelink.dnp.sdk.context.headers.membership.CompanyMembershipImpl;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
-import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
@@ -28,7 +24,6 @@ import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
-import com.tracelink.dnp.sdk.utils.ConsoleContextLogger;
 import com.tracelink.dnp.sdk.utils.LocalFileSystem;
 import com.tracelink.dnp.sdk.utils.SchedulerHolder;
 import com.tracelink.dnp.sdk.utils.TestUtils;
@@ -38,7 +33,6 @@ import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.reactivex.Single;
 import io.vertx.core.Handler;
 import io.vertx.core.file.FileSystem;
-import io.vertx.reactivex.RxHelper;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
@@ -47,14 +41,14 @@ import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.runners.BlockJUnit4ClassRunner;
-import org.mockito.*;
+import org.mockito.Mock;
+import org.mockito.Mockito;
+import org.mockito.Spy;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
@@ -63,9 +57,7 @@ import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
-import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.when;
 import static org.powermock.api.mockito.PowerMockito.whenNew;
 
@@ -144,7 +136,7 @@ public class JsTestBase extends ContextTestHelper {
         super.beforeEach();
         TestUtils.setupThreading();
 
-        var logger = new ConsoleContextLogger(this.getClass().getSimpleName());
+        var logger = UnitTestUtils.createUnitTestLogger(this.getClass());
         contextLogger = Mockito.spy(logger);
 
         PrefixLookupManagerVertex prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);

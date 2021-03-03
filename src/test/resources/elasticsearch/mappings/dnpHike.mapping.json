@@ -72,6 +72,7 @@
               "store": true
             },
             "translations": {
+              "type": "nested",
               "properties": {
                 "language": {
                   "type": "text",

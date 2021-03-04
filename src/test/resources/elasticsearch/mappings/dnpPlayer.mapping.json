@@ -28,13 +28,13 @@
     },
     "id": {
       "type": "text",
-      "index": true,
-      "store": true
+      "index": false,
+      "store": false
     },
     "schemaVersion": {
       "type": "integer",
-      "index": true,
-      "store": true
+      "index": false,
+      "store": false
     },
     "objectType": {
       "type": "text",
@@ -44,8 +44,8 @@
     },
     "objectTypeSchemaVersion": {
       "type": "integer",
-      "index": true,
-      "store": true
+      "index": false,
+      "store": false
     },
     "dataVersion": {
       "type": "integer",

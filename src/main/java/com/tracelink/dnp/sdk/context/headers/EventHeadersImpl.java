@@ -22,7 +22,6 @@ public class EventHeadersImpl implements EventHeaders {
     private final HeadersInternalRequestHeaderV2 eventHeaders;
     private final TLAuthzTokenClient tokenClient;
     private final CallStackUtils callStackUtils;
-    @JsonDeserialize(contentAs = CallStackEntryImpl.class)
     private List<CallStackEntry> stack = null;
 
     /**

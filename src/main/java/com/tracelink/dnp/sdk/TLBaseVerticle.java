@@ -133,9 +133,14 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
                     header.getLicensePlate(),
                     moduleContext
             );
-            var client = new MessageClientRxImpl(logger, header, moduleContext, vertx);
+            var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null);
             return client.publishFactBaseUnsafe(messageType, payload);
         };
+
+        com.tracelink.dnp.adminutils.MessageClient.timerPublishFact = (messageClient, messageType, payload, authzToken,
+                                                                       licensePlate, localizationCode) ->
+            ((MessageClientRxImpl) messageClient).timerPublishFact(messageType, payload,
+                    authzToken, licensePlate, localizationCode);
 
         com.tracelink.dnp.adminutils.EventUtils.createFromMethod = EventUtils::createFromMethod;
 

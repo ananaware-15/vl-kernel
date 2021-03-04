@@ -82,7 +82,7 @@ public class MessageClientBase {
         }
         return NotificationMessageUtils.createFactMessageInternal(
                 MessageUtils.createDNPMessageHeader(header), messageType, payload)
-                .flatMapCompletable(this::sendKafkaMessage);
+                .flatMapCompletable(messageInternal -> sendKafkaMessage(messageInternal, true));
     }
 
     /**
@@ -100,11 +100,11 @@ public class MessageClientBase {
         }
         return NotificationMessageUtils.createFactMessageInternalUnsafe(
                 MessageUtils.createDNPMessageHeader(header), messageType, payload)
-                .flatMapCompletable(this::sendKafkaMessage);
+                .flatMapCompletable(messageInternal -> sendKafkaMessage(messageInternal, true));
     }
 
     /**
-     * The general method to publish Fact via a timer.
+     * The method to publish Fact via a timer payload.
      * Also sets the inherited timer values
      *
      * @param messageType      Message type
@@ -122,7 +122,7 @@ public class MessageClientBase {
         return NotificationMessageUtils.createFactMessageInternal(
                 MessageUtils.createDNPTimerMessageHeader(header, authzToken, licensePlate, localizationCode),
                 messageType, payload)
-                .flatMapCompletable(this::sendKafkaMessage);
+                .flatMapCompletable(messageInternal -> sendKafkaMessage(messageInternal, false));
     }
 
     /**
@@ -139,7 +139,7 @@ public class MessageClientBase {
         }
         return DeciderMessageUtils.createStartMessageInternal(
                 MessageUtils.createDNPMessageHeader(header), messageType, messageService, payload)
-                .flatMapCompletable(this::sendKafkaMessage);
+                .flatMapCompletable(messageInternal -> sendKafkaMessage(messageInternal, true));
     }
 
     /**
@@ -156,24 +156,26 @@ public class MessageClientBase {
                                                  long msUntilExecute, long timerRecurInterval) {
         return MessageTimerUtils
                 .createTimerMessageInternal(header, timerName, messageType, payload, msUntilExecute, timerRecurInterval)
-                .flatMapCompletable(this::sendKafkaMessage);
+                .flatMapCompletable(messageInternal -> sendKafkaMessage(messageInternal, true));
     }
 
-    private Completable sendKafkaMessage(MessageInternal messageInternal) {
+    private Completable sendKafkaMessage(MessageInternal messageInternal, boolean validatePayload) {
         String appName = moduleContext.getAppName();
         String topicName = FilenameUtils.removeExtension(messageInternal
                 .getMpfHeaderInternal()
                 .getPayloadSchemaName());
-        return JsonSchemaManager.getInstance(moduleContext)
-                .validateJson(vertx, appName, messageInternal.getPayload(), topicName, logger)
-                .andThen(mpfs3Helper.saveMPFMessageToS3(messageInternal)
-                        .flatMap(MessageUtils::getKafkaProducerRecord)
-                        .zipWith(kafkaProducer, (record, producer) -> Pair.of(producer, record))
-                        .flatMap(producerRecordPair -> {
-                            KafkaProducer producer = producerRecordPair.getLeft();
-                            KafkaProducerRecord record = producerRecordPair.getRight();
-                            return producer.rxSend(record);
-                        }))
-                .ignoreElement();
+        return validatePayload
+                ? JsonSchemaManager.getInstance(moduleContext)
+                        .validateJson(vertx, appName, messageInternal.getPayload(), topicName, logger)
+                : Completable.complete()
+                        .andThen(mpfs3Helper.saveMPFMessageToS3(messageInternal)
+                                .flatMap(MessageUtils::getKafkaProducerRecord)
+                                .zipWith(kafkaProducer, (record, producer) -> Pair.of(producer, record))
+                                .flatMap(producerRecordPair -> {
+                                    KafkaProducer producer = producerRecordPair.getLeft();
+                                    KafkaProducerRecord record = producerRecordPair.getRight();
+                                    return producer.rxSend(record);
+                                }))
+                        .ignoreElement();
     }
 }

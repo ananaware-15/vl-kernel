@@ -10,8 +10,11 @@ package com.tracelink.dnp.sdk.context.transport;
 
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.MessageClient;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerresponsev1.MessageServiceManagerCancelMessageTimerResponseV1;
+import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerv1.MessageServiceManagerCancelMessageTimerV1;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.utils.functional.Try;
 
@@ -28,9 +31,12 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.CROSS_REGION_HAS_NOT_B
  */
 public class MessageClientImpl extends MessageClientBase implements MessageClient {
 
+    private EventClient eventClient;
+
     public MessageClientImpl(ContextLogger logger, HeadersInternalRequestHeaderV2 header,
-                             ModuleContext moduleContext, Vertx vertx) {
+                             ModuleContext moduleContext, Vertx vertx, EventClient eventClient) {
         super(logger, header, moduleContext, vertx);
+        this.eventClient = eventClient;
     }
 
     // TODO remove, adding so this compiles
@@ -159,5 +165,19 @@ public class MessageClientImpl extends MessageClientBase implements MessageClien
                             .blockingAwait();
                 }
         );
+    }
+
+    /**
+     * Cancels a previously submitted message timer.
+     *
+     * @param timerName Name of the timer being canceled
+     * @return Completable will indicate successful canceling of message timer
+     */
+    @Override
+    public Try<Void> cancelMessageTimer(String timerName) {
+        return Try.run(() -> eventClient.send(CANCEL_MESSAGE_TIMER_TYPE, MESSAGE_SERVICE_MANAGER_APP,
+                        new MessageServiceManagerCancelMessageTimerV1().withTimerName(timerName),
+                        MessageServiceManagerCancelMessageTimerResponseV1.class)
+                .onFailure(ex -> logger.error("Failed to retrieve Solution ID", ex)));
     }
 }

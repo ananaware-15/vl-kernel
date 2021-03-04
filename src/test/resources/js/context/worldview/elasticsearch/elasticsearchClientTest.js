@@ -79,8 +79,8 @@ async function handleEvent(context, event) {
         return {
             'good': JSON.stringify(result),
             'queryDocId': result.jsMultiGetItemResponses[0].id,
-            'sourceAsMapDocId': "sourceAsMap" in result.jsMultiGetItemResponses[0] ?
-                result.jsMultiGetItemResponses[0].sourceAsMap.schemaId +
+            'sourceAsMapKey': "sourceAsMap" in result.jsMultiGetItemResponses[0] ?
+                result.jsMultiGetItemResponses[0].sourceAsMap.schemaId + "_" +
                 result.jsMultiGetItemResponses[0].sourceAsMap.id : 'N/A',
             'found': result.jsMultiGetItemResponses[0].found
         };

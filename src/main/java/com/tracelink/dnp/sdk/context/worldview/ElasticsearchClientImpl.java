@@ -86,7 +86,7 @@ public class ElasticsearchClientImpl extends BaseElasticsearchClient implements 
             MultiGetRequest request = new MultiGetRequest();
             String indexName = getIndexByType(indexType);
             keys.stream()
-                    .map(key -> new MultiGetRequest.Item(indexName, key))
+                    .map(key -> new MultiGetRequest.Item(indexName, generateDocId(key)))
                     .forEach(request::add);
             return restHighLevelClient.mget(request, RequestOptions.DEFAULT);
         });
@@ -101,7 +101,7 @@ public class ElasticsearchClientImpl extends BaseElasticsearchClient implements 
             BulkRequest request = new BulkRequest();
             String indexName = getIndexByType(indexType);
             keys.stream()
-                    .map(key -> new DeleteRequest(indexName, key))
+                    .map(key -> new DeleteRequest(indexName, generateDocId(key)))
                     .forEach(request::add);
             return restHighLevelClient.bulk(request, RequestOptions.DEFAULT);
         });
@@ -143,7 +143,7 @@ public class ElasticsearchClientImpl extends BaseElasticsearchClient implements 
             List<ElasticsearchValidationResult> failures = toJson.getOrDefault(Boolean.FALSE, Collections.emptyList());
 
             if (failures.size() > 0) {
-                throw new ElasticsearchValidationException("unable to validate 1 or more supplied docs", failures);
+                throw new ElasticsearchValidationException("unable to validate 1 or more supplied input", failures);
             }
 
             successes.stream().map(s -> s.getResult().get().getMap())

@@ -99,7 +99,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.6.0</version>
+            <version>1.10.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>
@@ -721,6 +721,8 @@
                         <param>schemas/events/network-administration:get-solutionId-response:v1</param>
 
                         <param>schemas/types/message-service-manager:timerMessagePayload:v1</param>
+                        <param>schemas/events/message-service-manager:cancel-message-timer:v1</param>
+                        <param>schemas/events/message-service-manager:cancel-message-timer-response:v1</param>
                     </schemas>
                 </configuration>
                 <executions>

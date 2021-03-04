@@ -82,7 +82,7 @@ public class MessageClientBase {
         }
         return NotificationMessageUtils.createFactMessageInternal(
                 MessageUtils.createDNPMessageHeader(header), messageType, payload)
-                .flatMapCompletable(messageInternal -> sendKafkaMessage(messageInternal, true));
+                .flatMapCompletable(this::sendKafkaMessage);
     }
 
     /**
@@ -100,7 +100,7 @@ public class MessageClientBase {
         }
         return NotificationMessageUtils.createFactMessageInternalUnsafe(
                 MessageUtils.createDNPMessageHeader(header), messageType, payload)
-                .flatMapCompletable(messageInternal -> sendKafkaMessage(messageInternal, true));
+                .flatMapCompletable(this::sendKafkaMessage);
     }
 
     /**
@@ -139,7 +139,7 @@ public class MessageClientBase {
         }
         return DeciderMessageUtils.createStartMessageInternal(
                 MessageUtils.createDNPMessageHeader(header), messageType, messageService, payload)
-                .flatMapCompletable(messageInternal -> sendKafkaMessage(messageInternal, true));
+                .flatMapCompletable(this::sendKafkaMessage);
     }
 
     /**
@@ -156,26 +156,44 @@ public class MessageClientBase {
                                                  long msUntilExecute, long timerRecurInterval) {
         return MessageTimerUtils
                 .createTimerMessageInternal(header, timerName, messageType, payload, msUntilExecute, timerRecurInterval)
-                .flatMapCompletable(messageInternal -> sendKafkaMessage(messageInternal, true));
+                .flatMapCompletable(this::sendKafkaMessage);
     }
 
+    /**
+     * Submits the message to Kafka and S3
+     * Will always validate the message payload
+     *
+     * @param messageInternal Message to submit
+     * @return Completable for success of submitting the message
+     */
+    private Completable sendKafkaMessage(MessageInternal messageInternal) {
+        return sendKafkaMessage(messageInternal, true);
+    }
+
+    /**
+     * Submits the message to Kafka and S3
+     *
+     * @param messageInternal Message to submit
+     * @param validatePayload Flag for validating the payload
+     * @return Completable for success of submitting the message
+     */
     private Completable sendKafkaMessage(MessageInternal messageInternal, boolean validatePayload) {
-        String appName = moduleContext.getAppName();
         String topicName = FilenameUtils.removeExtension(messageInternal
                 .getMpfHeaderInternal()
                 .getPayloadSchemaName());
-        return validatePayload
+
+        return (validatePayload
                 ? JsonSchemaManager.getInstance(moduleContext)
-                        .validateJson(vertx, appName, messageInternal.getPayload(), topicName, logger)
-                : Completable.complete()
-                        .andThen(mpfs3Helper.saveMPFMessageToS3(messageInternal)
-                                .flatMap(MessageUtils::getKafkaProducerRecord)
-                                .zipWith(kafkaProducer, (record, producer) -> Pair.of(producer, record))
-                                .flatMap(producerRecordPair -> {
-                                    KafkaProducer producer = producerRecordPair.getLeft();
-                                    KafkaProducerRecord record = producerRecordPair.getRight();
-                                    return producer.rxSend(record);
-                                }))
-                        .ignoreElement();
+                .validateJson(vertx, moduleContext.getAppName(), messageInternal.getPayload(), topicName, logger)
+                : Completable.complete())
+                .andThen(mpfs3Helper.saveMPFMessageToS3(messageInternal)
+                        .flatMap(MessageUtils::getKafkaProducerRecord)
+                        .zipWith(kafkaProducer, (record, producer) -> Pair.of(producer, record))
+                        .flatMap(producerRecordPair -> {
+                            KafkaProducer producer = producerRecordPair.getLeft();
+                            KafkaProducerRecord record = producerRecordPair.getRight();
+                            return producer.rxSend(record);
+                        }))
+                .ignoreElement();
     }
 }

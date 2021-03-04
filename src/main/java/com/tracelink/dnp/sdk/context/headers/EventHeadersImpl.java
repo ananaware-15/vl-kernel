@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.context.headers;
 
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.tracelink.dnp.api.context.headers.CallStackEntry;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.membership.ApplicationMembership;

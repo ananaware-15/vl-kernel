@@ -55,7 +55,6 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
     private final String appName = "s3ClientApp-Tester";
     private final String dataspace = "default";
     static String solutionId = "solutionId";
-    private final String testKey = "testPutAndGetModeledObject_Linking";
 
     public S3ClientRx createS3ClientsUnderTest(boolean isLinkingOn, Set<String> linkingOffObjectTypes) throws Exception {
         MeterRegistry registry = Mockito.mock(MeterRegistry.class);
@@ -149,10 +148,24 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
 
     @Test
     public void testPutAndGetModeledObject_LinkingOnTrue_hasNoAccess() throws Exception {
+        String testKey = "testPutAndGetModeledObject_LinkingOnTrue_hasNoAccess";
         S3ClientRx clientUnderTest = createS3ClientsUnderTest(true, Sets.newHashSet());
-        TestResult testResult = testPutAndGetModeledObject(clientUnderTest);
-        Assert.assertTrue(testResult.getEmpty());
-        Assert.assertNull(testResult.getException());
+
+        TestResult testResult1 = putModeledObject(clientUnderTest, testKey);
+
+        // mock metadata with wrong owner id
+        Map<String, String> metadata = new HashMap<>();
+        metadata.put("schemaId", "dog-schema.json");
+        metadata.put("schemaVersion", "1");
+        metadata.put("objectType", "dog-schema");
+        metadata.put("ownerId", "wrong-owner-id");
+
+        PowerMockito.doReturn(Single.just(metadata))
+                .when(clientUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
+
+        TestResult testResult2 = getModeledObject(clientUnderTest, testKey);
+        Assert.assertTrue(testResult2.getEmpty());
+        Assert.assertNull(testResult2.getException());
 
         S3ClientRx cleanUpS3Client = createS3ClientsUnderTest(false, Sets.newHashSet());
         cleanUpS3Client.deleteObject(S3TypeEnum.DYNAMIC, testKey)
@@ -161,8 +174,9 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
 
     @Test
     public void testPutAndGetModeledObject_LinkingOnFalse_hasAccess() throws Exception {
+        String testKey = "testPutAndGetModeledObject_LinkingOnFalse_hasAccess";
         S3ClientRx clientUnderTest = createS3ClientsUnderTest(false, Sets.newHashSet());
-        TestResult testResult = testPutAndGetModeledObject(clientUnderTest);
+        TestResult testResult = testPutAndGetModeledObject(clientUnderTest, testKey);
         Assert.assertNotNull(testResult.getResult());
         Assert.assertNull(testResult.getException());
 
@@ -175,9 +189,9 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
     public void testPutAndGetModeledObject_LinkingOffObject_hasAccess() throws Exception {
         Set<String> linkingOffObjectTypes = new HashSet<>();
         linkingOffObjectTypes.add("dog-schema.json");
-
+        String testKey = "testPutAndGetModeledObject_LinkingOffObject_hasAccess";
         S3ClientRx clientUnderTest = createS3ClientsUnderTest(true, linkingOffObjectTypes);
-        TestResult testResult = testPutAndGetModeledObject(clientUnderTest);
+        TestResult testResult = testPutAndGetModeledObject(clientUnderTest, testKey);
         Assert.assertNotNull(testResult.getResult());
         Assert.assertNull(testResult.getException());
 
@@ -185,7 +199,7 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
                 .test().awaitCount(1).assertValue(true);
     }
 
-    private TestResult testPutAndGetModeledObject(S3ClientRx clientUnderTest) {
+    private TestResult testPutAndGetModeledObject(S3ClientRx clientUnderTest, String testKey) {
 
         JsonObject jsonObject = new JsonObject()
                 .put("schemaId", "dog-schema.json")
@@ -232,6 +246,59 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
                 .test().awaitCount(1);
 
         return new TestResult(out2[0], err2[0], empty2[0]);
+    }
+
+    private TestResult putModeledObject(S3ClientRx clientUnderTest, String testKey) {
+
+        JsonObject jsonObject = new JsonObject()
+                .put("schemaId", "dog-schema.json")
+                .put("schemaVersion", 1)
+                .put("objectType", "dog-schema")
+                .put("data", new JsonObject()
+                        .put("partnerNodeId", ownerId)
+                        .put("name", "Snoopy")
+                        .put("breed", "Shih-tzu"));
+
+
+        // put the object
+        final Object[] out1 = {null};
+        final Throwable[] err1 = {null};
+        clientUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
+                .doOnSuccess(response -> {
+                    out1[0] = response;
+                    Assert.assertNotNull(response);
+                })
+                .doOnError(throwable -> {
+                    err1[0] = throwable;
+                    Assert.fail();
+                })
+                .test().awaitCount(1);
+        Assert.assertNotNull(out1[0]);
+        Assert.assertNull(err1[0]);
+
+        return new TestResult(out1[0], err1[0], null);
+    }
+
+    private TestResult getModeledObject(S3ClientRx clientUnderTest, String testKey) {
+        // try to get the object
+        final Object[] out1 = {null};
+        final Throwable[] err1 = {null};
+        final Boolean[] empty1 = {false};
+        clientUnderTest.getModeledObject(S3TypeEnum.DYNAMIC, testKey)
+                .doOnSuccess(response -> {
+                    out1[0] = response;
+                })
+                .doOnError(throwable -> {
+                    err1[0] = throwable;
+                })
+                .isEmpty()
+                .map(isEmpty -> {
+                    empty1[0] = isEmpty;
+                    return isEmpty;
+                })
+                .test().awaitCount(1);
+
+        return new TestResult(out1[0], err1[0], empty1[0]);
     }
 
 }

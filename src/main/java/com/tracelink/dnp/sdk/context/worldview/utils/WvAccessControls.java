@@ -118,7 +118,6 @@ public class WvAccessControls {
         var requestAccessControlBuilder =
                 RequestAccessControl.builder(targetObjectId,
                         dnpHeaderData.getOwnerId(),
-                        "",
                         isLinkingOn,
                         linkingOffObjectTypes,
                         isUpdate

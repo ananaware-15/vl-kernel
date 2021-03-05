@@ -293,6 +293,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
      */
     private TLDBDataLoader createDataLoader(TLDatabaseRx db,
                                             com.tracelink.wv.common.model.context.ReadContext readContext) {
+
         return new TLDBDataLoader(cacheAdapter.getTldbDataCacheConfig()) {
             ReadResult readResult;
             @Override
@@ -583,16 +584,22 @@ public class TLDBDelegator implements SchemaRepoObserver {
                      })
                      //get the pks that satisfy the query
                      .flatMap(blender -> queryWithDbOnly(db, blender.queryWithScope, blender.readContext)
+                             .doOnError(t -> defaultLogger.error("queryWithDbOnly err", t))
                              .map(readResult -> {
                                  blender.setRequestedPks(getPksFrom((WorldviewReadResultImpl) readResult));
                                  blender.setDbReadResult((WorldviewReadResultImpl)readResult);
                                  return blender;
-                             }).toMaybe()
-                             .switchIfEmpty(Single.just(blender)))
-                     //now that we have the keys, get records from cache (or loader if key not found in cache)
+                             }))
+                     //now we have keys, pagingInfo, and facets - get docs from cache (or use loader to get from db)
                      .flatMap(blender -> cacheAdapter.getWithLoader(Set.copyOf(blender.getRequestedPks()),
                                                                     loader,
-                                                                    defaultLogger))
+                                                                    defaultLogger)
+                             .doOnError(t -> defaultLogger.error("getWithLoader err", t))
+                             .flatMap(rr -> {
+                                 // to ensure we retain the pagingInfo and facets, inject the documents found
+                                 // in the cache into the "keyOnly" readResult
+                                 return Single.<ReadResult>just(blender.dbReadResult.setDocuments(rr.documents()));
+                             }))
                      .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }
 

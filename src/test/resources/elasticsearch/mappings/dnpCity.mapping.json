@@ -15,6 +15,11 @@
       "index": true,
       "store": true
     },
+    "contextualOwnerId": {
+      "type": "text",
+      "index": true,
+      "store": true
+    },
     "schemaId": {
       "type": "text",
       "analyzer": "standard",

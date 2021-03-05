@@ -20,6 +20,9 @@
     "ownerId": {
       "es_type": "text"
     },
+    "contextualOwnerId": {
+      "es_type": "text"
+    },
     "dataspace": {
       "es_type": "text"
     },

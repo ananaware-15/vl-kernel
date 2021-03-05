@@ -94,7 +94,7 @@ public class DnpHeaderDataAdapter implements DnpHeaderData {
     }
 
     @Override
-    public String getContextualOwnerId() {
+    public String getContextualOwner() {
         return notNull(eventHeaders) ? eventHeaders.contextualOwner() :
                 messageHeaderInternal.getContextualOwner();
     }

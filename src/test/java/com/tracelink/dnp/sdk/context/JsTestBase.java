@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.VertxUtils;
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
@@ -22,7 +23,6 @@ import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
-import com.tracelink.dnp.sdk.utils.ConsoleContextLogger;
 import com.tracelink.dnp.sdk.utils.LocalFileSystem;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -133,7 +133,7 @@ public class JsTestBase extends ContextTestHelper {
         super.beforeEach();
         TestUtils.setupThreading();
 
-        var logger = new ConsoleContextLogger(this.getClass().getSimpleName());
+        var logger = UnitTestUtils.createUnitTestLogger(this.getClass());
         contextLogger = Mockito.spy(logger);
 
         PrefixLookupManagerVertex prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);

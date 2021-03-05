@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.graal;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.adminutils.annotations.JsExport;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
@@ -222,6 +223,8 @@ public class GraalEngine {
         final Source arrayBuffer = Source.create("js", "ArrayBuffer");
 
         hostAccess = HostAccess.newBuilder(HostAccess.EXPLICIT)
+                .allowAccessAnnotatedBy(JsExport.class)
+                .allowImplementationsAnnotatedBy(JsExport.class)
                 // map native JSON Object to Vert.x JSONObject
                 .targetTypeMapping(
                         Map.class,

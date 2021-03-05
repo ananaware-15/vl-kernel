@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
@@ -44,7 +45,6 @@ import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
-import com.tracelink.dnp.sdk.utils.ConsoleContextLogger;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.JsUtils;
@@ -235,7 +235,7 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
 
         AtomicReference<DnpContextJs> dnpContextJsSpy = new AtomicReference<>();
         AtomicReference<ContextLogger> loggerSpy = new AtomicReference<>();
-        ContextLogger childLoggerSpy = Mockito.spy(new ConsoleContextLogger(getClass()));
+        ContextLogger childLoggerSpy = Mockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
         appScanner.performScan()
                 .flatMapCompletable(results -> jsVerticleDelegate.registerHandlersAndAppModules(moduleContext, results))
                 .andThen(Completable.fromRunnable(() -> {
@@ -300,8 +300,8 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                 new TLAppScanner(coreVertx, moduleContext, annotationProcessor, getBasePackage(), contextLogger);
 
         AtomicReference<DnpContextJs> dnpContextJsSpy = new AtomicReference<>();
-        ContextLogger childLoggerSpy = Mockito.spy(new ConsoleContextLogger(getClass()));
-        ContextLogger logger = Mockito.spy(new ConsoleContextLogger(getClass()));
+        ContextLogger childLoggerSpy = Mockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
+        ContextLogger logger = Mockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
         PowerMockito.when(logger.createChildLogger()).thenReturn(childLoggerSpy);
 
         appScanner.performScan()

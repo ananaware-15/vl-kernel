@@ -182,7 +182,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         baseLogger.debug("Setup Messaging Thread Pool");
         setupMessageThreadPoolIfNecessary();
 
-        baseLogger.debug("Setup unsafe publishing lambda");
+        baseLogger.debug("Setup unsafe publishing lambdas");
         com.tracelink.dnp.adminutils.MessageClient.publishFactUnsafe = (header, messageType, payload) -> {
             var logger = Utils.createLogger(
                     header.getDataspace(),
@@ -192,9 +192,14 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
                     header.getLicensePlate(),
                     moduleContext
             );
-            var client = new MessageClientRxImpl(logger, header, moduleContext, vertx);
+            var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null);
             return client.publishFactBaseUnsafe(messageType, payload);
         };
+
+        com.tracelink.dnp.adminutils.MessageClient.timerPublishFact = (messageClient, messageType, payload, authzToken,
+                                                                       licensePlate, localizationCode) ->
+                ((MessageClientRxImpl) messageClient).timerPublishFact(messageType, payload,
+                        authzToken, licensePlate, localizationCode);
 
         // NOTE: the use of defer here, since we want to chain completables
         // but wait for the previous one to complete

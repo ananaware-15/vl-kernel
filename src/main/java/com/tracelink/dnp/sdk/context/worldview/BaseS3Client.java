@@ -34,7 +34,6 @@ import com.tracelink.dnp.sdk.utils.CaseUtils;
 import com.tracelink.dnp.sdk.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.factgen.FactGenerator;
@@ -1162,7 +1161,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
         // populate the required fields
         String schemaId = null;
-        String onBehalfOfApplication = StringUtils.isNotEmpty(contextualOwnerId) && !contextualOwnerId.equals(ownerId)
+        String onBehalfOfApplication = StringUtils.isNotEmpty(contextualOwner) && !contextualOwner.equals(ownerId)
                 ? application
                 : "";
         String reasonForChange = "";

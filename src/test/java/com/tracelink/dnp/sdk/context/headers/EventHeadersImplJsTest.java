@@ -113,6 +113,7 @@ public class EventHeadersImplJsTest extends JsTestBase {
                 .withType(STACK_ENTRY_TYPE));
         TLCollection<CallStackEntry> callStackCollection = new TLCollectionImpl<>(callStack);
 
+        // Mock headers
         var eventHeaders = Mockito.mock(EventHeadersImpl.class);
         Mockito.when(eventHeaders.companyMemberships()).thenReturn(companyMembershipCollection);
         Mockito.when(eventHeaders.applicationMemberships()).thenReturn(applicationMembershipCollection);

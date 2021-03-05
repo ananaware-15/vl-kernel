@@ -151,7 +151,7 @@ public class MPFMessageControllerBuilder {
      * @return Built DNPContext stored in a Maybe
      */
     private Maybe<TLContext> buildTlContextMaybe(DnpContextBuilder.BuilderType type) {
-        var headers = MessageUtils.getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal(), moduleContext);
+        var headers = MessageUtils.getHeadersFromMessage(messageInternal, moduleContext);
         return DnpContextBuilder.ofType(type)
                 .withConfig(moduleConfig)
                 .withHeader(headers)

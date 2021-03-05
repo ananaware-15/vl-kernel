@@ -5,7 +5,6 @@ import com.tracelink.dnp.api.context.transport.MessageClient;
 import com.tracelink.dnp.api.context.transport.SQSSubscriberClient;
 import com.tracelink.dnp.api.context.transport.TransportClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 
 public class TransportClientImpl implements TransportClient {
 
@@ -21,7 +20,7 @@ public class TransportClientImpl implements TransportClient {
     public TransportClientImpl(DnpContextBuilder builder) {
         this.eventClient = createEventClient(builder);
         this.messageClient =  new MessageClientImpl(builder.getLogger(), builder.getHeader(),
-                builder.getModuleContext(), builder.getVertx());
+                builder.getModuleContext(), builder.getVertx(), eventClient);
         this.sqsSubscriberClient = null;    // TODO
     }
 
@@ -41,6 +40,6 @@ public class TransportClientImpl implements TransportClient {
     }
 
     private EventClient createEventClient(DnpContextBuilder builder) {
-        return new EventClientImpl(builder, PrefixLookupRegistry.getPrefixLookupManager());
+        return new EventClientImpl(builder);
     }
 }

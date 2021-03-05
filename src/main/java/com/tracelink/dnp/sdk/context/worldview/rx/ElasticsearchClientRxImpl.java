@@ -39,7 +39,6 @@ import org.elasticsearch.search.builder.SearchSourceBuilder;
 import org.elasticsearch.search.fetch.subphase.FetchSourceContext;
 
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -129,19 +128,16 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      */
     public Single<MultiGetResponse> get(ESIndexTypeEnum indexType, List<String> keys) {
         Single<MultiGetResponse> action = Single.fromCallable(() -> {
-            var indexedDocs = getInternal(restHighLevelClient, indexType, new HashSet<>(keys));
-            var accessControlCheckResult = getAccessControlValidationResult(indexedDocs);
-            var accessControlFailures = accessControlCheckResult.getOrDefault(Boolean.FALSE, Collections.emptyList());
-            handleValidationFailures(accessControlFailures);
+            validateKeysAndAccessControl(restHighLevelClient, indexType, keys);
 
             MultiGetRequest request = new MultiGetRequest();
             String indexName = getIndexByType(indexType);
             keys.stream()
-                    .map(key -> new MultiGetRequest.Item(indexName, key)
+                    .map(key -> new MultiGetRequest.Item(indexName, generateDocId(key))
                             .fetchSourceContext(new FetchSourceContext(
                                     true,
                                     new String[]{},
-                                    new String[]{APP_NAME, DATASPACE, OWNER_ID})))
+                                    new String[]{APP_NAME, DATASPACE, OWNER_ID, CONTEXTUAL_OWNER_ID})))
                     .forEach(request::add);
             return request;
         }).flatMap(request -> restHighLevelClientRx.rxMgetAsync(request, RequestOptions.DEFAULT));
@@ -154,14 +150,12 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      */
     public Single<BulkResponse> delete(ESIndexTypeEnum indexType, List<String> keys) {
         Single<BulkResponse> action = Single.fromCallable(() -> {
-            var indexedDocs = getInternal(restHighLevelClient, indexType, new HashSet<>(keys));
-            var accessControlCheckResult = getAccessControlValidationResult(indexedDocs);
-            var accessControlFailures = accessControlCheckResult.getOrDefault(Boolean.FALSE, Collections.emptyList());
-            handleValidationFailures(accessControlFailures);
+            validateKeysAndAccessControl(restHighLevelClient, indexType, keys);
+
             BulkRequest request = new BulkRequest();
             String indexName = getIndexByType(indexType);
             keys.stream()
-                    .map(key -> new DeleteRequest(indexName, key))
+                    .map(key -> new DeleteRequest(indexName, generateDocId(key)))
                     .forEach(request::add);
             return request;
         }).flatMap(request -> restHighLevelClientRx.rxBulkAsync(request, RequestOptions.DEFAULT));
@@ -224,7 +218,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 searchSourceBuilder.parseXContent(parser);
             }
 
-            searchSourceBuilder.fetchSource(new String[]{}, new String[]{APP_NAME, DATASPACE, OWNER_ID});
+            searchSourceBuilder.fetchSource(new String[]{}, new String[]{APP_NAME, DATASPACE, OWNER_ID,
+                    CONTEXTUAL_OWNER_ID});
 
             var searchRequest = new SearchRequest()
                     .indices(getIndexByType(indexType))
@@ -313,6 +308,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 mitem.put(APP_NAME, dnpHeaderData.getAppName());
                 mitem.put(DATASPACE, dnpHeaderData.getDataSpace());
                 mitem.put(OWNER_ID, dnpHeaderData.getOwnerId());
+                mitem.put(CONTEXTUAL_OWNER_ID, dnpHeaderData.getContextualOwner());
                 DocWriteRequest<?> req =
                         opType == DocWriteRequest.OpType.UPDATE
                                 ? toUpdateRequest(getIndexByType(indexType), mitem) :
@@ -330,7 +326,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 .map(s -> s.getResult().get().getMap())
                 .filter(mapItem -> mapItem.get("id") != null)
                 .collect(Collectors.toMap(
-                        mapItem -> String.format("%s%s", mapItem.get(SCHEMA_ID), mapItem.get("id")),
+                        mapItem -> generateDocId(mapItem.get(SCHEMA_ID).toString(), mapItem.get("id").toString()),
                         mapItem -> {
                             // need to convert JsonObject to map in the data node as well
                             var docMap = mapItem;

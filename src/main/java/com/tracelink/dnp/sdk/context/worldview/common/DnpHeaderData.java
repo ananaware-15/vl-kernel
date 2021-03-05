@@ -18,5 +18,5 @@ public interface DnpHeaderData {
 
     String getProcessNetworkId();
 
-    String getContextualOwnerId();
+    String getContextualOwner();
 }

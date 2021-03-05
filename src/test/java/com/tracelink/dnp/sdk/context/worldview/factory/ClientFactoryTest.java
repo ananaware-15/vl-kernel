@@ -12,8 +12,9 @@ import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImplTest;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
-import com.tracelink.dnp.sdk.exceptions.ElasticsearchMappingLoadingException;
+import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -52,13 +53,16 @@ import java.util.List;
 import static com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImplTest.*;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.any;
 import static org.powermock.api.mockito.PowerMockito.spy;
 
 @Ignore
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
-@PrepareForTest({ClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class})
+@PrepareForTest({ClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
+ElasticsearchUtils.class})
 public class ClientFactoryTest {
 
     private static RestHighLevelClient restHighLevelClient;
@@ -133,12 +137,8 @@ public class ClientFactoryTest {
     @Test
     public void testLoadMappingsIntoElasticsearch() throws Exception {
 
-        String dnpUserMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUser.mapping.json");
-        String dnpHikeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHike.mapping.json");
-        List<String> mappings = List.of(dnpUserMapping, dnpHikeMapping);
-        PowerMockito.doReturn(mappings).when(clientFactoryMock, "getElasticsearchMapping");
-
-        List<AcknowledgedResponse> response = clientFactoryMock.loadElasticsearchMapping(restHighLevelClient);
+        List<AcknowledgedResponse> response = ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient,
+                vertx, "appName", contextLogger);
         assertTrue(response.get(0).isAcknowledged());
 
         Request mappingRequest = new Request("GET",
@@ -154,7 +154,7 @@ public class ClientFactoryTest {
                 .getJsonObject("username").getString("type"));
     }
 
-    @Test(expected = ElasticsearchMappingLoadingException.class)
+    @Test(expected = ElasticsearchInitializationException.class)
     public void testLoadMappingsFieldWithConflictingType() throws Exception {
 
         String dnpUserMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUser.mapping.json");
@@ -162,12 +162,14 @@ public class ClientFactoryTest {
         String schemaIdTypeConflictMapping = ResourceUtils
                 .loadResource("/elasticsearch/additional_mappings/schemaIdTypeConflict.mapping.json");
         List<String> mappings = List.of(dnpUserMapping, dnpHikeMapping, schemaIdTypeConflictMapping);
-        PowerMockito.doReturn(mappings).when(clientFactoryMock, "getElasticsearchMapping");
+        PowerMockito.spy(ElasticsearchUtils.class);
+        BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(any(), anyString(), any())).willReturn(mappings);
 
         try {
-            clientFactoryMock.loadElasticsearchMapping(restHighLevelClient);
-        } catch (ElasticsearchMappingLoadingException exception) {
-            assert(exception.getMessage().contains("Cannot initialize elasticsearch mappings"));
+            ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient,
+                    vertx, "appName", contextLogger);
+        } catch (ElasticsearchInitializationException exception) {
+            assert(exception.getMessage().contains("Cannot initialize Elasticsearch mappings"));
             throw exception;
         }
     }

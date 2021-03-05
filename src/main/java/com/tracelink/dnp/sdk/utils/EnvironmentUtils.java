@@ -11,7 +11,7 @@ public class EnvironmentUtils {
     private static final int EVENT_RETRIES = getValue("EVENT_RETRIES", 5);
     private static final int MESSAGE_RETRIES = getValue("MESSAGE_RETRIES", 5);
     private static final int EVENT_PROCESSOR_BUFFER_SIZE = getValue("EVENT_PROCESSOR_BUFFER_SIZE", 256);
-    private static final int THREAD_POOL_SIZE = getValue("THREAD_POOL_SIZE", 20);
+    private static final int THREAD_POOL_SIZE = getValue("THREAD_POOL_SIZE", 300);
     private static final int KERNEL_THREAD_POOL_SIZE = getValue("KERNEL_THREAD_POOL_SIZE", 100);
 
     /**

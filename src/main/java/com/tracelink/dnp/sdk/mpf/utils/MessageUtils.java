@@ -183,6 +183,8 @@ public class MessageUtils {
                 .withTraceId(dnpMessageHeaderInternal.getTraceId())
                 .withContextualOwner(dnpMessageHeaderInternal.getContextualOwner())
                 .withProcessNetworkId(dnpMessageHeaderInternal.getProcessNetworkId())
+                .withPartnerNetworkNodeId(dnpMessageHeaderInternal.getPartnerNetworkNodeId())
+                .withBusinessObjectTypeId(dnpMessageHeaderInternal.getBusinessProcessTypeId())
                 .withContext(contextV2)
                 .withIsMock(false)
                 .withAdditionalProperty(EventUtils.HEADER_MESSAGE_TYPE_KEY, mpfHeaderInternal.getInputMessageType());

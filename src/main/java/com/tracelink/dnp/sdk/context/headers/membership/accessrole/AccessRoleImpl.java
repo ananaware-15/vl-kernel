@@ -2,6 +2,8 @@ package com.tracelink.dnp.sdk.context.headers.membership.accessrole;
 
 import com.tracelink.dnp.api.context.headers.membership.accessrole.AccessRole;
 import com.tracelink.dnp.api.context.headers.membership.accessrole.Permission;
+import com.tracelink.dnp.api.util.TLCollection;
+import com.tracelink.dnp.sdk.utils.TLCollectionImpl;
 import org.graalvm.polyglot.HostAccess;
 
 import java.util.ArrayList;
@@ -13,7 +15,7 @@ public class AccessRoleImpl implements AccessRole {
     private String id;
     private String name;
     private String networkNodeId;
-    private List<Permission> permissions = new ArrayList<>();
+    private TLCollection<Permission> permissions = new TLCollectionImpl<>(new ArrayList<>());
 
     /**
      * Map an AccessRole from the format AuthZ uses to build the token into the Opus API format.
@@ -77,16 +79,16 @@ public class AccessRoleImpl implements AccessRole {
 
     @Override
     @HostAccess.Export
-    public List<Permission> permissions() {
+    public TLCollection<Permission> permissions() {
         return permissions;
     }
 
     public void setPermissions(List<Permission> permissions) {
-        this.permissions = permissions;
+        this.permissions = new TLCollectionImpl<>(permissions);
     }
 
     public AccessRoleImpl withPermissions(List<Permission> permissions) {
-        this.permissions = permissions;
+        this.permissions = new TLCollectionImpl<>(permissions);
         return this;
     }
 }

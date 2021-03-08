@@ -20,8 +20,8 @@ import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
-import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.transport.EventClientImplTest;
@@ -110,8 +110,9 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 @PrepareForTest({MPFConfigRetrieverRegistry.class, ProducerRegistry.class, KafkaProducer.class, ApplicationHealthCheck.class,
-        EnvironmentUtils.class, TLDBDelegatorsCache.class, PojoSchemaUtils.class, Schedulers.class, JsonSchemaManager.class})
-public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
+        EnvironmentUtils.class, TLDBDelegatorsCache.class, PojoSchemaUtils.class, Schedulers.class, JsonSchemaManager.class,
+        DnpApplicationVerticleDelegateJs.class})
+public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
     private static final String appName = "qe";
     private static final String moduleName = "module-qe";
 
@@ -210,10 +211,13 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
         TLDBDelegatorsCache.getInstance().init(new io.vertx.reactivex.core.Vertx(vertx));
         contextLogger = PowerMockito.mock(ContextLogger.class);
 
-        jsVerticleDelegate = new DnpApplicationVerticleDelegateJs(parentVerticle);
+        jsVerticleDelegate = PowerMockito.spy(new DnpApplicationVerticleDelegateJs(parentVerticle));
         jsVerticleDelegate.initialize(moduleContext)
                 .test()
                 .assertNoErrors();
+
+        var pool = createGraalContextPool(contextLogger);
+        PowerMockito.doReturn(pool).when(jsVerticleDelegate, "createGraalContextPool", anyString());
     }
 
     @After

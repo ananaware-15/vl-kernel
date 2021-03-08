@@ -20,6 +20,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.S3MetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -97,6 +98,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * @param policyClientRx          The policyClient to use when checking authz policies
      * @param solutionClientRx        The solutionClientRx to get the solutionId
      * @param eventClientRx           The eventClientRx to fetch schemas, models and business rules from MDM
+     * @param wvFactGenerationConfig  Wv Fact Generation Config
      * @param wvAccessControls        The access control parameters
      * @param contextLogger           context logger {@link ContextLogger}
      */
@@ -112,12 +114,12 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             SolutionClientRx solutionClientRx,
             EventClientRx eventClientRx,
             MessageClientRx messageClientRx,
-            boolean isFactGenerationDisabled,
+            WvFactGenerationConfig wvFactGenerationConfig,
             WvAccessControls wvAccessControls,
             ContextLogger contextLogger,
             ModuleContext moduleContext) {
         super(vertx, headers, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
-                worldviewMetricRegistry, messageClientRx, isFactGenerationDisabled, wvAccessControls, moduleContext);
+                worldviewMetricRegistry, messageClientRx, wvFactGenerationConfig, wvAccessControls, moduleContext);
         this.policyClientRx = policyClientRx;
         this.solutionClientRx = solutionClientRx;
         this.eventClientRx = eventClientRx;
@@ -155,7 +157,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 builder.getSolutionClientRx(),
                 builder.getEventClientRx(),
                 builder.getMessageClientRx(),
-                builder.isFactGenerationDisabled(),
+                builder.getWvFactGenerationConfig(),
                 builder.getWvAccessControls(),
                 builder.getContextLogger(),
                 builder.getModuleContext());
@@ -876,10 +878,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         return validateJsonObject(jsonObject).get();
                     }).map(isValid -> extractMetadataFromJsonObject(jsonObject))
                     .map(metadata -> {
-                        metadata.put(OWNER_ID, ownerId);
-                        if (processNetworkIdExists.get() && processNetworkId != null) {
-                            metadata.put(PROCESS_NETWORK_ID, processNetworkId);
-                        }
                         jsonObject.forEach(entry -> {
                             String key = entry.getKey();
                             if (key.equals(JsonAttributes.DATA)) {
@@ -893,6 +891,18 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 metadata.put("schema-" + key, entry.getValue().toString());
                             }
                         });
+                        // put ownerId
+                        metadata.put(OWNER_ID, ownerId);
+                        metadata.put("schema-" + OWNER_ID, ownerId);
+                        // put contextualOwnerId
+                        if (StringUtils.isNotEmpty(contextualOwner)) {
+                            metadata.put(CONTEXTUAL_OWNER_ID, contextualOwner);
+                            metadata.put("schema-" + CONTEXTUAL_OWNER_ID, contextualOwner);
+                        }
+                        // put processNetworkId
+                        if (processNetworkIdExists.get() && processNetworkId != null) {
+                            metadata.put(PROCESS_NETWORK_ID, processNetworkId);
+                        }
                         return convertMetadataKeysToSnakeCase(metadata);
                     })
                     // get byte array of the object to store on S3
@@ -909,7 +919,31 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 getModeledObjectInternal(s3TypeEnum, keyRelative)
                                         .map(objFromStore -> {
                                             objectFromStore.set(objFromStore);
-                                            return objectFromStore;
+                                            // throw an exception if the request has a different PARTNER_NODE_ID
+                                            String partnerNodeIdInRequest = jsonObject.getJsonObject("data")
+                                                    .getString(PARTNER_NODE_ID);
+                                            String partnerNodeIdInObject = objFromStore
+                                                    .getString(PARTNER_NODE_ID);
+                                            if (StringUtils.isNotEmpty(partnerNodeIdInRequest)
+                                                    && StringUtils.isNotEmpty(partnerNodeIdInObject)
+                                                    && !partnerNodeIdInRequest.equals(partnerNodeIdInObject)) {
+                                                return Single.error(new BadRequestException(PARTNER_NODE_ID
+                                                        + " is immutable field and the value of this field has been set"
+                                                        + " and cannot be updated"));
+                                            }
+                                            // throw an exception if the request has a different PROCESS_NETWORK_ID
+                                            String processNetworkIdInRequest = jsonObject
+                                                    .getString(PROCESS_NETWORK_ID);
+                                            String processNetworkIdInObject = objFromStore
+                                                    .getString(PROCESS_NETWORK_ID);
+                                            if (StringUtils.isNotEmpty(processNetworkIdInRequest)
+                                                    && StringUtils.isNotEmpty(processNetworkIdInObject)
+                                                    && !processNetworkIdInRequest.equals(processNetworkIdInObject)) {
+                                                return Single.error(new BadRequestException(PROCESS_NETWORK_ID
+                                                        + " is immutable field and the value of this field has been set"
+                                                        + " and cannot be updated"));
+                                            }
+                                            return objFromStore;
                                         });
                             }
                             // process the pipeline request -> perform business rule validation and fact generation
@@ -920,14 +954,31 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                 contextPack.getPipelineRequestContextList().stream().findFirst()
                                                         .map(PipelineRequestContext::getDataMeshFactMessage)
                                                         .orElse(null);
-                                        if (isFactGenerationDisabled || factMessage == null) {
+                                        if (isFactGenerationDisabled() || factMessage == null) {
                                             contextLogger.info("Fact generation is disabled or fact message is null");
                                             return putObjectInternal(s3TypeEnum, keyRelative, bytes,
                                                     "application/octet-stream", metadataToS3, update);
                                         } else {
-                                            return publishFactMessageRx(factMessage)
-                                                    .andThen(putObjectInternal(s3TypeEnum, keyRelative, bytes,
-                                                            "application/octet-stream", metadataToS3, update));
+                                            AtomicBoolean isFactMessagePublished = new AtomicBoolean(false);
+                                            publishFactMessageRx(factMessage)
+                                                    .doOnError(e -> {
+                                                        isFactMessagePublished.set(false);
+                                                        contextLogger.info("Failed to publish fact message"
+                                                                + ", error = {}", e.getMessage(), e);
+                                                    })
+                                                    .doOnComplete(() -> {
+                                                        isFactMessagePublished.set(true);
+                                                        contextLogger.info("Successfully published "
+                                                                + "fact message");
+                                                    }).subscribe();
+                                            if (!isFactMessagePublished.get()) {
+                                                if (!skipFailingTxInCaseOfErrorsWhileFactGeneration()) {
+                                                    return Single.error(new BadRequestException("Failed to publish "
+                                                            + "fact message and hence failing the transaction"));
+                                                }
+                                            }
+                                            return putObjectInternal(s3TypeEnum, keyRelative, bytes,
+                                                    "application/octet-stream", metadataToS3, update);
                                         }
                                     });
                         } else {
@@ -1038,14 +1089,32 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                     .findFirst()
                                                     .map(PipelineRequestContext::getDataMeshFactMessage)
                                                     .orElse(null);
-                                            if (isFactGenerationDisabled || factMessage == null) {
+                                            if (isFactGenerationDisabled() || factMessage == null) {
                                                 contextLogger
                                                         .info("Fact generation is disabled or fact message is null");
                                                 return ScheduledRxUtils
                                                         .singleFromFuture(s3AsyncClient.deleteObject(request));
                                             } else {
-                                                return publishFactMessageRx(factMessage).andThen(ScheduledRxUtils
-                                                        .singleFromFuture(s3AsyncClient.deleteObject(request)));
+                                                AtomicBoolean isFactMessagePublished = new AtomicBoolean(false);
+                                                publishFactMessageRx(factMessage)
+                                                        .doOnError(e -> {
+                                                            isFactMessagePublished.set(false);
+                                                            contextLogger.error("Failed to publish fact message"
+                                                                    + ", error = {}", e.getMessage(), e);
+                                                        })
+                                                        .doOnComplete(() -> {
+                                                            isFactMessagePublished.set(true);
+                                                            contextLogger.info("Successfully published "
+                                                                    + "fact message");
+                                                        }).subscribe();
+                                                if (!isFactMessagePublished.get()) {
+                                                    if (!skipFailingTxInCaseOfErrorsWhileFactGeneration()) {
+                                                        return Single.error(new BadRequestException("Failed to publish "
+                                                                + "fact message and hence failing the transaction"));
+                                                    }
+                                                }
+                                                return ScheduledRxUtils
+                                                        .singleFromFuture(s3AsyncClient.deleteObject(request));
                                             }
                                         });
                             } else {

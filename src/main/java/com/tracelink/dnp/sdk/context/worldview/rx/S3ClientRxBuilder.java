@@ -122,6 +122,7 @@ public class S3ClientRxBuilder extends BaseS3ClientBuilder<S3ClientRxBuilder> {
                 + ", moduleContext=" + this.getModuleContext()
                 + ", dnpHeaders=" + this.getDnpHeaderData()
                 + ", wvAccessControls=" + this.getWvAccessControls()
+                + ", wvFactGenerationConfig=" + this.getWvFactGenerationConfig()
                 + '}';
     }
 

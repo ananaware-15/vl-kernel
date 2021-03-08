@@ -14,6 +14,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.S3MetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
@@ -73,18 +74,18 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
     /**
      * Package-private Constructor. Use S3ClientBuilder with build() method
      *
-     * @param vertx            Vertx instance
-     * @param headers          event headers
-     * @param clientConfig     {@link AwsClientConfiguration}
-     * @param s3Client         Aws S3 client
-     * @param s3AsyncClient    Aws S3 async client
-     * @param metricRegistry   S3 Metric Registry
-     * @param schemaValidator  SchemaValidator instance to validate modeled objects against the provided schema
-     * @param policyClient     The PolicyClient to use for checking authz
-     * @param solutionClient   The solutionClient to get the solutionId
-     * @param eventClient      The eventClient to fetch schemas, models and business rules from MDM
-     * @param wvAccessControls The access control parameters
-     * @param contextLogger    context logger {@link ContextLogger}
+     * @param vertx                  Vertx instance
+     * @param headers                event headers
+     * @param clientConfig           {@link AwsClientConfiguration}
+     * @param s3Client               Aws S3 client
+     * @param s3AsyncClient          Aws S3 async client
+     * @param schemaValidator        SchemaValidator instance to validate modeled objects against the provided schema
+     * @param policyClient           The PolicyClient to use for checking authz
+     * @param solutionClient         The solutionClient to get the solutionId
+     * @param eventClient            The eventClient to fetch schemas, models and business rules from MDM
+     * @param wvFactGenerationConfig Wv Fact Generation Config
+     * @param wvAccessControls       The access control parameters
+     * @param contextLogger          context logger {@link ContextLogger}
      */
     S3ClientImpl(
             Vertx vertx,
@@ -98,12 +99,12 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
             SolutionClient solutionClient,
             EventClient eventClient,
             MessageClient messageClient,
-            boolean isFactGenerationDisabled,
+            WvFactGenerationConfig wvFactGenerationConfig,
             WvAccessControls wvAccessControls,
             ContextLogger contextLogger,
             ModuleContext moduleContext) {
         super(vertx, headers, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
-                worldviewMetricRegistry, messageClient, isFactGenerationDisabled, wvAccessControls, moduleContext);
+                worldviewMetricRegistry, messageClient, wvFactGenerationConfig, wvAccessControls, moduleContext);
         this.policyClient = policyClient;
         this.solutionClient = solutionClient;
         this.eventClient = eventClient;
@@ -141,7 +142,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                 builder.getSolutionClient(),
                 builder.getEventClient(),
                 builder.getMessageClient(),
-                builder.isFactGenerationDisabled(),
+                builder.getWvFactGenerationConfig(),
                 builder.getWvAccessControls(),
                 builder.getContextLogger(),
                 builder.getModuleContext());

@@ -7,6 +7,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import io.vertx.reactivex.core.Vertx;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -23,7 +24,7 @@ public abstract class BaseS3ClientBuilder<T extends BaseS3ClientBuilder<T>> exte
     private WorldviewMetricRegistry worldviewMetricRegistry;
     private S3Client s3Client;
     private S3AsyncClient s3AsyncClient;
-    private boolean isFactGenerationDisabled = false;
+    private WvFactGenerationConfig wvFactGenerationConfig;
     private static final Set<String> REQUIRED_FIELDS = Sets.newHashSet(
             "worldviewMetricRegistry",
             "s3Client", "s3AsyncClient");
@@ -70,8 +71,8 @@ public abstract class BaseS3ClientBuilder<T extends BaseS3ClientBuilder<T>> exte
         return (T) this;
     }
 
-    public T withFactGenerationDisabled(boolean val) {
-        this.isFactGenerationDisabled = val;
+    public T withWvFactGenerationConfig(WvFactGenerationConfig val) {
+        this.wvFactGenerationConfig = val;
         return (T) this;
     }
 
@@ -89,7 +90,7 @@ public abstract class BaseS3ClientBuilder<T extends BaseS3ClientBuilder<T>> exte
         return s3AsyncClient;
     }
 
-    public boolean isFactGenerationDisabled() {
-        return isFactGenerationDisabled;
+    public WvFactGenerationConfig getWvFactGenerationConfig() {
+        return wvFactGenerationConfig;
     }
 }

@@ -15,6 +15,7 @@ import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBaseAC;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
@@ -108,7 +109,7 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
                 solutionClientRxMock,
                 eventClientRxMock,
                 messageClientRxMock,
-                false,
+                WvFactGenerationConfig.create(false, false),
                 wvAccessControls,
                 contextLogger,
                 moduleContext);

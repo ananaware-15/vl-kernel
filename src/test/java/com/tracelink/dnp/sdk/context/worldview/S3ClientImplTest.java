@@ -14,6 +14,7 @@ import com.tracelink.dnp.sdk.context.policy.DnpPolicyClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -136,7 +137,7 @@ public class S3ClientImplTest extends S3ClientTestBase {
                 solutionClientMock,
                 eventClientMock,
                 Mockito.mock(MessageClient.class),
-                false,
+                WvFactGenerationConfig.create(false, false),
                 wvAccessControls,
                 contextLogger,
                 moduleContext);

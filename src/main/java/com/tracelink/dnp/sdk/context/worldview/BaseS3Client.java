@@ -21,6 +21,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.exceptions.WvConfigException;
 import com.tracelink.dnp.sdk.models.s3.DynamicS3;
 import com.tracelink.dnp.sdk.models.s3.EphemeralS3;
@@ -125,7 +126,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     boolean isLinkingOn;
     Set<String> linkingOffObjectTypes;
     boolean isAccessControlsDisabled;
-    protected boolean isFactGenerationDisabled;
+    protected WvFactGenerationConfig wvFactGenerationConfig;
     TLAuthzTokenClient tokenClient;
 
     // type of buckets supported
@@ -146,7 +147,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                            WorldviewMetricRegistry worldviewMetricRegistry,
                            MessageClient messageClient,
                            MessageClientRx messageClientRx,
-                           boolean isFactGenerationDisabled,
+                           WvFactGenerationConfig wvFactGenerationConfig,
                            WvAccessControls wvAccessControls,
                            ModuleContext moduleContext) {
         super(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls, worldviewMetricRegistry);
@@ -161,7 +162,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         this.isLinkingOn = wvAccessControls.isLinkingOn();
         this.linkingOffObjectTypes = wvAccessControls.getLinkingOffObjectTypes();
         this.isAccessControlsDisabled = wvAccessControls.isAccessControlsDisabled();
-        this.isFactGenerationDisabled = isFactGenerationDisabled;
+        this.wvFactGenerationConfig = wvFactGenerationConfig;
         this.tokenClient = wvAccessControls.getTokenClient();
 
         this.writeRequestProcessorChain = new WriteRequestProcessorChain(contextLogger);
@@ -179,20 +180,20 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected BaseS3Client(Vertx vertx, DnpHeaderData dnpHeaderData, S3Client s3Client, S3AsyncClient s3AsyncClient,
                            AwsClientConfiguration clientConfig, ContextLogger contextLogger,
                            SchemaValidator schemaValidator, WorldviewMetricRegistry worldviewMetricRegistry,
-                           MessageClient messageClient, boolean isFactGenerationDisabled,
+                           MessageClient messageClient, WvFactGenerationConfig wvFactGenerationConfig,
                            WvAccessControls wvAccessControls, ModuleContext moduleContext) {
         this(vertx, dnpHeaderData, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
-                worldviewMetricRegistry, messageClient, null, isFactGenerationDisabled, wvAccessControls,
+                worldviewMetricRegistry, messageClient, null, wvFactGenerationConfig, wvAccessControls,
                 moduleContext);
     }
 
     protected BaseS3Client(Vertx vertx, DnpHeaderData dnpHeaderData, S3Client s3Client, S3AsyncClient s3AsyncClient,
                            AwsClientConfiguration clientConfig, ContextLogger contextLogger,
                            SchemaValidator schemaValidator, WorldviewMetricRegistry worldviewMetricRegistry,
-                           MessageClientRx messageClientRx, boolean isFactGenerationDisabled,
+                           MessageClientRx messageClientRx, WvFactGenerationConfig wvFactGenerationConfig,
                            WvAccessControls wvAccessControls, ModuleContext moduleContext) {
         this(vertx, dnpHeaderData, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
-                worldviewMetricRegistry, null, messageClientRx, isFactGenerationDisabled, wvAccessControls,
+                worldviewMetricRegistry, null, messageClientRx, wvFactGenerationConfig, wvAccessControls,
                 moduleContext);
     }
 
@@ -1293,6 +1294,14 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                         return true;
                     }
                 });
+    }
+
+    protected boolean isFactGenerationDisabled() {
+        return wvFactGenerationConfig == null ? false : wvFactGenerationConfig.isFactGenerationDisabled();
+    }
+
+    protected boolean skipFailingTxInCaseOfErrorsWhileFactGeneration() {
+        return wvFactGenerationConfig == null ? false : wvFactGenerationConfig.skipFailingTxInCaseOfErrors();
     }
 
     /**

@@ -22,6 +22,7 @@ import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -82,6 +83,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     static String dataspace = "default";
     static String ownerId = "tracelink";
     static String solutionId = "solutionId";
+    static String contextualOwnerId = "contextualOwnerId";
+    static String partnerNodeId = "partnerNodeId";
+    static String processNetworkId = "processNetworkId";
 
     private static MeterRegistry registry;
     private static DnpContextRx dnpContextRxMock;
@@ -109,6 +113,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Mockito.when(eventHeadersMock.appName()).thenReturn(appName);
         Mockito.when(eventHeadersMock.dataSpace()).thenReturn(dataspace);
         Mockito.when(eventHeadersMock.ownerId()).thenReturn(ownerId);
+        Mockito.when(eventHeadersMock.contextualOwner()).thenReturn(contextualOwnerId);
 
         // init s3 metric registry
         WorldviewMetricRegistry worldviewMetricRegistry =
@@ -164,7 +169,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 solutionClientRxMock,
                 eventClientRxMock,
                 messageClientRxMock,
-                false,
+                WvFactGenerationConfig.create(false, false),
                 wvAccessControls,
                 contextLogger,
                 moduleContext);
@@ -292,6 +297,261 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .awaitCount(1)
                 .assertValueCount(1)
                 .assertNoErrors();
+    }
+
+    @Test
+    public void testPutAndUpdateModeledObject_WithContextualOwnerId() throws Exception {
+        String testKey = "testPutAndUpdateModeledObject_WithContextualOwnerId";
+
+        JsonObject jsonObject = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("schemaVersion", 1)
+                .put("data", new JsonObject()
+                        .put("firstName", "Mickey")
+                        .put("lastName", "Mouse")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+
+        // put test object
+        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject)
+                .doOnSuccess(putObjectResponse -> {
+                    Assert.assertNotNull(putObjectResponse);
+                })
+                .doOnError(throwable -> {
+                    Assert.assertNotNull(throwable);
+                })
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        // get test object
+        s3ClientRxUnderTest.getModeledObject(S3TypeEnum.DYNAMIC, testKey)
+                .doOnSuccess(res -> {
+                    Assert.assertNotNull(res);
+                    Assert.assertNotNull(res.getString("contextualOwnerId"));
+                    Assert.assertEquals(contextualOwnerId, res.getString("contextualOwnerId"));
+                })
+                .doOnError(throwable -> {
+                    Assert.assertNotNull(throwable);
+                })
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+    }
+
+    @Test
+    public void testPutAndUpdateModeledObject_WithPartnerNodeId() throws Exception {
+        String testKey = "testPutAndUpdateModeledObject_WithPartnerNodeId";
+
+        JsonObject jsonObject = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("schemaVersion", 1)
+                .put("data", new JsonObject()
+                        .put("partnerNodeId", partnerNodeId)
+                        .put("firstName", "Mickey")
+                        .put("lastName", "Mouse")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+
+        // put test object
+        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject)
+                .doOnSuccess(putObjectResponse -> {
+                    Assert.assertNotNull(putObjectResponse);
+                })
+                .doOnError(throwable -> {
+                    Assert.assertNotNull(throwable);
+                })
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        // try to update the test object with the same partnerNodeId
+        JsonObject jsonObject2 = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("schemaVersion", 1)
+                .put("data", new JsonObject()
+                        .put("partnerNodeId", partnerNodeId)
+                        .put("firstName", "Donald")
+                        .put("lastName", "Duck")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+
+        Map<String, String> metadata = new HashMap<>();
+        metadata.put("ownerId", ownerId);
+        metadata.put("schemaId", "user-schema.json");
+        metadata.put("schemaVersion", "1");
+        metadata.put("contextualOwnerId", contextualOwnerId);
+        metadata.put("partnerNodeId", partnerNodeId);
+        PowerMockito.doReturn(Single.just(metadata))
+                .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
+
+        s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject2)
+                .doOnSuccess(putObjectResponse -> {
+                    Assert.assertNotNull(putObjectResponse);
+                })
+                .doOnError(throwable -> {
+                    Assert.assertNotNull(throwable);
+                })
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        // try to update the test object with a different partnerNodeId
+        JsonObject jsonObject3 = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("schemaVersion", 1)
+                .put("data", new JsonObject()
+                        .put("partnerNodeId", "differentPartnerNodeId")
+                        .put("firstName", "Donald")
+                        .put("lastName", "Duck")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+
+        s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject3)
+                .doOnSuccess(putObjectResponse -> {
+                    Assert.assertNull(putObjectResponse);
+                })
+                .doOnError(throwable -> {
+                    Assert.assertNotNull(throwable);
+                    Assert.assertTrue(throwable.getMessage().contains("partnerNodeId is immutable field and the value of this field has been set and cannot be updated"));
+                })
+                .test()
+                .awaitCount(1);
+    }
+
+    @Test
+    public void testPutAndUpdateModeledObject_WithProcessNetworkId() throws Exception {
+        String testKey = "testPutAndUpdateModeledObject_WithProcessNetworkId";
+
+        JsonObject jsonObject = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("schemaVersion", 1)
+                .put("data", new JsonObject()
+                        .put("processNetworkId", processNetworkId)
+                        .put("firstName", "Mickey")
+                        .put("lastName", "Mouse")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+
+        // put test object
+        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject)
+                .doOnSuccess(putObjectResponse -> {
+                    Assert.assertNotNull(putObjectResponse);
+                })
+                .doOnError(throwable -> {
+                    Assert.assertNotNull(throwable);
+                })
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        Map<String, String> metadata = new HashMap<>();
+        metadata.put("ownerId", ownerId);
+        metadata.put("schemaId", "user-schema.json");
+        metadata.put("schemaVersion", "1");
+        metadata.put("processNetworkId", processNetworkId);
+        PowerMockito.doReturn(Single.just(metadata))
+                .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
+
+        // try to update the test object with the same processNetworkId
+        JsonObject jsonObject2 = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("schemaVersion", 1)
+                .put("data", new JsonObject()
+                        .put("processNetworkId", processNetworkId)
+                        .put("firstName", "Donald")
+                        .put("lastName", "Duck")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+
+        s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject2)
+                .doOnSuccess(putObjectResponse -> {
+                    Assert.assertNotNull(putObjectResponse);
+                })
+                .doOnError(throwable -> {
+                    Assert.assertNotNull(throwable);
+                })
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        // try to update the test object with a different processNetworkId
+        JsonObject jsonObject3 = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("schemaVersion", 1)
+                .put("data", new JsonObject()
+                        .put("processNetworkId", "differentprocessNetworkId")
+                        .put("firstName", "Donald")
+                        .put("lastName", "Duck")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+
+        s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject3)
+                .doOnSuccess(putObjectResponse -> {
+                    Assert.assertNull(putObjectResponse);
+                })
+                .doOnError(throwable -> {
+                    Assert.assertNotNull(throwable);
+                    Assert.assertTrue(throwable.getMessage().contains("processNetworkId is immutable field and the value of this field has been set and cannot be updated"));
+                })
+                .test()
+                .awaitCount(1);
     }
 
     @Test

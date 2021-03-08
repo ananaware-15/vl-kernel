@@ -19,6 +19,7 @@ import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.pipeline.businessRule.BusinessRuleValidatorManager;
@@ -148,7 +149,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 solutionClientRxMock,
                 eventClientRxMock,
                 messageClientRxMock,
-                false,
+                WvFactGenerationConfig.create(false, false),
                 wvAccessControls,
                 contextLogger,
                 moduleContext);
@@ -188,7 +189,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 solutionClientRxMock,
                 eventClientRxMock,
                 messageClientRxMock,
-                false,
+                WvFactGenerationConfig.create(false, false),
                 deniedWvAccessControls,
                 contextLogger,
                 moduleContext);

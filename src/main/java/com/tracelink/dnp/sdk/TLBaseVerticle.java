@@ -130,8 +130,11 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         } else {
             return registerPrefixLookupManager()
                     .doOnSuccess(ign -> {
-                        var alertMsg = format("ROUTING ENABLED, prefix is: ",
-                                moduleContext.getPrefix(), disableRouting);
+                        var alertMsg = format("ROUTING %s prefix[%s] isLocal[%s] disableRouting[%s]",
+                                disableRouting ? "DISABLED" : "ENABLED",
+                                moduleContext.getPrefix(),
+                                isLocal,
+                                disableRouting);
                         TitleBanner.logAlert(baseLogger, alertMsg);
                     })
                     .flatMapCompletable(lookupManager -> registerAndInitModule());

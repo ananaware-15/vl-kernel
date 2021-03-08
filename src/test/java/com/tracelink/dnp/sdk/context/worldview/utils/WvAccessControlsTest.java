@@ -150,8 +150,9 @@ public class WvAccessControlsTest {
 
     @Test
     public void testPartnerUpdateProcessNetworkIdWhenEmptyAllowed() throws Exception {
-        assertTrue(testUpdateProcessNetworkIdWhenEmpty(WorldviewClientTestUtil.mockPartnerMemberships(
-                ownerId, appName, partnerId, processNetworkId), processNetworkId));
+        boolean res = testUpdateProcessNetworkIdWhenEmpty(WorldviewClientTestUtil.mockPartnerMemberships(
+                ownerId, appName, partnerId, processNetworkId), processNetworkId);
+        assertTrue(res);
     }
     @Test
     public void testAppOwnerUpdateProcessNetworkIdWhenEmptyAllowed() throws Exception {
@@ -172,6 +173,7 @@ public class WvAccessControlsTest {
         accessControlField.put(PROCESS_NETWORK_ID, StringUtils.EMPTY);
         accessControlField.put(SCHEMA_ID, "dnpHike");
         accessControlField.put(SCHEMA_VERSION, 1);
+        accessControlField.put(PARTNER_NODE_ID, partnerId);
 
         WvAccessControls wvAccessControls = WvAccessControls
                 .create(tlAuthzTokenClient,

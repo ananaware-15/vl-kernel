@@ -1,9 +1,12 @@
 package com.tracelink.dnp.sdk;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.google.common.collect.Lists;
+import com.tracelink.dnp.adminutils.MessageClient;
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPipelineManagerDataMeshFactV1;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -20,11 +23,11 @@ import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.redisclient.utils.RedisEnvironment;
+import com.tracelink.wv.utils.factgen.DeltaCalculator;
+import com.tracelink.wv.utils.factgen.FactGenerator;
 import io.reactivex.Completable;
 import io.reactivex.Single;
-import io.reactivex.plugins.RxJavaPlugins;
 import io.vertx.core.json.JsonObject;
-import io.vertx.reactivex.RxHelper;
 import io.vertx.reactivex.core.AbstractVerticle;
 import io.vertx.reactivex.core.Context;
 import org.apache.commons.collections4.CollectionUtils;
@@ -33,7 +36,6 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.nio.charset.Charset;
 import java.nio.file.Paths;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.concurrent.ExecutorService;
@@ -123,6 +125,42 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         }
 
         ModuleConfigMonitor.register(moduleContext, this::onConfigChange);
+
+        MessageClient.publishDataMeshFactUnsafe = (header,
+                                                   onBehalfOfApplication,
+                                                   businessObjectName,
+                                                   businessObjectVersion,
+                                                   action,
+                                                   reasonForChange,
+                                                   messageType,
+                                                   originalPayload,
+                                                   updatedPayload) -> {
+            var logger = Utils.createLogger(
+                    header.getDataspace(),
+                    header.getEventName(),
+                    header.getContext().getOwnerId(),
+                    this.getClass().getName(),
+                    header.getLicensePlate(),
+                    moduleContext
+            );
+            JsonNode deltaCalculator = DeltaCalculator.calculateDelta(
+                    Json.IMPL.getMapper().readTree(originalPayload),
+                    Json.IMPL.getMapper().readTree(updatedPayload)
+            );
+            FactGenerator factGenerator = FactGenerator.builder(logger)
+                    .withOnBehalfOfApplication(onBehalfOfApplication)
+                    .withObjectSchemaName(businessObjectName)
+                    .withObjectSchemaVersion(businessObjectVersion)
+                    .withAction(FactGenerator.Action.valueOf(action))
+                    .withModifiedData(deltaCalculator.toString())
+                    .withUpdatedData(updatedPayload)
+                    .withReasonForChange(reasonForChange)
+                    .build();
+            DatameshPipelineManagerDataMeshFactV1 dataMeshFactMessage = factGenerator.generateDataMeshFactMessage();
+            var dataMeshFactPayload = Json.encode(dataMeshFactMessage).get();
+            var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null);
+            return client.publishFactBaseUnsafe(messageType, dataMeshFactPayload);
+        };
 
         com.tracelink.dnp.adminutils.MessageClient.publishFactUnsafe = (header, messageType, payload) -> {
             var logger = Utils.createLogger(

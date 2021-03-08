@@ -448,7 +448,7 @@ public class TLDBWorkflowHelper {
                     WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class)
             .onErrorResumeNext(ex -> {
                 if (ex.getMessage().contains(NO_WORKFLOW_VERSION_FOUND_IN_CACHE)) {
-                    context.log().warn("No workflow exists for object: " + request.getData().getObjectType(), ex);
+                    context.log().debug("No workflow exists for object: " + request.getData().getObjectType(), ex);
                     return Single.just(new WorkflowManagerGetNextWorkflowStateTransitionsResponseV1());
                 } else {
                     context.log().error("Error occurred while trying to retrieve next valid states: "

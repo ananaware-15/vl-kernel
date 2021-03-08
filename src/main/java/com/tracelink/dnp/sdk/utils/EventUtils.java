@@ -548,7 +548,9 @@ public class EventUtils {
         UPDATE("update"),
         DELETE("delete"),
         QUERY("query"),
-        BROWSE("browse");
+        BROWSE("browse"),
+        BULK_READ("bulk-read"),
+        IDENTITY("identity");
 
         private final String prefix;
         DataObjectEventType(String prefix) {

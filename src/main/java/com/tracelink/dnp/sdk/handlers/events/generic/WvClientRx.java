@@ -138,6 +138,14 @@ class WvClientRx {
                         .firstOrError());
     }
 
+    public Single<ReadResult> getMany(List<String> identifiers, String schemaId) {
+        List<String> primaryKeys = identifiers.stream().map(id -> schemaId + SCHEMA_CONNECTOR + id)
+                .collect(Collectors.toList());
+
+        // TODO: handle error
+        return context.worldview().tldb().getMany(primaryKeys, ReadContext.builder().build());
+    }
+
     /**
      * Database query all operation.
      *

@@ -13,6 +13,7 @@ import io.vertx.core.buffer.Buffer;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
+import org.apache.commons.collections4.ListUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.Context;
@@ -25,6 +26,7 @@ import org.graalvm.polyglot.Value;
 
 import java.io.File;
 import java.io.IOException;
+import java.lang.annotation.Annotation;
 import java.math.BigDecimal;
 import java.net.MalformedURLException;
 import java.net.URI;
@@ -203,7 +205,18 @@ public class GraalEngine {
      * @param contextLogger - Logger to use for the engine itself
      */
     public GraalEngine(Vertx vertx, ContextLogger contextLogger) {
-        this(vertx, contextLogger, null);
+        this(vertx, contextLogger, null, null);
+    }
+
+    /**
+     * Construct a new GraalEngine.
+     *
+     * @param vertx         - Vertx instance
+     * @param contextLogger - Logger to use for the engine itself
+     * @param allowAccess   - List of annotation classes to mark methods as allowed access to JavaScript
+     */
+    public GraalEngine(Vertx vertx, ContextLogger contextLogger, List<Class<? extends Annotation>> allowAccess) {
+        this(vertx, contextLogger, allowAccess, null);
     }
 
     /**
@@ -214,6 +227,21 @@ public class GraalEngine {
      * @param debugOptions  - Debug options
      */
     public GraalEngine(Vertx vertx, ContextLogger contextLogger, Map<String, String> debugOptions) {
+        this(vertx, contextLogger, null, debugOptions);
+    }
+
+    /**
+     * Construct a new GraalEngine.
+     *
+     * @param vertx         - Vertx instance
+     * @param contextLogger - Logger to use for the engine itself
+     * @param allowAccess   - List of annotation classes to mark methods as allowed access to JavaScript
+     * @param debugOptions  - Debug options
+     */
+    public GraalEngine(Vertx vertx,
+                       ContextLogger contextLogger,
+                       List<Class<? extends Annotation>> allowAccess,
+                       Map<String, String> debugOptions) {
         this.vertx = new GraalVertx(vertx);
         this.loggerJs = new ContextLoggerJs(contextLogger);
 
@@ -221,7 +249,7 @@ public class GraalEngine {
         final Source error = Source.create("js", "Error");
         final Source arrayBuffer = Source.create("js", "ArrayBuffer");
 
-        hostAccess = HostAccess.newBuilder(HostAccess.EXPLICIT)
+        var hostAccessBuilder = HostAccess.newBuilder(HostAccess.EXPLICIT)
                 // map native JSON Object to Vert.x JSONObject
                 .targetTypeMapping(
                         Map.class,
@@ -340,8 +368,12 @@ public class GraalEngine {
                             }
 
                             return t;
-                        })
-                .build();
+                        });
+
+        ListUtils.emptyIfNull(allowAccess).forEach(clazz ->
+                hostAccessBuilder.allowAccessAnnotatedBy(clazz).allowImplementationsAnnotatedBy(clazz));
+
+        hostAccess = hostAccessBuilder.build();
 
         final var logHandler = new TlLogHandler(contextLogger);
         Engine.Builder builder = Engine.newBuilder().logHandler(logHandler);

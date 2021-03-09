@@ -4,14 +4,9 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.appregister.TLAppScanner;
 import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
-import com.tracelink.dnp.sdk.authzclient.TLAuthzClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
-import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
-import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import io.reactivex.schedulers.Schedulers;
-import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.Before;
 import org.junit.Test;
@@ -42,12 +37,7 @@ public class TLAppScannerResultsHelperTest {
     @Before
     public void beforeEach() {
         logger = PowerMockito.mock(ContextLogger.class);
-        io.vertx.core.Vertx vertx = io.vertx.core.Vertx.vertx();
-        io.vertx.core.Context context = PowerMockito.mock(io.vertx.core.Context.class);
-
-        TLApplicationVerticle vertical = new TLApplicationVerticle();
-        vertical.init(vertx, context);
-        setupThreading(vertical);
+        setupThreading();
     }
 
     @Test

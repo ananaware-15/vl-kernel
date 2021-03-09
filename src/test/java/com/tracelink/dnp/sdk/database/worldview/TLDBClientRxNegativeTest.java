@@ -19,7 +19,6 @@ import com.tracelink.dnp.pojos.common.conditionresponsev1.Data;
 import com.tracelink.dnp.pojos.common.transitionresponsev1.CommonTransitionResponseV1;
 import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.Transition;
 import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.WorkflowManagerReadWorkflowVersionResponseV1;
-import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
@@ -32,15 +31,12 @@ import com.tracelink.wv.common.util.Guid;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
-import io.vertx.core.Context;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.After;
 import org.junit.Before;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
-import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -124,11 +120,7 @@ public class TLDBClientRxNegativeTest {
         ConfigurationClient mockedConfigurationClient = mock(ConfigurationClient.class);
         when(mockedConfigurationClient.getValue(anyString(), any(), any())).thenReturn(true);
         when(dnpContext.configuration()).thenReturn(mockedConfigurationClient);
-        TLApplicationVerticle vertical = new TLApplicationVerticle();
-        Context context = PowerMockito.mock(Context.class);
-        io.vertx.core.Vertx vertx = io.vertx.core.Vertx.vertx();
-        vertical.init(vertx, context);
-        setupThreading(vertical);
+        setupThreading();
     }
 
     @After

@@ -178,7 +178,6 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                         .withFileMonitor(fileMonitor)
                         .withVertx(getVertex())
                         .withModuleConfig(config)
-                        .withThreadPool(parent.messageHandlersThreadPool)
                         .withModuleContext(parent.moduleContext)
                         .withLicensePlate(defaultLogger.getLicensePlate())
                         .buildJs());

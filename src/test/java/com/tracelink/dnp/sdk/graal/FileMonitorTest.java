@@ -1,8 +1,8 @@
 package com.tracelink.dnp.sdk.graal;
 
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.utils.ConsoleContextLogger;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.Handler;
 import io.vertx.core.Vertx;
@@ -79,7 +79,7 @@ public class FileMonitorTest {
 
         // Init monitor
         ModuleContext moduleContext = ModuleContext.builder().withDeployedAt(targetDirectory.toString()).build();
-        ContextLogger logger = new ConsoleContextLogger(getClass());
+        ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
         fileMonitor = FileMonitor.builder()
                 .withVertx(vertx)
                 .withRootDirectory(moduleContext.getDeployedAt())

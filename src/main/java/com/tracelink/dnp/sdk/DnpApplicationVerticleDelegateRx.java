@@ -91,7 +91,6 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
                                 .withMessageHandler(handler)
                                 .withVertx(getVertex())
                                 .withModuleConfig(config)
-                                .withThreadPool(parent.messageHandlersThreadPool)
                                 .withModuleContext(parent.moduleContext)
                                 .withLicensePlate(defaultLogger.getLicensePlate())
                                 .buildRx());

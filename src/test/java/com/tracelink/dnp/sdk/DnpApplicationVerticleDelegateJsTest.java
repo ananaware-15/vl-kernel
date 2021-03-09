@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
@@ -19,8 +20,8 @@ import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
-import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.transport.EventClientImplTest;
@@ -44,7 +45,6 @@ import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
-import com.tracelink.dnp.sdk.utils.ConsoleContextLogger;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.JsUtils;
@@ -110,8 +110,9 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 @PrepareForTest({MPFConfigRetrieverRegistry.class, ProducerRegistry.class, KafkaProducer.class, ApplicationHealthCheck.class,
-        EnvironmentUtils.class, TLDBDelegatorsCache.class, PojoSchemaUtils.class, Schedulers.class, JsonSchemaManager.class})
-public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
+        EnvironmentUtils.class, TLDBDelegatorsCache.class, PojoSchemaUtils.class, Schedulers.class, JsonSchemaManager.class,
+        DnpApplicationVerticleDelegateJs.class})
+public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
     private static final String appName = "qe";
     private static final String moduleName = "module-qe";
 
@@ -202,7 +203,6 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
         parentVerticle.config = new JsonObject();
         parentVerticle.vaultKeyLoader = mock(VaultKeyLoader.class);
         parentVerticle.setMessageRegistries(new MPFMessagePipelineManagerRegistry(), new TLMessageHandlerRegistry());
-        setupThreading(parentVerticle);
 
         opaClient = PowerMockito.mock(TLOpaClient.class);
 
@@ -210,10 +210,13 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
         TLDBDelegatorsCache.getInstance().init(new io.vertx.reactivex.core.Vertx(vertx));
         contextLogger = PowerMockito.mock(ContextLogger.class);
 
-        jsVerticleDelegate = new DnpApplicationVerticleDelegateJs(parentVerticle);
+        jsVerticleDelegate = PowerMockito.spy(new DnpApplicationVerticleDelegateJs(parentVerticle));
         jsVerticleDelegate.initialize(moduleContext)
                 .test()
                 .assertNoErrors();
+
+        var pool = createGraalContextPool(contextLogger);
+        PowerMockito.doReturn(pool).when(jsVerticleDelegate, "createGraalContextPool", anyString());
     }
 
     @After
@@ -235,7 +238,7 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
 
         AtomicReference<DnpContextJs> dnpContextJsSpy = new AtomicReference<>();
         AtomicReference<ContextLogger> loggerSpy = new AtomicReference<>();
-        ContextLogger childLoggerSpy = Mockito.spy(new ConsoleContextLogger(getClass()));
+        ContextLogger childLoggerSpy = Mockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
         appScanner.performScan()
                 .flatMapCompletable(results -> jsVerticleDelegate.registerHandlersAndAppModules(moduleContext, results))
                 .andThen(Completable.fromRunnable(() -> {
@@ -300,8 +303,8 @@ public class DnpApplicationVerticleDelegateJsTest extends ContextTestHelper {
                 new TLAppScanner(coreVertx, moduleContext, annotationProcessor, getBasePackage(), contextLogger);
 
         AtomicReference<DnpContextJs> dnpContextJsSpy = new AtomicReference<>();
-        ContextLogger childLoggerSpy = Mockito.spy(new ConsoleContextLogger(getClass()));
-        ContextLogger logger = Mockito.spy(new ConsoleContextLogger(getClass()));
+        ContextLogger childLoggerSpy = Mockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
+        ContextLogger logger = Mockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
         PowerMockito.when(logger.createChildLogger()).thenReturn(childLoggerSpy);
 
         appScanner.performScan()

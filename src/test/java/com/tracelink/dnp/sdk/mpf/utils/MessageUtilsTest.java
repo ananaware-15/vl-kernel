@@ -13,6 +13,7 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.exceptions.StackEmptyException;
+import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
@@ -25,10 +26,14 @@ import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryInternal;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackImpl;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
 import com.tracelink.dnp.sdk.utils.Utils;
+
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+
 import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.Before;
@@ -58,6 +63,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
 /**
  * Test class for message utils.
  * Created on 6/3/20
+ *
  * @author Alex Stucki
  */
 @RunWith(PowerMockRunner.class)
@@ -87,6 +93,7 @@ public class MessageUtilsTest {
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
+
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
@@ -230,6 +237,31 @@ public class MessageUtilsTest {
         MessageUtils.bumpUpMessageVersion(msgInternal.getMpfContextInternal());
         MessageUtils.bumpUpMessageVersion(msgInternal.getMpfContextInternal());
         assertEquals(msgInternal.getMpfContextInternal().getVersion(), 4);
+    }
+
+    @Test
+    public void testTimerPublishFact() {
+        HeaderContextV2 contextV2 = new HeaderContextV2()
+                .withOwnerId("OwnerPerson")
+                .withAppName("TestApp")
+                .withAuthzToken("AuthToken");
+        HeadersInternalRequestHeaderV2 headersV2 = new HeadersInternalRequestHeaderV2()
+                .withContext(contextV2)
+                .withLicensePlate("ILOVNY")
+                .withLocalizationCode("locale")
+                .withDataspace("Spaaaace")
+                .withProcessNetworkId("412")
+                .withContextualOwner("416")
+                .withSpanId("Spinspan")
+                .withTraceId("Tracetrack")
+                .withStack(new HashMap<>());
+
+        DNPMessageHeaderInternal headers = MessageUtils.createDNPTimerMessageHeader(headersV2,
+                "AuthTokenOVERWRITE", "licensePlateOVERWRITE", "localeOVERWRITE");
+
+        assertEquals("AuthTokenOVERWRITE" ,headers.getAuthzToken());
+        assertEquals("licensePlateOVERWRITE" ,headers.getLicensePlate());
+        assertEquals("localeOVERWRITE" ,headers.getLocalizationCode());
     }
 
     private void verifyStackEntry(MPFStackEntry stackEntry) {

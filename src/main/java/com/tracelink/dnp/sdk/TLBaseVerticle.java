@@ -1,17 +1,18 @@
 package com.tracelink.dnp.sdk;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.google.common.collect.Lists;
-import com.google.common.collect.Maps;
+import com.tracelink.dnp.adminutils.MessageClient;
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPipelineManagerDataMeshFactV1;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
-import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
@@ -20,12 +21,12 @@ import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.redisclient.utils.RedisEnvironment;
+import com.tracelink.wv.utils.factgen.DeltaCalculator;
+import com.tracelink.wv.utils.factgen.FactGenerator;
 import io.reactivex.Completable;
 import io.reactivex.Single;
-import io.reactivex.plugins.RxJavaPlugins;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.JsonObject;
-import io.vertx.reactivex.RxHelper;
 import io.vertx.reactivex.core.AbstractVerticle;
 import io.vertx.reactivex.core.Context;
 import org.apache.commons.collections4.CollectionUtils;
@@ -34,11 +35,8 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.nio.charset.Charset;
 import java.nio.file.Paths;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.NoSuchElementException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
@@ -53,9 +51,6 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     public static final String LOCAL_CONFIG_NAME = "localConfig.json";
 
     // A thread pool to handle non-reactive message handlers
-    protected ExecutorService messageHandlersThreadPool;
-    private int threadPoolSize;
-    private int msgThreadPoolSize;
     protected String namespace;
     protected JsonObject config;
     protected boolean isLocal;
@@ -130,8 +125,11 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         } else {
             return registerPrefixLookupManager()
                     .doOnSuccess(ign -> {
-                        var alertMsg = format("ROUTING ENABLED, prefix is: ",
-                                moduleContext.getPrefix(), disableRouting);
+                        var alertMsg = format("ROUTING %s prefix[%s] isLocal[%s] disableRouting[%s]",
+                                disableRouting ? "DISABLED" : "ENABLED",
+                                moduleContext.getPrefix(),
+                                isLocal,
+                                disableRouting);
                         TitleBanner.logAlert(baseLogger, alertMsg);
                     })
                     .flatMapCompletable(lookupManager -> registerAndInitModule());
@@ -145,21 +143,6 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
             moduleContext = ModuleContext.builder(moduleContext).withConfigMap(configMap).build();
             baseLogger = Utils.createStartUpLogger(this.getClass(), moduleContext);
         });
-    }
-
-    private synchronized void setupMessageThreadPoolIfNecessary() {
-        // Get configuration for message handlers threads pool
-        msgThreadPoolSize = Integer.parseInt(getStringFromConfigMap("msgThreadPoolSize", "0"));
-        // Use a separate thread pool if configured, otherwise use the default thread pool
-        if (msgThreadPoolSize <= 0) {
-            msgThreadPoolSize = EnvironmentUtils.getThreadPoolSize();
-        }
-
-        messageHandlersThreadPool = Executors.newFixedThreadPool(msgThreadPoolSize);
-
-        if (msgThreadPoolSize > 0) {
-            baseLogger.info("Initialized messaging thread pool with size {}", msgThreadPoolSize);
-        }
     }
 
     /**
@@ -179,10 +162,8 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         ModuleConfigMonitor.register(moduleContext, this::onConfigChange);
 
         baseLogger.info("Setup Messaging Framework");
-        baseLogger.debug("Setup Messaging Thread Pool");
-        setupMessageThreadPoolIfNecessary();
 
-        baseLogger.debug("Setup unsafe publishing lambda");
+        baseLogger.debug("Setup unsafe publishing lambdas");
         com.tracelink.dnp.adminutils.MessageClient.publishFactUnsafe = (header, messageType, payload) -> {
             var logger = Utils.createLogger(
                     header.getDataspace(),
@@ -192,8 +173,49 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
                     header.getLicensePlate(),
                     moduleContext
             );
-            var client = new MessageClientRxImpl(logger, header, moduleContext, vertx);
+            var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null);
             return client.publishFactBaseUnsafe(messageType, payload);
+        };
+
+        com.tracelink.dnp.adminutils.MessageClient.timerPublishFact = (messageClient, messageType, payload, authzToken,
+                                                                       licensePlate, localizationCode) ->
+                ((MessageClientRxImpl) messageClient).timerPublishFact(messageType, payload,
+                        authzToken, licensePlate, localizationCode);
+
+        MessageClient.publishDataMeshFactUnsafe = (header,
+                                                   onBehalfOfApplication,
+                                                   businessObjectName,
+                                                   businessObjectVersion,
+                                                   action,
+                                                   reasonForChange,
+                                                   messageType,
+                                                   originalPayload,
+                                                   updatedPayload) -> {
+            var logger = Utils.createLogger(
+                    header.getDataspace(),
+                    header.getEventName(),
+                    header.getContext().getOwnerId(),
+                    this.getClass().getName(),
+                    header.getLicensePlate(),
+                    moduleContext
+            );
+            JsonNode deltaCalculator = DeltaCalculator.calculateDelta(
+                    Json.IMPL.getMapper().readTree(originalPayload),
+                    Json.IMPL.getMapper().readTree(updatedPayload)
+            );
+            FactGenerator factGenerator = FactGenerator.builder(logger)
+                    .withOnBehalfOfApplication(onBehalfOfApplication)
+                    .withObjectSchemaName(businessObjectName)
+                    .withObjectSchemaVersion(businessObjectVersion)
+                    .withAction(FactGenerator.Action.valueOf(action))
+                    .withModifiedData(deltaCalculator.toString())
+                    .withUpdatedData(updatedPayload)
+                    .withReasonForChange(reasonForChange)
+                    .build();
+            DatameshPipelineManagerDataMeshFactV1 dataMeshFactMessage = factGenerator.generateDataMeshFactMessage();
+            var dataMeshFactPayload = Json.encode(dataMeshFactMessage).get();
+            var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null);
+            return client.publishFactBaseUnsafe(messageType, dataMeshFactPayload);
         };
 
         // NOTE: the use of defer here, since we want to chain completables

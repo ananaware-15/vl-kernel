@@ -218,6 +218,26 @@ public class MessageUtils {
     }
 
     /**
+     * The method to create DNP message header based on HeadersInternalRequestHeaderV2
+     *
+     * @param headerV2         HeadersInternalRequestHeaderV2
+     * @param authzToken       AuthzToken for a message timer
+     * @param licensePlate     LicensePlate for a message timer
+     * @param localizationCode LocalizationCode for a message timer
+     * @return DNP Message header
+     */
+    public static DNPMessageHeaderInternal createDNPTimerMessageHeader(HeadersInternalRequestHeaderV2 headerV2,
+                                                                       String authzToken, String licensePlate,
+                                                                       String localizationCode) {
+        DNPMessageHeaderInternal dnpMessageHeaderInternal = createDNPMessageHeader(headerV2);
+
+        dnpMessageHeaderInternal.setAuthzToken(authzToken);
+        dnpMessageHeaderInternal.setLicensePlate(licensePlate);
+        dnpMessageHeaderInternal.setLocalizationCode(localizationCode);
+        return dnpMessageHeaderInternal;
+    }
+
+    /**
      * Build MPF context from the message internal.
      *
      * @param messageInternal Message to build context from

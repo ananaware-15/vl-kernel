@@ -20,7 +20,7 @@ public class TransportClientImpl implements TransportClient {
     public TransportClientImpl(DnpContextBuilder builder) {
         this.eventClient = createEventClient(builder);
         this.messageClient =  new MessageClientImpl(builder.getLogger(), builder.getHeader(),
-                builder.getModuleContext(), builder.getVertx());
+                builder.getModuleContext(), builder.getVertx(), eventClient);
         this.sqsSubscriberClient = null;    // TODO
     }
 

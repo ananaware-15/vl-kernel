@@ -100,11 +100,11 @@ public class MessageClientBase {
         }
         return NotificationMessageUtils.createFactMessageInternalUnsafe(
                 MessageUtils.createDNPMessageHeader(header), messageType, payload)
-                .flatMapCompletable(this::sendKafkaMessage);
+                .flatMapCompletable(messageInternal -> sendKafkaMessage(messageInternal, false));
     }
 
     /**
-     * The general method to publish Fact via a timer.
+     * The method to publish Fact via a timer payload.
      * Also sets the inherited timer values
      *
      * @param messageType      Message type
@@ -122,7 +122,7 @@ public class MessageClientBase {
         return NotificationMessageUtils.createFactMessageInternal(
                 MessageUtils.createDNPTimerMessageHeader(header, authzToken, licensePlate, localizationCode),
                 messageType, payload)
-                .flatMapCompletable(this::sendKafkaMessage);
+                .flatMapCompletable(messageInternal -> sendKafkaMessage(messageInternal, false));
     }
 
     /**
@@ -159,13 +159,33 @@ public class MessageClientBase {
                 .flatMapCompletable(this::sendKafkaMessage);
     }
 
+    /**
+     * Submits the message to Kafka and S3
+     * Will always validate the message payload
+     *
+     * @param messageInternal Message to submit
+     * @return Completable for success of submitting the message
+     */
     private Completable sendKafkaMessage(MessageInternal messageInternal) {
-        String appName = moduleContext.getAppName();
+        return sendKafkaMessage(messageInternal, true);
+    }
+
+    /**
+     * Submits the message to Kafka and S3
+     *
+     * @param messageInternal Message to submit
+     * @param validatePayload Flag for validating the payload
+     * @return Completable for success of submitting the message
+     */
+    private Completable sendKafkaMessage(MessageInternal messageInternal, boolean validatePayload) {
         String topicName = FilenameUtils.removeExtension(messageInternal
                 .getMpfHeaderInternal()
                 .getPayloadSchemaName());
-        return JsonSchemaManager.getInstance(moduleContext)
-                .validateJson(vertx, appName, messageInternal.getPayload(), topicName, logger)
+
+        return (validatePayload
+                ? JsonSchemaManager.getInstance(moduleContext)
+                .validateJson(vertx, moduleContext.getAppName(), messageInternal.getPayload(), topicName, logger)
+                : Completable.complete())
                 .andThen(mpfs3Helper.saveMPFMessageToS3(messageInternal)
                         .flatMap(MessageUtils::getKafkaProducerRecord)
                         .zipWith(kafkaProducer, (record, producer) -> Pair.of(producer, record))

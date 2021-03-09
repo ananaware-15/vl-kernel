@@ -22,7 +22,6 @@
     },
     "schemaId": {
       "type": "text",
-      "analyzer": "standard",
       "index": true,
       "store": true
     },
@@ -38,7 +37,6 @@
     },
     "objectType": {
       "type": "text",
-      "analyzer": "standard",
       "index": true,
       "store": true
     },
@@ -50,7 +48,7 @@
     "dataVersion": {
       "type": "integer",
       "index": false,
-      "store": true
+      "store": false
     },
     "lastUpdatedDateTime": {
       "type": "long",

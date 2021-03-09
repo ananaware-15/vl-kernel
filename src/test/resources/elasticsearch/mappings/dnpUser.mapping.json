@@ -22,7 +22,6 @@
     },
     "schemaId": {
       "type": "text",
-      "analyzer": "standard",
       "index": true,
       "store": true
     },

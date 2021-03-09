@@ -1,13 +1,17 @@
 package com.tracelink.dnp.sdk.handlers.events.generic;
 
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
+import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Single;
-import io.vertx.core.json.Json;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 public class GenericBulkReadEventHandlerRx extends GenericEventHandlerRx {
     /**
@@ -22,12 +26,38 @@ public class GenericBulkReadEventHandlerRx extends GenericEventHandlerRx {
     @Override
     public Single<GenericTLObject> processEvent(DnpContextRx context, GenericTLObject event) {
         var wvClient = new WvClientRx(context);
-        return Try.ofNullable(event.get("TODO"))
-                .mapException(ex -> new IllegalArgumentException("'TODO' missing"))
-                .toSingle()
+        return Try.ofNullable(event.get("id"))
+                .mapException(ex -> new IllegalArgumentException("'id' missing"))
                 .map(ids -> (List<String>)ids)
+                .mapException(ex -> new IllegalArgumentException("'id' must be an array"))
+                .toSingle()
                 .flatMap(ids -> wvClient.getMany(ids, schemaId))
-                .map(GenericTLObjectHelper::buildReadGenericTLObjectResponse)
+                .map(GenericBulkReadEventHandlerRx::buildReadGenericTLObjectResponse)
                 .doOnError(ex -> logError(context, ex));
+    }
+
+    /**
+     * Builds the read generic TL Object response.
+     * @param readResult - The TLDB read result.
+     * @return the generic TL Object.
+     */
+    private static GenericTLObject buildReadGenericTLObjectResponse(ReadResult readResult) {
+        return new GenericTLObject()
+                .with("response", convertDocuments(readResult.documents()));
+    }
+
+    private static List<GenericTLObject> convertDocuments(List<? extends ReadResultEntry> documents) {
+        return documents.stream()
+                .map(doc -> {
+                    GenericTLObject newDoc = new GenericTLObject();
+                    doc.payload().ifPresent(payload -> setPayload(newDoc, payload));
+                    return newDoc;
+                })
+                .collect(Collectors.toList());
+    }
+
+    private static void setPayload(GenericTLObject doc, String payload) {
+        Json.decodeValue(payload, TypeReferences.MAP_STRING_OBJECT)
+                .onSuccess(map -> doc.put("payload", map));
     }
 }

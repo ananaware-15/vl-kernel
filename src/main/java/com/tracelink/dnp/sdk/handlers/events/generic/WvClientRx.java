@@ -34,6 +34,11 @@ import java.util.stream.Collectors;
 class WvClientRx {
 
     private static final String SCHEMA_CONNECTOR = "#";
+    private static final String CREATE_OPERATION = "create";
+    private static final String UPDATE_OPERATION = "update";
+    private static final String READ_OPERATION = "read";
+    private static final String DELETE_OPERATION = "delete";
+    private static final String GET_MANY_OPERATION = "getMany";
 
     private final DnpContextRx context;
 
@@ -53,10 +58,7 @@ class WvClientRx {
                 .flatMap(cli -> cli.insertOne(jsonObject, WriteContext.builder().build()))
                 .map(result -> result.documents().get(0))
                 .map(entry -> entry.primaryKey().split(SCHEMA_CONNECTOR)[1])
-                .onErrorResumeNext(ex -> {
-                    String msg = "Failed create operation [" + jsonObject + "], Error: " + ex.getMessage();
-                    return Single.error(new InternalServerErrorException(msg));
-                });
+                .onErrorResumeNext(ex -> Single.error(handleError(ex, jsonObject, CREATE_OPERATION)));
     }
 
     /**
@@ -71,10 +73,7 @@ class WvClientRx {
                 .flatMap(cli -> cli.saveOne(jsonObject, WriteContext.builder().build()))
                 .map(result -> result.documents().get(0))
                 .map(entry -> entry.primaryKey().split(SCHEMA_CONNECTOR)[1])
-                .onErrorResumeNext(ex -> {
-                    String msg = "Failed create operation [" + jsonObject + "], Error: " + ex.getMessage();
-                    return Single.error(new InternalServerErrorException(msg));
-                });
+                .onErrorResumeNext(ex -> Single.error(handleError(ex, jsonObject, UPDATE_OPERATION)));
     }
 
     /**
@@ -93,8 +92,7 @@ class WvClientRx {
                 .map(Optional::get)
                 .map(ReadResultEntry::payload)
                 .map(Optional::get)
-                .onErrorResumeNext(ex -> Single.error(handleError(ex, id)))
-                .doOnError(ex -> context.log().error("Failed read operation [" + id + "],  Error:" + ex.getMessage()));
+                .onErrorResumeNext(ex -> Single.error(handleError(ex, id, READ_OPERATION)));
     }
 
     /**
@@ -109,8 +107,7 @@ class WvClientRx {
         TLDBClientRx client = context.worldview().tldb();
         return Single.just(client)
                 .flatMap(cli -> cli.deleteOne(primaryKey, WriteContext.builder().build()))
-                .onErrorResumeNext(ex -> Single.error(handleError(ex, id)))
-                .doOnError(ex -> context.log().error("Failed delete operation [" + id + "],  Error:" + ex.getMessage()))
+                .onErrorResumeNext(ex -> Single.error(handleError(ex, id, DELETE_OPERATION)))
                 .ignoreElement();
     }
 
@@ -138,12 +135,28 @@ class WvClientRx {
                         .firstOrError());
     }
 
-    public Single<ReadResult> getMany(List<String> identifiers, String schemaId) {
-        List<String> primaryKeys = identifiers.stream().map(id -> schemaId + SCHEMA_CONNECTOR + id)
-                .collect(Collectors.toList());
+    /**
+     * Gets many documents from TLDB.
+     * @param ids - The identifiers
+     * @param schemaId - The schema ID
+     * @return Get many results
+     */
+    public Single<ReadResult> getMany(List<String> ids, String schemaId) {
+        return Single.just(ids)
+                .map(
+                        ign -> {
+                            if (Optional.ofNullable(ids).isEmpty()) {
+                                throw new IllegalArgumentException("'id' should not be null");
+                            }
 
-        // TODO: handle error
-        return context.worldview().tldb().getMany(primaryKeys, ReadContext.builder().build());
+                            return ids.stream().map(id -> schemaId + SCHEMA_CONNECTOR + id)
+                                    .collect(Collectors.toList());
+                        }
+                )
+                .flatMap(primaryKeys ->
+                        context.worldview().tldb().getMany(primaryKeys, ReadContext.builder().build()))
+                .onErrorResumeNext(ex -> Single.error(handleError(ex,
+                        Optional.ofNullable(ids).orElse(List.of()).toString(), GET_MANY_OPERATION)));
     }
 
     /**
@@ -207,17 +220,20 @@ class WvClientRx {
         return terms.stream().allMatch(term -> schemaId.equals(term.getSchemaId()));
     }
 
-    private static DnpException handleError(Throwable error, String id) {
+    private static DnpException handleError(Throwable error, String value, String operation) {
         if (error instanceof NoSuchElementException || error instanceof NotFoundException) {
-            return new BadRequestException("Object " + id + " does not exist");
+            return new BadRequestException("Failed operation " + operation + "on object [" + value
+                    + "], Error: does not exist");
         } else {
             if (error.getCause() != null) {
                 if (error.getCause() instanceof NoSuchElementException
                         || error.getCause() instanceof NotFoundException) {
-                    return new BadRequestException("Object " + id + " does not exist");
+                    return new BadRequestException("Failed operation " + operation + "on object [" + value
+                            + "], Error: does not exist");
                 }
             }
-            return new InternalServerErrorException(error.getMessage());
+            return new InternalServerErrorException(
+                    "Failed operation " + operation + "on [" + value + "], Error: " + error.getMessage(), error);
         }
     }
 }

@@ -12,6 +12,7 @@ import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
+import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
@@ -24,30 +25,26 @@ import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
-import com.tracelink.dnp.sdk.utils.TitleBanner;
-import io.reactivex.BackpressureStrategy;
-import io.reactivex.Flowable;
-import io.reactivex.schedulers.Schedulers;
 import com.tracelink.dnp.sdk.utils.TestInjector;
+import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.sdk.utils.VerticleHelper;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
-
+import io.reactivex.BackpressureStrategy;
 import io.reactivex.Completable;
+import io.reactivex.Flowable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
-
-import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -257,7 +254,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                                 .observeOn(Schedulers.io())
                                 .flatMap(this::registerDelegateConsumers)
                                 .ignoreElement()))
-                .andThen(Completable.defer(this::registerDefaultEventHandlers));
+                .andThen(Completable.defer(this::registerDefaultEventHandlers))
+                .andThen(Completable.defer(this::logSchemasForApp));
     }
 
     private Completable loadAuthzSecretKeyFromVault() {
@@ -348,10 +346,26 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     private Completable registerDefaultEventHandlers() {
+        TitleBanner.logSection(baseLogger, "REGISTER DEFAULT CRUDQB EVENT HANDLERS");
         var config = JsonObject.of(moduleContext.getConfigMap());
         DefaultEventHandlerRegistrant registrant =
                 new DefaultEventHandlerRegistrant(config, internalDelegates, baseLogger);
         return registrant.registerHandlers();
+    }
+
+    private Completable logSchemasForApp() {
+        TitleBanner.logSection(baseLogger, "APPLICATION SCHEMAS");
+        String appName = moduleContext.getAppName();
+        return SchemasRepo.getInstance(vertx, baseLogger)
+                .getSchemasForApp(appName)
+                .map(Map::keySet)
+                .doOnSuccess(schemas -> {
+                    baseLogger.info("Loaded {} schemas for application '{}'", schemas.size(), appName);
+                    schemas.forEach(name -> baseLogger.info("-- Schema name : {}", name));
+                })
+                .doOnError(ex -> baseLogger.error("Failed to find schemas for application '" + appName + "'", ex))
+                .ignoreElement()
+                .onErrorComplete();
     }
 
     abstract static class InternalDelegate {
@@ -398,8 +412,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
         Single<InternalDelegate> loadSchemasToCacheRepo(ModuleContext moduleContext,
                                                         TLAppScannerResults scannerResults) {
+            TitleBanner.logSection(defaultLogger, "LOAD SCHEMAS FOR APPLICATION");
             return Single.just(scannerResults)
-                    .doOnSuccess(res -> defaultLogger.info("Loading schemas for " + this.getClass().getSimpleName()))
                     .map(TLAppScannerResults::getAppModules)
                     .flatMapCompletable(scanRecords -> loadSchemasToCacheRepo(moduleContext, scanRecords))
                     .toSingleDefault(this);

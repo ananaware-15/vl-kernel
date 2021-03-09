@@ -70,7 +70,7 @@ public class AwsHub {
                             contextLogger.info("Loaded schemas into SchemaValidator : " + finalSchemas.size());
                             schemaValidator.getAllSchemas()
                                     .forEach(schema -> contextLogger.info("id:" + schema.getSchemaId()
-                                            + ",version:" + schema.getSchemaVersion()));
+                                            + ", version:" + schema.getSchemaVersion()));
                         })
                         .onFailure(throwable -> contextLogger.error("Failed to initialize SchemaValidator", throwable))
                         .get();

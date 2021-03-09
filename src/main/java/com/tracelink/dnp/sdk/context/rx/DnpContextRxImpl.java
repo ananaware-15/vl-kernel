@@ -138,7 +138,7 @@ public class DnpContextRxImpl implements DnpContextRx {
             TLAuthzTokenClient tokenClient,
             Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap) {
 
-        return getMemcachedRx(vertx, headers, memcachedClientDelegateMap)
+        return getMemcachedRx(vertx, headers, moduleContext, tokenClient, memcachedClientDelegateMap)
                 .map(memcachedClientRx ->
                              Pair.of(WorldviewClientRxImpl.builder()
                                     .withMemcached(memcachedClientRx)
@@ -170,17 +170,23 @@ public class DnpContextRxImpl implements DnpContextRx {
     private Single<MemcachedClientRxImpl> getMemcachedRx(
             Vertx vertx,
             Headers headers,
+            ModuleContext moduleContext,
+            TLAuthzTokenClient tokenClient,
             Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap) {
+
         String appName = headers.event().appName();
         String dataspace = headers.event().dataSpace();
         String envName = getNamespace();
-        return getMemCachedDelegate(vertx, WVCacheConfigurationSettings.ofWVDataStore(MEMCACHED)
+        return getMemCachedDelegate(vertx,getCacheCfg(appName,dataspace,envName), memcachedClientDelegateMap)
+                .map(dlgt -> buildMemcachedClient(dlgt, moduleContext, tokenClient, this));
+    }
+
+    private WVCacheConfigurationSettings getCacheCfg(String appName, String dataspace, String env) {
+        return WVCacheConfigurationSettings.ofWVDataStore(MEMCACHED)
                 .setAppName(appName)
                 .setDataspace(dataspace)
-                .setEnvName(envName)
-                .build(), memcachedClientDelegateMap)
-                .map(memcachedClientDelegate -> MemcachedClientRxImpl.getMemcacheClientRx(memcachedClientDelegate,
-                                                                                          logger));
+                .setEnvName(env)
+                .build();
     }
 
     private Maybe<TLDBClientRx> getTldb(Vertx vertx, Headers headers,
@@ -190,6 +196,7 @@ public class DnpContextRxImpl implements DnpContextRx {
         String appName = headers.event().appName();
         String dataspace = headers.event().dataSpace();
         String dbName = String.format("%s-%s-db", appName, dataspace);
+
         return TLDBDelegatorsCache.getInstance()
                 .getClient(vertx, moduleContext, DbConfig.builder()
                         .setDbName(dbName)
@@ -201,6 +208,22 @@ public class DnpContextRxImpl implements DnpContextRx {
                 .map(tldb -> tldb.setContext(this))
                 .map(tldb -> tldb.setAccessControlContext(tokenClient,
                         moduleContext.isLinking(), moduleContext.getLinkingOff()));
+    }
+
+    private MemcachedClientRxImpl buildMemcachedClient(MemcachedClientDelegate mcDelegate,
+                                                     ModuleContext moduleContext,
+                                                     TLAuthzTokenClient tokenClient,
+                                                     DnpContextRx dnpContextRx) {
+        return MemcachedClientRxImpl.getMemcacheClientRx(
+                dnpContextRx.log(),
+                mcDelegate,
+                DnpHeaderDataAdapter.from(dnpContextRx.headers().event()),
+                null,
+                WvAccessControls.create(tokenClient,
+                        moduleContext.isLinking(),
+                        moduleContext.getLinkingOff(),
+                        dnpContextRx.log(),
+                        true));
     }
 
     private TLDBClientRxCacheAdapter getTldbCacheAdapter(String appName, MemcachedClientRx memcachedClientRx,

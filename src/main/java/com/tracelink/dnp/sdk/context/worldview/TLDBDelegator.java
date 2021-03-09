@@ -274,12 +274,15 @@ public class TLDBDelegator implements SchemaRepoObserver {
             TLDatabaseRx db, Pair<String, com.tracelink.wv.common.model.context.WriteContext> params) {
         WriteDataWrapper dataWrapper = WriteDataWrapper.createForObjectList(SAVE, List.of(params.getLeft()),
                                                                             defaultLogger);
+        WriteOptions writeOptions = new WriteOptions();
+        writeOptions.setCreateIfNotExist(true);
+        writeOptions.setSkipVerChk(true);
 
         return Single.just(dataWrapper)
                 .flatMap(dw -> invalidateCacheKeys(dw, defaultLogger))
                 .flatMap(dw -> Single.just(createWriteBatch())
                         .flatMap(batch -> invalidateScopes(db, dataWrapper, batch))
-                        .flatMap(batch -> batch.save(dataWrapper.objectsForUpdateAsJson).toSingle()
+                        .flatMap(batch -> batch.save(dataWrapper.objectsForUpdateAsJson, writeOptions).toSingle()
                                 .onErrorResumeNext(e -> Single.error(new BadRequestException("client error.", e)))
                         )
                         .map(dw::setWorkingBatch)

@@ -306,7 +306,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>dnp-vertx-ignite</artifactId>
-            <version>4.1.3-milestone5-tl</version>
+            <version>4.2.0-integration-4.0.2-ignite-SNAPSHOT</version>
         </dependency>
 
         <dependency>
@@ -736,6 +736,9 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <skipTests>true</skipTests>
+                </configuration>
             </plugin>
             <plugin>
                 <groupId>org.jacoco</groupId>

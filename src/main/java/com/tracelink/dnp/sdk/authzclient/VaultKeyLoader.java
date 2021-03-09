@@ -115,7 +115,9 @@ public class VaultKeyLoader {
      * @return Public key
      */
     public Try<PublicKey> getPublicKey() {
-        return Try.ofNullable(publicKey);
+        return Try.ofNullable(publicKey)
+                .onFailure(ex -> logger.error("The public key for VaultKeyLoader is null. "
+                        + "Usually this happens when the Vault is not available "));
     }
 
     /**

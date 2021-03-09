@@ -7,7 +7,6 @@ import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
-import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
@@ -20,14 +19,12 @@ import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
-import io.vertx.core.Context;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.MultiMap;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import io.vertx.reactivex.core.eventbus.Message;
-
 import org.apache.commons.lang.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.Before;
@@ -101,11 +98,7 @@ public class EventClientImplTest {
 
         PrefixLookupRegistry.setPrefixLookupManager(prefixLookupManager);
 
-        TLApplicationVerticle vertical = new TLApplicationVerticle();
-        Context context = PowerMockito.mock(Context.class);
-        io.vertx.core.Vertx vertx = io.vertx.core.Vertx.vertx();
-        vertical.init(vertx, context);
-        setupThreading(vertical);
+        setupThreading();
     }
 
     @Test

@@ -16,7 +16,6 @@ import com.tracelink.dnp.api.messages.TLNotificationMessageReturn;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseNotificationProcessorTest;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.models.HelloRequest;
-
 import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.BeforeClass;
@@ -70,7 +69,6 @@ public class DnpNotificationProcessorTest extends DnpBaseNotificationProcessorTe
     public void createDnpNotificationProcessorTest() {
         DnpMessageProcessorBuilder messageProcessorBuilder = new DnpMessageProcessorBuilder()
                 .withVertx(vertx)
-                .withThreadPool(threadPool)
                 .withModuleConfig(moduleConfig)
                 .withModuleContext(moduleContext)
                 .withMessageHandler(new Notification1())

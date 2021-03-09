@@ -203,7 +203,6 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
         parentVerticle.config = new JsonObject();
         parentVerticle.vaultKeyLoader = mock(VaultKeyLoader.class);
         parentVerticle.setMessageRegistries(new MPFMessagePipelineManagerRegistry(), new TLMessageHandlerRegistry());
-        setupThreading(parentVerticle);
 
         opaClient = PowerMockito.mock(TLOpaClient.class);
 

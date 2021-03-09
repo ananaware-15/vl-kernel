@@ -133,7 +133,6 @@ public class JsTestBase extends ContextTestHelper {
     @Before
     public void beforeEach() throws Exception {
         super.beforeEach();
-        TestUtils.setupThreading();
 
         var logger = UnitTestUtils.createUnitTestLogger(this.getClass());
         contextLogger = Mockito.spy(logger);

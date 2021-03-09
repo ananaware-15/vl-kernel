@@ -109,8 +109,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.AWS_SERVICE_EXCEPTION;
@@ -292,8 +290,6 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         moduleContext = ModuleContext.builder(configModuleContext)
                 .withModuleClassLoader(classLoader).build();
 
-        ExecutorService threadPool = Executors.newFixedThreadPool(1);
-
         JsonObject moduleConfig = new JsonObject(moduleContext.getConfigMap());
 
         JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
@@ -303,7 +299,6 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
 
         DnpMessageProcessorBuilder messageProcessorBuilder = new DnpMessageProcessorBuilder()
                 .withVertx(vertx)
-                .withThreadPool(threadPool)
                 .withModuleConfig(moduleConfig)
                 .withModuleContext(moduleContext)
                 .withMessageHandler(new TLDeciderTest())
@@ -606,7 +601,6 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
 
         DnpMessageProcessorBuilder messageProcessorBuilder = new DnpMessageProcessorBuilder()
             .withVertx(Vertx.vertx())
-            .withThreadPool(Executors.newFixedThreadPool(1))
             .withModuleConfig(new JsonObject(moduleContext.getConfigMap()))
             .withModuleContext(moduleContext)
             .withMessageHandler(new TLDeciderTest())

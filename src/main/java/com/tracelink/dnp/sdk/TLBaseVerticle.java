@@ -13,7 +13,6 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
-import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
@@ -38,8 +37,6 @@ import java.nio.charset.Charset;
 import java.nio.file.Paths;
 import java.util.Map;
 import java.util.NoSuchElementException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
@@ -54,7 +51,6 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     public static final String LOCAL_CONFIG_NAME = "localConfig.json";
 
     // A thread pool to handle non-reactive message handlers
-    protected ExecutorService messageHandlersThreadPool;
     protected String namespace;
     protected JsonObject config;
     protected boolean isLocal;
@@ -149,21 +145,6 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         });
     }
 
-    private synchronized void setupMessageThreadPoolIfNecessary() {
-        // Get configuration for message handlers threads pool
-        int msgThreadPoolSize = Integer.parseInt(getStringFromConfigMap("msgThreadPoolSize", "0"));
-        // Use a separate thread pool if configured, otherwise use the default thread pool
-        if (msgThreadPoolSize <= 0) {
-            msgThreadPoolSize = EnvironmentUtils.getThreadPoolSize();
-        }
-
-        messageHandlersThreadPool = Executors.newFixedThreadPool(msgThreadPoolSize);
-
-        if (msgThreadPoolSize > 0) {
-            baseLogger.info("Initialized messaging thread pool with size {}", msgThreadPoolSize);
-        }
-    }
-
     /**
      * Extract a String value from the Config Map nested in the Vert.x Config object.
      */
@@ -181,8 +162,6 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         ModuleConfigMonitor.register(moduleContext, this::onConfigChange);
 
         baseLogger.info("Setup Messaging Framework");
-        baseLogger.debug("Setup Messaging Thread Pool");
-        setupMessageThreadPoolIfNecessary();
 
         baseLogger.debug("Setup unsafe publishing lambdas");
         com.tracelink.dnp.adminutils.MessageClient.publishFactUnsafe = (header, messageType, payload) -> {

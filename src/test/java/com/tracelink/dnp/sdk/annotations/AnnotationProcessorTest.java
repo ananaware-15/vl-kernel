@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.annotations;
 
 import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.annotations.testCases.testRec.TestEventHandler2;
 import com.tracelink.dnp.sdk.annotations.testCases.testRec.inner.TestEventHandler3;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -53,8 +52,7 @@ public class AnnotationProcessorTest {
 
     @Before
     public void beforeEach() {
-        TLApplicationVerticle vertical = new TLApplicationVerticle();
-        setupThreading(vertical);
+        setupThreading();
     }
 
     @Test

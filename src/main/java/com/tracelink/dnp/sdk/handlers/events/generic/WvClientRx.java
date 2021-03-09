@@ -144,19 +144,13 @@ class WvClientRx {
     public Single<ReadResult> getMany(List<String> ids, String schemaId) {
         return Single.just(ids)
                 .map(
-                        ign -> {
-                            if (Optional.ofNullable(ids).isEmpty()) {
-                                throw new IllegalArgumentException("'id' should not be null");
-                            }
-
-                            return ids.stream().map(id -> schemaId + SCHEMA_CONNECTOR + id)
-                                    .collect(Collectors.toList());
-                        }
+                        ign -> ids.stream().map(id -> schemaId + SCHEMA_CONNECTOR + id)
+                                .collect(Collectors.toList())
                 )
                 .flatMap(primaryKeys ->
                         context.worldview().tldb().getMany(primaryKeys, ReadContext.builder().build()))
                 .onErrorResumeNext(ex -> Single.error(handleError(ex,
-                        Optional.ofNullable(ids).orElse(List.of()).toString(), GET_MANY_OPERATION)));
+                        ids.toString(), GET_MANY_OPERATION)));
     }
 
     /**
@@ -233,7 +227,7 @@ class WvClientRx {
                 }
             }
             return new InternalServerErrorException(
-                    "Failed operation " + operation + "on [" + value + "], Error: " + error.getMessage(), error);
+                    "Failed operation " + operation + " on [" + value + "], Error: " + error.getMessage(), error);
         }
     }
 }

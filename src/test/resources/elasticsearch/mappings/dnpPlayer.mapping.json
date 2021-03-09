@@ -53,7 +53,7 @@
     "lastUpdatedDateTime": {
       "type": "long",
       "index": false,
-      "store": true
+      "store": false
     },
     "dnpPlayer": {
       "properties": {

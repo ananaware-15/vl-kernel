@@ -76,7 +76,7 @@
     {
       "indexName": "index-normal-id",
       "category": "ELASTICSEARCH_NORMAL",
-      "dataType": "integer",
+      "dataType": "int",
       "fields": [
         "/dnpCity/id"
       ]

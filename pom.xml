@@ -306,7 +306,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>dnp-vertx-ignite</artifactId>
-            <version>4.2.0-integration-4.0.2-ignite-SNAPSHOT</version>
+            <version>4.1.4-milestone5-tl-integration-4.0.2-ignite-SNAPSHOT</version>
         </dependency>
 
         <dependency>

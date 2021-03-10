@@ -68,4 +68,16 @@ public class EnvironmentUtils {
     public static String getValue(String name, String def) {
         return com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue(name, def);
     }
+
+    /**
+     * Get an integer value from the environment variables.
+     *
+     * @param name - Name of the environment variable
+     * @param def  - Default value if the variable is not defined
+     * @return The value of the variable, or {@code def} if variable is not defined
+     */
+    @Deprecated(since = "Use com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue() instead")
+    public static int getValue(String name, int def) {
+        return com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue(name, def);
+    }
 }

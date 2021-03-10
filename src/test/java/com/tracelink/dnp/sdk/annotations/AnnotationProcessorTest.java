@@ -2,17 +2,12 @@ package com.tracelink.dnp.sdk.annotations;
 
 import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.annotations.testCases.testRec.TestEventHandler2;
 import com.tracelink.dnp.sdk.annotations.testCases.testRec.inner.TestEventHandler3;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
-import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
-import com.tracelink.dnp.sdk.utils.Schedulers;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
-import io.vertx.micrometer.backends.BackendRegistries;
-import io.vertx.reactivex.core.Vertx;
+import io.reactivex.schedulers.Schedulers;
 import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.Before;
@@ -57,8 +52,7 @@ public class AnnotationProcessorTest {
 
     @Before
     public void beforeEach() {
-        TLApplicationVerticle vertical = new TLApplicationVerticle();
-        setupThreading(vertical);
+        setupThreading();
     }
 
     @Test

@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.graal;
 
 import com.google.common.collect.Lists;
 import com.oracle.truffle.js.runtime.JSErrorType;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -9,11 +10,10 @@ import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.js.JsError;
 import com.tracelink.dnp.sdk.context.js.JsPromiseBase;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
-import com.tracelink.dnp.sdk.utils.JsUtils;
-import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
+import hu.akarnokd.rxjava2.interop.SingleInterop;
 import io.reactivex.Single;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
@@ -61,16 +61,16 @@ public class JsExecutor {
                                               String funcName,
                                               Object... funcArgs) {
         return graalContextPool.borrowContext()
-                .onSuccess(ctx -> dnpContextJs.log().debug("JsExecutor allocated context '{}' from pool {} for {}",
+                .onSuccess(ctx -> dnpContextJs.log().trace("JsExecutor allocated context '{}' from pool {} for {}",
                         ctx.hashCode(), graalContextPool.getName(), funcName))
                 .onFailure(ex -> graalContextPool.logInfo(dnpContextJs.log()))
                 .toSingle()
                 .map(dnpContextJs::init)
-                .flatMap(jsctx -> asyncExecute(sourceCode, jsctx.getContext(), funcName, funcArgs))
+                .flatMap(jsctx -> asyncExecute(dnpContextJs.log(), sourceCode, jsctx.getContext(), funcName, funcArgs))
                 .doOnEvent((val, ex) -> {
                     var ctx = dnpContextJs.getContext();
                     if (Objects.nonNull(ctx)) {
-                        dnpContextJs.log().debug("JsExecutor returning context '{}' to pool {} for {}",
+                        dnpContextJs.log().trace("JsExecutor returning context '{}' to pool {} for {}",
                                 ctx.hashCode(), graalContextPool.getName(), funcName);
                         graalContextPool.returnContext(ctx);
                     } else {
@@ -88,6 +88,7 @@ public class JsExecutor {
      * @param sourceCode       the javaScript source code to be executed.
      * @param graalContextPool the GraalContextPool from where a graal context will be borrowed to initialize the
      *                         dnpContextJs. Once the execution is done the graal context will be returned to the pool.
+     * @param logger           Context logger
      * @param moduleContext    The module context
      * @param funcName         the java script function name to be executed.
      * @param funcArgs         the java script args of the function to be executed.
@@ -95,6 +96,7 @@ public class JsExecutor {
      */
     public static Single<String> asyncExecute(Source sourceCode,
                                               GraalContextPool graalContextPool,
+                                              ContextLogger logger,
                                               ModuleContext moduleContext,
                                               String funcName,
                                               Object... funcArgs) {
@@ -102,7 +104,7 @@ public class JsExecutor {
         return graalContextPool.borrowContext()
                 .peek(graalContextHolder::set)
                 .toSingle()
-                .flatMap(graalCtx -> asyncExecute(sourceCode, graalCtx, funcName, funcArgs))
+                .flatMap(graalCtx -> asyncExecute(logger, sourceCode, graalCtx, funcName, funcArgs))
                 .doOnEvent((val, ex) -> {
                     if (Objects.nonNull(graalContextHolder.get())) {
                         graalContextPool.returnContext(graalContextHolder.get());
@@ -120,28 +122,37 @@ public class JsExecutor {
      * @param funcArgs   the java script args of the function to be executed.
      * @return returns a Single with graal Value as a String of the execution result.
      */
-    private static Single<String> asyncExecute(Source sourceCode,
+    private static Single<String> asyncExecute(ContextLogger logger,
+                                               Source sourceCode,
                                                GraalContext context,
                                                String funcName,
                                                Object... funcArgs) {
-        return RxUtils.fromFuture(asyncExecuteAsFuture(sourceCode, context, funcName, funcArgs));
+        final CompletableFuture<String> future = new CompletableFuture<>();
+
+        var singleRes =
+                Single.fromCallable(() -> execute(future, logger, sourceCode, context, funcName, funcArgs)
+                        .onFailure(future::completeExceptionally))
+                        .subscribe();
+
+        return SingleInterop.fromFuture(future)
+                .doFinally(singleRes::dispose);
     }
 
     /**
-     * Executes a java script function of the source code of this entity asynchronously.
-     * Note that the function must be asynchronous and return a Promise.
+     * Executes a java script function of the source code of this entity synchronously.
      *
      * @param sourceCode the javaScript source code to be executed.
      * @param context    the graal context that will be used to evaluate java script junction and its arguments.
      * @param funcName   the java script function name to be executed.
      * @param funcArgs   the java script args of the function to be executed.
-     * @return a CompletableFuture with graal Value as a String of the execution result.
+     * @return returns a Try with graal Value of the execution result.
      */
-    private static CompletableFuture<String> asyncExecuteAsFuture(Source sourceCode,
-                                                                  GraalContext context,
-                                                                  String funcName,
-                                                                  Object... funcArgs) {
-        final CompletableFuture<String> future = new CompletableFuture<>();
+    private static Try<Value> execute(CompletableFuture<String> future,
+                                      ContextLogger logger,
+                                      Source sourceCode,
+                                      GraalContext context,
+                                      String funcName,
+                                      Object... funcArgs) {
 
         ProxyExecutable onResolve = onResoleArguments -> {
             Value arg = onResoleArguments[0];
@@ -159,40 +170,21 @@ public class JsExecutor {
             return null;
         };
 
-        execute(sourceCode, context, funcName, funcArgs)
-                .andThen(value -> {
-                    if (value.hasMember("then")) {
-                        value.invokeMember("then", onResolve, onReject);
-                    } else {
-                        onResolve.execute(value);
-                    }
-                })
-                .onFailure(future::completeExceptionally);
-        return future;
-    }
-
-    /**
-     * Executes a java script function of the source code of this entity synchronously.
-     *
-     * @param sourceCode the javaScript source code to be executed.
-     * @param context    the graal context that will be used to evaluate java script junction and its arguments.
-     * @param funcName   the java script function name to be executed.
-     * @param funcArgs   the java script args of the function to be executed.
-     * @return returns a Try with graal Value of the execution result.
-     */
-    private static Try<Value> execute(Source sourceCode, GraalContext context, String funcName, Object... funcArgs) {
         return Try.of(() -> {
-            context.eval(sourceCode);//this is evaluated the first time then it is used from cache.
-            Value jsBinding = context.getBindings(JsUtils.LANG);
-            Optional<Value> jsFunction = Optional.ofNullable(jsBinding.getMember(funcName));
-            if (jsFunction.isEmpty()) {
-                jsFunction = Optional.ofNullable(jsBinding.getMember("exports")).map(val -> val.getMember(funcName));
-            }
+            context.enter();
+            Value mainFile = context.eval(sourceCode);//this is evaluated the first time then it is used from cache.
+            Optional<Value> jsFunction = Optional.ofNullable(mainFile.getMember(funcName));
 
             if (jsFunction.isPresent()) {
                 return jsFunction.get().execute(funcArgs);
             } else {
                 throw new UnsupportedOperationException("Unable to find JavaScript function: " + funcName);
+            }
+        }).andThen(value -> {
+            if (value.hasMember("then")) {
+                value.invokeMember("then", onResolve, onReject);
+            } else {
+                onResolve.execute(value);
             }
         }).recoverWith(ex -> {
             Throwable throwable = ex;
@@ -222,7 +214,7 @@ public class JsExecutor {
             }
 
             return Try.failure(throwable);
-        });
+        }).andFinally(context::leave);
     }
 
     /**
@@ -246,9 +238,9 @@ public class JsExecutor {
                 .filter(MapUtils::isNotEmpty)
                 .flatMap(Json::encode)
                 .recoverWith(ex -> ex instanceof NoSuchElementException
-                                   ? Try.failure(new UnsupportedOperationException(
-                                           "No data returned, is the handler missing a return statement?"))
-                                   : Try.failure(ex));
+                        ? Try.failure(new UnsupportedOperationException(
+                        "No data returned, is the handler missing a return statement?"))
+                        : Try.failure(ex));
     }
 
     /**

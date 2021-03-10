@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.timer.rx;
 
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.timer.rx.TimerClientRx;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
@@ -38,7 +39,7 @@ public class TimerClientRxImplTest extends ContextTestHelper {
     public void beforeEach() throws Exception {
         super.beforeEach();
 
-        childLogger = PowerMockito.mock(ContextLogger.class);
+        childLogger = PowerMockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
         PowerMockito.when(contextLogger.createChildLogger()).thenReturn(childLogger);
 
         DnpContextBuilder builder = createBuilder();
@@ -57,7 +58,7 @@ public class TimerClientRxImplTest extends ContextTestHelper {
     public void schedulePeriodicTaskTest() {
         mockVertxTimer(TIMER_ID);
 
-        final String msg = "Hello";
+        final String msg = "schedulePeriodicTaskTest";
         long id = timerClient.schedulePeriodicTask(50, ctx -> ctx.log().info(msg));
         assertThat(id, is(PERIODIC_ID));
         sleep(100);
@@ -68,10 +69,10 @@ public class TimerClientRxImplTest extends ContextTestHelper {
     }
 
     @Test
-    public void scheduleTimedPeriodicTaskTest() throws Throwable {
+    public void scheduleTimedPeriodicTaskTest() {
         mockVertxTimerForTimedPeriodicTask(TIMER_ID, PERIODIC_ID);
 
-        final String msg = "Hi";
+        final String msg = "scheduleTimedPeriodicTaskTest";
         AtomicLong id = timerClient.schedulePeriodicTask(500, 100, ctx -> ctx.log().info(msg));
         assertThat(id.get(), is(TIMER_ID)); // value is initially one-time timer ID which schedules periodic timer
 
@@ -88,7 +89,7 @@ public class TimerClientRxImplTest extends ContextTestHelper {
     public void timerTest() {
         mockVertxTimer(TIMER_ID);
 
-        final String msg = "Hello";
+        final String msg = "timerTest";
         long id = timerClient.timer(50, ctx -> ctx.log().info(msg));
         assertThat(id, is(TIMER_ID));
         sleep(100);

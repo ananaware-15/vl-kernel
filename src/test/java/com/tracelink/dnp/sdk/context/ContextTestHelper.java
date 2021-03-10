@@ -63,7 +63,6 @@ import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.powermock.api.mockito.PowerMockito.mock;
 
 @PrepareForTest({DnpContextImpl.class, DnpContextRxImpl.class, BackendRegistries.class, DefaultMetricRegistry.class,
@@ -228,7 +227,6 @@ public class ContextTestHelper {
         PowerMockito.when(EnvironmentUtils.isWvEnabled()).thenReturn(true);
         PowerMockito.when(EnvironmentUtils.getEventProcessorBufferSize()).thenReturn(256);
         PowerMockito.when(EnvironmentUtils.getEventRetries()).thenReturn(2);
-        PowerMockito.when(EnvironmentUtils.getValue(anyString(), anyString())).thenCallRealMethod();
 
         TLDBDelegator tldbDelegator = PowerMockito.mock(TLDBDelegator.class);
 

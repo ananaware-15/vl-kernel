@@ -70,7 +70,6 @@ public class DnpNotificationProcessorRxTest extends DnpBaseNotificationProcessor
     public void createDnpNotificationRxProcessorTest() {
         DnpMessageProcessorBuilder messageProcessorBuilder = new DnpMessageProcessorBuilder()
                 .withVertx(vertx)
-                .withThreadPool(threadPool)
                 .withModuleConfig(moduleConfig)
                 .withModuleContext(moduleContext)
                 .withMessageHandler(new NotificationRx1())

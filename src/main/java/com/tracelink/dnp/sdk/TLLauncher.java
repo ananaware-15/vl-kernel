@@ -12,7 +12,9 @@ import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.micrometer.impl.VertxMetricsFactoryImpl;
 import io.vertx.spi.cluster.ignite.IgniteClusterManager;
+import io.vertx.spi.cluster.ignite.util.ConfigHelper;
 import org.apache.commons.io.IOUtils;
+import org.apache.ignite.logger.slf4j.Slf4jLogger;
 
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -62,32 +64,26 @@ public class TLLauncher extends Launcher {
                         .setEnabled(true);
         micrometerMetricsOptions.setFactory(new VertxMetricsFactoryImpl());
 
-        InputStream content;
-        try {
-            if (isLocal) {
-                url = TLLauncher.this.getClass().getResource(localIgnitePath);
-                content = TLLauncher.this.getClass().getResourceAsStream(localIgnitePath);
-                System.out.println("When running an app locally start Zookeeper Server before the app starts!\n"
-                        + "In order to do that first install the Zookeeper Server by running on a terminal "
-                        + "the command \"brew install zookeeper\" and then run \"zkServer start\"\n"
-                        + "In order to stop Zookeeper Server run \"zkServer stop\"");
-            } else {
-                url = Try.of(() -> Paths.get(clusterIgnitePath).toUri().toURL())
-                        .getOrElseGet(ign -> null);
-                content = new FileInputStream(clusterIgnitePath);
-            }
 
-            System.out.printf("Ignite File URL: %s \n\t Ignite File Content: %s", url,
-                    IOUtils.toString(content, "UTF-8"));
-
-            this.clusterManager = new IgniteClusterManager(url);
-            options.setMetricsOptions(micrometerMetricsOptions)
-                    .setClusterManager(clusterManager)
-                    .setHAEnabled(false)
-                    .setQuorumSize(20);
-        } catch (IOException e) {
-            e.printStackTrace();
+        if (isLocal) {
+            url = TLLauncher.this.getClass().getResource(localIgnitePath);
+            System.out.println("When running an app locally start Zookeeper Server before the app starts!\n"
+                    + "In order to do that first install the Zookeeper Server by running on a terminal "
+                    + "the command \"brew install zookeeper\" and then run \"zkServer start\"\n"
+                    + "In order to stop Zookeeper Server run \"zkServer stop\"");
+        } else {
+            url = Try.of(() -> Paths.get(clusterIgnitePath).toUri().toURL())
+                    .getOrElseGet(ign -> null);
         }
+
+        var igniteOptions = ConfigHelper.loadConfiguration(url);
+        igniteOptions.setGridLogger(new Slf4jLogger());
+        this.clusterManager = new IgniteClusterManager(igniteOptions);
+        options.setMetricsOptions(micrometerMetricsOptions)
+                .setClusterManager(clusterManager)
+                .setHAEnabled(false)
+                .setQuorumSize(20);
+
     }
 
     @Override

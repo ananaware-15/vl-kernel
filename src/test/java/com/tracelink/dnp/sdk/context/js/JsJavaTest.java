@@ -7,7 +7,6 @@ import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
-import com.tracelink.dnp.sdk.utils.TLThreadHelper;
 import com.tracelink.dnp.sdk.utils.Utils;
 import io.reactivex.Single;
 import io.reactivex.plugins.RxJavaPlugins;
@@ -50,10 +49,8 @@ public class JsJavaTest extends JsTestBase {
         Vertx testVertx = Vertx.vertx();
         //adding custom Computation and IO thread pools so the "then" implementation of a promise can switch to an IO thread
         ExecutorService threadPool = Executors.newFixedThreadPool(5);
-        TLThreadHelper.setThreadPoolExecutorService(threadPool);
         var vertxEventLoopScheduler = RxHelper.scheduler(testVertx.getDelegate());
         RxJavaPlugins.setComputationSchedulerHandler(scheduler -> vertxEventLoopScheduler);
-        RxJavaPlugins.setIoSchedulerHandler(scheduler -> TLThreadHelper.getThreadPoolScheduler());
 
         GraalEngine graalEngine = new GraalEngine(testVertx, logger);
         GraalContextPool contextPool1 = GraalContextPool.builder()

@@ -115,11 +115,9 @@ public class DnpDeciderProcessorNonRxTest extends MPFTestBaseHelper {
                 mpfContext);
 
         Vertx vertx = mock(Vertx.class);
-        ExecutorService threadPool = Executors.newFixedThreadPool(1);
         JsonObject moduleConfig = mock(JsonObject.class);
         DnpMessageProcessorBuilder messageProcessorBuilder = new DnpMessageProcessorBuilder()
                 .withVertx(vertx)
-                .withThreadPool(threadPool)
                 .withModuleConfig(moduleConfig)
                 .withModuleContext(moduleContext)
                 .withMessageHandler(deciderMessageHandler)

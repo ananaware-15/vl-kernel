@@ -166,9 +166,10 @@ public class BaseElasticsearchClientTest {
         ClientFactory clientFactoryMock = new ElasticsearchClientFactory(contextLogger, DnpHeaderDataAdapter.from(eventHeaders),
                 moduleContext, vertx, ownerWvAccessControlsMock);
 
-        PowerMockito.mockStatic(ElasticsearchUtils.class);
+        var testMapping = getTestElasticsearchMapping(contextLogger);
+        PowerMockito.spy(ElasticsearchUtils.class);
         BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(vertx, appName, contextLogger))
-                .willReturn(BaseElasticsearchClientTest.getTestElasticsearchMapping(contextLogger));
+                .willReturn(testMapping);
         ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, vertx, appName, contextLogger);
     }
 

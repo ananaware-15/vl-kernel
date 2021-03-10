@@ -102,7 +102,7 @@ import static org.junit.Assert.assertNull;
 /**
  * Tests for the {@link ElasticsearchClientRxImpl} class
  */
-//@Ignore
+@Ignore
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
@@ -213,9 +213,10 @@ public class ElasticsearchClientRxImplTest {
         BDDMockito.given(AwsClientConfigRegistry.getConfig(contextLogger, moduleContext))
                 .willReturn(Mockito.mock(AwsClientConfiguration.class));
 
-        PowerMockito.mockStatic(ElasticsearchUtils.class);
+        var testMapping = BaseElasticsearchClientTest.getTestElasticsearchMapping(contextLogger);
+        PowerMockito.spy(ElasticsearchUtils.class);
         BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(vertx, defaultAppName, contextLogger))
-                .willReturn(BaseElasticsearchClientTest.getTestElasticsearchMapping(contextLogger));
+                .willReturn(testMapping);
         ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, vertx, defaultAppName, contextLogger);
     }
 

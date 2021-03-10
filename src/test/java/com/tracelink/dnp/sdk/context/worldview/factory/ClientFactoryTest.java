@@ -58,7 +58,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.powermock.api.mockito.PowerMockito.spy;
 
-//@Ignore
+@Ignore
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
@@ -138,9 +138,10 @@ public class ClientFactoryTest {
     @Test
     public void testLoadMappingsIntoElasticsearch() throws Exception {
 
-        PowerMockito.mockStatic(ElasticsearchUtils.class);
+        var testMapping = BaseElasticsearchClientTest.getTestElasticsearchMapping(contextLogger);
+        PowerMockito.spy(ElasticsearchUtils.class);
         BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(vertx, "appName", contextLogger))
-                .willReturn(BaseElasticsearchClientTest.getTestElasticsearchMapping(contextLogger));
+                .willReturn(testMapping);
         List<AcknowledgedResponse> response = ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient,
                 vertx, "appName", contextLogger);
         assertTrue(response.get(0).isAcknowledged());

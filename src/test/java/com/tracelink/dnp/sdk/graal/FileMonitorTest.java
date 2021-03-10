@@ -1,7 +1,9 @@
 package com.tracelink.dnp.sdk.graal;
 
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.Handler;
 import io.vertx.core.Vertx;
 import org.apache.commons.io.FileUtils;
@@ -77,7 +79,7 @@ public class FileMonitorTest {
 
         // Init monitor
         ModuleContext moduleContext = ModuleContext.builder().withDeployedAt(targetDirectory.toString()).build();
-        ContextLogger logger = PowerMockito.mock(ContextLogger.class);
+        ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
         fileMonitor = FileMonitor.builder()
                 .withVertx(vertx)
                 .withRootDirectory(moduleContext.getDeployedAt())
@@ -139,5 +141,6 @@ public class FileMonitorTest {
         // Need to manually wait 2 seconds for the WatchService to poll
         Optional.ofNullable(fileMonitorPoller)
                 .ifPresent(poller -> poller.handle(0L));
+        Try.run(() -> Thread.sleep(100));
     }
 }

@@ -69,7 +69,6 @@ public class DnpActivityProcessorTest extends DnpBaseActivityProcessorTest {
     public void createDnpActivityProcessorTest() {
         DnpMessageProcessorBuilder messageProcessorBuilder = new DnpMessageProcessorBuilder()
             .withVertx(vertx)
-            .withThreadPool(threadPool)
             .withModuleConfig(moduleConfig)
             .withModuleContext(moduleContext)
             .withMessageHandler(new Activity1())

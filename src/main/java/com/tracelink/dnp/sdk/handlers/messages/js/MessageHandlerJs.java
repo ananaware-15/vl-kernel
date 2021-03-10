@@ -46,6 +46,9 @@ class MessageHandlerJs<T> extends JsEntity {
     private final Function<String, GraalContextPool> poolSupplier;
     private GraalContextPool graalContextPool;
     private final TLMessageHandler annotationInformation;
+    private static final String HANDLER_FUNC = "handleMessage";
+    private static final List<String> DEFAULT_FUNC_EXPORTS =
+            Lists.newArrayList(HANDLER_FUNC);
 
     static {
         registerTLObjectDeserializer();
@@ -55,7 +58,8 @@ class MessageHandlerJs<T> extends JsEntity {
     public MessageHandlerJs(ModuleContext moduleContext,
                             MessageHandler handlerInfo,
                             Function<String, GraalContextPool> poolSupplier) {
-        super(StringUtils.joinWith("/", moduleContext.getDeployedAt(), handlerInfo.getHandler()), moduleContext);
+        super(StringUtils.joinWith("/", moduleContext.getDeployedAt(), handlerInfo.getHandler()),
+                DEFAULT_FUNC_EXPORTS, moduleContext);
         this.poolSupplier = poolSupplier;
         this.name = createName(handlerInfo);
         this.graalContextPool = poolSupplier.apply(createName(handlerInfo));
@@ -83,7 +87,7 @@ class MessageHandlerJs<T> extends JsEntity {
                                     Class<? extends T> errorReturnClass) {
         return asyncExecute(graalContextPool,
                 dnpContextJs,
-                "handleMessage",
+                HANDLER_FUNC,
                 dnpContextJs,
                 JsUtils.wrapObjectForJavaScript(mpfContext),
                 JsUtils.wrapObjectForJavaScript(((String) ((GenericTLObject) tlObject).get(PAYLOAD_KEY))))

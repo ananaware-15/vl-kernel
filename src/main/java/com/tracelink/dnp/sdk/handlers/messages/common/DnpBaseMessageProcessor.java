@@ -34,7 +34,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Triple;
 
 import java.util.Optional;
-import java.util.concurrent.ExecutorService;
 import java.util.function.Function;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PAYLOAD_KEY;
@@ -47,7 +46,6 @@ abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     protected ContextLogger defaultLogger;
 
     protected final Vertx vertx;
-    protected final ExecutorService threadPool;
     protected final JsonObject moduleConfig;
     protected final ModuleContext moduleContext;
     protected final TLDeciderMessageHandler deciderMessageHandler;
@@ -63,7 +61,6 @@ abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
 
     DnpBaseMessageProcessor(DnpMessageProcessorBuilder builder) {
         this.vertx = builder.getVertx();
-        this.threadPool = builder.getThreadPool();
         this.moduleConfig = builder.getConfig();
         this.moduleContext = builder.getModuleContext();
         this.defaultLogger = createStartupLogger(builder.getLicensePlate());

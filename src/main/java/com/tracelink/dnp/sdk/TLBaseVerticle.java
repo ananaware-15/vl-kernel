@@ -1,30 +1,32 @@
 package com.tracelink.dnp.sdk;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.google.common.collect.Lists;
+import com.tracelink.dnp.adminutils.MessageClient;
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPipelineManagerDataMeshFactV1;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
-import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
-import com.tracelink.dnp.sdk.utils.Schedulers;
-import com.tracelink.dnp.sdk.utils.TLThreadHelper;
+import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.redisclient.utils.RedisEnvironment;
+import com.tracelink.wv.utils.factgen.DeltaCalculator;
+import com.tracelink.wv.utils.factgen.FactGenerator;
 import io.reactivex.Completable;
 import io.reactivex.Single;
-import io.reactivex.plugins.RxJavaPlugins;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.JsonObject;
-import io.vertx.reactivex.RxHelper;
 import io.vertx.reactivex.core.AbstractVerticle;
 import io.vertx.reactivex.core.Context;
 import org.apache.commons.collections4.CollectionUtils;
@@ -33,24 +35,22 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.nio.charset.Charset;
 import java.nio.file.Paths;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.NoSuchElementException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 
+import static java.lang.String.format;
+
 
 public abstract class TLBaseVerticle extends AbstractVerticle {
+
+
 
     public static final String LOCAL_CONFIG_NAME = "localConfig.json";
 
     // A thread pool to handle non-reactive message handlers
-    protected ExecutorService messageHandlersThreadPool;
-    private int threadPoolSize;
-    private int msgThreadPoolSize;
     protected String namespace;
     protected JsonObject config;
     protected boolean isLocal;
@@ -63,7 +63,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     protected abstract String getVerticleName();
 
     protected String getFQNVerticle() {
-        return String.format("%s:%s", namespace, getVerticleName());
+        return format("%s:%s", namespace, getVerticleName());
     }
 
     /**
@@ -88,17 +88,21 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
      * @return Completable
      */
     private Completable startupRoutine() {
-        //set vertx instance in VertxUtils for lib-admin-utils library
+        // set vertx instance in VertxUtils for lib-admin-utils library
         VertxUtils.getInstance().init(vertx);
 
-        // Create PrefixLookupManager and AWS client
-        // To disable routing if people set both isLocal and disableRouting as true
-        isLocal = propertiesUtils.isLocal();
-        disableRouting = propertiesUtils.disableRouting();
+        // Save vertx variable in accessible places
         vertxContext = vertx.getOrCreateContext();
         config = vertxContext.config();
+
+        // Load system variables for local dev
+        isLocal = PropertiesUtils.isLocal();
+        disableRouting = PropertiesUtils.disableRouting();
+
+        // Load config when running locally
         loadLocalConfig();
 
+        // Build module Context
         ModuleContext moduleContextFromConfig = ModuleContext.fromConfig(config);
         moduleContext = ModuleContext.builder(moduleContextFromConfig)
                 .withModuleClassLoader(this.getClass().getClassLoader())
@@ -107,23 +111,59 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
             ApplicationContext.init(moduleContext);
         }
 
-        setupThreadPool();
-
+        // Create logger
         baseLogger = Utils.createStartUpLogger(this.getClass(), moduleContext);
-        baseLogger.info("Starting module: " + moduleContext.getModuleName());
-        baseLogger.info("Loaded config: {}", config.toString());
-        baseLogger.info(String.format("Library SDK Version: %s",
-                TLBaseVerticle.class.getPackage().getImplementationVersion()));
 
-        if (threadPoolSize > 0) {
-            baseLogger.info("Initialized thread pool with size {}", threadPoolSize);
-        }
-        if (msgThreadPoolSize > 0) {
-            baseLogger.info("Initialized messaging thread pool with size {}", msgThreadPoolSize);
-        }
+        // Display Boot banner
+        TitleBanner.logBanner(baseLogger, moduleContext.getModuleName(), moduleContext);
+        TitleBanner.logConfig(baseLogger, config);
 
+        if (isLocal && disableRouting) {
+            var alertMsg = format("ROUTING DISABLED isLocal[%s] disableRouting[%s]", isLocal, disableRouting);
+            TitleBanner.logAlert(baseLogger, alertMsg);
+            return registerAndInitModule();
+        } else {
+            return registerPrefixLookupManager()
+                    .doOnSuccess(ign -> {
+                        var alertMsg = format("ROUTING %s prefix[%s] isLocal[%s] disableRouting[%s]",
+                                disableRouting ? "DISABLED" : "ENABLED",
+                                moduleContext.getPrefix(),
+                                isLocal,
+                                disableRouting);
+                        TitleBanner.logAlert(baseLogger, alertMsg);
+                    })
+                    .flatMapCompletable(lookupManager -> registerAndInitModule());
+        }
+    }
+
+    protected Completable onConfigChange(Map<String, Object> configMap) {
+        return Completable.fromAction(() -> {
+            TitleBanner.logConfigChange(baseLogger, moduleContext.getConfigMap(), configMap);
+
+            moduleContext = ModuleContext.builder(moduleContext).withConfigMap(configMap).build();
+            baseLogger = Utils.createStartUpLogger(this.getClass(), moduleContext);
+        });
+    }
+
+    /**
+     * Extract a String value from the Config Map nested in the Vert.x Config object.
+     */
+    private String getStringFromConfigMap(String key, String def) {
+        JsonObject configMap = config.getJsonObject("moduleConfigMap");
+        return configMap == null ? def : configMap.getString(key, def);
+    }
+
+    private Completable registerAndInitModule() {
+        TitleBanner.logSection(baseLogger, "SETUP, INITIALIZE, REGISTER MODULE");
+
+        com.tracelink.dnp.adminutils.EventUtils.createFromMethod = EventUtils::createFromMethod;
+
+        baseLogger.info("Register config monitor load configs");
         ModuleConfigMonitor.register(moduleContext, this::onConfigChange);
 
+        baseLogger.info("Setup Messaging Framework");
+
+        baseLogger.debug("Setup unsafe publishing lambdas");
         com.tracelink.dnp.adminutils.MessageClient.publishFactUnsafe = (header, messageType, payload) -> {
             var logger = Utils.createLogger(
                     header.getDataspace(),
@@ -139,77 +179,52 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
         com.tracelink.dnp.adminutils.MessageClient.timerPublishFact = (messageClient, messageType, payload, authzToken,
                                                                        licensePlate, localizationCode) ->
-            ((MessageClientRxImpl) messageClient).timerPublishFact(messageType, payload,
-                    authzToken, licensePlate, localizationCode);
+                ((MessageClientRxImpl) messageClient).timerPublishFact(messageType, payload,
+                        authzToken, licensePlate, localizationCode);
 
-        com.tracelink.dnp.adminutils.EventUtils.createFromMethod = EventUtils::createFromMethod;
+        MessageClient.publishDataMeshFactUnsafe = (header,
+                                                   onBehalfOfApplication,
+                                                   businessObjectName,
+                                                   businessObjectVersion,
+                                                   action,
+                                                   reasonForChange,
+                                                   messageType,
+                                                   originalPayload,
+                                                   updatedPayload) -> {
+            var logger = Utils.createLogger(
+                    header.getDataspace(),
+                    header.getEventName(),
+                    header.getContext().getOwnerId(),
+                    this.getClass().getName(),
+                    header.getLicensePlate(),
+                    moduleContext
+            );
+            JsonNode deltaCalculator = DeltaCalculator.calculateDelta(
+                    Json.IMPL.getMapper().readTree(originalPayload),
+                    Json.IMPL.getMapper().readTree(updatedPayload)
+            );
+            FactGenerator factGenerator = FactGenerator.builder(logger)
+                    .withOnBehalfOfApplication(onBehalfOfApplication)
+                    .withObjectSchemaName(businessObjectName)
+                    .withObjectSchemaVersion(businessObjectVersion)
+                    .withAction(FactGenerator.Action.valueOf(action))
+                    .withModifiedData(deltaCalculator.toString())
+                    .withUpdatedData(updatedPayload)
+                    .withReasonForChange(reasonForChange)
+                    .build();
+            DatameshPipelineManagerDataMeshFactV1 dataMeshFactMessage = factGenerator.generateDataMeshFactMessage();
+            var dataMeshFactPayload = Json.encode(dataMeshFactMessage).get();
+            var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null);
+            return client.publishFactBaseUnsafe(messageType, dataMeshFactPayload);
+        };
 
-        if (isLocal && disableRouting) {
-            return postBuildLookupMgrStage();
-        } else {
-            return registerPrefixLookupManager()
-                    .flatMapCompletable(lookupManager -> postBuildLookupMgrStage());
-        }
-    }
-
-    protected Completable onConfigChange(Map<String, Object> configMap) {
-        return Completable.fromAction(() -> {
-            baseLogger.info("onConfigChange : new  : {}", Json.encode(configMap).orElse(""));
-            baseLogger.info("onConfigChange : prev : {}", Json.encode(moduleContext.getConfigMap()).orElse(""));
-
-            moduleContext = ModuleContext.builder(moduleContext).withConfigMap(configMap).build();
-            baseLogger = Utils.createStartUpLogger(this.getClass(), moduleContext);
-        });
-    }
-
-    private synchronized void setupThreadPool() {
-        threadPoolSize = EnvironmentUtils.getThreadPoolSize();
-        Schedulers.put(vertx, moduleContext, threadPoolSize);
-        setupMessageThreadPoolIfNecessary();
-    }
-
-    private synchronized void setupMessageThreadPoolIfNecessary() {
-        // Get configuration for message handlers threads pool
-        msgThreadPoolSize = Integer.parseInt(getStringFromConfigMap("msgThreadPoolSize", "0"));
-        // Use a separate thread pool if configured, otherwise use the default thread pool
-        if (msgThreadPoolSize > 0) {
-            messageHandlersThreadPool = Executors.newFixedThreadPool(msgThreadPoolSize);
-        } else {
-            // Use the event handler thread pool by default
-            messageHandlersThreadPool = TLThreadHelper.getThreadPoolExecutorService();
-        }
-    }
-
-    /**
-     * Extract a String value from the Config Map nested in the Vert.x Config object.
-     */
-    private String getStringFromConfigMap(String key, String def) {
-        JsonObject configMap = config.getJsonObject("moduleConfigMap");
-        return configMap == null ? def : configMap.getString(key, def);
-    }
-
-    private Completable postBuildLookupMgrStage() {
         // NOTE: the use of defer here, since we want to chain completables
         // but wait for the previous one to complete
         return this.registerConsumers()
                 .andThen(Completable.fromAction(() -> baseLogger.info("Completed registering of consumers")))
                 .andThen(Completable.defer(this::onStartup));
 
-        // TODO Setup Healthservice
 
-        // TODO load configs
-
-        // TODO Setup Metrics
-
-        // TODO Register Healthchecks
-
-        // TODO Register Local Instance
-
-        // TODO Setup AWS connections
-
-        // TODO Check Route Map
-
-        // TODO Register Consumers
     }
 
     private void loadLocalConfig() {
@@ -313,7 +328,6 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
             return vertx.rxClose()
                     .andThen(Completable.fromAction(() -> {
                         baseLogger.info("Vertx instance has been closed");
-                        TLThreadHelper.terminate();
                     }));
         }
         return Completable.complete();
@@ -337,7 +351,8 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         return Single.fromCallable(() -> new PrefixLookupManagerVertex.PrefixLookupManagerVertexBuilder(
                 redisAddr, redisPort, vertx, baseLogger)
                 .build())
-                .flatMap(PrefixLookupManagerVertex::initializeRedisClient);
+                .flatMap(manager -> manager.initializeRedisClient()
+                        .subscribeOn(Schedulers.io()));
     }
 
     /**

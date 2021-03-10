@@ -100,7 +100,7 @@ public class MessageClientBase {
         }
         return NotificationMessageUtils.createFactMessageInternalUnsafe(
                 MessageUtils.createDNPMessageHeader(header), messageType, payload)
-                .flatMapCompletable(this::sendKafkaMessage);
+                .flatMapCompletable(messageInternal -> sendKafkaMessage(messageInternal, false));
     }
 
     /**

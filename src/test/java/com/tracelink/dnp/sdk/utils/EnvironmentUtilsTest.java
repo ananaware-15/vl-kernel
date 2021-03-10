@@ -31,26 +31,10 @@ public class EnvironmentUtilsTest {
         // Once environmentVariables.set() is configured it cannot be changed
         String ns = "test";
         boolean wvEnabled = true;
-        String strName = "STRING";
-        String strValue = "VALUE";
-        String strDef = "XXX";
-        String boolName = "BOOLEAN";
-        boolean boolValue = true;
-        boolean boolDef = false;
-        String intName = "INT";
-        int intValue = 23;
-        int intDef = 1010;
-        String longName = "LONG";
-        long longValue = 42;
-        long longDef = 2020L;
 
         Map<String, String> env = Map.of(
                 "NAMESPACE", ns,
-                "WV_ENABLE", String.valueOf(wvEnabled),
-                strName, strValue,
-                boolName, String.valueOf(boolValue),
-                intName, String.valueOf(intValue),
-                longName, String.valueOf(longValue)
+                "WV_ENABLE", String.valueOf(wvEnabled)
         );
 
         env.forEach(environmentVariables::set);
@@ -58,33 +42,5 @@ public class EnvironmentUtilsTest {
         assertThat(EnvironmentUtils.getNamespace(), is(ns));
 
         assertThat(EnvironmentUtils.isWvEnabled(), is(true));
-
-        // String: Test name found
-        String val = EnvironmentUtils.getValue(strName, strDef);
-        assertThat(val, is(strValue));
-        // String: Test name not found
-        val = EnvironmentUtils.getValue(strName + "X", strDef);
-        assertThat(val, is(strDef));
-
-        // Boolean: Test name found
-        boolean boolVal = EnvironmentUtils.getValue(boolName, boolDef);
-        assertThat(boolVal, is(boolValue));
-        // Boolean: Test name not found
-        boolVal = EnvironmentUtils.getValue(boolName + "X", boolDef);
-        assertThat(boolVal, is(boolDef));
-
-        // Integer: Test name found
-        int intVal = EnvironmentUtils.getValue(intName, intDef);
-        assertThat(intVal, is(intValue));
-        // Integer: Test name not found
-        intVal = EnvironmentUtils.getValue(intName + "X", intDef);
-        assertThat(intVal, is(intDef));
-
-        // Long: Test name found
-        long longVal = EnvironmentUtils.getValue(longName, longDef);
-        assertThat(longVal, is(longValue));
-        // Long: Test name not found
-        longVal = EnvironmentUtils.getValue(longName + "X", longDef);
-        assertThat(longVal, is(longDef));
     }
 }

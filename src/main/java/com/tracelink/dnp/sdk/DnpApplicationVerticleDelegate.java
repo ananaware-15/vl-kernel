@@ -4,7 +4,6 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.module.DnpApplicationModule;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
-import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
@@ -94,7 +93,6 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
                                 .withVertx(getVertex())
                                 .withModuleConfig(config)
                                 .withModuleContext(parent.moduleContext)
-                                .withThreadPool(parent.messageHandlersThreadPool)
                                 .withLicensePlate(defaultLogger.getLicensePlate())
                                 .buildNonRx());
     }

@@ -261,6 +261,7 @@ public class ContextTestHelper {
     }
 
     protected static void mockSolutionClient() {
+        // Mock solution ID retrieval from cache
         PowerMockito.mockStatic(SolutionIdCache.class);
         PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isA(String.class), isA(String.class),
                                                         any(EventClient.class), any(ContextLogger.class)))

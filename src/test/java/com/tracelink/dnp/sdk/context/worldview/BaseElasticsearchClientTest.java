@@ -19,6 +19,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.Json;
@@ -28,6 +29,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.tuple.Pair;
 import org.apache.http.HttpHost;
 import org.apache.http.auth.AuthScope;
 import org.apache.http.auth.UsernamePasswordCredentials;
@@ -63,7 +65,8 @@ import static org.junit.Assert.assertTrue;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
-@PrepareForTest({ClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class})
+@PrepareForTest({ClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
+ElasticsearchUtils.class})
 public class BaseElasticsearchClientTest {
 
     @Rule
@@ -163,7 +166,10 @@ public class BaseElasticsearchClientTest {
         ClientFactory clientFactoryMock = new ElasticsearchClientFactory(contextLogger, DnpHeaderDataAdapter.from(eventHeaders),
                 moduleContext, vertx, ownerWvAccessControlsMock);
 
-        ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, vertx, appName, contextLogger, true);
+        PowerMockito.mockStatic(ElasticsearchUtils.class);
+        BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(vertx, appName, contextLogger))
+                .willReturn(BaseElasticsearchClientTest.getTestElasticsearchMapping(contextLogger));
+        ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, vertx, appName, contextLogger);
     }
 
     @Test
@@ -308,5 +314,23 @@ public class BaseElasticsearchClientTest {
             assertTrue(e.getCause() instanceof BadRequestException);
             assertTrue(e.getCause().getMessage().contains("Invalid schemaVersion=1"));
         }
+    }
+
+    public static List<String> getTestElasticsearchMapping(ContextLogger contextLogger) {
+        String filePath = "/elasticsearch/mappings";
+
+        List<String> esMappings = new ArrayList<>();
+        esMappings.add("{\"dynamic\": \"strict\"}");
+        var mappingsFromFiles = ElasticsearchUtils.loadFilesInDirectory(filePath, contextLogger)
+                .map(pairList -> pairList
+                        .stream()
+                        .map(Pair::getRight)
+                        .collect(Collectors.toList())
+                ).getOrElseGet(ex -> {
+                    contextLogger.error("Exception thrown when loading Elasticsearch mapping", ex);
+                    throw new ElasticsearchInitializationException("Cannot initialize Elasticsearch mappings");
+                });
+        esMappings.addAll(mappingsFromFiles);
+        return esMappings;
     }
 }

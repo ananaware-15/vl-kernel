@@ -41,25 +41,7 @@ public class ElasticsearchUtils {
                                                                       Vertx vertx,
                                                                       String appName,
                                                                       ContextLogger contextLogger) {
-        return loadElasticsearchMapping(restHighLevelClient, vertx, appName, contextLogger, false);
-    }
-
-    /**
-     * Load Elasticsearch mapping from schema repo or local path into Elasticsearch server
-     *
-     * @param restHighLevelClient   Elasticsearch Java REST High Level Client
-     * @param vertx                 vertx instance
-     * @param appName               Application name
-     * @param contextLogger         contextLogger
-     * @param isTest                to load test mappings or not
-     * @return Responses for mapping loading operations {@code List<{@link AcknowledgedResponse}>}
-     */
-    public static List<AcknowledgedResponse> loadElasticsearchMapping(RestHighLevelClient restHighLevelClient,
-                                                                      Vertx vertx,
-                                                                      String appName,
-                                                                      ContextLogger contextLogger,
-                                                                      boolean isTest) {
-        return getElasticsearchMapping(vertx, appName, contextLogger, isTest).stream()
+        return getElasticsearchMapping(vertx, appName, contextLogger).stream()
                 .flatMap(mapping ->
                         Arrays.stream(ESIndexTypeEnum.values()).distinct()
                                 .map(type -> makeMappingRequest(type, mapping, restHighLevelClient, contextLogger)))
@@ -73,35 +55,15 @@ public class ElasticsearchUtils {
      * @param vertx             Vertx instance
      * @param appName           Application name
      * @param contextLogger     contextLogger
-     * @param isTest            to load test mappings or not
      * @return List of elasticsearch mapping files content
      */
-    public static List<String> getElasticsearchMapping(Vertx vertx, String appName, ContextLogger contextLogger,
-                                                       boolean isTest) {
+    public static List<String> getElasticsearchMapping(Vertx vertx, String appName, ContextLogger contextLogger) {
         List<String> esMapping = SchemasRepo.getInstance(vertx, contextLogger)
                 .getESMappingsForApp(appName);
 
         // disable indexing fields not yet specified in the mapping
         esMapping.add("{\"dynamic\": \"strict\"}");
-
-        if (isTest) {
-            esMapping.addAll(getTestElasticsearchMapping(contextLogger));
-        }
         return esMapping;
-    }
-
-    private static List<String> getTestElasticsearchMapping(ContextLogger contextLogger) {
-        String filePath = "/elasticsearch/mappings";
-
-        return loadFilesInDirectory(filePath, contextLogger)
-                .map(pairList -> pairList
-                        .stream()
-                        .map(Pair::getRight)
-                        .collect(Collectors.toList())
-                ).getOrElseGet(ex -> {
-                    contextLogger.error("Exception thrown when loading Elasticsearch mapping", ex);
-                    throw new ElasticsearchInitializationException("Cannot initialize Elasticsearch mappings");
-                });
     }
 
     private static AcknowledgedResponse makeMappingRequest(ESIndexTypeEnum type,

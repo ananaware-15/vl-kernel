@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
+import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
@@ -57,7 +58,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.powermock.api.mockito.PowerMockito.spy;
 
-@Ignore
+//@Ignore
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
@@ -137,8 +138,11 @@ public class ClientFactoryTest {
     @Test
     public void testLoadMappingsIntoElasticsearch() throws Exception {
 
+        PowerMockito.mockStatic(ElasticsearchUtils.class);
+        BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(vertx, "appName", contextLogger))
+                .willReturn(BaseElasticsearchClientTest.getTestElasticsearchMapping(contextLogger));
         List<AcknowledgedResponse> response = ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient,
-                vertx, "appName", contextLogger, true);
+                vertx, "appName", contextLogger);
         assertTrue(response.get(0).isAcknowledged());
 
         Request mappingRequest = new Request("GET",
@@ -163,11 +167,11 @@ public class ClientFactoryTest {
                 .loadResource("/elasticsearch/additional_mappings/schemaIdTypeConflict.mapping.json");
         List<String> mappings = List.of(dnpUserMapping, dnpHikeMapping, schemaIdTypeConflictMapping);
         PowerMockito.spy(ElasticsearchUtils.class);
-        BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(any(), anyString(), any(), any())).willReturn(mappings);
+        BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(any(), anyString(), any())).willReturn(mappings);
 
         try {
             ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient,
-                    vertx, "appName", contextLogger, true);
+                    vertx, "appName", contextLogger);
         } catch (ElasticsearchInitializationException exception) {
             assert(exception.getMessage().contains("Cannot initialize Elasticsearch mappings"));
             throw exception;

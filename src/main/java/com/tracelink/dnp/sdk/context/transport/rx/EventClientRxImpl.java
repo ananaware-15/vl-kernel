@@ -8,7 +8,7 @@ import io.reactivex.Single;
 
 public class EventClientRxImpl extends EventClientBase implements EventClientRx {
 
-    public EventClientRxImpl(DnpContextBuilder builder) {
+    EventClientRxImpl(DnpContextBuilder builder) {
         super(builder);
     }
 

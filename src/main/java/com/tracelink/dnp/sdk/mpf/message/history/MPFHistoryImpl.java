@@ -10,8 +10,8 @@ package com.tracelink.dnp.sdk.mpf.message.history;
 
 import com.tracelink.dnp.api.context.messages.MPFHistory;
 import com.tracelink.dnp.api.context.messages.MPFHistoryEntry;
+import org.graalvm.polyglot.HostAccess;
 
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
@@ -34,6 +34,7 @@ public class MPFHistoryImpl implements MPFHistory {
     }
 
     @Override
+    @HostAccess.Export
     public List<MPFHistoryEntry> history() {
         return history;
     }

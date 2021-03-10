@@ -5,9 +5,12 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
+import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
+import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
+import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
 import org.junit.Before;
 import org.junit.Test;
@@ -21,11 +24,14 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Optional;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -132,5 +138,50 @@ public class GenericBulkReadEventHandlerRxTest {
                 + tldbError.getMessage()));
     }
 
-    // TODO: processEventSuccess
+    @Test
+    public void processEventSuccess() {
+        String dataObject = "MockMe";
+        GenericBulkReadEventHandlerRx handler = new GenericBulkReadEventHandlerRx(dataObject);
+
+        String id1 = "123";
+        List<String> ids = List.of(id1);
+        GenericTLObject event = new GenericTLObject()
+                .with("id", ids);
+
+        ReadResult readResult = mock(ReadResult.class);
+
+        ReadResultEntry readResultEntry = mock(ReadResultEntry.class);
+
+        GenericTLObject entryObject = new GenericTLObject()
+                .with("numberType", 1)
+                .with("stringType", "test");
+        String entryJson = Json.encode(entryObject).get();
+        when(readResultEntry.payload()).thenReturn(Optional.of(entryJson));
+
+        when(readResult.documents()).thenReturn(List.of(readResultEntry));
+
+        when(tldbClientRx.getMany(argThat(l -> l.contains(dataObject + "#" + id1)
+        ), any(ReadContext.class)))
+                .thenReturn(Single.just(readResult));
+
+        handler.processEvent(context, event).test()
+                .assertValue(r -> {
+                    List<GenericTLObject> response = (List<GenericTLObject>) r.get("response");
+                    assertNotNull(response);
+                    assertEquals(1, response.size());
+
+                    GenericTLObject document1 = response.get(0);
+                    LinkedHashMap payload1 = (LinkedHashMap) document1.get("payload");
+                    assertNotNull(payload1);
+                    assertEquals(entryObject.get("numberType"), payload1.get("numberType"));
+                    assertEquals(entryObject.get("stringType"), payload1.get("stringType"));
+                    return true;
+                })
+                .assertNoErrors();
+
+        ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Throwable> exCaptor = ArgumentCaptor.forClass(Throwable.class);
+        Mockito.verify(contextLogger, Mockito.times(0))
+                .error(msgCaptor.capture(), exCaptor.capture());
+    }
 }

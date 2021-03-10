@@ -19,7 +19,6 @@ import com.tracelink.dnp.sdk.health.liveness.LivenessStatus;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
-import com.tracelink.dnp.sdk.utils.TLThreadHelper;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.RxUtils;
@@ -125,8 +124,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         DeployConfigUtil.setLogger(kernelLogger);
 
-        setupRxSchedulers();
-
         setupConfigChange();
 
         initMessageRegistries();
@@ -190,7 +187,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
             return vertx.rxClose()
                     .doOnComplete(() -> {
                         kernelLogger.info("Vertx instance has been closed");
-                        TLThreadHelper.terminate();
                         kernelLogger.info("ThreadHelper has been terminated");
                     });
         } else {
@@ -243,24 +239,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         }
         return Completable.complete();
-    }
-
-    private void setupRxSchedulers() {
-        int threadPoolSize = EnvironmentUtils.getThreadPoolSize();
-
-        // Setup IO scheduler
-        var ioPool = TLThreadHelper.newThreadPoolExecutor(threadPoolSize, threadPoolSize, "kernel-io");
-        var ioScheduler = Schedulers.from(ioPool);
-        RxJavaPlugins.setIoSchedulerHandler(scheduler -> ioScheduler);
-
-        // Setup worker scheduler
-        var workerPool = TLThreadHelper.newThreadPoolExecutor(threadPoolSize, threadPoolSize, "kernel-worker");
-        var workerScheduler = Schedulers.from(workerPool);
-        RxJavaPlugins.setNewThreadSchedulerHandler(scheduler -> workerScheduler);
-
-        // Setup event loop scheduler
-        var vertxEventLoopScheduler = RxHelper.scheduler(vertx.getDelegate());
-        RxJavaPlugins.setComputationSchedulerHandler(scheduler -> vertxEventLoopScheduler);
     }
 
     private void setupConfigChange() {

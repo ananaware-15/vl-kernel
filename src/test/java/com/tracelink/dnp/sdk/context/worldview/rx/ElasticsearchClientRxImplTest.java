@@ -691,6 +691,7 @@ public class ElasticsearchClientRxImplTest {
         assertException(getResponse, BadRequestException.class, "Key needs to be in the format of <schemaId>_<id>");
     }
 
+    @Test
     public void testDeleteWithIncorrectKeyFormat() {
         System.out.println("***** " + name.getMethodName() + " *****");
         Try<BulkResponse> deleteResponse = Try.of(() -> defaultElasticsearchClientRx

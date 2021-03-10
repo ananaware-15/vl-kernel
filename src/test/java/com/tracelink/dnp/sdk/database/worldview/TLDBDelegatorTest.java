@@ -37,6 +37,7 @@ import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.Guid;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.After;
 import org.junit.Assert;
@@ -78,7 +79,7 @@ import static org.mockito.Mockito.when;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({com.tracelink.dnp.sdk.utils.Schedulers.class})
+@PrepareForTest({Schedulers.class})
 public class TLDBDelegatorTest {
 
     private ContextLogger logger = DnpLoggerFactory.builder().createLogger("TLDBDelegatorTest");
@@ -109,7 +110,7 @@ public class TLDBDelegatorTest {
                 .thenReturn(Single.just(Map.of()));
 
         when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
-        
+
         dbConfig = DbConfig.builder()
                            .setAppName(APP_NAME)
                            .setDataspace(DATASPACE)

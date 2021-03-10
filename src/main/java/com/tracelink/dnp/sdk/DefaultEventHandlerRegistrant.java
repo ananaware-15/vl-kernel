@@ -12,6 +12,7 @@ import com.tracelink.dnp.sdk.handlers.events.generic.GenericReadEventHandlerRx;
 import com.tracelink.dnp.sdk.handlers.events.generic.GenericUpdateEventHandlerRx;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.utils.EventUtils.DataObjectEventType;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -61,32 +62,33 @@ class DefaultEventHandlerRegistrant {
     Completable registerHandlers() {
         logger.debug("Starting process to register default event handlers");
         return findDelegateRx()
-                .flatMapCompletable(this::collectDataObjects)
+                .flatMap(this::collectDataObjects)
+                .toMaybe()
+                .ignoreElement()
                 .andThen(Completable.defer(this::collectEvents))
                 .andThen(Completable.defer(this::registerMissingEventHandlers))
                 .doOnError(ex -> logger.error("Failed to register default event handlers", ex));
     }
 
-    private Maybe<DnpApplicationVerticleDelegateRx> findDelegateRx() {
-        return Maybe.fromCallable(() -> delegates.stream()
+    private Try<DnpApplicationVerticleDelegateRx> findDelegateRx() {
+        var optionalDel = delegates.stream()
                 .filter(delegate -> delegate instanceof DnpApplicationVerticleDelegateRx)
-                .findFirst()
-                .map(DnpApplicationVerticleDelegateRx.class::cast))
-                .filter(Optional::isPresent)
-                .map(Optional::get);
+                .findFirst();
+
+        return Try.fromOptional(optionalDel)
+                .map(DnpApplicationVerticleDelegateRx.class::cast);
     }
 
-    private Completable collectDataObjects(DnpApplicationVerticleDelegateRx delegateRx) {
-        return Maybe.just(delegateRx)
-                .doOnSuccess(this::setDelegateRx)
+    private Try<List<String>> collectDataObjects(DnpApplicationVerticleDelegateRx delegateRx) {
+        return Try.ofNullable(delegateRx)
+                .peek(this::setDelegateRx)
                 .map(x -> delegates.stream()
                         .map(delegate -> delegate.appModuleHolders)
                         .flatMap(Collection::stream)
                         .map(TLApplicationModuleHolder::dataObjects)
                         .flatMap(Collection::stream)
                         .collect(Collectors.toList()))
-                .doOnSuccess(this::setDataObjects)
-                .ignoreElement();
+                .onSuccess(this::setDataObjects);
     }
 
     private Completable collectEvents() {

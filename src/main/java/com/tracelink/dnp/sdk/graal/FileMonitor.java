@@ -3,6 +3,9 @@ package com.tracelink.dnp.sdk.graal;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.Completable;
+import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.Vertx;
 import org.apache.commons.io.monitor.FileAlterationListener;
 import org.apache.commons.io.monitor.FileAlterationObserver;
@@ -83,12 +86,14 @@ public class FileMonitor {
      */
     public void notifyOnUpdate(String filename, UpdateNotificationCallback callback) {
         filename = Path.of(filename).toAbsolutePath().normalize().toString();
-        logger.info("Adding file '{}' to watch list", filename);
+        logger.trace("Adding file '{}' to watch list", filename);
         watchedFiles.put(filename, callback);
     }
 
     private void poll() {
-        fileAlterationObserver.checkAndNotify();
+        Completable.fromRunnable(fileAlterationObserver::checkAndNotify)
+            .subscribeOn(Schedulers.io())
+            .subscribe();
     }
 
     /**

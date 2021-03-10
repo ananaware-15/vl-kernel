@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.timer.rx.TimerClientRx;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.Handler;
 import org.junit.Before;
 import org.junit.Test;
@@ -57,8 +58,9 @@ public class TimerClientRxImplTest extends ContextTestHelper {
         mockVertxTimer(TIMER_ID);
 
         final String msg = "Hello";
-        long id = timerClient.schedulePeriodicTask(100, ctx -> ctx.log().info(msg));
+        long id = timerClient.schedulePeriodicTask(50, ctx -> ctx.log().info(msg));
         assertThat(id, is(PERIODIC_ID));
+        sleep(100);
 
         ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
         Mockito.verify(childLogger).info(msgCaptor.capture());
@@ -71,11 +73,12 @@ public class TimerClientRxImplTest extends ContextTestHelper {
 
         final String msg = "Hi";
         AtomicLong id = timerClient.schedulePeriodicTask(500, 100, ctx -> ctx.log().info(msg));
-        ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
         assertThat(id.get(), is(TIMER_ID)); // value is initially one-time timer ID which schedules periodic timer
+
+        ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
         Mockito.verify(childLogger, Mockito.times(0)).info(msgCaptor.capture());
 
-        Thread.sleep(7000);  // sleep 7 seconds to ensure periodic timer is triggered
+        sleep(3000);  // sleep to ensure periodic timer is triggered
         assertThat(id.get(), is(PERIODIC_ID));
         Mockito.verify(childLogger, Mockito.times(2)).info(msgCaptor.capture());
         assertThat(msgCaptor.getValue(), is(msg));
@@ -86,8 +89,9 @@ public class TimerClientRxImplTest extends ContextTestHelper {
         mockVertxTimer(TIMER_ID);
 
         final String msg = "Hello";
-        long id = timerClient.timer(100, ctx -> ctx.log().info(msg));
+        long id = timerClient.timer(50, ctx -> ctx.log().info(msg));
         assertThat(id, is(TIMER_ID));
+        sleep(100);
 
         ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
         Mockito.verify(childLogger).info(msgCaptor.capture());
@@ -96,5 +100,9 @@ public class TimerClientRxImplTest extends ContextTestHelper {
 
     private DnpContextBuilder createBuilder() {
         return fillContextBuilder(DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
+    }
+
+    private static void sleep(long ms) {
+        Try.run(() -> Thread.sleep(ms));
     }
 }

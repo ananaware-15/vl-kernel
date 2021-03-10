@@ -211,7 +211,8 @@ public class ElasticsearchClientRxImplTest {
         BDDMockito.given(AwsClientConfigRegistry.getConfig(contextLogger, moduleContext))
                 .willReturn(Mockito.mock(AwsClientConfiguration.class));
 
-        ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, vertx, defaultAppName, contextLogger);
+        ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, vertx, defaultAppName, contextLogger,
+                true);
 
     }
 

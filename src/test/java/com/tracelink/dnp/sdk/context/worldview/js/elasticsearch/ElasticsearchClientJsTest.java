@@ -165,7 +165,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                 contextLogger
         );
 
-        ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, vertx, appName, contextLogger);
+        ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, vertx, appName, contextLogger, true);
 
         //Sleep for 1 sec to ensure that the indexing is done
         Thread.sleep(1000);

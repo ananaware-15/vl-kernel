@@ -138,7 +138,7 @@ public class ClientFactoryTest {
     public void testLoadMappingsIntoElasticsearch() throws Exception {
 
         List<AcknowledgedResponse> response = ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient,
-                vertx, "appName", contextLogger);
+                vertx, "appName", contextLogger, true);
         assertTrue(response.get(0).isAcknowledged());
 
         Request mappingRequest = new Request("GET",
@@ -163,11 +163,11 @@ public class ClientFactoryTest {
                 .loadResource("/elasticsearch/additional_mappings/schemaIdTypeConflict.mapping.json");
         List<String> mappings = List.of(dnpUserMapping, dnpHikeMapping, schemaIdTypeConflictMapping);
         PowerMockito.spy(ElasticsearchUtils.class);
-        BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(any(), anyString(), any())).willReturn(mappings);
+        BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(any(), anyString(), any(), any())).willReturn(mappings);
 
         try {
             ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient,
-                    vertx, "appName", contextLogger);
+                    vertx, "appName", contextLogger, true);
         } catch (ElasticsearchInitializationException exception) {
             assert(exception.getMessage().contains("Cannot initialize Elasticsearch mappings"));
             throw exception;

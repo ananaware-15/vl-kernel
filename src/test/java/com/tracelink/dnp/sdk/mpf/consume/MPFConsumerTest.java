@@ -18,6 +18,8 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
@@ -69,6 +71,7 @@ import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sm.VaultClient;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
@@ -598,9 +601,9 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
     public void testBuildMPFMessageController() {
         PowerMockito.mockStatic(SolutionIdCache.class);
         String solutionId = "xyz";
-        PowerMockito.when(SolutionIdCache.getSolutionId(any(), any(), any(), any(EventClientRx.class),
+        PowerMockito.when(SolutionIdCache.getSolutionId(any(), any(), any(), any(EventClient.class),
                                                         any(ContextLogger.class)))
-                    .thenReturn(Single.just(solutionId));
+                    .thenReturn(Try.success(solutionId));
 
         ContextTestHelper.mockAWSClientRx();
         MessageInternal messageInternal = createMockDeciderMessageInternal();
@@ -653,9 +656,9 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
                     assertThat(dnpContext.instanceCache(), is(not(nullValue())));
                     assertThat(dnpContext.worldview(), is(not(nullValue())));
                     assertThat(dnpContext.metric(), is(not(nullValue())));
-                    assertThat(dnpContext.solution(), is(not(nullValue())));
-                    dnpContext.solution().idSingle().doOnSuccess(id -> assertThat(id, is(solutionId)))
-                                                    .test().assertNoErrors();
+                    SolutionClient solutionClient = dnpContext.solution();
+                    assertThat(solutionClient, is(not(nullValue())));
+                    assertThat(solutionClient.id(), is(solutionId));
                 })
                 .flatMap(MPFMessageController::processMessage)
                 .test()

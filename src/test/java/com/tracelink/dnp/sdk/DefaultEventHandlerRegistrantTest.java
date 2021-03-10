@@ -4,7 +4,6 @@ import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
@@ -74,12 +73,6 @@ public class DefaultEventHandlerRegistrantTest {
 
         System.setProperty("local", "true");
         System.setProperty("disableRouting", "true");
-
-        PowerMockito.mockStatic(SolutionIdCache.class);
-        String solutionId = "xyz";
-        PowerMockito.when(SolutionIdCache.getSolutionId(any(), any(), any(), any(EventClientRx.class),
-                                                        any(ContextLogger.class)))
-                    .thenReturn(Single.just(solutionId));
     }
 
     @AfterClass

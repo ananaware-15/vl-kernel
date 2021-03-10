@@ -41,7 +41,6 @@ import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Maybe;
-import io.reactivex.Single;
 import io.vertx.core.Handler;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
@@ -61,7 +60,9 @@ import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
-import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.isA;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;

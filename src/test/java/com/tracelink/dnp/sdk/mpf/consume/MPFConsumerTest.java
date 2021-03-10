@@ -138,11 +138,8 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyMap;
-import static org.mockito.ArgumentMatchers.anySet;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -592,8 +589,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
     public void testBuildMPFMessageController() {
         PowerMockito.mockStatic(SolutionIdCache.class);
         String solutionId = "xyz";
-        PowerMockito.when(SolutionIdCache.getSolutionId(any(), any(), any(), any(EventClient.class),
-                                                        any(ContextLogger.class)))
+        PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isA(String.class), isA(String.class),
+                                                        any(EventClient.class), any(ContextLogger.class)))
                     .thenReturn(Try.success(solutionId));
 
         ContextTestHelper.mockAWSClientRx();

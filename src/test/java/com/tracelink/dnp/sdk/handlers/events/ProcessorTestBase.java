@@ -143,7 +143,8 @@ public class ProcessorTestBase extends ContextTestHelper {
         HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2()
                 .withEventName(eventName)
                 .withDataspace("default")
-                .withContext(headerContext);
+                .withContext(headerContext)
+                .withProcessNetworkId("pnid");
 
         if (withLicensePlate) {
             header.withLicensePlate("XXYY");

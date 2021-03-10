@@ -10,6 +10,8 @@ import com.tracelink.dnp.api.context.worldview.tldb.query.Filters;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
+import com.tracelink.dnp.api.exceptions.DnpException;
+import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
@@ -18,8 +20,10 @@ import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultEntryImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.NoOpRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapterImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLDBDataCacheConfig;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -27,6 +31,7 @@ import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.api.TLDatabaseRx;
+import com.tracelink.wv.client.exception.WvWriteException;
 import com.tracelink.wv.client.result.WriteResult;
 import com.tracelink.wv.common.model.context.WriteContext;
 import com.tracelink.wv.common.model.query.QueryBuilder;
@@ -36,6 +41,7 @@ import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.reactivex.Single;
+import io.reactivex.observers.TestObserver;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections.CollectionUtils;
@@ -83,7 +89,7 @@ import static org.mockito.Mockito.when;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PrepareForTest({BackendRegistries.class,com.tracelink.dnp.sdk.utils.Schedulers.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-//@Ignore
+@Ignore
 public class TLDBWithCachingTest implements QueryBuilder {
     private static final String DATASPACE = "EndToEndTest";
     private static final String APP = "wv";
@@ -148,15 +154,22 @@ public class TLDBWithCachingTest implements QueryBuilder {
         metricRegistry = new TLDBCacheMetricRegistry(TLDBClientRxCacheAdapterImpl.class, APP);
         System.out.println("Creating new metric registry " + metricRegistry);
 
+        TLDBDataCacheConfig dataCacheConfig = mock(TLDBDataCacheConfig.class);
+        when(dataCacheConfig.getTldbDataCacheTTL()).thenReturn(300);
+        when(dataCacheConfig.isEnableTLDBDataCache()).thenReturn(true);
+        when(dataCacheConfig.isCacheTestMode()).thenReturn(true);
+
         //and then the cache adapter
+        System.out.println("Creating new cache adapter ");
+
         TLDBClientRxCacheAdapter cacheAdapter = new TLDBClientRxCacheAdapterImpl.Builder().withWvCachingEnabled(true)
+                .withTldbDataCacheConfig(dataCacheConfig)
                 .withLogger(logger)
                 .withMemcachedClient(memcachedClientRx)
                 .withMetricRegistry(metricRegistry)
                 .withCacheInvalidator(CacheInvalidator.newInstance(logger)).build();
-        System.out.println("Creating new cache adapter " + cacheAdapter);
 
-
+        //cacheAdapter = new NoOpRxCacheAdapter();
 
         //and finally the delegator
         tldbDelegator = buildTLDBDelegator(tlDatabaseRx1, cacheAdapter);
@@ -222,7 +235,6 @@ public class TLDBWithCachingTest implements QueryBuilder {
         schemaPaths.add("/schemas/opus/customField/wv.dnp-user-schema-base.v1.json");
         schemaPaths.add("/schemas/opus/customField/wv.dnp-user-schema-ext.v1.json");
         schemaPaths.add("/schemas/opus/customField/wv.dnp-user-schema-ext-ext.v1.json");
-        schemaPaths.add("schemas/cache/wv.dnp-user-schema-owner-id-only.v1.json");
         insertSchemas(databaseRx, schemaPaths);
         return databaseRx;
     }
@@ -332,12 +344,12 @@ public class TLDBWithCachingTest implements QueryBuilder {
     @Test
     public void testConcurrentReadsAndWrites() throws InterruptedException {
         System.out.println("Running testConcurrentReadsAndWrites");
-        String user = ResourceUtils.loadResource("data/cache/dnp-user-00001-ac-owner1.json");
+        String user = ResourceUtils.loadResource("data/cache/dnp-user-00001.json");
 
         JsonObject userJsonObject = JsonObject.fromJson(user).get();
 
-        int numThreads = 1;
-        int numIterations = 1;
+        int numThreads = 3;
+        int numIterations = 5;
 
         Integer startingAge = userJsonObject.getInteger("age");
         System.out.println("starting age " + startingAge);
@@ -362,7 +374,26 @@ public class TLDBWithCachingTest implements QueryBuilder {
                         System.out.println(Thread.currentThread().getName() + " read age " + age);
                         Integer newAge = Integer.valueOf(age.intValue()+1);
                         userObj.getJsonObject("data").put("age", newAge);
-                        pk = updateRecord(userObj.toString());
+                        pk = userObj.getString("primaryKey");
+                        try {
+                            pk = updateRecord(userObj.toString());
+                        } catch (OptimisticLockingException e) {
+                            System.out.println("*** caught ole ***");
+                            System.out.println(userObj.toString());
+                            System.out.println("*** end payload ***");
+                            rre = readRecord("wv:dnp-user-schema#00001");
+                            try {
+                                userObj = JsonObject.fromJson(rre.payload().get()).get();
+                                pk = updateRecord(userObj.toString());
+                                System.out.println("*** successful on 2nd attempt ***");
+                                System.out.println(userObj.toString());
+                                System.out.println("*** end payload 2nd attempt ***");
+                            } catch (OptimisticLockingException e2) {
+                                System.out.println("*** caught ole on 2nd attempt ***");
+                                System.out.println(userObj.toString());
+                                System.out.println("*** end payload 2nd attempt ***");
+                            }
+                        }
                         readCallResults.add(Thread.currentThread().getName() + " SET " + newAge);
                         System.out.println(Thread.currentThread().getName() + " updated pk " + pk);
                     }
@@ -380,7 +411,7 @@ public class TLDBWithCachingTest implements QueryBuilder {
         Assert.assertFalse(readCallResults.stream().anyMatch(s -> s.equals(NULL_RESULT_MARKER)));
     }
 
-    private String updateRecord(String user) {
+    private String updateRecord(String user) throws OptimisticLockingException {
         TLDBDelegator.WriteContextPack contextPack = new TLDBDelegator.WriteContextPack();
         // create context pack
         com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext
@@ -391,10 +422,27 @@ public class TLDBWithCachingTest implements QueryBuilder {
         contextPack.setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class));
         contextPack.setWriteContext(writeContext);
 
-        com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult writeResult = tldbDelegator.saveOne(user, contextPack).blockingGet();
 
-        String pk = writeResult.documents().get(0).primaryKey();
-        return pk;
+        Single<com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult> writeResult
+                    = tldbDelegator.saveOne(user, contextPack);
+
+        com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult out[]
+                = new com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult[] {null};
+        Throwable err[] = new Throwable[] {null};
+
+        writeResult.doOnSuccess(response -> {
+            out[0] = response;
+        }).doOnError(throwable -> {
+            err[0] = throwable;
+            throwable.printStackTrace();
+            System.out.println(err[0].getClass().getSimpleName());
+        }).test().awaitCount(1);
+
+        if (err[0] != null && err[0] instanceof OptimisticLockingException) {
+            throw (OptimisticLockingException)err[0];
+        }
+
+        return out[0].documents().get(0).primaryKey();
     }
 
     private ReadResultEntry readRecord(String pk) {

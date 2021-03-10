@@ -3,8 +3,8 @@ package com.tracelink.dnp.sdk.context.solution;
 import com.google.common.cache.CacheStats;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.EventClient;
-import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.pojos.networkadministration.getsolutionidresponsev1.NetworkAdministrationGetSolutionIdResponseV1;
+import com.tracelink.dnp.pojos.networkadministration.getsolutionidv1.NetworkAdministrationGetSolutionIdV1;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import org.junit.AfterClass;
@@ -22,8 +22,6 @@ public class SolutionIdCacheTest {
     private static final String SOLUTION_ID = "xyz";
     private static final String APP_NAME_1 = "pim";
     private static final String APP_NAME_2 = "pie";
-    private static final String APP_NAME_3 = "apt";
-    private static final String APP_NAME_4 = "spi";
     private static final String OWNER_ID = "prometheus";
     private static final String PROCESS_NETWORK_ID = "12345";
     private static final NetworkAdministrationGetSolutionIdResponseV1 MOCKED_RESPONSE =
@@ -44,10 +42,11 @@ public class SolutionIdCacheTest {
     public void testGetSolutionId() {
         ContextLogger mockedContextLogger = Mockito.mock(ContextLogger.class);
 
-        // Test Non-RX logic
         EventClient mockedEventClient = Mockito.mock(EventClient.class);
-        Mockito.when(mockedEventClient.send(isA(String.class), isA(String.class), any(), any()))
+        Mockito.when(mockedEventClient.send(isA(String.class), isA(String.class),
+                                            any(NetworkAdministrationGetSolutionIdV1.class), any(Class.class)))
                 .thenReturn(Try.success(MOCKED_RESPONSE));
+
         Single.fromCallable(() -> SolutionIdCache.getSolutionId(APP_NAME_1, OWNER_ID, PROCESS_NETWORK_ID,
                                                                 mockedEventClient, mockedContextLogger)
                 .onSuccess(id -> { // retrieved item not yet in cache
@@ -77,45 +76,5 @@ public class SolutionIdCacheTest {
                 }))
                 .test()
                 .assertNoErrors();
-
-        // Test RX logic
-        EventClientRx mockedEventClientRx = Mockito.mock(EventClientRx.class);
-        Mockito.when(mockedEventClientRx.send(isA(String.class), isA(String.class), any(), any()))
-                .thenReturn(Single.just(MOCKED_RESPONSE));
-        SolutionIdCache.getSolutionId(APP_NAME_3, OWNER_ID, PROCESS_NETWORK_ID,
-                                      mockedEventClientRx, mockedContextLogger)
-                       .doOnSuccess(id -> { // retrieved item not yet in cache
-                           assertThat(id, is(SOLUTION_ID));
-                           CacheStats cacheStats = SolutionIdCache.getStats();
-                           assertThat(cacheStats.hitCount(), is(1L));
-                           assertThat(cacheStats.missCount(), is(3L));
-                           assertThat(SolutionIdCache.getSize(), is(3L));
-                       })
-                       .test()
-                       .assertNoErrors();
-
-        SolutionIdCache.getSolutionId(APP_NAME_3, OWNER_ID, PROCESS_NETWORK_ID,
-                                      mockedEventClientRx, mockedContextLogger)
-                       .doOnSuccess(id -> { // retrieved item that was just loaded to cache
-                           assertThat(id, is(SOLUTION_ID));
-                           CacheStats cacheStats = SolutionIdCache.getStats();
-                           assertThat(cacheStats.hitCount(), is(2L));
-                           assertThat(cacheStats.missCount(), is(3L));
-                           assertThat(SolutionIdCache.getSize(), is(3L));
-                       })
-                       .test()
-                       .assertNoErrors();
-
-        SolutionIdCache.getSolutionId(APP_NAME_4, OWNER_ID, PROCESS_NETWORK_ID,
-                                      mockedEventClientRx, mockedContextLogger)
-                       .doOnSuccess(id -> { // retrieved another item not yet in cache
-                           assertThat(id, is(SOLUTION_ID));
-                           CacheStats cacheStats = SolutionIdCache.getStats();
-                           assertThat(cacheStats.hitCount(), is(2L));
-                           assertThat(cacheStats.missCount(), is(4L));
-                           assertThat(SolutionIdCache.getSize(), is(4L));
-                       })
-                       .test()
-                       .assertNoErrors();
     }
 }

@@ -590,16 +590,14 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
     }
 
     protected String generateDocId(String key) {
-        String schemaId = key.split(DOC_ID_SEPARATOR)[0];
-        String id = key.split(DOC_ID_SEPARATOR)[1];
+        String[] parts = key.split(DOC_ID_SEPARATOR);
+        String schemaId = parts[0];
+        String id = parts[1];
         return generateDocId(schemaId, id);
     }
 
     protected String generateDocId(String schemaId, String id) {
-        return ownerId + DOC_ID_SEPARATOR
-                + application + DOC_ID_SEPARATOR
-                + dataspace + DOC_ID_SEPARATOR
-                + schemaId + DOC_ID_SEPARATOR + id;
+        return String.join(DOC_ID_SEPARATOR, ownerId, application, dataspace, schemaId, id);
     }
 
     protected void validateKeysAndAccessControl(RestHighLevelClient restHighLevelClient,

@@ -12,6 +12,7 @@ import com.tracelink.redisclient.exception.KeyNotFoundException;
 import com.tracelink.redisclient.exception.TLRedisClientException;
 import com.tracelink.redisclient.impl.TLRedisClientVertxImpl;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -150,6 +151,7 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager, PrefixLoo
         var oldHeader =
                 Single.fromCallable(() -> Triple.of(headerV2, key, prometheusKey));
         return Single.zip(oldHeader, redisClient.rxGetMultiHashFieldValue(REDIS_ROUTERING_HASH, keys), Pair::of)
+                .observeOn(Schedulers.io())
                 .doOnSuccess(pair -> {
                     var response = pair.getValue();
                     response.forEach((kkey, value) -> logger.debug("found key {} mapped to {}", kkey, value));

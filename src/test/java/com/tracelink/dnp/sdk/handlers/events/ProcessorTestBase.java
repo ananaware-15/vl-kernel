@@ -12,7 +12,6 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
-import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
@@ -150,7 +149,8 @@ public class ProcessorTestBase extends ContextTestHelper {
                 .withProcessNetworkId(PROCESS_NETWORK_ID)
                 .withPartnerNetworkNodeId(PARTNER_NETWORK_NODE_ID)
                 .withBusinessObjectTypeId(BUSINESS_OBJECT_TYPE_ID)
-                .withContext(headerContext);
+                .withContext(headerContext)
+                .withProcessNetworkId("pnid");
 
         if (withLicensePlate) {
             header.withLicensePlate("XXYY");

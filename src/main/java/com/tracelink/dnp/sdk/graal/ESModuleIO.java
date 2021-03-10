@@ -16,11 +16,17 @@
 
 package com.tracelink.dnp.sdk.graal;
 
+import com.google.common.io.CharSource;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.utils.CaseUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.Handler;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.file.FileSystem;
+import org.apache.commons.io.FileUtils;
+import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 import org.graalvm.polyglot.HostAccess;
 
 import java.io.File;
@@ -29,12 +35,16 @@ import java.io.InputStream;
 import java.io.PrintStream;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
+import static java.lang.String.format;
 
 @SuppressWarnings("unused")
 public class ESModuleIO {
@@ -52,18 +62,72 @@ public class ESModuleIO {
     /**
      * Reads a file from disk, adapts it, and writes it back if the contents have changed.
      *
-     * @param filename - File to read/write
+     * @param filename       - File to read/write
+     * @param defaultExports - Functions to export from file if "module.exports" is missing
      * @return The File
      */
-    public static Try<File> adaptFile(String filename) {
+    public static Try<Pair<String, String>> adaptFile(String filename, List<String> defaultExports) {
         return Try.of(() -> {
             Path filePath = Path.of(filename).toAbsolutePath().normalize();
             var code = Files.readString(filePath);
             var content = adapt(code);
-            if (!code.equals(content)) {
-                Files.writeString(filePath, content);
+
+            // If text does not have a module.exports block add default
+            var contentMin = content.replaceAll("\\s+", "");
+            if (!contentMin.contains("module.exports={")) {
+                StringBuilder sb = new StringBuilder();
+                sb.append(content);
+                sb.append("\n");
+                sb.append("module.exports = { ");
+                String prefix = "\n";
+                for (var item : defaultExports) {
+                    if (contentMin.contains("function" + item + "(")) {
+                        sb.append(prefix);
+                        var export = format("  %s: %s", item, item);
+                        prefix = ",\n";
+                        sb.append(export);
+                    }
+                }
+                sb.append("\n}\n");
+
+                content = sb.toString();
             }
-            return filePath.toFile();
+            return Pair.of(filePath.toString(), content);
+        });
+    }
+
+    /**
+     * Reads a file from disk, adapts it, and writes it back if the contents have changed.
+     *
+     * @param code       - code
+     * @param defaultExports - Functions to export from file if "module.exports" is missing
+     * @return The File
+     */
+    public static Try<String> adaptSource(String code, List<String> defaultExports) {
+        return Try.of(() -> {
+            var content = adapt(code);
+
+            // If text does not have a module.exports block add default
+            var contentMin = content.replaceAll("\\s+", "");
+            if (!contentMin.contains("module.exports={")) {
+                StringBuilder sb = new StringBuilder();
+                sb.append(content);
+                sb.append("\n");
+                sb.append("module.exports = { ");
+                String prefix = "\n";
+                for (var item : defaultExports) {
+                    if (contentMin.contains("function" + item + "(")) {
+                        sb.append(prefix);
+                        var export = format("  %s: %s", item, item);
+                        prefix = ",\n";
+                        sb.append(export);
+                    }
+                }
+                sb.append("\n}\n");
+
+                content = sb.toString();
+            }
+            return content;
         });
     }
 
@@ -137,7 +201,7 @@ public class ESModuleIO {
         }
     }
 
-    private final FileSystem fs;
+//    private final FileSystem fs;
     private final String rootDirectory;
     private String workingDirectory;
 
@@ -158,7 +222,7 @@ public class ESModuleIO {
      * @param rootDirectory - Root directory
      */
     ESModuleIO(FileSystem fileSystem, String rootDirectory) {
-        this.fs = fileSystem;
+//        this.fs = fileSystem;
         this.rootDirectory = rootDirectory;
         this.workingDirectory = rootDirectory;
     }
@@ -280,9 +344,9 @@ public class ESModuleIO {
 
         switch (uri.getScheme()) {
             case "jar":
-                return fs.existsBlocking(uri.getPath().substring(1));
+                return new File(uri.getPath().substring(1)).exists();
             case "file":
-                return fs.existsBlocking(uri.getPath());
+                return new File(uri.getPath()).exists();
             default:
                 return false;
         }
@@ -303,9 +367,9 @@ public class ESModuleIO {
     public boolean isFile(URI uri) {
         switch (uri.getScheme()) {
             case "jar":
-                return fs.propsBlocking(uri.getPath().substring(1)).isRegularFile();
+                return new File(uri.getPath().substring(1)).isFile();
             case "file":
-                return fs.propsBlocking(uri.getPath()).isRegularFile();
+                return new File(uri.getPath()).isFile();
             default:
                 return false;
         }
@@ -340,7 +404,9 @@ public class ESModuleIO {
 
         switch (uri.getScheme()) {
             case "jar":
-                buffer = fs.readFileBlocking(uri.getPath().substring(1));
+                buffer = Buffer.buffer(
+                        FileUtils.readFileToString(new File(uri.getPath().substring(1)), Charset.defaultCharset())
+                );
                 break;
             case "file":
                 if (!(exists(uri) && checkFileToLoadInRoot(uri))) {
@@ -348,7 +414,9 @@ public class ESModuleIO {
                     throw new IOException("File not found: [" + relative + "]");
                 }
 
-                buffer = fs.readFileBlocking(uri.getPath());
+                buffer = Buffer.buffer(
+                        FileUtils.readFileToString(new File(uri.getPath()), Charset.defaultCharset())
+                );
                 break;
             default:
                 throw new IOException("Cannot handle scheme [" + uri.getScheme() + "]");

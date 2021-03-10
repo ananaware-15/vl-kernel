@@ -1,11 +1,10 @@
 package com.tracelink.dnp.sdk.appregister;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.utils.JsUtils;
-import com.tracelink.dnp.sdk.utils.Schedulers;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.Before;
 import org.junit.Test;
@@ -19,7 +18,6 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.nio.file.Path;
-import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.sdk.utils.TestUtils.setupThreading;
@@ -37,8 +35,7 @@ public class TLAppScannerTest {
 
     @Before
     public void beforeEach() {
-        TLApplicationVerticle vertical = new TLApplicationVerticle();
-        setupThreading(vertical);
+        setupThreading();
         logger = PowerMockito.mock(ContextLogger.class);
     }
 

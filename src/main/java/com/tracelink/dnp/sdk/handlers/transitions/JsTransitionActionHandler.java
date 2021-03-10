@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.handlers.transitions;
 
+import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.annotation.TLTransitionEventHandler;
 import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
@@ -21,6 +22,7 @@ import io.reactivex.Completable;
 import org.apache.commons.lang3.StringUtils;
 
 import java.lang.annotation.Annotation;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
@@ -36,6 +38,9 @@ public class JsTransitionActionHandler extends JsEntity {
     private final Function<String, GraalContextPool> poolSupplier;
     private GraalContextPool graalContextPool;
     private final TLTransitionEventHandler annotationData;
+    private static final String TRIGGER_FUNC = "triggerTransition";
+    private static final List<String> DEFAULT_FUNC_EXPORTS =
+            Lists.newArrayList(TRIGGER_FUNC);
 
     /**
      * Instantiates a new Js condition handler.
@@ -51,7 +56,7 @@ public class JsTransitionActionHandler extends JsEntity {
                                      TransitionEventHandlerInfo transitionHandlerInfo,
                                      Function<String, GraalContextPool> poolSupplier,
                                      FileMonitor fileMonitor) {
-        super(sourceCodeLocation, moduleContext);
+        super(sourceCodeLocation, DEFAULT_FUNC_EXPORTS, moduleContext);
         this.name = StringUtils.joinWith(":", transitionHandlerInfo.getFromState(), transitionHandlerInfo.toString(),
                 transitionHandlerInfo.getObjectType());
         this.transitionHandlerInfo = transitionHandlerInfo;
@@ -140,7 +145,7 @@ public class JsTransitionActionHandler extends JsEntity {
      * @return true if the transition succeeds
      */
     public Single<Boolean> triggerTransition(DnpContextJs context, CommonTransitionV1 transition) {
-        return asyncExecute(graalContextPool, context, "triggerTransition", context,
+        return asyncExecute(graalContextPool, context, TRIGGER_FUNC, context,
                 JsUtils.wrapAnyObjectForJavaScript(transition)).map(Boolean::valueOf);
     }
 }

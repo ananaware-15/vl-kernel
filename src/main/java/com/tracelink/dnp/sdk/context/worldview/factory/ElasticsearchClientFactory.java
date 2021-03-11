@@ -2,11 +2,16 @@ package com.tracelink.dnp.sdk.context.worldview.factory;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.ElasticsearchClient;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.ElasticsearchClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.utils.AWSRequestSigningInterceptor;
+import com.tracelink.wv.utils.schema.SchemaType;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.http.HttpHost;
 import org.elasticsearch.client.RestClient;
@@ -35,11 +40,17 @@ public class ElasticsearchClientFactory extends ClientFactory {
     public ElasticsearchClient createClient() {
 
         loadClients(contextLogger, dnpHeaderData.getDataSpace());
+
+        // init metric registry
+        WorldviewMetricRegistry worldviewMetricRegistry =
+                new WorldviewMetricRegistry(ElasticsearchClientImpl.class, dnpHeaderData.getAppName());
+
         return new ElasticsearchClientImpl(contextLogger,
                 dnpHeaderData,
-                awsHub.getSchemaValidator(),
+                awsHub.getSchemaValidator(SchemaType.ELASTICSEARCH),
                 wvAccessControls,
-                (RestHighLevelClient) coreClients.get(RestHighLevelClient.class));
+                (RestHighLevelClient) coreClients.get(RestHighLevelClient.class),
+                worldviewMetricRegistry);
     }
 
     /**
@@ -61,11 +72,16 @@ public class ElasticsearchClientFactory extends ClientFactory {
                             )
             );
 
-            // TODO: remove the call to loadTestElasticsearchSchema once actual schemas have been created
-            loadTestElasticsearchSchema();
-
             if (!esEndpoint.equals("disabled")) {
-                loadElasticsearchMapping(restHighLevelClient);
+                if (esEndpoint.equals(DEFAULT_ES_ENDPOINT)) {
+                    createIndices(restHighLevelClient);
+                } else {
+                    createIndex(restHighLevelClient, BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE));
+                    createIndex(restHighLevelClient,
+                            BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.WRITE_ONCE));
+                }
+                ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, vertx, dnpHeaderData.getAppName(),
+                        contextLogger);
             }
             return clientClass.cast(restHighLevelClient);
         } else {

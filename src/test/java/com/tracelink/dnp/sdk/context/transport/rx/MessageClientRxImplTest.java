@@ -10,7 +10,12 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerresponsev1.MessageServiceManagerCancelMessageTimerResponseV1;
+import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerv1.MessageServiceManagerCancelMessageTimerV1;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
@@ -22,6 +27,7 @@ import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
+import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -30,9 +36,6 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 
-import java.util.Map;
-import java.util.concurrent.TimeUnit;
-
 import org.apache.kafka.clients.producer.Producer;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -40,6 +43,8 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.Mockito;
+import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -47,21 +52,23 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import software.amazon.awssdk.awscore.exception.AwsServiceException;
 
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+
 import static com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImplTest.AWS_SERVICE_EXCEPTION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KAFKA_ERROR_THROWN;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMPFKafkaMessageInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessageInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockHeadersInternalRequestHeaderV2;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMPFKafkaMessageInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockRecordMetadata;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED;
-import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
@@ -70,8 +77,6 @@ import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.doNothing;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.whenNew;
-
-import static org.junit.Assert.assertEquals;
 
 /**
  * Test class for MessageClientRxImpl.
@@ -85,7 +90,7 @@ import static org.junit.Assert.assertEquals;
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
 @PrepareForTest({Context.class, Clients.class, MPFS3HelperImpl.class, MessageClientBase.class,
-        ProducerRegistry.class, MPFConfigRetrieverRegistry.class, Producer.class})
+        ProducerRegistry.class, MPFConfigRetrieverRegistry.class, Producer.class, JsonSchemaManager.class})
 public class MessageClientRxImplTest extends MPFTestBaseHelper {
 
     private static ModuleContext moduleContext;
@@ -99,6 +104,9 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
     private static MessageClientRxImpl spiedMessageClientRx;
     private static MPFConfigRetriever mpfConfigRetriever;
     private static Vertx vertx;
+    private static DnpContextRx context;
+    private static TransportClientRx clients;
+    private static EventClientRx eventClient;
 
     @BeforeClass
     public static void before() {
@@ -153,12 +161,26 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         mockStatic(ProducerRegistry.class);
         when(ProducerRegistry.getInstance()).thenReturn(producerRegistry);
 
+        clients = mock(TransportClientRx.class);
+        eventClient = mock(EventClientRx.class);
+        context = mock(DnpContextRx.class);
+
+        doReturn(clients).when(context).transport();
+        doReturn(eventClient).when(clients).events();
+
         vertx = mock(Vertx.class);
         messageClientRx = new MessageClientRxImpl(contextLogger,
                 createMockHeadersInternalRequestHeaderV2(),
                 moduleContext,
-                vertx);
+                vertx,
+                eventClient);
         spiedMessageClientRx = spy(messageClientRx);
+
+        JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
+        PowerMockito.mockStatic(JsonSchemaManager.class);
+        Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
+        Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any()))
+                .thenReturn(Completable.complete());
     }
 
     @Test
@@ -208,6 +230,46 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .assertResult();
         verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
         verify(mpfs3HelperImpl, times(1)).saveMPFMessageToS3(any(MessageInternal.class));
+    }
+
+    @Test
+    public void timerPublishFactSuccessTest() {
+        TLObject tlObject = new HelloRequest();
+        spiedMessageClientRx.timerPublishFact(FACT_MESSAGE_TYPE, tlObject, "Tolkien", "PL8", "CANADA")
+                .doOnComplete(() -> System.out.println("publish fact succeeded."))
+                .doOnError(e -> System.out.println("publish fact error encountered: " + e))
+                .test()
+                .assertResult();
+        verify(kafkaProducer, times(1)).rxSend(any(KafkaProducerRecord.class));
+        verify(mpfs3HelperImpl, times(1)).saveMPFMessageToS3(any(MessageInternal.class));
+    }
+
+    @Test
+    public void cancelMessageTimerSuccessTest() {
+        doReturn(Single.just(new MessageServiceManagerCancelMessageTimerResponseV1())).when(eventClient)
+                .send(anyString(), anyString(), any(MessageServiceManagerCancelMessageTimerV1.class), any(Class.class));
+
+        spiedMessageClientRx.cancelMessageTimer("TimerToCancel")
+                .doOnComplete(() -> System.out.println("publish fact succeeded."))
+                .doOnError(e -> System.out.println("publish fact error encountered: " + e))
+                .test()
+                .assertResult();
+        verify(eventClient, times(1))
+                .send(anyString(), anyString(), any(MessageServiceManagerCancelMessageTimerV1.class), any(Class.class));
+    }
+
+    @Test
+    public void cancelMessageTimerErrorTest() {
+        doReturn(Single.error(new NotFoundException("Endpoint not found or something"))).when(eventClient)
+                .send(anyString(), anyString(), any(MessageServiceManagerCancelMessageTimerV1.class), any(Class.class));
+
+        spiedMessageClientRx.cancelMessageTimer("TimerToCancel")
+                .doOnComplete(() -> System.out.println("publish fact succeeded."))
+                .doOnError(e -> System.out.println("publish fact error encountered: " + e))
+                .test()
+                .assertError(NotFoundException.class);
+        verify(eventClient, times(1))
+                .send(anyString(), anyString(), any(MessageServiceManagerCancelMessageTimerV1.class), any(Class.class));
     }
 
     @Test

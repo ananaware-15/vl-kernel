@@ -17,7 +17,8 @@ import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
@@ -51,6 +52,7 @@ import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseDeciderProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.rx.DnpDeciderProcessorRx;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
@@ -64,7 +66,9 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.EventUtils;
+import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sm.VaultClient;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import io.reactivex.Completable;
@@ -89,6 +93,7 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -104,8 +109,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.AWS_SERVICE_EXCEPTION;
@@ -138,6 +141,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -166,11 +170,11 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
         TLAuthzClient.class, EventUtils.class, DnpContextRxImpl.class, TimerClientRxImpl.class,
         TransportClientRxImpl.class, KafkaProducer.class, KafkaConsumer.class, Producer.class,
         PrefixLookupRegistry.class, VaultKeyLoader.class,
-        TLDecidersRepo.class, SolutionIdCache.class, SMClientRxFactory.class})
+        TLDecidersRepo.class, SolutionIdCache.class, SMClientRxFactory.class, JsonSchemaManager.class})
 public class MPFConsumerTest extends MPFTestBaseHelper {
 
     private static final String PREFIX = "prefix";
-    public static final int TIME_TO_SLEEP = 2000;
+    public static final int TIME_TO_SLEEP = 5000;
     public static final long TIME_TO_AWAIT = 6L;
 
     private static ModuleContext moduleContext;
@@ -222,9 +226,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
 
         String name;
 
-        public DeciderTestProcessor(Vertx vertx, ExecutorService threadPool, JsonObject moduleConfig,
-                                    ModuleContext moduleContext, String licensePlate, String name) {
-            super(vertx, threadPool, moduleConfig, moduleContext, new TLDeciderTest(), licensePlate);
+        public DeciderTestProcessor(DnpMessageProcessorBuilder messageProcessorBuilder, String name) {
+            super(messageProcessorBuilder);
             this.name = name;
         }
 
@@ -288,17 +291,25 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         moduleContext = ModuleContext.builder(configModuleContext)
                 .withModuleClassLoader(classLoader).build();
 
-        ExecutorService threadPool = Executors.newFixedThreadPool(1);
-
         JsonObject moduleConfig = new JsonObject(moduleContext.getConfigMap());
 
+        JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
+        PowerMockito.mockStatic(JsonSchemaManager.class);
+        Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
+        Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any())).thenReturn(Completable.complete());
+
+        DnpMessageProcessorBuilder messageProcessorBuilder = new DnpMessageProcessorBuilder()
+                .withVertx(vertx)
+                .withModuleConfig(moduleConfig)
+                .withModuleContext(moduleContext)
+                .withMessageHandler(new TLDeciderTest())
+                .withLicensePlate(LICENSE_PLATE);
         DnpBaseDeciderProcessor dnpBaseDeciderProcessor1 =
-                new MPFConsumerTest.DeciderTestProcessor(vertx, threadPool, moduleConfig,
-                        moduleContext, LICENSE_PLATE,
+                new MPFConsumerTest.DeciderTestProcessor(messageProcessorBuilder,
                         PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DELIMITER + DECIDER_MESSAGE_TYPE);
         DnpBaseDeciderProcessor dnpBaseDeciderProcessor2 =
-                new MPFConsumerTest.DeciderTestProcessor(vertx, threadPool, moduleConfig,
-                        moduleContext, LICENSE_PLATE, PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DEFAULT_DECIDER_NOTATION);
+                new MPFConsumerTest.DeciderTestProcessor(messageProcessorBuilder,
+                        PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DEFAULT_DECIDER_NOTATION);
 
         handlerRegistry = new TLMessageHandlerRegistry();
         handlerRegistry.getDeciderHandlers().addDecider(dnpBaseDeciderProcessor1);
@@ -578,20 +589,22 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
     public void testBuildMPFMessageController() {
         PowerMockito.mockStatic(SolutionIdCache.class);
         String solutionId = "xyz";
-        PowerMockito.when(SolutionIdCache.getSolutionId(any(), any(), any(), any(EventClientRx.class),
-                any(ContextLogger.class)))
-                .thenReturn(Single.just(solutionId));
+        PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isA(String.class), isA(String.class),
+                any(EventClient.class), any(ContextLogger.class)))
+                .thenReturn(Try.success(solutionId));
 
         ContextTestHelper.mockAWSClientRx();
         MessageInternal messageInternal = createMockDeciderMessageInternal();
         messageInternal.getDnpMessageHeaderInternal().setProcessNetworkId("TL_Network");
         messageInternal.getDnpMessageHeaderInternal().setContextualOwner("TL_Owner");
 
-        TLMessageProcessor messageProcessor = new DeciderTestProcessor(Vertx.vertx(),
-                Executors.newFixedThreadPool(1),
-                new JsonObject(moduleContext.getConfigMap()),
-                moduleContext,
-                LICENSE_PLATE,
+        DnpMessageProcessorBuilder messageProcessorBuilder = new DnpMessageProcessorBuilder()
+                .withVertx(Vertx.vertx())
+                .withModuleConfig(new JsonObject(moduleContext.getConfigMap()))
+                .withModuleContext(moduleContext)
+                .withMessageHandler(new TLDeciderTest())
+                .withLicensePlate(LICENSE_PLATE);
+        TLMessageProcessor messageProcessor = new DeciderTestProcessor(messageProcessorBuilder,
                 PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DELIMITER + DECIDER_MESSAGE_TYPE) {
 
             @Override
@@ -630,9 +643,9 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
                     assertThat(dnpContext.instanceCache(), is(not(nullValue())));
                     assertThat(dnpContext.worldview(), is(not(nullValue())));
                     assertThat(dnpContext.metric(), is(not(nullValue())));
-                    assertThat(dnpContext.solution(), is(not(nullValue())));
-                    dnpContext.solution().id().doOnSuccess(id -> assertThat(id, is(solutionId)))
-                            .test().assertNoErrors();
+                    SolutionClient solutionClient = dnpContext.solution();
+                    assertThat(solutionClient, is(not(nullValue())));
+                    assertThat(solutionClient.id(), is(solutionId));
                 })
                 .flatMap(MPFMessageController::processMessage)
                 .test()

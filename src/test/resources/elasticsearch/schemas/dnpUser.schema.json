@@ -14,10 +14,16 @@
   ],
   "additionalProperties": true,
   "properties": {
+    "partnerNodeId": {
+      "es_type": "text"
+    },
     "id": {
       "es_type": "text"
     },
     "ownerId": {
+      "es_type": "text"
+    },
+    "contextualOwnerId": {
       "es_type": "text"
     },
     "dataspace": {
@@ -34,9 +40,6 @@
     },
     "objectType": {
       "es_type": "text"
-    },
-    "objectTypeSchemaVersion": {
-      "es_type": "integer"
     },
     "dataVersion": {
       "es_type": "integer",
@@ -57,6 +60,9 @@
     "dnpUser": {
       "es_type": "object",
       "properties": {
+        "partnerNodeId": {
+          "es_type": "text"
+        },
         "username": {
           "es_type": "text"
         },
@@ -109,8 +115,8 @@
                 "es_type": "text"
               },
               "lines": {
-                "es_type": "object",
-                "line": {
+                "es_type": "array",
+                "items": {
                   "es_type": "object",
                   "properties": {
                     "lineType": {
@@ -170,7 +176,7 @@
     },
     {
       "indexName": "index-fts-age",
-      "category": "NORMAL",
+      "category": "ELASTICSEARCH_NORMAL",
       "dataType": "long",
       "fields": [
         "/dnpUser/age"
@@ -186,14 +192,15 @@
     },
     {
       "indexName": "index-phones",
-      "category": "NORMAL",
+      "category": "ELASTICSEARCH_NORMAL",
+      "dataType": "string",
       "fields": [
         "/dnpUser/phones/*/phoneNumberValue"
       ]
     },
     {
       "indexName": "index-phone-lines",
-      "category": "NORMAL",
+      "category": "ELASTICSEARCH_NORMAL",
       "dataType": "long",
       "fields": [
         "/dnpUser/phones/*/lines/*/lineValue"
@@ -201,7 +208,7 @@
     },
     {
       "indexName": "index-hobbies-tag",
-      "category": "NORMAL",
+      "category": "ELASTICSEARCH_NORMAL",
       "dataType": "string",
       "fields": [
         "/dnpUser/hobbies/*/tag"
@@ -209,7 +216,7 @@
     },
     {
       "indexName": "index-hobbies-location",
-      "category": "NORMAL",
+      "category": "ELASTICSEARCH_NORMAL",
       "dataType": "string",
       "fields": [
         "/dnpUser/hobbies/*/location"
@@ -217,7 +224,7 @@
     },
     {
       "indexName": "index-hobbies-org-name",
-      "category": "NORMAL",
+      "category": "ELASTICSEARCH_NORMAL",
       "dataType": "string",
       "fields": [
         "/dnpUser/hobbies/*/organization/*/name"
@@ -225,7 +232,7 @@
     },
     {
       "indexName": "index-hobbies-org-founded",
-      "category": "NORMAL",
+      "category": "ELASTICSEARCH_NORMAL",
       "dataType": "long",
       "fields": [
         "/dnpUser/hobbies/*/organization/*/founded"
@@ -233,7 +240,7 @@
     },
     {
       "indexName": "index-highschool",
-      "category": "NORMAL",
+      "category": "ELASTICSEARCH_NORMAL",
       "dataType": "string",
       "fields": [
         "/dnpUser/high-school"
@@ -241,7 +248,7 @@
     },
     {
       "indexName": "index-college",
-      "category": "NORMAL",
+      "category": "ELASTICSEARCH_NORMAL",
       "dataType": "string",
       "fields": [
         "/dnpUser/college"

@@ -53,6 +53,7 @@ import static org.apache.commons.lang3.StringUtils.defaultIfEmpty;
 public class EventUtils {
 
     public static final String VERTX_EVENT_BUS_HEADER_KEY = "headerJson";
+    public static final String HEADER_MESSAGE_TYPE_KEY = "inputMessageType";
     private static final String FROM_METHOD_DELIMITER = ":";
     private static final String ENVIRONMENT = EnvironmentUtils.getNamespace();
     private final Vertx vertx;
@@ -124,23 +125,28 @@ public class EventUtils {
      */
     public HeadersInternalRequestHeaderV2 createHeaderV2(HeadersInternalRequestHeaderV2 existingHeader,
                                                          String appName, String topic) {
+        String authz = defaultIfEmpty(existingHeader.getContext().getAuthzToken(), "Authz");
+        String fromEvent = defaultIfEmpty(existingHeader.getEventName(),
+                defaultIfEmpty((String) existingHeader.getAdditionalProperties().get(HEADER_MESSAGE_TYPE_KEY),
+                        "none"));
+
         return Json.convertValue(existingHeader, HeadersInternalRequestHeaderV2.class)
                 .onSuccess(hdr -> {
                     // TODO Discussion to be done on handling the AUTHZ Token
                     hdr.getContext()
-                            .withAuthzToken(defaultIfEmpty(existingHeader.getContext().getAuthzToken(), "Authz"))
+                            .withAuthzToken(authz)
                             .withEventId(uuid())
                             .withAppName(appName)
                             .withTimestamp(utcNow());
 
                     hdr.withEventName(topic)
-                            .withFromMethod(createFromMethod(appName, existingHeader.getEventName()))
+                            .withFromMethod(createFromMethod(appName, fromEvent))
                             .withIsMock(false);
                 })
                 .getOrElseGet(ex -> {
                     // TODO Discussion to be done on handling the AUTHZ Token
                     HeaderContextV2 contextV2 = new HeaderContextV2()
-                            .withAuthzToken(defaultIfEmpty(existingHeader.getContext().getAuthzToken(), "Authz"))
+                            .withAuthzToken(authz)
                             .withEventId(uuid())
                             .withAppName(appName)
                             .withOwnerId(existingHeader.getContext().getOwnerId())
@@ -153,7 +159,7 @@ public class EventUtils {
                             .withLicensePlate(existingHeader.getLicensePlate())
                             .withLocalizationCode(existingHeader.getLocalizationCode())
                             .withDataspace(existingHeader.getDataspace())
-                            .withFromMethod(createFromMethod(appName, existingHeader.getEventName()))
+                            .withFromMethod(createFromMethod(appName, fromEvent))
                             .withStack(existingHeader.getStack())
                             .withSpanId(existingHeader.getSpanId())
                             .withTraceId(existingHeader.getTraceId())
@@ -174,10 +180,10 @@ public class EventUtils {
      * @param fromMethod       - function from which request originates
      * @return headers - internal headers
      */
-    public HeadersInternalRequestHeaderV2
-            convertHeaderExternalToInternalV1(HeadersExternalRequestHeaderV1 externalHeader,
-                                              String localizationCode, String licensePlate, String authzToken,
-                                              String fromMethod) {
+    public HeadersInternalRequestHeaderV2 convertHeaderExternalToInternalV1(
+            HeadersExternalRequestHeaderV1 externalHeader,
+            String localizationCode, String licensePlate, String authzToken,
+            String fromMethod) {
         // TODO Discussion to be done on handling the AUTHZ Token
         HeaderContextV2 contextV1 = new HeaderContextV2()
                 .withAuthzToken(defaultIfEmpty(authzToken, "Authz"))
@@ -209,9 +215,9 @@ public class EventUtils {
      * @param licensePlate     - License plate for request
      * @return headers - internal headers
      */
-    public HeadersInternalRequestHeaderV2
-                    convertHeaderExternalToInternalV1(HeadersExternalRequestHeaderV1 externalHeader,
-                                      String localizationCode, String licensePlate) {
+    public HeadersInternalRequestHeaderV2 convertHeaderExternalToInternalV1(
+            HeadersExternalRequestHeaderV1 externalHeader,
+            String localizationCode, String licensePlate) {
         return convertHeaderExternalToInternalV1(externalHeader, localizationCode, licensePlate, null,
                 null);
     }
@@ -222,8 +228,8 @@ public class EventUtils {
      * @param internalHeader - the internal header to convert
      * @return - external header wrapped by Try
      */
-    public Single<HeadersExternalRequestHeaderV1>
-            convertHeaderInternalToExternalV1(HeadersInternalRequestHeaderV2 internalHeader) {
+    public Single<HeadersExternalRequestHeaderV1> convertHeaderInternalToExternalV1(
+            HeadersInternalRequestHeaderV2 internalHeader) {
         HeadersExternalRequestHeaderV1 externalHeader = new HeadersExternalRequestHeaderV1();
 
         HeaderContextV2 contextV1 = internalHeader.getContext();
@@ -247,8 +253,8 @@ public class EventUtils {
      * @param errorCode      - ErrorCode
      * @return headers - external headers
      */
-    public HeadersExternalResponseHeaderV1
-            convertHeadersInternalToExternalV1(HeadersInternalResponseHeaderV2 internalHeader, String errorCode) {
+    public HeadersExternalResponseHeaderV1 convertHeadersInternalToExternalV1(
+            HeadersInternalResponseHeaderV2 internalHeader, String errorCode) {
         HeadersExternalResponseHeaderV1 header = new HeadersExternalResponseHeaderV1();
         String genericMessage = "Internal Server Error";
         if (StringUtils.equals(internalHeader.getErrCode(), HandlerErrorCode._500_INTERNAL_SERVER_ERROR
@@ -390,6 +396,7 @@ public class EventUtils {
         Maybe<DefaultClients.DefaultClientsBuilder> authzBuilder =
                 createTLAuthzClient(contextLogger)
                         .map(builder::withAuthzClient)
+                        .doOnError(e -> contextLogger.error("Failed to construct authz client", e))
                         .onErrorResumeNext((Function<? super Throwable,
                                 ? extends MaybeSource<? extends DefaultClients.DefaultClientsBuilder>>)
                                 ex -> Maybe.error(

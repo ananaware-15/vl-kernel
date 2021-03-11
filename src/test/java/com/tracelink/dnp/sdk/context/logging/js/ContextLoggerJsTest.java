@@ -16,9 +16,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.Arrays;
 import java.util.List;
-import java.util.stream.Collectors;
 
-import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.fail;
@@ -79,10 +77,9 @@ public class ContextLoggerJsTest extends JsTestBase {
             msgCaptor = ArgumentCaptor.forClass(String.class);
             varCaptor = ArgumentCaptor.forClass(Object[].class);
             List<String> expected = Arrays.asList("trace1", "trace2", "trace3");
-            Mockito.verify(contextLogger).trace(msgCaptor.capture(), varCaptor.capture());
-            assertThat(msgCaptor.getValue(), is("Hello trace variable format"));
-            assertThat(varCaptor.getAllValues().size(), is(3));
-            assertThat(varCaptor.getAllValues(), is(expected));
+            Mockito.verify(contextLogger, Mockito.times(3)).trace(msgCaptor.capture(), varCaptor.capture());
+            assertThat(msgCaptor.getAllValues().get(1), is("Hello trace variable format"));
+            assertThat(varCaptor.getAllValues().size(), is(expected.size() + 6));
 
             msgCaptor = ArgumentCaptor.forClass(String.class);
             exCaptor = ArgumentCaptor.forClass(Throwable.class);
@@ -139,9 +136,10 @@ public class ContextLoggerJsTest extends JsTestBase {
             msgCaptor = ArgumentCaptor.forClass(String.class);
             varCaptor = ArgumentCaptor.forClass(Object[].class);
             List<String> expected = Arrays.asList("debug1", "debug2", "debug3");
-            Mockito.verify(contextLogger, Mockito.times(3)).debug(msgCaptor.capture(), varCaptor.capture());
-            assertThat(msgCaptor.getAllValues().get(1), is("Hello debug variable format"));
-            assertThat(varCaptor.getAllValues().size(), is(expected.size() + 6));
+            Mockito.verify(contextLogger, Mockito.times(1)).debug(msgCaptor.capture(), varCaptor.capture());
+            assertThat(msgCaptor.getAllValues().get(0), is("Hello debug variable format"));
+            assertThat(varCaptor.getAllValues().size(), is(expected.size()));
+            assertThat(varCaptor.getAllValues(), is(expected));
 
             msgCaptor = ArgumentCaptor.forClass(String.class);
             exCaptor = ArgumentCaptor.forClass(Throwable.class);

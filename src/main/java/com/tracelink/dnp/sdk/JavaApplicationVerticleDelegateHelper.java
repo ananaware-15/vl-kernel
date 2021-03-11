@@ -39,9 +39,14 @@ class JavaApplicationVerticleDelegateHelper {
                 .flatMapSingle(JavaApplicationVerticleDelegateHelper::getScanRecordClass)
                 .flatMapCompletable(clazz -> SchemasRepo.getInstance(vertx, logger)
                         .loadJarSchemasToCacheRepo(moduleContext, clazz)
-                        .doOnError(ex -> logger.error("Failed to load " + type + " schemas", ex)))
-                .doOnError(ex -> logger.error("Failed " + type + " schema loading", ex))
-                .doOnComplete(() -> logger.info("Successfully loaded {} schemas", type));
+                        .doOnSuccess(schemasForApp ->
+                                logger.info("{} schemas loaded for app:{} from {} module:{}",
+                                        schemasForApp.size(), moduleContext.getAppName(),
+                                        type, moduleContext.getModuleName()
+                                )
+                        ).doOnError(ex -> logger.error("Failed to load " + type + " schemas", ex))
+                        .ignoreElement()
+                ).doOnError(ex -> logger.error("Failed " + type + " schema loading", ex));
     }
 
     /**

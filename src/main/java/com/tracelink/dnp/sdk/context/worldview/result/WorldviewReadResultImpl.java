@@ -47,6 +47,11 @@ public class WorldviewReadResultImpl implements ReadResult {
         this.dbTxId = readResult.getDbTxId();
     }
 
+    public WorldviewReadResultImpl setDocuments(List<ReadResultEntry> documents) {
+        this.documents = documents;
+        return this;
+    }
+
     @JsonGetter("documents")
     @HostAccess.Export
     @Override

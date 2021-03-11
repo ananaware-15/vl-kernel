@@ -1,19 +1,12 @@
 package com.tracelink.dnp.sdk.utils;
 
-import com.tracelink.dnp.sdk.TLApplicationVerticle;
-import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.utils.RxUtils;
 import io.reactivex.plugins.RxJavaPlugins;
-import io.vertx.reactivex.core.RxHelper;
+import io.reactivex.schedulers.Schedulers;
 import org.mockito.BDDMockito;
-import org.powermock.reflect.Whitebox;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
-import java.util.concurrent.Executors;
 
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 public class TestUtils {
@@ -25,22 +18,15 @@ public class TestUtils {
         return c.newInstance();
     }
 
-    public static void setupThreading(TLApplicationVerticle vertical) {
-        Whitebox.setInternalState(vertical, "messageHandlersThreadPool", Executors.newFixedThreadPool(5));
-        setupThreading();
-    }
-
     public static void setupThreading() {
-        var holder = new SchedulerHolder();
-        holder.setEventScheduler(io.reactivex.schedulers.Schedulers.trampoline());
-        holder.setJsScheduler(io.reactivex.schedulers.Schedulers.trampoline());
-        holder.setWorkerScheduler(io.reactivex.schedulers.Schedulers.trampoline());
-        holder.setVertxEventLoopScheduler(io.reactivex.schedulers.Schedulers.trampoline());
+        var trampoline = Schedulers.trampoline();
 
         mockStatic(Schedulers.class);
-        BDDMockito.given(Schedulers.get(anyString())).willReturn(holder);
-        BDDMockito.given(Schedulers.get(any(ModuleContext.class))).willReturn(holder);
+        BDDMockito.given(Schedulers.trampoline()).willCallRealMethod();
+        BDDMockito.given(Schedulers.io()).willReturn(trampoline);
+        BDDMockito.given(Schedulers.computation()).willReturn(trampoline);
+        BDDMockito.given(Schedulers.newThread()).willReturn(trampoline);
 
-        RxJavaPlugins.setIoSchedulerHandler(s -> io.reactivex.schedulers.Schedulers.trampoline());
+        RxJavaPlugins.setIoSchedulerHandler(s -> trampoline);
     }
 }

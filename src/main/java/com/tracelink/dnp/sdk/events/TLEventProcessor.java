@@ -661,6 +661,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject>
                                                        T request, String topic) {
 
         return Single.just(input)
+                .observeOn(Schedulers.io())
                 .doOnSuccess(in -> logRequest(in.handlerContext().log(), topic, request))
                 .flatMap(in -> useReactive
                                ? handleRxEvent(in, request, topic)

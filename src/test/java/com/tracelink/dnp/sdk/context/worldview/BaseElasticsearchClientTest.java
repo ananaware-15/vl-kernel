@@ -7,8 +7,10 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.factory.ClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
@@ -16,23 +18,35 @@ import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImplTest;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.schema.ElasticsearchSchema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.vertx.micrometer.MicrometerMetricsOptions;
+import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
-import junit.framework.TestCase;
+import org.apache.commons.io.IOUtils;
+import org.apache.commons.lang3.tuple.Pair;
 import org.apache.http.HttpHost;
 import org.apache.http.auth.AuthScope;
 import org.apache.http.auth.UsernamePasswordCredentials;
 import org.apache.http.client.CredentialsProvider;
 import org.apache.http.impl.client.BasicCredentialsProvider;
 import org.elasticsearch.action.DocWriteRequest;
+import org.elasticsearch.action.support.master.AcknowledgedResponse;
 import org.elasticsearch.client.RequestOptions;
 import org.elasticsearch.client.RestClient;
+import org.elasticsearch.client.RestHighLevelClient;
 import org.elasticsearch.client.indices.CreateIndexRequest;
+import org.elasticsearch.client.indices.PutMappingRequest;
+import org.elasticsearch.common.xcontent.XContentType;
 import org.junit.Assert;
 import org.junit.BeforeClass;
 import org.junit.Rule;
@@ -50,9 +64,16 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.internal.WhiteboxImpl;
 import org.testcontainers.elasticsearch.ElasticsearchContainer;
 
+import java.io.File;
+import java.io.InputStream;
+import java.nio.charset.Charset;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Enumeration;
 import java.util.List;
 import java.util.Map;
+import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
 import java.util.stream.Collectors;
 
 import static org.junit.Assert.assertTrue;
@@ -128,19 +149,27 @@ public class BaseElasticsearchClientTest {
         String ownerId = "prometheus";
         Mockito.when(eventHeaders.ownerId()).thenReturn(ownerId);
         ownerWvAccessControlsMock = WvAccessControls.create(
-                ElasticsearchClientRxImplTest.mockOwnerMemberships(ownerId, appName, null),
+                WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null),
                 true,
                 Sets.newHashSet(),
                 contextLogger
         );
 
+        MeterRegistry registry = Mockito.mock(MeterRegistry.class);
+        MicrometerMetricsOptions options = new MicrometerMetricsOptions();
+        BackendRegistries.setupBackend(options);
+
+        // init metric registry
+        WorldviewMetricRegistry worldviewMetricRegistry =
+                new WorldviewMetricRegistry(ElasticsearchClientRxImpl.class, appName);
 
         defaultElasticsearchClientRx = new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 schemaValidator,
                 ownerWvAccessControlsMock,
                 restHighLevelClientRx,
-                restHighLevelClient);
+                restHighLevelClient,
+                worldviewMetricRegistry);
 
         PowerMockito.mockStatic(AwsHub.class);
         BDDMockito.given(AwsHub.getInstance(vertx, moduleContext, contextLogger))
@@ -152,8 +181,7 @@ public class BaseElasticsearchClientTest {
         ClientFactory clientFactoryMock = new ElasticsearchClientFactory(contextLogger, DnpHeaderDataAdapter.from(eventHeaders),
                 moduleContext, vertx, ownerWvAccessControlsMock);
 
-        WhiteboxImpl.invokeMethod(clientFactoryMock, "loadElasticsearchMapping", restHighLevelClient);
-
+        ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, vertx, appName, contextLogger);
     }
 
     @Test
@@ -260,7 +288,7 @@ public class BaseElasticsearchClientTest {
             results.get(Boolean.FALSE).get(0).getResult().get();
         } catch (Exception e) {
             assertTrue(e.getCause() instanceof NoSuchFieldException);
-            assertTrue(e.getCause().getMessage().contains("objectTypeSchemaVersion"));
+            assertTrue(e.getCause().getMessage().contains("schemaVersion"));
         }
     }
 
@@ -296,8 +324,7 @@ public class BaseElasticsearchClientTest {
             elasticsearchValidationResult.getResult().get();
         } catch (Exception e) {
             assertTrue(e.getCause() instanceof BadRequestException);
-            assertTrue(e.getCause().getMessage().contains("Invalid objectTypeSchemaVersion=1"));
+            assertTrue(e.getCause().getMessage().contains("Invalid schemaVersion=1"));
         }
     }
-
 }

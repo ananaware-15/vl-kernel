@@ -8,6 +8,7 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchValidationException;
@@ -16,6 +17,9 @@ import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.utils.schema.SchemaValidator;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.vertx.micrometer.MicrometerMetricsOptions;
+import io.vertx.micrometer.backends.BackendRegistries;
 import org.apache.http.HttpHost;
 import org.apache.http.auth.AuthScope;
 import org.apache.http.auth.UsernamePasswordCredentials;
@@ -83,7 +87,10 @@ public class ElasticsearchClientImplTest {
         moduleContext = Mockito.mock(ModuleContext.class); //ModuleContext.fromConfig(vertxJsonObject);
         contextLogger = Utils.createStartUpLogger(ElasticsearchClientImpl.class, moduleContext);
 
+
         EventHeaders eventHeadersMock = Mockito.mock(EventHeaders.class);
+        String ownerId = "prometheus";
+        Mockito.when(eventHeadersMock.ownerId()).thenReturn(ownerId);
         String appName = "ESClientApp-Tester";
         Mockito.when(eventHeadersMock.appName()).thenReturn(appName);
         String dataspace = "default";
@@ -92,11 +99,20 @@ public class ElasticsearchClientImplTest {
 
         SchemaValidator schemaValidator = loadSchemaValidator();
 
+        MeterRegistry registry = Mockito.mock(MeterRegistry.class);
+        MicrometerMetricsOptions options = new MicrometerMetricsOptions();
+        BackendRegistries.setupBackend(options);
+
+        // init metric registry
+        WorldviewMetricRegistry worldviewMetricRegistry =
+                new WorldviewMetricRegistry(ElasticsearchClientImpl.class, appName);
+
         elasticsearchClient = new ElasticsearchClientImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeadersMock),
                 schemaValidator,
                 wvAccessControls,
-                restHighLevelClient);
+                restHighLevelClient,
+                worldviewMetricRegistry);
 
         String payloadToBeDeleted = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer1.data.json");
         String payloadToBeSearched1 = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer2.data.json");
@@ -324,7 +340,7 @@ public class ElasticsearchClientImplTest {
     @Test
     public void testDelete() {
         BulkResponse deleteReponse = elasticsearchClient
-                .delete(ESIndexTypeEnum.MUTABLE, List.of("dnpPlayer00001"))
+                .delete(ESIndexTypeEnum.MUTABLE, List.of("dnpPlayer_00001"))
                 .get();
 
         Assert.assertEquals(RestStatus.OK,deleteReponse.getItems()[0].status());

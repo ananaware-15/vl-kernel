@@ -15,6 +15,7 @@ import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -22,6 +23,7 @@ import java.util.concurrent.TimeUnit;
 public class AwsHub {
 
     private static final Map<String, AwsHub> CONCURRENT_HUBMAP = Maps.newConcurrentMap();
+    private static final Map<SchemaType, SchemaValidator> SCHEMA_VALIDATOR_MAP = Maps.newConcurrentMap();
     private final AwsClientConfiguration clientConfig;
     private final CoreClientsCache clientsCache;
     private SchemaValidator schemaValidator;
@@ -47,26 +49,36 @@ public class AwsHub {
         this.clientsCache = new CoreClientsCache(50, 60, TimeUnit.MINUTES, SUPPORTED_CLASSES);
 
         SchemasRepo schemasRepo = SchemasRepo.getInstance(vertx, contextLogger);
-        this.schemaValidator = new SchemaValidator(SchemaType.S3);
 
-        // fetch the app schemas
-        List<String> schemas = schemasRepo.getListOfTypesAndRelationshipsSchemasForAppNonRx(moduleContext.getAppName());
+        for (var schemaType: SchemaType.values()) {
+            SchemaValidator schemaValidator = getSchemaValidator(schemaType);
 
-        if (schemas.size() > 0) {
-            schemaValidator.toRegistryInfoList(schemas)
-                    .flatMap((schemasInfo -> Try.run(() -> this.schemaValidator.loadSchema(schemasInfo))))
-                    .onSuccess(() -> {
-                        contextLogger.info("Loaded schemas into SchemaValidator : " + schemas.size());
-                        schemaValidator.getAllSchemas()
-                                .forEach(schema -> contextLogger.info("id:" + schema.getSchemaId()
-                                        + ",version:" + schema.getSchemaVersion()));
-                    })
-                    .onFailure(throwable -> contextLogger.error("Failed to initialize SchemaValidator", throwable))
-                    .get();
-            //Calling the get at the end to propagate the failure of the Try if the above logic fails.
-            //Normally is should be chained with other Trys.
-        } else {
-            contextLogger.info("No app schemas found to validate. Skipping registry.");
+            // TODO: This is hardcoded for now, but we want to create a generic method to support more backend tech
+            //  that takes two params: appName and schemaType
+            List<String> schemas = Collections.EMPTY_LIST;
+            if (schemaType == SchemaType.S3) {
+                schemas = schemasRepo.getListOfTypesAndRelationshipsSchemasForAppNonRx(moduleContext.getAppName());
+            } else if (schemaType == SchemaType.ELASTICSEARCH) {
+                schemas = schemasRepo.getListOfESSchemasForAppNonRx(moduleContext.getAppName());
+            }
+
+            if (schemas.size() > 0) {
+                List<String> finalSchemas = schemas;
+                schemaValidator.toRegistryInfoList(schemas)
+                        .flatMap((schemasInfo -> Try.run(() -> schemaValidator.loadSchema(schemasInfo))))
+                        .onSuccess(() -> {
+                            contextLogger.info("Loaded schemas into SchemaValidator : " + finalSchemas.size());
+                            schemaValidator.getAllSchemas()
+                                    .forEach(schema -> contextLogger.info("id:" + schema.getSchemaId()
+                                            + ", version:" + schema.getSchemaVersion()));
+                        })
+                        .onFailure(throwable -> contextLogger.error("Failed to initialize SchemaValidator", throwable))
+                        .get();
+                //Calling the get at the end to propagate the failure of the Try if the above logic fails.
+                //Normally is should be chained with other Trys.
+            } else {
+                contextLogger.info("No app schemas found to validate. Skipping registry.");
+            }
         }
     }
 
@@ -86,10 +98,11 @@ public class AwsHub {
     /**
      * Getter
      *
+     * @param schemaType Schema type e.g. S3, Elasticsearch
      * @return SchemaValidator
      */
-    public SchemaValidator getSchemaValidator() {
-        return schemaValidator;
+    public SchemaValidator getSchemaValidator(SchemaType schemaType) {
+        return SCHEMA_VALIDATOR_MAP.computeIfAbsent(schemaType, validator -> new SchemaValidator(schemaType));
     }
 
     /**

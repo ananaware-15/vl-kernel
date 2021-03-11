@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context;
 
+import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.cache.InstanceCacheClient;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
@@ -42,7 +43,6 @@ import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapterImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBDataCacheConfig;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
-import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
@@ -56,6 +56,7 @@ import java.util.Map;
 
 import static com.tracelink.dnp.sdk.context.worldview.rx.MemCachedClientDelegateCache.getMemCachedDelegate;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getNamespace;
+import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.isWvEnabled;
 import static com.tracelink.wvcache.WVCacheConfigurationSettings.WVDataStoreType.MEMCACHED;
 
 public class DnpContextImpl implements DnpContext {
@@ -114,9 +115,7 @@ public class DnpContextImpl implements DnpContext {
     }
 
     private Maybe<SolutionClientImpl> createSolutionClient(DnpContextBuilder builder) {
-        return Maybe.fromCallable(() -> new SolutionClientImpl(builder.getHeader(),
-                                                               this.transportClient.events(),
-                                                               this.logger));
+        return Maybe.fromCallable(() -> new SolutionClientImpl(builder, this.logger));
     }
 
     private Maybe<WorldviewClient> createWorldviewClient(
@@ -141,7 +140,7 @@ public class DnpContextImpl implements DnpContext {
                     .flatMapMaybe(pair -> {
                         WorldviewClientImpl.WALClientBuilder builder = pair.getLeft();
                         MemcachedClientImpl memcachedClient = pair.getRight();
-                        if (EnvironmentUtils.isWvEnabled()) {
+                        if (isWvEnabled()) {
                             TLDBClientRxCacheAdapter cacheAdapter = getTldbCacheAdapter(headers.event().appName(),
                                                                                         memcachedClient.getRx(),
                                                                                         moduleContext);

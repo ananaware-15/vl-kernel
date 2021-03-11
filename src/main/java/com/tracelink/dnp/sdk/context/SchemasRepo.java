@@ -33,13 +33,15 @@ import java.util.stream.Collectors;
 public class SchemasRepo implements TLCache {
     public static final String TYPES_KEY = "types";
     public static final String RELATIONSHIPS_KEY = "relationships";
-    public static final String ES_MAPPINGS_KEY = "es_mappings";
+    public static final String ES_MAPPINGS_KEY = "esmappings";
+    public static final String ES_SCHEMAS_KEY = "esschemas";
     private static final List<String> SCHEMA_DIRS = Collections.unmodifiableList(
             Lists.newArrayList(
                     "/schemas/types",
                     "/schemas/relationships",
                     "/schemas/events",
-                    "/schemas/es_mappings"));
+                    "/schemas/esmappings",
+                    "/schemas/esschemas"));
     private final ConcurrentHashMap<String, ConcurrentMap<String, String>> schemasCache;
     private final ContextLogger contextLogger;
     private static SchemasRepo INSTANCE = null;
@@ -150,7 +152,7 @@ public class SchemasRepo implements TLCache {
      * Method to get list of elasticsearch mappings
      *
      *  We extract mappings for documents to be indexed into elasticsearch
-     *    Path require is schemas/es_mappings
+     *    Path require is schemas/esmappings
      *
      * @param appName app name
      * @return List of Json Schemas as strings
@@ -183,6 +185,20 @@ public class SchemasRepo implements TLCache {
                         .map(Map.Entry::getValue)
                         .collect(Collectors.toList())
                 );
+    }
+
+    /**
+     * Method to get list of schemas for Elasticsearch only
+     *
+     * @param appName app name
+     * @return List of Json Schemas as strings
+     */
+    public List<String> getListOfESSchemasForAppNonRx(String appName) {
+        return schemasCache.getOrDefault(appName, Maps.newConcurrentMap())
+                .entrySet().stream()
+                .filter(entry -> entry.getKey().startsWith(ES_SCHEMAS_KEY))
+                .map(Map.Entry::getValue)
+                .collect(Collectors.toList());
     }
 
     /**
@@ -310,7 +326,7 @@ public class SchemasRepo implements TLCache {
     }
 
     private void notify(String appName, Map<String, String> newItems) {
-        contextLogger.info("Schemas added notifing observers {}", observers.size());
+        contextLogger.trace("Schemas added notifing observers {}", observers.size());
         this.observers.forEach(observer -> observer.update(this, appName, newItems));
     }
 
@@ -333,7 +349,7 @@ public class SchemasRepo implements TLCache {
      * @param moduleClass   Class used to load resources
      * @return Completable
      */
-    public Completable loadJarSchemasToCacheRepo(ModuleContext moduleContext, Class<?> moduleClass) {
+    public Maybe<Map<String, String>> loadJarSchemasToCacheRepo(ModuleContext moduleContext, Class<?> moduleClass) {
         return loadSchemasToCacheRepo(moduleContext, new JarInputStreamFetcher(moduleClass, contextLogger));
     }
 
@@ -343,7 +359,7 @@ public class SchemasRepo implements TLCache {
      * @param moduleContext   ModuleContext used for getting app and module name
      * @return Completable
      */
-    public Completable loadJsSchemasToCacheRepo(ModuleContext moduleContext) {
+    public Maybe<Map<String, String>> loadJsSchemasToCacheRepo(ModuleContext moduleContext) {
         String moduleDirectory = moduleContext.getDeployedAt();
         List<String> schemasDirs = SCHEMA_DIRS.stream()
                 .map(dir -> (moduleDirectory + dir).replace("//", "/"))
@@ -351,7 +367,8 @@ public class SchemasRepo implements TLCache {
         return loadSchemasToCacheRepo(moduleContext, new JsInputStreamFetcher(schemasDirs, contextLogger));
     }
 
-    private Completable loadSchemasToCacheRepo(ModuleContext moduleContext, InputStreamFetcher inputStreamFetcher) {
+    private Maybe<Map<String, String>> loadSchemasToCacheRepo(ModuleContext moduleContext,
+            InputStreamFetcher inputStreamFetcher) {
         String appName = moduleContext.getAppName();
         String moduleName = moduleContext.getModuleName();
         return listTypesRelationshipsAndEvents(inputStreamFetcher)
@@ -374,15 +391,14 @@ public class SchemasRepo implements TLCache {
                 //printing schemas that were loaded
                 .andThen(getSchemasForApp(appName)
                         .doOnSuccess(schemasForApp -> {
-                            contextLogger.info("{} schemas loaded for app:{} from module:{}",
-                                    schemasForApp.size(), appName, moduleName);
-                            contextLogger.debug("The schemas are listed below:");
-                            schemasForApp.forEach((eventName, schema) ->
-                                    contextLogger.debug("Schema for: " + eventName));
-                            contextLogger.debug("Done listing all schemas");
+                            if (contextLogger.isTraceEnabled()) {
+                                contextLogger.trace("The schemas are listed below:");
+                                schemasForApp.forEach((eventName, schema) ->
+                                        contextLogger.trace("Schema for: " + eventName));
+                                contextLogger.trace("Done listing all schemas");
+                            }
                         })
-                )
-                .ignoreElement();
+                );
     }
 
     /**
@@ -452,7 +468,6 @@ public class SchemasRepo implements TLCache {
 
         private JsInputStreamFetcher(List<String> schemasDirectories, ContextLogger logger) {
             super(schemasDirectories, logger);
-            logger.info("Reading schema directories: {}", schemasDirectories);
         }
 
         @Override

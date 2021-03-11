@@ -89,7 +89,6 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
                                 .withVertx(getVertex())
                                 .withModuleConfig(config)
                                 .withModuleContext(parent.moduleContext)
-                                .withThreadPool(parent.messageHandlersThreadPool)
                                 .withLicensePlate(defaultLogger.getLicensePlate())
                                 .buildNonRx());
     }

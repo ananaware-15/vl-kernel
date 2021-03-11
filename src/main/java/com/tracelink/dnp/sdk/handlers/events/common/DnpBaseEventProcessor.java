@@ -41,7 +41,6 @@ import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
-import com.tracelink.dnp.sdk.utils.Schedulers;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -56,6 +55,7 @@ import io.reactivex.MaybeSource;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
 import io.reactivex.functions.Function;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.eventbus.ReplyException;
 import io.vertx.core.json.Json;
@@ -263,11 +263,11 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                     var timerStart = Timer.start();
                                     return processEvent(request, topic, replyTopic)
                                             .doOnComplete(() -> timerStart.stop(processEventTimer));
-                                }).subscribeOn(Schedulers.get(moduleContext).worker());
+                                }).subscribeOn(Schedulers.io());
                             })
                             .subscribe(() -> handleOnComplete(messageConsumer),
                                     ex -> logExceptionForConsumer(ex, messageConsumer));
-                    defaultLogger.debug("Registered event handler [{}] @ [{}]", topic, address);
+                    defaultLogger.trace("Registered event handler [{}] @ [{}]", topic, address);
 
                     return messageConsumer;
                 })
@@ -390,7 +390,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .map(EventHeaders::eventTopic)
                 .filter(StringUtils::isNotEmpty)
                 .map(eventTopic -> {
-                    String errMsg = className + " can not handle event '" + eventTopic + "': Failed to match topic";
+                    String errMsg = className + " can not handle event '" + eventTopic + "': Failed to match topic: "
+                            + topic;
                     contextPayload.getLeft().log().warn(errMsg);
                     return exceptionUtils.createDnpError(new BadRequestException(errMsg), event, topic);
                 })
@@ -442,7 +443,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                                               String topic) {
 
         return Single.just(input)
-                .observeOn(Schedulers.get(moduleContext).event())
+                .observeOn(Schedulers.io())
                 .doOnSuccess(in -> logRequest(in.context().log(), topic, request))
                 .flatMap(in -> handleEvent(in, request, topic))
                 .doOnSuccess(req -> {
@@ -460,6 +461,9 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                                                      String topic);
 
     protected String getPolicyName(String solutionId, String topic) {
+        if (StringUtils.isEmpty(solutionId)) {
+            throw new IllegalArgumentException("The solution Id cannot be empty");
+        }
         return StringUtils.joinWith(".", solutionId, topic, "handler.ep");
     }
 

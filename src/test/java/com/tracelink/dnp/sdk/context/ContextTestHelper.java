@@ -7,7 +7,6 @@ import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.EventClient;
-import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.ElasticsearchClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
@@ -29,8 +28,7 @@ import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
-import com.tracelink.dnp.sdk.utils.SchedulerHolder;
-import com.tracelink.dnp.sdk.utils.Schedulers;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -40,14 +38,13 @@ import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Maybe;
-import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.Handler;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.junit.Before;
-import org.mockito.BDDMockito;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.powermock.api.mockito.PowerMockito;
@@ -62,13 +59,11 @@ import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.isA;
 import static org.powermock.api.mockito.PowerMockito.mock;
-import static org.powermock.api.mockito.PowerMockito.mockStatic;
-import static org.powermock.api.mockito.PowerMockito.when;
 
 @PrepareForTest({DnpContextImpl.class, DnpContextRxImpl.class, BackendRegistries.class, DefaultMetricRegistry.class,
-        MPFConfigRetrieverRegistry.class, ProducerRegistry.class, Schedulers.class, SchedulerHolder.class,
+        MPFConfigRetrieverRegistry.class, ProducerRegistry.class, Schedulers.class,
         KafkaProducer.class, MPFMessagePipelineManagerRegistry.class, SMClientRxFactory.class,
         SolutionIdCache.class})
 public class ContextTestHelper {
@@ -109,9 +104,6 @@ public class ContextTestHelper {
 
     @Mock
     protected Timer processEvent;
-
-    @Mock
-    protected SchedulerHolder holder;
 
     public static void mockAWSClient() {
         mockAWSClient(PowerMockito.mock(S3Client.class),
@@ -180,8 +172,7 @@ public class ContextTestHelper {
     }
 
     @Before
-    public void beforeEach()
-            throws Exception {
+    public void beforeEach() throws Exception {
         System.setProperty("local", "true");
         defaultConfig = new JsonObject();
         defaultConfig.put("initialOwner", "test");
@@ -191,15 +182,7 @@ public class ContextTestHelper {
         vertx = mock(Vertx.class);
         coreVertx = mock(io.vertx.core.Vertx.class);
 
-        holder = mock(SchedulerHolder.class);
-
-        when(holder.computation()).thenReturn(io.reactivex.schedulers.Schedulers.trampoline());
-        when(holder.event()).thenReturn(io.reactivex.schedulers.Schedulers.trampoline());
-        when(holder.worker()).thenReturn(io.reactivex.schedulers.Schedulers.trampoline());
-
-        mockStatic(Schedulers.class);
-        BDDMockito.given(Schedulers.get(anyString())).willReturn(holder);
-        BDDMockito.given(Schedulers.get(any(ModuleContext.class))).willReturn(holder);
+        TestUtils.setupThreading();
 
         mockAWSClient();
         mockAWSClientRx();
@@ -233,8 +216,6 @@ public class ContextTestHelper {
         PowerMockito.when(EnvironmentUtils.isWvEnabled()).thenReturn(true);
         PowerMockito.when(EnvironmentUtils.getEventProcessorBufferSize()).thenReturn(256);
         PowerMockito.when(EnvironmentUtils.getEventRetries()).thenReturn(2);
-        PowerMockito.when(EnvironmentUtils.getThreadPoolSize()).thenReturn(20);
-        PowerMockito.when(EnvironmentUtils.getValue(anyString(), anyString())).thenCallRealMethod();
 
         TLDBDelegator tldbDelegator = PowerMockito.mock(TLDBDelegator.class);
 
@@ -269,13 +250,11 @@ public class ContextTestHelper {
     }
 
     protected static void mockSolutionClient() {
+        // Mock solution ID retrieval from cache
         PowerMockito.mockStatic(SolutionIdCache.class);
-        PowerMockito.when(SolutionIdCache.getSolutionId(any(), any(), any(), any(EventClient.class),
-                any(ContextLogger.class)))
-                .thenReturn(Try.success(SOLUTION_ID));
-        PowerMockito.when(SolutionIdCache.getSolutionId(any(), any(), any(), any(EventClientRx.class),
-                any(ContextLogger.class)))
-                .thenReturn(Single.just(SOLUTION_ID));
+        PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isA(String.class), isA(String.class),
+                                                        any(EventClient.class), any(ContextLogger.class)))
+                    .thenReturn(Try.success(SOLUTION_ID));
     }
 
     protected DnpContextBuilder fillContextBuilder(DnpContextBuilder builder) {

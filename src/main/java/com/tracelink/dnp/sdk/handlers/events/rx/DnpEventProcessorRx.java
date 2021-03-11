@@ -120,10 +120,9 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
         JsonObject payload = JsonObject.mapFrom(request).orElse(new JsonObject());
         if (handlerEnforcement) {
             return getContext(input.context())
-                    .flatMap(ctx -> ctx.solution().id()
-                            .flatMap(id -> ctx.policy().verify(getPolicyName(id, ctx.headers().event().eventTopic()),
+                    .flatMap(ctx ->
+                            ctx.policy().verify(getPolicyName(ctx.solution().id(), ctx.headers().event().eventTopic()),
                                     payload))
-                    )
                     .doOnError(ex -> input.context().log().error("Policy verify failed ["
                             + input.context().headers().event().eventTopic() + "]", ex));
         } else {

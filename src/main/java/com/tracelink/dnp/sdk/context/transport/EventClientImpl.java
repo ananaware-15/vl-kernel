@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.context.transport;
 
 import com.tracelink.dnp.api.TLObject;
-import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.utils.functional.Try;
@@ -9,10 +8,9 @@ import io.reactivex.Single;
 
 public class EventClientImpl extends EventClientBase implements EventClient {
 
-    EventClientImpl(DnpContextBuilder builder,
-                    PrefixLookupManager prefixLookupManager) {
+    public EventClientImpl(DnpContextBuilder builder) {
 
-        super(builder, prefixLookupManager);
+        super(builder);
     }
 
     /**

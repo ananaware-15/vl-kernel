@@ -1,16 +1,13 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
-import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
-import com.tracelink.dnp.sdk.utils.SchedulerHolder;
-import com.tracelink.dnp.sdk.utils.Schedulers;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.JsonObject;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -34,8 +31,6 @@ import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
 
 import static java.lang.String.format;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 import static org.testcontainers.containers.localstack.LocalStackContainer.Service.S3;
 
 /**
@@ -47,7 +42,7 @@ import static org.testcontainers.containers.localstack.LocalStackContainer.Servi
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*",
         "javax.management.*", "javax.net.ssl.*", "javax.crypto.*"})
-@PrepareForTest({Schedulers.class, SchedulerHolder.class})
+@PrepareForTest({Schedulers.class})
 @Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 public class S3ClientTestBase {
     @ClassRule
@@ -133,10 +128,4 @@ public class S3ClientTestBase {
         return testName.getMethodName();
     }
 
-    public static TLAuthzTokenClient mockOwnerMemberships(String appOwnerId, String appName) {
-        TLAuthzTokenClient tokenClient = mock(TLAuthzTokenClient.class);
-        when(tokenClient.getMembershipNetworkNodeId(appOwnerId, appName)).thenReturn(Sets.newHashSet(appOwnerId));
-        when(tokenClient.getNetworkNodeId()).thenReturn(appOwnerId);
-        return tokenClient;
-    }
 }

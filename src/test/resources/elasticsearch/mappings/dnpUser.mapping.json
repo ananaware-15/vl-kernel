@@ -15,40 +15,48 @@
       "index": true,
       "store": true
     },
+    "contextualOwnerId": {
+      "type": "text",
+      "index": true,
+      "store": true
+    },
     "schemaId": {
       "type": "text",
-      "analyzer": "standard",
       "index": true,
       "store": true
     },
     "id": {
       "type": "text",
-      "index": true,
-      "store": true
+      "index": false,
+      "store": false
     },
     "schemaVersion": {
       "type": "integer",
-      "index": true,
-      "store": true
+      "index": false,
+      "store": false
     },
     "objectType": {
       "type": "text",
-      "analyzer": "standard",
       "index": true,
       "store": true
     },
     "objectTypeSchemaVersion": {
       "type": "integer",
-      "index": true,
-      "store": true
+      "index": false,
+      "store": false
     },
     "dataVersion": {
       "type": "integer",
       "index": false,
-      "store": true
+      "store": false
     },
     "dnpUser": {
       "properties": {
+        "partnerNodeId": {
+          "type": "text",
+          "index": true,
+          "store": true
+        },
         "username": {
           "type": "text",
           "analyzer": "standard",
@@ -139,6 +147,7 @@
           }
         },
         "phones": {
+          "type": "nested",
           "properties": {
             "phoneNumberType": {
               "type": "text",

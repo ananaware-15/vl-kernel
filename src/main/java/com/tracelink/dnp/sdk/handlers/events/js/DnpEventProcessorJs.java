@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.handlers.events.js;
 
+import com.google.common.collect.Lists;
 import com.google.common.reflect.TypeToken;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLHandler;
@@ -30,6 +31,7 @@ import io.vertx.core.json.jackson.JacksonCodec;
 import org.apache.commons.lang3.StringUtils;
 
 import java.lang.annotation.Annotation;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
@@ -153,11 +155,8 @@ public class DnpEventProcessorJs
         JsonObject payload = JsonObject.mapFrom(request).orElse(new JsonObject());
         if (handlerEnforcement) {
             return getContext(input.context())
-                    .flatMap(ctx -> ctx.contextRx().solution().id()
-                            .flatMap(id -> ctx.policy().nativeClient().verify(getPolicyName(id,
-                                    ctx.headers().event().eventTopic()), payload)
-                            )
-                    )
+                    .flatMap(ctx -> ctx.policy().nativeClient().verify(getPolicyName(ctx.contextRx().solution().id(),
+                            ctx.headers().event().eventTopic()), payload))
                     .doOnError(ex -> input.context().log().error("Policy verify failed ["
                             + input.context().headers().event().eventTopic() + "]", ex));
         } else {
@@ -175,6 +174,11 @@ public class DnpEventProcessorJs
         private final Function<String, GraalContextPool> poolSupplier;
         private GraalContextPool graalContextPool;
         private final TLHandler annotationData;
+        private static final String HANDLER_FUNC = "handleEvent";
+        private static final String PRE_REG_FUNC = "preRegister";
+        private static final String PRE_DEST_FUNC = "preDestroy";
+        private static final List<String> DEFAULT_FUNC_EXPORTS =
+                Lists.newArrayList(HANDLER_FUNC, PRE_REG_FUNC, PRE_DEST_FUNC);
 
         /**
          * @param handlerInfo the info of the java script handler.
@@ -182,7 +186,8 @@ public class DnpEventProcessorJs
         public JsHandler(ModuleContext moduleContext,
                          EventHandler handlerInfo,
                          Function<String, GraalContextPool> poolSupplier) {
-            super(StringUtils.joinWith("/", moduleContext.getDeployedAt(), handlerInfo.getHandler()), moduleContext);
+            super(StringUtils.joinWith("/", moduleContext.getDeployedAt(), handlerInfo.getHandler()),
+                    DEFAULT_FUNC_EXPORTS, moduleContext);
             this.name = createName(handlerInfo);
             this.poolSupplier = poolSupplier;
             this.graalContextPool = poolSupplier.apply(name);
@@ -237,13 +242,13 @@ public class DnpEventProcessorJs
         }
 
         public CompletableSource preRegister(DnpContextJs dnpContextJs) {
-            return asyncExecute(graalContextPool, dnpContextJs, "preRegister", dnpContextJs)
+            return asyncExecute(graalContextPool, dnpContextJs, PRE_REG_FUNC, dnpContextJs)
                     .onErrorResumeNext(this::ignoreUnsupportedOperationException)
                     .ignoreElement();
         }
 
         public CompletableSource preDestroy(DnpContextJs dnpContextJs) {
-            return asyncExecute(graalContextPool, dnpContextJs, "preDestroy", dnpContextJs)
+            return asyncExecute(graalContextPool, dnpContextJs, PRE_DEST_FUNC, dnpContextJs)
                     .onErrorResumeNext(this::ignoreUnsupportedOperationException)
                     .ignoreElement();
         }
@@ -251,7 +256,7 @@ public class DnpEventProcessorJs
         public Single<V> processEvent(DnpContextJs dnpContextJs, T request) {
             return asyncExecute(graalContextPool,
                     dnpContextJs,
-                    "handleEvent",
+                    HANDLER_FUNC,
                     dnpContextJs,
                     JsUtils.wrapObjectForJavaScript(request))
                     .map(val -> JacksonCodec.decodeValue(val, getResponseType()));

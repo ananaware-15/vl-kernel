@@ -30,6 +30,7 @@ import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections.CollectionUtils;
@@ -66,7 +67,7 @@ import static org.junit.Assert.assertTrue;
  */
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PrepareForTest({BackendRegistries.class,com.tracelink.dnp.sdk.utils.Schedulers.class})
+@PrepareForTest({BackendRegistries.class, Schedulers.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 @Ignore
 public class TLDBWithCachingTest implements QueryBuilder {
@@ -217,7 +218,7 @@ public class TLDBWithCachingTest implements QueryBuilder {
 
     @Test
     public void writeOneTest() {
-        writeDnpUserRecords(tlDatabaseRx1, 1, null);
+        writeDnpUserRecords(tlDatabaseRx1, 15, null);
     }
 
     @Test
@@ -237,8 +238,8 @@ public class TLDBWithCachingTest implements QueryBuilder {
 
 
         String pagingInfo = null;
-        Query query = Filters.query(Filters.equal(schemaId, "index-username", "sam"));
-        query.setMaximumResults(5);
+        Query query = Filters.query(Filters.equal(schemaId, "index-username", "NAME_PLACEHOLDER"));
+        query.setMaximumResults(6);
 
         do {
             query.setPagingInfo(pagingInfo);
@@ -251,6 +252,7 @@ public class TLDBWithCachingTest implements QueryBuilder {
                 System.out.println(wventry.payload());
             }
             pagingInfo = queryResult.pagingInfo();
+            System.out.println("paging info: " + pagingInfo);
         } while (pagingInfo != null);
 
     }

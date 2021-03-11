@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.utils;
 
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.headers.CallStackEntry;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -62,7 +63,7 @@ public class CallStackUtilsTest {
         PowerMockito.when(EnvironmentUtils.getNamespace()).thenReturn("local");
 
         context = buildContext();
-        var logger = new ConsoleContextLogger(this.getClass());
+        var logger = UnitTestUtils.createUnitTestLogger(this.getClass());
         callStackUtils = new CallStackUtils(context, logger);
     }
 
@@ -206,7 +207,7 @@ public class CallStackUtilsTest {
     }
 
     private HeadersInternalRequestHeaderV2 messageToHeader(MessageInternal messageInternal) {
-        return MessageUtils.getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal(), context);
+        return MessageUtils.getHeadersFromMessage(messageInternal, context);
     }
 
     private static String joinName(String... parts) {

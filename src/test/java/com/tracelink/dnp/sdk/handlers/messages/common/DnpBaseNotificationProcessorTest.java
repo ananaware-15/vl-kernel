@@ -14,8 +14,8 @@ import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
-import com.tracelink.dnp.sdk.mpf.repo.TLNotificationHandlersRepo;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
+import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
@@ -26,19 +26,21 @@ import org.junit.Assert;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
+import org.junit.runner.RunWith;
 import org.mockito.Mockito;
-
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
 
 /**
  * The test class for DnpBaseNotificationProcessor
  *
  */
+@RunWith(PowerMockRunner.class)
+@PrepareForTest({System.class, PropertiesUtils.class})
 public class DnpBaseNotificationProcessorTest {
 
     public Vertx vertx;
-    public ExecutorService threadPool;
     public com.tracelink.dnp.utils.parser.JsonObject moduleConfig;
     public ModuleContext moduleContext;
     public String licensePlate;
@@ -60,7 +62,6 @@ public class DnpBaseNotificationProcessorTest {
     @Before
     public void init() {
         vertx = Vertx.vertx();
-        threadPool = Executors.newFixedThreadPool(1);
         moduleContext = ConfigUtilsForTest.getGeneralModuleContext();
         moduleConfig = new JsonObject(moduleContext.getConfigMap());
         licensePlate = "default";
@@ -72,8 +73,8 @@ public class DnpBaseNotificationProcessorTest {
     static class NotificationTestProcessor extends DnpBaseNotificationProcessor {
 
         String name;
-        protected NotificationTestProcessor(Vertx vertx, ExecutorService threadPool, JsonObject moduleConfig, ModuleContext moduleContext, String licensePlate, String name) {
-            super(vertx, threadPool, moduleConfig, moduleContext, licensePlate);
+        protected NotificationTestProcessor(DnpMessageProcessorBuilder builder, String name) {
+            super(builder);
             this.name = name;
         }
 
@@ -98,13 +99,15 @@ public class DnpBaseNotificationProcessorTest {
 
         TLContext tlContext = Mockito.mock(TLContext.class);
         TLMessageHandlerRegistry registry = new TLMessageHandlerRegistry();
-
+        DnpMessageProcessorBuilder messageProcessorBuilder = new DnpMessageProcessorBuilder()
+                .withVertx(vertx)
+                .withModuleConfig(moduleConfig)
+                .withModuleContext(moduleContext)
+                .withLicensePlate(licensePlate);
         DnpBaseNotificationProcessor dnpBaseNotificationProcessor1 =
-                new DnpBaseNotificationProcessorTest.NotificationTestProcessor(vertx, threadPool, moduleConfig,
-                        moduleContext, licensePlate, "n1");
+                new DnpBaseNotificationProcessorTest.NotificationTestProcessor(messageProcessorBuilder, "n1");
         DnpBaseNotificationProcessor dnpBaseNotificationProcessor2 =
-                new DnpBaseNotificationProcessorTest.NotificationTestProcessor(vertx, threadPool, moduleConfig,
-                        moduleContext, licensePlate, "n2");
+                new DnpBaseNotificationProcessorTest.NotificationTestProcessor(messageProcessorBuilder, "n2");
 
         Assert.assertEquals(dnpBaseNotificationProcessor1.getPrefix(), moduleContext.getPrefix());
         dnpBaseNotificationProcessor1.register(tlContext, registry).test();
@@ -117,11 +120,15 @@ public class DnpBaseNotificationProcessorTest {
 
     @Test
     public void prefixFQNTest() {
-
+        DnpMessageProcessorBuilder messageProcessorBuilder = new DnpMessageProcessorBuilder()
+            .withVertx(vertx)
+            .withModuleConfig(moduleConfig)
+            .withModuleContext(moduleContext)
+            .withLicensePlate(licensePlate);
         DnpBaseNotificationProcessor dnpBaseNotificationProcessor1 =
-                new DnpBaseNotificationProcessorTest.NotificationTestProcessor(vertx, threadPool, moduleConfig,
-                        moduleContext, licensePlate, "n1");
-
+            new DnpBaseNotificationProcessorTest.NotificationTestProcessor(messageProcessorBuilder, "n1");
+        PowerMockito.mockStatic(System.class);
+        PowerMockito.when(System.getProperty("disableRouting", "false")).thenReturn("false");
         String prefix = dnpBaseNotificationProcessor1.getPrefix();
         String fqn = dnpBaseNotificationProcessor1.getFQN();
         String name = dnpBaseNotificationProcessor1.getName();
@@ -129,10 +136,9 @@ public class DnpBaseNotificationProcessorTest {
         Assert.assertEquals(prefix, moduleContext.getPrefix());
         Assert.assertEquals(fqn, moduleContext.getPrefix() +  name);
 
-        System.setProperty("disableRouting", "true");
+        PowerMockito.when(System.getProperty("disableRouting", "false")).thenReturn("true");
 
         fqn = dnpBaseNotificationProcessor1.getFQN();
         Assert.assertEquals(fqn, name);
-
     }
 }

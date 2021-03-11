@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.context.transport;
 
-import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
@@ -8,7 +7,6 @@ import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
-import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -16,16 +14,16 @@ import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
-import com.tracelink.dnp.sdk.utils.Schedulers;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
-import io.vertx.core.Context;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.MultiMap;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import io.vertx.reactivex.core.eventbus.Message;
+import org.apache.commons.lang.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.Before;
 import org.junit.Test;
@@ -94,11 +92,7 @@ public class EventClientImplTest {
 
         PrefixLookupRegistry.setPrefixLookupManager(prefixLookupManager);
 
-        TLApplicationVerticle vertical = new TLApplicationVerticle();
-        Context context = PowerMockito.mock(Context.class);
-        io.vertx.core.Vertx vertx = io.vertx.core.Vertx.vertx();
-        vertical.init(vertx, context);
-        setupThreading(vertical);
+        setupThreading();
     }
 
     @Test
@@ -217,6 +211,35 @@ public class EventClientImplTest {
         assertThat(cause.getCause().getMessage(), is(EVENT_BUS_FAIL_MSG));
     }
 
+    @Test
+    public void testCreateHeaderInfo() {
+        String eventName = "foo:foo-bar:v1";
+        HeadersInternalRequestHeaderV2 header = createRequestHeader(eventName);
+        mockEventBusForResponseSuccess(eventName);
+
+        EventClient eventClient = createClient(header);
+        ((EventClientImpl) eventClient).createHeaderInfo(eventName, "foo")
+                .test()
+                .assertNoErrors()
+                .assertValue(headerInfo -> StringUtils.equals(headerInfo.topic(), eventName))
+                .assertValue(headerInfo -> StringUtils.equals(headerInfo.prefix(), "foo:"));
+    }
+
+    @Test
+    public void testCreateHeaderInfoUsingAlteredPrefixKey() {
+        String eventName = "foo:foo-bar:v1";
+        HeadersInternalRequestHeaderV2 header = createRequestHeader(eventName);
+        mockEventBusForResponseSuccess(eventName);
+
+        EventClient eventClient = createClient(header);
+        ((EventClientImpl) eventClient)
+                .createHeaderInfoUsingAlteredPrefixKey("condition:from:to:type", "foo", eventName)
+                .test()
+                .assertNoErrors()
+                .assertValue(headerInfo -> StringUtils.equals(headerInfo.topic(), eventName))
+                .assertValue(headerInfo -> StringUtils.equals(headerInfo.prefix(), "foo:"));
+    }
+
     private void mockEventBusForResponseSuccess(String eventName) {
         mockEventBusForSuccess(createResponseHeader(eventName).withIsErr(false));
     }
@@ -279,11 +302,10 @@ public class EventClientImplTest {
                 .withVaultKeyLoader(mock(VaultKeyLoader.class))
                 .withLogger(logger)
                 .withHeader(header);
-        return createClient(ctxBuilder, prefixLookupManager);
+        return createClient(ctxBuilder);
     }
 
-    public static EventClient createClient(DnpContextBuilder ctxBuilder,
-                                           PrefixLookupManager prefixLookupManager) {
-        return new EventClientImpl(ctxBuilder, prefixLookupManager);
+    public static EventClient createClient(DnpContextBuilder ctxBuilder) {
+        return new EventClientImpl(ctxBuilder);
     }
 }

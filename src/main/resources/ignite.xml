@@ -40,7 +40,6 @@
         <bean class="org.apache.ignite.configuration.CacheConfiguration">
           <property name="name" value="__vertx.*"/>
           <property name="cacheMode" value="REPLICATED"/>
-          <property name="readFromBackup" value="false"/>
           <property name="atomicityMode" value="ATOMIC"/>
           <property name="writeSynchronizationMode" value="FULL_SYNC"/>
         </bean>
@@ -59,9 +58,6 @@
     <list>
       <util:constant static-field="org.apache.ignite.events.EventType.EVT_CACHE_OBJECT_PUT"/>
       <util:constant static-field="org.apache.ignite.events.EventType.EVT_CACHE_OBJECT_REMOVED"/>
-      <util:constant static-field="org.apache.ignite.events.EventType.EVT_NODE_FAILED"/>
-      <util:constant static-field="org.apache.ignite.events.EventType.EVT_NODE_JOINED"/>
-      <util:constant static-field="org.apache.ignite.events.EventType.EVT_NODE_LEFT"/>
     </list>
   </property>
 
@@ -77,5 +73,6 @@
   </property>
 
   <property name="metricsLogFrequency" value="0"/>
+  <property name="shutdownOnSegmentation" value="true" />
 </bean>
 </beans>

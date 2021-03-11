@@ -4,7 +4,6 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
-import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.Vertx;
 import org.apache.commons.io.monitor.FileAlterationListener;

@@ -3,7 +3,9 @@ package com.tracelink.dnp.sdk.graal;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.Handler;
 import io.vertx.core.Vertx;
 import org.apache.commons.io.FileUtils;
@@ -16,6 +18,7 @@ import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
@@ -36,6 +39,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
+@PrepareForTest({Schedulers.class})
 public class FileMonitorTest {
 
     private static final Path targetDirectory = Paths.get("target/unit-test/FileMonitorTest").toAbsolutePath();
@@ -57,6 +61,8 @@ public class FileMonitorTest {
 
     @Before
     public void beforeEach() throws Throwable {
+        TestUtils.setupThreading();
+
         // Setup mocks
         Vertx vertx = PowerMockito.mock(Vertx.class);
         PowerMockito.when(vertx.setPeriodic(anyLong(), any())).thenAnswer(inv -> {
@@ -134,7 +140,6 @@ public class FileMonitorTest {
 
         // Verify callback was invoked
         assertThat(triggerCount.get(), is(2));
-
     }
 
     private void triggerVertxPeriodic() {

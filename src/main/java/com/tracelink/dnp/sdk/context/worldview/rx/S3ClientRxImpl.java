@@ -1145,7 +1145,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      */
     private Single<String> getSolutionId() throws WvClientException {
         if (solutionClientRx == null) {
-            throw new WvClientException("SolutionClientRx passed to S3Client is null");
+            throw new WvClientException("SolutionClientRx passed to S3ClientRx is null");
         }
         return solutionClientRx.id();
     }

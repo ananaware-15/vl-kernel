@@ -1246,7 +1246,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             getLatestCustomizationFromCache(String solutionId, String schemaId, EventClientRx eventClientRx)
             throws WvClientException {
         if (eventClientRx == null) {
-            throw new WvClientException("EventClientRx passed to S3Client is null");
+            throw new WvClientException("EventClientRx passed to S3ClientRx is null");
         }
         Set<String> schemaIds = Stream.of(schemaId).collect(Collectors.toSet());
         return TLCustomizationCache.getInstance()

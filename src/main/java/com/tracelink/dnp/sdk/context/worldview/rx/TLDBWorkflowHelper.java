@@ -40,6 +40,7 @@ import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionv1.WorkflowMan
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.util.json.JsonAttributes;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.jetbrains.annotations.NotNull;
 
@@ -51,7 +52,6 @@ import java.util.stream.Collectors;
 
 import io.reactivex.Completable;
 import io.reactivex.Single;
-import software.amazon.awssdk.utils.StringUtils;
 
 public class TLDBWorkflowHelper {
     private static final String KEY = "id";
@@ -152,9 +152,9 @@ public class TLDBWorkflowHelper {
      * @return boolean
      */
     private static boolean isSubStateChanged(String newSubState, String existingSubState) {
-        return existingSubState == null
-            ? newSubState != null
-            : newSubState == null || !StringUtils.equals(newSubState, existingSubState);
+        return StringUtils.isEmpty(existingSubState)
+            ? StringUtils.isNotEmpty(newSubState)
+            : StringUtils.isEmpty(newSubState) || !StringUtils.equals(newSubState, existingSubState);
     }
 
     /**
@@ -627,12 +627,12 @@ public class TLDBWorkflowHelper {
             request.getData().getToState().setSubStateName(condition.getData().getToState().getSubState());
         }
 
-        context.log().debug("TLDBWorkflowHelper: Retrieving Transition JS Snippets.");
+        context.log().debug("TLDBWorkflowHelper: Retrieving Transition Action JS Snippets.");
         return context.transport().events()
             .send(GET_TRANSITION_JS, WORKFLOW_MANAGER_APP_NAME,
                 request, WorkflowManagerGetTransitionActionsResponseV1.class)
             .onErrorResumeNext(ex -> {
-                context.log().error("Unable to retrieve condition js snippet", ex);
+                context.log().error("Unable to retrieve transition action js snippet", ex);
                 return Single.error(ex);
             });
     }

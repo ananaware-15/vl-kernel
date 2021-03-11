@@ -115,11 +115,11 @@ public class DnpContextRxImpl implements DnpContextRx {
                     this.secretClient = smClient;
                     return this;
                 })
-                .flatMap(dnpContext -> createSolutionClient(builder))
+                .flatMap(dnpContextRx -> createSolutionClient(builder))
                 .map(solutionClient -> {
                     this.solutionClient = solutionClient;
                     return this;
-                }).flatMap(dnpContext -> createWorldviewClient(builder.getVertx(), this.headers,
+                }).flatMap(dnpContextRx -> createWorldviewClient(builder.getVertx(), this.headers,
                         builder.getModuleContext(), this.tokenClient, builder.getMemcachedClientDelegateMap()))
                 .map(wv -> {
                     this.worldviewClient = wv;

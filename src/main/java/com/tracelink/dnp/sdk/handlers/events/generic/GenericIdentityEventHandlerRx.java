@@ -27,7 +27,7 @@ public class GenericIdentityEventHandlerRx extends GenericEventHandlerRx {
     }
 
     private Single<GenericTLObject> getIdentity(String id, String schemaId) {
-        // TODO: TLNK-30337 replace with real implementation
+        // TODO: TLNK-30337 replace with real implementation. For now return identity as schemaId + id
         return Single.just(new GenericTLObject().with("identity", schemaId + id));
     }
 }

@@ -70,6 +70,7 @@ public class DnpContextRxImpl implements DnpContextRx {
     private Headers headers;
     private final ContextLogger logger;
     private PolicyClientRx policyClient;
+    private TLAuthzTokenClient tokenClient;
     private final TimerClientRx timerClient;
     private SecretClientRx secretClient;
     private final TransportClientRx transportClient;
@@ -101,28 +102,33 @@ public class DnpContextRxImpl implements DnpContextRx {
      * @return The DnpContextRx
      */
     public Maybe<DnpContextRx> initialize(DnpContextBuilder builder) {
-        return TLAuthzTokenFactory.getInstance().getTokenClient(builder)
-                .flatMapMaybe(tokenClient -> {
-                    this.headers = new HeadersImpl(builder.getModuleContext(), builder.getHeader(), tokenClient,
-                            builder.getMpfContext(), builder.getLogger());
-                    this.policyClient = new DnpPolicyClientRxImpl(builder, tokenClient);
-                    return createWorldviewClient(builder.getVertx(), this.headers, builder.getModuleContext(),
-                            tokenClient, builder.getMemcachedClientDelegateMap());
-                })
-                .map(wv -> {
-                    this.worldviewClient = wv;
-                    return this;
-                })
-                .flatMap(dnpContextRx -> SMClientRxFactory.getInstance(builder, transportClient, configurationClient))
+        return createTokenClient(builder).map(tc -> {
+            this.tokenClient = tc;
+            return this;
+        }).map(dnpContextRx -> {
+            this.headers = new HeadersImpl(builder.getModuleContext(), builder.getHeader(), this.tokenClient,
+                    builder.getMpfContext(), builder.getLogger());
+            this.policyClient = new DnpPolicyClientRxImpl(builder, this.tokenClient);
+            return this;
+        }).flatMapMaybe(dnpContextRx -> SMClientRxFactory.getInstance(builder, transportClient, configurationClient))
                 .map(smClient -> {
                     this.secretClient = smClient;
                     return this;
                 })
-                .flatMap(ctx -> createSolutionClient(builder))
-                .map(sc -> {
-                    this.solutionClient = sc;
+                .flatMap(dnpContext -> createSolutionClient(builder))
+                .map(solutionClient -> {
+                    this.solutionClient = solutionClient;
+                    return this;
+                }).flatMap(dnpContext -> createWorldviewClient(builder.getVertx(), this.headers,
+                        builder.getModuleContext(), this.tokenClient, builder.getMemcachedClientDelegateMap()))
+                .map(wv -> {
+                    this.worldviewClient = wv;
                     return this;
                 });
+    }
+
+    private Single<TLAuthzTokenClient> createTokenClient(DnpContextBuilder builder) {
+        return TLAuthzTokenFactory.getInstance().getTokenClient(builder);
     }
 
     private Maybe<SolutionClientRxImpl> createSolutionClient(DnpContextBuilder builder) {

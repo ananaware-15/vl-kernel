@@ -19,28 +19,25 @@ import com.tracelink.dnp.pojos.common.conditionresponsev1.Data;
 import com.tracelink.dnp.pojos.common.transitionresponsev1.CommonTransitionResponseV1;
 import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.Transition;
 import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.WorkflowManagerReadWorkflowVersionResponseV1;
-import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBProcessorChainRxBase;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxNegativeTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
-import com.tracelink.dnp.sdk.utils.Schedulers;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.Guid;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import io.reactivex.Completable;
 import io.reactivex.Single;
-import io.vertx.core.Context;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
-import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -136,11 +133,7 @@ public class TLDBClientRxNegativeTest {
         doReturn(solutionClientRx).when(dnpContext).solution();
         doReturn(Single.just("solutionId")).when(solutionClientRx).id();
 
-        TLApplicationVerticle vertical = new TLApplicationVerticle();
-        Context context = PowerMockito.mock(Context.class);
-        io.vertx.core.Vertx vertx = io.vertx.core.Vertx.vertx();
-        vertical.init(vertx, context);
-        setupThreading(vertical);
+        setupThreading();
     }
 
     @After

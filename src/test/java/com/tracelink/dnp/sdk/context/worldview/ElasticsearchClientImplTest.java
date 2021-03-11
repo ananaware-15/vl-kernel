@@ -87,7 +87,10 @@ public class ElasticsearchClientImplTest {
         moduleContext = Mockito.mock(ModuleContext.class); //ModuleContext.fromConfig(vertxJsonObject);
         contextLogger = Utils.createStartUpLogger(ElasticsearchClientImpl.class, moduleContext);
 
+
         EventHeaders eventHeadersMock = Mockito.mock(EventHeaders.class);
+        String ownerId = "prometheus";
+        Mockito.when(eventHeadersMock.ownerId()).thenReturn(ownerId);
         String appName = "ESClientApp-Tester";
         Mockito.when(eventHeadersMock.appName()).thenReturn(appName);
         String dataspace = "default";
@@ -337,7 +340,7 @@ public class ElasticsearchClientImplTest {
     @Test
     public void testDelete() {
         BulkResponse deleteReponse = elasticsearchClient
-                .delete(ESIndexTypeEnum.MUTABLE, List.of("dnpPlayer00001"))
+                .delete(ESIndexTypeEnum.MUTABLE, List.of("dnpPlayer_00001"))
                 .get();
 
         Assert.assertEquals(RestStatus.OK,deleteReponse.getItems()[0].status());

@@ -37,7 +37,6 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.ObjectUtils;
 
 import java.util.List;
-import java.util.concurrent.ExecutorService;
 import java.util.function.Function;
 
 import static java.util.Objects.isNull;
@@ -48,7 +47,6 @@ import static java.util.Objects.isNull;
 
 public class DnpMessageProcessorBuilder {
     private Vertx vertx;
-    private ExecutorService threadPool;
     private JsonObject config;
     private String licensePlate;
     private TLDeciderMessageHandler deciderMessageHandler;
@@ -71,17 +69,6 @@ public class DnpMessageProcessorBuilder {
      */
     public DnpMessageProcessorBuilder withVertx(Vertx vertx) {
         this.vertx = vertx;
-        return this;
-    }
-
-    /**
-     * Pass thread pool to message processor
-     *
-     * @param threadPool - thread pool to execute non-reactive message handlers
-     * @return DnpMessageProcessorBuilder
-     */
-    public DnpMessageProcessorBuilder withThreadPool(ExecutorService threadPool) {
-        this.threadPool = threadPool;
         return this;
     }
 
@@ -260,10 +247,6 @@ public class DnpMessageProcessorBuilder {
         return vertx;
     }
 
-    public ExecutorService getThreadPool() {
-        return threadPool;
-    }
-
     public JsonObject getConfig() {
         return config;
     }
@@ -435,15 +418,12 @@ public class DnpMessageProcessorBuilder {
      */
     private Try<Void> preflightCheck() {
         return Try.run(() -> {
-            if (!ObjectUtils.allNotNull(vertx, threadPool, config, licensePlate, moduleContext)
+            if (!ObjectUtils.allNotNull(vertx, config, licensePlate, moduleContext)
                     || (isNull(messageHandlerType))) {
 
                 List<String> missing = Lists.newArrayList();
                 if (isNull(vertx)) {
                     missing.add("vertx");
-                }
-                if (isNull(threadPool)) {
-                    missing.add("threadPool");
                 }
                 if (isNull(config)) {
                     missing.add("config");

@@ -172,6 +172,7 @@ public class WvAccessControlsTest {
         var accessControlField = new HashMap<String, Object>();
         accessControlField.put(OWNER_ID, ownerId);
         accessControlField.put(OBJECT_TYPE, objectType);
+        accessControlField.put(PARTNER_NODE_ID, partnerId);
         accessControlField.put(PROCESS_NETWORK_ID, StringUtils.EMPTY);
         accessControlField.put(SCHEMA_ID, "dnpHike");
         accessControlField.put(SCHEMA_VERSION, 1);

@@ -53,6 +53,7 @@ import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.WorldviewDatabaseUtils;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.CollectionUtils;
@@ -82,7 +83,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private TLDatabaseRx internalDatabase;
     private TLDBClientRxCacheAdapter cacheAdapter;
     private static final TLDBClientRxCacheAdapter DEFAULT_CACHE_ADAPTER = new NoOpRxCacheAdapter();
-    
+
     /**
      * Constructor for TLDBDelegator.
      *
@@ -157,6 +158,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
             com.tracelink.wv.common.model.context.WriteContext writeContext =
                     new com.tracelink.wv.common.model.context.WriteContext(logger.createChildLogger());
             return worldviewClientRx.createDbRx(dbConfig, writeContext)
+                    .subscribeOn(Schedulers.io())
                     .doOnSuccess(db -> {
                         internalDatabase = db;
                         SchemasRepo.getInstance(vertx, logger).addListener(this);
@@ -1156,6 +1158,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 .flatMap(
                         database -> TLDBQueryConverter.toWorldviewQueryWithScope(query)
                                 .map(qws -> Pair.of(qws, context))
+                                .onFailure(ex -> context.getLogger().error("Invalid query: " + Json.encode(query), ex))
                                 .mapException(e -> new ValidationException("Bad query content.", e))
                                 .toSingle()
                                 .flatMap(params -> chainAsync(database, params, this::queryWithDb))

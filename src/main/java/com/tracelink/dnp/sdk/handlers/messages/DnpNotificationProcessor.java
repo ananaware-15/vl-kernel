@@ -20,9 +20,9 @@ import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseNotificationProcess
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
-import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 
 /**
  * The class for non-reactive notification processor
@@ -52,8 +52,8 @@ public class DnpNotificationProcessor extends DnpBaseNotificationProcessor {
 
     @Override
     protected Single<TLNotificationMessageReturnSuccess> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
-        return RxUtils.rxBlocking(() -> handleMessageNonRx(mpfIntermidateMessage), threadPool)
-                .flatMap(Try::toSingle);
+        return Single.defer(() -> handleMessageNonRx(mpfIntermidateMessage).toSingle())
+                .subscribeOn(Schedulers.io());
     }
 
     private Try<TLNotificationMessageReturnSuccess> handleMessageNonRx(MPFIntermidateMessage mpfIntermidateMessage) {

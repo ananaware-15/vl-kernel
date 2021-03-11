@@ -151,10 +151,13 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         Try.run(() -> parseBuckets(s3Configuration))
                 .orElseThrow(throwable -> new WvConfigException("Could not parse buckets for S3 client.", throwable));
 
-        bucketMap.forEach((key, value) -> contextLogger.debug("Bucket: {} => {}", key, value));
+        if (contextLogger.isTraceEnabled()) {
+            bucketMap.forEach((key, value) -> contextLogger.trace("Bucket: {} => {}", key, value));
 
-        s3TypeToBucketMap.forEach((key, value) ->
-                contextLogger.debug("Category: {} , Bucket: {}", key.getSimpleName(), join(value, ",")));
+            s3TypeToBucketMap.forEach((key, value) ->
+                    contextLogger.trace("Category: {} , Bucket: {}",
+                            key.getSimpleName(), join(value, ",")));
+        }
 
         String archiveBucket = bucketMap.values().stream()
                 .filter(S3BucketConfiguration::getArchiveBucket)
@@ -197,9 +200,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .map(s3BucketConfiguration ->
                         s3BucketConfiguration.getBucketName() + ":" + s3BucketConfiguration.getBucket())
                 .collect(Collectors.toList());
-
-        contextLogger.info("Buckets: {}", bucketNameStrings);
-        contextLogger.info("Archive Bucket: {}", StringUtils.defaultIfEmpty(archiveBucketName, "--"));
     }
 
     private void parseBuckets(S3Configuration s3Configuration) throws WvConfigException {

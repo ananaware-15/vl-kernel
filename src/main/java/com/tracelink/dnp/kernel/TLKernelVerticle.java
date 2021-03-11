@@ -2,6 +2,7 @@ package com.tracelink.dnp.kernel;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.kernel.configs.ApplicationConfig;
 import com.tracelink.dnp.kernel.configs.DeployConfigUtil;
@@ -18,8 +19,6 @@ import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.health.liveness.LivenessStatus;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
-import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
-import com.tracelink.dnp.sdk.utils.TLThreadHelper;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.RxUtils;
@@ -29,7 +28,6 @@ import io.reactivex.Flowable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import io.reactivex.plugins.RxJavaPlugins;
 import io.reactivex.schedulers.Schedulers;
 import io.reactivex.subjects.PublishSubject;
 import io.reactivex.subjects.SingleSubject;
@@ -41,7 +39,6 @@ import io.vertx.core.Verticle;
 import io.vertx.core.impl.JavaVerticleFactory;
 import io.vertx.core.impl.VerticleManager;
 import io.vertx.core.json.JsonObject;
-import io.vertx.reactivex.RxHelper;
 import io.vertx.reactivex.core.http.HttpServer;
 import io.vertx.reactivex.ext.healthchecks.HealthCheckHandler;
 import io.vertx.reactivex.ext.healthchecks.HealthChecks;
@@ -125,8 +122,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         DeployConfigUtil.setLogger(kernelLogger);
 
-        setupRxSchedulers();
-
         setupConfigChange();
 
         initMessageRegistries();
@@ -190,7 +185,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
             return vertx.rxClose()
                     .doOnComplete(() -> {
                         kernelLogger.info("Vertx instance has been closed");
-                        TLThreadHelper.terminate();
                         kernelLogger.info("ThreadHelper has been terminated");
                     });
         } else {
@@ -243,24 +237,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         }
         return Completable.complete();
-    }
-
-    private void setupRxSchedulers() {
-        int threadPoolSize = EnvironmentUtils.getThreadPoolSize();
-
-        // Setup IO scheduler
-        var ioPool = TLThreadHelper.newThreadPoolExecutor(threadPoolSize, threadPoolSize, "kernel-io");
-        var ioScheduler = Schedulers.from(ioPool);
-        RxJavaPlugins.setIoSchedulerHandler(scheduler -> ioScheduler);
-
-        // Setup worker scheduler
-        var workerPool = TLThreadHelper.newThreadPoolExecutor(threadPoolSize, threadPoolSize, "kernel-worker");
-        var workerScheduler = Schedulers.from(workerPool);
-        RxJavaPlugins.setNewThreadSchedulerHandler(scheduler -> workerScheduler);
-
-        // Setup event loop scheduler
-        var vertxEventLoopScheduler = RxHelper.scheduler(vertx.getDelegate());
-        RxJavaPlugins.setComputationSchedulerHandler(scheduler -> vertxEventLoopScheduler);
     }
 
     private void setupConfigChange() {

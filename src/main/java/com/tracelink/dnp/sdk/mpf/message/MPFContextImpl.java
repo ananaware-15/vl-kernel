@@ -10,7 +10,6 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.messages.MPFHistory;
 import com.tracelink.dnp.api.context.messages.MPFStack;
-import org.graalvm.polyglot.HostAccess;
 
 /**
  * Implementation class for MPFContext.
@@ -48,25 +47,21 @@ public class MPFContextImpl implements MPFContext {
     }
 
     @Override
-    @HostAccess.Export
     public String messageProcessingId() {
         return messageProcessingId;
     }
 
     @Override
-    @HostAccess.Export
     public String inputMessageType() {
         return inputMessageType;
     }
 
     @Override
-    @HostAccess.Export
     public MPFHistory mpfHistory() {
         return mpfHistory;
     }
 
     @Override
-    @HostAccess.Export
     public MPFStack mpfStack() {
         return mpfStack;
     }

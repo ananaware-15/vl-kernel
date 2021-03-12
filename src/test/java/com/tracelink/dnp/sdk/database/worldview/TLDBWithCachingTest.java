@@ -10,7 +10,6 @@ import com.tracelink.dnp.api.context.worldview.tldb.query.Filters;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
-import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
@@ -20,7 +19,6 @@ import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultEntryImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
-import com.tracelink.dnp.sdk.context.worldview.rx.NoOpRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapterImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBDataCacheConfig;
@@ -31,7 +29,6 @@ import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.api.TLDatabaseRx;
-import com.tracelink.wv.client.exception.WvWriteException;
 import com.tracelink.wv.client.result.WriteResult;
 import com.tracelink.wv.common.model.context.WriteContext;
 import com.tracelink.wv.common.model.query.QueryBuilder;
@@ -41,7 +38,7 @@ import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.reactivex.Single;
-import io.reactivex.observers.TestObserver;
+import io.vertx.core.VertxOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections.CollectionUtils;
@@ -63,6 +60,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -95,12 +93,17 @@ public class TLDBWithCachingTest implements QueryBuilder {
     private static final String APP = "wv";
     private static final String ENV = "local";
 
-    private final Vertx vertx = Vertx.vertx();
+
+    VertxOptions options = new VertxOptions();
+    Vertx vertx = null;
 
     static LoggingConfiguration loggingConfiguration = new LoggingConfiguration();
     static {
         LoggingLevel lvl = new LoggingLevel();
-        lvl.setLoggingLevels(new String[] {"root:DEBUG"});
+        lvl.setLoggingLevels(new String[] {
+                "root:INFO",
+                "com.tracelink.dnp.sdk.database.worldview.TLDBWithCachingTest:DEBUG"
+        });
         loggingConfiguration.setLoggingLevel(lvl);
     }
     private final ContextLogger logger = DnpLoggerFactory.builder()
@@ -123,6 +126,8 @@ public class TLDBWithCachingTest implements QueryBuilder {
 
     @Before
     public void before() throws Exception {
+        options.setBlockedThreadCheckInterval(900000000);
+        vertx = Vertx.vertx(options);
         TestUtils.setupThreading();
 
         //database1 = newTLDatabaseRx("endToEndTest", DB_NAME_1);
@@ -346,9 +351,10 @@ public class TLDBWithCachingTest implements QueryBuilder {
         System.out.println("Running testConcurrentReadsAndWrites");
         String user = ResourceUtils.loadResource("data/cache/dnp-user-00001.json");
 
+
         JsonObject userJsonObject = JsonObject.fromJson(user).get();
 
-        int numThreads = 3;
+        int numThreads = 10;
         int numIterations = 5;
 
         Integer startingAge = userJsonObject.getInteger("age");
@@ -409,6 +415,79 @@ public class TLDBWithCachingTest implements QueryBuilder {
         long readCounts = readCallResults.stream().filter(s -> s.contains(" got ")).count();
         Assert.assertEquals(numThreads * numIterations, readCounts);
         Assert.assertFalse(readCallResults.stream().anyMatch(s -> s.equals(NULL_RESULT_MARKER)));
+    }
+
+    @Test
+    public void testReadAndThenWrite() throws InterruptedException {
+        System.out.println("Running testConcurrentReadsAndWrites");
+        String user = ResourceUtils.loadResource("data/cache/dnp-user-readthencreate.json");
+        String id = UUID.randomUUID().toString();
+        user = user.replace("RANDOMUUID", id);
+
+        String pk = "wv:dnp-user-schema#" + id;
+
+        JsonObject userJsonObject = JsonObject.fromJson(user).get();
+
+        int numThreads = 1;
+        int numIterations = 1;
+
+        Integer startingAge = userJsonObject.getInteger("age");
+        System.out.println("starting age " + startingAge);
+        Queue<String> readCallResults = new ConcurrentLinkedQueue<String>();
+
+        ExecutorService executor = Executors.newFixedThreadPool(numThreads);
+        String NULL_RESULT_MARKER = "*** NULL  document returned ***";
+
+        ReadResultEntry rre = readRecord(pk);
+        if (rre == null) {
+            try {
+                createRecord(userJsonObject.toString());
+            } catch (OptimisticLockingException oe) {
+                System.out.println("*** caught ole ***");
+                System.out.println("*** end payload ***");
+                rre = readRecord(pk);
+            }
+        }
+
+        rre = readRecord(pk);
+        System.out.println(rre.primaryKey().get());
+
+        executor.shutdown();
+        executor.awaitTermination(2, TimeUnit.MINUTES);
+    }
+
+    private String createRecord(String user) throws OptimisticLockingException {
+        TLDBDelegator.WriteContextPack contextPack = new TLDBDelegator.WriteContextPack();
+        // create context pack
+        com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext
+                writeContext =
+                com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext.builder().setSkipVerChk(FALSE).build();
+        contextPack.setOwnerId(Guid.type1());
+        contextPack.setRequesterMemberships(Sets.newHashSet(Guid.type1(), Guid.type1()));
+        contextPack.setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class));
+        contextPack.setWriteContext(writeContext);
+
+
+        Single<com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult> writeResult
+                = tldbDelegator.insertOne(user, contextPack);
+
+        com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult out[]
+                = new com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult[] {null};
+        Throwable err[] = new Throwable[] {null};
+
+        writeResult.doOnSuccess(response -> {
+            out[0] = response;
+        }).doOnError(throwable -> {
+            err[0] = throwable;
+            throwable.printStackTrace();
+            System.out.println(err[0].getClass().getSimpleName());
+        }).test().awaitCount(1);
+
+        if (err[0] != null && err[0] instanceof OptimisticLockingException) {
+            throw (OptimisticLockingException)err[0];
+        }
+
+        return out[0].documents().get(0).primaryKey();
     }
 
     private String updateRecord(String user) throws OptimisticLockingException {
@@ -481,16 +560,9 @@ public class TLDBWithCachingTest implements QueryBuilder {
                 .setOwnerId("pfizer")
                 .setRequesterMemberships(new HashSet<>())
                 .setReadContext(readContext);
-//
-//        String nonexists = pks.get(0).replace("1","2");
-//        Single<ReadResult> singleReadResult0 = tldbDelegator.getOne(nonexists, pack.setReadContext(readContext));
-//        singleReadResult0
-//                .test()
-//                .awaitDone(100, TimeUnit.SECONDS);
 
-        //assertEquals(Double.valueOf(0),getNumHits());
-        // assertEquals(Double.valueOf(1),getNumMisses());
 
+        System.out.println("** find object that's in the db but not yet in cache **");
 
         //find an object that IS in the DB, first read won't find in cache and will have to read from DB
         Single<ReadResult> singleReadResult = tldbDelegator.getOne(pks.get(0), pack.setReadContext(readContext));
@@ -509,8 +581,7 @@ public class TLDBWithCachingTest implements QueryBuilder {
                 .assertNoErrors()
                 .awaitDone(100, TimeUnit.SECONDS);;
 
-        //assertEquals(Double.valueOf(0),getNumHits());
-        //assertEquals(Double.valueOf(2),getNumMisses());
+        System.out.println("** find object that's now in the cache **");
 
         //second reads SHOULD get cache hit
         Single<ReadResult> singleReadResult2 = tldbDelegator.getOne(pks.get(0), pack.setReadContext(readContext));
@@ -528,11 +599,8 @@ public class TLDBWithCachingTest implements QueryBuilder {
                 .assertNoErrors()
                 .awaitDone(100, TimeUnit.SECONDS);;
 
-//        assertEquals(Double.valueOf(1),getNumHits());
-//        assertEquals(Double.valueOf(2),getNumMisses());
+        System.out.println("** find object that's now in the cache (again) **");
 
-
-        //third reads SHOULD incrementent hits and gets, misses should stay same.
         Single<ReadResult> singleReadResult3 = tldbDelegator.getOne(pks.get(0), pack.setReadContext(readContext));
         singleReadResult3
                 .doOnError(t -> t.printStackTrace())
@@ -549,16 +617,13 @@ public class TLDBWithCachingTest implements QueryBuilder {
                 .assertNoErrors()
                 .awaitDone(100, TimeUnit.SECONDS);;
 
-
-//        assertEquals(Double.valueOf(2),getNumHits());
-//        assertEquals(Double.valueOf(2),getNumMisses());
     }
 
     @Test
     public void testGetMany_usingLoader() throws JsonProcessingException {
-        System.out.println("Running testGetOne_usingCache");
+        System.out.println("Running testGetMany_usingCache");
         //write one record to tldb
-        List<String> pks = writeDnpUserRecords(tlDatabaseRx1, 10, null);
+        List<String> pks = writeDnpUserRecords(tlDatabaseRx1, 100, null);
 
         //read record from TLDB
         ReadContext readContext = mock(ReadContext.class);
@@ -570,18 +635,9 @@ public class TLDBWithCachingTest implements QueryBuilder {
                 .setOwnerId("pfizer")
                 .setRequesterMemberships(new HashSet<>())
                 .setReadContext(readContext);
-//
-//        String nonexists = pks.get(0).replace("1","2");
-//        Single<ReadResult> singleReadResult0 = tldbDelegator.getOne(nonexists, pack.setReadContext(readContext));
-//        singleReadResult0
-//                .test()
-//                .awaitDone(100, TimeUnit.SECONDS);
 
-        //assertEquals(Double.valueOf(0),getNumHits());
-        // assertEquals(Double.valueOf(1),getNumMisses());
+        System.out.println("** find objects that's in DB but not in cache **");
 
-
-        //find an object that IS in the DB, first read won't find in cache and will have to read from DB
         Single<ReadResult> singleReadResult = tldbDelegator.getMany(pks, pack.setReadContext(readContext));
         singleReadResult
                 .doOnError(t -> t.printStackTrace())
@@ -598,12 +654,10 @@ public class TLDBWithCachingTest implements QueryBuilder {
                 })
                 .test()
                 .assertNoErrors()
-                .awaitDone(100, TimeUnit.SECONDS);;
+                .awaitDone(1000, TimeUnit.SECONDS);;
 
-        //assertEquals(Double.valueOf(0),getNumHits());
-        //assertEquals(Double.valueOf(2),getNumMisses());
+        System.out.println("** find objects now in cache **");
 
-        //second reads SHOULD get cache hit
         Single<ReadResult> singleReadResult2 = tldbDelegator.getMany(pks, pack.setReadContext(readContext));
         singleReadResult2
                 .doOnSuccess(rr -> {
@@ -619,13 +673,10 @@ public class TLDBWithCachingTest implements QueryBuilder {
                 })
                 .test()
                 .assertNoErrors()
-                .awaitDone(100, TimeUnit.SECONDS);;
+                .awaitDone(1000, TimeUnit.SECONDS);;
 
-//        assertEquals(Double.valueOf(1),getNumHits());
-//        assertEquals(Double.valueOf(2),getNumMisses());
+        System.out.println("** find objects now in cache (again)**");
 
-
-        //third reads SHOULD incrementent hits and gets, misses should stay same.
         Single<ReadResult> singleReadResult3 = tldbDelegator.getMany(pks, pack.setReadContext(readContext));
         singleReadResult3
                 .doOnError(t -> t.printStackTrace())
@@ -642,9 +693,6 @@ public class TLDBWithCachingTest implements QueryBuilder {
                 .assertNoErrors()
                 .awaitDone(100, TimeUnit.SECONDS);;
 
-
-//        assertEquals(Double.valueOf(2),getNumHits());
-//        assertEquals(Double.valueOf(2),getNumMisses());
     }
     @Test
     public void testGetOne_usingCache() throws JsonProcessingException {
@@ -792,6 +840,7 @@ public class TLDBWithCachingTest implements QueryBuilder {
      * @return list of primary keys
      */
     public List<String> writeDnpUserRecords(TLDatabaseRx database, int num, DnpUserContent dnpUserContent) {
+        System.out.println("Loading " + num + " TEST Records into Worldview");
         List<String> pks = new ArrayList<>();
         String s = DNP_USER;
         if (dnpUserContent != null) {
@@ -809,6 +858,7 @@ public class TLDBWithCachingTest implements QueryBuilder {
             String key = writeResult.getDocuments().get(0).getPrimaryKey();
             pks.add(key);
         }
+        System.out.println("Done Loading " + num + " TEST Records");
         return pks;
     }
 

@@ -20,11 +20,12 @@ function handleMessage(context, mpfContext, tlObject) {
                 }
               };
     } else {
+        var messageType = mpfContext.inputMessageType();
         response = {
                 "deciderMessage": {
                     "type": "END_PROCESSING",
                     "messageService": "app-name:decider-service:v1",
-                    "messageType": mpfContext.inputMessageType,
+                    "messageType": messageType,
                     "payload": {
                             "message": "decider-payload"
                         }

@@ -606,7 +606,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         MessageInternal messageInternal = createMockDeciderMessageInternal();
         messageInternal.getDnpMessageHeaderInternal().setProcessNetworkId(processNetworkId);
         messageInternal.getDnpMessageHeaderInternal().setPartnerNetworkNodeId(partnerNetworkNodeId);
-        messageInternal.getDnpMessageHeaderInternal().setBusinessProcessTypeId(businessObjectTypeId);
+        messageInternal.getDnpMessageHeaderInternal().setBusinessObjectTypeId(businessObjectTypeId);
         messageInternal.getDnpMessageHeaderInternal().setContextualOwner(contextualOwner);
 
         DnpMessageProcessorBuilder messageProcessorBuilder = new DnpMessageProcessorBuilder()

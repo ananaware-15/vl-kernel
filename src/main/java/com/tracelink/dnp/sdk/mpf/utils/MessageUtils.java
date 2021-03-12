@@ -184,7 +184,7 @@ public class MessageUtils {
                 .withContextualOwner(dnpMessageHeaderInternal.getContextualOwner())
                 .withProcessNetworkId(dnpMessageHeaderInternal.getProcessNetworkId())
                 .withPartnerNetworkNodeId(dnpMessageHeaderInternal.getPartnerNetworkNodeId())
-                .withBusinessObjectTypeId(dnpMessageHeaderInternal.getBusinessProcessTypeId())
+                .withBusinessObjectTypeId(dnpMessageHeaderInternal.getBusinessObjectTypeId())
                 .withContext(contextV2)
                 .withIsMock(false)
                 .withAdditionalProperty(EventUtils.HEADER_MESSAGE_TYPE_KEY, mpfHeaderInternal.getInputMessageType());
@@ -208,7 +208,7 @@ public class MessageUtils {
         dnpMessageHeaderInternal.setDataSpace(headerV2.getDataspace());
         dnpMessageHeaderInternal.setProcessNetworkId(headerV2.getProcessNetworkId());
         dnpMessageHeaderInternal.setPartnerNetworkNodeId(headerV2.getPartnerNetworkNodeId());
-        dnpMessageHeaderInternal.setBusinessProcessTypeId(headerV2.getBusinessObjectTypeId());
+        dnpMessageHeaderInternal.setBusinessObjectTypeId(headerV2.getBusinessObjectTypeId());
         dnpMessageHeaderInternal.setContextualOwner(headerV2.getContextualOwner());
         dnpMessageHeaderInternal.setAuthzToken(contextV2.getAuthzToken());
         dnpMessageHeaderInternal.setSpanId(headerV2.getSpanId());

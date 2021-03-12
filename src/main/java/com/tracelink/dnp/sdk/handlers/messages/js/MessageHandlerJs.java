@@ -88,7 +88,7 @@ class MessageHandlerJs<T> extends JsEntity {
                 dnpContextJs,
                 HANDLER_FUNC,
                 dnpContextJs,
-                JsUtils.wrapObjectForJavaScript(mpfContextJs),
+                mpfContextJs,
                 JsUtils.wrapObjectForJavaScript(((String) ((GenericTLObject) tlObject).get(PAYLOAD_KEY))))
                 .flatMap(json -> this.toMessageReturn(json, successReturnClass, errorReturnClass))
                 .onErrorResumeNext(err -> Single.error(new MessageProcessException(err.getMessage(), err)));

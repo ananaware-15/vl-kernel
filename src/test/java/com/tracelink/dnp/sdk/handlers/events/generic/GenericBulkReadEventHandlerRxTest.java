@@ -96,7 +96,7 @@ public class GenericBulkReadEventHandlerRxTest {
 
         handler.processEvent(context, event).test().assertError(e -> {
             assertTrue(e instanceof IllegalArgumentException);
-            assertEquals("'id' must be an array", e.getMessage());
+            assertEquals("'id' field expecting array", e.getMessage());
             return true;
         });
 
@@ -104,7 +104,7 @@ public class GenericBulkReadEventHandlerRxTest {
         ArgumentCaptor<Throwable> exCaptor = ArgumentCaptor.forClass(Throwable.class);
         Mockito.verify(contextLogger).error(msgCaptor.capture(), exCaptor.capture());
         assertThat(msgCaptor.getValue(), is("Failed to perform generic BULK_READ operation on " + dataObject));
-        assertThat(exCaptor.getValue().getMessage(), is("'id' must be an array"));
+        assertThat(exCaptor.getValue().getMessage(), is("'id' field expecting array"));
     }
 
     @Test

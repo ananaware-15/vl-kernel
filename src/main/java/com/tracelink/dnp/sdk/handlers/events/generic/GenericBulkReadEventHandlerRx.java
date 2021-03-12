@@ -5,12 +5,12 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.utils.EventUtils;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Single;
 
 import java.util.List;
-import java.util.Optional;
 import java.util.stream.Collectors;
 
 public class GenericBulkReadEventHandlerRx extends GenericEventHandlerRx {
@@ -27,12 +27,11 @@ public class GenericBulkReadEventHandlerRx extends GenericEventHandlerRx {
     public Single<GenericTLObject> processEvent(DnpContextRx context, GenericTLObject event) {
         var wvClient = new WvClientRx(context);
 
-        return Single.just(Optional.ofNullable(event.get("id")))
-                .flatMap(ids -> ids.isPresent() ? Single.just(ids.get()) :
-                        Single.error(new IllegalArgumentException("'id' missing")))
-                .flatMap(ids -> ids instanceof List ? Single.just((List<String>)ids) :
-                        Single.error(new IllegalArgumentException("'id' must be an array"))
-                )
+        return Try.ofNullable(event.get("id"))
+                .mapException(ex -> new IllegalArgumentException("'id' missing"))
+                .map(ids -> Try.of(() -> (List<String>) ids)
+                        .orElseThrow(e -> new IllegalArgumentException("'id' field expecting array")))
+                .toSingle()
                 .flatMap(ids -> wvClient.getMany(ids, schemaId))
                 .map(GenericBulkReadEventHandlerRx::buildReadGenericTLObjectResponse)
                 .doOnError(ex -> logError(context, ex));

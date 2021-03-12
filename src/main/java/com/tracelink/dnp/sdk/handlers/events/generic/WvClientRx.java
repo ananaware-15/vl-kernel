@@ -142,15 +142,9 @@ class WvClientRx {
      * @return Get many results
      */
     public Single<ReadResult> getMany(List<String> ids, String schemaId) {
-        return Single.just(ids)
-                .map(
-                        ign -> ids.stream().map(id -> schemaId + SCHEMA_CONNECTOR + id)
-                                .collect(Collectors.toList())
-                )
-                .flatMap(primaryKeys ->
-                        context.worldview().tldb().getMany(primaryKeys, ReadContext.builder().build()))
-                .onErrorResumeNext(ex -> Single.error(handleError(ex,
-                        ids.toString(), GET_MANY_OPERATION)));
+        var primaryKeys = ids.stream().map(id -> schemaId + SCHEMA_CONNECTOR + id).collect(Collectors.toList());
+        return context.worldview().tldb().getMany(primaryKeys, ReadContext.builder().build())
+                .onErrorResumeNext(ex -> Single.error(handleError(ex,ids.toString(), GET_MANY_OPERATION)));
     }
 
     /**

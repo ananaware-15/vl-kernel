@@ -149,8 +149,7 @@ public class ProcessorTestBase extends ContextTestHelper {
                 .withProcessNetworkId(PROCESS_NETWORK_ID)
                 .withPartnerNetworkNodeId(PARTNER_NETWORK_NODE_ID)
                 .withBusinessObjectTypeId(BUSINESS_OBJECT_TYPE_ID)
-                .withContext(headerContext)
-                .withProcessNetworkId("pnid");
+                .withContext(headerContext);
 
         if (withLicensePlate) {
             header.withLicensePlate("XXYY");

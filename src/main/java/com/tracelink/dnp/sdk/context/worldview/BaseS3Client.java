@@ -122,6 +122,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected final MessageClient messageClient;
     protected final MessageClientRx messageClientRx;
     protected final WriteRequestProcessorChain writeRequestProcessorChain;
+    protected final TLCustomizationCache tlCustomizationCache;
 
     boolean isLinkingOn;
     Set<String> linkingOffObjectTypes;
@@ -166,6 +167,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         this.tokenClient = wvAccessControls.getTokenClient();
 
         this.writeRequestProcessorChain = new WriteRequestProcessorChain(contextLogger);
+        this.tlCustomizationCache = TLCustomizationCache.getInstance();
+        this.tlCustomizationCache.init(schemaValidator);
 
         this.presigner = S3Presigner.builder()
                 .credentialsProvider(clientConfig.getCredentialsProvider())
@@ -1249,7 +1252,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             throw new WvClientException("EventClientRx passed to S3ClientRx is null");
         }
         Set<String> schemaIds = Stream.of(schemaId).collect(Collectors.toSet());
-        return TLCustomizationCache.getInstance()
+        return this.tlCustomizationCache
                 .getCustomization(solutionId, schemaIds, eventClientRx, contextLogger)
                 .map(resPair -> resPair.getLeft().get(Pair.of(solutionId, schemaId)));
     }

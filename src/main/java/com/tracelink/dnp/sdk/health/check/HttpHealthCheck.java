@@ -47,23 +47,21 @@ public class HttpHealthCheck extends HealthCheck<HttpClientResponse> {
 
     @Override
     protected Handler<Promise<HttpClientResponse>> getCheckCommand() {
+        // TODO REVIST THIS NOT SURE DUE TO VERTX UPGRADE
         return promise -> {
             String id = UUID.randomUUID().toString();
             logger.debug("{} sending HTTP request with id : {} to {}", this.name, id, Json.encode(this.requestOptions));
-
-            httpClient.request(requestOptions)
+            httpClient.request(requestOptions.setTimeout(requestTimeout))
                     .onSuccess(response -> {
                         logger.debug("{} received HTTP response with id : {} that is {}", this.name, id,
-                                response.request().succeeded() ? "success" : "failure");
-                        var result = response.request().result();
+                                response.send().succeeded() ? "success" : "failure");
+                        var result = response.send().result();
                         if (result != null && acceptedStatusCodesSet.contains(result.statusCode())) {
-                            promise.complete(response);
+                            promise.complete(result);
                         } else {
-                            promise.fail(response.request().cause());
+                            promise.fail(response.send().cause());
                         }
-                    }).onFailure(promise::fail)
-                    .setTimeout(requestTimeout)
-                    .end();
+                    }).onFailure(promise::fail);
         };
     }
 

@@ -73,6 +73,5 @@
   </property>
 
   <property name="metricsLogFrequency" value="0"/>
-  <property name="shutdownOnSegmentation" value="true" />
 </bean>
 </beans>

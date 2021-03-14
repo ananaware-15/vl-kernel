@@ -21,6 +21,7 @@ public class ApplicationHealthCheckTest {
 
     @Test
     public void isHealthy() {
+        System.setProperty("JAEGER_SERVICE_NAME", "emService");
         MicrometerMetricsOptions micrometerMetricsOptions =
                 new MicrometerMetricsOptions()
                         .setPrometheusOptions(new VertxPrometheusOptions().setEnabled(true))

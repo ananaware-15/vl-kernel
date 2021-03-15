@@ -18,6 +18,7 @@ import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.js.MessageHandler;
+import com.tracelink.dnp.sdk.mpf.message.MPFContextJs;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
@@ -90,14 +91,15 @@ abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
                 });
     }
 
-    protected static <T> Single<Triple<T, MPFContext, TLObject>> getHandlerArguments(
+    protected static <T> Single<Triple<T, MPFContextJs, TLObject>> getHandlerArguments(
             MPFIntermidateMessage mpfIntermidateMessage, Class<T> dnpContextClass) {
         MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
+        MPFContextJs mpfContextJs = new MPFContextJs(mpfContext);
         return mpfIntermidateMessage.getContext()
                 .switchIfEmpty(Maybe.error(new MPFInternalServerErrorException("Fail to get DnpContextJs")))
                 .toSingle()
                 .map(dnpContextClass::cast)
-                .map(dnpContextJs -> Triple.of(dnpContextJs, mpfContext, mpfIntermidateMessage.getPayload()));
+                .map(dnpContextJs -> Triple.of(dnpContextJs, mpfContextJs, mpfIntermidateMessage.getPayload()));
     }
 
     /**

@@ -10,8 +10,7 @@ package com.tracelink.dnp.sdk.mpf.message.stack;
 
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.messages.MPFStackEntry;
-
-import java.util.Comparator;
+import org.graalvm.polyglot.HostAccess;
 
 /**
  * Implementation class for MPF stack entry.
@@ -38,21 +37,25 @@ public class MPFStackEntryImpl implements MPFStackEntry {
     }
 
     @Override
+    @HostAccess.Export
     public int sequenceNumber() {
         return sequenceNumber;
     }
 
     @Override
+    @HostAccess.Export
     public MPFMessageClass messageClass() {
         return messageClass;
     }
 
     @Override
+    @HostAccess.Export
     public String inputMessgeType() {
         return inputMessgeType;
     }
 
     @Override
+    @HostAccess.Export
     public String returnMessageService() {
         return returnMessageService;
     }

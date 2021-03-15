@@ -14,8 +14,6 @@ import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.messages.MPFStackEntry;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
-import com.tracelink.dnp.api.messages.TLDeciderMessage;
-import com.tracelink.dnp.api.messages.TLStartProcessingMessage;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
@@ -23,6 +21,7 @@ import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.js.MessageHandler;
+import com.tracelink.dnp.sdk.mpf.message.MPFContextJs;
 import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryImpl;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryImpl;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackImpl;
@@ -81,7 +80,7 @@ class MessageHandlerJs<T> extends JsEntity {
     }
 
     public Single<T> processMessage(DnpContextJs dnpContextJs,
-                                    MPFContext mpfContext,
+                                    MPFContextJs mpfContextJs,
                                     TLObject tlObject,
                                     Class<? extends T> successReturnClass,
                                     Class<? extends T> errorReturnClass) {
@@ -89,7 +88,7 @@ class MessageHandlerJs<T> extends JsEntity {
                 dnpContextJs,
                 HANDLER_FUNC,
                 dnpContextJs,
-                JsUtils.wrapObjectForJavaScript(mpfContext),
+                mpfContextJs,
                 JsUtils.wrapObjectForJavaScript(((String) ((GenericTLObject) tlObject).get(PAYLOAD_KEY))))
                 .flatMap(json -> this.toMessageReturn(json, successReturnClass, errorReturnClass))
                 .onErrorResumeNext(err -> Single.error(new MessageProcessException(err.getMessage(), err)));

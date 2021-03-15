@@ -136,7 +136,7 @@ public class TLDBProcessChainTest {
         BackendRegistries.setupBackend(options);
 
         doReturn(solutionClient).when(dnpContext).solution();
-        doReturn(Try.success("solutionId")).when(solutionClient).id();
+        doReturn("solutionId").when(solutionClient).id();
     }
 
     @After

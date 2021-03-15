@@ -4,6 +4,7 @@ import com.networknt.schema.JsonSchemaException;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.TransportClient;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
@@ -127,9 +128,9 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
                     assertThat(dnpContext.instanceCache(), is(not(nullValue())));
                     assertThat(dnpContext.worldview(), is(not(nullValue())));
                     assertThat(dnpContext.metric(), is(not(nullValue())));
-                    assertThat(dnpContext.solution(), is(not(nullValue())));
-                    dnpContext.solution().id().onSuccess(id -> assertThat(id, is(SOLUTION_ID)))
-                                              .toSingle().test().assertNoErrors();
+                    SolutionClient solutionClient = dnpContext.solution();
+                    assertThat(solutionClient, is(not(nullValue())));
+                    assertThat(solutionClient.id(), is(SOLUTION_ID));
                 })
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)
@@ -183,8 +184,9 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
                     assertThat(dnpContext.instanceCache(), is(not(nullValue())));
                     assertThat(dnpContext.worldview(), is(not(nullValue())));
                     assertThat(dnpContext.metric(), is(not(nullValue())));
-                    assertThat(dnpContext.solution(), is(not(nullValue())));
-                    dnpContext.solution().id().doOnSuccess(id -> assertThat(id, is(SOLUTION_ID)));
+                    SolutionClient solutionClient = dnpContext.solution();
+                    assertThat(solutionClient, is(not(nullValue())));
+                    assertThat(solutionClient.id(), is(SOLUTION_ID));
                 })
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)

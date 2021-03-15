@@ -1,13 +1,15 @@
 package com.tracelink.dnp.sdk.utils;
 
-import static com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue;
-
 public class EnvironmentUtils {
 
-    private static final boolean WV_ENABLE = getValue("WV_ENABLE", false);
-    private static final int EVENT_RETRIES = getValue("EVENT_RETRIES", 5);
-    private static final int MESSAGE_RETRIES = getValue("MESSAGE_RETRIES", 5);
-    private static final int EVENT_PROCESSOR_BUFFER_SIZE = getValue("EVENT_PROCESSOR_BUFFER_SIZE", 256);
+    private static final boolean WV_ENABLE =
+            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("WV_ENABLE", false);
+    private static final int EVENT_RETRIES =
+            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("EVENT_RETRIES", 5);
+    private static final int MESSAGE_RETRIES =
+            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("MESSAGE_RETRIES", 5);
+    private static final int EVENT_PROCESSOR_BUFFER_SIZE =
+            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("EVENT_PROCESSOR_BUFFER_SIZE", 256);
 
     /**
      * Get the current namespace (aka environment).
@@ -53,5 +55,29 @@ public class EnvironmentUtils {
      */
     public static int getEventProcessorBufferSize() {
         return EVENT_PROCESSOR_BUFFER_SIZE;
+    }
+
+    /**
+     * Get a String value from the environment variables.
+     *
+     * @param name - Name of the environment variable
+     * @param def  - Default value if the variable is not defined
+     * @return The value of the variable, or {@code def} if variable is not defined
+     */
+    @Deprecated(since = "Use com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue() instead")
+    public static String getValue(String name, String def) {
+        return com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue(name, def);
+    }
+
+    /**
+     * Get an integer value from the environment variables.
+     *
+     * @param name - Name of the environment variable
+     * @param def  - Default value if the variable is not defined
+     * @return The value of the variable, or {@code def} if variable is not defined
+     */
+    @Deprecated(since = "Use com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue() instead")
+    public static int getValue(String name, int def) {
+        return com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue(name, def);
     }
 }

@@ -27,7 +27,6 @@ import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.wv.client.database.TLDBWriteBatchImpl;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
@@ -72,9 +71,11 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
      * @return TLDBClientImpl
      */
     public TLDBClientRxImpl initProcessorChain() {
+        DEFAULT_LOGGER.info("TLDBClientRx: initializing ProcessorChain.");
         tlCustomizationCache = TLCustomizationCache.getInstance();
         writeRequestProcessorChain = new WriteRequestProcessorChain(dnpContext.log());
         tldbMetricRegistry = new TLDBMetricRegistry(TLDBClientImpl.class, getAppName());
+        DEFAULT_LOGGER.info("TLDBClientRx: ProcessorChain initialization is done.");
         return this;
     }
 
@@ -123,9 +124,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     public Single<WriteResult> insertOne(String json, WriteContext writeContext, boolean bypassWorkflow) {
         CommonConditionV1 condition = new CommonConditionV1();
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
-        return dnpContext.solution().id()
-                .doOnSuccess(packContext::setSolutionId)
-                .flatMap(id -> TLDBWorkflowHelper.beginTransition(json, dnpContext, bypassWorkflow, condition))
+        packContext.setSolutionId(dnpContext.solution().id());
+        return TLDBWorkflowHelper.beginTransition(json, dnpContext, bypassWorkflow, condition)
                 .flatMap(s -> getDataMapWithActonType(FactGenerator.Action.CREATE, List.of(s)))
                 .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
                 .flatMap(ctx -> dbRx.insertOne(json, packContext))
@@ -162,10 +162,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     public Single<WriteResult> saveOne(String json, WriteContext writeContext, boolean bypassWorkflow) {
         CommonConditionV1 condition = new CommonConditionV1();
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
-        return dnpContext.solution().id()
-                .doOnSuccess(packContext::setSolutionId)
-                .flatMapCompletable(id -> TLDBWorkflowHelper.processWorkflow(json, dnpContext, bypassWorkflow,
-                        condition, this))
+        packContext.setSolutionId(dnpContext.solution().id());
+        return TLDBWorkflowHelper.processWorkflow(json, dnpContext, bypassWorkflow, condition, this)
                 .andThen(getDataMapWithActonType(FactGenerator.Action.UPDATE, List.of(json)))
                 .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
                 .flatMap(ctx -> dbRx.saveOne(json, packContext))
@@ -205,9 +203,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<DeleteResult> deleteOne(String key, WriteContext writeContext) {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
-        return dnpContext.solution().id()
-                .doOnSuccess(packContext::setSolutionId)
-                .flatMap(id -> getDataMapWithActonType(FactGenerator.Action.DELETE, List.of(key)))
+        packContext.setSolutionId(dnpContext.solution().id());
+        return getDataMapWithActonType(FactGenerator.Action.DELETE, List.of(key))
                 .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
                 .flatMap(ctx -> dbRx.deleteOne(key, packContext));
     }
@@ -215,9 +212,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<WriteResult> insertMany(List<String> jsons, WriteContext writeContext) {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
-        return dnpContext.solution().id()
-                .doOnSuccess(packContext::setSolutionId)
-                .flatMap(id -> getDataMapWithActonType(FactGenerator.Action.CREATE, jsons))
+        packContext.setSolutionId(dnpContext.solution().id());
+        return getDataMapWithActonType(FactGenerator.Action.CREATE, jsons)
                 .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
                 .flatMap(ctx -> dbRx.insertMany(jsons, packContext));
     }
@@ -225,9 +221,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<WriteResult> saveMany(List<String> jsons, WriteContext writeContext) {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
-        return dnpContext.solution().id()
-                .doOnSuccess(packContext::setSolutionId)
-                .flatMap(id -> getDataMapWithActonType(FactGenerator.Action.UPDATE, jsons))
+        packContext.setSolutionId(dnpContext.solution().id());
+        return getDataMapWithActonType(FactGenerator.Action.UPDATE, jsons)
                 .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
                 .flatMap(ctx -> dbRx.saveMany(jsons, packContext));
     }
@@ -235,9 +230,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<DeleteResult> deleteMany(List<String> keys, WriteContext writeContext) {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
-        return dnpContext.solution().id()
-                .doOnSuccess(packContext::setSolutionId)
-                .flatMap(id -> getDataMapWithActonType(FactGenerator.Action.DELETE, keys))
+        packContext.setSolutionId(dnpContext.solution().id());
+        return getDataMapWithActonType(FactGenerator.Action.DELETE, keys)
                 .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
                 .flatMap(ctx -> dbRx.deleteMany(keys, packContext));
     }
@@ -245,10 +239,9 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<BatchWriteResult> batchWrite(WriteBatch batch, WriteContext writeContext) {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
+        packContext.setSolutionId(dnpContext.solution().id());
         WriteBatchImpl tldbWriteBatch = (WriteBatchImpl) batch;
-        return dnpContext.solution().id()
-                .doOnSuccess(packContext::setSolutionId)
-                .flatMap(id -> requestProcessorChain(tldbWriteBatch.getJsonMap(), packContext, dbRx))
+        return requestProcessorChain(tldbWriteBatch.getJsonMap(), packContext, dbRx)
                 .flatMap(ctx -> dbRx.batchWrite(batch, packContext));
     }
 

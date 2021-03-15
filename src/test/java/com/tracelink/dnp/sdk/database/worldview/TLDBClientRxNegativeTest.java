@@ -4,9 +4,10 @@ import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
+import com.tracelink.dnp.api.context.js.rx.JavaScriptClientRx;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.context.solution.rx.SolutionClientRx;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
@@ -17,8 +18,16 @@ import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.Data;
 import com.tracelink.dnp.pojos.common.transitionresponsev1.CommonTransitionResponseV1;
-import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.Transition;
-import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.WorkflowManagerReadWorkflowVersionResponseV1;
+import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsresponsev1.NextTransition;
+import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsresponsev1.WorkflowManagerGetNextWorkflowStateTransitionsResponseV1;
+import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.ActionGetTransitionActionsResponseData;
+import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.WorkflowManagerGetTransitionActionsResponseV1;
+import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsv1.WorkflowManagerGetTransitionActionsV1;
+import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1.CodeSnippetTypeDefinition;
+import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1.GetTransitionConditionsResponseData;
+import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1.WorkflowManagerGetTransitionConditionsResponseV1;
+import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv1.WorkflowManagerGetTransitionConditionsV1;
+import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBProcessorChainRxBase;
@@ -44,7 +53,9 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.generateRandomDnpUsers;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.randomDnpUser;
@@ -92,7 +103,7 @@ public class TLDBClientRxNegativeTest {
     private TLDBProcessorChainRxBase clientRx;
     private TLDatabaseRx internalTLDB = spy(new TLDatabaseRxNegativeTestImp());
     private DnpContextRx dnpContext = spy(DnpContextRx.class);
-    private SolutionClientRx solutionClientRx = spy(SolutionClientRx.class);
+    private SolutionClient solutionClient = spy(SolutionClient.class);
 
     @Before
     public void before() {
@@ -119,6 +130,7 @@ public class TLDBClientRxNegativeTest {
         doReturn(spy(Headers.class)).when(dnpContext).headers();
         when(dnpContext.transport().events()).thenReturn(spy(EventClientRx.class));
         when(dnpContext.transport().messages()).thenReturn(spy(MessageClientRx.class));
+        when(dnpContext.javaScript()).thenReturn(spy(JavaScriptClientRx.class));
         when(dnpContext.headers().event()).thenReturn(spy(EventHeaders.class));
         when(dnpContext.log()).thenReturn(logger);
         ConfigurationClient mockedConfigurationClient = mock(ConfigurationClient.class);
@@ -130,8 +142,8 @@ public class TLDBClientRxNegativeTest {
                 .requestProcessorChain(anyMap(), any(TLDBDelegator.WriteContextPack.class),
                         any(TLDBDelegator.class));
 
-        doReturn(solutionClientRx).when(dnpContext).solution();
-        doReturn(Single.just("solutionId")).when(solutionClientRx).id();
+        doReturn(solutionClient).when(dnpContext).solution();
+        doReturn("solutionId").when(solutionClient).id();
 
         setupThreading();
     }
@@ -164,11 +176,15 @@ public class TLDBClientRxNegativeTest {
 
     @Test
     public void insertOneNegativeTest() {
-        WorkflowManagerReadWorkflowVersionResponseV1 response = new WorkflowManagerReadWorkflowVersionResponseV1();
+        WorkflowManagerGetNextWorkflowStateTransitionsResponseV1 response = new WorkflowManagerGetNextWorkflowStateTransitionsResponseV1();
         WriteContext mockContext = mockWriteContext();
         when(dnpContext.transport().events()
-                .send(anyString(), anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1.class)))
+                .send(anyString(), anyString(), any(), eq(WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class)))
                 .thenReturn(Single.just(response));
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+            any(WorkflowManagerGetTransitionConditionsV1.class),
+            eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
+        when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse());
         try {
             clientRx.insertOne(TLDBTestUtils.getRegularJson(), mockContext).blockingGet();
             fail(FAILURE_MESSAGE);
@@ -179,12 +195,15 @@ public class TLDBClientRxNegativeTest {
 
     @Test
     public void insertOneWorkflowRequestFailedNegativeTest() {
-        WorkflowManagerReadWorkflowVersionResponseV1 response = new WorkflowManagerReadWorkflowVersionResponseV1();
         WriteContext mockContext = mockWriteContext();
         when(dnpContext.transport().events()
-                .send(anyString(), anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1.class)))
+                .send(anyString(), anyString(), any(), eq(WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class)))
                 .thenReturn(Single.error(
                         new InternalServerErrorException(TLDatabaseRxNegativeTestImp.WORKFLOW_MANAGER_ERROR)));
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+            any(WorkflowManagerGetTransitionConditionsV1.class),
+            eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
+        when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse());
         try {
             clientRx.insertOne(TLDBTestUtils.getRegularJson(), mockContext).blockingGet();
             fail(FAILURE_MESSAGE);
@@ -208,47 +227,63 @@ public class TLDBClientRxNegativeTest {
         com.tracelink.wv.client.result.ReadResult result = TLDBTestUtils
                 .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestInitialState", "sub"));
         doReturn(Single.just(result)).when(internalTLDB).getOne(any(), any());
-        WorkflowManagerReadWorkflowVersionResponseV1 response = new WorkflowManagerReadWorkflowVersionResponseV1()
-                .withData(new com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.Data()
-                        .withTransitions(Collections.singletonList(new Transition()
-                                .withFromState("TestInitialState")
-                                .withToState("TestSecondState"))));
+        WorkflowManagerGetNextWorkflowStateTransitionsResponseV1 response =
+            new WorkflowManagerGetNextWorkflowStateTransitionsResponseV1()
+                .withData(new com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsresponsev1
+                    .GetNextWorkflowStateTransitionResponseData()
+                    .withTransitions(Collections.singletonList(new NextTransition()
+                        .withBaseState("new").withSubState("iewSub"))));
         WriteContext mockContext = mockWriteContext();
         when(dnpContext.transport().events()
-                .send(anyString(), anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1.class)))
+                .send(anyString(), anyString(), any(), eq(WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class)))
                 .thenReturn(Single.just(response));
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+            any(WorkflowManagerGetTransitionConditionsV1.class),
+            eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+            any(WorkflowManagerGetTransitionActionsV1.class),
+            eq(WorkflowManagerGetTransitionActionsResponseV1.class))).thenReturn(mockGetTransitionActionSnippetResponse());
+        when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse());
         try {
             clientRx.saveOne(TLDBTestUtils.jsonWithState("new", "newSub"), mockContext).blockingGet();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
-            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.INVALID_BASE_STATE_FOR_TRANSITION));
+            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.INVALID_TRANSITION));
         }
         verify(dnpContext.transport().events(),
-                times(1)).send(anyString(), anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1.class));
+                times(1)).send(anyString(), anyString(), any(), eq(WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class));
     }
 
     @Test
     public void saveOneValidationFailedNegativeTest_InvalidTransition() {
-        com.tracelink.wv.client.result.ReadResult result = TLDBTestUtils
-                .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestSecondState", "sub"));
-        doReturn(Single.just(result)).when(internalTLDB).getOne(any(), any());
-        WorkflowManagerReadWorkflowVersionResponseV1 response = new WorkflowManagerReadWorkflowVersionResponseV1()
-                .withData(new com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.Data()
-                        .withTransitions(Collections.singletonList(new Transition()
-                                .withFromState("TestInitialState")
-                                .withToState("TestSecondState"))));
+//        com.tracelink.wv.client.result.ReadResult result = TLDBTestUtils
+//                .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestSecondState", "sub"));
+//        doReturn(Single.just(result)).when(internalTLDB).getOne(any(), any());
+        WorkflowManagerGetNextWorkflowStateTransitionsResponseV1 response =
+            new WorkflowManagerGetNextWorkflowStateTransitionsResponseV1()
+                .withData(new com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsresponsev1
+                    .GetNextWorkflowStateTransitionResponseData()
+                    .withTransitions(Collections.singletonList(new NextTransition()
+                        .withBaseState("new").withSubState("yewSub"))));
         WriteContext mockContext = mockWriteContext();
         when(dnpContext.transport().events()
-                .send(anyString(), anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1.class)))
+                .send(anyString(), anyString(), any(), eq(WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class)))
                 .thenReturn(Single.just(response));
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+            any(WorkflowManagerGetTransitionConditionsV1.class),
+            eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+            any(WorkflowManagerGetTransitionActionsV1.class),
+            eq(WorkflowManagerGetTransitionActionsResponseV1.class))).thenReturn(mockGetTransitionActionSnippetResponse());
+        when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse());
         try {
             clientRx.saveOne(TLDBTestUtils.jsonWithState("new", "newSub"), mockContext).blockingGet();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
-            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.INVALID_BASE_STATE_FOR_TRANSITION));
+            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.INVALID_TRANSITION));
         }
         verify(dnpContext.transport().events(),
-                times(1)).send(anyString(), anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1.class));
+                times(1)).send(anyString(), anyString(), any(), eq(WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class));
     }
 
     @Test
@@ -256,15 +291,20 @@ public class TLDBClientRxNegativeTest {
         com.tracelink.wv.client.result.ReadResult result = TLDBTestUtils
                 .getMockInternalReadResult(TLDBTestUtils.jsonWithState("Begin", "sub"));
         doReturn(Single.just(result)).when(internalTLDB).getOne(any(), any());
-        WorkflowManagerReadWorkflowVersionResponseV1 response = new WorkflowManagerReadWorkflowVersionResponseV1()
-                .withData(new com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.Data()
-                        .withTransitions(Collections.singletonList(new Transition()
-                                .withFromState("Begin")
-                                .withToState("TestInitialState"))));
+        WorkflowManagerGetNextWorkflowStateTransitionsResponseV1 response =
+            new WorkflowManagerGetNextWorkflowStateTransitionsResponseV1()
+                .withData(new com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsresponsev1
+                    .GetNextWorkflowStateTransitionResponseData()
+                    .withTransitions(Collections.singletonList(new NextTransition()
+                        .withBaseState("TestSecondState"))));
         WriteContext mockContext = mockWriteContext();
         when(dnpContext.transport().events()
-                .send(anyString(), anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1.class)))
+                .send(anyString(), anyString(), any(), eq(WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class)))
                 .thenReturn(Single.just(response));
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+            any(WorkflowManagerGetTransitionConditionsV1.class),
+            eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
+        when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse());
         try {
             clientRx.insertOne(TLDBTestUtils.jsonWithState("new", "newSub"), mockContext).blockingGet();
             fail(FAILURE_MESSAGE);
@@ -272,7 +312,7 @@ public class TLDBClientRxNegativeTest {
             assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.INVALID_BASE_STATE_FOR_TRANSITION));
         }
         verify(dnpContext.transport().events(),
-                times(1)).send(anyString(), anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1.class));
+                times(1)).send(anyString(), anyString(), any(), eq(WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class));
     }
 
     @Test
@@ -280,17 +320,22 @@ public class TLDBClientRxNegativeTest {
         com.tracelink.wv.client.result.ReadResult result = TLDBTestUtils
                 .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestInitialState", "originalSub"));
         doReturn(Single.just(result)).when(internalTLDB).getOne(any(), any());
-        WorkflowManagerReadWorkflowVersionResponseV1 response = new WorkflowManagerReadWorkflowVersionResponseV1()
-                .withData(new com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.Data()
-                        .withTransitions(Collections.singletonList(new Transition()
-                                .withFromState("TestInitialState")
-                                .withToState("TestSecondState"))));
+        WorkflowManagerGetNextWorkflowStateTransitionsResponseV1 response =
+                new WorkflowManagerGetNextWorkflowStateTransitionsResponseV1()
+                .withData(new com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsresponsev1
+                        .GetNextWorkflowStateTransitionResponseData()
+                        .withTransitions(Collections.singletonList(new NextTransition()
+                                .withBaseState("TestSecondState").withSubState("newSub"))));
         CommonConditionResponseV1 response2 = new CommonConditionResponseV1().withData(new Data().withIsConditionSuccess(false));
         WriteContext mockContext = mockWriteContext();
         when(dnpContext.transport().events()
-                .send(anyString(), anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1.class)))
+                .send(anyString(), anyString(), any(), eq(WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class)))
                 .thenReturn(Single.just(response));
         when(dnpContext.transport().events().sendCondition(any())).thenReturn(Single.just(response2));
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+            any(WorkflowManagerGetTransitionConditionsV1.class),
+            eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
+        when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse());
         try {
             clientRx.saveOne(TLDBTestUtils.jsonWithState("TestSecondState", "newSub"), mockContext).blockingGet();
             fail(FAILURE_MESSAGE);
@@ -312,18 +357,26 @@ public class TLDBClientRxNegativeTest {
                 .withData(new Data().withIsConditionSuccess(true));
         CommonTransitionResponseV1 response2 = new CommonTransitionResponseV1()
                 .withData(new com.tracelink.dnp.pojos.common.transitionresponsev1.Data().withIsTransitionSuccess(false));
-        WorkflowManagerReadWorkflowVersionResponseV1 response3 = new WorkflowManagerReadWorkflowVersionResponseV1()
-                .withData(new com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.Data()
-                        .withTransitions(Collections.singletonList(new Transition()
-                                .withFromState("TestInitialState")
-                                .withToState("TestSecondState"))));
+        WorkflowManagerGetNextWorkflowStateTransitionsResponseV1 response3 =
+            new WorkflowManagerGetNextWorkflowStateTransitionsResponseV1()
+                .withData(new com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsresponsev1
+                    .GetNextWorkflowStateTransitionResponseData()
+                    .withTransitions(Collections.singletonList(new NextTransition()
+                        .withBaseState("TestSecondState").withSubState("newSub"))));
         WriteContext mockContext = mockWriteContext();
         when(dnpContext.transport().events()
-                .send(anyString(), anyString(), any(), eq(WorkflowManagerReadWorkflowVersionResponseV1.class)))
+                .send(anyString(), anyString(), any(), eq(WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class)))
                 .thenReturn(Single.just(response3));
         when(dnpContext.transport().events().sendCondition(any())).thenReturn(Single.just(response));
         when(dnpContext.transport().events().sendTransition(any())).thenReturn(Single.just(response2));
         when(dnpContext.transport().messages().publishFact(anyString(), any())).thenReturn(Completable.complete());
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+            any(WorkflowManagerGetTransitionConditionsV1.class),
+            eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+            any(WorkflowManagerGetTransitionActionsV1.class),
+            eq(WorkflowManagerGetTransitionActionsResponseV1.class))).thenReturn(mockGetTransitionActionSnippetResponse());
+        when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse());
         try {
             clientRx.saveOne(TLDBTestUtils.jsonWithState("TestSecondState", "newSub"), mockContext).blockingGet();
             fail(FAILURE_MESSAGE);
@@ -476,5 +529,25 @@ public class TLDBClientRxNegativeTest {
         } catch (Exception e) {
             assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.SAVE_MANY_ERROR_MSG));
         }
+    }
+
+    private Single<WorkflowManagerGetTransitionConditionsResponseV1> mockGetConditionSnippetResponse() {
+        List<CodeSnippetTypeDefinition> snippets = new ArrayList<>();
+        snippets.add(new CodeSnippetTypeDefinition().withCodeSnippet("mockSnippet"));
+        return Single.just(new WorkflowManagerGetTransitionConditionsResponseV1()
+            .withData(new GetTransitionConditionsResponseData()
+                .withCustomTransitionConditionSnippets(snippets)));
+    }
+
+    private Single<WorkflowManagerGetTransitionActionsResponseV1> mockGetTransitionActionSnippetResponse() {
+        List<com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.CodeSnippetTypeDefinition> snippets = new ArrayList<>();
+        snippets.add(new com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.CodeSnippetTypeDefinition()
+            .withCodeSnippet("mockSnippet"));
+        return Single.just(new WorkflowManagerGetTransitionActionsResponseV1()
+            .withData(new ActionGetTransitionActionsResponseData().withCustomTransitionActionSnippets(snippets)));
+    }
+
+    private Single<String> mockJavascriptResponse() {
+        return Single.just("mockJavaScriptExecuteResponse");
     }
 }

@@ -43,6 +43,24 @@ public class TLLauncher extends Launcher {
     }
 
     @Override
+    public void beforeStoppingVertx(Vertx vertx) {
+        System.out.println("beforeStoppingVertx: Closing vertx instance");
+        System.out.println("Vertx shutdown");
+        System.exit(1);
+        super.beforeStoppingVertx(vertx);
+    }
+
+    @Override
+    public void afterStoppingVertx() {
+        System.out.println("afterStoppingVertx: Closing vertx instance");
+        System.out.println("Vertx shutdown");
+        System.exit(1);
+        super.afterStoppingVertx();
+    }
+
+
+
+    @Override
     public void beforeStartingVertx(VertxOptions options) {
         final boolean isLocal = new PropertiesUtils().isLocal();
         final String clusterIgnitePath = "/usr/src/app/config/ignite.xml";
@@ -107,6 +125,7 @@ public class TLLauncher extends Launcher {
     }
 
     private void shutdown(Vertx vertx, String nodeInfo, UUID localNodeId) {
+
         // Note: Once vertx is shutdown it will not accept further connections and
         // kubernetes will automatically kill the pod if liveness probe is configured.
         LivenessManager.getInstance()

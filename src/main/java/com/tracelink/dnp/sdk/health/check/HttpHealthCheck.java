@@ -47,7 +47,7 @@ public class HttpHealthCheck extends HealthCheck<HttpClientResponse> {
 
     @Override
     protected Handler<Promise<HttpClientResponse>> getCheckCommand() {
-        // TODO REVIST THIS NOT SURE DUE TO VERTX UPGRADE
+        // TODO REVISIT THIS NOT SURE DUE TO VERTX UPGRADE
         return promise -> {
             String id = UUID.randomUUID().toString();
             logger.debug("{} sending HTTP request with id : {} to {}", this.name, id, Json.encode(this.requestOptions));

@@ -8,6 +8,7 @@ import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
+import org.apache.commons.compress.utils.Lists;
 import org.graalvm.polyglot.TypeLiteral;
 import org.graalvm.polyglot.Value;
 import org.junit.Test;
@@ -17,6 +18,7 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.util.Collections;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
@@ -40,7 +42,7 @@ public class JsEntityTest extends JsTestBase {
 
     @Test(timeout = TIMEOUT)
     public void asyncExecuteSuccess() {
-        JsEntity jsEntity = createJsEntity("asyncExecute.js");
+        JsEntity jsEntity = createJsEntity("asyncExecute.js", funcName);
         asyncExecuteSuccess(jsEntity, "asyncExec-");
     }
 
@@ -61,7 +63,7 @@ public class JsEntityTest extends JsTestBase {
 
     @Test(timeout = TIMEOUT)
     public void asyncExecuteFail() {
-        JsEntity jsEntity = createJsEntity("asyncExecute.js");
+        JsEntity jsEntity = createJsEntity("asyncExecute.js", funcName);
         asyncExecuteFail(jsEntity);
     }
 
@@ -80,7 +82,7 @@ public class JsEntityTest extends JsTestBase {
 
     @Test(timeout = TIMEOUT)
     public void asyncExecuteReject() {
-        JsEntity jsEntity = createJsEntity("asyncExecute.js");
+        JsEntity jsEntity = createJsEntity("asyncExecute.js", funcName);
         asyncExecuteReject(jsEntity);
     }
 
@@ -100,8 +102,8 @@ public class JsEntityTest extends JsTestBase {
     @Test(timeout = TIMEOUT)
     public void loadTest() {
         // This test runs the above tests repeatedly, reusing the same Context over and over
-        JsEntity jsEntity = createJsEntity("execute.js");
-        JsEntity jsEntityAsync = createJsEntity("asyncExecute.js");
+        JsEntity jsEntity = createJsEntity("execute.js", funcName);
+        JsEntity jsEntityAsync = createJsEntity("asyncExecute.js", funcName);
 
         AtomicInteger numExec = new AtomicInteger();
         AtomicInteger numAsyncExec = new AtomicInteger();
@@ -139,8 +141,8 @@ public class JsEntityTest extends JsTestBase {
         assertThat(numExec.get() + numAsyncExec.get(), is(count));
     }
 
-    private JsEntity createJsEntity(String scriptName) {
-        return new JsEntity(scriptLocationBase + scriptName, moduleContext);
+    private JsEntity createJsEntity(String scriptName, String funcName) {
+        return new JsEntity(scriptLocationBase + scriptName, Collections.singletonList(funcName), moduleContext);
     }
 
     private Value createEvent(String message) {

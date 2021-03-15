@@ -23,12 +23,15 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 
+import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
+
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 
+import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -41,6 +44,11 @@ public class MessageClientBase {
     protected final Single<KafkaProducer> kafkaProducer;
     protected final HeadersInternalRequestHeaderV2 header;
     protected final MPFS3Helper mpfs3Helper;
+    protected final ModuleContext moduleContext;
+    protected final Vertx vertx;
+
+    protected static String CANCEL_MESSAGE_TIMER_TYPE = "message-service-manager:cancel-message-timer:v1";
+    protected static String MESSAGE_SERVICE_MANAGER_APP = "message-service-manager";
 
     /**
      * The constructor for MessageClientBase
@@ -57,6 +65,8 @@ public class MessageClientBase {
         this.header = header;
         this.kafkaProducer = ProducerRegistry.getInstance().getKafkaProducer();
         this.mpfs3Helper = new MPFS3HelperImpl(logger, moduleContext, vertx);
+        this.moduleContext = moduleContext;
+        this.vertx = vertx;
     }
 
     /**
@@ -90,7 +100,29 @@ public class MessageClientBase {
         }
         return NotificationMessageUtils.createFactMessageInternalUnsafe(
                 MessageUtils.createDNPMessageHeader(header), messageType, payload)
-                .flatMapCompletable(this::sendKafkaMessage);
+                .flatMapCompletable(messageInternal -> sendKafkaMessage(messageInternal, false));
+    }
+
+    /**
+     * The method to publish Fact via a timer payload.
+     * Also sets the inherited timer values
+     *
+     * @param messageType      Message type
+     * @param payload          Payload
+     * @param authzToken       AuthzToken for a message timer
+     * @param licensePlate     LicensePlate for a message timer
+     * @param localizationCode LocalizationCode for a message timer
+     * @return - Completable
+     */
+    protected Completable timerPublishFactBase(String messageType, TLObject payload,
+                                               String authzToken, String licensePlate, String localizationCode) {
+        if (StringUtils.isEmpty(messageType) || payload == null) {
+            throw new IllegalArgumentException("messageType or payload is empty");
+        }
+        return NotificationMessageUtils.createFactMessageInternal(
+                MessageUtils.createDNPTimerMessageHeader(header, authzToken, licensePlate, localizationCode),
+                messageType, payload)
+                .flatMapCompletable(messageInternal -> sendKafkaMessage(messageInternal, false));
     }
 
     /**
@@ -127,16 +159,41 @@ public class MessageClientBase {
                 .flatMapCompletable(this::sendKafkaMessage);
     }
 
+    /**
+     * Submits the message to Kafka and S3
+     * Will always validate the message payload
+     *
+     * @param messageInternal Message to submit
+     * @return Completable for success of submitting the message
+     */
     private Completable sendKafkaMessage(MessageInternal messageInternal) {
+        return sendKafkaMessage(messageInternal, true);
+    }
 
-        return mpfs3Helper.saveMPFMessageToS3(messageInternal)
-                .flatMap(MessageUtils::getKafkaProducerRecord)
-                .zipWith(kafkaProducer, (record, producer) -> Pair.of(producer, record))
-                .flatMap(producerRecordPair -> {
-                    KafkaProducer producer = producerRecordPair.getLeft();
-                    KafkaProducerRecord record = producerRecordPair.getRight();
-                    return producer.rxSend(record);
-                })
+    /**
+     * Submits the message to Kafka and S3
+     *
+     * @param messageInternal Message to submit
+     * @param validatePayload Flag for validating the payload
+     * @return Completable for success of submitting the message
+     */
+    private Completable sendKafkaMessage(MessageInternal messageInternal, boolean validatePayload) {
+        String topicName = FilenameUtils.removeExtension(messageInternal
+                .getMpfHeaderInternal()
+                .getPayloadSchemaName());
+
+        return (validatePayload
+                ? JsonSchemaManager.getInstance(moduleContext)
+                .validateJson(vertx, moduleContext.getAppName(), messageInternal.getPayload(), topicName, logger)
+                : Completable.complete())
+                .andThen(mpfs3Helper.saveMPFMessageToS3(messageInternal)
+                        .flatMap(MessageUtils::getKafkaProducerRecord)
+                        .zipWith(kafkaProducer, (record, producer) -> Pair.of(producer, record))
+                        .flatMap(producerRecordPair -> {
+                            KafkaProducer producer = producerRecordPair.getLeft();
+                            KafkaProducerRecord record = producerRecordPair.getRight();
+                            return producer.rxSend(record);
+                        }))
                 .ignoreElement();
     }
 }

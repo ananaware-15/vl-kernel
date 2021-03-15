@@ -14,10 +14,16 @@
   ],
   "additionalProperties": true,
   "properties": {
+    "partnerNodeId": {
+      "es_type": "text"
+    },
     "id": {
       "es_type": "text"
     },
     "ownerId": {
+      "es_type": "text"
+    },
+    "contextualOwnerId": {
       "es_type": "text"
     },
     "dataspace": {
@@ -54,6 +60,9 @@
     "dnpUser": {
       "es_type": "object",
       "properties": {
+        "partnerNodeId": {
+          "es_type": "text"
+        },
         "username": {
           "es_type": "text"
         },

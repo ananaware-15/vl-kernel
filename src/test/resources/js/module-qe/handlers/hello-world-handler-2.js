@@ -29,10 +29,11 @@ function handleEvent(context, event) {
 }
 
 function preDestroy(context) {
-     console.log('***** Pre-Destroy handler2 ');
+     console.log('***** Pre-Destroy handler2');
      console.log('Transport Instance = ' + context.transport());
 }
 
 module.exports = {
-    handleEvent: handleEvent
+    handleEvent: handleEvent,
+    preDestroy: preDestroy
 }

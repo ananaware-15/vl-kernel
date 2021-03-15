@@ -708,10 +708,13 @@ public class TLS3ClientRxImpl implements S3ClientRx {
             return Try.failure(new Exception("Could not parse buckets for S3 client.", parsedBuckets.getCause()));
         }
 
-        bucketMap.forEach((key, value) -> contextLogger.info("Bucket: " + key + " => " + value));
+        if (contextLogger.isTraceEnabled()) {
+            bucketMap.forEach((key, value) -> contextLogger.trace("Bucket: " + key + " => " + value));
 
-        s3CategoryToBucketMap.forEach((key, value) ->
-                contextLogger.info("Category: " + key.getSimpleName() + ", Bucket: " + join(value, ",")));
+            s3CategoryToBucketMap.forEach((key, value) ->
+                    contextLogger.trace("Category: " + key.getSimpleName()
+                            + ", Bucket: " + join(value, ",")));
+        }
 
         archiveBucket = bucketMap.values().stream()
                 .filter(S3BucketConfiguration::getArchiveBucket)

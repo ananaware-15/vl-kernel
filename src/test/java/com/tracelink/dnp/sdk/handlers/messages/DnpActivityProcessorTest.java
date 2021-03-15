@@ -12,15 +12,12 @@ import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.handlers.messages.TLActivityMessageHandler;
-import com.tracelink.dnp.api.handlers.messages.TLDeciderMessageHandler;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturn;
-import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseActivityProcessorTest;
+import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.models.HelloRequest;
-import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Assert;
-import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
@@ -70,8 +67,13 @@ public class DnpActivityProcessorTest extends DnpBaseActivityProcessorTest {
 
     @Test
     public void createDnpActivityProcessorTest() {
-        DnpActivityProcessor activityProcessor = new DnpActivityProcessor(vertx, threadPool, moduleConfig,
-                moduleContext, new Activity1(), licensePlate);
+        DnpMessageProcessorBuilder messageProcessorBuilder = new DnpMessageProcessorBuilder()
+            .withVertx(vertx)
+            .withModuleConfig(moduleConfig)
+            .withModuleContext(moduleContext)
+            .withMessageHandler(new Activity1())
+            .withLicensePlate(licensePlate);
+        DnpActivityProcessor activityProcessor = new DnpActivityProcessor(messageProcessorBuilder);
 
         Assert.assertEquals(activityProcessor.getName(), PROCESSOR_MSG_SERVICE + ":" + PROCESSOR_MSG_TYPE);
     }

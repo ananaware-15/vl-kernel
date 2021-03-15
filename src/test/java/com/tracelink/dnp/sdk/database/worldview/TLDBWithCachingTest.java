@@ -39,6 +39,7 @@ import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.reactivex.Single;
 import io.vertx.core.VertxOptions;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections.CollectionUtils;
@@ -85,7 +86,7 @@ import static org.mockito.Mockito.when;
  */
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PrepareForTest({BackendRegistries.class,com.tracelink.dnp.sdk.utils.Schedulers.class})
+@PrepareForTest({BackendRegistries.class, Schedulers.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 @Ignore
 public class TLDBWithCachingTest implements QueryBuilder {

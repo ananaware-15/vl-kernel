@@ -17,6 +17,12 @@
     "id": {
       "es_type": "text"
     },
+    "ownerId": {
+      "es_type": "text"
+    },
+    "contextualOwnerId": {
+      "es_type": "text"
+    },
     "schemaId": {
       "es_type": "text"
     },
@@ -70,7 +76,7 @@
     {
       "indexName": "index-normal-id",
       "category": "ELASTICSEARCH_NORMAL",
-      "dataType": "integer",
+      "dataType": "int",
       "fields": [
         "/dnpCity/id"
       ]

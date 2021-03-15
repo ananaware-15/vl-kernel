@@ -11,7 +11,6 @@ package com.tracelink.dnp.sdk.mpf.message.history;
 import com.tracelink.dnp.api.context.messages.MPFHistory;
 import com.tracelink.dnp.api.context.messages.MPFHistoryEntry;
 
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 

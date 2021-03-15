@@ -6,9 +6,11 @@ import com.tracelink.dnp.api.context.headers.membership.ApplicationMembership;
 import com.tracelink.dnp.api.context.headers.membership.CompanyMembership;
 import com.tracelink.dnp.api.context.headers.membership.ProcessNetworkMembership;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.util.TLCollection;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.utils.TLCollectionImpl;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import org.graalvm.polyglot.HostAccess;
 
@@ -121,6 +123,18 @@ public class EventHeadersImpl implements EventHeaders {
 
     @Override
     @HostAccess.Export
+    public String partnerNetworkNodeId() {
+        return eventHeaders.getPartnerNetworkNodeId();
+    }
+
+    @Override
+    @HostAccess.Export
+    public String businessObjectTypeId() {
+        return eventHeaders.getBusinessObjectTypeId();
+    }
+
+    @Override
+    @HostAccess.Export
     public String contextualOwner() {
         return eventHeaders.getContextualOwner();
     }
@@ -132,8 +146,9 @@ public class EventHeadersImpl implements EventHeaders {
      */
     @Override
     @HostAccess.Export
-    public List<CompanyMembership> companyMemberships() {
-        return tokenClient.getCompanyMemberships();
+    public TLCollection<CompanyMembership> companyMemberships() {
+        List<CompanyMembership> memberships = tokenClient.getCompanyMemberships();
+        return new TLCollectionImpl<>(memberships);
     }
 
     /**
@@ -143,8 +158,9 @@ public class EventHeadersImpl implements EventHeaders {
      */
     @Override
     @HostAccess.Export
-    public List<ApplicationMembership> applicationMemberships() {
-        return tokenClient.getApplicationMemberships();
+    public TLCollection<ApplicationMembership> applicationMemberships() {
+        List<ApplicationMembership> memberships = tokenClient.getApplicationMemberships();
+        return new TLCollectionImpl<>(memberships);
     }
 
     /**
@@ -154,8 +170,9 @@ public class EventHeadersImpl implements EventHeaders {
      */
     @Override
     @HostAccess.Export
-    public List<ProcessNetworkMembership> processNetworkMemberships() {
-        return tokenClient.getProcessNetworkMemberships();
+    public TLCollection<ProcessNetworkMembership> processNetworkMemberships() {
+        List<ProcessNetworkMembership> memberships = tokenClient.getProcessNetworkMemberships();
+        return new TLCollectionImpl<>(memberships);
     }
 
     /**
@@ -165,10 +182,10 @@ public class EventHeadersImpl implements EventHeaders {
      */
     @Override
     @HostAccess.Export
-    public List<CallStackEntry> stack() {
+    public TLCollection<CallStackEntry> stack() {
         if (stack == null) {
             stack = callStackUtils.buildStack(eventHeaders);
         }
-        return stack;
+        return new TLCollectionImpl<>(stack);
     }
 }

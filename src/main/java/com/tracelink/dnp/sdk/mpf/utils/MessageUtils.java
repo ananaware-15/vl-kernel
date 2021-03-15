@@ -183,6 +183,8 @@ public class MessageUtils {
                 .withTraceId(dnpMessageHeaderInternal.getTraceId())
                 .withContextualOwner(dnpMessageHeaderInternal.getContextualOwner())
                 .withProcessNetworkId(dnpMessageHeaderInternal.getProcessNetworkId())
+                .withPartnerNetworkNodeId(dnpMessageHeaderInternal.getPartnerNetworkNodeId())
+                .withBusinessObjectTypeId(dnpMessageHeaderInternal.getBusinessObjectTypeId())
                 .withContext(contextV2)
                 .withIsMock(false)
                 .withAdditionalProperty(EventUtils.HEADER_MESSAGE_TYPE_KEY, mpfHeaderInternal.getInputMessageType());
@@ -205,11 +207,33 @@ public class MessageUtils {
         dnpMessageHeaderInternal.setAppName(contextV2.getAppName());
         dnpMessageHeaderInternal.setDataSpace(headerV2.getDataspace());
         dnpMessageHeaderInternal.setProcessNetworkId(headerV2.getProcessNetworkId());
+        dnpMessageHeaderInternal.setPartnerNetworkNodeId(headerV2.getPartnerNetworkNodeId());
+        dnpMessageHeaderInternal.setBusinessObjectTypeId(headerV2.getBusinessObjectTypeId());
         dnpMessageHeaderInternal.setContextualOwner(headerV2.getContextualOwner());
         dnpMessageHeaderInternal.setAuthzToken(contextV2.getAuthzToken());
         dnpMessageHeaderInternal.setSpanId(headerV2.getSpanId());
         dnpMessageHeaderInternal.setTraceId(headerV2.getTraceId());
         dnpMessageHeaderInternal.setStack(headerV2.getStack());
+        return dnpMessageHeaderInternal;
+    }
+
+    /**
+     * The method to create DNP message header based on HeadersInternalRequestHeaderV2
+     *
+     * @param headerV2         HeadersInternalRequestHeaderV2
+     * @param authzToken       AuthzToken for a message timer
+     * @param licensePlate     LicensePlate for a message timer
+     * @param localizationCode LocalizationCode for a message timer
+     * @return DNP Message header
+     */
+    public static DNPMessageHeaderInternal createDNPTimerMessageHeader(HeadersInternalRequestHeaderV2 headerV2,
+                                                                       String authzToken, String licensePlate,
+                                                                       String localizationCode) {
+        DNPMessageHeaderInternal dnpMessageHeaderInternal = createDNPMessageHeader(headerV2);
+
+        dnpMessageHeaderInternal.setAuthzToken(authzToken);
+        dnpMessageHeaderInternal.setLicensePlate(licensePlate);
+        dnpMessageHeaderInternal.setLocalizationCode(localizationCode);
         return dnpMessageHeaderInternal;
     }
 

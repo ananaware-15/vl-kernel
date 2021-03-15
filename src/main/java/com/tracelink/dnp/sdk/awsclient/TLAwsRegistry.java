@@ -23,8 +23,9 @@ public class TLAwsRegistry {
      * @param moduleContext module context
      * @return TLAWsclient
      */
-    public static Try<TLAwsClient> getClient(ContextLogger contextLogger, ModuleContext moduleContext) {
+    public static synchronized Try<TLAwsClient> getClient(ContextLogger contextLogger, ModuleContext moduleContext) {
         if (awsConfig == null) {
+            contextLogger.debug("Registering AWS Configuration - {}", moduleContext.getModuleName());
             registerAwsConfig(contextLogger)
                     .onSuccess(config -> awsConfig = config);
         }
@@ -35,7 +36,7 @@ public class TLAwsRegistry {
                         .withContextLogger(contextLogger)
                         .withModuleContext(moduleContext)
                         .build())
-                .onSuccess(tlAwsClient -> contextLogger.debug("Instantiated TLAwsClient"))
+                .onSuccess(tlAwsClient -> contextLogger.trace("Instantiated TLAwsClient"))
                 .onFailure(ex -> contextLogger.error("Failed to instantiate TLAwsClient", ex));
     }
 
@@ -44,7 +45,7 @@ public class TLAwsRegistry {
                 .map(ModuleContext::getAws)
                 .filter(StringUtils::isNotEmpty)
                 .recoverWith(throwable -> getDefaultAwsConfig())
-                .onSuccess(config -> contextLogger.info("TLAwsClient configuration: " + config))
+                .onSuccess(config -> contextLogger.trace("TLAwsClient configuration: " + config))
                 .flatMap(config -> Yaml.decodeValue(config, AwsConfig.class)
                         .recoverWith(ex -> Json.IMPL.decodeValueRelaxed(config, AwsConfig.class)))
                 .onFailure(ex -> contextLogger.error("Failed to get TLAwsClient Configuration", ex));

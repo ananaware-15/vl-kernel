@@ -17,14 +17,13 @@
 (function (global) {
     'use strict';
 
-    const io = global.io;
-
-    function Module(id, parent) {
+    function Module(id, parent, io) {
         this.id = id;
         this.parent = parent;
         this.children = [];
         this.filename = id.toString();
         this.loaded = false;
+        this.io = io
 
         Object.defineProperty(this, 'exports', {
             get: function () {
@@ -46,61 +45,96 @@
         }.bind(this);
     }
 
-    Module._load = function _load(uri, parent, main) {
-        const module = new Module(uri, parent);
+    Module.createRoot = function createRoot(moduleIo) {
+        global.root = new Module('<root>', undefined, moduleIo)
 
-        if (!main) {
-            const body = io.readFile(uri, !!main);
-            const dir = io.getParent(uri);
+    }
 
-            let sourceURL = '<unknown>';
+    Module._loadMain = function _loadMain(uri, body) {
+        const module = new Module(uri, global.root);
+        const dir = global.root.io.getParent(uri);
+        let sourceURL = '<unknown>';
 
-            switch (io.uriGetScheme(uri)) {
-                case 'jar':
-                    sourceURL = io.uriGetPath(uri).substr(1);
-                    break;
-                case 'file':
-                    sourceURL = io.uriGetPath(uri);
-                    break;
-            }
-
-            // wrap the module with a eval statement instead of Function object so we
-            // can preserve the correct line numbering during exceptions
-            const func = load({
-                script: '(function (exports, require, module, __filename, __dirname) { ' + body + '\n});',
-                name: sourceURL
-            });
-
-            func.apply(module, [module.exports, module.require, module, module.filename, dir]);
-            module.loaded = true;
-            module.main = main;
-            return module.exports;
-
-        } else {
-            // wrap the module with a eval statement instead of Function object so we
-            // can preserve the correct line numbering during exceptions
-            // const func = global.load({
-            //     script: '(function (exports, require, module, __filename, __dirname) JSON);',
-            //     name: '<main>'
-            // });
-
-            // func.apply(module, [module.exports, module.require, module, module.filename, io.getCwd()]);
-            module.loaded = true;
-            module.main = main;
-            return module.exports;
+        switch (global.root.io.uriGetScheme(uri)) {
+            case 'jar':
+                sourceURL = global.root.io.uriGetPath(uri).substr(1);
+                break;
+            case 'file':
+                sourceURL = global.root.io.uriGetPath(uri);
+                break;
         }
+
+        // wrap the module with a eval statement instead of Function object so we
+        // can preserve the correct line numbering during exceptions
+        const func = load({
+            script: '(function (exports, require, module, __filename, __dirname) { ' + body + '\n});',
+            name: sourceURL
+        });
+
+        func.apply(module, [module.exports, module.require, module, module.filename, dir]);
+        module.loaded = true;
+        module.main = true;
+        return module.exports;
     };
 
-    Module.runMain = function runMain() {
-        // const uri = Require.resolve(main);
+    Module._loadScript = function _loadScript(name, body) {
+        const module = new Module(name, global.root);
+        // wrap the module with a eval statement instead of Function object so we
+        // can preserve the correct line numbering during exceptions
+        const func = load({
+            script: '(function (exports, require, module, __filename, __dirname) { ' + body + '\n});',
+            name: name
+        });
 
-        // if (!uri) {
-        //     throw new ModuleError('Module "' + main + '" was not found', 'MODULE_NOT_FOUND');
-        // }
-        return Module._load("<main>", undefined, true, undefined);
+        func.apply(module, [module.exports, module.require, module, module.filename, global.root.io.getCwd()]);
+        module.loaded = true;
+        module.main = true;
+        return module.exports;
+    };
+
+    Module._load = function _load(uri, parent, main) {
+        const module = new Module(uri, parent);
+        const body = global.root.io.readFile(uri, !!main);
+        const dir = global.root.io.getParent(uri);
+
+        let sourceURL = '<unknown>';
+
+        switch (global.root.io.uriGetScheme(uri)) {
+            case 'jar':
+                sourceURL = global.root.io.uriGetPath(uri).substr(1);
+                break;
+            case 'file':
+                sourceURL = global.root.io.uriGetPath(uri);
+                break;
+        }
+
+        // wrap the module with a eval statement instead of Function object so we
+        // can preserve the correct line numbering during exceptions
+        const func = load({
+            script: '(function (exports, require, module, __filename, __dirname) { ' + body + '\n});',
+            name: sourceURL
+        });
+
+        func.apply(module, [module.exports, module.require, module, module.filename, dir]);
+        module.loaded = true;
+        module.main = main;
+        return module.exports;
+    };
+
+    Module.runMain = function runMain(main) {
+        const uri = Require.resolve(main);
+
+        if (!uri) {
+            throw new ModuleError('Module "' + main + '" was not found', 'MODULE_NOT_FOUND');
+        }
+        return Module._load(uri, undefined, true, undefined);
     };
 
     function Require(id, parent) {
+        if (global[id]) {
+            return global[id]
+        }
+
         const uri = Require.resolve(id, parent);
 
         if (!uri) {
@@ -109,9 +143,9 @@
 
         if (Require.cache[uri]) {
             return Require.cache[uri];
-        } else if (io.uriGetPath(uri).endsWith('.js')) {
+        } else if (global.root.io.uriGetPath(uri).endsWith('.js')) {
             return Module._load(uri, parent);
-        } else if (io.uriGetPath(uri).endsWith('.json')) {
+        } else if (global.root.io.uriGetPath(uri).endsWith('.json')) {
             return loadJSON(uri);
         }
     }
@@ -121,7 +155,7 @@
         let start = id.substring(0, 2);
         for (let i = 0; i < roots.length; ++i) {
             let root = roots[i];
-            
+
             let result;
             try {
                 // node_modules do not start with a prefix
@@ -131,7 +165,7 @@
                     const jsResolve = resolveAsFile(id, root, '.js')
                     const jsonResolve = resolveAsFile(id, root, '.json')
                     const dirResolve = resolveAsDirectory(id, root);
-                    
+
                     result = jsResolve || jsonResolve || dirResolve;
                 }
             } catch (ex) {
@@ -151,11 +185,11 @@
         }
 
         // always prepend the current parent dir
-        return [io.uriResolve(parent.id, '.')].concat(Require.paths());
+        return [global.root.io.uriResolve(parent.id, '.')].concat(Require.paths());
     }
 
     function parsePaths(prefix, paths, suffix) {
-        
+
         const out = [];
         if (!paths) {
             return out;
@@ -168,7 +202,7 @@
             if (p) {
                 // all paths need to be absolute
                 if (p.indexOf('./') === 0) {
-                    let cwd = io.getCwd();
+                    let cwd = global.root.io.getCwd();
                     if (cwd.length > 0) {
                         if (cwd[cwd.length - 1] !== '/') {
                             cwd += '/';
@@ -186,9 +220,9 @@
     Require.paths = function () {
         let r = []
             // current working dir
-            .concat(parsePaths('file://', io.getCwd()))
+            .concat(parsePaths('file://', global.root.io.getCwd()))
             // module root directory
-            .concat(parsePaths('file://', io.getRootDirectory()))
+            .concat(parsePaths('file://', global.root.io.getRootDirectory()))
             // classpath resources
             .concat('jar://')
 
@@ -203,7 +237,7 @@
     global.require = Require;
 
     function loadJSON(uri) {
-        const json = JSON.parse(io.readFile(uri));
+        const json = JSON.parse(global.root.io.readFile(uri));
         Require.cache[uri] = json;
         return json;
     }
@@ -215,7 +249,7 @@
 
         let nmResolve = null
         try {
-            nmResolve = (root ? resolveAsNodeModule(id, io.getParent(root)) : false);
+            nmResolve = (root ? resolveAsNodeModule(id, global.root.io.getParent(root)) : false);
         } catch (ex) {
             //console.error("ailed to resolve as module")
         }
@@ -226,65 +260,65 @@
     function resolveAsDirectory(id, root) {
         let base = root ? [root, id].join('/') : id;
         const struri = ([base, 'package.json'].join('/'))
-        const uri = io.uri(struri);
-        
-        if (io.exists(uri)) {
-            
-            const body = io.readFile(uri);
-            
+        const uri = global.root.io.uri(struri);
+
+        if (global.root.io.exists(uri)) {
+
+            const body = global.root.io.readFile(uri);
+
             const package_ = JSON.parse(body);
-            
+
             // add alias to alias cache
             if (package_.es4xAlias) {
                 console.log('Loading alias');
                 for (let k in package_.es4xAlias) {
-                    
+
                     if (package_.es4xAlias.hasOwnProperty(k)) {
-                        
+
                         const urikeystr = ([base, 'node_modules', k].join('/'))
-                        let key = io.uri(urikeystr);
+                        let key = global.root.io.uri(urikeystr);
                         if (Require.alias[key]) {
                             console.warn('Replacing alias [' + key + ']');
                         }
-                        
+
                         const urialiaskeystr = [base, package_.es4xAlias[k]].join('/')
-                        Require.alias[key] = io.uri(urialiaskeystr);
+                        Require.alias[key] = global.root.io.uri(urialiaskeystr);
                         console.log(key + ' => ' + Require.alias[key]);
                     }
                 }
             }
-            
+
             // resolve main if present
             if (package_.main) {
-                
+
                 return (resolveAsFile(package_.main, base) ||
                     resolveAsDirectory(package_.main, base));
             }
-            
+
             // if no package.main exists, look for index.js
             return resolveAsFile('index.js', base);
         }
-        
+
         return resolveAsFile('index.js', base);
     }
 
     function resolveAsFile(id, root, ext) {
         let uri;
         if (id.length > 0 && id[0] === '/') {
-            
-            uri = io.uri('file://' + normalizeName(id, ext)).normalize();
-            
-            if (!io.exists(uri)) {
+
+            uri = global.root.io.uri('file://' + normalizeName(id, ext)).normalize();
+
+            if (!global.root.io.exists(uri)) {
                 return resolveAsDirectory('file://' + id);
             }
         } else {
             let struri = root ? [root, normalizeName(id, ext)].join('/') : normalizeName(id, ext)
-            uri = io.uri(struri);
+            uri = global.root.io.uri(struri);
         }
 
         // perform alias
         uri = Require.alias[uri] || uri;
-        if (io.exists(uri) && io.isFile(uri)) {
+        if (global.root.io.exists(uri) && global.root.io.isFile(uri)) {
             return uri;
         }
     }

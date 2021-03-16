@@ -56,6 +56,7 @@ import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.observers.TestObserver;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.cli.Argument;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.After;
@@ -100,7 +101,7 @@ import static org.mockito.Mockito.when;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({com.tracelink.dnp.sdk.utils.Schedulers.class})
+@PrepareForTest({Schedulers.class})
 public class TLDBDelegatorTrueQueryTest {
 
     private ContextLogger logger = DnpLoggerFactory.builder().createLogger("TLDBDelegatorTest");

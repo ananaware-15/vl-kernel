@@ -6,9 +6,11 @@ import com.tracelink.dnp.api.context.SQSClient;
 import com.tracelink.dnp.api.context.SQSSubscriber;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.utils.TLThreadHelper;
 import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.Completable;
+import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
+import io.reactivex.schedulers.Schedulers;
 import software.amazon.awssdk.services.sqs.model.Message;
 import software.amazon.awssdk.services.sqs.model.ReceiveMessageRequest;
 
@@ -86,7 +88,10 @@ public class SQSSubscriberIml implements SQSSubscriber, Runnable {
             throw new NullPointerException("queue name and queue url is empty, at least provide one");
         }
         init();
-        TLThreadHelper.submit(this);
+
+        Completable.fromRunnable(this)
+                .subscribeOn(Schedulers.io())
+                .subscribe();
     }
 
     /**

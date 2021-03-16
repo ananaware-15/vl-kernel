@@ -5,7 +5,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
-import com.tracelink.dnp.sdk.context.worldview.ElasticsearchClientImpl;
+import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
@@ -138,6 +138,10 @@ public class ClientFactoryTest {
     @Test
     public void testLoadMappingsIntoElasticsearch() throws Exception {
 
+        var testMapping = BaseElasticsearchClientTest.getTestElasticsearchMapping(contextLogger);
+        PowerMockito.spy(ElasticsearchUtils.class);
+        BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(vertx, "appName", contextLogger))
+                .willReturn(testMapping);
         List<AcknowledgedResponse> response = ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient,
                 vertx, "appName", contextLogger);
         assertTrue(response.get(0).isAcknowledged());

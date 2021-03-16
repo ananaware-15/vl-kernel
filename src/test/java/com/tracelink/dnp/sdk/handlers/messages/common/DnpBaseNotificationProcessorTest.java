@@ -32,9 +32,6 @@ import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-
 /**
  * The test class for DnpBaseNotificationProcessor
  *
@@ -44,7 +41,6 @@ import java.util.concurrent.Executors;
 public class DnpBaseNotificationProcessorTest {
 
     public Vertx vertx;
-    public ExecutorService threadPool;
     public com.tracelink.dnp.utils.parser.JsonObject moduleConfig;
     public ModuleContext moduleContext;
     public String licensePlate;
@@ -66,7 +62,6 @@ public class DnpBaseNotificationProcessorTest {
     @Before
     public void init() {
         vertx = Vertx.vertx();
-        threadPool = Executors.newFixedThreadPool(1);
         moduleContext = ConfigUtilsForTest.getGeneralModuleContext();
         moduleConfig = new JsonObject(moduleContext.getConfigMap());
         licensePlate = "default";
@@ -106,7 +101,6 @@ public class DnpBaseNotificationProcessorTest {
         TLMessageHandlerRegistry registry = new TLMessageHandlerRegistry();
         DnpMessageProcessorBuilder messageProcessorBuilder = new DnpMessageProcessorBuilder()
                 .withVertx(vertx)
-                .withThreadPool(threadPool)
                 .withModuleConfig(moduleConfig)
                 .withModuleContext(moduleContext)
                 .withLicensePlate(licensePlate);
@@ -128,7 +122,6 @@ public class DnpBaseNotificationProcessorTest {
     public void prefixFQNTest() {
         DnpMessageProcessorBuilder messageProcessorBuilder = new DnpMessageProcessorBuilder()
             .withVertx(vertx)
-            .withThreadPool(threadPool)
             .withModuleConfig(moduleConfig)
             .withModuleContext(moduleContext)
             .withLicensePlate(licensePlate);

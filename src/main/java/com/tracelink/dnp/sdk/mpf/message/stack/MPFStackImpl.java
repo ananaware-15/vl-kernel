@@ -11,9 +11,9 @@ package com.tracelink.dnp.sdk.mpf.message.stack;
 import com.tracelink.dnp.api.context.messages.MPFStack;
 import com.tracelink.dnp.api.context.messages.MPFStackEntry;
 import com.tracelink.dnp.sdk.exceptions.StackEmptyException;
+import org.graalvm.polyglot.HostAccess;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 
@@ -36,6 +36,7 @@ public class MPFStackImpl implements MPFStack {
     }
 
     @Override
+    @HostAccess.Export
     public MPFStackEntry peek() {
         if (null == stack || stack.isEmpty()) {
             throw new StackEmptyException("Cannot peek on an empty stack");
@@ -44,11 +45,13 @@ public class MPFStackImpl implements MPFStack {
     }
 
     @Override
+    @HostAccess.Export
     public boolean isEmpty() {
         return null == stack || stack.isEmpty();
     }
 
     @Override
+    @HostAccess.Export
     public MPFStackEntry pop() {
         if (null == stack || stack.isEmpty()) {
             throw new StackEmptyException("Cannot pop on an empty stack");

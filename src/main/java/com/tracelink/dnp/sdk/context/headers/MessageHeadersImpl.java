@@ -4,10 +4,12 @@ import com.tracelink.dnp.api.context.headers.CallStackEntry;
 import com.tracelink.dnp.api.context.headers.MessageHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
+import com.tracelink.dnp.api.util.TLCollection;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
+import com.tracelink.dnp.sdk.utils.TLCollectionImpl;
 import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.HostAccess;
 
@@ -93,17 +95,29 @@ public class MessageHeadersImpl implements MessageHeaders {
 
     @Override
     @HostAccess.Export
+    public String partnerNetworkNodeId() {
+        return eventHeaders.getPartnerNetworkNodeId();
+    }
+
+    @Override
+    @HostAccess.Export
+    public String businessObjectTypeId() {
+        return eventHeaders.getBusinessObjectTypeId();
+    }
+
+    @Override
+    @HostAccess.Export
     public String contextualOwner() {
         return eventHeaders.getContextualOwner();
     }
 
     @Override
     @HostAccess.Export
-    public List<CallStackEntry> stack() {
+    public TLCollection<CallStackEntry> stack() {
         if (stack == null) {
             stack = callStackUtils.buildStack(eventHeaders);
         }
-        return stack;
+        return new TLCollectionImpl<>(stack);
     }
 
     private String fromMPFContext(Function<MPFContext, String> func) {

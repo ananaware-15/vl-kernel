@@ -22,6 +22,7 @@ import com.tracelink.wv.common.model.query.terms.Open;
 import com.tracelink.wv.common.model.query.terms.OpenClosed;
 import com.tracelink.wv.common.model.query.terms.OrderByBuilder;
 import io.reactivex.Single;
+import org.apache.commons.lang3.ArrayUtils;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -215,6 +216,10 @@ public class TLDBQueryConverter implements QueryBuilder {
                     Equals wvTerm;
                     String schemaId = toEffectiveSchemaId(term.getSchemaId());
                     String attributeName = term.getAttributeName();
+                    if (ArrayUtils.isEmpty(term.getConstants()) || term.getConstants()[0] == null) {
+                        throw new UnsupportedOperationException("unsupported type: term constant missing or null");
+                    }
+
                     Object constant = term.getConstants()[0];
                     if (constant instanceof String) {
                         wvTerm = equal(schemaId, attributeName, (String) constant);

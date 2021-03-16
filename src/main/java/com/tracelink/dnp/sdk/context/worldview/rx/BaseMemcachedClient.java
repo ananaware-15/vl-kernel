@@ -45,9 +45,7 @@ public class BaseMemcachedClient extends BaseWorldviewClient {
                 doc -> {
                     try {
                         Map<String,Object> docAsMap = Json.decodeValue(doc.getValue(), Map.class).get();
-                        String payload = (String) docAsMap.get("payload");
-                        var payloadAsMap = (Map<String, Object>) Json.decodeValue(payload, Map.class).get();
-                        var accessControlFields = getAccessControlFields(payloadAsMap);
+                        var accessControlFields = getAccessControlFields(docAsMap);
                         validateAccessControl(doc.getKey(), accessControlFields);
                         return Try.of(() -> true);
                     } catch (Throwable t) {

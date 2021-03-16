@@ -7,6 +7,7 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.models.HelloRequest;
+import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -34,25 +35,7 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
     private final String handler = Try.of(() ->
             Files.readString(Paths.get("src/test/resources/js/entity/asyncExecute.js"))).get();
     private final String handlerWithContext =
-            "function handleEvent(context, event) {\n" +
-                    "    if (event.message === 'fail') {\n" +
-                    "        throw new Error(event.message);\n" +
-                    "    }\n" +
-                    "\n" +
-                    "    var data = {\n" +
-                    "        'message': 'handleEvent-' + event.message + context.log().getLicensePlate()\n" +
-                    "    };" +
-                    "\n" +
-                    "    return new Promise((resolve, reject) => {\n" +
-                    "        setTimeout(function() {\n" +
-                    "            if (event.message === 'reject') {\n" +
-                    "                reject(new Error(event.message));\n" +
-                    "            } else {\n" +
-                    "                resolve(data);\n" +
-                    "            }\n" +
-                    "        }, 0);\n" +
-                    "    });\n" +
-                    "}";
+            ResourceUtils.loadResource("/js/context/js/rx/javaScriptClientRxImplTest.js", getClass());
 
     @Test(timeout = TIMEOUT)
     public void executeSuccess() {

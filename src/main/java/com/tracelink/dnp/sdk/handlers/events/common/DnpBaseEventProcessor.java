@@ -589,6 +589,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .withLocalizationCode(eventHeaders.localizationCode())
                 .withOwnerId(eventHeaders.ownerId())
                 .withProcessNetworkId(eventHeaders.processNetworkId())
+                .withPartnerNetworkNodeId(eventHeaders.partnerNetworkNodeId())
+                .withBusinessObjectTypeId(eventHeaders.businessObjectTypeId())
                 .withContextualOwner(eventHeaders.contextualOwner());
 
         DeliveryOptions options = new DeliveryOptions();

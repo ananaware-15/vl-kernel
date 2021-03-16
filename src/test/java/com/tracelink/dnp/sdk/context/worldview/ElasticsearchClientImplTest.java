@@ -65,6 +65,10 @@ public class ElasticsearchClientImplTest {
     private static ElasticsearchClientImpl elasticsearchClient;
     private static ModuleContext moduleContext;
     private static ContextLogger contextLogger;
+    private static String ownerId = "prometheus";
+    private static String appName = "ESClientApp-Tester";
+    private static String dataspace = "default";
+    private final String compartmentPrefix = ownerId + "_" + appName + "_" + dataspace + "_";
 
     @BeforeClass
     public static void startContainers() throws Exception {
@@ -89,11 +93,9 @@ public class ElasticsearchClientImplTest {
 
 
         EventHeaders eventHeadersMock = Mockito.mock(EventHeaders.class);
-        String ownerId = "prometheus";
+        
         Mockito.when(eventHeadersMock.ownerId()).thenReturn(ownerId);
-        String appName = "ESClientApp-Tester";
         Mockito.when(eventHeadersMock.appName()).thenReturn(appName);
-        String dataspace = "default";
         Mockito.when(eventHeadersMock.dataSpace()).thenReturn(dataspace);
         WvAccessControls wvAccessControls = Mockito.mock(WvAccessControls.class);
 
@@ -340,7 +342,7 @@ public class ElasticsearchClientImplTest {
     @Test
     public void testDelete() {
         BulkResponse deleteReponse = elasticsearchClient
-                .delete(ESIndexTypeEnum.MUTABLE, List.of("dnpPlayer_00001"))
+                .delete(ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "dnpPlayer_00001"))
                 .get();
 
         Assert.assertEquals(RestStatus.OK,deleteReponse.getItems()[0].status());
@@ -349,7 +351,7 @@ public class ElasticsearchClientImplTest {
     @Test
     public void testDeleteNonExistingDocument() {
         BulkResponse deleteReponse = elasticsearchClient
-                .delete(ESIndexTypeEnum.MUTABLE, List.of("random_id"))
+                .delete(ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "random_id"))
                 .get();
 
         Assert.assertEquals(RestStatus.NOT_FOUND,deleteReponse.getItems()[0].status());

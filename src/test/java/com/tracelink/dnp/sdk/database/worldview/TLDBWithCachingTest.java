@@ -86,7 +86,7 @@ import static org.mockito.Mockito.when;
  */
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PrepareForTest({BackendRegistries.class, Schedulers.class})
+@PrepareForTest({BackendRegistries.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 @Ignore
 public class TLDBWithCachingTest implements QueryBuilder {
@@ -95,8 +95,7 @@ public class TLDBWithCachingTest implements QueryBuilder {
     private static final String ENV = "local";
 
 
-    VertxOptions options = new VertxOptions();
-    Vertx vertx = null;
+    private final Vertx vertx = Vertx.vertx();
 
     static LoggingConfiguration loggingConfiguration = new LoggingConfiguration();
     static {
@@ -127,9 +126,7 @@ public class TLDBWithCachingTest implements QueryBuilder {
 
     @Before
     public void before() throws Exception {
-        options.setBlockedThreadCheckInterval(900000000);
-        vertx = Vertx.vertx(options);
-        TestUtils.setupThreading();
+        //TestUtils.setupThreading();
 
         //database1 = newTLDatabaseRx("endToEndTest", DB_NAME_1);
         tlDatabaseRx1 = newTLDatabaseRx("localhost", "9000", "endToEndTest", DB_NAME_1);
@@ -181,8 +178,8 @@ public class TLDBWithCachingTest implements QueryBuilder {
         tldbDelegator = buildTLDBDelegator(tlDatabaseRx1, cacheAdapter);
         System.out.println("Created new tldbDelegator " + tldbDelegator);
 
-        System.out.println("Setting up scheduler threading");
-        TestUtils.setupThreading();
+        //System.out.println("Setting up scheduler threading");
+        //TestUtils.setupThreading();
     }
 
     /*
@@ -355,7 +352,7 @@ public class TLDBWithCachingTest implements QueryBuilder {
 
         JsonObject userJsonObject = JsonObject.fromJson(user).get();
 
-        int numThreads = 10;
+        int numThreads = 3;
         int numIterations = 5;
 
         Integer startingAge = userJsonObject.getInteger("age");
@@ -415,11 +412,14 @@ public class TLDBWithCachingTest implements QueryBuilder {
 
         long readCounts = readCallResults.stream().filter(s -> s.contains(" got ")).count();
         Assert.assertEquals(numThreads * numIterations, readCounts);
+
+        System.out.println(String.format("expected %d read responses, got %d", numThreads*numIterations, readCounts));
+
         Assert.assertFalse(readCallResults.stream().anyMatch(s -> s.equals(NULL_RESULT_MARKER)));
     }
 
     @Test
-    public void testReadAndThenWrite() throws InterruptedException {
+    public void testReadAndThenWrite() throws InterruptedException, OptimisticLockingException {
         System.out.println("Running testConcurrentReadsAndWrites");
         String user = ResourceUtils.loadResource("data/cache/dnp-user-readthencreate.json");
         String id = UUID.randomUUID().toString();
@@ -429,32 +429,13 @@ public class TLDBWithCachingTest implements QueryBuilder {
 
         JsonObject userJsonObject = JsonObject.fromJson(user).get();
 
-        int numThreads = 1;
-        int numIterations = 1;
-
-        Integer startingAge = userJsonObject.getInteger("age");
-        System.out.println("starting age " + startingAge);
-        Queue<String> readCallResults = new ConcurrentLinkedQueue<String>();
-
-        ExecutorService executor = Executors.newFixedThreadPool(numThreads);
-        String NULL_RESULT_MARKER = "*** NULL  document returned ***";
-
         ReadResultEntry rre = readRecord(pk);
         if (rre == null) {
-            try {
-                createRecord(userJsonObject.toString());
-            } catch (OptimisticLockingException oe) {
-                System.out.println("*** caught ole ***");
-                System.out.println("*** end payload ***");
-                rre = readRecord(pk);
-            }
+            createRecord(userJsonObject.toString());
         }
 
         rre = readRecord(pk);
         System.out.println(rre.primaryKey().get());
-
-        executor.shutdown();
-        executor.awaitTermination(2, TimeUnit.MINUTES);
     }
 
     private String createRecord(String user) throws OptimisticLockingException {

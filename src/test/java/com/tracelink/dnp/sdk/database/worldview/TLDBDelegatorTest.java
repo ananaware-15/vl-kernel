@@ -37,13 +37,17 @@ import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.Guid;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.After;
+import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mockito;
+import org.mockito.invocation.InvocationOnMock;
+import org.mockito.stubbing.Answer;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -61,6 +65,7 @@ import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositive
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.randomKey;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -74,7 +79,7 @@ import static org.mockito.Mockito.when;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({com.tracelink.dnp.sdk.utils.Schedulers.class})
+@PrepareForTest({Schedulers.class})
 public class TLDBDelegatorTest {
 
     private ContextLogger logger = DnpLoggerFactory.builder().createLogger("TLDBDelegatorTest");
@@ -105,7 +110,7 @@ public class TLDBDelegatorTest {
                 .thenReturn(Single.just(Map.of()));
 
         when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
-        
+
         dbConfig = DbConfig.builder()
                            .setAppName(APP_NAME)
                            .setDataspace(DATASPACE)
@@ -237,7 +242,7 @@ public class TLDBDelegatorTest {
     }
 
     @Test
-    public void queryTest() {
+    public void query_keysOnly_keyFormat_is_primary_key() {
         TLDBDelegator.ReadContextPack readContextPack = new TLDBDelegator.ReadContextPack()
                 .setReadContext(mockReadContext())
                 .setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class))
@@ -267,6 +272,24 @@ public class TLDBDelegatorTest {
         String pagingInfo = null;
         Query query = Filters.query(Filters.equal(schemaId, "index-username", "sam"));
         query.setMaximumResults(5);
+        query.setKeyFormat(Query.KeyFormat.OBJECT_ID);
+
+        Mockito.doAnswer(new Answer<Single<com.tracelink.wv.client.result.ReadResult>>() {
+            @Override
+            public Single<com.tracelink.wv.client.result.ReadResult> answer(final InvocationOnMock invocation) {
+                final Object[] args = invocation.getArguments();
+                com.tracelink.wv.common.model.query.Query q = (com.tracelink.wv.common.model.query.Query) args[0];
+                com.tracelink.wv.common.model.context.ReadContext rc =
+                        (com.tracelink.wv.common.model.context.ReadContext) args[1];
+                //ensure the query is being sent to DB with
+                //  keysOnly == true and keyFormat == PRIMARY_KEY
+                assertTrue("expected keyOnly query, but it wasnt", rc.isKeyOnly());
+                assertTrue("expected keyFormat==PRIMARY_KEY, but it wasnt",
+                           q.getKeyFormat().equals(com.tracelink.wv.common.model.query.Query.KeyFormat.PRIMARY_KEY));
+                return Single.just(wvClientReadResult);
+            }
+        }).when(internalTLDB).query(any(com.tracelink.wv.common.model.query.Query.class),
+                                         any(com.tracelink.wv.common.model.context.ReadContext.class));
 
         Single<ReadResult> result = delegator.query(query, readContextPack);
         result.doOnSuccess(r -> {
@@ -274,7 +297,9 @@ public class TLDBDelegatorTest {
         }).doOnError(t -> t.printStackTrace())
               .test().assertNoErrors();
 
-        verify(internalTLDB, times(1)).query(any(com.tracelink.wv.common.model.query.QueryWithScope.class),
+
+        verify(internalTLDB, times(1))
+                .query(any(com.tracelink.wv.common.model.query.QueryWithScope.class),
                                              any(com.tracelink.wv.common.model.context.ReadContext.class));
         verify(cacheAdapter, times(1)).getWithLoader(any(Set.class),any(TLDBDataLoader.class),any(ContextLogger.class));
     }

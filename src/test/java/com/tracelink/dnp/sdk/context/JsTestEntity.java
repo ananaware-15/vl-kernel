@@ -28,7 +28,7 @@ public class JsTestEntity extends JsEntity {
                         DnpContextJs dnpContextJs,
                         String funcName,
                         ModuleContext moduleContext) {
-        super(sourceCodeLocation, moduleContext);
+        super(sourceCodeLocation, Lists.newArrayList(funcName), moduleContext);
 
         this.graalContextPool = graalContextPool;
         this.dnpContextJs = dnpContextJs;

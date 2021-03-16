@@ -47,7 +47,8 @@ import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
-import com.tracelink.dnp.sdk.utils.Schedulers;
+import io.reactivex.Scheduler;
+import io.reactivex.schedulers.Schedulers;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.RxUtils;
@@ -644,7 +645,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject>
         // TODO Fix Error Returned From Blocking Handler, When wrapped in RX-Utils they by default result in a
         //  completion error
         return Single.fromCallable(() -> handleNonRxEvent(input, request, topic))
-                .subscribeOn(Schedulers.get(moduleContext).io());
+                .subscribeOn(Schedulers.io());
     }
 
     /**
@@ -668,6 +669,7 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject>
                                                        T request, String topic) {
 
         return Single.just(input)
+                .observeOn(Schedulers.io())
                 .doOnSuccess(in -> logRequest(in.handlerContext().log(), topic, request))
                 .flatMap(in -> useReactive
                                ? handleRxEvent(in, request, topic)

@@ -37,7 +37,14 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.config.TLKafkaConsumerConfig;
 import com.tracelink.kafka.client.config.TLKafkaProducerConfig;
 import com.tracelink.kafka.client.util.AWSKafkaUtil;
-
+import io.reactivex.Completable;
+import io.reactivex.Observable;
+import io.reactivex.Single;
+import io.reactivex.disposables.Disposable;
+import io.vertx.reactivex.core.Vertx;
+import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
+import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
+import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
 import org.apache.kafka.common.TopicPartition;
@@ -49,15 +56,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 
-import io.reactivex.Completable;
-import io.reactivex.Observable;
-import io.reactivex.Single;
-import io.reactivex.disposables.Disposable;
-import io.vertx.reactivex.core.Vertx;
-import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
-import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
-import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
-
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 
 /**
@@ -65,23 +63,23 @@ import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
  */
 public class MPFConsumer {
 
-    private Vertx vertx;
-    private ModuleContext moduleContext;
-    private ContextLogger contextLogger;
-    private MPFConsumerConfig config;
-    private PrefixLookupManager prefixLookupManager;
-    private MPFConfigRetriever mpfConfigRetriever;
-    private TLMessageHandlerRegistry messageHandlerRegistry;
+    private final Vertx vertx;
+    private final ModuleContext moduleContext;
+    private final ContextLogger contextLogger;
+    private final MPFConsumerConfig config;
+    private final PrefixLookupManager prefixLookupManager;
+    private final MPFConfigRetriever mpfConfigRetriever;
+    private final TLMessageHandlerRegistry messageHandlerRegistry;
     private KafkaConsumer kafkaConsumer;
     private KafkaProducer kafkaProducer;
-    private MPFS3Helper mpfs3Helper;
-    private CountDownLatch shutdownLatch = new CountDownLatch(1);
+    private final MPFS3Helper mpfs3Helper;
+    private final CountDownLatch shutdownLatch = new CountDownLatch(1);
     private volatile boolean shuttingdown = false;
     private volatile boolean processing = false;
     private String transactionalId;
     private Observable<KafkaConsumerRecord> consumerRecordObservable;
-    private String errorMessageType;
-    private MPFContextReqsCarrier contextReqs;
+    private final String errorMessageType;
+    private final MPFContextReqsCarrier contextReqs;
 
     /**
      * Constructor for MPFConsumer
@@ -196,7 +194,7 @@ public class MPFConsumer {
     public Completable stopPoll() {
         return Completable.fromRunnable(() -> {
             shuttingdown = true;
-            if (!processing) {
+            if (processing) {
                 stop();
             }
             Try.run(() -> shutdownLatch.await());

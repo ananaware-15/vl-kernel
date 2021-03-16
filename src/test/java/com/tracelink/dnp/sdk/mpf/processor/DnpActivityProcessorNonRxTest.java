@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
@@ -25,12 +26,15 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.DnpActivityProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MessagePayload;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
+import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.After;
@@ -42,10 +46,8 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
-
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static org.mockito.ArgumentMatchers.any;
@@ -54,6 +56,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 
+@PrepareForTest({
+    JsonSchemaManager.class
+})
 @RunWith(PowerMockRunner.class)
 public class DnpActivityProcessorNonRxTest extends MPFTestBaseHelper {
     private volatile TLActivityMessageHandler activityMessageHandler;
@@ -68,16 +73,16 @@ public class DnpActivityProcessorNonRxTest extends MPFTestBaseHelper {
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** Begin Test %s", DnpActivityProcessorNonRxTest.class));
+        System.out.println("**** Begin Test " + DnpActivityProcessorNonRxTest.class);
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
         moduleContext = ConfigUtilsForTest.getGeneralModuleContext();
-        JsonObject moduleConfig = new JsonObject(moduleContext.getConfigMap());
     }
+
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** End Test %s", DnpActivityProcessorNonRxTest.class));
+        System.out.println("**** End Test " + DnpActivityProcessorNonRxTest.class);
         System.out.println("*************************************************************");
     }
 
@@ -99,15 +104,25 @@ public class DnpActivityProcessorNonRxTest extends MPFTestBaseHelper {
         activityMessageHandler = mock(Activity.class);
         messageInternal = MPFBaseUtil.createMockActivityRequestMessageInternal();
         context = mock(DnpContext.class);
+        ContextLogger logger = mock(ContextLogger.class);
+        Mockito.when(context.log()).thenReturn(logger);
         mpfContext = mock(MPFContext.class);
         mpfIntermidateMessage = new MPFIntermidateMessage(messageInternal, Maybe.just(context),
                 mpfContext);
         Vertx vertx = mock(Vertx.class);
-        ExecutorService threadPool = Executors.newFixedThreadPool(1);
         JsonObject moduleConfig = mock(JsonObject.class);
-        dnpActivityProcessorRx = new DnpActivityProcessor(vertx, threadPool,
-                moduleConfig, moduleContext, activityMessageHandler, "lp");
+        DnpMessageProcessorBuilder messageProcessorBuilder = new DnpMessageProcessorBuilder()
+            .withVertx(vertx)
+            .withModuleConfig(moduleConfig)
+            .withModuleContext(moduleContext)
+            .withMessageHandler(activityMessageHandler)
+            .withLicensePlate("lp");
+        dnpActivityProcessorRx = new DnpActivityProcessor(messageProcessorBuilder);
         dnpActivityProcessorRx = spy(dnpActivityProcessorRx);
+        JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
+        PowerMockito.mockStatic(JsonSchemaManager.class);
+        Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
+        Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any())).thenReturn(Completable.complete());
     }
 
     @After

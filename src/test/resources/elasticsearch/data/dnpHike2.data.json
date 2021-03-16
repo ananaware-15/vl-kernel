@@ -1,8 +1,9 @@
 {
   "id": "456",
   "schemaId": "dnpHike",
-  "objectTypeSchemaVersion": 1,
+  "schemaVersion": 1,
   "dataVersion": 0,
+  "objectType": "dnpHike",
   "dnpHike": {
     "name": {
       "local": "Cinque Terre",
@@ -21,6 +22,8 @@
         "value": "3002"
       },
       "safetyMeasures": "false"
-    }
+    },
+    "partnerNodeId": "partnerNodeId1",
+    "processNetworkId": "processNetworkId1"
   }
 }

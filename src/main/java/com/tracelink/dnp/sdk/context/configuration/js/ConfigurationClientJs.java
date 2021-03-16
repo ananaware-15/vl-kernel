@@ -64,6 +64,29 @@ public class ConfigurationClientJs {
     }
 
     /**
+     * Get boolean configuration value.
+     *
+     * @param keyPath - The key path
+     * @return The value of the specified keyPath if it exists; otherwise false
+     */
+    @HostAccess.Export
+    public Boolean getBoolean(String keyPath) {
+        return getBoolean(keyPath, false);
+    }
+
+    /**
+     * Get boolean configuration value.
+     *
+     * @param keyPath      - The key path
+     * @param defaultValue - Default value if key path does not exist
+     * @return The value of the specified keyPath if it exists; otherwise default value
+     */
+    @HostAccess.Export
+    public Boolean getBoolean(String keyPath, Boolean defaultValue) {
+        return delegate.getValue(keyPath, defaultValue, Boolean.class);
+    }
+
+    /**
      * Get object configuration value.
      *
      * @param keyPath - The key path

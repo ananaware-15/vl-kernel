@@ -8,6 +8,8 @@
 
 package com.tracelink.dnp.sdk.mpf.message;
 
+import java.util.Map;
+
 /**
  * The class for dnp message header
  */
@@ -20,8 +22,13 @@ public class DNPMessageHeaderInternal {
     private String appName;
     private String dataSpace;
     private String processNetworkId;
+    private String partnerNetworkNodeId;
+    private String businessObjectTypeId;
     private String contextualOwner;
     private String authzToken;
+    private String spanId;
+    private String traceId;
+    private Map<String, Object> stack;
 
     public String getLicensePlate() {
         return licensePlate;
@@ -79,6 +86,22 @@ public class DNPMessageHeaderInternal {
         this.processNetworkId = processNetworkId;
     }
 
+    public String getPartnerNetworkNodeId() {
+        return partnerNetworkNodeId;
+    }
+
+    public void setPartnerNetworkNodeId(String partnerNetworkNodeId) {
+        this.partnerNetworkNodeId = partnerNetworkNodeId;
+    }
+
+    public String getBusinessObjectTypeId() {
+        return businessObjectTypeId;
+    }
+
+    public void setBusinessObjectTypeId(String businessObjectTypeId) {
+        this.businessObjectTypeId = businessObjectTypeId;
+    }
+
     public String getContextualOwner() {
         return contextualOwner;
     }
@@ -93,6 +116,30 @@ public class DNPMessageHeaderInternal {
 
     public void setAuthzToken(String authzToken) {
         this.authzToken = authzToken;
+    }
+
+    public String getSpanId() {
+        return spanId;
+    }
+
+    public void setSpanId(String spanId) {
+        this.spanId = spanId;
+    }
+
+    public String getTraceId() {
+        return traceId;
+    }
+
+    public void setTraceId(String traceId) {
+        this.traceId = traceId;
+    }
+
+    public Map<String, Object> getStack() {
+        return stack;
+    }
+
+    public void setStack(Map<String, Object> stack) {
+        this.stack = stack;
     }
 
     /**
@@ -110,7 +157,11 @@ public class DNPMessageHeaderInternal {
                 + ", appName='" + appName + '\''
                 + ", dataSpace='" + dataSpace + '\''
                 + ", processNetworkId='" + processNetworkId + '\''
+                + ", partnerNetworkNodeId='" + partnerNetworkNodeId + '\''
+                + ", businessObjectTypeId='" + businessObjectTypeId + '\''
                 + ", contextualOwner='" + contextualOwner + '\''
+                + ", spanId='" + spanId + '\''
+                + ", traceId='" + traceId + '\''
                 + '}';
     }
 }

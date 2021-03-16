@@ -17,10 +17,19 @@
     "id": {
       "es_type": "text"
     },
+    "ownerId": {
+      "es_type": "text"
+    },
+    "contextualOwnerId": {
+      "es_type": "text"
+    },
     "schemaId": {
       "es_type": "text"
     },
-    "objectTypeSchemaVersion": {
+    "objectType": {
+      "es_type": "text"
+    },
+    "schemaVersion": {
       "es_type": "integer"
     },
     "dataVersion": {
@@ -66,8 +75,8 @@
   "indexes": [
     {
       "indexName": "index-normal-id",
-      "category": "NORMAL",
-      "dataType": "integer",
+      "category": "ELASTICSEARCH_NORMAL",
+      "dataType": "int",
       "fields": [
         "/dnpCity/id"
       ]
@@ -90,7 +99,7 @@
     },
     {
       "indexName": "index-normal-zip",
-      "category": "NORMAL",
+      "category": "ELASTICSEARCH_NORMAL",
       "dataType": "long",
       "fields": [
         "/dnpCity/zip"

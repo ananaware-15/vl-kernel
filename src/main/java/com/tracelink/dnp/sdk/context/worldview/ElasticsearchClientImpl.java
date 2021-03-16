@@ -5,7 +5,9 @@ import com.tracelink.dnp.api.context.worldview.ElasticsearchClient;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchValidationException;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.utils.schema.SchemaValidator;
@@ -22,14 +24,11 @@ import org.elasticsearch.client.RestHighLevelClient;
 import org.elasticsearch.index.query.QueryBuilders;
 import org.elasticsearch.index.query.QueryStringQueryBuilder;
 import org.elasticsearch.search.builder.SearchSourceBuilder;
-import software.amazon.awssdk.services.kafka.model.BadRequestException;
 
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
-
-import static org.apache.commons.lang3.StringUtils.isEmpty;
 
 public class ElasticsearchClientImpl extends BaseElasticsearchClient implements ElasticsearchClient {
 
@@ -40,13 +39,17 @@ public class ElasticsearchClientImpl extends BaseElasticsearchClient implements 
      * @param contextLogger the contextLogger
      * @param dnpHeaderData the eventHeaders
      * @param schemaValidator the schemaValidator
+     * @param wvAccessControls access control wrapper object
      * @param restHighLevelClient restHighLevelClient used to communicate with ES
+     * @param worldviewMetricRegistry worldviewRegistry
      */
     public ElasticsearchClientImpl(ContextLogger contextLogger,
                                    DnpHeaderData dnpHeaderData,
                                    SchemaValidator schemaValidator,
-                                   RestHighLevelClient restHighLevelClient) {
-        super(contextLogger, dnpHeaderData, schemaValidator);
+                                   WvAccessControls wvAccessControls,
+                                   RestHighLevelClient restHighLevelClient,
+                                   WorldviewMetricRegistry worldviewMetricRegistry) {
+        super(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls, worldviewMetricRegistry);
         this.restHighLevelClient = restHighLevelClient;
     }
 
@@ -83,7 +86,7 @@ public class ElasticsearchClientImpl extends BaseElasticsearchClient implements 
             MultiGetRequest request = new MultiGetRequest();
             String indexName = getIndexByType(indexType);
             keys.stream()
-                    .map(key -> new MultiGetRequest.Item(indexName, key))
+                    .map(key -> new MultiGetRequest.Item(indexName, generateDocId(key)))
                     .forEach(request::add);
             return restHighLevelClient.mget(request, RequestOptions.DEFAULT);
         });
@@ -98,7 +101,7 @@ public class ElasticsearchClientImpl extends BaseElasticsearchClient implements 
             BulkRequest request = new BulkRequest();
             String indexName = getIndexByType(indexType);
             keys.stream()
-                    .map(key -> new DeleteRequest(indexName, key))
+                    .map(key -> new DeleteRequest(indexName, generateDocId(key)))
                     .forEach(request::add);
             return restHighLevelClient.bulk(request, RequestOptions.DEFAULT);
         });
@@ -140,7 +143,7 @@ public class ElasticsearchClientImpl extends BaseElasticsearchClient implements 
             List<ElasticsearchValidationResult> failures = toJson.getOrDefault(Boolean.FALSE, Collections.emptyList());
 
             if (failures.size() > 0) {
-                throw new ElasticsearchValidationException("unable to validate 1 or more supplied docs", failures);
+                throw new ElasticsearchValidationException("unable to validate 1 or more supplied input", failures);
             }
 
             successes.stream().map(s -> s.getResult().get().getMap())

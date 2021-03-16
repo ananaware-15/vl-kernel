@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.rx;
 
+import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.api.context.cache.InstanceCacheClient;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
@@ -10,7 +11,7 @@ import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
-import com.tracelink.dnp.api.context.solution.rx.SolutionClientRx;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.timer.rx.TimerClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
@@ -27,7 +28,7 @@ import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.js.rx.JavaScriptClientRxImpl;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
-import com.tracelink.dnp.sdk.context.solution.rx.SolutionClientRxImpl;
+import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
@@ -39,15 +40,14 @@ import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.NoOpRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxBuilder;
-import com.tracelink.dnp.sdk.context.worldview.rx.TLDBDataCacheConfig;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapterImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLDBDataCacheConfig;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
-import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
@@ -61,6 +61,7 @@ import java.util.Map;
 
 import static com.tracelink.dnp.sdk.context.worldview.rx.MemCachedClientDelegateCache.getMemCachedDelegate;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getNamespace;
+import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.isWvEnabled;
 import static com.tracelink.wvcache.WVCacheConfigurationSettings.WVDataStoreType.MEMCACHED;
 
 public class DnpContextRxImpl implements DnpContextRx {
@@ -76,7 +77,7 @@ public class DnpContextRxImpl implements DnpContextRx {
     private WorldviewClientRx worldviewClient;
     private final MetricClient metricClient;
     private final JavaScriptClientRx javaScriptClient;
-    private SolutionClientRx solutionClient;
+    private SolutionClient solutionClient;
 
     /**
      * Construct new DnpContextRxImpl.
@@ -124,10 +125,8 @@ public class DnpContextRxImpl implements DnpContextRx {
                 });
     }
 
-    private Maybe<SolutionClientRxImpl> createSolutionClient(DnpContextBuilder builder) {
-        return Maybe.fromCallable(() -> new SolutionClientRxImpl(builder.getHeader(),
-                                                                 this.transportClient.events(),
-                                                                 this.logger));
+    private Maybe<SolutionClientImpl> createSolutionClient(DnpContextBuilder builder) {
+        return Maybe.fromCallable(() -> new SolutionClientImpl(builder, this.logger));
     }
 
     private Maybe<WorldviewClientRx> createWorldviewClient(
@@ -142,12 +141,17 @@ public class DnpContextRxImpl implements DnpContextRx {
                              Pair.of(WorldviewClientRxImpl.builder()
                                     .withMemcached(memcachedClientRx)
                                     .withS3(getS3(vertx, moduleContext, tokenClient, this))
-                                    .withElasticsearch(getElasticsearch(vertx, headers.event(), logger, moduleContext)),
+                                    .withElasticsearch(getElasticsearch(vertx,
+                                            headers.event(),
+                                            logger,
+                                            moduleContext,
+                                            tokenClient,
+                                            this)),
                                      memcachedClientRx))
                 .flatMapMaybe(pair -> {
                     WorldviewClientRxImpl.WALRxClientBuilder builder = pair.getLeft();
                     MemcachedClientRxImpl memcachedClientRx = pair.getRight();
-                    if (EnvironmentUtils.isWvEnabled()) {
+                    if (isWvEnabled()) {
                         TLDBClientRxCacheAdapter cacheAdapter = getTldbCacheAdapter(headers.event().appName(),
                                                                                     memcachedClientRx,
                                                                                     moduleContext);
@@ -235,7 +239,9 @@ public class DnpContextRxImpl implements DnpContextRx {
                 .withPolicyClientRx(dnpContextRx.policy())
                 .withWvAccessControls(WvAccessControls.create(tokenClient,
                         moduleContext.isLinking(),
-                        moduleContext.getLinkingOff(), true));
+                        moduleContext.getLinkingOff(),
+                        dnpContextRx.log(),
+                        true));
 
         return new S3ClientRxFactory(bldr).createClient();
     }
@@ -244,9 +250,18 @@ public class DnpContextRxImpl implements DnpContextRx {
             Vertx vertx,
             EventHeaders eventHeaders,
             ContextLogger logger,
-            ModuleContext moduleContext) {
-        return new ElasticsearchClientRxFactory(logger, DnpHeaderDataAdapter.from(eventHeaders),
-                moduleContext, vertx).createClient();
+            ModuleContext moduleContext,
+            TLAuthzTokenClient tokenClient,
+            DnpContextRx dnpContextRx) {
+        return new ElasticsearchClientRxFactory(logger,
+                DnpHeaderDataAdapter.from(eventHeaders),
+                moduleContext,
+                vertx,
+                WvAccessControls.create(tokenClient,
+                        moduleContext.isLinking(),
+                        moduleContext.getLinkingOff(),
+                        dnpContextRx.log())).createClient();
+
     }
 
     @Override
@@ -300,7 +315,7 @@ public class DnpContextRxImpl implements DnpContextRx {
     }
 
     @Override
-    public SolutionClientRx solution() {
+    public SolutionClient solution() {
         return solutionClient;
     }
 

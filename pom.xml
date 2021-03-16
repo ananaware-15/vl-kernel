@@ -177,12 +177,8 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-kafka-client</artifactId>
-            <version>1.3.0</version>
+            <version>1.4.0-integration-TLNK-30716-ignite-issues-SNAPSHOT</version>
             <exclusions>
-                <exclusion>
-                    <groupId>io.vertx</groupId>
-                    <artifactId>vertx-core</artifactId>
-                </exclusion>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>
                     <groupId>jackson-core</groupId>

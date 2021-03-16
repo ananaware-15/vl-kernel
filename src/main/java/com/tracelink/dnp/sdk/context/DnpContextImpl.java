@@ -126,7 +126,7 @@ public class DnpContextImpl implements DnpContext {
             TLAuthzTokenClient tokenClient,
             Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap) {
 
-        return getMemcached(vertx, headers, memcachedClientDelegateMap)
+        return getMemcached(vertx, headers, moduleContext, tokenClient, memcachedClientDelegateMap)
                 .map(memcachedClient ->
                              Pair.of(WorldviewClientImpl.builder()
                                               .withMemcached(memcachedClient)
@@ -158,17 +158,23 @@ public class DnpContextImpl implements DnpContext {
     private Single<MemcachedClientImpl> getMemcached(
             Vertx vertx,
             Headers headers,
+            ModuleContext moduleContext,
+            TLAuthzTokenClient tokenClient,
             Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap) {
 
         String appName = headers.event().appName();
         String dataspace = headers.event().dataSpace();
         String envName = getNamespace();
-        return getMemCachedDelegate(vertx, WVCacheConfigurationSettings.ofWVDataStore(MEMCACHED)
+        return getMemCachedDelegate(vertx,getCacheCfg(appName,dataspace,envName), memcachedClientDelegateMap)
+                .map(dlgt -> buildMemcachedClient(dlgt, moduleContext, tokenClient, this));
+    }
+
+    private WVCacheConfigurationSettings getCacheCfg(String appName, String dataspace, String env) {
+        return WVCacheConfigurationSettings.ofWVDataStore(MEMCACHED)
                 .setAppName(appName)
                 .setDataspace(dataspace)
-                .setEnvName(envName)
-                .build(), memcachedClientDelegateMap)
-                .map(memcachedClientDelegate -> MemcachedClientImpl.getMemcacheClient(memcachedClientDelegate, logger));
+                .setEnvName(env)
+                .build();
     }
 
 
@@ -191,6 +197,22 @@ public class DnpContextImpl implements DnpContext {
                                   .map(tldb -> tldb.setContext(this))
                                   .map(tldb -> tldb.setAccessControlContext(tokenClient,
                         moduleContext.isLinking(), moduleContext.getLinkingOff()));
+    }
+
+    private MemcachedClientImpl buildMemcachedClient(MemcachedClientDelegate mcDelegate,
+                                                     ModuleContext moduleContext,
+                                                     TLAuthzTokenClient tokenClient,
+                                                     DnpContext dnpContext) {
+        return MemcachedClientImpl.getMemcacheClient(
+                dnpContext.log(),
+                mcDelegate,
+                DnpHeaderDataAdapter.from(dnpContext.headers().event()),
+                null,
+                WvAccessControls.create(tokenClient,
+                        moduleContext.isLinking(),
+                        moduleContext.getLinkingOff(),
+                        dnpContext.log(),
+                        true));
     }
 
     private TLDBClientRxCacheAdapter getTldbCacheAdapter(String appName, MemcachedClientRx memcachedClientRx,
@@ -236,8 +258,8 @@ public class DnpContextImpl implements DnpContext {
                         moduleContext.isLinking(),
                         moduleContext.getLinkingOff(),
                         dnpContext.log(),
-                        true))
-        ;
+                        true));
+
         return new S3ClientFactory(bldr).createClient();
     }
 

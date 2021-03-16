@@ -9,9 +9,11 @@ import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Filters;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
+import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultEntryImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
@@ -19,15 +21,18 @@ import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapterImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WvCacheConfig;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.ResourceUtils;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.client.result.WriteResult;
 import com.tracelink.wv.common.model.context.WriteContext;
 import com.tracelink.wv.common.model.query.QueryBuilder;
 import com.tracelink.wv.common.util.Guid;
+import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -52,6 +57,11 @@ import org.powermock.reflect.Whitebox;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
@@ -59,9 +69,13 @@ import static com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegi
 import static com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_GET_MISS;
 import static com.tracelink.dnp.sdk.utils.TLDBUtils.insertSchemas;
 import static com.tracelink.dnp.sdk.utils.TLDBUtils.newTLDatabaseRx;
+import static java.lang.Boolean.FALSE;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Matchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /*
  * Class was created as a testing utility, for running against a real memcached instance and tldb instance running
@@ -71,7 +85,7 @@ import static org.mockito.Mockito.mock;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PrepareForTest({BackendRegistries.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@Ignore
+//@Ignore
 public class TLDBWithCachingTest implements QueryBuilder {
     private static final String DATASPACE = "EndToEndTest";
     private static final String APP = "wv";
@@ -104,8 +118,9 @@ public class TLDBWithCachingTest implements QueryBuilder {
 
 
     @Before
-    public void before() {
+    public void before() throws Exception {
         //TestUtils.setupThreading();
+
 
         //database1 = newTLDatabaseRx("endToEndTest", DB_NAME_1);
         tlDatabaseRx1 = newTLDatabaseRx("localhost", "9000", "endToEndTest", DB_NAME_1);
@@ -158,9 +173,6 @@ public class TLDBWithCachingTest implements QueryBuilder {
         //and finally the delegator
         tldbDelegator = buildTLDBDelegator(tlDatabaseRx1, cacheAdapter);
         System.out.println("Created new tldbDelegator " + tldbDelegator);
-
-        //System.out.println("Setting up scheduler threading");
-        //TestUtils.setupThreading();
     }
 
     /*
@@ -185,13 +197,26 @@ public class TLDBWithCachingTest implements QueryBuilder {
     /*
      * constructs the MemcachedClient that will be used by the TLDBDelegator
      */
-    private MemcachedClientRxImpl buildMemcachedClient(WVCacheConfigurationSettings cacheSettings) {
+    private MemcachedClientRxImpl buildMemcachedClient(WVCacheConfigurationSettings cacheSettings) throws Exception {
         MemcachedClientDelegate memcachedClientDelegate
                 = MemcachedClientDelegate.builder().withVertx(vertx)
                                                     .withWvCacheConfigurationSettings(cacheSettings)
                                                     .build();
+        DnpHeaderData dnpHeaderData = mock(DnpHeaderData.class);
+        SchemaValidator schemaValidator = mock(SchemaValidator.class);
+        WvAccessControls wvAccessControls = mock(WvAccessControls.class);
 
-        MemcachedClientRxImpl memcachedClientRx = MemcachedClientRxImpl.getMemcacheClientRx(memcachedClientDelegate, logger);
+        when(wvAccessControls.isAccessControlsDisabled()).thenReturn(true);
+        when(wvAccessControls.hasAccess(anyString(),any(Map.class),
+                any(DnpHeaderData.class),
+                any(Boolean.class),
+                any(SchemaValidator.class))).thenReturn(true);
+
+        MemcachedClientRxImpl memcachedClientRx = MemcachedClientRxImpl.getMemcacheClientRx(logger,
+                memcachedClientDelegate,
+                dnpHeaderData,
+                schemaValidator,
+                wvAccessControls);
 
         Whitebox.setInternalState(memcachedClientRx, "memcachedClientDelegate", memcachedClientDelegate);
 
@@ -209,6 +234,7 @@ public class TLDBWithCachingTest implements QueryBuilder {
         schemaPaths.add("/schemas/opus/customField/wv.dnp-user-schema-base.v1.json");
         schemaPaths.add("/schemas/opus/customField/wv.dnp-user-schema-ext.v1.json");
         schemaPaths.add("/schemas/opus/customField/wv.dnp-user-schema-ext-ext.v1.json");
+        schemaPaths.add("schemas/cache/wv.dnp-user-schema-owner-id-only.v1.json");
         insertSchemas(databaseRx, schemaPaths);
         return databaseRx;
     }
@@ -313,6 +339,94 @@ public class TLDBWithCachingTest implements QueryBuilder {
             pagingInfo = queryResult.pagingInfo();
         } while (pagingInfo != null);
 
+    }
+
+    @Test
+    public void testConcurrentReadsAndWrites() throws InterruptedException {
+        System.out.println("Running testConcurrentReadsAndWrites");
+        String user = ResourceUtils.loadResource("data/cache/dnp-user-00001-ac-owner1.json");
+
+        JsonObject userJsonObject = JsonObject.fromJson(user).get();
+
+        int numThreads = 6;
+        int numIterations = 3;
+
+        Integer startingAge = userJsonObject.getInteger("age");
+        System.out.println("starting age " + startingAge);
+        Queue<String> readCallResults = new ConcurrentLinkedQueue<String>();
+
+        ExecutorService executor = Executors.newFixedThreadPool(numThreads);
+        String NULL_RESULT_MARKER = "*** NULL  document returned ***";
+
+        for(int i=0; i<numThreads; i++){
+            executor.execute(() -> {
+                for(int j=0; j<numIterations; j++) {
+                    String pk;
+                    ReadResultEntry rre = readRecord("wv:dnp-user-schema#00001");
+
+                    if (rre == null) {
+                        readCallResults.add("*** NULL  document returned ***");
+                        System.out.println(Thread.currentThread().getName() + " *** NULL  document returned ***");
+                    } else {
+                        JsonObject userObj = JsonObject.fromJson(rre.payload().get()).get();
+                        Integer age = userObj.at("data.age", Integer.class);
+                        readCallResults.add(Thread.currentThread().getName() + " got " + age.toString());
+                        System.out.println(Thread.currentThread().getName() + " read age " + age);
+                        Integer newAge = Integer.valueOf(age.intValue()+1);
+                        userObj.getJsonObject("data").put("age", newAge);
+                        pk = updateRecord(userObj.toString());
+                        readCallResults.add(Thread.currentThread().getName() + " SET " + newAge);
+                        System.out.println(Thread.currentThread().getName() + " updated pk " + pk);
+                    }
+                }
+            });
+        }
+        executor.shutdown();
+        executor.awaitTermination(2, TimeUnit.MINUTES);
+
+        System.out.println("*** Collection of read responses ***");
+        readCallResults.stream().forEachOrdered(System.out::println);
+
+        long readCounts = readCallResults.stream().filter(s -> s.contains(" got ")).count();
+        Assert.assertEquals(numThreads * numIterations, readCounts);
+        Assert.assertFalse(readCallResults.stream().anyMatch(s -> s.equals(NULL_RESULT_MARKER)));
+    }
+
+    private String updateRecord(String user) {
+        TLDBDelegator.WriteContextPack contextPack = new TLDBDelegator.WriteContextPack();
+        // create context pack
+        com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext
+                writeContext =
+                com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext.builder().setSkipVerChk(FALSE).build();
+        contextPack.setOwnerId(Guid.type1());
+        contextPack.setRequesterMemberships(Sets.newHashSet(Guid.type1(), Guid.type1()));
+        contextPack.setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class));
+        contextPack.setWriteContext(writeContext);
+
+        com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult writeResult = tldbDelegator.saveOne(user, contextPack).blockingGet();
+
+        String pk = writeResult.documents().get(0).primaryKey();
+        return pk;
+    }
+
+    private ReadResultEntry readRecord(String pk) {
+        //read record from TLDB
+        ReadContext readContext = mock(ReadContext.class);
+        TLDBDelegator.ReadContextPack pack = new TLDBDelegator.ReadContextPack();
+        pack.setContextLogger(logger)
+                .setLinking(false)
+                .setLinkingOff(new HashSet<>())
+                .setOwnerId("pfizer")
+                .setRequesterMemberships(new HashSet<>())
+                .setReadContext(readContext);
+
+        Single<ReadResult> singleReadResult = tldbDelegator.getOne(pk,
+                pack.setReadContext(readContext));
+        ReadResult readResult = singleReadResult.blockingGet();
+        if (readResult.documents().size()==0) {
+            return null;
+        }
+        return readResult.documents().get(0);
     }
 
     @Test

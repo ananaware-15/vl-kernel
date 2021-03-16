@@ -55,8 +55,12 @@ public class AwsHub {
 
             // TODO: This is hardcoded for now, but we want to create a generic method to support more backend tech
             //  that takes two params: appName and schemaType
+            //  Note that SchemaType.TLDB is pointing to SchemaType.S3. This needs to change when TLDB ports schema
+            //  validation to consume the sdk SchemaValidator.
             List<String> schemas = Collections.EMPTY_LIST;
             if (schemaType == SchemaType.S3) {
+                schemas = schemasRepo.getListOfTypesAndRelationshipsSchemasForAppNonRx(moduleContext.getAppName());
+            } else if (schemaType == SchemaType.TLDB) {
                 schemas = schemasRepo.getListOfTypesAndRelationshipsSchemasForAppNonRx(moduleContext.getAppName());
             } else if (schemaType == SchemaType.ELASTICSEARCH) {
                 schemas = schemasRepo.getListOfESSchemasForAppNonRx(moduleContext.getAppName());

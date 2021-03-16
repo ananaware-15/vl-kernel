@@ -74,7 +74,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         DEFAULT_LOGGER.info("TLDBClientRx: initializing ProcessorChain.");
         tlCustomizationCache = TLCustomizationCache.getInstance();
         writeRequestProcessorChain = new WriteRequestProcessorChain(dnpContext.log());
-        tldbMetricRegistry = new TLDBMetricRegistry(TLDBClientImpl.class, getAppName());
+        tldbMetricRegistry = new TLDBMetricRegistry(TLDBClientRxImpl.class, getAppName());
         DEFAULT_LOGGER.info("TLDBClientRx: ProcessorChain initialization is done.");
         return this;
     }

@@ -161,7 +161,9 @@ public abstract class TLDBClientBase {
         PipelineRequestContextPack pipelineRequestContextPack =
                 ProcessChainUtils.createPipelineRequestContextPack(contextLogger);
 
-        contextLogger.debug("TLDBDelegator InsertProcessor: there are {} typeof  requests to process.", map.size());
+        contextLogger.info("TLDBDelegator prepareToGetCustomization: tldbMetrics: {}", tldbMetricRegistry);
+        contextLogger.debug("TLDBDelegator prepareToGetCustomization: there are {} typeof  requests to process.",
+                map.size());
         return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_PREPARE_TO_GET_CUSTOMIZATION_TIME)
                 .get()
                 .record(() -> Single.just(map)

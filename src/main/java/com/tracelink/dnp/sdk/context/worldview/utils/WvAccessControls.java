@@ -153,7 +153,7 @@ public class WvAccessControls {
         }
 
         if (accessControlFields.get(PARTNER_NODE_ID) != null) {
-            dataAccessControlBuilder.withPartnerNodeId(accessControlFields.get(PARTNER_NODE_ID).toString());
+            dataAccessControlBuilder.withPartnerNetworkNodeId(accessControlFields.get(PARTNER_NODE_ID).toString());
         }
         if (accessControlFields.get(PROCESS_NETWORK_ID) != null) {
             dataAccessControlBuilder.withProcessNetworkId(accessControlFields.get(PROCESS_NETWORK_ID).toString());

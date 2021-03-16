@@ -102,7 +102,7 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
         metadata.put("schemaId", "user-schema.json");
         metadata.put("schemaVersion", "1");
         metadata.put("ownerId", "tracelink");
-        metadata.put("partnerNodeId", ownerId);
+        metadata.put("partnerNetworkNodeId", ownerId);
 
         S3ClientImpl client = new S3ClientImpl(
                 Vertx.vertx(),
@@ -188,7 +188,7 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
                 .put("schemaId", "user-schema.json")
                 .put("schemaVersion", 1)
                 .put("data", new JsonObject()
-                        .put("partnerNodeId", ownerId)
+                        .put("partnerNetworkNodeId", ownerId)
                         .put("firstName", "Mickey")
                         .put("lastName", "Mouse")
                         .put("phone", "1234567890")

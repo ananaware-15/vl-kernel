@@ -52,7 +52,7 @@
     },
     "dnpUser": {
       "properties": {
-        "partnerNodeId": {
+        "partnerNetworkNodeId": {
           "type": "text",
           "index": true,
           "store": true

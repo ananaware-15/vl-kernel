@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.graal;
 
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.LocalFileSystem;
-import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.file.FileSystem;
 import org.junit.Before;
 import org.junit.Test;
@@ -11,10 +10,10 @@ import org.junit.runners.BlockJUnit4ClassRunner;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
-import java.io.File;
 import java.io.IOException;
 import java.net.URISyntaxException;
 import java.nio.file.Path;
+import java.util.Collections;
 
 import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.is;
@@ -40,15 +39,15 @@ public class ESModuleIOTest {
 
     @Test
     public void testAdaptFileSuccess() {
-        Try<File> file = ESModuleIO.adaptFile(validFile.toString());
-        assertThat(file.isSuccess(), is(true));
-        assertThat(file.get().getAbsolutePath(), is(validFile.toString()));
+        var pair = ESModuleIO.adaptFile(validFile.toString(), Collections.emptyList());
+        assertThat(pair.isSuccess(), is(true));
+        assertThat(pair.get().getLeft(), is(validFile.toString()));
     }
 
     @Test
     public void testAdaptFileFailure() {
-        Try<File> file = ESModuleIO.adaptFile(invalidFile.toString());
-        assertThat(file.isSuccess(), is(false));
+        var pair = ESModuleIO.adaptFile(invalidFile.toString(), Collections.emptyList());
+        assertThat(pair.isSuccess(), is(false));
     }
 
     @Test

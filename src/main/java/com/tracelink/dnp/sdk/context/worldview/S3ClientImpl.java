@@ -935,7 +935,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
      * @return solutionId
      * @throws WvClientException if solutionClient is null
      */
-    private Try<String> getSolutionId() throws WvClientException {
+    private String getSolutionId() throws WvClientException {
         if (solutionClient == null) {
             throw new WvClientException("SolutionClientRx passed to S3Client is null");
         }

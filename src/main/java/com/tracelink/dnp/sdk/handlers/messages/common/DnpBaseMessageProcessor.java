@@ -18,6 +18,7 @@ import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.js.MessageHandler;
+import com.tracelink.dnp.sdk.mpf.message.MPFContextJs;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
@@ -34,7 +35,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Triple;
 
 import java.util.Optional;
-import java.util.concurrent.ExecutorService;
 import java.util.function.Function;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PAYLOAD_KEY;
@@ -47,7 +47,6 @@ abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     protected ContextLogger defaultLogger;
 
     protected final Vertx vertx;
-    protected final ExecutorService threadPool;
     protected final JsonObject moduleConfig;
     protected final ModuleContext moduleContext;
     protected final TLDeciderMessageHandler deciderMessageHandler;
@@ -63,7 +62,6 @@ abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
 
     DnpBaseMessageProcessor(DnpMessageProcessorBuilder builder) {
         this.vertx = builder.getVertx();
-        this.threadPool = builder.getThreadPool();
         this.moduleConfig = builder.getConfig();
         this.moduleContext = builder.getModuleContext();
         this.defaultLogger = createStartupLogger(builder.getLicensePlate());
@@ -93,14 +91,15 @@ abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
                 });
     }
 
-    protected static <T> Single<Triple<T, MPFContext, TLObject>> getHandlerArguments(
+    protected static <T> Single<Triple<T, MPFContextJs, TLObject>> getHandlerArguments(
             MPFIntermidateMessage mpfIntermidateMessage, Class<T> dnpContextClass) {
         MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
+        MPFContextJs mpfContextJs = new MPFContextJs(mpfContext);
         return mpfIntermidateMessage.getContext()
                 .switchIfEmpty(Maybe.error(new MPFInternalServerErrorException("Fail to get DnpContextJs")))
                 .toSingle()
                 .map(dnpContextClass::cast)
-                .map(dnpContextJs -> Triple.of(dnpContextJs, mpfContext, mpfIntermidateMessage.getPayload()));
+                .map(dnpContextJs -> Triple.of(dnpContextJs, mpfContextJs, mpfIntermidateMessage.getPayload()));
     }
 
     /**

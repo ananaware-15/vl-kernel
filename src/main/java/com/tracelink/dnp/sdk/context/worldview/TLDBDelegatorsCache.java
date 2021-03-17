@@ -20,7 +20,7 @@ import static java.util.Optional.ofNullable;
 public class TLDBDelegatorsCache implements TLCache {
 
     private static final ContextLogger LOG = DnpLoggerFactory.builder().createLogger(TLDBDelegatorsCache.class);
-
+    private static final TLDBDelegatorsCache INSTANCE = new TLDBDelegatorsCache();
     /**
      * The pair has dbName as left part, appName as right part.
      */
@@ -31,12 +31,8 @@ public class TLDBDelegatorsCache implements TLCache {
 
     private TLDBDelegatorsCache() {}
 
-    private static class TLDBClientsRxCacheContainer {
-        public static final TLDBDelegatorsCache INSTANCE = new TLDBDelegatorsCache();
-    }
-
     public static TLDBDelegatorsCache getInstance() {
-        return TLDBClientsRxCacheContainer.INSTANCE;
+        return INSTANCE;
     }
 
     /**

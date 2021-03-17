@@ -63,23 +63,7 @@ public class ElasticsearchUtils {
 
         // disable indexing fields not yet specified in the mapping
         esMapping.add("{\"dynamic\": \"strict\"}");
-
-        esMapping.addAll(getTestElasticsearchMapping(contextLogger));
         return esMapping;
-    }
-
-    private static List<String> getTestElasticsearchMapping(ContextLogger contextLogger) {
-        String filePath = "/elasticsearch/mappings";
-
-        return loadFilesInDirectory(filePath, contextLogger)
-                .map(pairList -> pairList
-                        .stream()
-                        .map(Pair::getRight)
-                        .collect(Collectors.toList())
-                ).getOrElseGet(ex -> {
-                    contextLogger.error("Exception thrown when loading Elasticsearch mapping", ex);
-                    throw new ElasticsearchInitializationException("Cannot initialize Elasticsearch mappings");
-                });
     }
 
     private static AcknowledgedResponse makeMappingRequest(ESIndexTypeEnum type,

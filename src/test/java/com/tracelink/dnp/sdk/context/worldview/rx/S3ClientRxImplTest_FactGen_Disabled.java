@@ -3,7 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.context.solution.rx.SolutionClientRx;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
@@ -65,7 +65,7 @@ public class S3ClientRxImplTest_FactGen_Disabled extends S3ClientTestBase {
     private static DnpContextRx dnpContextRxMock;
     private static DnpPolicyClientRxImpl dnpPolicyClientRxImplMock;
     private static MessageClientRx messageClientRxMock;
-    private static SolutionClientRx solutionClientRxMock;
+    private static SolutionClient solutionClientMock;
     private static EventClientRx eventClientRxMock;
     private static TLAuthzTokenClient tokenClientMock;
     private static EventHeaders eventHeadersMock;
@@ -101,7 +101,7 @@ public class S3ClientRxImplTest_FactGen_Disabled extends S3ClientTestBase {
                 worldviewMetricRegistry,
                 schemaValidator,
                 dnpPolicyClientRxImplMock,
-                solutionClientRxMock,
+                solutionClientMock,
                 eventClientRxMock,
                 Mockito.mock(MessageClientRx.class),
                 WvFactGenerationConfig.create(true, false),
@@ -416,9 +416,9 @@ public class S3ClientRxImplTest_FactGen_Disabled extends S3ClientTestBase {
                 });
 
         eventClientRxMock = Mockito.mock(EventClientRx.class);
-        solutionClientRxMock = Mockito.mock(SolutionClientRx.class);
-        Mockito.when(solutionClientRxMock.id())
-                .thenReturn(Single.just(solutionId));
+        solutionClientMock = Mockito.mock(SolutionClient.class);
+        Mockito.when(solutionClientMock.id())
+                .thenReturn(solutionId);
     }
 
 }

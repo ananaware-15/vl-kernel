@@ -92,7 +92,7 @@ class JsDefinitionReader implements DnpScanner {
 
     private Try<OpusModuleDefinition> loadModuleDefinition(String deployedAt, ContextLogger logger) {
         return JsUtils.loadModuleDefinition(deployedAt)
-                .onSuccess(def -> logger.info("JavaScript module definition: {}", Json.encode(def).orElse("")))
+                .onSuccess(def -> logger.trace("JavaScript module definition: {}", Json.encode(def).orElse("")))
                 .onFailure(ex -> {
                     if (!(ex instanceof FileNotFoundException)) {
                         logger.error("Failed to read application definition file " + OPUS_MODULE_DEF_YML, ex);

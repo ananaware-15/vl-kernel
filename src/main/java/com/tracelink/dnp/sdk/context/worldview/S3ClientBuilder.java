@@ -26,7 +26,6 @@ public class S3ClientBuilder extends BaseS3ClientBuilder<S3ClientBuilder> {
     //fields specific to S3Client
     private PolicyClient policyClient;
     private MessageClient messageClient;
-    private SolutionClient solutionClient;
     private EventClient eventClient;
 
     /**
@@ -68,21 +67,6 @@ public class S3ClientBuilder extends BaseS3ClientBuilder<S3ClientBuilder> {
     //getters
     public PolicyClient getPolicyClient() {
         return policyClient;
-    }
-
-    /**
-     * Set the solutionClient
-     *
-     * @param solutionClient solutionClient
-     * @return S3ClientBuilder
-     */
-    public S3ClientBuilder withSolutionClient(SolutionClient solutionClient) {
-        this.solutionClient = solutionClient;
-        return this;
-    }
-
-    public SolutionClient getSolutionClient() {
-        return solutionClient;
     }
 
     /**

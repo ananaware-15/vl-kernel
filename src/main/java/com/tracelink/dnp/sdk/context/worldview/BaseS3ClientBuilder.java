@@ -2,10 +2,12 @@ package com.tracelink.dnp.sdk.context.worldview;
 
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.AwsClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxBuilder;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import io.vertx.reactivex.core.Vertx;
@@ -25,6 +27,7 @@ public abstract class BaseS3ClientBuilder<T extends BaseS3ClientBuilder<T>> exte
     private S3Client s3Client;
     private S3AsyncClient s3AsyncClient;
     private WvFactGenerationConfig wvFactGenerationConfig;
+    private SolutionClient solutionClient;
     private static final Set<String> REQUIRED_FIELDS = Sets.newHashSet(
             "worldviewMetricRegistry",
             "s3Client", "s3AsyncClient");
@@ -74,6 +77,15 @@ public abstract class BaseS3ClientBuilder<T extends BaseS3ClientBuilder<T>> exte
     public T withWvFactGenerationConfig(WvFactGenerationConfig val) {
         this.wvFactGenerationConfig = val;
         return (T) this;
+    }
+
+    public T withSolutionClient(SolutionClient solutionClient) {
+        this.solutionClient = solutionClient;
+        return (T) this;
+    }
+
+    public SolutionClient getSolutionClient() {
+        return solutionClient;
     }
 
     public abstract AwsClient build();

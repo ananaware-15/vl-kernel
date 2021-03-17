@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.headers.EventHeaders;
-import com.tracelink.dnp.api.context.solution.rx.SolutionClientRx;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
@@ -91,9 +91,9 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
         DnpPolicyClientRxImpl dnpPolicyClientRxImplMock = Mockito.mock(DnpPolicyClientRxImpl.class);
 
         EventClientRx eventClientRxMock = Mockito.mock(EventClientRx.class);
-        SolutionClientRx solutionClientRxMock = Mockito.mock(SolutionClientRx.class);
-        Mockito.when(solutionClientRxMock.id())
-                .thenReturn(Single.just(solutionId));
+        SolutionClient solutionClientMock = Mockito.mock(SolutionClient.class);
+        Mockito.when(solutionClientMock.id())
+                .thenReturn(solutionId);
 
         MessageClientRx messageClientRxMock = Mockito.mock(MessageClientRx.class);
         PowerMockito.when(messageClientRxMock.publishFact(anyString(), any()))
@@ -110,7 +110,7 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
                 worldviewMetricRegistry,
                 schemaValidator,
                 dnpPolicyClientRxImplMock,
-                solutionClientRxMock,
+                solutionClientMock,
                 eventClientRxMock,
                 messageClientRxMock,
                 WvFactGenerationConfig.create(false, false),

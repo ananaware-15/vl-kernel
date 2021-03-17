@@ -2,7 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
-import com.tracelink.dnp.api.context.solution.rx.SolutionClientRx;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
@@ -82,9 +82,9 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
 
         TLAuthzTokenClient tokenClientMock = null;
         EventClientRx eventClientRxMock = Mockito.mock(EventClientRx.class);
-        SolutionClientRx solutionClientRxMock = Mockito.mock(SolutionClientRx.class);
-        Mockito.when(solutionClientRxMock.id())
-                .thenReturn(Single.just(solutionId));
+        SolutionClient solutionClientMock = Mockito.mock(SolutionClient.class);
+        Mockito.when(solutionClientMock.id())
+                .thenReturn(solutionId);
 
         WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn,
                 linkingOffObjectTypes, contextLogger);
@@ -106,7 +106,7 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
                 worldviewMetricRegistry,
                 schemaValidator,
                 dnpPolicyClientRxImplMock,
-                solutionClientRxMock,
+                solutionClientMock,
                 eventClientRxMock,
                 messageClientRxMock,
                 WvFactGenerationConfig.create(false, false),

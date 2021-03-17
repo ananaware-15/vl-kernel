@@ -3,7 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.context.solution.rx.SolutionClientRx;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
@@ -92,7 +92,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     private static DnpPolicyClientRxImpl dnpPolicyClientRxImplMock;
     private static MessageClientRx messageClientRxMock;
     private static EventClientRx eventClientRxMock;
-    private static SolutionClientRx solutionClientRxMock;
+    private static SolutionClient solutionClientMock;
     private static S3ClientRxImpl s3ClientRx;
 
     public static final String AWS_SERVICE_EXCEPTION = "aws service exception.";
@@ -142,9 +142,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
 
         eventClientRxMock = Mockito.mock(EventClientRx.class);
-        solutionClientRxMock = Mockito.mock(SolutionClientRx.class);
-        Mockito.when(solutionClientRxMock.id())
-                .thenReturn(Single.just(solutionId));
+        solutionClientMock = Mockito.mock(SolutionClient.class);
+        Mockito.when(solutionClientMock.id())
+                .thenReturn(solutionId);
 
         boolean isLinkingOn = false;
         Set<String> linkingOffObjectTypes = new HashSet<>();
@@ -166,7 +166,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 worldviewMetricRegistry,
                 schemaValidator,
                 dnpPolicyClientRxImplMock,
-                solutionClientRxMock,
+                solutionClientMock,
                 eventClientRxMock,
                 messageClientRxMock,
                 WvFactGenerationConfig.create(false, false),

@@ -53,7 +53,7 @@
     "dnpPlayer": {
       "es_type": "object",
       "properties": {
-        "partnerNodeId": {
+        "partnerNetworkNodeId": {
           "es_type": "text"
         },
         "firstName": {
@@ -189,11 +189,11 @@
       ]
     },
     {
-      "indexName": "index-normal-partnerNodeId",
+      "indexName": "index-normal-partnerNetworkNodeId",
       "category": "NORMAL",
       "dataType": "string",
       "fields": [
-        "/dnpPlayer/partnerNodeId"
+        "/dnpPlayer/partnerNetworkNodeId"
       ]
     }
   ]

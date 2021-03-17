@@ -509,6 +509,16 @@
             <groupId>io.reactiverse</groupId>
             <artifactId>elasticsearch-client-rxjava2</artifactId>
             <version>0.7.0ec7.4.2</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>io.vertx</groupId>
+                    <artifactId>vertx-core</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>io.vertx</groupId>
+                    <artifactId>vertx-rx-java2</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
 
 

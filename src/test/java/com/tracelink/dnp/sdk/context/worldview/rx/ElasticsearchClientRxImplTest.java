@@ -134,7 +134,7 @@ public class ElasticsearchClientRxImplTest {
     private static final String defaultDataspace = "default";
     private static final String defaultOwnerId = "prometheus";
     private static final String defaultContextualOwnerId = "contextualOwnerId";
-    private static final String defaultPartnerNodeId = "partnerNodeId1";
+    private static final String defaultPartnerNetworkNodeId = "partnerNetworkNodeId1";
     private static final String defaultProcessNetworkId = "processNetworkId1";
 
 
@@ -379,7 +379,7 @@ public class ElasticsearchClientRxImplTest {
     public void testSearchWithLinkingOffAsPartner(boolean isLinkingOn, Set<String> linkingOffObjectTypes) throws InterruptedException {
 
         WvAccessControls partner1WvAccessControl = WvAccessControls.create(
-                WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName, "partnerNodeId1", defaultProcessNetworkId),
+                WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName, "partnerNetworkNodeId1", defaultProcessNetworkId),
                 isLinkingOn,
                 linkingOffObjectTypes,
                 contextLogger);
@@ -405,7 +405,7 @@ public class ElasticsearchClientRxImplTest {
         System.out.println("***** " + name.getMethodName() + " *****");
 
         WvAccessControls partner1WvAccessControl = WvAccessControls.create(
-                WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName, "partnerNodeId1", defaultProcessNetworkId),
+                WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName, "partnerNetworkNodeId1", defaultProcessNetworkId),
                 true,
                 Sets.newHashSet(),
                 contextLogger
@@ -415,7 +415,7 @@ public class ElasticsearchClientRxImplTest {
                 defaultDataspace, defaultOwnerId, partner1WvAccessControl, null);
 
         WvAccessControls partner2WvAccessControl = WvAccessControls.create(
-                WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName, "partnerNodeId2", defaultProcessNetworkId),
+                WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName, "partnerNetworkNodeId2", defaultProcessNetworkId),
                 true,
                 Sets.newHashSet(),
                 contextLogger
@@ -447,14 +447,14 @@ public class ElasticsearchClientRxImplTest {
         String processNetworkId2 = "processNetworkId2";
 
         WvAccessControls wvAccessControlsMock1 = WvAccessControls.create(
-                WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName, defaultPartnerNodeId, defaultProcessNetworkId),
+                WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName, defaultPartnerNetworkNodeId, defaultProcessNetworkId),
                 true,
                 Sets.newHashSet(),
                 contextLogger
         );
 
         WvAccessControls wvAccessControlsMock2 = WvAccessControls.create(
-                WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName, defaultPartnerNodeId, processNetworkId2),
+                WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName, defaultPartnerNetworkNodeId, processNetworkId2),
                 true,
                 Sets.newHashSet(),
                 contextLogger
@@ -735,9 +735,9 @@ public class ElasticsearchClientRxImplTest {
 
     public void testActionWithUnauthorizedPartnerMembership(ActionType actionType) throws InterruptedException{
 
-        String partnerNodeId = "unauthorizedPartnerNodeId1";
+        String partnerNetworkNodeId = "unauthorizedPartnerNetworkNodeId1";
         WvAccessControls wvAccessControls = WvAccessControls.create(
-                WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName, partnerNodeId, defaultProcessNetworkId),
+                WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName, partnerNetworkNodeId, defaultProcessNetworkId),
                 true,
                 Sets.newHashSet(),
                 contextLogger
@@ -882,22 +882,22 @@ public class ElasticsearchClientRxImplTest {
     }
 
     @Test
-    public void testAppOwnerUpdatePartnerNodeIdWhenEmptyAllowed() throws InterruptedException {
+    public void testAppOwnerUpdatePartnerNetworkNodeIdWhenEmptyAllowed() throws InterruptedException {
         System.out.println("***** " + name.getMethodName() + " *****");
-        testUpdatePartnerNodeIdWhenEmpty(WorldviewClientTestUtil
+        testUpdatePartnerNetworkNodeIdWhenEmpty(WorldviewClientTestUtil
                 .mockOwnerMemberships(defaultOwnerId, defaultAppName, null));
     }
 
     @Test
-    public void testAppOwnerUpdatePartnerNodeIdWhenEmptyNotAllowed() throws InterruptedException {
+    public void testAppOwnerUpdatePartnerNetworkNodeIdWhenEmptyNotAllowed() throws InterruptedException {
         System.out.println("***** " + name.getMethodName() + " *****");
-        testUpdatePartnerNodeIdWhenEmpty(WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName,
-                defaultPartnerNodeId, null));
+        testUpdatePartnerNetworkNodeIdWhenEmpty(WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName,
+                defaultPartnerNetworkNodeId, null));
     }
 
-    public void testUpdatePartnerNodeIdWhenEmpty(TLAuthzTokenClient tlAuthzTokenClient) throws InterruptedException {
-        // create document with payload that has no partnerNodeId
-        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpPlayer1.missing_partnerNodeId.data.json"));
+    public void testUpdatePartnerNetworkNodeIdWhenEmpty(TLAuthzTokenClient tlAuthzTokenClient) throws InterruptedException {
+        // create document with payload that has no partnerNetworkNodeId
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpPlayer1.missing_partnerNetworkNodeId.data.json"));
 
         WvAccessControls wvAccessControls = WvAccessControls.create(
                 tlAuthzTokenClient,
@@ -1083,12 +1083,12 @@ public class ElasticsearchClientRxImplTest {
     }
 
     @Test
-    public void testUpdateChangeImmutablePartnerNodeId() throws InterruptedException {
+    public void testUpdateChangeImmutablePartnerNetworkNodeId() throws InterruptedException {
         System.out.println("***** " + name.getMethodName() + " *****");
 
         loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpPlayer1.data.json"));
 
-        String updateFile = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer1.partnerNodeId2.data.json");
+        String updateFile = ResourceUtils.loadResource("/elasticsearch/data/dnpPlayer1.partnerNetworkNodeId2.data.json");
         List<String> updatePayload = List.of(updateFile);
 
         Try<BulkResponse> updateOperation = Try.of(() -> defaultElasticsearchClientRx
@@ -1096,7 +1096,7 @@ public class ElasticsearchClientRxImplTest {
                 .blockingGet());
 
         assertException(updateOperation, BadRequestException.class,
-                "partnerNodeId is immutable field and the value of this field has been set");
+                "partnerNetworkNodeId is immutable field and the value of this field has been set");
         deleteData(defaultElasticsearchClientRx, List.of("dnpPlayer_00001"));
     }
 
@@ -1160,7 +1160,7 @@ public class ElasticsearchClientRxImplTest {
     public void testUpdateAsPartner(boolean isLinkingOn) throws InterruptedException {
 
         WvAccessControls partner1WvAccessControls = WvAccessControls.create(
-                WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName, defaultPartnerNodeId, defaultProcessNetworkId),
+                WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName, defaultPartnerNetworkNodeId, defaultProcessNetworkId),
                 isLinkingOn,
                 Sets.newHashSet(),
                 contextLogger

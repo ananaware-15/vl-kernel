@@ -18,13 +18,13 @@ public final class WorldviewClientTestUtil {
         return tokenClient;
     }
 
-    public static TLAuthzTokenClient mockPartnerMemberships(String appOwnerId, String appName, String partnerNodeId, String processNetworkId) {
+    public static TLAuthzTokenClient mockPartnerMemberships(String appOwnerId, String appName, String partnerNetworkNodeId, String processNetworkId) {
         TLAuthzTokenClient tokenClient = mock(TLAuthzTokenClient.class);
-        when(tokenClient.getMembershipNetworkNodeId(appOwnerId, appName)).thenReturn(Sets.newHashSet(partnerNodeId));
+        when(tokenClient.getMembershipNetworkNodeId(appOwnerId, appName)).thenReturn(Sets.newHashSet(partnerNetworkNodeId));
         if (processNetworkId != null) {
-            when(tokenClient.getProcessNetworkMembershipNetworkNodeIds(processNetworkId)).thenReturn(Sets.newHashSet(partnerNodeId));
+            when(tokenClient.getProcessNetworkMembershipNetworkNodeIds(processNetworkId)).thenReturn(Sets.newHashSet(partnerNetworkNodeId));
         }
-        when(tokenClient.getNetworkNodeId()).thenReturn(partnerNodeId);
+        when(tokenClient.getNetworkNodeId()).thenReturn(partnerNetworkNodeId);
         return tokenClient;
     }
 }

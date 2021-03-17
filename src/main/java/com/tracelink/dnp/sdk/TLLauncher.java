@@ -43,24 +43,6 @@ public class TLLauncher extends Launcher {
     }
 
     @Override
-    public void beforeStoppingVertx(Vertx vertx) {
-        System.out.println("beforeStoppingVertx: Closing vertx instance");
-        System.out.println("Vertx shutdown");
-        System.exit(1);
-        super.beforeStoppingVertx(vertx);
-    }
-
-    @Override
-    public void afterStoppingVertx() {
-        System.out.println("afterStoppingVertx: Closing vertx instance");
-        System.out.println("Vertx shutdown");
-        System.exit(1);
-        super.afterStoppingVertx();
-    }
-
-
-
-    @Override
     public void beforeStartingVertx(VertxOptions options) {
         final boolean isLocal = new PropertiesUtils().isLocal();
         final String clusterIgnitePath = "/usr/src/app/config/ignite.xml";
@@ -112,7 +94,6 @@ public class TLLauncher extends Launcher {
             UUID localNodeId = UUID.fromString(clusterManager.getNodeId());
             String nodeInfo = clusterManager.getNodeInfo().toString();
             vertx.setPeriodic(2000L, aLong -> {
-
                 boolean active = Try.success(true)
                         .map(() -> clusterManager.getIgniteInstance().cluster().pingNode(localNodeId))
                         .orElse(false);
@@ -143,8 +124,13 @@ public class TLLauncher extends Launcher {
                             + "Thread [%s] Initiating Vertx shutdown...\n",
                     nodeInfo, localNodeId, Thread.currentThread().getName());
             vertx.close(closeResult -> {
-                System.out.println("Vertx shutdown");
-                System.exit(1);
+                if (closeResult.succeeded()) {
+                    System.out.printf("Vertx shutdown: %s", closeResult.succeeded());
+                    System.exit(1);
+                } else {
+                    System.out.printf("Vertx Shutdown failed: %s ", closeResult.cause().getMessage());
+                    System.exit(1);
+                }
             });
         }
     }

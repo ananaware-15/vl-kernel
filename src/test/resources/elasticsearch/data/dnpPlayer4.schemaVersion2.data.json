@@ -17,6 +17,6 @@
       "country": "US",
       "zip": 12345
     },
-    "partnerNodeId": "partnerNodeId2"
+    "partnerNetworkNodeId": "partnerNetworkNodeId2"
   }
 }

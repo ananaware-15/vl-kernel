@@ -912,7 +912,7 @@ public class TLS3ClientRxImpl implements S3ClientRx {
      *
      * @param s3Path - path to parse
      * @return S3Path containing parsed path
-     * @throws S3Exception - Exception when path of incorrect uri
+     * @throws Exception - Exception when path of incorrect uri
      */
     @Override
     public S3Path parsePath(String s3Path) throws Exception {

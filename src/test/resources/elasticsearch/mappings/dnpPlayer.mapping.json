@@ -79,7 +79,7 @@
           "index": false,
           "store": false
         },
-        "partnerNodeId": {
+        "partnerNetworkNodeId": {
           "type": "text",
           "index": true,
           "store": true

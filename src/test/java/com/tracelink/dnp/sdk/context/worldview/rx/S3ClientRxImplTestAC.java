@@ -844,7 +844,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 .put("schemaId", "user-schema.json")
                 .put("schemaVersion", 1)
                 .put("data", new JsonObject()
-                        .put("partnerNodeId", ownerId)
+                        .put("partnerNetworkNodeId", ownerId)
                         .put("firstName", "Mickey")
                         .put("lastName", "Mouse")
                         .put("phone", "1234567890")

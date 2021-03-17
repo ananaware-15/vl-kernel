@@ -123,7 +123,10 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<WriteResult> insertOne(String json, WriteContext writeContext, boolean bypassWorkflow) {
         CommonConditionV1 condition = new CommonConditionV1();
+        System.out.println("TLDBClientRx: dnpContext logger " + dnpContext.log());
+        System.out.println("TLDBClientRx: writeContext logger " + writeContext.getContextLogger());
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
+        System.out.println("TLDBClientRx: packContext logger " + packContext.getContextLogger());
         packContext.setSolutionId(dnpContext.solution().id());
         return TLDBWorkflowHelper.beginTransition(json, dnpContext, bypassWorkflow, condition)
                 .flatMap(s -> getDataMapWithActonType(FactGenerator.Action.CREATE, List.of(s)))

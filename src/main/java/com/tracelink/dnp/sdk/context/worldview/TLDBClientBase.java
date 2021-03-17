@@ -132,7 +132,7 @@ public abstract class TLDBClientBase {
 
         Map<String, List<PipelineRequestContext>> contextMap = new HashedMap<>();
         Map<String, PipelineRequestContext> primaryKeyMap = new HashedMap<>();
-        ContextLogger contextLogger = packContext.getWriteContext().getContextLogger();
+        ContextLogger contextLogger = packContext.getContextLogger();
 
         return prepareToGetCustomization(dataMap, contextMap, primaryKeyMap, packContext)
                 .flatMap(ctx -> getStoredDataFromDB(contextLogger, primaryKeyMap, ctx, dbRx))
@@ -156,13 +156,12 @@ public abstract class TLDBClientBase {
             Map<String, PipelineRequestContext> primaryKeyMap,
             TLDBDelegator.WriteContextPack packContext) {
 
-        ContextLogger contextLogger = packContext.getWriteContext().getContextLogger();
+        ContextLogger contextLogger = packContext.getContextLogger();
 
         PipelineRequestContextPack pipelineRequestContextPack =
                 ProcessChainUtils.createPipelineRequestContextPack(contextLogger);
         System.out.println("TLDBDelegator prepareToGetCustomization: contextLogger: " + contextLogger + " "
                 + "pipelineRequestContextPack: " + pipelineRequestContextPack);
-        System.out.println("TLDBDelegator prepareToGetCustomization: tldbMetrics: " + tldbMetricRegistry);
         contextLogger.debug("TLDBDelegator prepareToGetCustomization: there are {} typeof  requests to process.",
                 map.size());
         return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_PREPARE_TO_GET_CUSTOMIZATION_TIME)
@@ -325,7 +324,7 @@ public abstract class TLDBClientBase {
             PipelineRequestContextPack pipelineRequestContextPack,
             TLDBDelegator dbRx) {
 
-        ContextLogger contextLogger = packContext.getWriteContext().getContextLogger();
+        ContextLogger contextLogger = packContext.getContextLogger();
         return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_AND_PROCESS_CUSTOMIZATION_TIME)
                 .get()
                 .record(() ->
@@ -342,7 +341,7 @@ public abstract class TLDBClientBase {
             PipelineRequestContextPack pipelineRequestContextPack,
             TLDBDelegator dbRx) {
 
-        ContextLogger contextLogger = packContext.getWriteContext().getContextLogger();
+        ContextLogger contextLogger = packContext.getContextLogger();
         return Single.just(customizationPair)
                 .flatMap(mapPair -> {
                     // right of the pair is schemas that are new and need to insert to tldb

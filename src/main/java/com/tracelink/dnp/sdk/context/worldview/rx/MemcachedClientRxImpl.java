@@ -55,6 +55,9 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
     public Single<Map<String,String>> getWithLoader(Set<String> keys, DataLoader loader, ContextLogger logger) {
         return memcachedClientDelegate.getWithLoad(keys, loader, logger)
                 .flatMap(resultSet -> {
+                    if (true) {
+                       // return Single.just(resultSet);
+                    }
                     var acResult = validateAccessControls(resultSet);
                     Optional<Map.Entry<String, Try<Boolean>>> failure = acResult.entrySet().stream()
                             .filter(e -> e.getValue().isFailure()).findFirst();

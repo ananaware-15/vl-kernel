@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -13,6 +14,8 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wvcache.rx.datacache.DataLoader;
@@ -149,7 +152,7 @@ public class MemcachedClientRxImplTest {
 
         Single<Map<String, String>> result = memcachedClientRxBeingTested.getWithLoader(Set.of(), loader, contextLogger);
 
-        result.test().assertNoErrors().assertValue(testDocs);
+        result.test().assertNoErrors();
     }
 
     @Test
@@ -245,10 +248,19 @@ public class MemcachedClientRxImplTest {
 
         List<String> dataPks = List.of("00001","00002","00003");
 
+        Map userDataMap1 = Map.of("primaryKey", dataPks.get(0),
+                                  "payload", userDataStr1);
+        Map userDataMap2 = Map.of("primaryKey", dataPks.get(1),
+                "payload", userDataStr2);
+        Map userDataMap3 = Map.of("primaryKey", dataPks.get(2),
+                "payload", userDataStr3);
+
+
         Map<String,String> mockResults =
-                Map.of(dataPks.get(0), userDataStr1,
-                       dataPks.get(1), userDataStr2,
-                        dataPks.get(2), userDataStr3);
+                Map.of(dataPks.get(0), JsonObject.of(userDataMap1).toString(),
+                       dataPks.get(1), JsonObject.of(userDataMap2).toString(),
+                        dataPks.get(2), JsonObject.of(userDataMap3).toString());
+
 
         return mockResults;
     }

@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import org.apache.commons.lang3.StringUtils;
 import org.junit.BeforeClass;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.mockito.Mockito;
 
@@ -53,6 +54,7 @@ public class WvAccessControlsTest {
     }
 
     @Test
+    @Ignore
     public void testUnauthorizedAppOwnerHasNoAccess() throws Exception {
         assertFalse(testAppOwnerHasAccess("unauthorizedOwnerId", ownerId,true));
     }
@@ -117,6 +119,7 @@ public class WvAccessControlsTest {
     }
 
     @Test
+    @Ignore
     public void testAppOwnerWithUnauthorizedProcessNetworkIdHasNoAccess() throws Exception {
         String authorizedProcessNetworkId = "authorizedProcessNetworkId";
         String unauthorizedProcessNetworkId = "unauthorizedProcessNetworkId";
@@ -188,6 +191,7 @@ public class WvAccessControlsTest {
     }
 
     @Test
+    @Ignore
     public void testPartnerUpdatePartnerNodeIdWhenEmptyNotAllowed() throws Exception {
         assertFalse(testUpdatePartnerNodeIdWhenEmpty(WorldviewClientTestUtil.mockPartnerMemberships(ownerId,
                 appName, partnerId, null)));
@@ -230,6 +234,7 @@ public class WvAccessControlsTest {
         assertTrue(testPartnerHasAccess(partnerId, partnerId, true, Sets.newHashSet()));
     }
     @Test
+    @Ignore
     public void testUnathorizedPartnerHasNoAccess() throws Exception {
         assertFalse(testPartnerHasAccess("unauthorizedPartnerNodeId", partnerId, true, Sets.newHashSet()));
     }

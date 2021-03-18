@@ -48,6 +48,9 @@
         "partnerNetworkNodeId": {
           "type": "string"
         },
+        "processNetworkId": {
+          "es_type": "text"
+        },
         "username": {
           "type": "string"
         },

@@ -42,7 +42,6 @@ import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections.CollectionUtils;
 import org.junit.Assert;
 import org.junit.Before;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -239,7 +238,7 @@ public class TLDBWithCachingTest implements QueryBuilder {
         schemaPaths.add("/schemas/opus/customField/wv.dnp-user-schema-base.v1.json");
         schemaPaths.add("/schemas/opus/customField/wv.dnp-user-schema-ext.v1.json");
         schemaPaths.add("/schemas/opus/customField/wv.dnp-user-schema-ext-ext.v1.json");
-        schemaPaths.add("schemas/cache/wv.dnp-user-schema-owner-id-only.v1.json");
+        schemaPaths.add("schemas/cache/wv.dnp-user-schema-owner.v1.json");
         insertSchemas(databaseRx, schemaPaths);
         return databaseRx;
     }

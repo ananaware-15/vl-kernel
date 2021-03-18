@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-04/schema#",
   "title": "dnp-user-schema",
   "javaType": "com.tracelink.dnp.user",
-  "id": "wv:dnp-user-schema-partner",
+  "id": "wv:dnp-user-schema-owner-partner",
   "schemaId": "masterSchema",
   "schemaVersion": 1,
   "dataVersion": 1,

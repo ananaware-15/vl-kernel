@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -13,8 +12,6 @@ import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
-import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
@@ -25,24 +22,19 @@ import io.reactivex.Single;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
-import org.junit.Assert;
 import org.junit.BeforeClass;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TestName;
 import org.mockito.Mockito;
 
-import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 public class MemcachedClientRxImplTest {
@@ -253,26 +245,98 @@ public class MemcachedClientRxImplTest {
     }
 
 
+    @Test
+    public void test_GetWithLoad_ProcessNetwork_AccessDenied() throws Exception {
+
+        //data for doc 00004 has processNetworkId = "processNetworkId1"
+        // we should get access denied using processNetworkId2
+        String processNetworkId = "processNetworkId2";
+
+        WvAccessControls wvAccessControlsMock = WvAccessControls.create(
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, processNetworkId),
+                true,
+                Sets.newHashSet(),
+                contextLogger
+        );
+
+
+        MemcachedClientRxImpl memcachedClientRx = createMemcachedClient(defaultAppName,
+                defaultDataspace,
+                defaultOwnerId,
+                wvAccessControlsMock,
+                processNetworkId);
+
+        var testDocs = mockMemcachedResults()
+                .entrySet()
+                .stream()
+                .filter(e -> e.getKey().equals("00004"))
+                .collect(Collectors.toMap(e -> e.getKey(), e->e.getValue()));
+
+
+        when(memcachedClientDelegate.getWithLoad(any(Set.class), any(DataLoader.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(testDocs));
+        DataLoader loader = mock(DataLoader.class);
+        Single<Map<String, String>> result = memcachedClientRx.getWithLoader(Set.of(), loader, contextLogger);
+
+        result.test().assertError(t -> {
+            return t instanceof AccessDeniedException
+                    && t.getMessage().equals("User doesn't have permission to doc:00004");
+        }).awaitTerminalEvent();
+    }
+
+    @Test
+    public void test_GetWithLoad_ProcessNetwork_AccessAllowed() throws Exception {
+
+        //data for doc 00004 has processNetworkId = "processNetworkId1"
+        // we should get access allowed using processNetworkId1
+        String processNetworkId = "processNetworkId1";
+
+        WvAccessControls wvAccessControlsMock = WvAccessControls.create(
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, processNetworkId),
+                true,
+                Sets.newHashSet(),
+                contextLogger
+        );
+
+        MemcachedClientRxImpl memcachedClientRx = createMemcachedClient(defaultAppName,
+                defaultDataspace,
+                defaultOwnerId,
+                wvAccessControlsMock,
+                processNetworkId);
+
+        var testDocs = mockMemcachedResults()
+                .entrySet()
+                .stream()
+                .filter(e -> e.getKey().equals("00004"))
+                .collect(Collectors.toMap(e -> e.getKey(), e->e.getValue()));
+
+        when(memcachedClientDelegate.getWithLoad(any(Set.class), any(DataLoader.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(testDocs));
+        DataLoader loader = mock(DataLoader.class);
+        Single<Map<String, String>> result = memcachedClientRx.getWithLoader(Set.of(), loader, contextLogger);
+
+        result.test().assertNoErrors().awaitTerminalEvent();
+    }
+
     public Map<String, String> mockMemcachedResults() {
-        // load a user object from a local json file
+        // load user objects from a local json file
         String userDataStr1 = ResourceUtils.loadResource("/data/cache/dnp-user-00001-ac-owner1.json");
         String userDataStr2 = ResourceUtils.loadResource("/data/cache/dnp-user-00002-ac-owner2.json");
         String userDataStr3 = ResourceUtils.loadResource("/data/cache/dnp-user-00003-ac-owner1-partner2.json");
+        String userDataStr4 = ResourceUtils.loadResource("/data/cache/dnp-user-00004-ac-owner1-partner2-processnetwork1.json");
 
-        List<String> dataPks = List.of("00001","00002","00003");
+        List<String> dataPks = List.of("00001","00002","00003","00004");
 
-        Map userDataMap1 = Map.of("primaryKey", dataPks.get(0),
-                                  "payload", userDataStr1);
-        Map userDataMap2 = Map.of("primaryKey", dataPks.get(1),
-                "payload", userDataStr2);
-        Map userDataMap3 = Map.of("primaryKey", dataPks.get(2),
-                "payload", userDataStr3);
-
+        Map userDataMap1 = Map.of("primaryKey", dataPks.get(0), "payload", userDataStr1);
+        Map userDataMap2 = Map.of("primaryKey", dataPks.get(1), "payload", userDataStr2);
+        Map userDataMap3 = Map.of("primaryKey", dataPks.get(2), "payload", userDataStr3);
+        Map userDataMap4 = Map.of("primaryKey", dataPks.get(3), "payload", userDataStr4);
 
         Map<String,String> mockResults =
                 Map.of(dataPks.get(0), JsonObject.of(userDataMap1).toString(),
                        dataPks.get(1), JsonObject.of(userDataMap2).toString(),
-                        dataPks.get(2), JsonObject.of(userDataMap3).toString());
+                        dataPks.get(2), JsonObject.of(userDataMap3).toString(),
+                        dataPks.get(3), JsonObject.of(userDataMap4).toString());
 
 
         return mockResults;
@@ -317,8 +381,9 @@ public class MemcachedClientRxImplTest {
 
         // load the schemas for these tests
         var schemas = List.of(
-                ResourceUtils.loadResource("/schemas/cache/wv.dnp-user-schema-owner-id-only.v1.json"),
-                ResourceUtils.loadResource("/schemas/cache/wv.dnp-user-schema-partner-node-id.v1.json")
+                ResourceUtils.loadResource("/schemas/cache/wv.dnp-user-schema-owner.v1.json"),
+                ResourceUtils.loadResource("/schemas/cache/wv.dnp-user-schema-owner-partner.v1.json"),
+                ResourceUtils.loadResource("/schemas/cache/wv.dnp-user-schema-owner-partner-process.v1.json")
         );
 
         schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(schemas).get());

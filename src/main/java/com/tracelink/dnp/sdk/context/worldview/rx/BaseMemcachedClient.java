@@ -81,8 +81,8 @@ public class BaseMemcachedClient extends BaseWorldviewClient {
 
         var schemaId = cachedDoc.get(SCHEMA_ID).toString();
         var dataMap = (HashMap<String, String>) (cachedDoc.get("data"));
-        if (dataMap.get(PARTNER_NODE_ID) != null) {
-            accessControlFields.put(PARTNER_NODE_ID, dataMap.get(PARTNER_NODE_ID));
+        if (dataMap.get(PARTNER_NETWORK_NODE_ID) != null) {
+            accessControlFields.put(PARTNER_NETWORK_NODE_ID, dataMap.get(PARTNER_NETWORK_NODE_ID));
         }
         if (dataMap.get(PROCESS_NETWORK_ID) != null) {
             accessControlFields.put(PROCESS_NETWORK_ID, dataMap.get(PROCESS_NETWORK_ID));

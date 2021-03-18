@@ -15,7 +15,7 @@ import java.util.Set;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.OWNER_ID;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_ID;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_VERSION;
-import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PARTNER_NODE_ID;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PARTNER_NETWORK_NODE_ID;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PROCESS_NETWORK_ID;
 import static java.util.Objects.isNull;
 
@@ -152,8 +152,9 @@ public class WvAccessControls {
                     schemaVersion);
         }
 
-        if (accessControlFields.get(PARTNER_NODE_ID) != null) {
-            dataAccessControlBuilder.withPartnerNetworkNodeId(accessControlFields.get(PARTNER_NODE_ID).toString());
+        if (accessControlFields.get(PARTNER_NETWORK_NODE_ID) != null) {
+            dataAccessControlBuilder.withPartnerNetworkNodeId(accessControlFields.get(PARTNER_NETWORK_NODE_ID)
+                    .toString());
         }
         if (accessControlFields.get(PROCESS_NETWORK_ID) != null) {
             dataAccessControlBuilder.withProcessNetworkId(accessControlFields.get(PROCESS_NETWORK_ID).toString());

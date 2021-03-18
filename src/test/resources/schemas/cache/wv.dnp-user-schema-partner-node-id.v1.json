@@ -45,7 +45,7 @@
     "data": {
       "type": "object",
       "properties": {
-        "partnerNodeId": {
+        "partnerNetworkNodeId": {
           "type": "string"
         },
         "username": {

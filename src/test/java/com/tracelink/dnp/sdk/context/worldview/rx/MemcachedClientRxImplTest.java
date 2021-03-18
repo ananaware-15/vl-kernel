@@ -30,13 +30,16 @@ import org.junit.BeforeClass;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TestName;
+import org.mockito.Mockito;
 
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
@@ -52,44 +55,44 @@ public class MemcachedClientRxImplTest {
     private static ContextLogger contextLogger;
     private static final Vertx vertx = Vertx.vertx();
     private static WvAccessControls ownerWvAccessControlsMock;
-    private static String appName = "MemcachedClientRxImplTest";
-    private static String dataspace = "default";
-    private static String appOwnerId = "owner1";
+    private static final String defaultAppName = "MemcachedClientRxImplTest";
+    private static final String defaultDataspace = "default";
+    private static final String defaultOwnerId = "owner1";
+    private static final String defaultContextualOwnerId = "contextualOwnerId";
+    private static final String defaultPartnerNodeId = "partnerNodeId1";
+    private static final String defaultProcessNetworkId = "processNetworkId1";
+
     private static EventHeaders eventHeaders = mock(EventHeaders.class);
     private static WorldviewMetricRegistry worldviewMetricRegistry =
-            new WorldviewMetricRegistry(MemcachedClientRxImpl.class, appName);
+            new WorldviewMetricRegistry(MemcachedClientRxImpl.class, defaultAppName);
 
     //class being tested
     private static MemcachedClientRxImpl memcachedClientRxBeingTested;
 
     @BeforeClass
     public static void before() throws Exception {
-        Map<String, String> map = new HashMap<>();
-
-        map.put("a","aa");
-        map.put("b", "");
-
-        var hydrated = map.entrySet().stream().filter(e -> e.getValue()!=null)
-                .collect(Collectors.toMap(e -> e.getKey(), e -> e.getValue()));
-        var unhydrated = map.entrySet().stream().filter(e -> e.getValue()==null)
-                .collect(Collectors.toMap(e -> e.getKey(), e -> e.getValue()));
-
         System.out.println("*************************************************************");
-        System.out.printf("**** Begin Test %s%n", com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImplTest.class.getSimpleName());
-        System.out.println("**** Any warning and errors after this point are expected");
+        System.out.printf("**** Begin Test %s%n", com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImplTest.class.getSimpleName());
         System.out.println("*************************************************************");
 
         //create the module context
         ModuleContext moduleContext = mock(ModuleContext.class);
-        contextLogger = Utils.createStartUpLogger(ElasticsearchClientRxImpl.class, moduleContext);
+        contextLogger = Utils.createStartUpLogger(MemcachedClientRxImplTest.class, moduleContext);
 
+        EventHeaders eventHeaders = Mockito.mock(EventHeaders.class);
+        Mockito.when(eventHeaders.appName()).thenReturn(defaultAppName);
+        Mockito.when(eventHeaders.dataSpace()).thenReturn(defaultDataspace);
+        Mockito.when(eventHeaders.ownerId()).thenReturn(defaultOwnerId);
+        Mockito.when(eventHeaders.contextualOwner()).thenReturn(defaultContextualOwnerId);
 
-        EventHeaders eventHeaders = mock(EventHeaders.class);
-        when(eventHeaders.appName()).thenReturn(appName);
-        when(eventHeaders.dataSpace()).thenReturn(dataspace);
-        when(eventHeaders.ownerId()).thenReturn(appOwnerId);
+        ownerWvAccessControlsMock = WvAccessControls.create(
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, null),
+                true,
+                Sets.newHashSet(),
+                contextLogger
+        );
 
-        TLAuthzTokenClient tokenClient = WorldviewClientTestUtil.mockOwnerMemberships(appOwnerId, appName, null);
+        TLAuthzTokenClient tokenClient = WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, null);
 
         ownerWvAccessControlsMock = WvAccessControls.create(
                 tokenClient,
@@ -112,133 +115,143 @@ public class MemcachedClientRxImplTest {
                 ownerWvAccessControlsMock);
     }
 
+    /*
+     * I am owner1 using appX owned by owner1.
+     * I try to access document created by appX, owned by owner1.
+     * Doc identifies no partnerNetworkNodeId
+     * I am allowed access because I am the owner of the app and the doc
+     */
     @Test
-    public void test_ownerHasAccess() throws Exception {
+    public void test_GetWithLoad_Owner_AccessAllowed() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
 
-        EventHeaders eventHeaders = mock(EventHeaders.class);
-        when(eventHeaders.appName()).thenReturn(appName);
-        when(eventHeaders.dataSpace()).thenReturn(dataspace);
-        when(eventHeaders.ownerId()).thenReturn(appOwnerId);
-
-        String partnerId = "owner2";
-
-        //app owner is owner1
-        //app owner is allowed to access doc 00001 because doc is owned by owner1
-        TLAuthzTokenClient tokenClient = WorldviewClientTestUtil.mockPartnerMemberships(appOwnerId, appName, partnerId,null);
-        System.out.println("networkNodeId: " + tokenClient.getNetworkNodeId());
-        System.out.println("membership network node ids:");
-        tokenClient.getMembershipNetworkNodeId(appOwnerId, appName).stream().forEach(System.out::println);
-        System.out.println("app mbrships:");
-        tokenClient.getApplicationMemberships().stream().forEach(e -> System.out.println(e.applicationOwnerNetworkNodeId()));
-        System.out.println("company mbrships:");
-        tokenClient.getCompanyMemberships().stream().forEach(e -> System.out.println(e.name()));
-
-        ownerWvAccessControlsMock = WvAccessControls.create(
-                tokenClient,
-                true,
-                Sets.newHashSet(),
-                contextLogger
-        );
-
-        var testDocs = mockMemcachedResults();
-
-        testDocs = testDocs.entrySet().stream().filter(e -> e.getKey().equals("00001")).collect(Collectors.toMap(e -> e.getKey(), e->e.getValue()));
+        var testDocs = mockMemcachedResults()
+                .entrySet()
+                .stream()
+                .filter(e -> e.getKey().equals("00001"))
+                .collect(Collectors.toMap(e -> e.getKey(), e->e.getValue()));
 
         when(memcachedClientDelegate.getWithLoad(any(Set.class), any(DataLoader.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(testDocs));
-
         DataLoader loader = mock(DataLoader.class);
-
         Single<Map<String, String>> result = memcachedClientRxBeingTested.getWithLoader(Set.of(), loader, contextLogger);
-
-        result.test().assertNoErrors();
+        result.test().assertNoErrors().assertResult(testDocs);
     }
 
+    /*
+     * I am partner2 using appX owned by owner1.
+     * linking is on
+     * I try to access document created by appX, owned by owner1.
+     * Doc identifies partnerNetworkNodeId as partner2.
+     * I am allowed access because I am partner2 and I am listed partner in the doc
+     */
     @Test
-    public void test_nonOwner_NonPartner_AccessDenied() throws Exception {
+    public void test_GetWithLoad_Partner_LinkingOn_AccessAllowed() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
 
-        appOwnerId = "owner1";
-        String partnerId = "owner2";
-        //appOwnerId = "owner2";
-
-        EventHeaders eventHeaders = mock(EventHeaders.class);
-        when(eventHeaders.appName()).thenReturn(appName);
-        when(eventHeaders.dataSpace()).thenReturn(dataspace);
-        when(eventHeaders.ownerId()).thenReturn(appOwnerId);
-
-
-        // app owner is owner1
-        // doc owner is owner2
-        // run as owner2 identity
-        // token says owner2 is an appMember and doc 00002 is owned by owner2, however, appOwner owner1
-        // doesn't own the document, so access should be denied
-        TLAuthzTokenClient tokenClient = WorldviewClientTestUtil.mockPartnerMemberships(appOwnerId, appName, partnerId,null);
-
-        ownerWvAccessControlsMock = WvAccessControls.create(
-                tokenClient,
+        //ownerId is owner1, partner2 is listed as partnerNetworkdNodeId in doc 00003
+        WvAccessControls partner1WvAccessControl = WvAccessControls.create(
+                WorldviewClientTestUtil.mockPartnerMemberships("owner1",
+                        defaultAppName,
+                        "partner2",
+                        defaultProcessNetworkId),
                 true,
                 Sets.newHashSet(),
-                contextLogger
-        );
+                contextLogger);
 
-        var testDocs = mockMemcachedResults();
+        MemcachedClientRxImpl memcachedClientRxToTest = createMemcachedClient(defaultAppName, defaultDataspace,
+                defaultOwnerId, partner1WvAccessControl, null);
 
-        testDocs = testDocs.entrySet().stream().filter(e -> e.getKey().equals("00002")).collect(Collectors.toMap(e -> e.getKey(), e->e.getValue()));
+        var testDocs = mockMemcachedResults()
+                .entrySet()
+                .stream()
+                .filter(e -> e.getKey().equals("00003"))
+                .collect(Collectors.toMap(e -> e.getKey(), e->e.getValue()));
 
         when(memcachedClientDelegate.getWithLoad(any(Set.class), any(DataLoader.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(testDocs));
-
         DataLoader loader = mock(DataLoader.class);
+        Single<Map<String, String>> result = memcachedClientRxToTest.getWithLoader(Set.of(), loader, contextLogger);
+        result.test().assertNoErrors().assertResult(testDocs);
+    }
 
-        Single<Map<String, String>> result = memcachedClientRxBeingTested.getWithLoader(Set.of(), loader, contextLogger);
+    /*
+     * I am not the owner of appX
+     * I try to access document owned by owner1.
+     * linking is off, so partnerships don't matter, access denied since I am not owner1
+     */
+    @Test
+    public void test_GetWithLoad_NotOwner_LinkingOff_AccessDenied() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
 
+        //owner1 owns the doc, partner1 is listed as partner in the doc. We are neither so should be denied.
+        WvAccessControls wvAccessControl = WvAccessControls.create(
+                WorldviewClientTestUtil.mockOwnerMemberships("notTheOwner",
+                        defaultAppName,
+                        defaultProcessNetworkId),
+                false,
+                Sets.newHashSet(),
+                contextLogger);
+
+
+        MemcachedClientRxImpl memcachedClientRxToTest = createMemcachedClient(defaultAppName, defaultDataspace,
+                "notTheOwner", wvAccessControl, null);
+
+        var testDocs = mockMemcachedResults()
+                .entrySet()
+                .stream()
+                .filter(e -> e.getKey().equals("00003"))
+                .collect(Collectors.toMap(e -> e.getKey(), e->e.getValue()));
+
+        when(memcachedClientDelegate.getWithLoad(any(Set.class), any(DataLoader.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(testDocs));
+        DataLoader loader = mock(DataLoader.class);
+        Single<Map<String, String>> result = memcachedClientRxToTest.getWithLoader(Set.of(), loader, contextLogger);
         result.test().assertError(t -> {
             return t instanceof AccessDeniedException
-                    && t.getMessage().equals("User doesn't have permission to doc:00002");
+                    && t.getMessage().equals("User doesn't have permission to doc:00003");
         }).awaitTerminalEvent();
     }
 
+    /*
+     * I am partner3 using appX owned by owner1.
+     * I try to access document created by appX, owned by owner1.
+     * Doc identifies partnerNetworkNodeId as partner2.
+     * Access to partner3 is denied since I am not partner2.
+     */
     @Test
-    public void test_nonOwner_IsPartner_AccessAllowed() throws Exception {
+    public void test_GetWithLoad_DifferentPartner_LinkingOn_AccessDenied() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
 
-        var testDocs = mockMemcachedResults();
-
-        appOwnerId = "owner1";
-        String partnerId = "owner2";
-
-        EventHeaders eventHeaders = mock(EventHeaders.class);
-        when(eventHeaders.appName()).thenReturn(appName);
-        when(eventHeaders.dataSpace()).thenReturn(dataspace);
-        when(eventHeaders.ownerId()).thenReturn(appOwnerId);
-
-        // app owner is owner1
-        // doc owner is owner1
-        // run as owner2 identity
-        // token says owner2 is an appMember, since doc says owner2 is partner, owner2 should have access
-        TLAuthzTokenClient tokenClient = WorldviewClientTestUtil.mockPartnerMemberships(appOwnerId, appName, partnerId,null);
-
-        // document 00003 owned by owner1 and identifies owner2 as a partner, so access should be granted
-        testDocs = testDocs.entrySet().stream().filter(e -> e.getKey().equals("00003")).collect(Collectors.toMap(e -> e.getKey(), e->e.getValue()));
-
-        ownerWvAccessControlsMock = WvAccessControls.create(
-                tokenClient,
+        //partner3 is not a partnerNetworkNodeId in doc 00003 so access denied for partner3
+        WvAccessControls partner1WvAccessControl = WvAccessControls.create(
+                WorldviewClientTestUtil.mockPartnerMemberships("owner1",
+                        defaultAppName,
+                        "partner3",
+                        defaultProcessNetworkId),
                 true,
                 Sets.newHashSet(),
-                contextLogger
-        );
+                contextLogger);
+
+        MemcachedClientRxImpl memcachedClientRxToTest = createMemcachedClient(defaultAppName, defaultDataspace,
+                defaultOwnerId, partner1WvAccessControl, null);
+
+        var testDocs = mockMemcachedResults()
+                .entrySet()
+                .stream()
+                .filter(e -> e.getKey().equals("00003"))
+                .collect(Collectors.toMap(e -> e.getKey(), e->e.getValue()));
 
         when(memcachedClientDelegate.getWithLoad(any(Set.class), any(DataLoader.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(testDocs));
-
         DataLoader loader = mock(DataLoader.class);
-
-        Single<Map<String, String>> result = memcachedClientRxBeingTested.getWithLoader(Set.of(), loader, contextLogger);
-
-        result.test().assertNoErrors().awaitTerminalEvent();
+        Single<Map<String, String>> result = memcachedClientRxToTest.getWithLoader(Set.of(), loader, contextLogger);
+        result.test().assertError(t -> {
+            return t instanceof AccessDeniedException
+                    && t.getMessage().equals("User doesn't have permission to doc:00003");
+        }).awaitTerminalEvent();
     }
+
 
     public Map<String, String> mockMemcachedResults() {
         // load a user object from a local json file
@@ -265,6 +278,38 @@ public class MemcachedClientRxImplTest {
         return mockResults;
     }
 
+    private static MemcachedClientRxImpl createMemcachedClient(String appName,
+                                                                       String dataspace,
+                                                                       String ownerId,
+                                                                       WvAccessControls wvAccessControls,
+                                                                       String processNetworkId) throws Exception {
+
+        EventHeaders eventHeaders = Mockito.mock(EventHeaders.class);
+        Mockito.when(eventHeaders.appName()).thenReturn(appName);
+        Mockito.when(eventHeaders.dataSpace()).thenReturn(dataspace);
+        Mockito.when(eventHeaders.ownerId()).thenReturn(ownerId);
+        if (processNetworkId != null) {
+            Mockito.when(eventHeaders.processNetworkId()).thenReturn(processNetworkId);
+        } else {
+            Mockito.when(eventHeaders.processNetworkId()).thenReturn(null);
+        }
+
+        MeterRegistry registry = Mockito.mock(MeterRegistry.class);
+        MicrometerMetricsOptions options = new MicrometerMetricsOptions();
+        BackendRegistries.setupBackend(options);
+
+        // init metric registry
+        WorldviewMetricRegistry worldviewMetricRegistry =
+                new WorldviewMetricRegistry(MemcachedClientRxImpl.class, appName);
+
+        MemcachedClientRxImpl memcachedClientRxToTest = MemcachedClientRxImpl.getMemcacheClientRx(contextLogger,
+                memcachedClientDelegate,
+                DnpHeaderDataAdapter.from(eventHeaders),
+                loadSchemaValidator(),
+                wvAccessControls);
+
+        return memcachedClientRxToTest;
+    }
 
     public static SchemaValidator loadSchemaValidator() throws Exception {
         // initialize the schema validator

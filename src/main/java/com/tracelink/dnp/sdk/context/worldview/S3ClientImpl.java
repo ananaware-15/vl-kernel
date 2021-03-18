@@ -383,15 +383,15 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     jsonObject.getMap().keySet()
                             .forEach(key -> {
                                 if (key.equals("data")) {
-                                    // try to search for partnerNodeId in "data" element
+                                    // try to search for partnerNetworkNodeId in "data" element
                                     String dataStr = jsonObject.getMap().get("data").toString();
                                     if (!(StringUtils.isEmpty(dataStr) && StringUtils.isBlank(dataStr))) {
-                                        String partnerNodeId =
-                                                JsonObject.fromJson(dataStr).get().getString(PARTNER_NODE_ID);
+                                        String partnerNetworkNodeId =
+                                                JsonObject.fromJson(dataStr).get().getString(PARTNER_NETWORK_NODE_ID);
                                         // if found, add it to metadata
-                                        if (!(StringUtils.isEmpty(partnerNodeId)
-                                                && StringUtils.isBlank(partnerNodeId))) {
-                                            metadata.put(PARTNER_NODE_ID, partnerNodeId);
+                                        if (!(StringUtils.isEmpty(partnerNetworkNodeId)
+                                                && StringUtils.isBlank(partnerNetworkNodeId))) {
+                                            metadata.put(PARTNER_NETWORK_NODE_ID, partnerNetworkNodeId);
                                         }
                                     }
                                 } else {
@@ -520,15 +520,15 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     jsonObject.getMap().keySet()
                             .forEach(key -> {
                                 if (key.equals("data")) {
-                                    // try to search for partnerNodeId in "data" element
+                                    // try to search for partnerNetworkNodeId in "data" element
                                     String dataStr = jsonObject.getMap().get("data").toString();
                                     if (!(StringUtils.isEmpty(dataStr) && StringUtils.isBlank(dataStr))) {
-                                        String partnerNodeId =
-                                                JsonObject.fromJson(dataStr).get().getString(PARTNER_NODE_ID);
+                                        String partnerNetworkNodeId =
+                                                JsonObject.fromJson(dataStr).get().getString(PARTNER_NETWORK_NODE_ID);
                                         // if found, add it to metadata
-                                        if (!(StringUtils.isEmpty(partnerNodeId)
-                                                && StringUtils.isBlank(partnerNodeId))) {
-                                            metadata.put(PARTNER_NODE_ID, partnerNodeId);
+                                        if (!(StringUtils.isEmpty(partnerNetworkNodeId)
+                                                && StringUtils.isBlank(partnerNetworkNodeId))) {
+                                            metadata.put(PARTNER_NETWORK_NODE_ID, partnerNetworkNodeId);
                                         }
                                     }
                                 } else {

@@ -178,7 +178,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                         + "for doc id: " + payloadDocId + " schema version: " + indexedSchemaVersion);
             }
 
-            checkImmutableStringField(schema, PARTNER_NODE_ID, indexedDocMap, payloadDocMap)
+            checkImmutableStringField(schema, PARTNER_NETWORK_NODE_ID, indexedDocMap, payloadDocMap)
                     .ifPresent(errorMessages::add);
             checkImmutableStringField(schema, PROCESS_NETWORK_ID, indexedDocMap, dnpHeaderData.getProcessNetworkId())
                     .ifPresent(errorMessages::add);
@@ -241,8 +241,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
         var schemaId = indexedDoc.get(SCHEMA_ID).toString();
         var dataMap = (HashMap<String, String>) (indexedDoc.get(schemaId));
-        if (dataMap.get(PARTNER_NODE_ID) != null) {
-            accessControlFields.put(PARTNER_NODE_ID, dataMap.get(PARTNER_NODE_ID));
+        if (dataMap.get(PARTNER_NETWORK_NODE_ID) != null) {
+            accessControlFields.put(PARTNER_NETWORK_NODE_ID, dataMap.get(PARTNER_NETWORK_NODE_ID));
         }
         if (dataMap.get(PROCESS_NETWORK_ID) != null) {
             accessControlFields.put(PROCESS_NETWORK_ID, dataMap.get(PROCESS_NETWORK_ID));
@@ -470,9 +470,9 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
     }
 
 
-    private String injectPartnerAccessControl(String schemaId, Set<String> partnerNodeId) {
-        StringBuilder sb = new StringBuilder(" AND " + schemaId + "." + PARTNER_NODE_ID + ":(");
-        Iterator<String> itr = partnerNodeId.iterator();
+    private String injectPartnerAccessControl(String schemaId, Set<String> partnerNetworkNodeId) {
+        StringBuilder sb = new StringBuilder(" AND " + schemaId + "." + PARTNER_NETWORK_NODE_ID + ":(");
+        Iterator<String> itr = partnerNetworkNodeId.iterator();
         if (itr.hasNext()) {
             sb.append(itr.next());
         }

@@ -75,6 +75,14 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
         return memcachedClientDelegate.getQueryWithLoad(queryCacheRequest, loader, logger);
     }
 
+    public Completable lockAndDelete(String key) {
+        return memcachedClientDelegate.lockAndDelete(key, contextLogger);
+    }
+
+    public Completable lockAndDelete(Set<String> keys) {
+        return memcachedClientDelegate.lockAndDelete(keys, contextLogger);
+    }
+
     @Override
     public Single<String> get(String key) {
         return memcachedClientDelegate.get(key, contextLogger);

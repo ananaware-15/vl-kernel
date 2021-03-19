@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.handlers.conditions;
 
+import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.annotation.TLConditionHandler;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
@@ -21,6 +22,7 @@ import io.reactivex.Completable;
 import org.apache.commons.lang3.StringUtils;
 
 import java.lang.annotation.Annotation;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
@@ -36,6 +38,9 @@ public class JsConditionHandler extends JsEntity {
     private final Function<String, GraalContextPool> poolSupplier;
     private GraalContextPool graalContextPool;
     private final TLConditionHandler annotationData;
+    private static final String EVAL_COND_FUNC = "evaluateCondition";
+    private static final List<String> DEFAULT_FUNC_EXPORTS =
+            Lists.newArrayList(EVAL_COND_FUNC);
 
     /**
      * Instantiates a new Js condition handler.
@@ -51,7 +56,7 @@ public class JsConditionHandler extends JsEntity {
                               ConditionEventHandlerInfo conditionHandlerInfo,
                               Function<String, GraalContextPool> poolSupplier,
                               FileMonitor fileMonitor) {
-        super(sourceCodeLocation, moduleContext);
+        super(sourceCodeLocation, DEFAULT_FUNC_EXPORTS, moduleContext);
         this.name = StringUtils.joinWith(":", conditionHandlerInfo.getFromState(), conditionHandlerInfo.toString(),
                 conditionHandlerInfo.getObjectType());
         this.conditionHandlerInfo = conditionHandlerInfo;
@@ -140,7 +145,7 @@ public class JsConditionHandler extends JsEntity {
      * @return true if the condition is valid
      */
     public Single<Boolean> evaluateCondition(DnpContextJs context, CommonConditionV1 condition) {
-        return asyncExecute(graalContextPool, context, "evaluateCondition", context,
+        return asyncExecute(graalContextPool, context, EVAL_COND_FUNC, context,
                 JsUtils.wrapAnyObjectForJavaScript(condition)).map(Boolean::valueOf);
     }
 }

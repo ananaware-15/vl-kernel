@@ -5,7 +5,6 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.networknt.schema.JsonSchemaException;
 import com.tracelink.dnp.api.context.EventHeaders;
-import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.database.Database;
 import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
@@ -42,13 +41,10 @@ import io.reactivex.functions.Function;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Date;
 import java.util.List;
 
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.PROMETHEUS_OWNER_ID;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.apache.commons.lang3.StringUtils.defaultIfEmpty;
@@ -56,6 +52,7 @@ import static org.apache.commons.lang3.StringUtils.defaultIfEmpty;
 public class EventUtils {
 
     public static final String VERTX_EVENT_BUS_HEADER_KEY = "headerJson";
+    public static final String HEADER_MESSAGE_TYPE_KEY = "inputMessageType";
     private static final String FROM_METHOD_DELIMITER = ":";
     private static final String ENVIRONMENT = EnvironmentUtils.getNamespace();
     private final Vertx vertx;
@@ -125,23 +122,29 @@ public class EventUtils {
      */
     public HeadersInternalRequestHeaderV2 createHeaderV2(HeadersInternalRequestHeaderV2 existingHeader,
                                                          String appName, String topic) {
-        return  Json.convertValue(existingHeader, HeadersInternalRequestHeaderV2.class)
+
+        String authz = defaultIfEmpty(existingHeader.getContext().getAuthzToken(), "Authz");
+        String fromEvent = defaultIfEmpty(existingHeader.getEventName(),
+                defaultIfEmpty((String) existingHeader.getAdditionalProperties().get(HEADER_MESSAGE_TYPE_KEY),
+                        "none"));
+
+        return Json.convertValue(existingHeader, HeadersInternalRequestHeaderV2.class)
                 .onSuccess(hdr -> {
                     // TODO Discussion to be done on handling the AUTHZ Token
                     hdr.getContext()
-                            .withAuthzToken(defaultIfEmpty(existingHeader.getContext().getAuthzToken(), "Authz"))
+                            .withAuthzToken(authz)
                             .withEventId(uuid())
                             .withAppName(appName)
                             .withTimestamp(utcNow());
 
                     hdr.withEventName(topic)
-                            .withFromMethod(createFromMethod(appName, existingHeader.getEventName()))
+                            .withFromMethod(createFromMethod(appName, fromEvent))
                             .withIsMock(false);
                 })
                 .getOrElseGet(ex -> {
                     // TODO Discussion to be done on handling the AUTHZ Token
                     HeaderContextV2 contextV2 = new HeaderContextV2()
-                            .withAuthzToken(defaultIfEmpty(existingHeader.getContext().getAuthzToken(), "Authz"))
+                            .withAuthzToken(authz)
                             .withEventId(uuid())
                             .withAppName(appName)
                             .withOwnerId(existingHeader.getContext().getOwnerId())
@@ -154,12 +157,14 @@ public class EventUtils {
                             .withLicensePlate(existingHeader.getLicensePlate())
                             .withLocalizationCode(existingHeader.getLocalizationCode())
                             .withDataspace(existingHeader.getDataspace())
-                            .withFromMethod(createFromMethod(appName, existingHeader.getEventName()))
+                            .withFromMethod(createFromMethod(appName, fromEvent))
                             .withStack(existingHeader.getStack())
                             .withSpanId(existingHeader.getSpanId())
                             .withTraceId(existingHeader.getTraceId())
                             .withContextualOwner(existingHeader.getContextualOwner())
                             .withProcessNetworkId(existingHeader.getProcessNetworkId())
+                            .withPartnerNetworkNodeId(existingHeader.getPartnerNetworkNodeId())
+                            .withBusinessObjectTypeId(existingHeader.getBusinessObjectTypeId())
                             .withContext(contextV2)
                             .withIsMock(false);
                 });
@@ -541,7 +546,9 @@ public class EventUtils {
         UPDATE("update"),
         DELETE("delete"),
         QUERY("query"),
-        BROWSE("browse");
+        BROWSE("browse"),
+        BULK_READ("bulkread"),
+        IDENTITY("identity");
 
         private final String prefix;
         DataObjectEventType(String prefix) {
@@ -572,7 +579,7 @@ public class EventUtils {
      *
      * @param dataObject - Data object (full name)
      * @param eventType  - CRUDQB event type
-     * @return Event name
+     * @return Event response in the [app]:[eventType]-[object]-response:[version] format.
      */
     public static String constructResponseEvent(String dataObject, DataObjectEventType eventType) {
         String[] parts = dataObject.split(":");
@@ -582,7 +589,7 @@ public class EventUtils {
     }
 
     /**
-     * Get the CRUDQB event type for the given event name.
+     * Get the CRUDQB event type for the given event name which is in [app]:[eventType]-[object]:[version] format.
      *
      * @param eventName - Event name
      * @return DataObjectEventType
@@ -591,8 +598,42 @@ public class EventUtils {
         return Try.of(() -> eventName.split(":"))
                 .filter(parts -> parts.length > 1)
                 .mapException(ex -> new IllegalArgumentException("Invalid event name: " + eventName))
-                .map(parts -> parts[1].split("-")[0])
-                .map(verb -> DataObjectEventType.valueOf(verb.toUpperCase()));
+                .map(parts -> parts[1])
+                .map(part -> {
+                    if (part.startsWith(DataObjectEventType.CREATE.prefix())) {
+                        return DataObjectEventType.CREATE;
+                    }
+
+                    if (part.startsWith(DataObjectEventType.READ.prefix())) {
+                        return DataObjectEventType.READ;
+                    }
+
+                    if (part.startsWith(DataObjectEventType.UPDATE.prefix())) {
+                        return DataObjectEventType.UPDATE;
+                    }
+
+                    if (part.startsWith(DataObjectEventType.DELETE.prefix())) {
+                        return DataObjectEventType.DELETE;
+                    }
+
+                    if (part.startsWith(DataObjectEventType.QUERY.prefix())) {
+                        return DataObjectEventType.QUERY;
+                    }
+
+                    if (part.startsWith(DataObjectEventType.BROWSE.prefix())) {
+                        return DataObjectEventType.BROWSE;
+                    }
+
+                    if (part.startsWith(DataObjectEventType.BULK_READ.prefix())) {
+                        return DataObjectEventType.BULK_READ;
+                    }
+
+                    if (part.startsWith(DataObjectEventType.IDENTITY.prefix())) {
+                        return DataObjectEventType.IDENTITY;
+                    }
+
+                    throw new IllegalArgumentException("Invalid event type for event name: " + eventName);
+                });
     }
 
     /**

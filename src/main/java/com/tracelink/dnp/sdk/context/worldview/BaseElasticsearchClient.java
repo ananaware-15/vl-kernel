@@ -35,18 +35,22 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 
 /**
  * Class to hold common functionalities between rx and non-rx client
  */
 public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
+
+    public static final String DOC_ID_SEPARATOR = "_";
 
     protected BaseElasticsearchClient(ContextLogger contextLogger,
                                       DnpHeaderData dnpHeaderData,
@@ -72,12 +76,12 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         }
         return new IndexRequest(indexName)
                 .source(doc)
-                .id(String.format("%s%s", doc.get(SCHEMA_ID), doc.get("id")))
+                .id(generateDocId(doc.get(SCHEMA_ID).toString(), doc.get("id").toString()))
                 .opType(opType);
     }
 
     protected UpdateRequest toUpdateRequest(String indexName, Map<String, Object> doc) {
-        String docId = String.format("%s%s", doc.get(SCHEMA_ID), doc.get("id"));
+        String docId = generateDocId(doc.get(SCHEMA_ID).toString(), doc.get("id").toString());
         return new UpdateRequest(indexName, docId).doc(doc);
     }
 
@@ -96,7 +100,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         MultiGetRequest multiGetRequest = new MultiGetRequest();
         String indexName = getIndexByType(indexType);
         docIds.stream()
-                .map(key -> new MultiGetRequest.Item(indexName, key))
+                .map(docId -> new MultiGetRequest.Item(indexName, docId))
                 .forEach(multiGetRequest::add);
 
         // perform a multiget and return those comes back with matching documents,
@@ -161,7 +165,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                                             Map<String, Object> payloadDocMap) {
         try {
             Schema schema = getSchema(Try.of(() -> JsonObject.of(payloadDocMap)));
-            String payloadDocId = String.format("%s%s", payloadDocMap.get(SCHEMA_ID), payloadDocMap.get("id"));
+            String payloadDocId = generateDocId(payloadDocMap.get(SCHEMA_ID).toString(),
+                    payloadDocMap.get("id").toString());
 
             int payloadSchemaVersion = Integer.parseInt(payloadDocMap.get(SCHEMA_VERSION).toString());
             int indexedSchemaVersion = Integer.parseInt(indexedDocMap.get(SCHEMA_VERSION).toString());
@@ -173,7 +178,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                         + "for doc id: " + payloadDocId + " schema version: " + indexedSchemaVersion);
             }
 
-            checkImmutableStringField(schema, PARTNER_NODE_ID, indexedDocMap, payloadDocMap)
+            checkImmutableStringField(schema, PARTNER_NETWORK_NODE_ID, indexedDocMap, payloadDocMap)
                     .ifPresent(errorMessages::add);
             checkImmutableStringField(schema, PROCESS_NETWORK_ID, indexedDocMap, dnpHeaderData.getProcessNetworkId())
                     .ifPresent(errorMessages::add);
@@ -236,8 +241,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
         var schemaId = indexedDoc.get(SCHEMA_ID).toString();
         var dataMap = (HashMap<String, String>) (indexedDoc.get(schemaId));
-        if (dataMap.get(PARTNER_NODE_ID) != null) {
-            accessControlFields.put(PARTNER_NODE_ID, dataMap.get(PARTNER_NODE_ID));
+        if (dataMap.get(PARTNER_NETWORK_NODE_ID) != null) {
+            accessControlFields.put(PARTNER_NETWORK_NODE_ID, dataMap.get(PARTNER_NETWORK_NODE_ID));
         }
         if (dataMap.get(PROCESS_NETWORK_ID) != null) {
             accessControlFields.put(PROCESS_NETWORK_ID, dataMap.get(PROCESS_NETWORK_ID));
@@ -305,11 +310,26 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                         return new JsonObject();
                     })).collect(Collectors.toList());
 
-            String errorMessage = String.format("unable to validate 1 or more supplied docs: %s",
+            String errorMessage = String.format("unable to validate 1 or more supplied input: %s",
                     Arrays.toString(failureMessages.toArray()));
             throw new BadRequestException(errorMessage,
                     new ElasticsearchValidationException(errorMessage, failures));
         }
+    }
+
+    protected Map<Boolean, List<ElasticsearchValidationResult>> getKeyValidationResult(List<String> keys) {
+        return keys.stream()
+                .map(key -> {
+                    if (key.contains(DOC_ID_SEPARATOR) && key.split(DOC_ID_SEPARATOR).length == 2) {
+                        return new ElasticsearchValidationResult(key,
+                                Try.of(() -> JsonObject.of(Map.of("docId", generateDocId(key)))));
+                    } else {
+                        return new ElasticsearchValidationResult(key,
+                                Try.failure(new BadRequestException(
+                                        "Key needs to be in the format of <schemaId>_<id>")));
+
+                    }
+                }).collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess()));
     }
 
     /**
@@ -450,9 +470,9 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
     }
 
 
-    private String injectPartnerAccessControl(String schemaId, Set<String> partnerNodeId) {
-        StringBuilder sb = new StringBuilder(" AND " + schemaId + "." + PARTNER_NODE_ID + ":(");
-        Iterator<String> itr = partnerNodeId.iterator();
+    private String injectPartnerAccessControl(String schemaId, Set<String> partnerNetworkNodeId) {
+        StringBuilder sb = new StringBuilder(" AND " + schemaId + "." + PARTNER_NETWORK_NODE_ID + ":(");
+        Iterator<String> itr = partnerNetworkNodeId.iterator();
         if (itr.hasNext()) {
             sb.append(itr.next());
         }
@@ -567,5 +587,40 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
             default:
                 return "mutable";
         }
+    }
+
+    protected String generateDocId(String key) {
+        String[] parts = key.split(DOC_ID_SEPARATOR);
+        String schemaId = parts[0];
+        String id = parts[1];
+        return generateDocId(schemaId, id);
+    }
+
+    protected String generateDocId(String schemaId, String id) {
+        return String.join(DOC_ID_SEPARATOR, ownerId, application, dataspace, schemaId, id);
+    }
+
+    protected void validateKeysAndAccessControl(RestHighLevelClient restHighLevelClient,
+                                                ESIndexTypeEnum indexType,
+                                                List<String> keys) throws BadRequestException, IOException {
+
+        var keyValidationResult = getKeyValidationResult(keys);
+        var keyValidationFailures = keyValidationResult.getOrDefault(Boolean.FALSE, Collections.emptyList());
+        var keyValidationSuccesses  = keyValidationResult.getOrDefault(Boolean.TRUE, Collections.emptyList());
+
+        var docIds = keyValidationSuccesses.stream()
+                .map(s -> s.getResult().get().getMap())
+                .filter(mapItem -> mapItem.get("docId") != null)
+                .map(mapItem -> mapItem.get("docId").toString())
+                .collect(Collectors.toList());
+
+        var indexedDocs = getInternal(restHighLevelClient, indexType, new HashSet<>(docIds));
+
+        var accessControlCheckResult = getAccessControlValidationResult(indexedDocs);
+        var accessControlFailures = accessControlCheckResult.getOrDefault(Boolean.FALSE, Collections.emptyList());
+        List<ElasticsearchValidationResult> failures =
+                Stream.concat(keyValidationFailures.stream(), accessControlFailures.stream())
+                        .collect(Collectors.toList());
+        handleValidationFailures(failures);
     }
 }

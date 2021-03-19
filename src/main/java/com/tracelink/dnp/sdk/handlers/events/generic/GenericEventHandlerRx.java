@@ -5,8 +5,6 @@ import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils.DataObjectEventType;
-import com.tracelink.dnp.utils.functional.Try;
-import org.apache.commons.lang3.StringUtils;
 
 public abstract class GenericEventHandlerRx extends DnpEventHandlerRx<GenericTLObject, GenericTLObject> {
 

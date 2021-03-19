@@ -45,12 +45,14 @@ public class ConfigurationClientJsTest extends JsTestBase {
         mySubConfig = new MyConfig(
                 "mySubStrValue",
                 23,
+                true,
                 "SuperFunTime",
                 Arrays.asList(1010, 2020));
 
         myConfig = new MyConfig(
                 "myStrValue",
                 42,
+                false,
                 mySubConfig,
                 Arrays.asList("value1", "value2", "value3"));
     }
@@ -92,6 +94,27 @@ public class ConfigurationClientJsTest extends JsTestBase {
                     assertThat(data.get("key"), is(myConfig.numValue));
                     assertThat(data.get("subKey"), is(mySubConfig.numValue));
                     assertThat(data.get("missing"), is(12345));
+                })
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void getBooleanTest() {
+        String key = "boolValue";
+        String input = createEvent("boolean", key);
+
+        JsTestEntity jsEntity = createEntity(setupSpy());
+        jsEntity.asyncExecute(input)
+                .doOnSuccess(result -> {
+                    Map<String, Object> data = JsonObject.fromJson(result).map(JsonObject::getMap).orElse(Maps.newHashMap());
+                    assertThat(data.containsKey("key"), is(true));
+                    assertThat(data.containsKey("subKey"), is(true));
+                    assertThat(data.containsKey("missing"), is(true));
+
+                    assertThat(data.get("key"), is(myConfig.boolValue));
+                    assertThat(data.get("subKey"), is(mySubConfig.boolValue));
+                    assertThat(data.get("missing"), is(true));
                 })
                 .test()
                 .assertNoErrors();
@@ -174,15 +197,17 @@ public class ConfigurationClientJsTest extends JsTestBase {
     private static class MyConfig {
         private String strValue;
         private int numValue;
+        private boolean boolValue;
         private Object objValue;
         private List<Object> listValue;
 
         public MyConfig() {
         }
 
-        public MyConfig(String strValue, int numValue, Object objValue, List<Object> listValue) {
+        public MyConfig(String strValue, int numValue, boolean boolValue, Object objValue, List<Object> listValue) {
             this.strValue = strValue;
             this.numValue = numValue;
+            this.boolValue = boolValue;
             this.objValue = objValue;
             this.listValue = listValue;
         }
@@ -201,6 +226,14 @@ public class ConfigurationClientJsTest extends JsTestBase {
 
         public void setNumValue(int numValue) {
             this.numValue = numValue;
+        }
+
+        public boolean isBoolValue() {
+            return boolValue;
+        }
+
+        public void setBoolValue(boolean boolValue) {
+            this.boolValue = boolValue;
         }
 
         public Object getObjValue() {
@@ -223,6 +256,7 @@ public class ConfigurationClientJsTest extends JsTestBase {
             return Map.of(
                     "strValue", strValue,
                     "numValue", numValue,
+                    "boolValue", boolValue,
                     "objValue", objValue,
                     "listValue", listValue
             );

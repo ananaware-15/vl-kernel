@@ -169,6 +169,7 @@ public class WvAccessControlsTest {
         var accessControlField = new HashMap<String, Object>();
         accessControlField.put(OWNER_ID, ownerId);
         accessControlField.put(OBJECT_TYPE, objectType);
+        accessControlField.put(PARTNER_NETWORK_NODE_ID, partnerId);
         accessControlField.put(PROCESS_NETWORK_ID, StringUtils.EMPTY);
         accessControlField.put(SCHEMA_ID, "dnpHike");
         accessControlField.put(SCHEMA_VERSION, 1);
@@ -187,17 +188,17 @@ public class WvAccessControlsTest {
     }
 
     @Test
-    public void testPartnerUpdatePartnerNodeIdWhenEmptyNotAllowed() throws Exception {
-        assertFalse(testUpdatePartnerNodeIdWhenEmpty(WorldviewClientTestUtil.mockPartnerMemberships(ownerId,
+    public void testPartnerUpdatePartnerNetworkNodeIdWhenEmptyNotAllowed() throws Exception {
+        assertFalse(testUpdatePartnerNetworkNodeIdWhenEmpty(WorldviewClientTestUtil.mockPartnerMemberships(ownerId,
                 appName, partnerId, null)));
     }
     @Test
-    public void testAppOwnerUpdatePartnerNodeIdWhenEmptyAllowed() throws Exception {
-        assertTrue(testUpdatePartnerNodeIdWhenEmpty(WorldviewClientTestUtil.mockOwnerMemberships(ownerId,
+    public void testAppOwnerUpdatePartnerNetworkNodeIdWhenEmptyAllowed() throws Exception {
+        assertTrue(testUpdatePartnerNetworkNodeIdWhenEmpty(WorldviewClientTestUtil.mockOwnerMemberships(ownerId,
                 appName, null)));
     }
 
-    private boolean testUpdatePartnerNodeIdWhenEmpty(TLAuthzTokenClient tlAuthzTokenClient) throws Exception {
+    private boolean testUpdatePartnerNetworkNodeIdWhenEmpty(TLAuthzTokenClient tlAuthzTokenClient) throws Exception {
 
         EventHeaders eventHeaders = Mockito.mock(EventHeaders.class);
         Mockito.when(eventHeaders.appName()).thenReturn(appName);
@@ -207,7 +208,7 @@ public class WvAccessControlsTest {
         var accessControlField = new HashMap<String, Object>();
         accessControlField.put(OWNER_ID, ownerId);
         accessControlField.put(OBJECT_TYPE, objectType);
-        accessControlField.put(PARTNER_NODE_ID, StringUtils.EMPTY);
+        accessControlField.put(PARTNER_NETWORK_NODE_ID, StringUtils.EMPTY);
         accessControlField.put(SCHEMA_ID, "dnpPlayer");
         accessControlField.put(SCHEMA_VERSION, 1);
 
@@ -230,7 +231,7 @@ public class WvAccessControlsTest {
     }
     @Test
     public void testUnathorizedPartnerHasNoAccess() throws Exception {
-        assertFalse(testPartnerHasAccess("unauthorizedPartnerNodeId", partnerId, true, Sets.newHashSet()));
+        assertFalse(testPartnerHasAccess("unauthorizedPartnerNetworkNodeId", partnerId, true, Sets.newHashSet()));
     }
 
     @Test
@@ -243,8 +244,8 @@ public class WvAccessControlsTest {
         assertTrue(testPartnerHasAccess(partnerId, partnerId, false, Sets.newHashSet()));
     }
 
-    public boolean testPartnerHasAccess(String membershipPartnerNodeId,
-                                        String recordPartnerNodeId,
+    public boolean testPartnerHasAccess(String membershipPartnerNetworkNodeId,
+                                        String recordPartnerNetworkNodeId,
                                         boolean isLinkingOn,
                                         Set<String> linkingOffObjectTypes) throws Exception {
 
@@ -256,12 +257,12 @@ public class WvAccessControlsTest {
         var accessControlField = new HashMap<String, Object>();
         accessControlField.put(OWNER_ID, ownerId);
         accessControlField.put(OBJECT_TYPE, objectType);
-        accessControlField.put(PARTNER_NODE_ID, recordPartnerNodeId);
+        accessControlField.put(PARTNER_NETWORK_NODE_ID, recordPartnerNetworkNodeId);
         accessControlField.put(SCHEMA_ID, "dnpPlayer");
         accessControlField.put(SCHEMA_VERSION, 1);
 
         WvAccessControls wvAccessControls = WvAccessControls
-                .create(WorldviewClientTestUtil.mockPartnerMemberships(ownerId, appName, membershipPartnerNodeId, processNetworkId),
+                .create(WorldviewClientTestUtil.mockPartnerMemberships(ownerId, appName, membershipPartnerNetworkNodeId, processNetworkId),
                         isLinkingOn,
                         linkingOffObjectTypes,
                         contextLogger);
@@ -296,7 +297,7 @@ public class WvAccessControlsTest {
         var accessControlField = new HashMap<String, Object>();
         accessControlField.put(OWNER_ID, ownerId);
         accessControlField.put(OBJECT_TYPE, objectType);
-        accessControlField.put(PARTNER_NODE_ID, partnerId);
+        accessControlField.put(PARTNER_NETWORK_NODE_ID, partnerId);
         accessControlField.put(PROCESS_NETWORK_ID, recordProcessNetworkId);
         accessControlField.put(SCHEMA_ID, "dnpHike");
         accessControlField.put(SCHEMA_VERSION, 1);

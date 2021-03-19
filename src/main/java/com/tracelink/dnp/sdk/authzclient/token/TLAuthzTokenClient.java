@@ -249,7 +249,7 @@ public class TLAuthzTokenClient {
 
                             // NOTE: A user should never be associated with more than one company.
                             if (companiesInfo != null && companiesInfo.size() > 1) {
-                                defaultLogger.error("Authz Token contains more than one company information. "
+                                defaultLogger.warn("Authz Token contains more than one company information. "
                                         + "User id: " + userId);
                                 throw new InternalServerErrorException(
                                         "Authz Token contains more than one company information");
@@ -316,12 +316,12 @@ public class TLAuthzTokenClient {
                                     if (membershipObj.getBoolean(MEMBERSHIP_ACTIVE, false)) {
                                         String appOwnerId = membershipObj.getString(MEMBERSHIP_APP_OWNER, null);
                                         String appName = membershipObj.getString(MEMBERSHIP_APP_NAME, null);
-                                        String partnerNodeId
+                                        String partnerNetworkNodeId
                                                 = membershipObj.getString(MEMBERSHIP_NETWORK_NODE_ID, null);
-                                        if (appOwnerId != null && appName != null && partnerNodeId != null) {
+                                        if (appOwnerId != null && appName != null && partnerNetworkNodeId != null) {
                                             Set<String> nwkNodeIdSet = appOwnerAppNameNetworkNodeIdsMap.computeIfAbsent(
                                                     Pair.of(appOwnerId, appName), key -> Sets.newHashSet());
-                                            nwkNodeIdSet.add(partnerNodeId);
+                                            nwkNodeIdSet.add(partnerNetworkNodeId);
                                         }
                                     }
                                 }
@@ -336,11 +336,12 @@ public class TLAuthzTokenClient {
                                     String appOwnerId
                                             = membershipObj.getString(TOKEN_V2_APP_OWNER_NETWORK_NODE_ID, null);
                                     String appName = membershipObj.getString(MEMBERSHIP_APP_NAME, null);
-                                    String partnerNodeId = membershipObj.getString(MEMBERSHIP_NETWORK_NODE_ID, null);
-                                    if (appOwnerId != null && appName != null && partnerNodeId != null) {
+                                    String partnerNetworkNodeId = membershipObj.getString(MEMBERSHIP_NETWORK_NODE_ID,
+                                            null);
+                                    if (appOwnerId != null && appName != null && partnerNetworkNodeId != null) {
                                         Set<String> nwkNodeIdSet = appOwnerAppNameNetworkNodeIdsMap.computeIfAbsent(
                                                 Pair.of(appOwnerId, appName), key -> Sets.newHashSet());
-                                        nwkNodeIdSet.add(partnerNodeId);
+                                        nwkNodeIdSet.add(partnerNetworkNodeId);
                                     }
                                 })
                                 .map(membership -> Json.convertValue(membership,
@@ -368,11 +369,11 @@ public class TLAuthzTokenClient {
                             .peek(membership -> {
                                 JsonObject membershipObj = (JsonObject) membership;
                                 String processNetworkId = membershipObj.getString(TOKEN_V2_PROCESS_NETWORK_ID, null);
-                                String partnerNodeId = membershipObj.getString(MEMBERSHIP_NETWORK_NODE_ID, null);
-                                if (processNetworkId != null && partnerNodeId != null) {
+                                String partnerNetworkNodeId = membershipObj.getString(MEMBERSHIP_NETWORK_NODE_ID, null);
+                                if (processNetworkId != null && partnerNetworkNodeId != null) {
                                     Set<String> nwkNodeIdSet = processNetworkIdNetworkNodeIdsMap.computeIfAbsent(
                                             processNetworkId, key -> Sets.newHashSet());
-                                    nwkNodeIdSet.add(partnerNodeId);
+                                    nwkNodeIdSet.add(partnerNetworkNodeId);
                                 }
                             })
                             .map(membership -> Json.convertValue(membership,

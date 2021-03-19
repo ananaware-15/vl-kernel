@@ -63,7 +63,7 @@ public class  AnnotationProcessor {
                                                        ContextLogger logger) {
         return Single.fromCallable(
                 () -> {
-                    logger.info("Scanning for [{}], jarName=[{}] packageName=[{}]",
+                    logger.debug("Scanning for [{}], jarName=[{}] packageName=[{}]",
                             annotationClass.getName(), jarName, packageName);
                     return getClassesRecursive(packageName, c -> c.getAnnotation(annotationClass) != null, jarName);
                 }

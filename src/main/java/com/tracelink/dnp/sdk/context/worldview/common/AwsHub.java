@@ -81,7 +81,7 @@ public class AwsHub {
                 //Calling the get at the end to propagate the failure of the Try if the above logic fails.
                 //Normally is should be chained with other Trys.
             } else {
-                contextLogger.info("No app schemas found to validate. Skipping registry.");
+                contextLogger.warn("No app schemas found to validate. Skipping registry.");
             }
         }
     }

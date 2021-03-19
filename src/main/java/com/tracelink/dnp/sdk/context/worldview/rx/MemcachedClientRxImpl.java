@@ -2,29 +2,21 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
-import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
-import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
-import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
-//import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wvcache.rx.datacache.DataLoader;
-import com.tracelink.wvcache.rx.querycache.QueryLoader;
 import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
 import com.tracelink.wvcache.rx.querycache.QueryCacheResult;
+import com.tracelink.wvcache.rx.querycache.QueryLoader;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
+import io.reactivex.Completable;
+import io.reactivex.Single;
 
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Function;
-
-import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
-import io.reactivex.Completable;
-import io.reactivex.Maybe;
-import io.reactivex.Single;
 
 public class MemcachedClientRxImpl extends BaseMemcachedClient implements MemcachedClientRx {
 

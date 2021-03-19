@@ -2,9 +2,12 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
+import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
+import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+//import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wvcache.rx.datacache.DataLoader;
@@ -55,9 +58,6 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
     public Single<Map<String,String>> getWithLoader(Set<String> keys, DataLoader loader, ContextLogger logger) {
         return memcachedClientDelegate.getWithLoad(keys, loader, logger)
                 .flatMap(resultSet -> {
-                    if (true) {
-                       // return Single.just(resultSet);
-                    }
                     var acResult = validateAccessControls(resultSet);
                     Optional<Map.Entry<String, Try<Boolean>>> failure = acResult.entrySet().stream()
                             .filter(e -> e.getValue().isFailure()).findFirst();

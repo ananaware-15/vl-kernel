@@ -33,6 +33,7 @@ import com.tracelink.dnp.sdk.context.worldview.S3ClientBuilder;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientImpl;
+import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientFactory;
@@ -44,8 +45,10 @@ import com.tracelink.dnp.sdk.context.worldview.rx.TLDBDataCacheConfig;
 import com.tracelink.dnp.sdk.context.worldview.rx.WvCacheConfig;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.tcp.DbConfig;
+import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.reactivex.Maybe;
@@ -166,7 +169,7 @@ public class DnpContextImpl implements DnpContext {
         String dataspace = headers.event().dataSpace();
         String envName = getNamespace();
         return getMemCachedDelegate(vertx,getCacheCfg(appName,dataspace,envName), memcachedClientDelegateMap)
-                .map(dlgt -> buildMemcachedClient(dlgt, moduleContext, tokenClient, this));
+                .map(dlgt -> buildMemcachedClient(dlgt, vertx, moduleContext, tokenClient, this));
     }
 
     private WVCacheConfigurationSettings getCacheCfg(String appName, String dataspace, String env) {
@@ -200,6 +203,7 @@ public class DnpContextImpl implements DnpContext {
     }
 
     private MemcachedClientImpl buildMemcachedClient(MemcachedClientDelegate mcDelegate,
+                                                     Vertx vertx,
                                                      ModuleContext moduleContext,
                                                      TLAuthzTokenClient tokenClient,
                                                      DnpContext dnpContext) {
@@ -207,12 +211,12 @@ public class DnpContextImpl implements DnpContext {
                 dnpContext.log(),
                 mcDelegate,
                 DnpHeaderDataAdapter.from(dnpContext.headers().event()),
-                null,
+                AwsHub.getInstance(vertx, moduleContext, logger).getSchemaValidator(SchemaType.TLDB),
                 WvAccessControls.create(tokenClient,
                         moduleContext.isLinking(),
                         moduleContext.getLinkingOff(),
                         dnpContext.log(),
-                        true));
+                        PropertiesUtils.isLocal()));
     }
 
     private TLDBClientRxCacheAdapter getTldbCacheAdapter(String appName, MemcachedClientRx memcachedClientRx,

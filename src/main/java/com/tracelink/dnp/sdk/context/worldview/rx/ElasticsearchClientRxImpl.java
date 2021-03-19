@@ -133,7 +133,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             MultiGetRequest request = new MultiGetRequest();
             String indexName = getIndexByType(indexType);
             keys.stream()
-                    .map(key -> new MultiGetRequest.Item(indexName, generateDocId(key))
+                    .map(key -> new MultiGetRequest.Item(indexName, key)
                             .fetchSourceContext(new FetchSourceContext(
                                     true,
                                     new String[]{},
@@ -155,7 +155,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             BulkRequest request = new BulkRequest();
             String indexName = getIndexByType(indexType);
             keys.stream()
-                    .map(key -> new DeleteRequest(indexName, generateDocId(key)))
+                    .map(key -> new DeleteRequest(indexName, key))
                     .forEach(request::add);
             return request;
         }).flatMap(request -> restHighLevelClientRx.rxBulkAsync(request, RequestOptions.DEFAULT));

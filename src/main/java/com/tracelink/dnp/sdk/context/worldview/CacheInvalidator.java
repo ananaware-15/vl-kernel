@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
+import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
@@ -35,7 +36,7 @@ public class CacheInvalidator {
         }
         return Single.just(CacheInvalidator.Result.newInstance(key))
                      .flatMap(
-                             result -> memcachedClient.delete(key)
+                             result -> ((MemcachedClientRxImpl)memcachedClient).lockAndDelete(key)
                                                       .toSingleDefault(result.setSuccess(true))
                                                       .onErrorReturn(result::setThrowable)
                      )

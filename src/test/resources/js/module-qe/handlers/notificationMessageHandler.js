@@ -20,12 +20,13 @@ function handleMessage(context, mpfContext, tlObject) {
                 }
               };
     } else {
+        var messageType = mpfContext.inputMessageType();
         response = {
                 "startProcessingMessages": [
                     {
                         "type": "START_PROCESSING",
                         "messageService": "app-name:fact-service:v1",
-                        "messageType": mpfContext.inputMessageType,
+                        "messageType": messageType,
                         "payload": {
                             "message": "notification-payload"
                         }
@@ -33,7 +34,7 @@ function handleMessage(context, mpfContext, tlObject) {
                 ],
                 "facts": [
                     {
-                        "messageType": mpfContext.inputMessageType,
+                        "messageType": messageType,
                         "payload": {
                               "message": "notification-payload"
                          }

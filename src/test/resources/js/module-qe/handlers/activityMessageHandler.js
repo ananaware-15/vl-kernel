@@ -5,8 +5,8 @@
  * @param (*) mpfContext - MPF context
  * @param {*} tlObject - Incoming message
  */
-function handleMessage(context, mpfContext, tlObject) {
-    console.log('***** MpfContext: ' + mpfContext);
+function handleMessage(context, mpfContextJs, tlObject) {
+    console.log('***** MpfContext: ' + mpfContextJs);
     console.log('***** TlObject: ' + tlObject);
 
     var response;
@@ -20,8 +20,9 @@ function handleMessage(context, mpfContext, tlObject) {
                 }
               };
     } else {
+        var messageType = mpfContextJs.inputMessageType();
         response = {
-                "messageType": mpfContext.inputMessageType,
+                "messageType": messageType,
                 "responsePayload": {
                      "message": "activity-payload"
                 }

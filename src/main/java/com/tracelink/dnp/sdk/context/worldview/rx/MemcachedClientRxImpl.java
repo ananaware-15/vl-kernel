@@ -45,6 +45,14 @@ public class MemcachedClientRxImpl implements MemcachedClientRx {
         return memcachedClientDelegate.getWithLoad(keys, loader, logger);
     }
 
+    public Completable lockAndDelete(String key) {
+        return memcachedClientDelegate.lockAndDelete(key, logger);
+    }
+
+    public Completable lockAndDelete(Set<String> keys) {
+        return memcachedClientDelegate.lockAndDelete(keys, logger);
+    }
+
     @Override
     public Single<String> get(String key) {
         return memcachedClientDelegate.get(key, logger);

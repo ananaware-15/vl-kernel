@@ -593,10 +593,17 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
                 any(EventClient.class), any(ContextLogger.class)))
                 .thenReturn(Try.success(solutionId));
 
+        String processNetworkId = "TL_Network";
+        String partnerNetworkNodeId = "TL_Partner_Network";
+        String businessObjectTypeId = "TL_Network";
+        String contextualOwner = "TL_Owner";
+
         ContextTestHelper.mockAWSClientRx();
         MessageInternal messageInternal = createMockDeciderMessageInternal();
-        messageInternal.getDnpMessageHeaderInternal().setProcessNetworkId("TL_Network");
-        messageInternal.getDnpMessageHeaderInternal().setContextualOwner("TL_Owner");
+        messageInternal.getDnpMessageHeaderInternal().setProcessNetworkId(processNetworkId);
+        messageInternal.getDnpMessageHeaderInternal().setPartnerNetworkNodeId(partnerNetworkNodeId);
+        messageInternal.getDnpMessageHeaderInternal().setBusinessObjectTypeId(businessObjectTypeId);
+        messageInternal.getDnpMessageHeaderInternal().setContextualOwner(contextualOwner);
 
         DnpMessageProcessorBuilder messageProcessorBuilder = new DnpMessageProcessorBuilder()
                 .withVertx(Vertx.vertx())
@@ -611,8 +618,10 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
             public Single<List<MessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {
                 return mpfIntermidateMessage.getContext()
                         .flatMapSingle(context -> {
-                            if (context.headers().message().processNetworkId().equals("TL_Network")
-                                    && context.headers().message().contextualOwner().equals("TL_Owner")) {
+                            if (context.headers().message().processNetworkId().equals(processNetworkId)
+                                    && context.headers().message().contextualOwner().equals(contextualOwner)
+                                    && context.headers().message().partnerNetworkNodeId().equals(partnerNetworkNodeId)
+                                    && context.headers().message().businessObjectTypeId().equals(businessObjectTypeId)) {
                                 return Single.just(Lists.newArrayList(mpfIntermidateMessage.getMessageInternal()));
                             } else {
                                 return Single.error(new AssertionError(

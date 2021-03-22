@@ -37,6 +37,9 @@ public class ProcessorTestBase extends ContextTestHelper {
 
     protected static final long TIMEOUT = 10000;
     protected static final String APP_NAME = "foo";
+    protected static final String PROCESS_NETWORK_ID = uuid();
+    protected static final String PARTNER_NETWORK_NODE_ID = uuid();
+    protected static final String BUSINESS_OBJECT_TYPE_ID = uuid();
     protected ErrorHandlingUtils errorHandlingUtils;
     protected JsonObject defaultConfig;
 
@@ -131,8 +134,10 @@ public class ProcessorTestBase extends ContextTestHelper {
         HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2()
                 .withEventName(eventName)
                 .withDataspace("default")
-                .withContext(headerContext)
-                .withProcessNetworkId("pnid");
+                .withProcessNetworkId(PROCESS_NETWORK_ID)
+                .withPartnerNetworkNodeId(PARTNER_NETWORK_NODE_ID)
+                .withBusinessObjectTypeId(BUSINESS_OBJECT_TYPE_ID)
+                .withContext(headerContext);
 
         if (withLicensePlate) {
             header.withLicensePlate("XXYY");

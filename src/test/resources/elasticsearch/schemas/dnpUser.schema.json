@@ -14,7 +14,7 @@
   ],
   "additionalProperties": true,
   "properties": {
-    "partnerNodeId": {
+    "partnerNetworkNodeId": {
       "es_type": "text"
     },
     "id": {
@@ -60,7 +60,7 @@
     "dnpUser": {
       "es_type": "object",
       "properties": {
-        "partnerNodeId": {
+        "partnerNetworkNodeId": {
           "es_type": "text"
         },
         "username": {

@@ -332,10 +332,8 @@ async function abortMultipartUpload(s3, event) {
 }
 
 async function generatePresignedUrl(s3, event) {
-    let good = await s3.generatePresignedUrl(event.requestType, event.request);
-    return {
-        'good': good
-    };
+    let presignedUrl = await s3.generatePresignedUrl(event.requestType, event.request);
+    return presignedUrl;
 }
 
 async function copyObject(s3, event) {

@@ -86,7 +86,7 @@ public class ElasticsearchClientImpl extends BaseElasticsearchClient implements 
             MultiGetRequest request = new MultiGetRequest();
             String indexName = getIndexByType(indexType);
             keys.stream()
-                    .map(key -> new MultiGetRequest.Item(indexName, generateDocId(key)))
+                    .map(key -> new MultiGetRequest.Item(indexName, key))
                     .forEach(request::add);
             return restHighLevelClient.mget(request, RequestOptions.DEFAULT);
         });
@@ -101,7 +101,7 @@ public class ElasticsearchClientImpl extends BaseElasticsearchClient implements 
             BulkRequest request = new BulkRequest();
             String indexName = getIndexByType(indexType);
             keys.stream()
-                    .map(key -> new DeleteRequest(indexName, generateDocId(key)))
+                    .map(key -> new DeleteRequest(indexName, key))
                     .forEach(request::add);
             return restHighLevelClient.bulk(request, RequestOptions.DEFAULT);
         });

@@ -46,8 +46,8 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.utils.TestUtils.setupThreading;
 import static org.hamcrest.Matchers.is;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
-import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 
 @RunWith(PowerMockRunner.class)
@@ -119,10 +119,11 @@ public class DefaultEventHandlerRegistrantTest {
                 "appModuleHolders",
                 mockAppModules("dnp:dnpFoo:v1"));
 
-        // Setup event processors for all but create and read
+        // Setup event processors for UPDATE, DELETE, QUERY, BROWSE, and IDENTITY
         List<TLEventProcessor> dnpProcessors = mockEventProcessors("dnp:dnpFoo:v1",
                 EventUtils.DataObjectEventType.UPDATE, EventUtils.DataObjectEventType.DELETE,
-                EventUtils.DataObjectEventType.QUERY, EventUtils.DataObjectEventType.BROWSE);
+                EventUtils.DataObjectEventType.QUERY, EventUtils.DataObjectEventType.BROWSE,
+                EventUtils.DataObjectEventType.IDENTITY);
 
         Whitebox.setInternalState(delegateDnp, "eventProcessors", dnpProcessors);
 
@@ -132,12 +133,13 @@ public class DefaultEventHandlerRegistrantTest {
                 "appModuleHolders",
                 mockAppModules("rx:rxFoo:v1", "rx:rxBar:v1"));
 
-        // Setup rxFoo with all but update and delete
+        // Setup rxFoo with CREATE, READ, QUERY, BROWSE, and BULK_READ
         List<TLEventProcessor> rxFooProcessors = mockEventProcessors("rx:rxFoo:v1",
                 EventUtils.DataObjectEventType.CREATE, EventUtils.DataObjectEventType.READ,
-                EventUtils.DataObjectEventType.QUERY, EventUtils.DataObjectEventType.BROWSE);
+                EventUtils.DataObjectEventType.QUERY, EventUtils.DataObjectEventType.BROWSE,
+                EventUtils.DataObjectEventType.BULK_READ);
 
-        // Setup rxBar with all but query and browse
+        // Setup rxBar with CREATE, READ, UPDATE, and DELETE
         List<TLEventProcessor> rxBarProcessors = mockEventProcessors("rx:rxBar:v1",
                 EventUtils.DataObjectEventType.CREATE, EventUtils.DataObjectEventType.READ,
                 EventUtils.DataObjectEventType.UPDATE, EventUtils.DataObjectEventType.DELETE);
@@ -172,9 +174,26 @@ public class DefaultEventHandlerRegistrantTest {
 
         registrant.registerHandlers().test().assertNoErrors();
 
-        // Make sure the missing events were created.  Each processor is missing 2 so should be an additional 6 created
+        int genericHandlerForTwoProcessors = 2;
+        int genericHandlerForOneProcessor = 1;
+
+        // Get generic handler count. Add new generic handler types here
+        int genericCreateHandlersCount = genericHandlerForOneProcessor;
+        int genericReadHandlersCount = genericHandlerForOneProcessor;
+        int genericUpdateHandlersCount = genericHandlerForOneProcessor;
+        int genericDeleteHandlersCount = genericHandlerForOneProcessor;
+        int genericQueryHandlersCount = genericHandlerForOneProcessor;
+        int genericBrowseHandlersCount = genericHandlerForOneProcessor;
+        int genericIdentityHandlersCount = genericHandlerForTwoProcessors;
+        int genericBulkReadHandlersCount = genericHandlerForTwoProcessors;
+
+        int genericHandlersTotal = genericCreateHandlersCount + genericReadHandlersCount + genericUpdateHandlersCount
+                + genericDeleteHandlersCount + genericQueryHandlersCount + genericBrowseHandlersCount
+                + genericIdentityHandlersCount + genericBulkReadHandlersCount;
+
+        // Make sure the missing events generate generic handlers.
         List<TLEventProcessor> eventProcessors = Whitebox.getInternalState(delegateRx, "eventProcessors");
-        assertThat(eventProcessors.size(), is(rxFooProcessors.size() + rxBarProcessors.size() + 6));
+        assertThat(eventProcessors.size(), is(rxFooProcessors.size() + rxBarProcessors.size() + genericHandlersTotal));
 
         List<DnpEventProcessorGeneric> genericProcessors = eventProcessors.stream()
                 .filter(p -> p instanceof DnpEventProcessorGeneric)
@@ -182,41 +201,32 @@ public class DefaultEventHandlerRegistrantTest {
                 .collect(Collectors.toList());
 
         // Verify all of the input event names were created correctly
-        assertThat(genericProcessors.size(), is(6));
+        assertThat(genericProcessors.size(), is(genericHandlersTotal));
 
         genericProcessors.forEach(proc -> {
             String input = proc.getInput();
             var typeTry = EventUtils.getEventType(input);
             assertThat("Bad input event: " + proc.getInput(), typeTry.isSuccess(), is(true));
 
-            String dataObject = "";
             var eventType = typeTry.get();
-            switch (eventType) {
-                case CREATE:
-                case READ:
-                    dataObject = "dnp:dnpFoo:v1";
-                    break;
 
-                case UPDATE:
-                case DELETE:
-                    dataObject = "rx:rxFoo:v1";
-                    break;
+            var eventParts = input.split(":");
 
-                case QUERY:
-                case BROWSE:
-                    dataObject = "rx:rxBar:v1";
-                    break;
+            assertEquals(3, eventParts.length);
+            var part = eventParts[1].replace(eventType.prefix(), "");
+            String dataObject = eventParts[0] + ":" + part + ":" + eventParts[2];
 
-                default:
-                    fail("Unsupported event type " + eventType);
-            }
-
+            // Ensure request event
             assertThat(input, is(EventUtils.constructRequestEvent(dataObject, eventType)));
 
             // Ensure generated schemaId is in the correct format
             GenericEventHandlerRx handler = Whitebox.getInternalState(proc, "eventHandler");
             String generatedSchemaId = Whitebox.getInternalState(handler, "schemaId");
             assertThat(generatedSchemaId, is(EventUtils.convertDataObjectToSchemaId(dataObject)));
+
+            // Ensure response event
+            var expectedEventResponse = eventParts[0] + ":" + eventParts[1] + "-response:" + eventParts[2];
+            assertThat(expectedEventResponse, is(EventUtils.constructResponseEvent(dataObject, eventType)));
         });
     }
 

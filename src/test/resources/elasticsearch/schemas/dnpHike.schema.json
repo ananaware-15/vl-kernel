@@ -61,7 +61,7 @@
     "dnpHike": {
       "es_type": "object",
       "properties": {
-        "partnerNodeId": {
+        "partnerNetworkNodeId": {
           "es_type": "text"
         },
         "processNetworkId": {

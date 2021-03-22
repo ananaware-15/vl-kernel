@@ -67,6 +67,7 @@ public class TLLauncher extends Launcher {
 
         if (isLocal) {
             url = TLLauncher.this.getClass().getResource(localIgnitePath);
+            System.out.println("uril -> " + ConfigHelper.loadConfiguration(url).toString());
             System.out.println("When running an app locally start Zookeeper Server before the app starts!\n"
                     + "In order to do that first install the Zookeeper Server by running on a terminal "
                     + "the command \"brew install zookeeper\" and then run \"zkServer start\"\n"

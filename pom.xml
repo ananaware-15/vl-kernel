@@ -17,7 +17,7 @@
         <tracelink.buildnum>SNAPSHOT</tracelink.buildnum>
         <buildNumber>local</buildNumber>
         <jaeger.version>1.1.0</jaeger.version>
-        <ignite.version>2.9.1</ignite.version>
+        <ignite.version>2.10.0</ignite.version>
         <graalvm.version>20.1.0</graalvm.version>
         <fasterxml.jackson.version>2.11.1</fasterxml.jackson.version>
         <!--<schema.location>/repos/prometheus/data-schemas</schema.location>-->
@@ -203,11 +203,11 @@
             <groupId>io.vertx</groupId>
             <artifactId>vertx-web</artifactId>
         </dependency>
-
-        <dependency>
-            <groupId>io.vertx</groupId>
-            <artifactId>vertx-opentracing</artifactId>
-        </dependency>
+<!-- Comment out to avoid https://github.com/eclipse-vertx/vertx-tracing/issues/24 -->
+<!--        <dependency>-->
+<!--            <groupId>io.vertx</groupId>-->
+<!--            <artifactId>vertx-opentracing</artifactId>-->
+<!--        </dependency>-->
 
         <dependency>
             <groupId>io.vertx</groupId>

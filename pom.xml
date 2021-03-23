@@ -636,20 +636,6 @@
                             </resources>
                         </configuration>
                     </execution>
-                    <!--<execution>-->
-                    <!--<id>add-generated-resources-to-test</id>-->
-                    <!--<phase>generate-test-resources</phase>-->
-                    <!--<goals>-->
-                    <!--<goal>add-test-resource</goal>-->
-                    <!--</goals>-->
-                    <!--<configuration>-->
-                    <!--<resources>-->
-                    <!--<resource>-->
-                    <!--<directory>${basedir}/target/generated-resources</directory>-->
-                    <!--</resource>-->
-                    <!--</resources>-->
-                    <!--</configuration>-->
-                    <!--</execution>-->
                 </executions>
             </plugin>
             <plugin>

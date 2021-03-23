@@ -127,7 +127,7 @@ public class TLLauncher extends Launcher {
                 if (closeResult.succeeded()) {
                     System.out.printf("Vertx shutdown: %s", closeResult.succeeded());
                 } else {
-                    System.out.printf("Vertx Shutdown failed: %s ", closeResult.cause().getMessage());
+                    System.out.printf("Vertx Shutdown failed: %s ", closeResult.cause());
                 }
                 System.exit(1);
             });

@@ -587,11 +587,13 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     private Single<DeploymentData> writeModuleDefToConfigMap(DeploymentData dd, String json) {
+        String configName = dd.moduleContext.getDeploymentName() + "-conf";
         return Single.fromCallable(() -> ClientBuilder.cluster().build())
-                .doOnSuccess(client -> kernelLogger.info("CM: Build API client for [{}]", client.getBasePath()))
+                .doOnSuccess(client -> kernelLogger.info("CM: Build API client [{}] for [{}]",
+                        client.getBasePath(), configName))
                 .map(CoreV1Api::new)
                 .map(client -> client.readNamespacedConfigMap(
-                        dd.deploymentId, EnvironmentUtils.getNamespace(), null, true, true))
+                        configName, EnvironmentUtils.getNamespace(), null, true, true))
                 .doOnSuccess(map -> kernelLogger.info("CM: Got configMap {}", Json.encode(map).orElse("??")))
                 .map(V1ConfigMap::getData)
                 .doOnSuccess(data -> kernelLogger.info("CM: Data {}", Json.encode(data).orElse("??")))

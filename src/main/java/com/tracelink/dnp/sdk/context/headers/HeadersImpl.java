@@ -30,7 +30,7 @@ public class HeadersImpl implements Headers {
                        MPFContext mpfContext,
                        ContextLogger logger) {
         this.eventHeaders = new EventHeadersImpl(moduleContext, eventHeaders, tokenClient, logger);
-        this.messageHeaders = new MessageHeadersImpl(moduleContext, eventHeaders, tokenClient, mpfContext, logger);
+        this.messageHeaders = new MessageHeadersImpl(moduleContext, eventHeaders, tokenClient, logger, mpfContext);
     }
 
     @Override

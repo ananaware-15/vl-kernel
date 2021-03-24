@@ -31,6 +31,7 @@ import io.kubernetes.client.custom.V1Patch;
 import io.kubernetes.client.openapi.apis.CoreV1Api;
 import io.kubernetes.client.openapi.models.V1ConfigMap;
 import io.kubernetes.client.util.ClientBuilder;
+import io.kubernetes.client.util.PatchUtils;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.Maybe;
@@ -578,15 +579,28 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .map(client -> {
                     String patchData = buildConfigMapPatchData(deploymentDataList);
                     Map<String, Object> patchMap = Map.of(
-                            "op", "add",
+                            "op", "replace",
                             "path", "/data/moduleDefinitions",
                             "value", patchData
                     );
                     String patch = new JsonObject(patchMap).toString();
                     kernelLogger.info("CM: patch={}", patch);
 
-                    V1ConfigMap configMap = client.patchNamespacedConfigMap(configName, EnvironmentUtils.getNamespace(),
-                            new V1Patch(patch), null, null, null, null);
+                    V1ConfigMap configMap = PatchUtils.patch(
+                            V1ConfigMap.class,
+                            () -> client.patchNamespacedConfigMapCall(
+                                    configName,
+                                    EnvironmentUtils.getNamespace(),
+                                    new V1Patch(patch),
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    null),
+                            V1Patch.PATCH_FORMAT_JSON_MERGE_PATCH,
+                            client.getApiClient()
+                    );
+
                     kernelLogger.info("CM: New Data {}", Json.encode(configMap.getData()).orElse("??"));
 
                     return client;

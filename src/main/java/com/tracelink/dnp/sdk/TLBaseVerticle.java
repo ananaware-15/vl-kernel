@@ -10,6 +10,7 @@ import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPi
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
@@ -217,6 +218,9 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
             var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null);
             return client.publishFactBaseUnsafe(messageType, dataMeshFactPayload);
         };
+
+        baseLogger.debug("Setup change owner id lambda");
+        CoreHeadersImpl.registerChangeOwnerFunctionForAdmin();
 
         // NOTE: the use of defer here, since we want to chain completables
         // but wait for the previous one to complete

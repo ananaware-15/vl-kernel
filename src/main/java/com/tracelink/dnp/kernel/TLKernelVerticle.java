@@ -26,6 +26,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.dnp.utils.parser.Yaml;
+import io.kubernetes.client.custom.V1Patch;
 import io.kubernetes.client.openapi.apis.CoreV1Api;
 import io.kubernetes.client.openapi.models.V1ConfigMap;
 import io.kubernetes.client.util.ClientBuilder;
@@ -337,24 +338,13 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .doOnSuccess(configChangeItem::setNewConfiguration)
                 .doOnSuccess(this::getKernelConfig)
                 .map(this::getModuleContextList)
-                .flatMap(modules -> Observable.fromIterable(modules)
-                        .flatMapSingle(this::deployVerticle)
+                .flatMap(modules -> Flowable.fromIterable(modules)
+                        .parallel()
+                        .runOn(Schedulers.io())
+                        .flatMap(mod -> deployVerticle(mod).toFlowable())
                         .map(Pair::getLeft)
+                        .sequential()
                         .toList());
-    }
-
-    private Completable updateConfigMap(List<DeploymentData> deploymentDataList) {
-        String configName = deploymentConfig.getDeploymentName() + "-conf";
-        return Single.fromCallable(() -> ClientBuilder.cluster().build())
-                .doOnSuccess(client -> kernelLogger.info("CM: Build API client [{}] for [{}]",
-                        client.getBasePath(), configName))
-                .map(CoreV1Api::new)
-                .map(client -> client.readNamespacedConfigMap(
-                        configName, EnvironmentUtils.getNamespace(), null, true, true))
-                .doOnSuccess(map -> kernelLogger.info("CM: Got configMap {}", Json.encode(map).orElse("??")))
-                .map(V1ConfigMap::getData)
-                .doOnSuccess(data -> kernelLogger.info("CM: Data {}", Json.encode(data).orElse("??")))
-                .ignoreElement();
     }
 
     private void getKernelConfig(JsonObject obj) {
@@ -416,8 +406,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .flatMap(TLKernelVerticle::expandJarToTmpDir)
                 .flatMap(TLKernelVerticle::createTemplateVerticle)
                 .map(dd -> createDeploymentOptions(isoGroup, dd))
-                .flatMapSingle(this::getModuleDef)
-                .flatMap(this::vertxDeployVerticle)
+                .flatMapSingle(this::vertxDeployVerticle)
                 .map(dd -> Pair.of(dd, isoGroup))
                 .doOnSuccess(res -> kernelLogger.info("Finished deploying [{}]", artifact))
                 .doOnError(e -> kernelLogger.error("Error in deploying verticle [" + artifact + "]", e));
@@ -566,6 +555,37 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .retryWhen((Flowable<Throwable> flowable) -> flowable.take(3).delay(2000, TimeUnit.MILLISECONDS));
     }
 
+    private Completable updateConfigMap(List<DeploymentData> deploymentDataList) {
+        String configName = deploymentConfig.getDeploymentName() + "-conf";
+
+        return Observable.fromIterable(deploymentDataList)
+                .flatMapSingle(this::getModuleDef)
+                .toList()
+                .map(x -> ClientBuilder.cluster().build())
+                .doOnSuccess(client -> kernelLogger.info("CM: Build API client [{}] for [{}]",
+                        client.getBasePath(), configName))
+                .map(CoreV1Api::new)
+                .map(client -> {
+                    V1ConfigMap configMap = client.readNamespacedConfigMap(
+                            configName, EnvironmentUtils.getNamespace(), null, true, true);
+                    kernelLogger.info("CM: Data {}", Json.encode(configMap.getData()).orElse("??"));
+
+                    return client;
+                })
+                .map(client -> {
+                    String patchData = buildConfigMapPatchData(deploymentDataList);
+                    String patch = new JsonObject().put("data", patchData).toString();
+                    kernelLogger.info("CM: patch=[{}]", patch);
+
+                    V1ConfigMap configMap = client.patchNamespacedConfigMap(configName, EnvironmentUtils.getNamespace(),
+                            new V1Patch(patch), null, null, null, null);
+                    kernelLogger.info("CM: New Data {}", Json.encode(configMap.getData()).orElse("??"));
+
+                    return client;
+                })
+                .ignoreElement();
+    }
+
     private Single<DeploymentData> getModuleDef(DeploymentData dd) {
         var moduleDef = dd.moduleContext.getModuleType() == ModuleType.JAVASCRIPT
                 ? getJsModuleDef(dd)
@@ -603,6 +623,31 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .map(uri -> IOUtils.toString(uri, Charset.defaultCharset()))
                 .switchIfEmpty(Single.just("{}"))
                 .doOnError(ex -> kernelLogger.warn("Unable to load [" + filePath.toString() + "]", ex));
+    }
+
+    private String buildConfigMapPatchData(List<DeploymentData> deploymentDataList) {
+        Map<String, Map<String, Map<String, String>>> applications = Maps.newHashMap();
+        deploymentDataList.forEach(dd -> {
+            var moduleContext = dd.moduleContext;
+
+            String appKey;
+            String id;
+            if (StringUtils.isNotEmpty(moduleContext.getAppversionId())) {
+                appKey = "versions";
+                id = moduleContext.getAppversionId();
+            } else {
+                appKey = "manifests";
+                id = moduleContext.getManifestId();
+            }
+
+            var versionOrManifest = applications.computeIfAbsent(appKey, k -> Maps.newHashMap());
+            var modules = versionOrManifest.computeIfAbsent(id, k -> Maps.newHashMap());
+            modules.put(moduleContext.getBuildName(), dd.moduleDefJson);
+            kernelLogger.info("CM: Added [{}] id=[{}] buildName=[{}] data={}",
+                    appKey, id, moduleContext.getBuildName(), dd.moduleDefJson);
+        });
+
+        return Json.encode(Map.of("moduleDefinitions", applications)).orElse("{\"moduleDefinitions\":\"\"}");
     }
 
     /**

@@ -146,6 +146,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .flatMap(this::processConfig)
                 .doOnSuccess(x -> kernelLogger.info("Done processing config, {} modules deployed", x.size()))
                 .doOnError(ex -> kernelLogger.error("Failed to process config", ex))
+                .flatMapCompletable(this::updateConfigMap)
+                .subscribeOn(Schedulers.io())
                 .subscribe();
 
         router = Router.router(vertx);
@@ -316,6 +318,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                         .observeOn(Schedulers.io())
                         .flatMap(this::deployVerticle))
                 .map(Pair::getLeft)
+                .map(DeploymentData::deploymentId)
                 .toList()
                 .doOnSuccess(succ -> kernelLogger.info("Deployed all verticles from the list: size: {}",
                         succ.size()))
@@ -329,16 +332,29 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .doOnSuccess(ids -> kernelLogger.info("onConfigChange : Finished applying config changes"));
     }
 
-    private Single<List<Pair<String, String>>> processConfig(JsonObject config) {
+    private Single<List<DeploymentData>> processConfig(JsonObject config) {
         return Single.just(config)
                 .doOnSuccess(configChangeItem::setNewConfiguration)
                 .doOnSuccess(this::getKernelConfig)
                 .map(this::getModuleContextList)
                 .flatMap(modules -> Observable.fromIterable(modules)
-                        .flatMapSingle(module -> Single.just(module)
-                                .observeOn(Schedulers.io())
-                                .flatMap(this::deployVerticle))
+                        .flatMapSingle(this::deployVerticle)
+                        .map(Pair::getLeft)
                         .toList());
+    }
+
+    private Completable updateConfigMap(List<DeploymentData> deploymentDataList) {
+        String configName = deploymentConfig.getDeploymentName() + "-conf";
+        return Single.fromCallable(() -> ClientBuilder.cluster().build())
+                .doOnSuccess(client -> kernelLogger.info("CM: Build API client [{}] for [{}]",
+                        client.getBasePath(), configName))
+                .map(CoreV1Api::new)
+                .map(client -> client.readNamespacedConfigMap(
+                        configName, EnvironmentUtils.getNamespace(), null, true, true))
+                .doOnSuccess(map -> kernelLogger.info("CM: Got configMap {}", Json.encode(map).orElse("??")))
+                .map(V1ConfigMap::getData)
+                .doOnSuccess(data -> kernelLogger.info("CM: Data {}", Json.encode(data).orElse("??")))
+                .ignoreElement();
     }
 
     private void getKernelConfig(JsonObject obj) {
@@ -373,19 +389,21 @@ public class TLKernelVerticle extends TLBaseVerticle {
         return moduleContextList;
     }
 
+    private void storeDeploymentId(String artifact, Pair<DeploymentData, String> deploymentAndIsoGroup) {
+        Pair<String, String> deploymentIdAndIsoGroup =
+                Pair.of(deploymentAndIsoGroup.getLeft().deploymentId, deploymentAndIsoGroup.getRight());
 
-    private void storeDeploymentId(String artifact, Pair<String, String> deploymentIdAndIsoGroup) {
         kernelLogger.info(String.format("Deployment ID [%s], Iso Group [%s]",
                 deploymentIdAndIsoGroup.getLeft(), deploymentIdAndIsoGroup.getRight()));
         deploymentIds.put(artifact, deploymentIdAndIsoGroup);
     }
 
-    private void processDeploymentResult(String artifact, Pair<String, String> result) {
+    private void processDeploymentResult(String artifact, Pair<DeploymentData, String> result) {
         kernelLogger.info("Deployment succeeded for " + artifact);
         storeDeploymentId(artifact, result);
     }
 
-    private Single<Pair<String, String>> invokeDeploy(ModuleContext moduleContext, String artifact) {
+    private Single<Pair<DeploymentData, String>> invokeDeploy(ModuleContext moduleContext, String artifact) {
         final String isoGroup = UUID.randomUUID().toString();
         kernelLogger.info("Starting deployment [{}]", artifact);
 
@@ -398,9 +416,9 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .flatMap(TLKernelVerticle::expandJarToTmpDir)
                 .flatMap(TLKernelVerticle::createTemplateVerticle)
                 .map(dd -> createDeploymentOptions(isoGroup, dd))
-                .flatMapSingle(this::updateConfigMap)
+                .flatMapSingle(this::getModuleDef)
                 .flatMap(this::vertxDeployVerticle)
-                .map(dd -> Pair.of(dd.deploymentId, isoGroup))
+                .map(dd -> Pair.of(dd, isoGroup))
                 .doOnSuccess(res -> kernelLogger.info("Finished deploying [{}]", artifact))
                 .doOnError(e -> kernelLogger.error("Error in deploying verticle [" + artifact + "]", e));
     }
@@ -457,7 +475,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
         return moduleConfigMap;
     }
 
-    private Single<Pair<String, String>> deployVerticle(ModuleContext moduleContext) {
+    private Single<Pair<DeploymentData, String>> deployVerticle(ModuleContext moduleContext) {
         var artifact = getArtifactName(moduleContext);
         return downloadArtifactFromBucket(artifact, moduleContext)
                 .flatMap(targetName -> invokeDeploy(moduleContext, targetName)
@@ -548,19 +566,15 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .retryWhen((Flowable<Throwable> flowable) -> flowable.take(3).delay(2000, TimeUnit.MILLISECONDS));
     }
 
-    private Single<DeploymentData> updateConfigMap(DeploymentData dd) {
-        var moduleContext = dd.moduleContext;
-        kernelLogger.info("CM: Ready to update config map for deployment=[{}] module=[{}] type=[{}]",
-                moduleContext.getDeploymentName(), moduleContext.getModuleName(), moduleContext.getModuleType());
-
+    private Single<DeploymentData> getModuleDef(DeploymentData dd) {
         var moduleDef = dd.moduleContext.getModuleType() == ModuleType.JAVASCRIPT
                 ? getJsModuleDef(dd)
                 : getJavaModuleDef(dd);
 
         return moduleDef
-                .doOnSuccess(json -> kernelLogger.info("Read opus-module-def for deployment [{}] : {}",
-                        dd.moduleContext.getDeploymentName(), json))
-                .flatMap(json -> writeModuleDefToConfigMap(dd, json));
+                .doOnSuccess(json -> kernelLogger.info("Read opus-module-def for module [{}] : {}",
+                        dd.moduleContext.getModuleName(), json))
+                .map(dd::setModuleDefJson);
     }
 
     private Single<String> getJsModuleDef(DeploymentData dd) {
@@ -581,7 +595,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
     private Single<String> readModuleDefFile(DeploymentData dd, String filename) {
         Path filePath = dd.expandArtifactToTempDirectory.resolve(filename);
-        kernelLogger.info("CM: Reading module definition file [{}]", filePath.toString());
+        kernelLogger.info("Reading module definition file [{}]", filePath.toString());
         return Single.just(filePath)
                 .map(Path::toFile)
                 .filter(File::exists)
@@ -589,20 +603,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .map(uri -> IOUtils.toString(uri, Charset.defaultCharset()))
                 .switchIfEmpty(Single.just("{}"))
                 .doOnError(ex -> kernelLogger.warn("Unable to load [" + filePath.toString() + "]", ex));
-    }
-
-    private Single<DeploymentData> writeModuleDefToConfigMap(DeploymentData dd, String json) {
-        String configName = dd.moduleContext.getDeploymentName() + "-conf";
-        return Single.fromCallable(() -> ClientBuilder.cluster().build())
-                .doOnSuccess(client -> kernelLogger.info("CM: Build API client [{}] for [{}]",
-                        client.getBasePath(), configName))
-                .map(CoreV1Api::new)
-                .map(client -> client.readNamespacedConfigMap(
-                        configName, EnvironmentUtils.getNamespace(), null, true, true))
-                .doOnSuccess(map -> kernelLogger.info("CM: Got configMap {}", Json.encode(map).orElse("??")))
-                .map(V1ConfigMap::getData)
-                .doOnSuccess(data -> kernelLogger.info("CM: Data {}", Json.encode(data).orElse("??")))
-                .map(data -> dd);
     }
 
     /**
@@ -661,6 +661,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
         private List<String> extraClasspath;
         private ModuleContext moduleContext;
         private String deploymentId;
+        private String moduleDefJson;
 
         public ModuleContext moduleContext() {
             return moduleContext;
@@ -734,6 +735,15 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         public DeploymentData setDeploymentId(String deploymentId) {
             this.deploymentId = deploymentId;
+            return this;
+        }
+
+        public String deploymentId() {
+            return deploymentId;
+        }
+
+        public DeploymentData setModuleDefJson(String moduleDefJson) {
+            this.moduleDefJson = moduleDefJson;
             return this;
         }
 

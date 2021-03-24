@@ -28,6 +28,7 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.dnp.utils.parser.Yaml;
 import io.kubernetes.client.custom.V1Patch;
+import io.kubernetes.client.openapi.ApiException;
 import io.kubernetes.client.openapi.apis.CoreV1Api;
 import io.kubernetes.client.openapi.models.V1ConfigMap;
 import io.kubernetes.client.util.ClientBuilder;
@@ -579,7 +580,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .map(client -> {
                     String patchData = buildConfigMapPatchData(deploymentDataList);
                     Map<String, Object> patchMap = Map.of(
-                            "op", "replace",
+                            "op", "add",
                             "path", "/data/moduleDefinitions",
                             "value", patchData
                     );
@@ -605,7 +606,18 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
                     return client;
                 })
-                .doOnError(ex -> kernelLogger.error("Failed to patch config map", ex))
+                .doOnError(ex -> {
+                    if (ex instanceof ApiException) {
+                        ApiException apiex = (ApiException) ex;
+                        String msg = String.format("Failed to patch config map : [%d] %s : %s",
+                                apiex.getCode(),
+                                apiex.getResponseBody(),
+                                Json.encode(apiex.getResponseHeaders()).orElse(""));
+                        kernelLogger.error(msg, apiex);
+                    } else {
+                        kernelLogger.error("Failed to patch config map", ex);
+                    }
+                })
                 .ignoreElement();
     }
 

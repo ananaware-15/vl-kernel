@@ -19,6 +19,7 @@ import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.health.liveness.LivenessStatus;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
+import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.RxUtils;
@@ -142,12 +143,14 @@ public class TLKernelVerticle extends TLBaseVerticle {
         TLConfigRetriever tlConfigRetriever = new TLConfigRetriever(vertx, kernelLogger);
         tlConfigRetriever.initialize(this::onConfigChange);
         tlConfigRetriever.rxGetConfig()
-                .doOnSuccess(x -> kernelLogger.info(format("Config retrieved: %s", x.encodePrettily())))
+                .doOnSuccess(x -> TitleBanner.logSection(kernelLogger, "BEGIN MODULE DEPLOYMENT"))
+                .doOnSuccess(x -> kernelLogger.info("Config retrieved: {}", x.encodePrettily()))
                 .doOnError(e -> kernelLogger.error("Failed to retrieve config", e))
                 .flatMap(this::processConfig)
                 .doOnSuccess(x -> kernelLogger.info("Done processing config, {} modules deployed", x.size()))
                 .doOnError(ex -> kernelLogger.error("Failed to process config", ex))
                 .flatMapCompletable(this::updateConfigMap)
+                .doFinally(() -> TitleBanner.logSection(kernelLogger, "DONE MODULE DEPLOYMENT"))
                 .subscribeOn(Schedulers.io())
                 .subscribe();
 
@@ -562,7 +565,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .flatMapSingle(this::getModuleDef)
                 .toList()
                 .map(x -> ClientBuilder.cluster().build())
-                .doOnSuccess(client -> kernelLogger.info("CM: Build API client [{}] for [{}]",
+                .doOnSuccess(client -> kernelLogger.info("Build API client [{}] for [{}]",
                         client.getBasePath(), configName))
                 .map(CoreV1Api::new)
                 .map(client -> {
@@ -574,8 +577,13 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 })
                 .map(client -> {
                     String patchData = buildConfigMapPatchData(deploymentDataList);
-                    String patch = new JsonObject().put("data", patchData).toString();
-                    kernelLogger.info("CM: patch=[{}]", patch);
+                    Map<String, Object> patchMap = Map.of(
+                            "op", "replace",
+                            "path", "/data/moduleDefinitions",
+                            "value", patchData
+                    );
+                    String patch = new JsonObject(patchMap).toString();
+                    kernelLogger.info("CM: patch={}", patch);
 
                     V1ConfigMap configMap = client.patchNamespacedConfigMap(configName, EnvironmentUtils.getNamespace(),
                             new V1Patch(patch), null, null, null, null);
@@ -583,6 +591,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
                     return client;
                 })
+                .doOnError(ex -> kernelLogger.error("Failed to patch config map", ex))
                 .ignoreElement();
     }
 
@@ -647,7 +656,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                     appKey, id, moduleContext.getBuildName(), dd.moduleDefJson);
         });
 
-        return Json.encode(Map.of("moduleDefinitions", applications)).orElse("{\"moduleDefinitions\":\"\"}");
+        return Json.encode(applications).orElse("{}");
     }
 
     /**

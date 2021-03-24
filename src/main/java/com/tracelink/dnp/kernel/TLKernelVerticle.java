@@ -578,7 +578,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .map(client -> {
                     String patchData = buildConfigMapPatchData(deploymentDataList);
                     Map<String, Object> patchMap = Map.of(
-                            "op", "replace",
+                            "op", "add",
                             "path", "/data/moduleDefinitions",
                             "value", patchData
                     );

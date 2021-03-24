@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
+import com.tracelink.dnp.sdk.context.worldview.rx.WVCacheManager;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
@@ -58,7 +59,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private TLPolicyLoader policyLoader;
     private final Map<WVCacheConfigurationSettings, MemcachedClientDelegate>
             memcachedClientDelegateMap = Maps.newConcurrentMap();
-
     private MPFMessagePipelineManagerRegistry pipelineManagerRegistry = new MPFMessagePipelineManagerRegistry();
     private TLMessageHandlerRegistry messageHandlerRegistry = new TLMessageHandlerRegistry();
 
@@ -88,6 +88,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     public TLPolicyLoader getPolicyLoader() {
         return policyLoader;
     }
+
 
     public Map<WVCacheConfigurationSettings, MemcachedClientDelegate> getMemcachedClientDelegateMap() {
         return memcachedClientDelegateMap;

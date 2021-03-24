@@ -119,7 +119,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wvcache-client</artifactId>
-            <version>1.3.0-integration-TLNK-30062-cache-paging-SNAPSHOT</version>
+            <version>1.3.0-integration-TLNK-22448-cache-compartment-reset-SNAPSHOT</version>
         </dependency>
 
         <dependency>

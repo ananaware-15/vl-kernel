@@ -549,13 +549,17 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     private Single<DeploymentData> updateConfigMap(DeploymentData dd) {
+        var moduleContext = dd.moduleContext;
+        kernelLogger.info("CM: Ready to update config map for deployment=[{}] module=[{}] type=[{}]",
+                moduleContext.getDeploymentName(), moduleContext.getModuleName(), moduleContext.getModuleType());
+
         var moduleDef = dd.moduleContext.getModuleType() == ModuleType.JAVASCRIPT
                 ? getJsModuleDef(dd)
                 : getJavaModuleDef(dd);
 
         return moduleDef
                 .doOnSuccess(json -> kernelLogger.info("Read opus-module-def for deployment [{}] : {}",
-                        dd.deploymentId, json))
+                        dd.moduleContext.getDeploymentName(), json))
                 .flatMap(json -> writeModuleDefToConfigMap(dd, json));
     }
 
@@ -577,6 +581,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
     private Single<String> readModuleDefFile(DeploymentData dd, String filename) {
         Path filePath = dd.expandArtifactToTempDirectory.resolve(filename);
+        kernelLogger.info("CM: Reading module definition file [{}]", filePath.toString());
         return Single.just(filePath)
                 .map(Path::toFile)
                 .filter(File::exists)

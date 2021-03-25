@@ -27,8 +27,11 @@ public class CoreHeadersImpl implements CoreHeaders {
 
     /**
      * registers a way to change the ownerId of a EventHeaders object
+     *
+     * @param registerLogger the logger
      */
-    public static void registerChangeOwnerFunctionForAdmin() {
+    public static void registerChangeOwnerFunctionForAdmin(ContextLogger registerLogger) {
+        registerLogger.debug("Setup change owner id lambda");
         EventHeaderUtils.changeOwnerId = (EventHeaders eventHeaders, String ownerToBe) -> {
             CoreHeadersImpl impl = (CoreHeadersImpl) eventHeaders;
             impl.eventHeaders.getContext().withOwnerId(ownerToBe);

@@ -17,6 +17,7 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseMessageProcessor;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
@@ -31,12 +32,14 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.config.TLKafkaConsumerConfig;
 import com.tracelink.kafka.client.config.TLKafkaProducerConfig;
 import com.tracelink.kafka.client.util.AWSKafkaUtil;
+
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -45,6 +48,7 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
+
 import org.apache.commons.lang3.StringUtils;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
 import org.apache.kafka.common.TopicPartition;
@@ -89,7 +93,7 @@ public class MPFConsumer {
      * @param messageHandlerRegistry Registry of all the app's message handlers
      * @param contextLogger          context logger
      * @param config                 MPFConsumerConfig
-     * @param contextReqs    Required objects to create a context
+     * @param contextReqs            Required objects to create a context
      */
     public MPFConsumer(Vertx vertx, ModuleContext moduleContext, TLMessageHandlerRegistry messageHandlerRegistry,
                        ContextLogger contextLogger, MPFConsumerConfig config, MPFContextReqsCarrier contextReqs) {
@@ -478,17 +482,17 @@ public class MPFConsumer {
     }
 
     private Single<List<MPFMessageController>> buildMPFMessageControllers(MessageInternal messageInternal) {
-
         return getMessageProcessors(messageInternal)
                 .flatMapObservable(Observable::fromIterable)
-                .flatMapSingle(messageProcessor -> buildMPFMessageController(messageInternal, messageProcessor))
+                .flatMapSingle(messageProcessor -> buildMPFMessageController(
+                        updateOwnerId(messageInternal.clone(),
+                        ((DnpBaseMessageProcessor) messageProcessor).getMessageService()),
+                        messageProcessor))
                 .toList();
-
     }
 
     Single<MPFMessageController> buildMPFMessageController(MessageInternal messageInternal,
                                                            TLMessageProcessor messageProcessor) {
-
         return MPFMessageController
                 .builder()
                 .withTLMessageProcessor(messageProcessor)
@@ -568,6 +572,16 @@ public class MPFConsumer {
             String owner = dnpMessageHeaderInternal.getOwnerId();
             boolean isDecider = DeciderMessageUtils.isDeciderMessageClass(mpfHeader.getMessageClass());
             return prefixLookupManager.getMsgHandlerPrefix(appName, owner, messageServiceName, messageType, isDecider)
+                    .onErrorResumeNext(err -> {
+                        // If the owner is already "00000000-0000-0000-0000-000000000000", stop for the further lookup
+                        if (owner.equalsIgnoreCase(GlobalConstants.PROMETHEUS_OWNER_ID)) {
+                            contextLogger.warn("Could not find a prefix for owner {}", owner);
+                            return Single.error(err);
+                        }
+                        // If no prefix found, will lookup by using "00000000-0000-0000-0000-000000000000" as the owner
+                        return prefixLookupManager.getMsgHandlerPrefix(appName, GlobalConstants.PROMETHEUS_OWNER_ID,
+                                messageServiceName, messageType, isDecider);
+                    })
                     .onErrorResumeNext(err
                             -> Single.error(new MPFInternalServerErrorException("Failed to lookup prefix", err)))
                     .map(prefix -> prefix + StringUtils.joinWith(":", messageServiceName, messageType));
@@ -601,6 +615,29 @@ public class MPFConsumer {
                 .filter(Optional::isPresent)
                 .map(Optional::get)
                 .toList();
+    }
+
+    /**
+     * Updates a message's ownerId to the prometheus ownerId if the message handler is owned by Prometheus
+     *
+     * @param message        The message to update
+     * @param messageService The message service for the message handler
+     * @return Updated message
+     */
+    private MessageInternal updateOwnerId(MessageInternal message, String messageService) {
+        prefixLookupManager.getMsgHandlerPrefix(
+                moduleContext.getAppName(),
+                message.getDnpMessageHeaderInternal().getOwnerId(),
+                messageService,
+                message.getMpfHeaderInternal().getInputMessageType(),
+                DeciderMessageUtils.isDeciderMessageClass(message.getMpfHeaderInternal().getMessageClass()))
+                .onErrorResumeNext(err -> {
+                    message.getDnpMessageHeaderInternal().setOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID);
+                    return Single.just(GlobalConstants.PROMETHEUS_OWNER_ID);
+                })
+                .blockingGet();
+
+        return message;
     }
 
     public static class MPFConsumerConfig {

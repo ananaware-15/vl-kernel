@@ -1,7 +1,9 @@
 package com.tracelink.dnp.sdk.context.headers;
 
+import com.tracelink.dnp.adminutils.EventHeaderUtils;
 import com.tracelink.dnp.api.context.headers.CallStackEntry;
 import com.tracelink.dnp.api.context.headers.CoreHeaders;
+import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.membership.ApplicationMembership;
 import com.tracelink.dnp.api.context.headers.membership.CompanyMembership;
 import com.tracelink.dnp.api.context.headers.membership.ProcessNetworkMembership;
@@ -22,6 +24,19 @@ public class CoreHeadersImpl implements CoreHeaders {
     private final TLAuthzTokenClient tokenClient;
     private final CallStackUtils callStackUtils;
     private List<CallStackEntry> stack = null;
+
+    /**
+     * registers a way to change the ownerId of a EventHeaders object
+     *
+     * @param registerLogger the logger
+     */
+    public static void registerChangeOwnerFunctionForAdmin(ContextLogger registerLogger) {
+        registerLogger.debug("Setup change owner id lambda");
+        EventHeaderUtils.changeOwnerId = (EventHeaders eventHeaders, String ownerToBe) -> {
+            CoreHeadersImpl impl = (CoreHeadersImpl) eventHeaders;
+            impl.eventHeaders.getContext().withOwnerId(ownerToBe);
+        };
+    }
 
     CoreHeadersImpl(ModuleContext moduleContext,
                     HeadersInternalRequestHeaderV2 eventHeaders,

@@ -503,9 +503,9 @@ public class EventUtils {
      */
     public <T> Try<T> verifyHealthCheck(T input, ModuleContext moduleContext) {
         return ApplicationHealthCheck.isHealthy(moduleContext.moduleHash())
-               ? Try.success(input)
-               : Try.failure(new ServiceTemporaryUnavailableException(
-                "The service is unavailable at this time. Please try again later"));
+                ? Try.success(input)
+                : Try.failure(new ServiceTemporaryUnavailableException(
+                "The " + moduleContext.getAppName() + " service is unavailable at this time. Please try again later"));
     }
 
     private Maybe<TLAuthzClient> createTLAuthzClient(ContextLogger contextLogger) {

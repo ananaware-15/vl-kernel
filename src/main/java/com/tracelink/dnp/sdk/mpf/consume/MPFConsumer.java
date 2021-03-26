@@ -50,6 +50,7 @@ import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
 import org.apache.kafka.common.TopicPartition;
 
@@ -484,10 +485,8 @@ public class MPFConsumer {
     private Single<List<MPFMessageController>> buildMPFMessageControllers(MessageInternal messageInternal) {
         return getMessageProcessors(messageInternal)
                 .flatMapObservable(Observable::fromIterable)
-                .flatMapSingle(messageProcessor -> buildMPFMessageController(
-                        updateOwnerId(messageInternal.clone(),
-                        ((DnpBaseMessageProcessor) messageProcessor).getMessageService()),
-                        messageProcessor))
+                .flatMapSingle(messageProcessor -> updateOwnerId(messageInternal.clone(), messageProcessor))
+                .flatMapSingle(pair -> buildMPFMessageController(pair.getLeft(), pair.getRight()))
                 .toList();
     }
 
@@ -620,24 +619,22 @@ public class MPFConsumer {
     /**
      * Updates a message's ownerId to the prometheus ownerId if the message handler is owned by Prometheus
      *
-     * @param message        The message to update
-     * @param messageService The message service for the message handler
-     * @return Updated message
+     * @param message   The message to update
+     * @param processor The message processor for the message handler
+     * @return Pair of updated message and message processor
      */
-    private MessageInternal updateOwnerId(MessageInternal message, String messageService) {
-        prefixLookupManager.getMsgHandlerPrefix(
+    Single<Pair<MessageInternal, TLMessageProcessor>> updateOwnerId(MessageInternal message,
+                                                                    TLMessageProcessor processor) {
+        return prefixLookupManager.getMsgHandlerPrefix(
                 moduleContext.getAppName(),
                 message.getDnpMessageHeaderInternal().getOwnerId(),
-                messageService,
+                ((DnpBaseMessageProcessor) processor).getMessageService(),
                 message.getMpfHeaderInternal().getInputMessageType(),
                 DeciderMessageUtils.isDeciderMessageClass(message.getMpfHeaderInternal().getMessageClass()))
                 .onErrorResumeNext(err -> {
                     message.getDnpMessageHeaderInternal().setOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID);
                     return Single.just(GlobalConstants.PROMETHEUS_OWNER_ID);
-                })
-                .blockingGet();
-
-        return message;
+                }).map(ignore -> Pair.of(message, processor));
     }
 
     public static class MPFConsumerConfig {

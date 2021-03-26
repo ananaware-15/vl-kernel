@@ -2,11 +2,19 @@ package com.tracelink.dnp.kernel;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.adminutils.MessageClient;
 import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.kernel.configs.ApplicationConfig;
 import com.tracelink.dnp.kernel.configs.DeployConfigUtil;
 import com.tracelink.dnp.kernel.configs.DeploymentConfig;
+import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.EnvironmentManagerRuntimeDeploymentDefinitionV1;
+import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.RuntimeApplicationDefinitionTypeDefinition;
+import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.RuntimeModuleInformationTypeDefinition;
+import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.RuntimeModuleManifestTypeDefinition;
+import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.RuntimeModuleVersionTypeDefinition;
+import com.tracelink.dnp.pojos.headers.HeaderContextV2;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.TLBaseVerticle;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
@@ -19,6 +27,7 @@ import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.health.liveness.LivenessStatus;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
@@ -27,12 +36,6 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.dnp.utils.parser.Yaml;
-import io.kubernetes.client.custom.V1Patch;
-import io.kubernetes.client.openapi.ApiException;
-import io.kubernetes.client.openapi.apis.CoreV1Api;
-import io.kubernetes.client.openapi.models.V1ConfigMap;
-import io.kubernetes.client.util.ClientBuilder;
-import io.kubernetes.client.util.PatchUtils;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.Maybe;
@@ -79,7 +82,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
-import static java.lang.String.format;
+import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 
 public class TLKernelVerticle extends TLBaseVerticle {
 
@@ -151,7 +154,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .flatMap(this::processConfig)
                 .doOnSuccess(x -> kernelLogger.info("Done processing config, {} modules deployed", x.size()))
                 .doOnError(ex -> kernelLogger.error("Failed to process config", ex))
-                .flatMapCompletable(this::updateConfigMap)
+                .flatMapCompletable(this::publishStartupMessage)
                 .doFinally(() -> TitleBanner.logSection(kernelLogger, "DONE MODULE DEPLOYMENT"))
                 .subscribeOn(Schedulers.io())
                 .subscribe();
@@ -560,65 +563,31 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .retryWhen((Flowable<Throwable> flowable) -> flowable.take(3).delay(2000, TimeUnit.MILLISECONDS));
     }
 
-    private Completable updateConfigMap(List<DeploymentData> deploymentDataList) {
-        String configName = deploymentConfig.getDeploymentName() + "-conf";
-
+    private Completable publishStartupMessage(List<DeploymentData> deploymentDataList) {
+        String messageType = "environment-manager:msg-runtime-startup-complete:v1";
         return Observable.fromIterable(deploymentDataList)
                 .flatMapSingle(this::getModuleDef)
                 .toList()
-                .map(x -> ClientBuilder.cluster().build())
-                .doOnSuccess(client -> kernelLogger.info("Build API client [{}] for [{}]",
-                        client.getBasePath(), configName))
-                .map(CoreV1Api::new)
-                .map(client -> {
-                    V1ConfigMap configMap = client.readNamespacedConfigMap(
-                            configName, EnvironmentUtils.getNamespace(), null, true, true);
-                    kernelLogger.info("CM: Data {}", Json.encode(configMap.getData()).orElse("??"));
+                .flatMapCompletable(ddList -> Single.defer(() -> Single.just(ddList))
+                        .map(this::buildRuntimeDeploymentMessage)
+                        .flatMap(rdm -> Json.encode(rdm).toSingle())
+                        .flatMapCompletable(payload -> {
+                            HeaderContextV2 headerContext = new HeaderContextV2()
+                                    .withTimestamp(utcNow())
+                                    .withOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID)
+                                    .withAuthzToken("");
 
-                    return client;
-                })
-                .map(client -> {
-                    String patchData = buildConfigMapPatchData(deploymentDataList);
-                    Map<String, Object> patchMap = Map.of(
-                            "op", "add",
-                            "path", "/data/moduleDefinitions",
-                            "value", patchData
-                    );
-                    String patch = new JsonObject(patchMap).toString();
-                    kernelLogger.info("CM: patch={}", patch);
+                            HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2()
+                                    .withEventName(StringUtils.EMPTY)
+                                    .withLicensePlate(kernelLogger.createChildLogger().getLicensePlate())
+                                    .withDataspace("default")
+                                    .withContext(headerContext);
 
-                    V1ConfigMap configMap = PatchUtils.patch(
-                            V1ConfigMap.class,
-                            () -> client.patchNamespacedConfigMapCall(
-                                    configName,
-                                    EnvironmentUtils.getNamespace(),
-                                    new V1Patch(patch),
-                                    null,
-                                    null,
-                                    null,
-                                    null,
-                                    null),
-                            V1Patch.PATCH_FORMAT_JSON_MERGE_PATCH,
-                            client.getApiClient()
-                    );
-
-                    kernelLogger.info("CM: New Data {}", Json.encode(configMap.getData()).orElse("??"));
-
-                    return client;
-                })
-                .doOnError(ex -> {
-                    if (ex instanceof ApiException) {
-                        ApiException apiex = (ApiException) ex;
-                        String msg = String.format("Failed to patch config map : [%d] %s : %s",
-                                apiex.getCode(),
-                                apiex.getResponseBody(),
-                                Json.encode(apiex.getResponseHeaders()).orElse(""));
-                        kernelLogger.error(msg, apiex);
-                    } else {
-                        kernelLogger.error("Failed to patch config map", ex);
-                    }
-                })
-                .ignoreElement();
+                            kernelLogger.info("RDD: Publish to [{}] : {}", messageType, payload);
+                            return MessageClient.publishFactUnsafe(header, messageType, payload);
+                        })
+                        .doOnError(ex -> kernelLogger.error("Failed to publish startup message", ex))
+                );
     }
 
     private Single<DeploymentData> getModuleDef(DeploymentData dd) {
@@ -660,29 +629,70 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .doOnError(ex -> kernelLogger.warn("Unable to load [" + filePath.toString() + "]", ex));
     }
 
-    private String buildConfigMapPatchData(List<DeploymentData> deploymentDataList) {
-        Map<String, Map<String, Map<String, String>>> applications = Maps.newHashMap();
+    private EnvironmentManagerRuntimeDeploymentDefinitionV1 buildRuntimeDeploymentMessage(
+            List<DeploymentData> deploymentDataList) {
+
+        EnvironmentManagerRuntimeDeploymentDefinitionV1 runtimeDeploymentDefinition =
+                new EnvironmentManagerRuntimeDeploymentDefinitionV1();
+
+        var applications = runtimeDeploymentDefinition.getData()
+                .withDeploymentName(deploymentConfig.getDeploymentName())
+                .withDeploymentTag(deploymentConfig.getDeploymentTag())
+                .getApplications();
+
         deploymentDataList.forEach(dd -> {
             var moduleContext = dd.moduleContext;
 
-            String appKey;
-            String id;
-            if (StringUtils.isNotEmpty(moduleContext.getAppversionId())) {
-                appKey = "versions";
-                id = moduleContext.getAppversionId();
+            var appDefOpt = applications.stream()
+                    .filter(app -> app.getApplicationIdentifier().equals(moduleContext.getApplicationId()))
+                    .findFirst();
+
+            RuntimeApplicationDefinitionTypeDefinition appDef;
+            if (appDefOpt.isPresent()) {
+                appDef = appDefOpt.get();
             } else {
-                appKey = "manifests";
-                id = moduleContext.getManifestId();
+                appDef = new RuntimeApplicationDefinitionTypeDefinition()
+                        .withApplicationIdentifier(moduleContext.getApplicationId());
+                applications.add(appDef);
             }
 
-            var versionOrManifest = applications.computeIfAbsent(appKey, k -> Maps.newHashMap());
-            var modules = versionOrManifest.computeIfAbsent(id, k -> Maps.newHashMap());
-            modules.put(moduleContext.getBuildName(), dd.moduleDefJson);
-            kernelLogger.info("CM: Added [{}] id=[{}] buildName=[{}] data={}",
-                    appKey, id, moduleContext.getBuildName(), dd.moduleDefJson);
+            List<RuntimeModuleInformationTypeDefinition> moduleInformationList;
+            if (StringUtils.isNotEmpty(moduleContext.getAppversionId())) {
+                var modVersionOpt = appDef.getVersions().stream()
+                        .filter(mod -> mod.getApplicationVersionIdentifier().equals(moduleContext.getAppversionId()))
+                        .findFirst();
+                if (modVersionOpt.isPresent()) {
+                    moduleInformationList = modVersionOpt.get().getModuleInformation();
+                } else {
+                    RuntimeModuleVersionTypeDefinition moduleVersion = new RuntimeModuleVersionTypeDefinition()
+                            .withApplicationVersionIdentifier(moduleContext.getAppversionId());
+                    appDef.getVersions().add(moduleVersion);
+                    moduleInformationList = moduleVersion.getModuleInformation();
+                }
+            } else {
+                var modManifestOpt = appDef.getManifests().stream()
+                        .filter(mod -> mod.getManifestIdentifier().equals(moduleContext.getManifestId()))
+                        .findFirst();
+                if (modManifestOpt.isPresent()) {
+                    moduleInformationList = modManifestOpt.get().getModuleInformation();
+                } else {
+                    RuntimeModuleManifestTypeDefinition moduleManifest = new RuntimeModuleManifestTypeDefinition()
+                            .withManifestIdentifier(moduleContext.getManifestId());
+                    appDef.getManifests().add(moduleManifest);
+                    moduleInformationList = moduleManifest.getModuleInformation();
+                }
+            }
+
+            RuntimeModuleInformationTypeDefinition moduleInfo = new RuntimeModuleInformationTypeDefinition()
+                    .withBuildName(moduleContext.getBuildName())
+                    .withModuleName(moduleContext.getModuleName())
+                    .withOpusModuleDefJson(dd.moduleDefJson);
+
+            kernelLogger.info("RDD: Add moduleInfo {}", Json.encode(moduleInfo).orElse("??"));
+            moduleInformationList.add(moduleInfo);
         });
 
-        return Json.encode(applications).orElse("{}");
+        return runtimeDeploymentDefinition;
     }
 
     /**

@@ -24,6 +24,7 @@ import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
 import com.tracelink.dnp.api.messages.TLDeciderMessage;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
@@ -66,6 +67,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.EventUtils;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.utils.functional.Try;
@@ -657,6 +659,71 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
                     assertThat(solutionClient.id(), is(solutionId));
                 })
                 .flatMap(MPFMessageController::processMessage)
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void testUpdateOwnerId() {
+        PowerMockito.mockStatic(SolutionIdCache.class);
+        String solutionId = "xyz";
+        PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isA(String.class), isA(String.class),
+                any(EventClient.class), any(ContextLogger.class)))
+                .thenReturn(Try.success(solutionId));
+
+        String processNetworkId = "TL_Network";
+        String partnerNetworkNodeId = "TL_Partner_Network";
+        String businessObjectTypeId = "TL_Network";
+        String contextualOwner = "TL_Owner";
+
+        ContextTestHelper.mockAWSClientRx();
+        MessageInternal messageInternal = createMockDeciderMessageInternal();
+        messageInternal.getDnpMessageHeaderInternal().setProcessNetworkId(processNetworkId);
+        messageInternal.getDnpMessageHeaderInternal().setPartnerNetworkNodeId(partnerNetworkNodeId);
+        messageInternal.getDnpMessageHeaderInternal().setBusinessObjectTypeId(businessObjectTypeId);
+        messageInternal.getDnpMessageHeaderInternal().setContextualOwner(contextualOwner);
+
+        DnpMessageProcessorBuilder messageProcessorBuilder = new DnpMessageProcessorBuilder()
+                .withVertx(Vertx.vertx())
+                .withModuleConfig(new JsonObject(moduleContext.getConfigMap()))
+                .withModuleContext(moduleContext)
+                .withMessageHandler(new TLDeciderTest())
+                .withLicensePlate(LICENSE_PLATE);
+        TLMessageProcessor messageProcessor = new DeciderTestProcessor(messageProcessorBuilder,
+                PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DELIMITER + DECIDER_MESSAGE_TYPE) {
+
+            @Override
+            public Single<List<MessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {
+                return mpfIntermidateMessage.getContext()
+                        .flatMapSingle(context -> {
+                            if (context.headers().message().processNetworkId().equals(processNetworkId)
+                                    && context.headers().message().contextualOwner().equals(contextualOwner)
+                                    && context.headers().message().partnerNetworkNodeId().equals(partnerNetworkNodeId)
+                                    && context.headers().message().businessObjectTypeId().equals(businessObjectTypeId)) {
+                                return Single.just(Lists.newArrayList(mpfIntermidateMessage.getMessageInternal()));
+                            } else {
+                                return Single.error(new AssertionError(
+                                        "The message headers do not contain processNetworkId and contextualOwner"));
+                            }
+                        });
+            }
+        };
+
+        when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(), anyString(), anyBoolean()))
+                .thenReturn(Single.just(PREFIX), Single.error(new NotFoundException("Prefix not found")));
+        
+        mpfConsumer.updateOwnerId(messageInternal, messageProcessor)
+                .doOnSuccess(pair -> {
+                    assertThat(pair.getLeft().getDnpMessageHeaderInternal().getOwnerId(), is("ownerId"));
+                })
+                .test()
+                .assertNoErrors();
+
+        mpfConsumer.updateOwnerId(messageInternal, messageProcessor)
+                .doOnSuccess(pair -> {
+                    assertThat(pair.getLeft().getDnpMessageHeaderInternal().getOwnerId(),
+                            is(GlobalConstants.PROMETHEUS_OWNER_ID));
+                })
                 .test()
                 .assertNoErrors();
     }

@@ -602,7 +602,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                             .withDataspace("default")
                             .withContext(headerContext);
 
-                    kernelLogger.info("RDD: Publish to [{}] : {}", messageType, payload);
+                    kernelLogger.info("Ready startup message [{}] : {}", messageType, payload);
                     return MessageClient.publishFactUnsafe(header, messageType, payload);
                 })
                 .doOnComplete(() -> kernelLogger.info("Published startup message [{}]", messageType))
@@ -711,7 +711,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
                     .withModuleName(moduleContext.getModuleName())
                     .withOpusModuleDefJson(dd.moduleDefJson);
 
-            kernelLogger.info("RDD: Add moduleInfo {}", Json.encode(moduleInfo).orElse("??"));
             moduleInformationList.add(moduleInfo);
         });
 

@@ -3,6 +3,8 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
+import com.tracelink.dnp.sdk.context.worldview.common.ImplicitCacheMetricsEnum;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.utils.schema.SchemaValidator;
@@ -20,21 +22,40 @@ import java.util.Set;
 
 public class MemcachedClientRxImpl extends BaseMemcachedClient implements MemcachedClientRx {
 
+
     private MemcachedClientRxImpl(ContextLogger logger,
                                   MemcachedClientDelegate delegate,
                                   DnpHeaderData dnpHeaderData,
                                   SchemaValidator schemaValidator,
-                                  WvAccessControls wvAccessControls) {
-        super(logger, delegate, dnpHeaderData, schemaValidator, wvAccessControls, null);
+                                  WvAccessControls wvAccessControls,
+                                  WorldviewMetricRegistry metricRegistry) {
+
+        super(logger, delegate, dnpHeaderData, schemaValidator, wvAccessControls, metricRegistry);
     }
 
-
+    /**
+     * get an instance of MemcachedClientRxImpl for reading/writing to the Worldview Memcached cluster.
+     *
+     * @param logger the opus logger
+     * @param delegate the wvcache delegate
+     * @param dnpHeaderData request header data
+     * @param schemaValidator schema validator to use
+     * @param wvAccessControls access control utils
+     * @return the Memcached client object
+     */
     public static MemcachedClientRxImpl getMemcacheClientRx(ContextLogger logger,
                                                             MemcachedClientDelegate delegate,
                                                             DnpHeaderData dnpHeaderData,
                                                             SchemaValidator schemaValidator,
                                                             WvAccessControls wvAccessControls) {
-        return new MemcachedClientRxImpl(logger, delegate, dnpHeaderData, schemaValidator, wvAccessControls);
+        WorldviewMetricRegistry metricRegistry =
+                new WorldviewMetricRegistry(MemcachedClientRxImpl.class, dnpHeaderData.getAppName());
+        return new MemcachedClientRxImpl(logger,
+                delegate,
+                dnpHeaderData,
+                schemaValidator,
+                wvAccessControls,
+                metricRegistry);
     }
 
     /**
@@ -48,31 +69,64 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
      * @return a Map of key to values that were found.
      */
     public Single<Map<String,String>> getWithLoader(Set<String> keys, DataLoader loader, ContextLogger logger) {
-        return memcachedClientDelegate.getWithLoad(keys, loader, logger)
-                .flatMap(resultSet -> {
-                    var acResult = validateAccessControls(resultSet);
-                    Optional<Map.Entry<String, Try<Boolean>>> failure = acResult.entrySet().stream()
-                            .filter(e -> e.getValue().isFailure()).findFirst();
-                    if (failure.isEmpty()) {
-                        return Single.just(resultSet);
-                    }
-                    return Single.error(failure.get().getValue().getCause());
-                });
+        return wrapInMetricsSingle(
+                memcachedClientDelegate.getWithLoad(keys, loader, logger).flatMap(this::applyAccessControl),
+                ImplicitCacheMetricsEnum.GET_WITH_LOADER_INVOKE
+        );
     }
 
+    // verify each key->value to ensure each passes ac rules, if any don't, return the error.
+    private Single<Map<String, String>> applyAccessControl(Map<String, String> resultSet) {
+        var acResult = validateAccessControls(resultSet);
+        Optional<Map.Entry<String, Try<Boolean>>> failure = acResult.entrySet().stream()
+                .filter(e -> e.getValue().isFailure()).findFirst();
+        if (failure.isEmpty()) {
+            return Single.just(resultSet);
+        }
+        return Single.error(failure.get().getValue().getCause());
+    }
 
+    /**
+     * Given a QueryCacheRequest and a QueryLoader, this method first attempts to find the query result
+     * in the Implicit Cache. If the result is found and is not stale, the result is returned. If the result
+     * is not found or is stale, the QueryLoader is used to read the data from TLDB, add it to the cache and return
+     * it to the caller.
+     *
+     * @param queryCacheRequest the query for which to return the result
+     * @param loader the loader to use if the data is not found in the cache
+     * @param logger the Opus logger
+     * @return the query result wrapped in a QueryCacheResult
+     */
     public Single<QueryCacheResult> getQueryWithLoader(QueryCacheRequest queryCacheRequest,
                                                        QueryLoader loader,
                                                        ContextLogger logger) {
-        return memcachedClientDelegate.getQueryWithLoad(queryCacheRequest, loader, logger);
+        return wrapInMetricsSingle(memcachedClientDelegate.getQueryWithLoad(queryCacheRequest, loader, logger),
+                ImplicitCacheMetricsEnum.QUERY_WITH_LOADER_INVOKE
+        );
     }
 
+    /**
+     * obtains a cache lock on the supplied key and then deletes the entry from the cache.
+     *
+     * @param key the key to lock and delete
+     * @return a Completable of the result
+     */
     public Completable lockAndDelete(String key) {
-        return memcachedClientDelegate.lockAndDelete(key, contextLogger);
+        return wrapInMetricsCompletable(memcachedClientDelegate.lockAndDelete(key, contextLogger),
+                ImplicitCacheMetricsEnum.LOCKING_DELETE_INVOKE
+        );
     }
 
+    /**
+     * obtains a cache lock on the supplied keys and then deletes the entries from the cache.
+     *
+     * @param keys the set of keys to lock and delete
+     * @return a Completable of the result
+     */
     public Completable lockAndDelete(Set<String> keys) {
-        return memcachedClientDelegate.lockAndDelete(keys, contextLogger);
+        return wrapInMetricsCompletable(memcachedClientDelegate.lockAndDelete(keys, contextLogger),
+                ImplicitCacheMetricsEnum.LOCKING_DELETE_INVOKE
+        );
     }
 
     @Override

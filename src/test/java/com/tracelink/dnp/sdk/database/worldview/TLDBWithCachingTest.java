@@ -85,7 +85,7 @@ import static org.mockito.Mockito.when;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PrepareForTest({BackendRegistries.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@Ignore
+//@Ignore
 public class TLDBWithCachingTest implements QueryBuilder {
     private static final String DATASPACE = "EndToEndTest";
     private static final String APP = "wv";
@@ -207,6 +207,7 @@ public class TLDBWithCachingTest implements QueryBuilder {
                                                     .build();
 
         DnpHeaderData dnpHeaderData = mock(DnpHeaderData.class);
+        when(dnpHeaderData.getAppName()).thenReturn(APP);
         SchemaValidator schemaValidator = mock(SchemaValidator.class);
         WvAccessControls wvAccessControls = mock(WvAccessControls.class);
 

@@ -8,6 +8,7 @@ import com.uber.rxdogtag.RxDogTag;
 import io.vertx.core.Launcher;
 import io.vertx.core.Vertx;
 import io.vertx.core.VertxOptions;
+import io.vertx.core.http.HttpServerOptions;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.micrometer.impl.VertxMetricsFactoryImpl;
@@ -58,9 +59,20 @@ public class TLLauncher extends Launcher {
         Vertex loads factories from both libraries and picks the first one. Which happens to be the DropWizard one.
         Causing the io.vertx.micrometer.backends.BackendRegistries not loading the default registry.
         */
+        VertxPrometheusOptions vertxPrometheusOptions = new VertxPrometheusOptions();
+        vertxPrometheusOptions.setEnabled(true);
+
+        if (PropertiesUtils.isLocalMetrics()) {
+            int port = PropertiesUtils.localMetricsPort();
+            vertxPrometheusOptions
+                    .setStartEmbeddedServer(true)
+                    .setEmbeddedServerOptions(new HttpServerOptions().setPort(port))
+                    .setEmbeddedServerEndpoint("/metrics");
+        }
+
         MicrometerMetricsOptions micrometerMetricsOptions =
                 new MicrometerMetricsOptions()
-                        .setPrometheusOptions(new VertxPrometheusOptions().setEnabled(true))
+                        .setPrometheusOptions(vertxPrometheusOptions)
                         .setEnabled(true);
         micrometerMetricsOptions.setFactory(new VertxMetricsFactoryImpl());
 
@@ -128,5 +140,9 @@ public class TLLauncher extends Launcher {
                 System.exit(1);
             });
         }
+    }
+
+    private static boolean isLocalMetricsEnabled() {
+        return Boolean.valueOf(System.getProperty("localMetricsEnabled","false"));
     }
 }

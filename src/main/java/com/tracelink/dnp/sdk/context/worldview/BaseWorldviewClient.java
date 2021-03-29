@@ -13,7 +13,7 @@ public abstract class BaseWorldviewClient {
 
     public static final String OWNER_ID = "ownerId";
     public static final String CONTEXTUAL_OWNER_ID = "contextualOwnerId";
-    public static final String PARTNER_NODE_ID = "partnerNodeId";
+    public static final String PARTNER_NETWORK_NODE_ID = "partnerNetworkNodeId";
     public static final String PROCESS_NETWORK_ID = "processNetworkId";
     public static final String OBJECT_TYPE = "objectType";
     public static final String SCHEMA_ID = "schemaId";

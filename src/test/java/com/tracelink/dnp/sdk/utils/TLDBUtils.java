@@ -185,21 +185,21 @@ public class TLDBUtils implements QueryBuilder {
         return terms.stream();
     }
 
-    public static WriteContext prepareWriteContext(String lp, String ownerId, Set<String> partnerNodeIds,
+    public static WriteContext prepareWriteContext(String lp, String ownerId, Set<String> partnerNetworkNodeIds,
                                                    boolean linking, Set<String> linkingOff) {
         WriteContext writeContext = new WriteContext(lp);
         writeContext.setOwnerId(ownerId);
-        writeContext.setRequesterMemberships(partnerNodeIds);
+        writeContext.setRequesterMemberships(partnerNetworkNodeIds);
         writeContext.setLinking(linking);
         writeContext.setLinkingOff(linkingOff);
         return writeContext;
     }
 
-    public static ReadContext prepareReadContext(String lp, String ownerId, Set<String> partnerNodeIds,
+    public static ReadContext prepareReadContext(String lp, String ownerId, Set<String> partnerNetworkNodeIds,
                                                  boolean linking, Set<String> linkingOff) {
         ReadContext rc = new ReadContext(lp);
         rc.setOwnerId(ownerId);
-        rc.setRequesterMemberships(partnerNodeIds);
+        rc.setRequesterMemberships(partnerNetworkNodeIds);
         rc.setLinking(linking);
         rc.setLinkingOff(linkingOff);
         return rc;
@@ -217,9 +217,9 @@ public class TLDBUtils implements QueryBuilder {
         node.put("ownerId", ownerId);
     }
 
-    public static void putPartnerNodeId(ObjectNode node, String partnerNodeId) {
+    public static void putPartnerNetworkNodeId(ObjectNode node, String partnerNetworkNodeId) {
         ObjectNode data = (ObjectNode) node.get("data");
-        data.put("partnerNodeId", partnerNodeId);
+        data.put("partnerNetworkNodeId", partnerNetworkNodeId);
     }
 
     public static void putUsername(ObjectNode node, String username) {

@@ -11,9 +11,11 @@ import com.tracelink.redisclient.api.TLRedisClient;
 import com.tracelink.redisclient.exception.KeyNotFoundException;
 import com.tracelink.redisclient.exception.TLRedisClientException;
 import com.tracelink.redisclient.impl.TLRedisClientVertxImpl;
+
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
+
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
@@ -125,8 +127,9 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager, PrefixLoo
 
     /**
      * Resolve the prefix and gen header
+     *
      * @param headerV2 - the starting header
-     * @param logger - the logger
+     * @param logger   - the logger
      * @return - Header
      */
     public Single<Pair<HeadersInternalRequestHeaderV2, String>>
@@ -193,13 +196,14 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager, PrefixLoo
     }
 
     /**
-     * lookup prefix from Redis for message handler
+     * Lookup prefix from Redis for message handler.
+     * If the message is for a decider, allows checking for a default decider if the first lookup fails.
      *
-     * @param appName        - the application name
-     * @param owner          - the application owner
-     * @param messageService - the target message service
-     * @param messageType    - the target message type
-     * @param isDecider      - whether is a decider or not
+     * @param appName        - The application name
+     * @param owner          - The application owner
+     * @param messageService - The target message service
+     * @param messageType    - The target message type
+     * @param isDecider      - Whether is a decider or not
      * @return the prefix for message handler
      */
     @Override
@@ -208,6 +212,7 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager, PrefixLoo
         if (!initialized) {
             return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
         }
+
         String key = StringUtils.joinWith(COLON_DELIMITER, appName, owner, messageService, messageType);
         return getMsgHandlerPrefix(key)
                 .onErrorResumeNext(err -> {
@@ -217,20 +222,13 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager, PrefixLoo
                     } else {
                         // If it is a decider, will lookup for default decider
                         contextLogger.debug("Looking up default decider for owner {}", owner);
-                        String defaultDeciderKey = StringUtils.joinWith(COLON_DELIMITER, appName, owner,
-                                messageService, "*");
-                        return getMsgHandlerPrefix(defaultDeciderKey);
+                        return getMsgHandlerPrefix(StringUtils.joinWith(COLON_DELIMITER, appName, owner,
+                                messageService, "*"))
+                                .onErrorResumeNext(defaultError -> {
+                                    contextLogger.warn("Could not find a prefix for owner {}", owner);
+                                    return Single.error(defaultError);
+                                });
                     }
-                })
-                .onErrorResumeNext(err -> {
-                    // If the owner is already "00000000-0000-0000-0000-000000000000", stop for the further lookup
-                    if (owner.equalsIgnoreCase(GlobalConstants.PROMETHEUS_OWNER_ID)) {
-                        contextLogger.warn("Could not find a prefix for owner {}", owner);
-                        return Single.error(err);
-                    }
-                    // If no prefix found, will lookup by using "00000000-0000-0000-0000-000000000000" as the owner
-                    return getMsgHandlerPrefix(appName, GlobalConstants.PROMETHEUS_OWNER_ID, messageService,
-                            messageType, isDecider);
                 })
                 .doOnError(throwable -> contextLogger.debug("Could not find a prefix for key {}", key));
     }

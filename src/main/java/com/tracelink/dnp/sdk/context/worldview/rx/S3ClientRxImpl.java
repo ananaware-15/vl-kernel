@@ -881,8 +881,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             String dataStr = entry.getValue().toString();
                             if (!(StringUtils.isEmpty(dataStr) && StringUtils.isBlank(dataStr))) {
                                 String partnerNodeId = JsonObject.fromJson(dataStr).get()
-                                        .getString(PARTNER_NODE_ID);
-                                metadata.put(PARTNER_NODE_ID, partnerNodeId);
+                                        .getString(PARTNER_NETWORK_NODE_ID);
+                                metadata.put(PARTNER_NETWORK_NODE_ID, partnerNodeId);
                             }
                         } else {
                             metadata.put("schema-" + key, entry.getValue().toString());
@@ -918,13 +918,13 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                         objectFromStore.set(objFromStore);
                                         // throw an exception if the request has a different PARTNER_NODE_ID
                                         String partnerNodeIdInRequest = jsonObject.getJsonObject("data")
-                                                .getString(PARTNER_NODE_ID);
+                                                .getString(PARTNER_NETWORK_NODE_ID);
                                         String partnerNodeIdInObject = objFromStore
-                                                .getString(PARTNER_NODE_ID);
+                                                .getString(PARTNER_NETWORK_NODE_ID);
                                         if (StringUtils.isNotEmpty(partnerNodeIdInRequest)
                                                 && StringUtils.isNotEmpty(partnerNodeIdInObject)
                                                 && !partnerNodeIdInRequest.equals(partnerNodeIdInObject)) {
-                                            return Single.error(new BadRequestException(PARTNER_NODE_ID
+                                            return Single.error(new BadRequestException(PARTNER_NETWORK_NODE_ID
                                                     + " is immutable field and the value of this field has been set"
                                                     + " and cannot be updated"));
                                         }

@@ -3,10 +3,12 @@ package com.tracelink.dnp.sdk.health.check;
 
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.health.check.HealthCheck;
 import io.vertx.core.Handler;
 import io.vertx.core.Promise;
 import io.vertx.core.http.HttpClient;
+import io.vertx.core.http.HttpClientRequest;
 import io.vertx.core.http.HttpClientResponse;
 import io.vertx.core.http.RequestOptions;
 import io.vertx.core.json.Json;
@@ -50,20 +52,17 @@ public class HttpHealthCheck extends HealthCheck<HttpClientResponse> {
         return promise -> {
             String id = UUID.randomUUID().toString();
             logger.debug("{} sending HTTP request with id : {} to {}", this.name, id, Json.encode(this.requestOptions));
-
-            httpClient.request(requestOptions)
+            httpClient.request(requestOptions.setTimeout(requestTimeout))
+                    .flatMap(HttpClientRequest::send)
                     .onSuccess(response -> {
                         logger.debug("{} received HTTP response with id : {} that is {}", this.name, id,
-                                response.request().succeeded() ? "success" : "failure");
-                        var result = response.request().result();
-                        if (result != null && acceptedStatusCodesSet.contains(result.statusCode())) {
+                                acceptedStatusCodesSet.contains(response.statusCode()) ? "success" : "failure");
+                        if (response != null && acceptedStatusCodesSet.contains(response.statusCode())) {
                             promise.complete(response);
                         } else {
-                            promise.fail(response.request().cause());
+                            promise.fail(new InternalServerErrorException("Error while executing health check"));
                         }
-                    }).onFailure(promise::fail)
-                    .setTimeout(requestTimeout)
-                    .end();
+                    }).onFailure(promise::fail);
         };
     }
 

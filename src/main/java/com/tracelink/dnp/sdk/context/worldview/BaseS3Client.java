@@ -1106,11 +1106,11 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 if (!(StringUtils.isEmpty(dataStr) && StringUtils.isBlank(dataStr))) {
                     String partnerNodeId =
                             JsonObject.fromJson(dataStr).get()
-                                    .getString(PARTNER_NODE_ID);
+                                    .getString(PARTNER_NETWORK_NODE_ID);
                     // if found, add it to metadata
                     if (!(StringUtils.isEmpty(partnerNodeId)
                             && StringUtils.isBlank(partnerNodeId))) {
-                        metadata.put(PARTNER_NODE_ID, partnerNodeId);
+                        metadata.put(PARTNER_NETWORK_NODE_ID, partnerNodeId);
                     }
                 }
             } else {

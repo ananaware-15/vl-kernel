@@ -94,7 +94,6 @@ public class TLLauncher extends Launcher {
             UUID localNodeId = UUID.fromString(clusterManager.getNodeId());
             String nodeInfo = clusterManager.getNodeInfo().toString();
             vertx.setPeriodic(2000L, aLong -> {
-
                 boolean active = Try.success(true)
                         .map(() -> clusterManager.getIgniteInstance().cluster().pingNode(localNodeId))
                         .orElse(false);
@@ -107,6 +106,7 @@ public class TLLauncher extends Launcher {
     }
 
     private void shutdown(Vertx vertx, String nodeInfo, UUID localNodeId) {
+
         // Note: Once vertx is shutdown it will not accept further connections and
         // kubernetes will automatically kill the pod if liveness probe is configured.
         LivenessManager.getInstance()
@@ -124,7 +124,11 @@ public class TLLauncher extends Launcher {
                             + "Thread [%s] Initiating Vertx shutdown...\n",
                     nodeInfo, localNodeId, Thread.currentThread().getName());
             vertx.close(closeResult -> {
-                System.out.println("Vertx shutdown");
+                if (closeResult.succeeded()) {
+                    System.out.printf("Vertx shutdown: %s", closeResult.succeeded());
+                } else {
+                    System.out.printf("Vertx Shutdown failed: %s ", closeResult.cause());
+                }
                 System.exit(1);
             });
         }

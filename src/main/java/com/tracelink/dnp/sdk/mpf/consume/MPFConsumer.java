@@ -625,7 +625,9 @@ public class MPFConsumer {
      */
     Single<Pair<MessageInternal, TLMessageProcessor>> updateOwnerId(MessageInternal message,
                                                                     TLMessageProcessor processor) {
-        return prefixLookupManager.getMsgHandlerPrefix(
+        return PropertiesUtils.disableRouting()
+                ? Single.just(Pair.of(message, processor))
+                : prefixLookupManager.getMsgHandlerPrefix(
                 moduleContext.getAppName(),
                 message.getDnpMessageHeaderInternal().getOwnerId(),
                 ((DnpBaseMessageProcessor) processor).getMessageService(),

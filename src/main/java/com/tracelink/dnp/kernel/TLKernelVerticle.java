@@ -4,6 +4,7 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.MessageClient;
 import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
+import com.tracelink.dnp.adminutils.sdk.PropertiesUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.kernel.configs.ApplicationConfig;
 import com.tracelink.dnp.kernel.configs.DeployConfigUtil;
@@ -324,12 +325,13 @@ public class TLKernelVerticle extends TLBaseVerticle {
                         succ.size()))
                 .doOnError(err -> kernelLogger.error("Error while undeploying verticle:", err));
 
-        var deployWork = Observable.fromIterable(deployList)
-                .flatMapSingle(module -> Single.just(module)
-                        .observeOn(Schedulers.io())
-                        .flatMap(this::deployVerticle))
+        var deployWork = Flowable.fromIterable(deployList)
+                .parallel()
+                .runOn(Schedulers.io())
+                .flatMap(mod -> deployVerticle(mod).toFlowable())
                 .map(Pair::getLeft)
                 .map(DeploymentData::deploymentId)
+                .sequential()
                 .toList()
                 .doOnSuccess(succ -> kernelLogger.info("Deployed all verticles from the list: size: {}",
                         succ.size()))
@@ -389,23 +391,29 @@ public class TLKernelVerticle extends TLBaseVerticle {
         return moduleContextList;
     }
 
-    private void storeDeploymentId(String artifact, Pair<DeploymentData, String> deploymentAndIsoGroup) {
+    private void storeDeploymentId(String artifact,
+                                   Pair<DeploymentData, String> deploymentAndIsoGroup,
+                                   ContextLogger logger) {
         Pair<String, String> deploymentIdAndIsoGroup =
                 Pair.of(deploymentAndIsoGroup.getLeft().deploymentId, deploymentAndIsoGroup.getRight());
 
-        kernelLogger.info(String.format("Deployment ID [%s], Iso Group [%s]",
+        logger.info(String.format("Deployment ID [%s], Iso Group [%s]",
                 deploymentIdAndIsoGroup.getLeft(), deploymentIdAndIsoGroup.getRight()));
         deploymentIds.put(artifact, deploymentIdAndIsoGroup);
     }
 
-    private void processDeploymentResult(String artifact, Pair<DeploymentData, String> result) {
-        kernelLogger.info("Deployment succeeded for " + artifact);
-        storeDeploymentId(artifact, result);
+    private void processDeploymentResult(String artifact,
+                                         Pair<DeploymentData, String> result,
+                                         ContextLogger logger) {
+        logger.info("Deployment succeeded for " + artifact);
+        storeDeploymentId(artifact, result, logger);
     }
 
-    private Single<Pair<DeploymentData, String>> invokeDeploy(ModuleContext moduleContext, String artifact) {
+    private Single<Pair<DeploymentData, String>> invokeDeploy(ModuleContext moduleContext,
+                                                              String artifact,
+                                                              ContextLogger logger) {
         final String isoGroup = UUID.randomUUID().toString();
-        kernelLogger.info("Starting deployment [{}]", artifact);
+        logger.info("Starting deployment [{}]", artifact);
 
         return Try.of(DeploymentData::new)
                 .map(dd -> dd.setModuleContext(moduleContext))
@@ -415,24 +423,26 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .toMaybe()
                 .flatMap(TLKernelVerticle::expandJarToTmpDir)
                 .flatMap(TLKernelVerticle::createTemplateVerticle)
-                .map(dd -> createDeploymentOptions(isoGroup, dd))
-                .flatMapSingle(this::vertxDeployVerticle)
+                .map(dd -> createDeploymentOptions(isoGroup, dd, logger))
+                .flatMapSingle(dd -> vertxDeployVerticle(dd, logger))
                 .map(dd -> Pair.of(dd, isoGroup))
-                .doOnSuccess(res -> kernelLogger.info("Finished deploying [{}]", artifact))
-                .doOnError(e -> kernelLogger.error("Error in deploying verticle [" + artifact + "]", e));
+                .doOnSuccess(res -> logger.info("Finished deploying [{}]", artifact))
+                .doOnError(e -> logger.error("Error in deploying verticle [" + artifact + "]", e));
     }
 
-    private DeploymentData createDeploymentOptions(String isoGroup, DeploymentData deploymentData) {
+    private DeploymentData createDeploymentOptions(String isoGroup,
+                                                   DeploymentData deploymentData,
+                                                   ContextLogger logger) {
         Path paths = deploymentData.expandArtifactToTempDirectory();
         JsonObject jsonDepOptions = new JsonObject();
         deploymentData.setIsoGroup(isoGroup);
         deploymentData.setExtraClasspath(Collections.singletonList(paths.toString()));
         var depOptions = new DeploymentOptions(jsonDepOptions)
-                .setConfig(createDeploymentOptionsConfig(deploymentData));
+                .setConfig(createDeploymentOptionsConfig(deploymentData, logger));
         return deploymentData.setDeploymentOptions(depOptions);
     }
 
-    private JsonObject createDeploymentOptionsConfig(DeploymentData deploymentData) {
+    private JsonObject createDeploymentOptionsConfig(DeploymentData deploymentData, ContextLogger logger) {
 
         String jarLocation = deploymentData.artifactLocation();
         Path paths = deploymentData.expandArtifactToTempDirectory();
@@ -455,7 +465,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .put("aws", moduleContext.getAws())
                 .put("moduleConfigMap", moduleConfigMap);
 
-        kernelLogger.info("Config to deploy module is: " + config.toString());
+        logger.info("Config to deploy module is: " + config.toString());
 
         return config;
     }
@@ -475,11 +485,12 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     private Single<Pair<DeploymentData, String>> deployVerticle(ModuleContext moduleContext) {
+        ContextLogger logger = kernelLogger.createChildLogger();
         var artifact = getArtifactName(moduleContext);
-        return downloadArtifactFromBucket(artifact, moduleContext)
-                .flatMap(targetName -> invokeDeploy(moduleContext, targetName)
-                        .doOnSuccess(res -> processDeploymentResult(targetName, res)))
-                .doOnError(e -> kernelLogger.error("Error in deploying verticle", e));
+        return downloadArtifactFromBucket(artifact, moduleContext, logger)
+                .flatMap(targetName -> invokeDeploy(moduleContext, targetName, logger)
+                        .doOnSuccess(res -> processDeploymentResult(targetName, res, logger)))
+                .doOnError(e -> logger.error("Error in deploying verticle", e));
     }
 
     private void buildDownloadRequest(String name, GetObjectRequest.Builder gor, ModuleContext moduleContext) {
@@ -499,11 +510,13 @@ public class TLKernelVerticle extends TLBaseVerticle {
      *
      * @param artifact      download jar from bucket
      * @param moduleContext ModuleContext
-     * @return Returns completable object
-     * @since 1.0
+     * @param logger        Context logger
+     * @return Returns artifact target name
      */
-    private Single<String> downloadArtifactFromBucket(String artifact, ModuleContext moduleContext) {
-        kernelLogger.info("Downloading {} artifact [{}]", moduleContext.getModuleType(), artifact);
+    private Single<String> downloadArtifactFromBucket(String artifact,
+                                                      ModuleContext moduleContext,
+                                                      ContextLogger logger) {
+        logger.info("Downloading {} artifact [{}]", moduleContext.getModuleType(), artifact);
 
         var cred = DefaultCredentialsProvider.builder()
                 .build();
@@ -514,20 +527,24 @@ public class TLKernelVerticle extends TLBaseVerticle {
         String targetName = getArtifactNameUnique(moduleContext);
         File outputFile = new File(currentDir + "/" + targetName);
         if (outputFile.exists()) {
-            kernelLogger.info("File {} exists, skipping download", artifact);
+            logger.info("File {} exists, skipping download", artifact);
             return Single.just(targetName);
         } else {
             return Single.fromCallable(() -> outputFile.getParentFile().mkdirs())
-                    .flatMap(x -> getFile(moduleContext, s3, artifact, outputFile))
-                    .doOnSuccess(file -> kernelLogger.info("Downloaded [{}] to [{}]",
+                    .flatMap(x -> getFile(moduleContext, s3, artifact, outputFile, logger))
+                    .doOnSuccess(file -> logger.info("Downloaded [{}] to [{}]",
                             artifact, file.getAbsolutePath()))
-                    .doOnError(ex -> kernelLogger.error("Failed to download [" + artifact + "]", ex))
+                    .doOnError(ex -> logger.error("Failed to download [" + artifact + "]", ex))
                     .map(file -> targetName);
         }
     }
 
-    private Single<File> getFile(ModuleContext moduleContext, S3AsyncClient s3, String jarName, File outputFile) {
-        kernelLogger.info("Attempting download [{}] to [{}]", jarName, outputFile.getAbsolutePath());
+    private Single<File> getFile(ModuleContext moduleContext,
+                                 S3AsyncClient s3,
+                                 String jarName,
+                                 File outputFile,
+                                 ContextLogger logger) {
+        logger.info("Attempting download [{}] to [{}]", jarName, outputFile.getAbsolutePath());
         var getFuture =
                 s3.getObject(builder -> buildDownloadRequest(jarName, builder, moduleContext),
                         AsyncResponseTransformer.toFile(outputFile));
@@ -537,7 +554,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
 
-    private Single<DeploymentData> vertxDeployVerticle(DeploymentData dd) {
+    private Single<DeploymentData> vertxDeployVerticle(DeploymentData dd, ContextLogger logger) {
         var jvf = new JavaVerticleFactory();
         jvf.init(vertx.getDelegate());
         TLLoaderManager.ClassLoaderHolder holder = loaderManager.getClassLoader(dd);
@@ -561,7 +578,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                     }
                 })
                 .map(dd::setDeploymentId)
-                .doOnError(err -> baseLogger.error("Error While Deploying Verticle: [" + dd.artifactName + "]", err))
+                .doOnError(err -> logger.error("Error While Deploying Verticle: [" + dd.artifactName + "]", err))
                 .retryWhen((Flowable<Throwable> flowable) -> flowable.take(3).delay(2000, TimeUnit.MILLISECONDS));
     }
 
@@ -583,7 +600,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
             String msg = String.format("Failed to publish startup message [%s], retry %d/%d",
                     messageType, retryCount, maxPublishAttempts);
             kernelLogger.error(msg, ex);
-            if (retryCount >= maxPublishAttempts) {
+            if (retryCount >= maxPublishAttempts || PropertiesUtils.isLocal()) {
                 throw new TooManyRetriesException(ex);
             }
             return Pair.of(ex, retryCount);

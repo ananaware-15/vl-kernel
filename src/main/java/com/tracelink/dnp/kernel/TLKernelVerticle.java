@@ -22,6 +22,7 @@ import com.tracelink.dnp.sdk.config.TLConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
+import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.health.liveness.LivenessStatus;
@@ -41,6 +42,7 @@ import io.reactivex.Flowable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.functions.BiFunction;
 import io.reactivex.schedulers.Schedulers;
 import io.reactivex.subjects.PublishSubject;
 import io.reactivex.subjects.SingleSubject;
@@ -564,30 +566,51 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     private Completable publishStartupMessage(List<DeploymentData> deploymentDataList) {
-        String messageType = "environment-manager:msg-runtime-startup-complete:v1";
         return Observable.fromIterable(deploymentDataList)
                 .flatMapSingle(this::getModuleDef)
                 .toList()
-                .flatMapCompletable(ddList -> Single.defer(() -> Single.just(ddList))
-                        .map(this::buildRuntimeDeploymentMessage)
-                        .flatMap(rdm -> Json.encode(rdm).toSingle())
-                        .flatMapCompletable(payload -> {
-                            HeaderContextV2 headerContext = new HeaderContextV2()
-                                    .withTimestamp(utcNow())
-                                    .withOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID)
-                                    .withAuthzToken("");
+                .map(this::buildRuntimeDeploymentMessage)
+                .flatMap(rdm -> Json.encode(rdm).toSingle())
+                .doOnSuccess(this::sendRuntimeDeploymentMessage)
+                .ignoreElement();
+    }
 
-                            HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2()
-                                    .withEventName(StringUtils.EMPTY)
-                                    .withLicensePlate(kernelLogger.createChildLogger().getLicensePlate())
-                                    .withDataspace("default")
-                                    .withContext(headerContext);
+    private void sendRuntimeDeploymentMessage(String payload) {
+        String messageType = "environment-manager:msg-runtime-startup-complete:v1";
+        int maxPublishAttempts = 2000;
 
-                            kernelLogger.info("RDD: Publish to [{}] : {}", messageType, payload);
-                            return MessageClient.publishFactUnsafe(header, messageType, payload);
-                        })
-                        .doOnError(ex -> kernelLogger.error("Failed to publish startup message", ex))
-                );
+        BiFunction<Throwable, Integer, Pair<Throwable, Integer>> onRetry = (ex, retryCount) -> {
+            String msg = String.format("Failed to publish startup message [%s], retry %d/%d",
+                    messageType, retryCount, maxPublishAttempts);
+            kernelLogger.error(msg, ex);
+            if (retryCount >= maxPublishAttempts) {
+                throw new TooManyRetriesException(ex);
+            }
+            return Pair.of(ex, retryCount);
+        };
+
+        Single.just(payload)
+                .flatMapCompletable(pl -> {
+                    HeaderContextV2 headerContext = new HeaderContextV2()
+                            .withTimestamp(utcNow())
+                            .withOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID)
+                            .withAuthzToken("");
+
+                    HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2()
+                            .withEventName(StringUtils.EMPTY)
+                            .withLicensePlate(kernelLogger.createChildLogger().getLicensePlate())
+                            .withDataspace("default")
+                            .withContext(headerContext);
+
+                    kernelLogger.info("RDD: Publish to [{}] : {}", messageType, payload);
+                    return MessageClient.publishFactUnsafe(header, messageType, payload);
+                })
+                .doOnComplete(() -> kernelLogger.info("Published startup message [{}]", messageType))
+                .retryWhen(e -> e.zipWith(Flowable.range(1, maxPublishAttempts), onRetry)
+                        .delay(10, TimeUnit.SECONDS)
+                        .flatMap(pair -> Flowable.just(pair.getRight())))
+                .subscribeOn(Schedulers.io())
+                .subscribe();
     }
 
     private Single<DeploymentData> getModuleDef(DeploymentData dd) {

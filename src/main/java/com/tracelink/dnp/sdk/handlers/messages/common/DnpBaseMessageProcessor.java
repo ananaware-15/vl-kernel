@@ -40,7 +40,7 @@ import java.util.function.Function;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PAYLOAD_KEY;
 
 
-abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
+public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     protected String messageService;
     protected String messageType;
 
@@ -158,6 +158,10 @@ abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     @Override
     public String getName() {
         return String.format("%s:%s", messageService, messageType);
+    }
+
+    public String getMessageService() {
+        return messageService;
     }
 
     /**

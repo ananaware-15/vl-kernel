@@ -1181,6 +1181,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         writeContext.setOwnerId(contextPack.getOwnerId());
         writeContext.setContextualOwnerId(contextPack.getContextualOwnerId());
         writeContext.setProcessNetworkId(contextPack.getProcessNetworkId());
+        writeContext.setProcessNetworkMemberships(contextPack.getProcessNetworkMemberships());
         writeContext.setRequesterMemberships(contextPack.getRequesterMemberships());
         writeContext.setLinking(contextPack.isLinking());
         writeContext.setLinkingOff(contextPack.getLinkingOff());
@@ -1198,7 +1199,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         readContext.setOwnerId(contextPack.getOwnerId());
         readContext.setContextualOwnerId(contextPack.getContextualOwnerId());
         readContext.setProcessNetworkId(contextPack.getProcessNetworkId());
-        readContext.setRequesterMemberships(contextPack.getRequesterMemberships());
+        readContext.setProcessNetworkMemberships(contextPack.getProcessNetworkMemberships());
         readContext.setRequesterMemberships(contextPack.getRequesterMemberships());
         readContext.setLinking(contextPack.isLinking());
         readContext.setLinkingOff(contextPack.getLinkingOff());

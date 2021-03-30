@@ -29,7 +29,7 @@ public interface DnpMessageProcessor {
         if (this.isEnableHandlerEnforcement(moduleConfig)) {
             return getContext(input.getContext(), defaultLogger)
                 .flatMap(ctx ->
-                    ctx.policy().verify(getPolicyName(ctx.solution().id(), ctx.headers().event().eventTopic()),
+                    ctx.policy().verify(getPolicyName(ctx.solution().id(), topic),
                         payload))
                 .onFailure(ex -> defaultLogger.error("Policy verification failed [" + topic + "]", ex))
                 .toSingle();

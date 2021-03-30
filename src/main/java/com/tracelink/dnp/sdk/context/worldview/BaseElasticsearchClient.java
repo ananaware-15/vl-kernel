@@ -320,9 +320,9 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
     protected Map<Boolean, List<ElasticsearchValidationResult>> getKeyValidationResult(List<String> keys) {
         return keys.stream()
                 .map(key -> {
-                    if (key.contains(DOC_ID_SEPARATOR) && key.split(DOC_ID_SEPARATOR).length == 2) {
+                    if (key.contains(DOC_ID_SEPARATOR) && key.split(DOC_ID_SEPARATOR).length == 5) {
                         return new ElasticsearchValidationResult(key,
-                                Try.of(() -> JsonObject.of(Map.of("docId", generateDocId(key)))));
+                                Try.of(() -> JsonObject.of(Map.of("docId", key))));
                     } else {
                         return new ElasticsearchValidationResult(key,
                                 Try.failure(new BadRequestException(
@@ -587,13 +587,6 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
             default:
                 return "mutable";
         }
-    }
-
-    protected String generateDocId(String key) {
-        String[] parts = key.split(DOC_ID_SEPARATOR);
-        String schemaId = parts[0];
-        String id = parts[1];
-        return generateDocId(schemaId, id);
     }
 
     protected String generateDocId(String schemaId, String id) {

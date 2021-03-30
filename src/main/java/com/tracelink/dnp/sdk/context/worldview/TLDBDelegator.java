@@ -52,6 +52,7 @@ import com.tracelink.wv.common.model.misc.ConsistencyMode;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.WorldviewDatabaseUtils;
 import com.tracelink.wv.common.util.schema.SchemaUtils;
+import com.tracelink.wvcache.CacheException;
 import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
 import com.tracelink.wvcache.rx.querycache.QueryLoader;
 import io.reactivex.Observable;
@@ -612,11 +613,14 @@ public class TLDBDelegator implements SchemaRepoObserver {
         }
 
         if (isTrueQueryCacheEnabled(params.getRight())) {
-            return queryWithTrueQueryCache(db, params.getLeft(), params.getMiddle(), params.getRight());
+            return queryWithTrueQueryCache(db, params.getLeft(), params.getMiddle(), params.getRight())
+                    .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
         } else if (isDataCacheEnabled()) {
-            return queryWithCacheAndDb(db, params.getLeft(), params.getMiddle());
+            return queryWithCacheAndDb(db, params.getLeft(), params.getMiddle())
+                    .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
         } else {
-            return queryWithDbOnly(db, params.getLeft(), params.getMiddle());
+            return queryWithDbOnly(db, params.getLeft(), params.getMiddle())
+                    .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
         }
 
     }
@@ -703,6 +707,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
         DnpException dnpException;
         if (th instanceof DnpException) {
             dnpException = (DnpException) th;
+        } else if (th instanceof CacheException) {
+            dnpException = cacheExceptionToDnpException((CacheException) th);
         } else if (th instanceof WvDbException) {
             dnpException = dbExceptionToDnpException((WvDbException) th);
         } else if (th instanceof WvWriteException) {
@@ -770,6 +776,30 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 dnpException = new ServiceTemporaryUnavailableException(code.name(), ex);
                 break;
             case SERVER_OTHERS:
+            case UNKNOWN:
+            default:
+                dnpException = new InternalServerErrorException(code.name(), ex);
+                break;
+        }
+        return dnpException;
+    }
+
+    private static DnpException cacheExceptionToDnpException(CacheException ex) {
+        DnpException dnpException;
+        CacheException.Code code = ex.getCode() != null ? ex.getCode() : CacheException.Code.UNKNOWN;
+        switch (code) {
+            case LOADER_READ:
+                dnpException = readExceptionToDnpException((WvReadException) ex.getCause());
+                break;
+            case LOADER_WRITE:
+                dnpException = writeExceptionToDnpException((WvWriteException) ex.getCause());
+                break;
+            case SERVER_BUSY:
+            case SERVER_UNREACHABLE:
+            case SERVER_OTHERS:
+                dnpException = new ServiceTemporaryUnavailableException(code.name(), ex);
+                break;
+            case LOADER_CLIENT:
             case UNKNOWN:
             default:
                 dnpException = new InternalServerErrorException(code.name(), ex);

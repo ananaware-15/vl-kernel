@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 
 public class TLDBQueryLoaderTest {
@@ -44,15 +45,18 @@ public class TLDBQueryLoaderTest {
         isFreshSingle.test().assertNoErrors().assertValue(false);
 
         //should be stale
+        reset(cacheReadMetadata);
         long aged29mins = (System.currentTimeMillis()/1000) - (29 * 60);
         when(cacheReadMetadata.getCreationTime()).thenReturn(aged29mins);
         isFreshSingle = loader.isFresh(cacheReadMetadata);
         isFreshSingle.test().assertNoErrors().assertValue(false);
 
         //should be fresh
+        CacheReadMetadata cacheReadMetadata2 = mock(CacheReadMetadata.class);
         long aged27mins = (System.currentTimeMillis()/1000) - (27 * 60);
-        when(cacheReadMetadata.getCreationTime()).thenReturn(aged27mins);
-        isFreshSingle = loader.isFresh(cacheReadMetadata);
+        when(cacheReadMetadata2.getCreationTime()).thenReturn(aged27mins);
+        when(cacheReadMetadata2.getQueryResult()).thenReturn("{\"a\":1}");
+        isFreshSingle = loader.isFresh(cacheReadMetadata2);
         isFreshSingle.test().assertNoErrors().assertValue(true);
     }
 
@@ -80,6 +84,7 @@ public class TLDBQueryLoaderTest {
         when(cacheReadMetadata.getCurrentQueryScopes()).thenReturn(scopes.getRight());
 
         when(cacheReadMetadata.getCreationTime()).thenReturn(System.currentTimeMillis()/1000);
+        when(cacheReadMetadata.getQueryResult()).thenReturn("{\"a\":1}");
         Single<Boolean> isFreshSingle = loader.isFresh(cacheReadMetadata);
         isFreshSingle.test().assertNoErrors().assertValue(true);
 

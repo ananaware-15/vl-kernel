@@ -119,7 +119,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wvcache-client</artifactId>
-            <version>1.4.0-integration-2021-1-wvcache-SNAPSHOT</version>
+            <version>1.4.0-integration-2021-1-wvcache-1-SNAPSHOT</version>
         </dependency>
 
         <dependency>

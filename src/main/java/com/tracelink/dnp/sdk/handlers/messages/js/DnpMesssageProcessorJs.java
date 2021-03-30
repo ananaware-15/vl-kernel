@@ -15,7 +15,9 @@ import org.apache.commons.lang3.StringUtils;
 public interface DnpMesssageProcessorJs {
 
     /**
-     *
+     * When policy enforcement is enabled for the module, it verifies message payload for all JS messages
+     * against policy defined for message handler and returns a boolean value, true indicating
+     * success and false indicating failure
      * @param moduleConfig  moduleConfig
      * @param topic topic
      * @param defaultLogger defaultLogger
@@ -57,9 +59,7 @@ public interface DnpMesssageProcessorJs {
      * @return  boolean that returns if handler enforcement is enabled
      */
     private boolean isEnableHandlerEnforcement(JsonObject moduleConfig) {
-        final String key = "enableHandlerEnforcement";
-        final boolean defaultValue = false;
-        return MapUtils.getBoolean(moduleConfig.getMap(), key, defaultValue);
+        return MapUtils.getBoolean(moduleConfig.getMap(), "enableHandlerEnforcement", false);
     }
 
     /**

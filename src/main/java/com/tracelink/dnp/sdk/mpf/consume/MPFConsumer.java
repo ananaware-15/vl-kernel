@@ -563,28 +563,25 @@ public class MPFConsumer {
     private Single<String> includePrefixForFQN(DNPMessageHeaderInternal dnpMessageHeaderInternal,
                                                String messageServiceName, MPFHeaderInternal mpfHeader) {
         String messageType = mpfHeader.getInputMessageType();
-        if (PropertiesUtils.disableRouting()) {
-            return Single.just(StringUtils.joinWith(":", messageServiceName, messageType));
-        } else {
+        String appName = moduleContext.getAppName();
+        String owner = dnpMessageHeaderInternal.getOwnerId();
+        boolean isDecider = DeciderMessageUtils.isDeciderMessageClass(mpfHeader.getMessageClass());
 
-            String appName = moduleContext.getAppName();
-            String owner = dnpMessageHeaderInternal.getOwnerId();
-            boolean isDecider = DeciderMessageUtils.isDeciderMessageClass(mpfHeader.getMessageClass());
-            return prefixLookupManager.getMsgHandlerPrefix(appName, owner, messageServiceName, messageType, isDecider)
-                    .onErrorResumeNext(err -> {
-                        // If the owner is already "00000000-0000-0000-0000-000000000000", stop for the further lookup
-                        if (owner.equalsIgnoreCase(GlobalConstants.PROMETHEUS_OWNER_ID)) {
-                            contextLogger.warn("Could not find a prefix for owner {}", owner);
-                            return Single.error(err);
-                        }
-                        // If no prefix found, will lookup by using "00000000-0000-0000-0000-000000000000" as the owner
-                        return prefixLookupManager.getMsgHandlerPrefix(appName, GlobalConstants.PROMETHEUS_OWNER_ID,
-                                messageServiceName, messageType, isDecider);
-                    })
-                    .onErrorResumeNext(err
-                            -> Single.error(new MPFInternalServerErrorException("Failed to lookup prefix", err)))
-                    .map(prefix -> prefix + StringUtils.joinWith(":", messageServiceName, messageType));
-        }
+        return prefixLookupManager.getMsgHandlerPrefix(appName, owner, messageServiceName, messageType, isDecider)
+                .onErrorResumeNext(err -> {
+                    // If the owner is already "00000000-0000-0000-0000-000000000000", stop for the further lookup
+                    if (owner.equalsIgnoreCase(GlobalConstants.PROMETHEUS_OWNER_ID)) {
+                        contextLogger.warn("Could not find a prefix for owner {}", owner);
+                        return Single.error(err);
+                    }
+                    // If no prefix found, will lookup by using "00000000-0000-0000-0000-000000000000" as the owner
+                    return prefixLookupManager.getMsgHandlerPrefix(appName, GlobalConstants.PROMETHEUS_OWNER_ID,
+                            messageServiceName, messageType, isDecider);
+                })
+                .onErrorResumeNext(err
+                        -> Single.error(new MPFInternalServerErrorException("Failed to lookup prefix", err)))
+                .map(prefix -> prefix + StringUtils.joinWith(":", messageServiceName, messageType));
+
     }
 
     private static final String DEFAULT_DECIDER_MESSAGE_TYPE = "*";
@@ -625,9 +622,7 @@ public class MPFConsumer {
      */
     Single<Pair<MessageInternal, TLMessageProcessor>> updateOwnerId(MessageInternal message,
                                                                     TLMessageProcessor processor) {
-        return PropertiesUtils.disableRouting()
-                ? Single.just(Pair.of(message, processor))
-                : prefixLookupManager.getMsgHandlerPrefix(
+        return prefixLookupManager.getMsgHandlerPrefix(
                 moduleContext.getAppName(),
                 message.getDnpMessageHeaderInternal().getOwnerId(),
                 ((DnpBaseMessageProcessor) processor).getMessageService(),

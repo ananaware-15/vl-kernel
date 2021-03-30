@@ -3,12 +3,14 @@ package com.tracelink.dnp.kernel;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.MessageClient;
-import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.adminutils.sdk.PropertiesUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.kernel.configs.ApplicationConfig;
 import com.tracelink.dnp.kernel.configs.DeployConfigUtil;
 import com.tracelink.dnp.kernel.configs.DeploymentConfig;
+import com.tracelink.dnp.kernel.deploy.DeploymentData;
+import com.tracelink.dnp.kernel.deploy.VerticleDeployer;
+import com.tracelink.dnp.kernel.utils.ModuleContextUtils;
 import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.EnvironmentManagerRuntimeDeploymentDefinitionV1;
 import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.RuntimeApplicationDefinitionTypeDefinition;
 import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.RuntimeModuleInformationTypeDefinition;
@@ -16,7 +18,6 @@ import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.
 import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.RuntimeModuleVersionTypeDefinition;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.TLBaseVerticle;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.config.TLConfigRetriever;
@@ -27,33 +28,22 @@ import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.health.liveness.LivenessStatus;
-import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
-import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.sdk.utils.Utils;
-import com.tracelink.dnp.utils.ResourceUtils;
-import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.dnp.utils.parser.Yaml;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
-import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.functions.BiFunction;
 import io.reactivex.schedulers.Schedulers;
 import io.reactivex.subjects.PublishSubject;
-import io.reactivex.subjects.SingleSubject;
 import io.vertx.config.ConfigChange;
 import io.vertx.core.DeploymentOptions;
-import io.vertx.core.Future;
-import io.vertx.core.Promise;
-import io.vertx.core.Verticle;
-import io.vertx.core.impl.JavaVerticleFactory;
-import io.vertx.core.impl.VerticleManager;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.http.HttpServer;
 import io.vertx.reactivex.ext.healthchecks.HealthCheckHandler;
@@ -64,62 +54,32 @@ import io.vertx.reactivex.micrometer.PrometheusScrapingHandler;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
-import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
-import software.amazon.awssdk.core.async.AsyncResponseTransformer;
-import software.amazon.awssdk.regions.Region;
-import software.amazon.awssdk.services.s3.S3AsyncClient;
-import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 
 import java.io.File;
 import java.nio.charset.Charset;
 import java.nio.file.Path;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
-import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 
+@SuppressWarnings("UnstableApiUsage")
 public class TLKernelVerticle extends TLBaseVerticle {
 
     private static String bucket_name = "";
-    private final String currentDir = System.getProperty("user.dir");
-    private static final String JS_ARTIFACT_BUCKET = "jsArtifactBucket";
-    private static final String DEFAULT_JS_BUCKET = StringUtils.join(
-            EnvironmentUtils.getValue("CLUSTER", "devkubvir"), "-",
-            EnvironmentUtils.getNamespace(), "-dnp-static");
     private final Map<String, Pair<String, String>> deploymentIds = Maps.newHashMap();
     private static DeploymentConfig deploymentConfig;
     private static ContextLogger kernelLogger;
-    final ConfigChange configChangeItem = new ConfigChange();
+    private final ConfigChange configChangeItem = new ConfigChange();
+    private final TLLoaderManager loaderManager = new TLLoaderManager();
     private Router router;
     private PublishSubject<ConfigChange> configChangePublisher;
-
-    private MPFMessagePipelineManagerRegistry pipelineManagerRegistry;
-    private TLMessageHandlerRegistry messageHandlerRegistry;
-    private TLLoaderManager loaderManager = new TLLoaderManager();
-
-
-    private static Maybe<DeploymentData> expandJarToTmpDir(DeploymentData dd) {
-        return ResourceUtils.expandJarToTempDirectory(dd.artifactPath())
-                .toMaybe()
-                .map(Path::toAbsolutePath)
-                .map(Path::normalize)
-                .map(dd::setExpandedPath);
-    }
-
-    private static Maybe<DeploymentData> createTemplateVerticle(DeploymentData dd) {
-        return ResourceUtils.createTemplateVerticle(dd.expandArtifactToTempDirectory())
-                .map(dd::setTemplateVerticle)
-                .toMaybe();
-    }
 
     protected String getVerticleName() {
         return getClass().getSimpleName();
@@ -142,7 +102,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         setupConfigChange();
 
-        initMessageRegistries();
+        MessageRegistries.init();
 
         // Initialize WV clients cache
         WorldviewClientsCache.getInstance().init(vertx);
@@ -266,11 +226,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
         configChangePublisher.concatMapSingle(this::handleConfigChange).subscribe();
     }
 
-    private void initMessageRegistries() {
-        pipelineManagerRegistry = new MPFMessagePipelineManagerRegistry();
-        messageHandlerRegistry = new TLMessageHandlerRegistry();
-    }
-
     private void onConfigChange(ConfigChange configChange) {
         if (!configChange.getNewConfiguration().isEmpty()) {
             configChangePublisher.onNext(configChange);
@@ -292,7 +247,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         List<String> artifactList = moduleContextList
                 .stream()
-                .map(this::getArtifactNameUnique)
+                .map(ModuleContextUtils::getArtifactNameUnique)
                 .collect(Collectors.toList());
 
         List<String> undeployList = deploymentIds.keySet().stream()
@@ -309,7 +264,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         List<ModuleContext> deployList = moduleContextList
                 .stream()
-                .filter(moduleContext -> deployArtifactList.contains(getArtifactNameUnique(moduleContext)))
+                .filter(moduleContext ->
+                        deployArtifactList.contains(ModuleContextUtils.getArtifactNameUnique(moduleContext)))
                 .collect(Collectors.toList());
 
         var undeployWork = Observable.fromIterable(undeployList)
@@ -330,7 +286,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .runOn(Schedulers.io())
                 .flatMap(mod -> deployVerticle(mod).toFlowable())
                 .map(Pair::getLeft)
-                .map(DeploymentData::deploymentId)
+                .map(DeploymentData::getDeploymentId)
                 .sequential()
                 .toList()
                 .doOnSuccess(succ -> kernelLogger.info("Deployed all verticles from the list: size: {}",
@@ -338,7 +294,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .doOnError(err -> kernelLogger.error("Error while deploying verticle:", err));
 
         var configNotifyWork = Observable.fromIterable(moduleContextList)
-                .flatMapCompletable(ctx -> ModuleConfigMonitor.notify(ctx, getModuleConfigMap(ctx)));
+                .flatMapCompletable(ctx -> ModuleConfigMonitor.notify(ctx, ModuleContextUtils.getModuleConfigMap(ctx)));
 
         return undeployWork.flatMap(x -> deployWork)
                 .flatMap(x -> configNotifyWork.toSingle(() -> x))
@@ -391,195 +347,25 @@ public class TLKernelVerticle extends TLBaseVerticle {
         return moduleContextList;
     }
 
-    private void storeDeploymentId(String artifact,
-                                   Pair<DeploymentData, String> deploymentAndIsoGroup,
+    private void storeDeploymentId(Pair<DeploymentData, String> deploymentAndIsoGroup,
                                    ContextLogger logger) {
+
+        DeploymentData deploymentData = deploymentAndIsoGroup.getLeft();
         Pair<String, String> deploymentIdAndIsoGroup =
-                Pair.of(deploymentAndIsoGroup.getLeft().deploymentId, deploymentAndIsoGroup.getRight());
+                Pair.of(deploymentData.getDeploymentId(), deploymentAndIsoGroup.getRight());
 
         logger.info(String.format("Deployment ID [%s], Iso Group [%s]",
                 deploymentIdAndIsoGroup.getLeft(), deploymentIdAndIsoGroup.getRight()));
-        deploymentIds.put(artifact, deploymentIdAndIsoGroup);
-    }
-
-    private void processDeploymentResult(String artifact,
-                                         Pair<DeploymentData, String> result,
-                                         ContextLogger logger) {
-        logger.info("Deployment succeeded for " + artifact);
-        storeDeploymentId(artifact, result, logger);
-    }
-
-    private Single<Pair<DeploymentData, String>> invokeDeploy(ModuleContext moduleContext,
-                                                              String artifact,
-                                                              ContextLogger logger) {
-        final String isoGroup = UUID.randomUUID().toString();
-        logger.info("Starting deployment [{}]", artifact);
-
-        return Try.of(DeploymentData::new)
-                .map(dd -> dd.setModuleContext(moduleContext))
-                .map(dd -> dd.setArtifactName(artifact))
-                .map(dd -> dd.setArtifactLocation(currentDir + "/" + artifact))
-                .map(dd -> dd.setArtifact(new File(dd.artifactLocation())))
-                .toMaybe()
-                .flatMap(TLKernelVerticle::expandJarToTmpDir)
-                .flatMap(TLKernelVerticle::createTemplateVerticle)
-                .map(dd -> createDeploymentOptions(isoGroup, dd, logger))
-                .flatMapSingle(dd -> vertxDeployVerticle(dd, logger))
-                .map(dd -> Pair.of(dd, isoGroup))
-                .doOnSuccess(res -> logger.info("Finished deploying [{}]", artifact))
-                .doOnError(e -> logger.error("Error in deploying verticle [" + artifact + "]", e));
-    }
-
-    private DeploymentData createDeploymentOptions(String isoGroup,
-                                                   DeploymentData deploymentData,
-                                                   ContextLogger logger) {
-        Path paths = deploymentData.expandArtifactToTempDirectory();
-        JsonObject jsonDepOptions = new JsonObject();
-        deploymentData.setIsoGroup(isoGroup);
-        deploymentData.setExtraClasspath(Collections.singletonList(paths.toString()));
-        var depOptions = new DeploymentOptions(jsonDepOptions)
-                .setConfig(createDeploymentOptionsConfig(deploymentData, logger));
-        return deploymentData.setDeploymentOptions(depOptions);
-    }
-
-    private JsonObject createDeploymentOptionsConfig(DeploymentData deploymentData, ContextLogger logger) {
-
-        String jarLocation = deploymentData.artifactLocation();
-        Path paths = deploymentData.expandArtifactToTempDirectory();
-        ModuleContext moduleContext = deploymentData.moduleContext();
-        Map<String, Object> moduleConfigMap = getModuleConfigMap(moduleContext);
-
-        JsonObject config = new JsonObject()
-                .put("jar", jarLocation)
-                .put("deployedAt", paths.toString())
-                .put("deploymentName", deploymentConfig.getDeploymentName())
-                .put("deploymentTag", deploymentConfig.getDeploymentTag())
-                .put("moduleName", moduleContext.getModuleName())
-                .put("moduleType", moduleContext.getModuleType().name())
-                .put("provider", moduleContext.getProvider())
-                .put("buildName", moduleContext.getBuildName())
-                .put("appName", moduleContext.getAppName())
-                .put("applicationId", moduleContext.getApplicationId())
-                .put("manifestId", moduleContext.getManifestId())
-                .put("appversionId", moduleContext.getAppversionId())
-                .put("aws", moduleContext.getAws())
-                .put("moduleConfigMap", moduleConfigMap);
-
-        logger.info("Config to deploy module is: " + config.toString());
-
-        return config;
-    }
-
-    private Map<String, Object> getModuleConfigMap(ModuleContext moduleContext) {
-
-        Map<String, Object> moduleConfigMap =
-                Optional.ofNullable(moduleContext.getConfigMap()).orElse(Maps.newHashMap());
-
-        Optional.ofNullable(moduleContext.getConfigs())
-                .orElseGet(Collections::emptyList)
-                .stream()
-                .filter(cfg -> StringUtils.isNoneEmpty(cfg.getName(), cfg.getValue()))
-                .forEach(cfg -> moduleConfigMap.put(cfg.getName(), cfg.getValue()));
-
-        return moduleConfigMap;
+        deploymentIds.put(deploymentData.getArtifactName(), deploymentIdAndIsoGroup);
     }
 
     private Single<Pair<DeploymentData, String>> deployVerticle(ModuleContext moduleContext) {
         ContextLogger logger = kernelLogger.createChildLogger();
-        var artifact = getArtifactName(moduleContext);
-        return downloadArtifactFromBucket(artifact, moduleContext, logger)
-                .flatMap(targetName -> invokeDeploy(moduleContext, targetName, logger)
-                        .doOnSuccess(res -> processDeploymentResult(targetName, res, logger)))
-                .doOnError(e -> logger.error("Error in deploying verticle", e));
-    }
+        VerticleDeployer verticleDeployer =
+                new VerticleDeployer(vertx, bucket_name, deploymentConfig, loaderManager, logger);
 
-    private void buildDownloadRequest(String name, GetObjectRequest.Builder gor, ModuleContext moduleContext) {
-        String bucket = bucket_name;
-        if (moduleContext.getModuleType() == ModuleType.JAVASCRIPT) {
-            bucket = Try.ofNullable(moduleContext.getConfigMap().get(JS_ARTIFACT_BUCKET))
-                    .map(Object::toString)
-                    .orElse(DEFAULT_JS_BUCKET);
-        }
-
-        gor.key(name).bucket(bucket);
-    }
-
-    /**
-     * <p>This method download jar from a given bucket.
-     * </p>
-     *
-     * @param artifact      download jar from bucket
-     * @param moduleContext ModuleContext
-     * @param logger        Context logger
-     * @return Returns artifact target name
-     */
-    private Single<String> downloadArtifactFromBucket(String artifact,
-                                                      ModuleContext moduleContext,
-                                                      ContextLogger logger) {
-        logger.info("Downloading {} artifact [{}]", moduleContext.getModuleType(), artifact);
-
-        var cred = DefaultCredentialsProvider.builder()
-                .build();
-
-        final S3AsyncClient s3 = S3AsyncClient.builder()
-                .credentialsProvider(cred).region(Region.US_EAST_1).build();
-
-        String targetName = getArtifactNameUnique(moduleContext);
-        File outputFile = new File(currentDir + "/" + targetName);
-        if (outputFile.exists()) {
-            logger.info("File {} exists, skipping download", artifact);
-            return Single.just(targetName);
-        } else {
-            return Single.fromCallable(() -> outputFile.getParentFile().mkdirs())
-                    .flatMap(x -> getFile(moduleContext, s3, artifact, outputFile, logger))
-                    .doOnSuccess(file -> logger.info("Downloaded [{}] to [{}]",
-                            artifact, file.getAbsolutePath()))
-                    .doOnError(ex -> logger.error("Failed to download [" + artifact + "]", ex))
-                    .map(file -> targetName);
-        }
-    }
-
-    private Single<File> getFile(ModuleContext moduleContext,
-                                 S3AsyncClient s3,
-                                 String jarName,
-                                 File outputFile,
-                                 ContextLogger logger) {
-        logger.info("Attempting download [{}] to [{}]", jarName, outputFile.getAbsolutePath());
-        var getFuture =
-                s3.getObject(builder -> buildDownloadRequest(jarName, builder, moduleContext),
-                        AsyncResponseTransformer.toFile(outputFile));
-        return RxUtils.fromFuture(getFuture)
-                .observeOn(Schedulers.io())
-                .map(resp -> outputFile);
-    }
-
-
-    private Single<DeploymentData> vertxDeployVerticle(DeploymentData dd, ContextLogger logger) {
-        var jvf = new JavaVerticleFactory();
-        jvf.init(vertx.getDelegate());
-        TLLoaderManager.ClassLoaderHolder holder = loaderManager.getClassLoader(dd);
-        ClassLoader loader = holder != null ? holder.loader : getCurrentClassLoader();
-
-        final Promise<Callable<Verticle>> p = Promise.promise();
-        try {
-            jvf.createVerticle(dd.javaDeploymentName(), loader, p);
-        } catch (Exception e) {
-            return Single.error(e);
-        }
-        return fromFuture(p.future())
-                .map(Callable::call)
-                .map(verticle -> (TLApplicationVerticle) verticle)
-                .doOnSuccess(verticle -> verticle.setMessageRegistries(pipelineManagerRegistry,
-                        messageHandlerRegistry))
-                .flatMap(verticle -> vertx.rxDeployVerticle(verticle, dd.deploymentOptions))
-                .doOnSuccess(id -> {
-                    if (holder != null) {
-                        holder.setDeploymentId(id);
-                    }
-                })
-                .map(dd::setDeploymentId)
-                .doOnError(err -> logger.error("Error While Deploying Verticle: [" + dd.artifactName + "]", err))
-                .retryWhen((Flowable<Throwable> flowable) -> flowable.take(3).delay(2000, TimeUnit.MILLISECONDS));
+        return verticleDeployer.deploy(moduleContext)
+                .doOnSuccess(res -> storeDeploymentId(res, logger));
     }
 
     private Completable publishStartupMessage(List<DeploymentData> deploymentDataList) {
@@ -631,14 +417,14 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     private Single<DeploymentData> getModuleDef(DeploymentData dd) {
-        var moduleDef = dd.moduleContext.getModuleType() == ModuleType.JAVASCRIPT
+        var moduleDef = dd.getModuleContext().getModuleType() == ModuleType.JAVASCRIPT
                 ? getJsModuleDef(dd)
                 : getJavaModuleDef(dd);
 
         return moduleDef
                 .doOnSuccess(json -> kernelLogger.info("Read opus-module-def for module [{}] : {}",
-                        dd.moduleContext.getModuleName(), json))
-                .map(dd::setModuleDefJson);
+                        dd.getModuleContext().getModuleName(), json))
+                .map(dd::withModuleDefJson);
     }
 
     private Single<String> getJsModuleDef(DeploymentData dd) {
@@ -658,7 +444,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     private Single<String> readModuleDefFile(DeploymentData dd, String filename) {
-        Path filePath = dd.expandArtifactToTempDirectory.resolve(filename);
+        Path filePath = dd.getExpandedPath().resolve(filename);
         kernelLogger.info("Reading module definition file [{}]", filePath.toString());
         return Single.just(filePath)
                 .map(Path::toFile)
@@ -681,7 +467,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .getApplications();
 
         deploymentDataList.forEach(dd -> {
-            var moduleContext = dd.moduleContext;
+            var moduleContext = dd.getModuleContext();
 
             var appDefOpt = applications.stream()
                     .filter(app -> app.getApplicationIdentifier().equals(moduleContext.getApplicationId()))
@@ -726,158 +512,11 @@ public class TLKernelVerticle extends TLBaseVerticle {
             RuntimeModuleInformationTypeDefinition moduleInfo = new RuntimeModuleInformationTypeDefinition()
                     .withBuildName(moduleContext.getBuildName())
                     .withModuleName(moduleContext.getModuleName())
-                    .withOpusModuleDefJson(dd.moduleDefJson);
+                    .withOpusModuleDefJson(dd.getModuleDefJson());
 
             moduleInformationList.add(moduleInfo);
         });
 
         return runtimeDeploymentDefinition;
-    }
-
-    /**
-     * Returns current class loader if exists, gets it if not.
-     *
-     * @return Current class loader.
-     */
-    public static ClassLoader getCurrentClassLoader() {
-        ClassLoader cl = Thread.currentThread().getContextClassLoader();
-        if (cl == null) {
-            cl = VerticleManager.class.getClassLoader();
-        }
-        return cl;
-    }
-
-    /**
-     * Converts a future to a single
-     *
-     * @param future Future to convert
-     * @param <T>    Type of the future
-     * @return Single of same type as future
-     */
-    private static <T> Single<T> fromFuture(Future<T> future) {
-        SingleSubject<T> cs = SingleSubject.create();
-        future.onComplete(result -> {
-            if (result.failed()) {
-                cs.onError(result.cause());
-            } else {
-                cs.onSuccess(result.result());
-            }
-        });
-        return cs;
-    }
-
-    private String getArtifactName(ModuleContext moduleContext) {
-        return moduleContext.getModuleType() == ModuleType.JAVASCRIPT
-                ? moduleContext.getJsFile()
-                : moduleContext.getJar();
-    }
-
-    private String getArtifactNameUnique(ModuleContext moduleContext) {
-        String id = "_" + StringUtils.defaultIfEmpty(moduleContext.getManifestId(), moduleContext.getAppversionId());
-        String artifactName = getArtifactName(moduleContext);
-        return artifactName.replaceFirst("(\\.\\w{2,3})$", id + "$1");
-    }
-
-    static class DeploymentData {
-
-        private DeploymentOptions deploymentOptions;
-        private String artifactName;
-        private File artifact;
-        private Path expandArtifactToTempDirectory;
-        private String templateVerticle;
-        private String artifactLocation;
-        private String isoGroup;
-        private List<String> extraClasspath;
-        private ModuleContext moduleContext;
-        private String deploymentId;
-        private String moduleDefJson;
-
-        public ModuleContext moduleContext() {
-            return moduleContext;
-        }
-
-        public DeploymentData setIsoGroup(String isoGroup) {
-            this.isoGroup = isoGroup;
-            return this;
-        }
-
-        public DeploymentData setExtraClasspath(List<String> extraClasspath) {
-            this.extraClasspath = extraClasspath;
-            return this;
-        }
-
-        public DeploymentData setModuleContext(ModuleContext moduleContext) {
-            this.moduleContext = moduleContext;
-            return this;
-        }
-
-
-        public DeploymentData setDeploymentOptions(DeploymentOptions deploymentOptions) {
-            this.deploymentOptions = deploymentOptions;
-            return this;
-        }
-
-        public DeploymentData setArtifact(File artifact) {
-            this.artifact = artifact;
-            return this;
-        }
-
-        public String artifactPath() {
-            return artifact.getPath();
-        }
-
-        public DeploymentData setExpandedPath(Path expandArtifactToTempDirectory) {
-            this.expandArtifactToTempDirectory = expandArtifactToTempDirectory;
-            return this;
-        }
-
-        public String isoGroup() {
-            return isoGroup;
-        }
-
-        public List<String> extraClasspath() {
-            return extraClasspath;
-        }
-
-        public Path expandArtifactToTempDirectory() {
-            return expandArtifactToTempDirectory;
-        }
-
-        public DeploymentData setTemplateVerticle(String templateVerticle) {
-            this.templateVerticle = templateVerticle;
-            return this;
-        }
-
-        public DeploymentData setArtifactLocation(String artifactLocation) {
-            this.artifactLocation = artifactLocation;
-            return this;
-        }
-
-        public String artifactLocation() {
-            return artifactLocation;
-        }
-
-        public DeploymentData setArtifactName(String artifactName) {
-            this.artifactName = artifactName;
-            return this;
-        }
-
-        public DeploymentData setDeploymentId(String deploymentId) {
-            this.deploymentId = deploymentId;
-            return this;
-        }
-
-        public String deploymentId() {
-            return deploymentId;
-        }
-
-        public DeploymentData setModuleDefJson(String moduleDefJson) {
-            this.moduleDefJson = moduleDefJson;
-            return this;
-        }
-
-        public String javaDeploymentName() {
-            return "java:" + templateVerticle;
-        }
     }
 }

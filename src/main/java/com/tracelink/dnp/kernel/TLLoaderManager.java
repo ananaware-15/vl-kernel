@@ -1,5 +1,6 @@
 package com.tracelink.dnp.kernel;
 
+import com.tracelink.dnp.kernel.deploy.DeploymentData;
 import io.vertx.core.impl.IsolatingClassLoader;
 import io.vertx.core.impl.VerticleManager;
 
@@ -27,6 +28,10 @@ public class TLLoaderManager {
             this.loader = loader;
         }
 
+        public ClassLoader getLoader() {
+            return loader;
+        }
+
         public String getDeploymentId() {
             return deploymentId;
         }
@@ -40,11 +45,13 @@ public class TLLoaderManager {
 
     /**
      * <strong>IMPORTANT</strong> - Isolation groups are not supported on Java 9+ because the application classloader
-     * is not
-     * an URLClassLoader anymore. Thus we can't extract the list of jars to configure the IsolatedClassLoader.
+     * is not an URLClassLoader anymore. Thus we can't extract the list of jars to configure the IsolatedClassLoader.
+     *
+     * @param dd  - Deployment data
+     * @return Class loader holder
      */
-    ClassLoaderHolder getClassLoader(TLKernelVerticle.DeploymentData dd) {
-        String isolationGroup = dd.isoGroup();
+    public ClassLoaderHolder getClassLoader(DeploymentData dd) {
+        String isolationGroup = dd.getIsoGroup();
         ClassLoaderHolder holder;
         if (isolationGroup == null) {
             return null;
@@ -69,7 +76,12 @@ public class TLLoaderManager {
         return holder;
     }
 
-    synchronized void release(ClassLoaderHolder holder) {
+    /**
+     * Release the class loader holder.
+     *
+     * @param holder - Holder to release
+     */
+    public synchronized void release(ClassLoaderHolder holder) {
         if (--holder.refCount == 0) {
             classLoaders.remove(holder.group);
             if (holder.loader instanceof Closeable) {
@@ -82,10 +94,10 @@ public class TLLoaderManager {
         }
     }
 
-    private static ClassLoader buildLoader(URLClassLoader parent, TLKernelVerticle.DeploymentData dd) {
+    private static ClassLoader buildLoader(URLClassLoader parent, DeploymentData dd) {
         List<URL> urls = new ArrayList<>();
         // Add any extra URLs to the beginning of the classpath
-        List<String> extraClasspath = dd.extraClasspath();
+        List<String> extraClasspath = dd.getExtraClasspath();
         if (extraClasspath != null) {
             for (String pathElement : extraClasspath) {
                 File file = new File(pathElement);

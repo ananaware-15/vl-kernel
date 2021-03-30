@@ -222,15 +222,13 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     protected abstract Try<TLHandler> getAnnotationInformation();
 
     private ContextLogger createLogger(String licensePlate) {
-        LogLicensePlate logLicensePlate = new LogLicensePlate(licensePlate);
         return Utils.createLogger("default", "startup", "prometheus",
-                this.getClass(), logLicensePlate.generateChildLicensePlate(), moduleContext);
+                this.getClass(), licensePlate, moduleContext);
     }
 
     private ContextLogger createLogger(HeadersInternalRequestHeaderV2 headers) {
-        LogLicensePlate logLicensePlate = new LogLicensePlate(headers.getLicensePlate());
         return Utils.createLogger(headers.getDataspace(), headers.getEventName(),
-                headers.getContext().getOwnerId(), getLoggerName(), logLicensePlate.generateChildLicensePlate(),
+                headers.getContext().getOwnerId(), getLoggerName(), headers.getLicensePlate(),
                 moduleContext);
     }
 
@@ -335,8 +333,16 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
     private Maybe<DnpIntermediateRequest<String>> extractHeadersAndBuildContext(Message<String> event, String topic) {
         return eventUtils.getHeadersFromEB(event)
+                .flatMap(this::appendChildLicensePlate)
                 .doOnSuccess(hdr -> CallStackUtils.pushEventToCallStack(moduleContext, createLogger(hdr), hdr))
                 .flatMap(headerV2 -> createIntermediateRequest(event, headerV2, topic));
+    }
+
+    private Maybe<HeadersInternalRequestHeaderV2> appendChildLicensePlate(HeadersInternalRequestHeaderV2 header) {
+        return Maybe.fromCallable(() -> {
+            LogLicensePlate logLicensePlate = new LogLicensePlate(header.getLicensePlate());
+            return header.withLicensePlate(logLicensePlate.generateChildLicensePlate());
+        });
     }
 
     private Maybe<DnpIntermediateRequest<String>> createIntermediateRequest(Message<String> event,

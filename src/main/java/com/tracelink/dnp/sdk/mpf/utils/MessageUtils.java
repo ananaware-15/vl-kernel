@@ -214,6 +214,7 @@ public class MessageUtils {
         dnpMessageHeaderInternal.setSpanId(headerV2.getSpanId());
         dnpMessageHeaderInternal.setTraceId(headerV2.getTraceId());
         dnpMessageHeaderInternal.setStack(headerV2.getStack());
+        dnpMessageHeaderInternal.setProcessNetworkId(headerV2.getProcessNetworkId());
         return dnpMessageHeaderInternal;
     }
 

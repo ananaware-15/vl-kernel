@@ -39,7 +39,7 @@ public interface DnpMessageProcessorRx {
     }
 
     /**
-     *
+     * Tries casting TLContext to DnpContextRx and returns the result.
      * @param context   context
      * @param defaultLogger defaultLogger
      * @return DnpContextRx
@@ -53,7 +53,7 @@ public interface DnpMessageProcessorRx {
     }
 
     /**
-     *
+     * Checks if handler enforcement is enabled for the module from configMap with default set to false
      * @param moduleConfig  moduleConfig
      * @return boolean determining handler enforcement
      */
@@ -62,7 +62,7 @@ public interface DnpMessageProcessorRx {
     }
 
     /**
-     *
+     * Constructs and returns the policy name given solutionId and topic
      * @param solutionId solutionId
      * @param topic topic
      * @return policyName

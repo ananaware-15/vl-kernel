@@ -40,7 +40,7 @@ public interface DnpMesssageProcessorJs {
     }
 
     /**
-     *
+     * Tries casting TLContext to DnpContextJs and returns the result.
      * @param context TLContext
      * @param defaultLogger defaultLogger
      * @return  DnpContextJs
@@ -54,7 +54,7 @@ public interface DnpMesssageProcessorJs {
     }
 
     /**
-     *
+     * Checks if handler enforcement is enabled for the module from configMap with default set to false
      * @param moduleConfig moduleConfig
      * @return  boolean that returns if handler enforcement is enabled
      */
@@ -63,7 +63,7 @@ public interface DnpMesssageProcessorJs {
     }
 
     /**
-     *
+     * Constructs and returns the policy name given solutionId and topic
      * @param solutionId solutionId
      * @param topic topic
      * @return policyName

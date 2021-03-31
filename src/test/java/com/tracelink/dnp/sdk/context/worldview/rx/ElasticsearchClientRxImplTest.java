@@ -102,7 +102,7 @@ import static org.junit.Assert.assertNull;
 /**
  * Tests for the {@link ElasticsearchClientRxImpl} class
  */
-@Ignore
+//@Ignore
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
@@ -562,6 +562,25 @@ public class ElasticsearchClientRxImplTest {
         assertEquals(2, searchResponse.getHits().getTotalHits().value);
         Avg agg = searchResponse.getAggregations().get("avg_age");
         assertEquals(38.5, agg.getValue(), 0);
+        deleteData(defaultElasticsearchClientRx, defaultKeys);
+    }
+
+    @Test
+    public void testSearchWithSorting() throws InterruptedException {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        loadData(defaultElasticsearchClientRx, defaultData);
+        QueryObject queryObject = QueryObject.builder(
+                "dnpPlayer",
+                "Hewitt OR Somerville OR Moya")
+                .withSortingQuery("{\"sort\":[{\"dnpPlayer.age\":\"asc\"}]}")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
+        assertEquals(3, searchResponse.getHits().getTotalHits().value);
+        System.out.println(searchResponse.getHits().getHits()[0].getSourceAsString());
+        assertEquals(38, ((HashMap<String, Object>) searchResponse.getHits().getHits()[0].getSourceAsMap().get("dnpPlayer")).get("age"));
+        assertEquals(39, ((HashMap<String, Object>) searchResponse.getHits().getHits()[1].getSourceAsMap().get("dnpPlayer")).get("age"));
+        assertEquals(44, ((HashMap<String, Object>) searchResponse.getHits().getHits()[2].getSourceAsMap().get("dnpPlayer")).get("age"));
         deleteData(defaultElasticsearchClientRx, defaultKeys);
     }
 

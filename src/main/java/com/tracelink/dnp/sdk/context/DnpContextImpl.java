@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.context.policy.PolicyClient;
 import com.tracelink.dnp.api.context.secret.SecretClient;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.timer.TimerClient;
+import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.context.transport.TransportClient;
 import com.tracelink.dnp.api.context.worldview.ElasticsearchClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
@@ -304,6 +305,11 @@ public class DnpContextImpl implements DnpContext {
     @Override
     public MetricClient metric() {
         return metricClient;
+    }
+
+    @Override
+    public TranslateClient translate() {
+        return null;
     }
 
     @Override

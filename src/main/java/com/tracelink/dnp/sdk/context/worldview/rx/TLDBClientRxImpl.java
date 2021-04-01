@@ -313,4 +313,9 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     protected Set<String> getLinkingOff() {
         return linkingOff;
     }
+
+    @Override
+    public Single<String> getSchema(String objectType, int version) {
+        return dbRx.getSchema(objectType, version);
+    }
 }

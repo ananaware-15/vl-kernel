@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
@@ -17,6 +18,8 @@ import com.tracelink.dnp.pojos.common.conditionv1.Data;
 import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
 import com.tracelink.dnp.pojos.common.transitionresponsev1.CommonTransitionResponseV1;
 import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
+import com.tracelink.dnp.pojos.metadatamanager.getcustomandbasetypeschemaresponsev1.MetadataManagerGetCustomAndBaseTypeSchemaResponseV1;
+import com.tracelink.dnp.pojos.metadatamanager.getcustomandbasetypeschemav1.MetadataManagerGetCustomAndBaseTypeSchemaV1;
 import com.tracelink.dnp.pojos.workflowmanager.actiontransitionmessagev1.WorkflowManagerActionTransitionMessageV1;
 import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsresponsev1.GetNextWorkflowStateTransitionResponseData;
 import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsresponsev1.NextTransition;
@@ -37,7 +40,9 @@ import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv1.Workflo
 import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.Transition;
 import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.WorkflowManagerReadWorkflowVersionResponseV1;
 import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionv1.WorkflowManagerReadWorkflowVersionV1;
+import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.common.util.json.JsonAttributes;
 
 import org.apache.commons.lang3.StringUtils;
@@ -381,29 +386,30 @@ public class TLDBWorkflowHelper {
                                                           JsonObject newObject,
                                                           DnpContextRx context,
                                                           CommonConditionV1 condition) {
-        return getFirstStateInWorkflow(context, json, newObject, condition)
-                .flatMap(response -> {
-                    if (response.getData() != null) {
-                        NextTransition transition = response.getData().getTransitions().get(0);
-                        context.log().debug("NextStateBaseState: " + transition.getBaseState());
-                        context.log().debug("NextStateSubState: " + transition.getSubState());
-                        if (StringUtils.isEmpty(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))
-                                || (StringUtils.equals(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE),
-                                transition.getBaseState())
-                                && !isSubStateChanged(newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE),
-                                transition.getSubState()))) {
-                            condition.getData().getToState().setBaseState(transition.getBaseState());
-                            condition.getData().getToState().setSubState(transition.getSubState());
-                            newObject.put(JsonAttributes.WORKFLOW_BASE_STATE,
-                                    condition.getData().getToState().getBaseState());
-                            newObject.put(JsonAttributes.WORKFLOW_SUB_STATE,
-                                    condition.getData().getToState().getSubState());
-                        } else {
-                            return Single.error(new ValidationException("Invalid BaseState for Transition"));
-                        }
+        return getBaseObjectType(context, newObject.getString(JsonAttributes.OBJECT_TYPE))
+            .flatMap(baseObjectType -> getFirstStateInWorkflow(context, json, newObject, condition, baseObjectType))
+            .flatMap(response -> {
+                if (response.getData() != null) {
+                    NextTransition transition = response.getData().getTransitions().get(0);
+                    context.log().debug("NextStateBaseState: " + transition.getBaseState());
+                    context.log().debug("NextStateSubState: " + transition.getSubState());
+                    if (StringUtils.isEmpty(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))
+                            || (StringUtils.equals(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE),
+                            transition.getBaseState())
+                            && !isSubStateChanged(newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE),
+                            transition.getSubState()))) {
+                        condition.getData().getToState().setBaseState(transition.getBaseState());
+                        condition.getData().getToState().setSubState(transition.getSubState());
+                        newObject.put(JsonAttributes.WORKFLOW_BASE_STATE,
+                                condition.getData().getToState().getBaseState());
+                        newObject.put(JsonAttributes.WORKFLOW_SUB_STATE,
+                                condition.getData().getToState().getSubState());
+                    } else {
+                        return Single.error(new ValidationException("Invalid BaseState for Transition"));
                     }
-                    return Single.just(newObject.encode().get());
-                });
+                }
+                return Single.just(newObject.encode().get());
+            });
     }
 
     /**
@@ -416,11 +422,12 @@ public class TLDBWorkflowHelper {
      * @return Single of WorkflowManagerGetNextWorkflowStateTransitionsResponseV1
      */
     private static Single<WorkflowManagerGetNextWorkflowStateTransitionsResponseV1> getFirstStateInWorkflow(
-            DnpContextRx context, String json, JsonObject jsonObject, CommonConditionV1 condition) {
+            DnpContextRx context, String json, JsonObject jsonObject, CommonConditionV1 condition,
+            String baseObjectType) {
 
         condition.withId(jsonObject.getString(KEY))
                 .withData(new Data()
-                .withObjectType(jsonObject.getString(JsonAttributes.OBJECT_TYPE))
+                .withObjectType(baseObjectType)
                 .withPayloadRef(json)
                 .withFromState(new WorkflowState().withBaseState(BEGIN_STATE)));
 
@@ -428,7 +435,7 @@ public class TLDBWorkflowHelper {
                 new WorkflowManagerGetNextWorkflowStateTransitionsV2();
         request.setData(new GetNextWorkflowStateTransitionRequestData()
                 .withCompanyId(context.headers().event().ownerId())
-                .withObjectType(jsonObject.getString(JsonAttributes.OBJECT_TYPE))
+                .withObjectType(baseObjectType)
                 .withBaseState(BEGIN_STATE));
 
         return getNextStateInWorkflow(context, request);
@@ -635,5 +642,18 @@ public class TLDBWorkflowHelper {
                 context.log().error("Unable to retrieve transition action js snippet", ex);
                 return Single.error(ex);
             });
+    }
+
+    /**
+     * Gets the base objectType for the given objectType.
+     *
+     * @param dnpContextRx - dnp context
+     * @param objectType - object type
+     * @return base object type
+     */
+    private static Single<String> getBaseObjectType(DnpContextRx dnpContextRx, String objectType) {
+
+        Single<String> test = dnpContextRx.worldview().tldb().getSchema(objectType, 1);
+        return Single.just("");
     }
 }

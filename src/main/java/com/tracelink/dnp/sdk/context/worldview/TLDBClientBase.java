@@ -15,7 +15,6 @@ import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.client.exception.WvDbException;
 import com.tracelink.wv.client.exception.WvReadException;
 import com.tracelink.wv.common.util.DbUtils;
@@ -146,7 +145,7 @@ public abstract class TLDBClientBase {
                 })
                 .onErrorResumeNext(e -> {
                     markFailureToMetric(dataMap);
-                    return handleProcessorChainException(e);
+                    return TLDBDelegator.toSingleDnpException(e);
                 });
     }
 
@@ -457,20 +456,6 @@ public abstract class TLDBClientBase {
                 .setKeyOnly(false)
                 .setLuceneFieldsOnly(false)
                 .build());
-    }
-
-    protected Single handleProcessorChainException(Throwable th) {
-        DnpException dnpException;
-        if (th instanceof DnpException) {
-            dnpException = (DnpException) th;
-        } else if (th instanceof WvReadException) {
-            dnpException = readExceptionToDnpException((WvReadException) th);
-        } else if (th instanceof WvClientException) {
-            dnpException = new InternalServerErrorException("ProcessorChainException: unexpected client error.", th);
-        } else {
-            dnpException = new InternalServerErrorException("ProcessorChainException: unexpected error.", th);
-        }
-        return Single.error(dnpException);
     }
 
     protected static DnpException readExceptionToDnpException(WvReadException ex) {

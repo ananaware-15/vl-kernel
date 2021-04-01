@@ -47,7 +47,7 @@ public class TLDBProcessorChainRxBase extends TLDBClientRxImpl {
                 })
                 .onErrorResumeNext(e -> {
                     markFailureToMetric(dataMap);
-                    return handleProcessorChainException(e);
+                    return TLDBDelegator.toSingleDnpException(e);
                 });
 
     }

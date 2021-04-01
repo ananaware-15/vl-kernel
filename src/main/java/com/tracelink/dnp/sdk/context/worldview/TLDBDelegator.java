@@ -629,7 +629,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         return Maybe.error(dnpException);
     }
 
-    private static Single toSingleDnpException(Throwable th) {
+    public static Single toSingleDnpException(Throwable th) {
         DnpException dnpException;
         if (th instanceof DnpException) {
             dnpException = (DnpException) th;

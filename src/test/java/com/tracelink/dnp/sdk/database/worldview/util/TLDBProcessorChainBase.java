@@ -44,7 +44,7 @@ public class TLDBProcessorChainBase extends TLDBClientImpl {
                 })
                 .onErrorResumeNext(e -> {
                     markFailureToMetric(dataMap);
-                    return handleProcessorChainException(e);
+                    return TLDBDelegator.toSingleDnpException(e);
                 });
 
     }

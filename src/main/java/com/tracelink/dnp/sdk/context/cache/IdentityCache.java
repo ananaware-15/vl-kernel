@@ -25,7 +25,7 @@ public class IdentityCache {
     private static final long TIME_TO_LIVE = 30;
     private static final String APP_NAME = "metadata-manager";
     private static final String SMDM_APP_NAME = "secondary-metadata-manager";
-    private static final String EVENT_NAME = APP_NAME + ":get-object-model-tree:v1";
+    private static final String EVENT_NAME = ":get-object-model-tree:v1";
 
     private final Cache<String, List<String>> identityCache;
 
@@ -64,10 +64,11 @@ public class IdentityCache {
                                                                ContextLogger logger) {
 
         String appName = EnvironmentUtils.getNamespace().startsWith("olym") ? APP_NAME : SMDM_APP_NAME;
+        String eventName = appName + EVENT_NAME;
 
         return Try.success(generateRequest(schemaId, MetadataManagerGetModelObjectTreeV1.ResponseType.SIMPLIFIED))
                 .peek(req -> logger.debug("Sending request to {}: {}", appName, req))
-                .flatMap(req -> eventClient.send(EVENT_NAME, appName, req,
+                .flatMap(req -> eventClient.send(eventName, appName, req,
                         MetadataManagerGetModelObjectTreeResponseV1.class))
                 .peek(resp -> logger.debug("Received response from {}: {}", appName, resp))
                 .map(resp -> parseIdentityAttributes(resp))

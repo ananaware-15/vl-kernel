@@ -55,7 +55,7 @@ public class GenericIdentityEventHandlerRx extends GenericEventHandlerRx {
     private Single<GenericTLObject> constructIdentity(GenericTLObject genericTLObject,
                                                       DnpContextRx context,
                                                       String id) {
-        EventClient eventClient = createEventClient();
+        var eventClient = createEventClient();
         return IdentityCache.getIdentityAttributes(schemaId, eventClient, context.log())
                 .map(idAttributes -> {
                     if (idAttributes.isEmpty()) {

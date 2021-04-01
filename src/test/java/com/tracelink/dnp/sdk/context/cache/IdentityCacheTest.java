@@ -38,7 +38,7 @@ public class IdentityCacheTest {
     }
 
     @Test
-    public void testGetSolutionId() {
+    public void testGetIdentityAttributes() {
         ContextLogger mockedContextLogger = Mockito.mock(ContextLogger.class);
 
         EventClient mockedEventClient = Mockito.mock(EventClient.class);
@@ -91,9 +91,11 @@ public class IdentityCacheTest {
         var attr4TypeDef = new ActionAuditInfoTypeDefTypeDef().withAttributes(List.of(dataAttr3, dataAttr4));
         var attr4 = new ActionAttributeAuditInfoTypeDef().withName("attr4").withTypedef(attr4TypeDef);
 
+        var attr5  = new ActionAttributeAuditInfoTypeDef().withName("attr2");
+
 
         return new MetadataManagerGetModelObjectTreeResponseV1()
-                .withAttributes(List.of(attr1, attr3, attr4, attr2));
+                .withAttributes(List.of(attr1, attr3, attr4, attr2, attr5));
     }
 
 }

@@ -908,41 +908,42 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             ? jsonObject.getJsonObject(JsonAttributes.DATA).toBytes().get()
                             : new JsonObject().toBytes().get();
                     boolean isDeltaCalculationNeeded = isDeltaCalculationNeeded(customization.get());
+                    FactGenerator.Action action = FactGenerator.Action.CREATE;
+                    // if an update operation check for PARTNER_NODE_ID & PROCESS_NETWORK_ID immutability
+                    if (update) {
+                        action = FactGenerator.Action.UPDATE;
+                        getModeledObjectInternal(s3TypeEnum, keyRelative)
+                                .map(objFromStore -> {
+                                    objectFromStore.set(objFromStore);
+                                    // throw an exception if the request has a different PARTNER_NODE_ID
+                                    String partnerNodeIdInRequest = jsonObject.getJsonObject("data")
+                                            .getString(PARTNER_NETWORK_NODE_ID);
+                                    String partnerNodeIdInObject = objFromStore
+                                            .getString(PARTNER_NETWORK_NODE_ID);
+                                    if (StringUtils.isNotEmpty(partnerNodeIdInRequest)
+                                            && StringUtils.isNotEmpty(partnerNodeIdInObject)
+                                            && !partnerNodeIdInRequest.equals(partnerNodeIdInObject)) {
+                                        return Single.error(new BadRequestException(PARTNER_NETWORK_NODE_ID
+                                                + " is immutable field and the value of this field has been set"
+                                                + " and cannot be updated"));
+                                    }
+                                    // throw an exception if the request has a different PROCESS_NETWORK_ID
+                                    String processNetworkIdInRequest = jsonObject
+                                            .getString(PROCESS_NETWORK_ID);
+                                    String processNetworkIdInObject = objFromStore
+                                            .getString(PROCESS_NETWORK_ID);
+                                    if (StringUtils.isNotEmpty(processNetworkIdInRequest)
+                                            && StringUtils.isNotEmpty(processNetworkIdInObject)
+                                            && !processNetworkIdInRequest.equals(processNetworkIdInObject)) {
+                                        return Single.error(new BadRequestException(PROCESS_NETWORK_ID
+                                                + " is immutable field and the value of this field has been set"
+                                                + " and cannot be updated"));
+                                    }
+                                    return objFromStore;
+                                });
+                    }
                     // check if delta calculation is needed
                     if (isDeltaCalculationNeeded) {
-                        FactGenerator.Action action = FactGenerator.Action.CREATE;
-                        if (update) {
-                            action = FactGenerator.Action.UPDATE;
-                            getModeledObjectInternal(s3TypeEnum, keyRelative)
-                                    .map(objFromStore -> {
-                                        objectFromStore.set(objFromStore);
-                                        // throw an exception if the request has a different PARTNER_NODE_ID
-                                        String partnerNodeIdInRequest = jsonObject.getJsonObject("data")
-                                                .getString(PARTNER_NETWORK_NODE_ID);
-                                        String partnerNodeIdInObject = objFromStore
-                                                .getString(PARTNER_NETWORK_NODE_ID);
-                                        if (StringUtils.isNotEmpty(partnerNodeIdInRequest)
-                                                && StringUtils.isNotEmpty(partnerNodeIdInObject)
-                                                && !partnerNodeIdInRequest.equals(partnerNodeIdInObject)) {
-                                            return Single.error(new BadRequestException(PARTNER_NETWORK_NODE_ID
-                                                    + " is immutable field and the value of this field has been set"
-                                                    + " and cannot be updated"));
-                                        }
-                                        // throw an exception if the request has a different PROCESS_NETWORK_ID
-                                        String processNetworkIdInRequest = jsonObject
-                                                .getString(PROCESS_NETWORK_ID);
-                                        String processNetworkIdInObject = objFromStore
-                                                .getString(PROCESS_NETWORK_ID);
-                                        if (StringUtils.isNotEmpty(processNetworkIdInRequest)
-                                                && StringUtils.isNotEmpty(processNetworkIdInObject)
-                                                && !processNetworkIdInRequest.equals(processNetworkIdInObject)) {
-                                            return Single.error(new BadRequestException(PROCESS_NETWORK_ID
-                                                    + " is immutable field and the value of this field has been set"
-                                                    + " and cannot be updated"));
-                                        }
-                                        return objFromStore;
-                                    });
-                        }
                         // process the pipeline request -> perform business rule validation and fact generation
                         return processPipelineRequest(fullKey, jsonObject, objectFromStore.get(), action,
                                 customization.get())

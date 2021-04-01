@@ -1254,7 +1254,12 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         Set<String> schemaIds = Stream.of(schemaId).collect(Collectors.toSet());
         return this.tlCustomizationCache
                 .getCustomization(solutionId, schemaIds, eventClientRx, contextLogger)
-                .map(resPair -> resPair.getLeft().get(Pair.of(solutionId, schemaId)));
+                .map(resPair -> resPair.getLeft().get(Pair.of(solutionId, schemaId)))
+                .onErrorResumeNext(throwable -> {
+                    contextLogger.info("Unable to fetch customization for solutionId: %s and schemaId: %s",
+                            solutionId, schemaIds);
+                    return null;
+                });
     }
 
     /*

@@ -1291,8 +1291,9 @@ public class TLDBDelegator implements SchemaRepoObserver {
             return solutionId;
         }
 
-        public void setSolutionId(String solutionId) {
+        public WriteContextPack setSolutionId(String solutionId) {
             this.solutionId = solutionId;
+            return this;
         }
 
         @Override

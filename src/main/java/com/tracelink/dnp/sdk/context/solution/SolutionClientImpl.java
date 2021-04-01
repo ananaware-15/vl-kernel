@@ -41,7 +41,6 @@ public class SolutionClientImpl implements SolutionClient {
     @Override
     @HostAccess.Export
     public String id() {
-//        return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClient, logger).orElse("");
-        return "";
+        return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClient, logger).orElse("");
     }
 }

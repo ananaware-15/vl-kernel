@@ -65,12 +65,12 @@ public class IdentityCache {
 
         String appName = EnvironmentUtils.getNamespace().startsWith("olym") ? APP_NAME : SMDM_APP_NAME;
 
-        return Single.defer(() -> Single.just(generateRequest(schemaId, MetadataManagerGetModelObjectTreeV1.ResponseType.SIMPLIFIED)))
+        return Single.defer(() -> Single.just(generateRequest(schemaId)))
                 .doOnSuccess(req -> logger.debug("Sending request to {}: {}", appName, req))
                 .flatMap(req -> eventClient.send(EVENT_NAME, appName, req,
                         MetadataManagerGetModelObjectTreeResponseV1.class))
                 .doOnSuccess(resp -> logger.debug("Received response from {}: {}", appName, resp))
-                .map(resp -> parseIdentityAttributes(resp))
+                .map(IdentityCache::parseIdentityAttributes)
                 .doOnError(ex -> logger.error("Failed to retrieve Identity", ex));
     }
 
@@ -100,14 +100,14 @@ public class IdentityCache {
     private static void getIdentityAttributesFromObjectTree(List<ActionAttributeAuditInfoTypeDef> attributes,
                                                             String fieldPrefix,
                                                             List<String> identityAttributes) {
-        attributes.stream()
+        attributes
                 .forEach(attr -> {
                     if (attr.getTypedef() != null) {
                         getIdentityAttributesFromObjectTree(attr.getTypedef().getAttributes(),
                                 attr.getName() + "_",
                                 identityAttributes);
                     } else {
-                        if (attr.getDisplayIdentity()!= null && attr.getDisplayIdentity()) {
+                        if (attr.getDisplayIdentity() != null && attr.getDisplayIdentity()) {
                             identityAttributes.add(fieldPrefix + attr.getName());
                         }
                     }
@@ -115,8 +115,8 @@ public class IdentityCache {
     }
     
     private static MetadataManagerGetModelObjectTreeV1 generateRequest(
-            String schemaId,
-            MetadataManagerGetModelObjectTreeV1.ResponseType responseType) {
-        return new MetadataManagerGetModelObjectTreeV1().withSchemaId(schemaId).withResponseType(responseType);
+            String schemaId) {
+        return new MetadataManagerGetModelObjectTreeV1().withSchemaId(schemaId)
+                .withResponseType(MetadataManagerGetModelObjectTreeV1.ResponseType.SIMPLIFIED);
     }
 }

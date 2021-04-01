@@ -2,18 +2,13 @@ package com.tracelink.dnp.sdk.handlers.events.generic;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.context.transport.EventClient;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.sdk.context.cache.IdentityCache;
-import com.tracelink.dnp.sdk.context.transport.EventClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
-import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
-import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
 import org.junit.Before;
 import org.junit.Test;
@@ -21,7 +16,6 @@ import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
 import org.mockito.BDDMockito;
-import org.mockito.Matchers;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
@@ -39,7 +33,6 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.*;
-import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.when;
 
 @RunWith(PowerMockRunner.class)
@@ -53,12 +46,17 @@ public class GenericIdentityEventHandlerRxTest {
     @Mock
     protected ContextLogger contextLogger;
 
+    @Mock
+    protected TransportClientRx transportClientRx;
+
+    @Mock
+    protected EventClientRx eventClientRx;
+
     @Before
     public void beforeEach() {
-        context = mock(DnpContextRx.class);
-
-        contextLogger = mock(ContextLogger.class);
         when(context.log()).thenReturn(contextLogger);
+        when(context.transport()).thenReturn(transportClientRx);
+        when(transportClientRx.events()).thenReturn(eventClientRx);
     }
 
     @Test
@@ -87,9 +85,9 @@ public class GenericIdentityEventHandlerRxTest {
 
         PowerMockito.mockStatic(IdentityCache.class);
         BDDMockito.given(IdentityCache.getIdentityAttributes(isA(String.class), 
-                any(EventClient.class), 
+                any(EventClientRx.class),
                 any(ContextLogger.class)))
-                .willReturn(Try.success(List.of("attr1", "attr3_dataAttr1", "attr4_dataAttr3")));
+                .willReturn(Single.just(List.of("attr1", "attr3_dataAttr1", "attr4_dataAttr3")));
         
         String dataObject = "MockMe";
         GenericIdentityEventHandlerRx handler = new GenericIdentityEventHandlerRx(dataObject);
@@ -109,11 +107,8 @@ public class GenericIdentityEventHandlerRxTest {
         WvClientRx wvClientRxMock = Mockito.mock(WvClientRx.class);
         Mockito.when(wvClientRxMock.read(anyString(), anyString())).thenReturn(Single.just(requestedObjectJsonString));
 
-        EventClient eventClientImplMock = Mockito.mock(EventClientImpl.class);
-
         GenericIdentityEventHandlerRx handlerSpy = Mockito.spy(handler);
         Mockito.doReturn(wvClientRxMock).when(handlerSpy).createWvClient(context);
-        Mockito.doReturn(eventClientImplMock).when(handlerSpy).createEventClient();
         
         handlerSpy.processEvent(context, event).test()
                 .assertValue(r -> {

@@ -4,13 +4,13 @@ import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 import com.google.common.cache.CacheStats;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.transport.EventClient;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.pojos.metadatamanager.getmodelobjecttreeresponsev1.ActionAttributeAuditInfoTypeDef;
 import com.tracelink.dnp.pojos.metadatamanager.getmodelobjecttreeresponsev1.MetadataManagerGetModelObjectTreeResponseV1;
 import com.tracelink.dnp.pojos.metadatamanager.getmodelobjecttreev1.MetadataManagerGetModelObjectTreeV1;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
-import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.Single;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -45,33 +45,33 @@ public class IdentityCache {
      * @param logger            - Context logger
      * @return The Solution ID
      */
-    public static Try<List<String>> getIdentityAttributes(String schemaId,
-                                                          EventClient eventClient,
-                                                          ContextLogger logger) {
+    public static Single<List<String>> getIdentityAttributes(String schemaId,
+                                                             EventClientRx eventClient,
+                                                             ContextLogger logger) {
 
         if (PropertiesUtils.isLocal()) {
-            return Try.success(DUMMY_LOCAL_IDENTITY);
+            return Single.just(DUMMY_LOCAL_IDENTITY);
         } else {
-            return Try.ofNullable(INSTANCE.identityCache.getIfPresent(schemaId))
-                    .recoverWith(ex -> getModelObjectTreeFromMDM(schemaId, eventClient, logger)
-                            .onSuccess(id -> INSTANCE.identityCache.put(schemaId, id)))
-                    .onFailure(ex -> logger.error("Failed to retrieve identity", ex));
+            return Single.defer(() -> Single.just(INSTANCE.identityCache.getIfPresent(schemaId)))
+                    .onErrorResumeNext(ex -> getModelObjectTreeFromMDM(schemaId, eventClient, logger)
+                            .doOnSuccess(id -> INSTANCE.identityCache.put(schemaId, id)))
+                    .doOnError(ex -> logger.error("Failed to retrieve identity", ex));
         }
     }
 
-    private static Try<List<String>> getModelObjectTreeFromMDM(String schemaId,
-                                                               EventClient eventClient,
+    private static Single<List<String>> getModelObjectTreeFromMDM(String schemaId,
+                                                               EventClientRx eventClient,
                                                                ContextLogger logger) {
 
         String appName = EnvironmentUtils.getNamespace().startsWith("olym") ? APP_NAME : SMDM_APP_NAME;
 
-        return Try.success(generateRequest(schemaId, MetadataManagerGetModelObjectTreeV1.ResponseType.SIMPLIFIED))
-                .peek(req -> logger.debug("Sending request to {}: {}", appName, req))
+        return Single.defer(() -> Single.just(generateRequest(schemaId, MetadataManagerGetModelObjectTreeV1.ResponseType.SIMPLIFIED)))
+                .doOnSuccess(req -> logger.debug("Sending request to {}: {}", appName, req))
                 .flatMap(req -> eventClient.send(EVENT_NAME, appName, req,
                         MetadataManagerGetModelObjectTreeResponseV1.class))
-                .peek(resp -> logger.debug("Received response from {}: {}", appName, resp))
+                .doOnSuccess(resp -> logger.debug("Received response from {}: {}", appName, resp))
                 .map(resp -> parseIdentityAttributes(resp))
-                .onFailure(ex -> logger.error("Failed to retrieve Identity", ex));
+                .doOnError(ex -> logger.error("Failed to retrieve Identity", ex));
     }
 
     static CacheStats getStats() {
@@ -107,7 +107,7 @@ public class IdentityCache {
                                 attr.getName() + "_",
                                 identityAttributes);
                     } else {
-                        if (attr.getDisplayIdentity()) {
+                        if (attr.getDisplayIdentity()!= null && attr.getDisplayIdentity()) {
                             identityAttributes.add(fieldPrefix + attr.getName());
                         }
                     }

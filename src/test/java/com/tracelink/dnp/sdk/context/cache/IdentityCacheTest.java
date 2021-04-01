@@ -2,19 +2,17 @@ package com.tracelink.dnp.sdk.context.cache;
 
 import com.google.common.cache.CacheStats;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.transport.EventClient;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.pojos.metadatamanager.getmodelobjecttreeresponsev1.ActionAttributeAuditInfoTypeDef;
 import com.tracelink.dnp.pojos.metadatamanager.getmodelobjecttreeresponsev1.ActionAuditInfoTypeDefTypeDef;
 import com.tracelink.dnp.pojos.metadatamanager.getmodelobjecttreeresponsev1.MetadataManagerGetModelObjectTreeResponseV1;
 import com.tracelink.dnp.pojos.metadatamanager.getmodelobjecttreev1.MetadataManagerGetModelObjectTreeV1;
-import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.mockito.Mockito;
 
-import java.util.Collections;
 import java.util.List;
 
 import static org.hamcrest.Matchers.is;
@@ -41,14 +39,14 @@ public class IdentityCacheTest {
     public void testGetIdentityAttributes() {
         ContextLogger mockedContextLogger = Mockito.mock(ContextLogger.class);
 
-        EventClient mockedEventClient = Mockito.mock(EventClient.class);
+        EventClientRx mockedEventClient = Mockito.mock(EventClientRx.class);
         Mockito.when(mockedEventClient.send(isA(String.class), isA(String.class),
                 any(MetadataManagerGetModelObjectTreeV1.class), any(Class.class)))
-                .thenReturn(Try.success(createTestModelObjectTree()));
+                .thenReturn(Single.just(createTestModelObjectTree()));
 
-        Single.fromCallable(() -> IdentityCache.getIdentityAttributes(SCHEMA_ID,
+        IdentityCache.getIdentityAttributes(SCHEMA_ID,
                 mockedEventClient, mockedContextLogger)
-                .onSuccess(attrList -> { // retrieved item not yet in cache
+                .doOnSuccess(attrList -> { // retrieved item not yet in cache
                     assertEquals(4, attrList.size());
                     assertEquals("attr1", attrList.get(0));
                     assertEquals("attr2", attrList.get(1));
@@ -58,9 +56,13 @@ public class IdentityCacheTest {
                     assertThat(cacheStats.hitCount(), is(0L));
                     assertThat(cacheStats.missCount(), is(1L));
                     assertThat(IdentityCache.getSize(), is(1L));
-                }).onSuccess(attrList -> IdentityCache.getIdentityAttributes(SCHEMA_ID,
-                        mockedEventClient, mockedContextLogger))
-                .onSuccess(
+                })
+                .test()
+                .assertNoErrors();
+
+        IdentityCache.getIdentityAttributes(SCHEMA_ID,
+                mockedEventClient, mockedContextLogger)
+                .doOnSuccess(
                         attrList -> { // retrieved item not yet in cache
                             assertEquals(4, attrList.size());
                             assertEquals("attr1", attrList.get(0));
@@ -71,7 +73,7 @@ public class IdentityCacheTest {
                             assertThat(cacheStats.hitCount(), is(1L));
                             assertThat(cacheStats.missCount(), is(1L));
                             assertThat(IdentityCache.getSize(), is(1L));
-                        }))
+                        })
                 .test()
                 .assertNoErrors();
     }
@@ -91,7 +93,7 @@ public class IdentityCacheTest {
         var attr4TypeDef = new ActionAuditInfoTypeDefTypeDef().withAttributes(List.of(dataAttr3, dataAttr4));
         var attr4 = new ActionAttributeAuditInfoTypeDef().withName("attr4").withTypedef(attr4TypeDef);
 
-        var attr5  = new ActionAttributeAuditInfoTypeDef().withName("attr2");
+        var attr5  = new ActionAttributeAuditInfoTypeDef().withName("attr5");
 
 
         return new MetadataManagerGetModelObjectTreeResponseV1()

@@ -40,10 +40,6 @@ public class GenericIdentityEventHandlerRx extends GenericEventHandlerRx {
         return new WvClientRx(context);
     }
 
-    protected EventClient createEventClient() {
-        return new EventClientImpl(DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
-    }
-
     private Single<GenericTLObject> getIdentity(String id, DnpContextRx context) {
         var wvClient = createWvClient(context);
         return wvClient.read(id, schemaId)
@@ -55,8 +51,8 @@ public class GenericIdentityEventHandlerRx extends GenericEventHandlerRx {
     private Single<GenericTLObject> constructIdentity(GenericTLObject genericTLObject,
                                                       DnpContextRx context,
                                                       String id) {
-        var eventClient = createEventClient();
-        return IdentityCache.getIdentityAttributes(schemaId, eventClient, context.log())
+
+        return IdentityCache.getIdentityAttributes(schemaId, context.transport().events() , context.log())
                 .map(idAttributes -> {
                     if (idAttributes.isEmpty()) {
                         return new GenericTLObject().with("identity", schemaId + id);
@@ -66,7 +62,7 @@ public class GenericIdentityEventHandlerRx extends GenericEventHandlerRx {
                                         .map(attr -> getFieldValue(genericTLObject, attr))
                                         .collect(Collectors.joining(" ")));
                     }
-                }).toSingle();
+                });
     }
 
     private String getFieldValue(HashMap<String, Object> map,

@@ -69,6 +69,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
+@Ignore
 public class TLDBProcessChainTest {
 
     private ContextLogger logger = DnpLoggerFactory.builder().createLogger("TLDBProcessChainTest");

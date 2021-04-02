@@ -18,11 +18,13 @@ import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.
 import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv1.RuntimeModuleVersionTypeDefinition;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.TLBaseVerticle;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.config.TLConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
+import com.tracelink.dnp.sdk.context.worldview.rx.WVCacheManager;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
@@ -35,6 +37,8 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.dnp.utils.parser.Yaml;
+import com.tracelink.wvcache.WVCacheCompartment;
+import com.tracelink.wvcache.WVCacheCompartmentImpl;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.Observable;
@@ -79,6 +83,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private final TLLoaderManager loaderManager = new TLLoaderManager();
     private Router router;
     private PublishSubject<ConfigChange> configChangePublisher;
+    private final Map<String, TLApplicationVerticle> moduleKeyToVerticle = Maps.newHashMap();
 
     protected String getVerticleName() {
         return getClass().getSimpleName();
@@ -136,6 +141,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
         router.get("/alive").handler(this::getAlive);
 
         router.get("/ready").handler(this::getReady);
+
+        router.get("/reset-cache").handler(this::resetWVcache);
 
         HttpServer server = vertx.createHttpServer();
         server.requestHandler(router)
@@ -207,6 +214,39 @@ public class TLKernelVerticle extends TLBaseVerticle {
             configChangeItem.setNewConfiguration(jo);
             onConfigChange(configChangeItem);
             routingContext.response().end("reload processed for " + name);
+        }
+    }
+
+    private void resetWVcache(RoutingContext routingContext) {
+        // /reset-cache?appname=?&envname=?&dataspace=?
+        final String appName = routingContext.request().getParam("appname");
+        final String env = routingContext.request().getParam("envname");
+        final String dataspace = routingContext.request().getParam("dataspace");
+
+        if (appName == null) {
+            routingContext.response().end("an appname is required");
+        } else if (env == null) {
+            routingContext.response().end("an envname is required");
+        } else if (dataspace == null) {
+            routingContext.response().end("a dataspace is required");
+        } else {
+            WVCacheCompartment compartment = new WVCacheCompartmentImpl(appName, env, dataspace,
+                    WVCacheCompartment.WVDataStoreType.MEMCACHED);
+            Single<Long> numNotified = Observable.fromIterable(moduleKeyToVerticle.values())
+                    .flatMapIterable(vcl -> vcl.getMemcachedClientDelegateMap().values())
+                    .toList()
+                    .flatMap(delegates -> WVCacheManager.resetCompartmentPrefix(kernelLogger, compartment, delegates));
+
+            numNotified.subscribe(c -> {
+                kernelLogger.info("flagged {} memcacheDelegates for compartment reset", c);
+                String msg = String.format("reset processed for %s \n%d memcache clients notified\n", compartment, c);
+                routingContext.response().end(msg);
+            },
+                    t -> {
+                        kernelLogger.error("error during reset", t);
+                        routingContext.response().end("ERROR during reset " + t + "\n");
+                }
+            );
         }
     }
 
@@ -300,6 +340,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .doOnSuccess(ids -> kernelLogger.info("onConfigChange : Finished applying config changes"));
     }
 
+
+
     private Single<List<DeploymentData>> processConfig(JsonObject config) {
         return Single.just(config)
                 .doOnSuccess(configChangeItem::setNewConfiguration)
@@ -364,7 +406,12 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 new VerticleDeployer(vertx, bucket_name, deploymentConfig, loaderManager, logger);
 
         return verticleDeployer.deploy(moduleContext)
-                .doOnSuccess(res -> storeDeploymentId(res, logger));
+                .doOnSuccess(res -> {
+                    storeDeploymentId(res, logger);
+                    //save the verticle so we can notify it for reset-cache calls
+                    moduleKeyToVerticle.put(ModuleContextUtils.getModuleKey(moduleContext),
+                            res.getLeft().getDeployedVerticle());
+                });
     }
 
     private Completable publishStartupMessage(List<DeploymentData> deploymentDataList) {

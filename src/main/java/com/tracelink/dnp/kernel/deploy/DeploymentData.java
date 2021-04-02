@@ -1,5 +1,6 @@
 package com.tracelink.dnp.kernel.deploy;
 
+import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import io.vertx.core.DeploymentOptions;
 
@@ -19,6 +20,7 @@ public class DeploymentData {
     private List<String> extraClasspath;
     private String deploymentId;
     private String moduleDefJson;
+    private TLApplicationVerticle deployedVerticle;
 
     public ModuleContext getModuleContext() {
         return moduleContext;
@@ -116,6 +118,15 @@ public class DeploymentData {
 
     public DeploymentData withModuleDefJson(String moduleDefJson) {
         this.moduleDefJson = moduleDefJson;
+        return this;
+    }
+
+    public TLApplicationVerticle getDeployedVerticle() {
+        return this.deployedVerticle;
+    }
+
+    public DeploymentData withDeployedVerticle(TLApplicationVerticle verticle) {
+        this.deployedVerticle = verticle;
         return this;
     }
 

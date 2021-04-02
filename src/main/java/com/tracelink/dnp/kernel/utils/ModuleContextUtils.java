@@ -54,4 +54,18 @@ public class ModuleContextUtils {
         String artifactName = getArtifactName(moduleContext);
         return artifactName.replaceFirst("(\\.\\w{2,3})$", id + "$1");
     }
+
+    /**
+     * construct a unique module string for the supplied moduleContext
+     *
+     * @param moduleContext the module context
+     * @return a unique string consisting of appName/appId/manifestId/appVersionId
+     */
+    public static String getModuleKey(ModuleContext moduleContext) {
+        return String.format("%s/%s/%s/%s",
+                moduleContext.getAppName(),
+                moduleContext.getApplicationId(),
+                moduleContext.getManifestId(),
+                moduleContext.getAppversionId());
+    }
 }

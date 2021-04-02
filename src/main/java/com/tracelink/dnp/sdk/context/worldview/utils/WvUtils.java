@@ -12,6 +12,7 @@ public class WvUtils {
     public static final String SCHEMA_ID_FIELD = "schemaId";
     public static final String ID_FIELD = "id";
     public static final String EMPTY_STRING = "";
+    public static final String QUERY_SCOPE_SCHEMA_ID = "system:tldbQueryScope";
 
     /**
      * Given json representing an object, this method attempts to build the effective primary key

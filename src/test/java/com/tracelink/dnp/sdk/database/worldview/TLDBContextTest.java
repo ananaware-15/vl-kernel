@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
+import com.tracelink.dnp.api.context.worldview.tldb.query.QueryWithScope;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBProcessorChainRxBase;
@@ -19,7 +20,6 @@ import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.client.result.WorldviewBatchWriteResult;
-import com.tracelink.wv.client.result.WriteResult;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import io.reactivex.Single;
@@ -36,6 +36,7 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.generateRandomDnpUsers;
@@ -103,6 +104,10 @@ public class TLDBContextTest {
         when(mockedConfigurationClient.getValue(anyString(), any(), any())).thenReturn(true);
         when(dnpContext.configuration()).thenReturn(mockedConfigurationClient);
 
+
+        when(tlDatabaseRx.getScopeIndexesFromPayload(anyString(), anyString())).thenReturn(Single.just(List.of()));
+        when(tlDatabaseRx.getScopeIndexesFromQuery(any(QueryWithScope.class), anyString())).thenReturn(Single.just(List.of()));
+
         doReturn(Single.just(new PipelineRequestContextPack()))
                 .when(clientRx)
                 .requestProcessorChain(anyMap(), any(TLDBDelegator.WriteContextPack.class),
@@ -110,6 +115,7 @@ public class TLDBContextTest {
 
         doReturn(solutionClient).when(dnpContext).solution();
         doReturn("solutionId").when(solutionClient).id();
+
 
         TestUtils.setupThreading();
     }
@@ -125,8 +131,8 @@ public class TLDBContextTest {
         assertTrue(mockContext.isSkipDerivedFieldWithRelationshipLookup());
 
         AtomicReference<com.tracelink.wv.common.model.context.WriteContext> context = new AtomicReference<>();
-        WriteResult writeResult = TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT;
-        when(tlDatabaseRx.insertOne(anyString(), any(com.tracelink.wv.common.model.context.WriteContext.class)))
+        WorldviewBatchWriteResult writeResult = TLDatabaseRxPositiveTestImp.MOCKING_SINGLE_BATCH_WRITE_RESULT;
+        when(tlDatabaseRx.saveMany(any(), any(com.tracelink.wv.common.model.context.WriteContext.class)))
                 .thenAnswer(
                         invocationOnMock -> {
                             context.getAndSet((invocationOnMock.getArgument(1)));
@@ -143,8 +149,8 @@ public class TLDBContextTest {
         assertTrue(mockContext.isSkipDerivedFieldWithRelationshipLookup());
 
         AtomicReference<com.tracelink.wv.common.model.context.WriteContext> context = new AtomicReference<>();
-        WriteResult writeResult = TLDatabaseRxPositiveTestImp.MOCKING_MULTIPLE_WRITE_RESULT;
-        when(tlDatabaseRx.insertMany(any(), any(com.tracelink.wv.common.model.context.WriteContext.class)))
+        WorldviewBatchWriteResult writeResult = TLDatabaseRxPositiveTestImp.MOCKING_BATCH_WRITE_RESULT;
+        when(tlDatabaseRx.saveMany(any(), any(com.tracelink.wv.common.model.context.WriteContext.class)))
                 .thenAnswer(
                         invocationOnMock -> {
                             context.getAndSet((invocationOnMock.getArgument(1)));
@@ -161,8 +167,8 @@ public class TLDBContextTest {
         assertTrue(mockContext.isSkipDerivedFieldWithRelationshipLookup());
 
         AtomicReference<com.tracelink.wv.common.model.context.WriteContext> context = new AtomicReference<>();
-        WriteResult writeResult = TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT;
-        when(tlDatabaseRx.saveOne(anyString(), any(com.tracelink.wv.common.model.context.WriteContext.class)))
+        WorldviewBatchWriteResult writeResult = TLDatabaseRxPositiveTestImp.MOCKING_SINGLE_BATCH_WRITE_RESULT;
+        when(tlDatabaseRx.saveMany(any(), any(com.tracelink.wv.common.model.context.WriteContext.class)))
                 .thenAnswer(
                         invocationOnMock -> {
                             context.getAndSet((invocationOnMock.getArgument(1)));

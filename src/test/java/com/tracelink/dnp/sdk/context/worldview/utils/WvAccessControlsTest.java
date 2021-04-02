@@ -262,6 +262,7 @@ public class WvAccessControlsTest {
         accessControlField.put(OWNER_ID, ownerId);
         accessControlField.put(OBJECT_TYPE, objectType);
         accessControlField.put(PARTNER_NETWORK_NODE_ID, recordPartnerNetworkNodeId);
+
         accessControlField.put(SCHEMA_ID, "dnpPlayer");
         accessControlField.put(SCHEMA_VERSION, 1);
 

@@ -12,7 +12,6 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBProcessorChainBase;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxNegativeTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.common.model.tcp.DbConfig;
@@ -131,7 +130,7 @@ public class TLDBClientNegativeTest {
             client.insertOne(randomDnpUser(), mockWriteContext()).get();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
-            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.INSERT_ONE_ERROR_MSG));
+            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.SAVE_MANY_ERROR_MSG));
         }
     }
 
@@ -141,7 +140,7 @@ public class TLDBClientNegativeTest {
             client.saveOne(randomDnpUser(), mockWriteContext()).get();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
-            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.SAVE_ONE_ERROR_MSG));
+            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.SAVE_MANY_ERROR_MSG));
         }
     }
 
@@ -151,7 +150,7 @@ public class TLDBClientNegativeTest {
             client.deleteOne(randomDnpUser(), mockWriteContext()).get();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
-            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.DELETE_ONE_ERROR_MSG));
+            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.SAVE_MANY_ERROR_MSG));
         }
     }
 
@@ -202,7 +201,7 @@ public class TLDBClientNegativeTest {
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
             System.out.println(e.getMessage());
-            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.INSERT_MANY_ERROR_MSG));
+            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.SAVE_MANY_ERROR_MSG));
         }
     }
 

@@ -8,6 +8,8 @@ import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultEntryIm
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.wvcache.rx.datacache.DataCacheRxLoader;
 import com.tracelink.wvcache.rx.datacache.DataLoader;
+import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
+import com.tracelink.wvcache.rx.querycache.QueryLoader;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -27,8 +29,15 @@ public class NoOpRxCacheAdapter implements TLDBClientRxCacheAdapter {
     }
 
     @Override
-    public TLDBDataCacheConfig getTldbDataCacheConfig() {
-        return TLDBDataCacheConfig.builder().withEnableTLDBDataCache(false).build();
+    public boolean isQueryCacheEnabled() {
+        return false;
+    }
+
+    @Override
+    public WvCacheConfig getWvCacheConfig() {
+        return WvCacheConfig.builder()
+                            .withEnableTLDBDataCache(false)
+                            .withEnableTLDBQueryCache(false).build();
     }
 
     public Single<ReadResult> getWithLoader(String id,
@@ -40,6 +49,13 @@ public class NoOpRxCacheAdapter implements TLDBClientRxCacheAdapter {
     @Override
     public Single<ReadResult> getWithLoader(Set<String> id, TLDBDataLoader loader, ContextLogger logger) {
         return Single.error(new UnsupportedOperationException("getWithLoader not supported by NoOpRxCacheAdapter"));
+    }
+
+    @Override
+    public Single<ReadResult> getQueryWithLoader(QueryCacheRequest queryCacheRequest,
+                                                 QueryLoader loader,
+                                                 ContextLogger logger) {
+        return Single.error(new UnsupportedOperationException("NoOpRxCacheAdapter does not support getQueryWithLoad"));
     }
 
 
@@ -55,11 +71,4 @@ public class NoOpRxCacheAdapter implements TLDBClientRxCacheAdapter {
         return Single.just(CacheInvalidator.Result.newInstance(id).setSuccess(true));
     }
 
-    @Override
-    public Observable<CacheInvalidator.Result> invalidateByEntries(
-            List<com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry> entries) {
-        return Observable.fromIterable(entries)
-                         .flatMap(id -> Observable.just(CacheInvalidator.Result.newInstance(id.primaryKey())
-                                                                               .setSuccess(true)));
-    }
 }

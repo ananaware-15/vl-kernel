@@ -23,6 +23,8 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
+import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.Data;
@@ -43,6 +45,9 @@ import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.Wor
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
+import com.tracelink.dnp.sdk.context.worldview.js.tldb.TLDBWriteBatch;
+import com.tracelink.dnp.sdk.context.worldview.result.WorldviewDeleteResultImpl;
+import com.tracelink.dnp.sdk.context.worldview.result.WorldviewWriteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.database.worldview.util.MockDnpContextRx;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBProcessorChainRxBase;
@@ -77,7 +82,11 @@ import java.util.Set;
 
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.buildSimpleDnpUserNameEQQuery;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.generateRandomDnpUsers;
+import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.MOCKING_BATCH_WRITE_RESULT;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.MOCKING_READ_RESULT;
+import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.MOCKING_SINGLE_BATCH_DELETE_RESULT;
+import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.MOCKING_SINGLE_BATCH_WRITE_RESULT;
+import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.assertTargetDeleteBatchResult;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.assertTargetDeleteResult;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.assertTargetReadResult;
@@ -201,6 +210,9 @@ public class TLDBClientRxPositiveTest {
 
     @Test
     public void insertOnePositiveTest() {
+        doReturn(Single.just(MOCKING_SINGLE_BATCH_WRITE_RESULT)).when(internalTLDB).saveMany(any(),any());
+        WriteResult expectedResult = new WorldviewWriteResultImpl(MOCKING_SINGLE_BATCH_WRITE_RESULT, true);
+
         CommonTransitionResponseV1 response2 = new CommonTransitionResponseV1()
                 .withData(new com.tracelink.dnp.pojos.common.transitionresponsev1.Data().withIsTransitionSuccess(true));
         WriteContext mockContext = mockWriteContext();
@@ -218,9 +230,11 @@ public class TLDBClientRxPositiveTest {
                 eq(WorkflowManagerGetTransitionActionsResponseV1.class))).thenReturn(mockGetTransitionActionSnippetResponse());
         when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse());
 
-        WriteResult writeResult = clientRx
+        WriteResult actualResult = clientRx
                 .insertOne(TLDBTestUtils.jsonWithState("TestSecondState", "newSub"), mockContext).blockingGet();
-        assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
+
+        assertEquals(expectedResult, actualResult);
+
         verify(dnpContext.transport().events(), never()).send(anyString(), any(), eq(CommonConditionResponseV1.class));
         verify(dnpContext.transport().events(), times(1))
                 .sendTransition(any());
@@ -228,10 +242,15 @@ public class TLDBClientRxPositiveTest {
 
     @Test
     public void insertOneNoWorkflowPositiveTest() {
+        doReturn(Single.just(MOCKING_SINGLE_BATCH_WRITE_RESULT)).when(internalTLDB).saveMany(any(),any());
+        WriteResult expectedResult = new WorldviewWriteResultImpl(MOCKING_SINGLE_BATCH_WRITE_RESULT, true);
+
         WriteContext mockContext = mockWriteContext();
-        WriteResult writeResult = clientRx
+        WriteResult actualResult = clientRx
                 .insertOne(TLDBTestUtils.jsonWithState("TestSecondState", "newSub"), mockContext, true).blockingGet();
-        assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
+
+        assertEquals(expectedResult, actualResult);
+
         verify(dnpContext.transport().events(), never()).send(anyString(), any(), eq(CommonConditionResponseV1.class));
         verify(dnpContext.transport().events(), never())
                 .send(anyString(), any(), eq(CommonTransitionResponseV1.class));
@@ -242,8 +261,14 @@ public class TLDBClientRxPositiveTest {
         CommonConditionResponseV1 response = new CommonConditionResponseV1().withData(new Data().withIsConditionSuccess(true));
         WriteContext mockContext = mockWriteContext();
         when(dnpContext.transport().events().sendCondition(any())).thenReturn(Single.just(response));
+
+        doReturn(Single.just(MOCKING_SINGLE_BATCH_WRITE_RESULT)).when(internalTLDB).saveMany(any(),any());
+        WriteResult expectedResult = new WorldviewWriteResultImpl(MOCKING_SINGLE_BATCH_WRITE_RESULT, true);
+
         WriteResult writeResult = clientRx.insertOne(TLDBTestUtils.jsonWithState("new", "newSub"), mockContext, true).blockingGet();
-        assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
+
+        assertEquals(expectedResult, writeResult);
+
         verify(dnpContext.transport().events(),
                 never()).sendCondition(any());
     }
@@ -256,18 +281,27 @@ public class TLDBClientRxPositiveTest {
 
     @Test
     public void deleteOnePositiveTest() {
-        DeleteResult deleteResult = clientRx.deleteOne(randomKey(), mockWriteContext()).blockingGet();
-        assertTargetDeleteResult(deleteResult, TLDatabaseRxPositiveTestImp.MOCKING_DELETE_RESULT);
+        doReturn(Single.just(MOCKING_SINGLE_BATCH_DELETE_RESULT)).when(internalTLDB).saveMany(any(),any());
+        DeleteResult expectedResult = new WorldviewDeleteResultImpl(MOCKING_SINGLE_BATCH_DELETE_RESULT);
+        String deleteKey = MOCKING_SINGLE_BATCH_DELETE_RESULT.getDeletedKeys().get(0);
+
+        DeleteResult deleteResult = clientRx.deleteOne(deleteKey, mockWriteContext()).blockingGet();
+        assertEquals(expectedResult, deleteResult);
     }
 
     @Test
     public void saveOnePositiveTest() {
-        WriteResult writeResult = clientRx.saveOne(TLDBTestUtils.getRegularJson(), mockWriteContext()).blockingGet();
-        assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
+        doReturn(Single.just(MOCKING_SINGLE_BATCH_WRITE_RESULT)).when(internalTLDB).saveMany(any(),any());
+        WriteResult expectedResult = new WorldviewWriteResultImpl(MOCKING_SINGLE_BATCH_WRITE_RESULT, true);
+        WriteResult actualResult = clientRx.saveOne(TLDBTestUtils.getRegularJson(), mockWriteContext()).blockingGet();
+        assertEquals(expectedResult, actualResult);
     }
 
     @Test
     public void saveOneConditionSuccessfulPositiveTest() {
+        doReturn(Single.just(MOCKING_SINGLE_BATCH_WRITE_RESULT)).when(internalTLDB).saveMany(any(),any());
+        WriteResult expectedResult = new WorldviewWriteResultImpl(MOCKING_SINGLE_BATCH_WRITE_RESULT, true);
+
         com.tracelink.wv.client.result.ReadResult result = TLDBTestUtils
                 .getMockInternalReadResult(TLDBTestUtils.jsonWithState("TestInitialState", "originalSub"));
         doReturn(Single.just(result)).when(internalTLDB).getOne(any(), any());
@@ -289,9 +323,11 @@ public class TLDBClientRxPositiveTest {
                 any(WorkflowManagerGetTransitionActionsV1.class),
                 eq(WorkflowManagerGetTransitionActionsResponseV1.class))).thenReturn(mockGetTransitionActionSnippetResponse());
         when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse());
-        WriteResult writeResult = clientRx.saveOne(TLDBTestUtils.jsonWithState("TestSecondState", "newSub"), mockContext).blockingGet();
 
-        assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
+        WriteResult actualResult = clientRx.saveOne(TLDBTestUtils.jsonWithState("TestSecondState", "newSub"), mockContext).blockingGet();
+
+        assertEquals(expectedResult, actualResult);
+
         verify(dnpContext.transport().events(),
                 times(1)).sendCondition(any());
         verify(dnpContext.transport().events(),
@@ -307,8 +343,13 @@ public class TLDBClientRxPositiveTest {
         doReturn(Single.just(result)).when(internalTLDB).getOne(any(), any());
         WriteContext mockContext = mockWriteContext();
 
+        doReturn(Single.just(MOCKING_SINGLE_BATCH_WRITE_RESULT)).when(internalTLDB).saveMany(any(),any());
+        WriteResult expectedResult = new WorldviewWriteResultImpl(MOCKING_SINGLE_BATCH_WRITE_RESULT, true);
+
         WriteResult writeResult = clientRx.saveOne(TLDBTestUtils.jsonWithState("TestInitialState", "originalSub"), mockContext).blockingGet();
-        assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
+
+        assertEquals(expectedResult, writeResult);
+
         verify(dnpContext.transport().events(),
                 never()).send(anyString(), any(), eq(CommonConditionResponseV1.class));
         verify(dnpContext.transport().events(),
@@ -362,8 +403,12 @@ public class TLDBClientRxPositiveTest {
     @Test
     public void insertManyPositiveTest() {
         List<String> docs = generateRandomDnpUsers(2);
+
+        doReturn(Single.just(MOCKING_BATCH_WRITE_RESULT)).when(internalTLDB).saveMany(any(),any());
+        WriteResult expectedResult = new WorldviewWriteResultImpl(MOCKING_BATCH_WRITE_RESULT, true);
+
         WriteResult writeResult = clientRx.insertMany(docs, mockWriteContext()).blockingGet();
-        assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_MULTIPLE_WRITE_RESULT);
+        assertEquals(expectedResult, writeResult);
     }
 
     @Test

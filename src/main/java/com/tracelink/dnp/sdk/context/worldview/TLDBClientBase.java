@@ -35,6 +35,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey;
+import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveSchemaId;
+
 /**
  * Base for shared functionalities for tldb client delegators.
  */
@@ -206,7 +209,7 @@ public abstract class TLDBClientBase {
             // no data from store since it is a create request
             pipelineRequestContext.setPayloadFromStore(ProcessChainUtils.createEmptyNode());
             pipelineRequestContext.setAction(FactGenerator.Action.CREATE);
-            String schemaId = ProcessChainUtils.extractSchemaId(jsonNode).get();
+            String schemaId = toEffectiveSchemaId(ProcessChainUtils.extractSchemaId(jsonNode).get());
             if (schemaId == null) {
                 throw new WvDbException(WvDbException.Code.VALIDATION_ERROR,
                         "ProcessorChain: schemaId is missing from data.");
@@ -232,7 +235,7 @@ public abstract class TLDBClientBase {
             pipelineRequestContext.setPayloadFromStore(ProcessChainUtils.createEmptyNode());
             pipelineRequestContext.setPayloadFromRequest(payloadNode);
             pipelineRequestContext.setAction(FactGenerator.Action.UPDATE);
-            String schemaId = ProcessChainUtils.extractSchemaId(jsonNode).get();
+            String schemaId = toEffectiveSchemaId(ProcessChainUtils.extractSchemaId(jsonNode).get());
             if (schemaId == null) {
                 throw new WvDbException(WvDbException.Code.VALIDATION_ERROR,
                         "ProcessorChain: schemaId is missing from data.");
@@ -260,7 +263,7 @@ public abstract class TLDBClientBase {
         for (String key : keys) {
             tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_DELETE_REQUEST).get().increment();
             // get schemaId from primaryKey
-            String schemaId = key.split("#")[0];
+            String schemaId = toEffectiveSchemaId(key.split("#")[0]);
             contextLogger.debug("TLDBDelegator DeleteProcessor: extracted schemaId: {} from payload.",
                     schemaId);
             PipelineRequestContext pipelineRequestContext = new PipelineRequestContext();
@@ -269,7 +272,7 @@ public abstract class TLDBClientBase {
             pipelineRequestContext.setPayloadFromRequest(ProcessChainUtils.createEmptyNode());
             pipelineRequestContext.setAction(FactGenerator.Action.DELETE);
             // setup map for relationship primaryKey -> context
-            primaryKeyMap.put(key, pipelineRequestContext);
+            primaryKeyMap.put(toEffectiveKey(key), pipelineRequestContext);
             // setup map for relationship schemaId -> list of context
             contextMap.computeIfAbsent(schemaId, k -> new ArrayList<>());
             contextMap.get(schemaId).add(pipelineRequestContext);

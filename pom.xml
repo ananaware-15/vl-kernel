@@ -130,6 +130,12 @@
 
         <dependency>
             <groupId>com.tracelink</groupId>
+            <artifactId>lib-wv-utils</artifactId>
+            <version>1.13.0</version>
+        </dependency>
+
+        <dependency>
+            <groupId>com.tracelink</groupId>
             <artifactId>lib-sm-client</artifactId>
             <version>1.7.0</version>
         </dependency>
@@ -251,7 +257,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-client</artifactId>
-            <version>5.9.2</version>
+            <version>5.11.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>
@@ -680,6 +686,8 @@
                         <param>schemas/events/workflow-manager:read-workflow-version-response:v1</param>
                         <param>schemas/events/network-administration:get-solutionId:v1</param>
                         <param>schemas/events/network-administration:get-solutionId-response:v1</param>
+                        <param>schemas/events/metadata-manager:get-model-object-tree:v1</param>
+                        <param>schemas/events/metadata-manager:get-model-object-tree-response:v1</param>
 
                         <param>schemas/types/message-service-manager:timerMessagePayload:v1</param>
                         <param>schemas/events/message-service-manager:cancel-message-timer:v1</param>

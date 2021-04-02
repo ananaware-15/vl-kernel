@@ -7,10 +7,10 @@ import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.js.rx.JavaScriptClientRx;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
-import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
@@ -30,13 +30,14 @@ import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv1.Workflo
 import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
-import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
+import com.tracelink.dnp.sdk.database.worldview.util.TLDBProcessorChainRxBase;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxNegativeTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.Guid;
+import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
@@ -62,6 +63,7 @@ import static com.tracelink.dnp.sdk.utils.TestUtils.setupThreading;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
@@ -98,9 +100,10 @@ public class TLDBClientRxNegativeTest {
 
     private DbConfig dbConfig;
     private TLDBDelegator delegator;
-    private TLDBClientRx clientRx;
+    private TLDBProcessorChainRxBase clientRx;
     private TLDatabaseRx internalTLDB = spy(new TLDatabaseRxNegativeTestImp());
     private DnpContextRx dnpContext = spy(DnpContextRx.class);
+    private SolutionClient solutionClient = spy(SolutionClient.class);
 
     @Before
     public void before() {
@@ -120,7 +123,8 @@ public class TLDBClientRxNegativeTest {
                 .build();
         Whitebox.setInternalState(delegator, "internalDatabase", internalTLDB);
 
-        clientRx = new TLDBClientRxImpl(delegator);
+        clientRx = new TLDBProcessorChainRxBase(delegator);
+        clientRx = spy(clientRx);
         Whitebox.setInternalState(clientRx, "dnpContext", dnpContext);
         doReturn(spy(TransportClientRx.class)).when(dnpContext).transport();
         doReturn(spy(Headers.class)).when(dnpContext).headers();
@@ -132,6 +136,15 @@ public class TLDBClientRxNegativeTest {
         ConfigurationClient mockedConfigurationClient = mock(ConfigurationClient.class);
         when(mockedConfigurationClient.getValue(anyString(), any(), any())).thenReturn(true);
         when(dnpContext.configuration()).thenReturn(mockedConfigurationClient);
+
+        doReturn(Single.just(new PipelineRequestContextPack()))
+                .when(clientRx)
+                .requestProcessorChain(anyMap(), any(TLDBDelegator.WriteContextPack.class),
+                        any(TLDBDelegator.class));
+
+        doReturn(solutionClient).when(dnpContext).solution();
+        doReturn("solutionId").when(solutionClient).id();
+
         setupThreading();
     }
 

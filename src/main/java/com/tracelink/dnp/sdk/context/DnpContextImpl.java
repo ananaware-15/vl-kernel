@@ -123,8 +123,7 @@ public class DnpContextImpl implements DnpContext {
     }
 
     private Maybe<SolutionClientImpl> createSolutionClient(DnpContextBuilder builder) {
-        return Maybe.fromCallable(() -> new SolutionClientImpl(builder,
-                this.logger));
+        return Maybe.fromCallable(() -> new SolutionClientImpl(builder, this.logger));
     }
 
     private Maybe<WorldviewClient> createWorldviewClient(
@@ -136,30 +135,30 @@ public class DnpContextImpl implements DnpContext {
 
         return getMemcached(vertx, headers, memcachedClientDelegateMap)
                 .map(memcachedClient ->
-                        Pair.of(WorldviewClientImpl.builder()
-                                        .withMemcached(memcachedClient)
-                                        .withS3(getS3(vertx, moduleContext, tokenClient, this))
-                                        .withElasticsearch(getElasticsearch(vertx,
-                                                headers.event(),
-                                                logger,
-                                                moduleContext,
-                                                tokenClient,
-                                                this)),
-                                memcachedClient))
-                .flatMapMaybe(pair -> {
-                    WorldviewClientImpl.WALClientBuilder builder = pair.getLeft();
-                    MemcachedClientImpl memcachedClient = pair.getRight();
-                    if (isWvEnabled()) {
-                        TLDBClientRxCacheAdapter cacheAdapter = getTldbCacheAdapter(headers.event().appName(),
-                                memcachedClient.getRx(),
-                                moduleContext);
-                        return getTldb(vertx, headers, moduleContext, tokenClient, cacheAdapter)
-                                .doOnSuccess(builder::withTLDB)
-                                .map(tldb -> builder);
-                    } else {
-                        return Maybe.fromCallable(() -> builder);
-                    }
-                })
+                             Pair.of(WorldviewClientImpl.builder()
+                                              .withMemcached(memcachedClient)
+                                              .withS3(getS3(vertx, moduleContext, tokenClient, this))
+                                              .withElasticsearch(getElasticsearch(vertx,
+                                                      headers.event(),
+                                                      logger,
+                                                      moduleContext,
+                                                      tokenClient,
+                                                      this)),
+                                              memcachedClient))
+                    .flatMapMaybe(pair -> {
+                        WorldviewClientImpl.WALClientBuilder builder = pair.getLeft();
+                        MemcachedClientImpl memcachedClient = pair.getRight();
+                        if (isWvEnabled()) {
+                            TLDBClientRxCacheAdapter cacheAdapter = getTldbCacheAdapter(headers.event().appName(),
+                                                                                        memcachedClient.getRx(),
+                                                                                        moduleContext);
+                            return getTldb(vertx, headers, moduleContext, tokenClient, cacheAdapter)
+                                    .doOnSuccess(builder::withTLDB)
+                                    .map(tldb -> builder);
+                        } else {
+                            return Maybe.fromCallable(() -> builder);
+                        }
+                    })
                 .map(WorldviewClientImpl.WALClientBuilder::build);
     }
 
@@ -197,6 +196,7 @@ public class DnpContextImpl implements DnpContext {
                 .map(dlgt -> dlgt.setCacheAdapter(cacheAdapter)) //TLDBDelegator uses the Rx impl
                 .map(TLDBClientImpl::new)
                 .map(tldb -> tldb.setContext(this))
+                .map(TLDBClientImpl::initProcessorChain)
                 .map(tldb -> tldb.setAccessControlContext(tokenClient,
                         moduleContext.isLinking(), moduleContext.getLinkingOff()));
     }
@@ -209,19 +209,19 @@ public class DnpContextImpl implements DnpContext {
         boolean wvCacheEnabled = EnvironmentUtils.getValue("WV_CACHE_ENABLE", false);
 
         logger.debug("WV_CACHE_ENABLE={},enableTLDBDataCache={},enableTLDBDataCacheTestMode={} ", wvCacheEnabled,
-                cacheConfig.isEnableTLDBDataCache(), cacheConfig.isCacheTestMode());
+                     cacheConfig.isEnableTLDBDataCache(), cacheConfig.isCacheTestMode());
 
         if (wvCacheEnabled && cacheConfig.isEnableTLDBDataCache()) {
             return TLDBClientRxCacheAdapterImpl.Builder.newInstance()
-                    .withMemcachedClient(memcachedClientRx)
-                    .withLogger(logger)
-                    .withWvCachingEnabled(wvCacheEnabled)
-                    .withTldbDataCacheConfig(cacheConfig)
-                    .withMetricRegistry(new TLDBCacheMetricRegistry(
-                            TLDBClientRxCacheAdapterImpl.class,
-                            appName))
-                    .withCacheInvalidator(CacheInvalidator.newInstance(logger))
-                    .build();
+                                                       .withMemcachedClient(memcachedClientRx)
+                                                       .withLogger(logger)
+                                                       .withWvCachingEnabled(wvCacheEnabled)
+                                                       .withTldbDataCacheConfig(cacheConfig)
+                                                       .withMetricRegistry(new TLDBCacheMetricRegistry(
+                                                               TLDBClientRxCacheAdapterImpl.class,
+                                                               appName))
+                                                       .withCacheInvalidator(CacheInvalidator.newInstance(logger))
+                                                       .build();
         } else {
             return new NoOpRxCacheAdapter();
         }

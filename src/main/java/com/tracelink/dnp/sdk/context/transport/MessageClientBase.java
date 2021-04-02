@@ -8,12 +8,16 @@
 
 package com.tracelink.dnp.sdk.context.transport;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.tracelink.dnp.adminutils.MessageClient;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPipelineManagerDataMeshFactV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
@@ -22,15 +26,16 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
-
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
-
+import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.wv.utils.factgen.DeltaCalculator;
+import com.tracelink.wv.utils.factgen.FactGenerator;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
-
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -70,6 +75,71 @@ public class MessageClientBase {
     }
 
     /**
+     * @param registerLogger the logger
+     * @param moduleContext  the module context
+     * @param vertx          the vertx
+     */
+    public static void registerUnsafeFactPublishingFunctionsForAdmin(ContextLogger registerLogger,
+                                                                     ModuleContext moduleContext,
+                                                                     Vertx vertx) {
+        registerLogger.info("Setup Messaging Framework");
+        registerLogger.debug("Setup unsafe publishing lambdas");
+        com.tracelink.dnp.adminutils.MessageClient.publishFactUnsafe = (header, messageType, payload) -> {
+            var logger = Utils.createLogger(
+                    header.getDataspace(),
+                    header.getEventName(),
+                    header.getContext().getOwnerId(),
+                    MessageClientBase.class.getName(),
+                    header.getLicensePlate(),
+                    moduleContext
+            );
+            var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null);
+            return client.publishFactBaseUnsafe(messageType, payload);
+        };
+
+        com.tracelink.dnp.adminutils.MessageClient.timerPublishFact = (messageClient, messageType, payload, authzToken,
+                                                                       licensePlate, localizationCode) ->
+                ((MessageClientRxImpl) messageClient).timerPublishFact(messageType, payload,
+                        authzToken, licensePlate, localizationCode);
+
+        MessageClient.publishDataMeshFactUnsafe = (header,
+                                                   onBehalfOfApplication,
+                                                   businessObjectName,
+                                                   businessObjectVersion,
+                                                   action,
+                                                   reasonForChange,
+                                                   messageType,
+                                                   originalPayload,
+                                                   updatedPayload) -> {
+            var logger = Utils.createLogger(
+                    header.getDataspace(),
+                    header.getEventName(),
+                    header.getContext().getOwnerId(),
+                    MessageClientBase.class.getName(),
+                    header.getLicensePlate(),
+                    moduleContext
+            );
+            JsonNode deltaCalculator = DeltaCalculator.calculateDelta(
+                    Json.IMPL.getMapper().readTree(originalPayload),
+                    Json.IMPL.getMapper().readTree(updatedPayload)
+            );
+            FactGenerator factGenerator = FactGenerator.builder(logger)
+                    .withOnBehalfOfApplication(onBehalfOfApplication)
+                    .withObjectSchemaName(businessObjectName)
+                    .withObjectSchemaVersion(businessObjectVersion)
+                    .withAction(FactGenerator.Action.valueOf(action))
+                    .withModifiedData(deltaCalculator.toString())
+                    .withUpdatedData(updatedPayload)
+                    .withReasonForChange(reasonForChange)
+                    .build();
+            DatameshPipelineManagerDataMeshFactV1 dataMeshFactMessage = factGenerator.generateDataMeshFactMessage();
+            var dataMeshFactPayload = Json.encode(dataMeshFactMessage).get();
+            var client = new MessageClientRxImpl(logger, header, moduleContext, vertx, null);
+            return client.publishFactBaseUnsafe(messageType, dataMeshFactPayload);
+        };
+    }
+
+    /**
      * The general method to publish Fact, which can be used by both rx and nonRx message client
      *
      * @param messageType - message type
@@ -94,7 +164,7 @@ public class MessageClientBase {
      * @param payload     - payload
      * @return - Completable
      */
-    public Completable publishFactBaseUnsafe(String messageType, String payload) {
+    protected Completable publishFactBaseUnsafe(String messageType, String payload) {
         if (StringUtils.isEmpty(messageType) || payload == null) {
             throw new IllegalArgumentException("messageType or payload is empty");
         }
@@ -184,7 +254,11 @@ public class MessageClientBase {
 
         return (validatePayload
                 ? JsonSchemaManager.getInstance(moduleContext)
-                .validateJson(vertx, moduleContext.getAppName(), messageInternal.getPayload(), topicName, logger)
+                        .validateJson(vertx,
+                                moduleContext.getAppName(),
+                                messageInternal.getPayload(),
+                                topicName,
+                                logger)
                 : Completable.complete())
                 .andThen(mpfs3Helper.saveMPFMessageToS3(messageInternal)
                         .flatMap(MessageUtils::getKafkaProducerRecord)

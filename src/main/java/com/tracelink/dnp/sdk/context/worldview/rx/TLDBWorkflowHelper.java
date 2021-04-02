@@ -142,13 +142,10 @@ public class TLDBWorkflowHelper {
                                     || isSubStateChanged(newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE),
                                     existingObject.getString(JsonAttributes.WORKFLOW_SUB_STATE))) {
                                 result = validateTransition(context, newObject, existingObject, baseObjectType)
-                                        .andThen(Completable.defer(() ->
-                                                invokeConditionHandler(json, context, newObject, existingObject,
-                                                        condition,
-                                                        baseObjectType)
+                                        .andThen(Completable.defer(() -> invokeConditionHandler(json, context,
+                                                newObject, existingObject, condition, baseObjectType)
                                                         .andThen(executeConditionJavaScript(newObject, existingObject,
-                                                                condition,
-                                                                json, context, baseObjectType))));
+                                                                condition, json, context, baseObjectType))));
                             }
                             return result;
                         }));
@@ -173,7 +170,7 @@ public class TLDBWorkflowHelper {
      * @param context - dnp context
      * @param newObject - updated object
      * @param existingObject - existing object
-     * @param baseObjectType
+     * @param baseObjectType - base Object Type
      * @return completable
      */
     private static Completable validateTransition(DnpContextRx context, JsonObject newObject,
@@ -186,12 +183,12 @@ public class TLDBWorkflowHelper {
                                         transition.getBaseState()) && !isSubStateChanged(newObject
                                         .getString(JsonAttributes.WORKFLOW_SUB_STATE), transition.getSubState())
                         ).findAny()).flatMapCompletable(matchingTransition -> {
-                    if (matchingTransition.isPresent()) {
-                        return Completable.complete();
-                    } else {
-                        return Completable.error(new ValidationException("Invalid transition"));
-                    }
-                });
+                            if (matchingTransition.isPresent()) {
+                                return Completable.complete();
+                            } else {
+                                return Completable.error(new ValidationException("Invalid transition"));
+                            }
+                        });
     }
 
     /**

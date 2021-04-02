@@ -115,7 +115,7 @@ public class TLDBWorkflowHelper {
      * Checks if the transition for an object is valid.
      *
      * @param json      string representation of the object.
-     * @param context   write context
+     * @param context   DNP context
      * @param newObject json representation of the object.
      * @param condition Condition request to be populated
      * @param tldb      Database for existing object read
@@ -136,6 +136,7 @@ public class TLDBWorkflowHelper {
                         newObject.getString(JsonAttributes.SCHEMA_ID),
                         newObject.getInteger(JsonAttributes.SCHEMA_VERSION))
                         .flatMapCompletable(baseObjectType -> {
+                            context.log().debug("BaseObjectType: " + baseObjectType);
                             Completable result = Completable.complete();
                             if (!newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE)
                                     .equals(existingObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))
@@ -397,6 +398,7 @@ public class TLDBWorkflowHelper {
                 .flatMap(response -> {
                     if (response.getData() != null) {
                         NextTransition transition = response.getData().getTransitions().get(0);
+                        context.log().debug("BaseObjectType: " + condition.getData().getObjectType());
                         context.log().debug("NextStateBaseState: " + transition.getBaseState());
                         context.log().debug("NextStateSubState: " + transition.getSubState());
                         if (StringUtils.isEmpty(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))

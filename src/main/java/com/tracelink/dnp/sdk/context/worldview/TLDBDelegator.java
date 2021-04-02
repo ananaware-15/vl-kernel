@@ -278,7 +278,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                                                             defaultLogger);
         WriteOptions writeOptions = new WriteOptions();
         writeOptions.setCreateIfNotExist(true);
-        writeOptions.setSkipVerChk(true);
+        writeOptions.setSkipVerChk(params.getRight().isSkipVerChk());
 
         return Single.just(dataWrapper)
                 .flatMap(dw -> invalidateCacheKeys(dw, defaultLogger))

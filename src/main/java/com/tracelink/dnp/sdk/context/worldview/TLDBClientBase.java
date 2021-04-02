@@ -362,6 +362,9 @@ public abstract class TLDBClientBase {
                     for (String schemaId : contextMap.keySet()) {
                         TLCustomizationCache.Customization customization =
                                 customizationMap.get(new MutablePair<>(solutionId, schemaId));
+                        if (customization == null) {
+                            continue;
+                        }
                         SchemaRegistryInfo schemaRegistryInfo = customization.getSchemaRegistryInfo();
                         if (schemaRegistryInfo != null) {
                             packContext.getExtendedSchemaMap()

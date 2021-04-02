@@ -130,6 +130,12 @@
 
         <dependency>
             <groupId>com.tracelink</groupId>
+            <artifactId>lib-wv-utils</artifactId>
+            <version>1.13.0</version>
+        </dependency>
+
+        <dependency>
+            <groupId>com.tracelink</groupId>
             <artifactId>lib-sm-client</artifactId>
             <version>1.7.0</version>
         </dependency>
@@ -251,8 +257,12 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-client</artifactId>
-            <version>5.9.2</version>
+            <version>5.11.0</version>
             <exclusions>
+                <exclusion>
+                    <groupId>com.tracelink</groupId>
+                    <artifactId>lib-wv-utils</artifactId>
+                </exclusion>
                 <exclusion>
                     <groupId>com.github.java-json-tools</groupId>
                     <artifactId>json-schema-validator</artifactId>

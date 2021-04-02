@@ -1,0 +1,141 @@
+package com.tracelink.dnp.sdk.context.worldview.utils;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.wv.common.util.json.JsonAttributes;
+import com.tracelink.wv.utils.pipeline.businessRule.BusinessRuleValidatorManager;
+import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
+import com.tracelink.wv.utils.util.json.JsonUtils;
+
+import java.util.ArrayList;
+import java.util.List;
+
+public class ProcessChainUtils {
+
+    public static final String DATAMESH_FACT_MESSAGE_TYPE = "datamesh-pipeline-manager:datamesh-fact-messageType";
+
+    /**
+     * extract schemaId from TLDB request payload
+     * @param jsonNode jsonNode of TLDB request payload
+     * @return schemaId
+     */
+    public static Try<String> extractSchemaId(JsonNode jsonNode) {
+        return Try.of(() -> {
+            JsonNode node = jsonNode.get(JsonAttributes.SCHEMA_ID);
+            if (node != null) {
+                return jsonNode.get(JsonAttributes.SCHEMA_ID).asText();
+            }
+            return null;
+        });
+    }
+
+    /**
+     * extract id from TLDB request payload
+     * @param jsonNode jsonNode of TLDB request payload
+     * @return id
+     */
+    public static Try<String> extractId(JsonNode jsonNode) {
+        return Try.of(() -> {
+            JsonNode idNode = jsonNode.get(JsonAttributes.ID);
+            if (idNode != null) {
+                return jsonNode.get(JsonAttributes.ID).asText();
+            }
+            return null;
+        });
+    }
+
+    /**
+     * create empty jsonNode
+     * @return empty jsonNode
+     */
+    public static JsonNode createEmptyNode() {
+        ObjectMapper objectMapper = new ObjectMapper();
+        return objectMapper.createObjectNode();
+    }
+
+    /**
+     * create a new PipelineRequestContextPack
+     * @param contextLogger contextLogger
+     * @return PipelineRequestContextPack
+     */
+    public static PipelineRequestContextPack createPipelineRequestContextPack(ContextLogger contextLogger) {
+        PipelineRequestContextPack pipelineRequestContextPack = new PipelineRequestContextPack();
+        pipelineRequestContextPack.setContextLogger(contextLogger);
+        pipelineRequestContextPack.setPipelineRequestContextList(new ArrayList<>());
+        return pipelineRequestContextPack;
+    }
+
+    /**
+     * if DeltaCalculation is needed
+     * @param businessRuleValidatorManager businessRuleValidatorManager
+     * @param dataModel dataModel
+     * @return if DeltaCalculation is needed or not
+     */
+    public static boolean isDeltaCalculationNeeded(BusinessRuleValidatorManager businessRuleValidatorManager,
+                                                   JsonNode dataModel) {
+        return businessRuleValidatorManager != null || getDataMeshFact(dataModel);
+    }
+
+    /**
+     * convert string to jsonNode
+     * @param jsonString jsonString
+     * @return JsonNode
+     * @throws Exception if unable to convert
+     */
+    public static JsonNode convertToJsonNode(String jsonString) throws Exception {
+        return JsonUtils.fromString(jsonString);
+    }
+
+    /**
+     * convert list of strings to jsonNode
+     * @param jsonStrings list of strings
+     * @return list of JsonNode
+     * @throws Exception if unable to convert
+     */
+    public static List<JsonNode> convertToJsonNode(List<String> jsonStrings) throws Exception {
+        List<JsonNode> jsonNodes = new ArrayList<>();
+        for (String jsonString : jsonStrings) {
+            jsonNodes.add(JsonUtils.fromString(jsonString));
+        }
+        return jsonNodes;
+    }
+
+    /**
+     * get isDataMeshFact from data model
+     * @param jsonNode data model
+     * @return isDataMeshFact field
+     */
+    public static boolean getDataMeshFact(JsonNode jsonNode) {
+        if (jsonNode != null) {
+            JsonNode dataNode = jsonNode.get("data");
+            if (dataNode != null) {
+                JsonNode dataMeshNode = dataNode.get("dataMesh");
+                if (dataMeshNode != null) {
+                    return dataMeshNode.get("isDataMeshFact").asBoolean();
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * extract data section of TLDB data payload
+     * @param jsonNode jsonNode of TLDB data payload
+     * @return data section of payload
+     * @throws Exception if data field is missing
+     */
+    public static JsonNode getDataNode(JsonNode jsonNode) throws Exception {
+        // have docSlice means, data is from TLDB, otherwise, it is from request
+        if (jsonNode.get("docSlice") != null) {
+            JsonNode docNode = jsonNode.get("docSlice");
+            JsonNode dataNode = docNode.get("data");
+            JsonNode node = convertToJsonNode(dataNode.asText());
+            return node == null ? null : node.get("data");
+        } else {
+            return jsonNode.get("data");
+        }
+    }
+}
+

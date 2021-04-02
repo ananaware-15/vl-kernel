@@ -314,8 +314,14 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         return linkingOff;
     }
 
-    @Override
-    public Single<String> getSchema(String objectType, int version) {
-        return dbRx.getSchema(objectType, version);
+    /**
+     * Fetches a schema internally with schemaId and version.
+     *
+     * @param schemaId object type schema
+     * @param version data version for schema
+     * @return Single of schema definition
+     */
+    public Single<String> getSchema(String schemaId, int version) {
+        return dbRx.getSchema(schemaId, version);
     }
 }

@@ -95,6 +95,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
@@ -150,6 +151,7 @@ public class TLDBClientRxPositiveTest {
                 .withModuleContext(ModuleContext.builder().build())
                 .build();
         Whitebox.setInternalState(delegator, "internalDatabase", internalTLDB);
+        when(internalTLDB.getSchema(anyString(), anyInt())).thenReturn(Single.just(TLDBTestUtils.getRegularJson()));
 
         clientRx = new TLDBClientRxImpl(delegator);
         Whitebox.setInternalState(clientRx, "dnpContext", dnpContext);
@@ -159,6 +161,8 @@ public class TLDBClientRxPositiveTest {
         when(dnpContext.transport().messages()).thenReturn(spy(MessageClientRx.class));
         when(dnpContext.headers().event()).thenReturn(spy(EventHeaders.class));
         when(dnpContext.javaScript()).thenReturn(spy(JavaScriptClientRx.class));
+        when(dnpContext.worldview()).thenReturn(spy(WorldviewClientRx.class));
+        when(dnpContext.worldview().tldb()).thenReturn(clientRx);
         when(dnpContext.log()).thenReturn(logger);
         ConfigurationClient mockedConfigurationClient = mock(ConfigurationClient.class);
         when(mockedConfigurationClient.getValue(anyString(), any(), any())).thenReturn(true);

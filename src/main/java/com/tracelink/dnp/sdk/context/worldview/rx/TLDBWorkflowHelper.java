@@ -60,7 +60,6 @@ import io.reactivex.Single;
 
 public class TLDBWorkflowHelper {
     private static final String KEY = "id";
-    private static final String SCHEMA_ID = "schemaId";
     private static final String SCHEMA_CONNECTOR = "#";
     private static final String TRANSITION_MESSAGE = "workflow-manager:workflow-transition:v1";
     private static final String DOCUMENT_NOT_FOUND = "Document not found: ";
@@ -116,14 +115,14 @@ public class TLDBWorkflowHelper {
      * Checks if the transition for an object is valid.
      *
      * @param json      string representation of the object.
-     * @param dnpContextRx   write context
+     * @param context   write context
      * @param newObject json representation of the object.
      * @param condition Condition request to be populated
      * @param tldb      Database for existing object read
      * @return Completable indicating if the transition is valid
      */
-    protected static Completable isValidTransition(String json, DnpContextRx dnpContextRx, JsonObject newObject,
-                                                 CommonConditionV1 condition, TLDBClientRxImpl tldb) {
+    protected static Completable isValidTransition(String json, DnpContextRx context, JsonObject newObject,
+                                                   CommonConditionV1 condition, TLDBClientRxImpl tldb) {
         ReadContext readContext = ReadContext.builder().build();
         return tldb.readObject(getPrimaryKey(newObject), readContext)
                 .flatMap(jsonString -> {
@@ -133,20 +132,26 @@ public class TLDBWorkflowHelper {
                     }
                     return JsonObject.fromJson(existingJson).toSingle();
                 })
-                .flatMapCompletable(existingObject -> {
-                    Completable result = Completable.complete();
-                    if (!newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE)
-                            .equals(existingObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))
-                            || isSubStateChanged(newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE),
-                            existingObject.getString(JsonAttributes.WORKFLOW_SUB_STATE))) {
-                        result = validateTransition(dnpContextRx, newObject, existingObject)
-                                .andThen(Completable.defer(() ->
-                                        invokeConditionHandler(json, dnpContextRx, newObject, existingObject, condition)
-                                            .andThen(executeConditionJavaScript(newObject, existingObject, condition,
-                                                json, dnpContextRx))));
-                    }
-                    return result;
-                });
+                .flatMapCompletable(existingObject -> getBaseObjectType(context,
+                        newObject.getString(JsonAttributes.SCHEMA_ID),
+                        newObject.getInteger(JsonAttributes.SCHEMA_VERSION))
+                        .flatMapCompletable(baseObjectType -> {
+                            Completable result = Completable.complete();
+                            if (!newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE)
+                                    .equals(existingObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))
+                                    || isSubStateChanged(newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE),
+                                    existingObject.getString(JsonAttributes.WORKFLOW_SUB_STATE))) {
+                                result = validateTransition(context, newObject, existingObject, baseObjectType)
+                                        .andThen(Completable.defer(() ->
+                                                invokeConditionHandler(json, context, newObject, existingObject,
+                                                        condition,
+                                                        baseObjectType)
+                                                        .andThen(executeConditionJavaScript(newObject, existingObject,
+                                                                condition,
+                                                                json, context, baseObjectType))));
+                            }
+                            return result;
+                        }));
     }
 
     /**
@@ -165,26 +170,28 @@ public class TLDBWorkflowHelper {
     /**
      * Validates the transition.
      *
-     * @param dnpContextRx - dnp context
+     * @param context - dnp context
      * @param newObject - updated object
      * @param existingObject - existing object
+     * @param baseObjectType
      * @return completable
      */
-    private static Completable validateTransition(DnpContextRx dnpContextRx, JsonObject newObject,
-                                                  JsonObject existingObject) {
-        return getNextStateInWorkflow(dnpContextRx, createGetNextStateRequest(existingObject, dnpContextRx))
+    private static Completable validateTransition(DnpContextRx context, JsonObject newObject,
+                                                  JsonObject existingObject, String baseObjectType) {
+        return getNextStateInWorkflow(context, createGetNextStateRequest(existingObject,
+                context, baseObjectType))
                 .map(response -> response.getData().getTransitions().stream()
                         .filter(transition ->
-                            StringUtils.equals(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE),
-                                transition.getBaseState()) && !isSubStateChanged(newObject
-                                    .getString(JsonAttributes.WORKFLOW_SUB_STATE), transition.getSubState())
+                                StringUtils.equals(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE),
+                                        transition.getBaseState()) && !isSubStateChanged(newObject
+                                        .getString(JsonAttributes.WORKFLOW_SUB_STATE), transition.getSubState())
                         ).findAny()).flatMapCompletable(matchingTransition -> {
-                            if (matchingTransition.isPresent()) {
-                                return Completable.complete();
-                            } else {
-                                return Completable.error(new ValidationException("Invalid transition"));
-                            }
-                        });
+                    if (matchingTransition.isPresent()) {
+                        return Completable.complete();
+                    } else {
+                        return Completable.error(new ValidationException("Invalid transition"));
+                    }
+                });
     }
 
     /**
@@ -195,17 +202,18 @@ public class TLDBWorkflowHelper {
      * @param newObject      json representation of the object
      * @param existingObject pair of existing base and sub states.
      * @param condition      Condition request to be populated (must not be null)
+     * @param baseObjectType Object type to use
      * @return Completable indicating if the transition is valid
      */
     private static Completable invokeConditionHandler(String json, DnpContextRx context,
                                                       JsonObject newObject,
                                                       JsonObject existingObject,
-                                                      CommonConditionV1 condition) {
+                                                      CommonConditionV1 condition, String baseObjectType) {
         //The information in this request will be necessary for the transition to avoid repeating another read and
         //comparison validation later, so it is assigned to the variable passed in by 'saveOne' and 'insertOne'.
         condition.withId(newObject.getString(KEY))
                 .withData(new Data()
-                        .withObjectType(newObject.getString(JsonAttributes.OBJECT_TYPE))
+                        .withObjectType(baseObjectType)
                         .withPayloadRef(json)
                         .withToState(new WorkflowState()
                                 .withBaseState(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))
@@ -218,7 +226,7 @@ public class TLDBWorkflowHelper {
                 .equals(condition.getData().getToState().getBaseState())) {
             context.log().debug("Workflow TLDBClientRxImpl invoking the condition handler");
             result = context.transport().events().sendCondition(condition)
-                    .map(response -> ((CommonConditionResponseV1)response).getData().getIsConditionSuccess());
+                    .map(response -> ((CommonConditionResponseV1) response).getData().getIsConditionSuccess());
         }
         return result.flatMapCompletable(res ->
                 res.booleanValue() ? Completable.complete() :
@@ -386,30 +394,31 @@ public class TLDBWorkflowHelper {
                                                           JsonObject newObject,
                                                           DnpContextRx context,
                                                           CommonConditionV1 condition) {
-        return getBaseObjectType(context, newObject.getString(JsonAttributes.OBJECT_TYPE))
-            .flatMap(baseObjectType -> getFirstStateInWorkflow(context, json, newObject, condition, baseObjectType))
-            .flatMap(response -> {
-                if (response.getData() != null) {
-                    NextTransition transition = response.getData().getTransitions().get(0);
-                    context.log().debug("NextStateBaseState: " + transition.getBaseState());
-                    context.log().debug("NextStateSubState: " + transition.getSubState());
-                    if (StringUtils.isEmpty(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))
-                            || (StringUtils.equals(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE),
-                            transition.getBaseState())
-                            && !isSubStateChanged(newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE),
-                            transition.getSubState()))) {
-                        condition.getData().getToState().setBaseState(transition.getBaseState());
-                        condition.getData().getToState().setSubState(transition.getSubState());
-                        newObject.put(JsonAttributes.WORKFLOW_BASE_STATE,
-                                condition.getData().getToState().getBaseState());
-                        newObject.put(JsonAttributes.WORKFLOW_SUB_STATE,
-                                condition.getData().getToState().getSubState());
-                    } else {
-                        return Single.error(new ValidationException("Invalid BaseState for Transition"));
+        return getBaseObjectType(context, newObject.getString(JsonAttributes.SCHEMA_ID),
+                newObject.getInteger(JsonAttributes.SCHEMA_VERSION))
+                .flatMap(baseObjectType -> getFirstStateInWorkflow(context, json, newObject, condition, baseObjectType))
+                .flatMap(response -> {
+                    if (response.getData() != null) {
+                        NextTransition transition = response.getData().getTransitions().get(0);
+                        context.log().debug("NextStateBaseState: " + transition.getBaseState());
+                        context.log().debug("NextStateSubState: " + transition.getSubState());
+                        if (StringUtils.isEmpty(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))
+                                || (StringUtils.equals(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE),
+                                transition.getBaseState())
+                                && !isSubStateChanged(newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE),
+                                transition.getSubState()))) {
+                            condition.getData().getToState().setBaseState(transition.getBaseState());
+                            condition.getData().getToState().setSubState(transition.getSubState());
+                            newObject.put(JsonAttributes.WORKFLOW_BASE_STATE,
+                                    condition.getData().getToState().getBaseState());
+                            newObject.put(JsonAttributes.WORKFLOW_SUB_STATE,
+                                    condition.getData().getToState().getSubState());
+                        } else {
+                            return Single.error(new ValidationException("Invalid BaseState for Transition"));
+                        }
                     }
-                }
-                return Single.just(newObject.encode().get());
-            });
+                    return Single.just(newObject.encode().get());
+                });
     }
 
     /**
@@ -424,7 +433,6 @@ public class TLDBWorkflowHelper {
     private static Single<WorkflowManagerGetNextWorkflowStateTransitionsResponseV1> getFirstStateInWorkflow(
             DnpContextRx context, String json, JsonObject jsonObject, CommonConditionV1 condition,
             String baseObjectType) {
-
         condition.withId(jsonObject.getString(KEY))
                 .withData(new Data()
                 .withObjectType(baseObjectType)
@@ -467,7 +475,7 @@ public class TLDBWorkflowHelper {
 
     @NotNull
     private static String getPrimaryKey(JsonObject newObject) {
-        return newObject.getString(SCHEMA_ID)
+        return newObject.getString(JsonAttributes.SCHEMA_ID)
                 + SCHEMA_CONNECTOR + newObject
                 .getString(KEY);
     }
@@ -488,15 +496,17 @@ public class TLDBWorkflowHelper {
      *
      * @param jsonObject - existing json object
      * @param context - dnpContext
+     * @param baseObjectType - base Object Type
      * @return WorkflowManagerGetNextWorkflowStateTransitionsV2 event
      */
     private static WorkflowManagerGetNextWorkflowStateTransitionsV2 createGetNextStateRequest(JsonObject jsonObject,
-                                                                                              DnpContextRx context) {
+                                                                                              DnpContextRx context,
+                                                                                              String baseObjectType) {
         WorkflowManagerGetNextWorkflowStateTransitionsV2 request =
                 new WorkflowManagerGetNextWorkflowStateTransitionsV2();
         request.setData(new GetNextWorkflowStateTransitionRequestData()
                 .withCompanyId(context.headers().event().ownerId())
-                .withObjectType(jsonObject.getString(JsonAttributes.OBJECT_TYPE)));
+                .withObjectType(baseObjectType));
         if (StringUtils.isNotBlank(jsonObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))) {
             request.getData().setBaseState(jsonObject.getString(JsonAttributes.WORKFLOW_BASE_STATE));
         }
@@ -514,32 +524,33 @@ public class TLDBWorkflowHelper {
      * @param condition - common condition
      * @param json - json representation of object
      * @param context - dnp context
+     * @param baseObjectType - base Object Type
      * @return completable
      */
     private static Completable executeConditionJavaScript(JsonObject newObject,
                                                           JsonObject existingObject,
                                                           CommonConditionV1 condition,
                                                           String json,
-                                                          DnpContextRx context) {
+                                                          DnpContextRx context, String baseObjectType) {
         context.log().debug("TLDBWorkflowHelper: Starting Custom Transition Condition JS Execution.");
         condition.withId(newObject.getString(KEY))
                 .withData(new Data()
-                    .withObjectType(newObject.getString(JsonAttributes.OBJECT_TYPE))
-                    .withPayloadRef(json)
-                    .withToState(new WorkflowState()
-                        .withBaseState(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))
-                        .withSubState(newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE)))
-                    .withFromState(new WorkflowState()
-                        .withBaseState(existingObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))
-                        .withSubState(existingObject.getString(JsonAttributes.WORKFLOW_SUB_STATE))));
+                        .withObjectType(baseObjectType)
+                        .withPayloadRef(json)
+                        .withToState(new WorkflowState()
+                                .withBaseState(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))
+                                .withSubState(newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE)))
+                        .withFromState(new WorkflowState()
+                                .withBaseState(existingObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))
+                                .withSubState(existingObject.getString(JsonAttributes.WORKFLOW_SUB_STATE))));
         return isSubStateChanged(newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE),
-            existingObject.getString(JsonAttributes.WORKFLOW_SUB_STATE))
-            ? getConditionJavascriptSnippet(newObject, existingObject, context)
+                existingObject.getString(JsonAttributes.WORKFLOW_SUB_STATE))
+                ? getConditionJavascriptSnippet(newObject, existingObject, context, baseObjectType)
                 .flatMapCompletable(response -> Completable.merge(response.getData()
-                    .getCustomTransitionConditionSnippets().stream().map(snippet -> Completable
-                        .fromSingle(context.javaScript().execute(snippet.getCodeSnippet(), "evaluateCondition",
-                            context, condition))).collect(Collectors.toList())))
-            : Completable.complete();
+                        .getCustomTransitionConditionSnippets().stream().map(snippet -> Completable
+                                .fromSingle(context.javaScript().execute(snippet.getCodeSnippet(), "evaluateCondition",
+                                        context, condition))).collect(Collectors.toList())))
+                : Completable.complete();
     }
 
     /**
@@ -577,21 +588,22 @@ public class TLDBWorkflowHelper {
      * @param newObject - updated object
      * @param existingObject - existing object
      * @param context - dnp context
+     * @param baseObjectType - base Object Type
      * @return Single of WorkflowManagerGetTransitionConditionsResponseV1
      */
     private static Single<WorkflowManagerGetTransitionConditionsResponseV1> getConditionJavascriptSnippet(
-            JsonObject newObject, JsonObject existingObject, DnpContextRx context) {
+            JsonObject newObject, JsonObject existingObject, DnpContextRx context, String baseObjectType) {
         WorkflowManagerGetTransitionConditionsV1 request = new WorkflowManagerGetTransitionConditionsV1()
                 .withData(new GetTransitionConditionsData()
-                .withCompanyId(context.headers().event().ownerId())
-                .withObjectTypeFqn(newObject.getString(JsonAttributes.OBJECT_TYPE))
-                .withFromState(new TransitionFromStateTypeDefinition()
-                    .withBaseStateName(existingObject.getString(JsonAttributes.WORKFLOW_BASE_STATE)))
-                .withToState(new TransitionToStateTypeDefinition()
-                    .withBaseStateName(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))));
+                        .withCompanyId(context.headers().event().ownerId())
+                        .withObjectTypeFqn(baseObjectType)
+                        .withFromState(new TransitionFromStateTypeDefinition()
+                                .withBaseStateName(existingObject.getString(JsonAttributes.WORKFLOW_BASE_STATE)))
+                        .withToState(new TransitionToStateTypeDefinition()
+                                .withBaseStateName(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))));
         if (StringUtils.isNotBlank(existingObject.getString(JsonAttributes.WORKFLOW_SUB_STATE))) {
             request.getData().getFromState()
-                .setSubStateName(existingObject.getString(JsonAttributes.WORKFLOW_SUB_STATE));
+                    .setSubStateName(existingObject.getString(JsonAttributes.WORKFLOW_SUB_STATE));
         }
         if (StringUtils.isNotBlank(newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE))) {
             request.getData().getToState().setSubStateName(newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE));
@@ -599,12 +611,12 @@ public class TLDBWorkflowHelper {
 
         context.log().debug("TLDBWorkflowHelper: Retrieving Condition JS Snippets.");
         return context.transport().events()
-            .send(GET_CONDITION_JS, WORKFLOW_MANAGER_APP_NAME,
-                request, WorkflowManagerGetTransitionConditionsResponseV1.class)
-            .onErrorResumeNext(ex -> {
-                context.log().error("Unable to retrieve condition js snippet", ex);
-                return Single.error(ex);
-            });
+                .send(GET_CONDITION_JS, WORKFLOW_MANAGER_APP_NAME,
+                        request, WorkflowManagerGetTransitionConditionsResponseV1.class)
+                .onErrorResumeNext(ex -> {
+                    context.log().error("Unable to retrieve condition js snippet", ex);
+                    return Single.error(ex);
+                });
     }
 
     /**
@@ -645,15 +657,33 @@ public class TLDBWorkflowHelper {
     }
 
     /**
-     * Gets the base objectType for the given objectType.
+     * Gets the base objectType for the given schema ID.
      *
-     * @param dnpContextRx - dnp context
-     * @param objectType - object type
+     * @param context       - dnp context
+     * @param schemaId      - object type schema
+     * @param schemaVersion - version of schema
      * @return base object type
      */
-    private static Single<String> getBaseObjectType(DnpContextRx dnpContextRx, String objectType) {
+    private static Single<String> getBaseObjectType(DnpContextRx context, String schemaId, int schemaVersion) {
+        return ((TLDBClientRxImpl) context.worldview().tldb()).getSchema(schemaId, schemaVersion)
+                .map(schema -> JsonObject.fromJson(schema).get())
+                .map(json -> Optional.ofNullable(json.getString(JsonAttributes.BASE_SCHEMA)))
+                .map(baseSchema ->
+                        baseSchema.isPresent() && !StringUtils.equals(getObjectTypeWithoutVersion(baseSchema.get()),
+                                schemaId) ? getObjectTypeWithoutVersion(baseSchema.get()) : schemaId);
+    }
 
-        Single<String> test = dnpContextRx.worldview().tldb().getSchema(objectType, 1);
-        return Single.just("");
+    /**
+     * Strips the version from the object type string.
+     *
+     * @param objectType object type
+     * @return Single of objectType without version
+     */
+    private static String getObjectTypeWithoutVersion(String objectType) {
+        String[] parsedObjectType = objectType.split(":");
+        if (parsedObjectType.length > 1) {
+            objectType = String.join(":", parsedObjectType[0], parsedObjectType[1]);
+        }
+        return objectType;
     }
 }

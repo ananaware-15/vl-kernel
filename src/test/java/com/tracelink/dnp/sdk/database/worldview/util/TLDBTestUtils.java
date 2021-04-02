@@ -224,6 +224,8 @@ public class TLDBTestUtils {
     public static String getRegularJson() {
         return "{\n"
                 + "\t\"id\": \"123\",\n"
+                + "\t\"schemaId\": \"test-workflow:testDocument\",\n"
+                + "\t\"schemaVersion\": 1,\n"
                 + "\t\"objectType\": \"owner:type:v1\",\n"
                 + "    \"data\": {\n"
                 + "    \t\"stuff\": \"" + randomKey() + "\"\n"
@@ -234,6 +236,8 @@ public class TLDBTestUtils {
     public static String jsonWithState(String baseState, String subState) {
         return "{\n"
                 + "\t\"id\": \"123\",\n"
+                + "\t\"schemaId\": \"test-workflow:testDocument\",\n"
+                + "\t\"schemaVersion\": 1,\n"
                 + "\t\"objectType\": \"workflow:object:v1\",\n"
                 + "\t\"currentBaseState\": \"" + baseState + "\",\n"
                 + "\t\"currentSubState\": \"" + subState + "\"\n"

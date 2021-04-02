@@ -42,6 +42,7 @@ import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapterImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBDataCacheConfig;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.tcp.DbConfig;
@@ -65,6 +66,7 @@ public class DnpContextImpl implements DnpContext {
     private Headers headers;
     private final ContextLogger logger;
     private PolicyClient policyClient;
+    private TLAuthzTokenClient tokenClient;
     private final TimerClient timerClient;
     private final SecretClient secretClient;
     private final TransportClient transportClient;
@@ -86,6 +88,7 @@ public class DnpContextImpl implements DnpContext {
         this.instanceCacheClient = new InstanceCacheClientImpl(builder.getModuleContext());
         this.secretClient = null;       // TODO
         this.metricClient = DefaultMetricRegistry.instance();
+        this.tokenClient = null;
     }
 
     /**
@@ -95,23 +98,28 @@ public class DnpContextImpl implements DnpContext {
      * @return The DnpContext
      */
     public Maybe<DnpContext> initialize(DnpContextBuilder builder) {
-        return TLAuthzTokenFactory.getInstance().getTokenClient(builder)
-                .flatMapMaybe(tokenClient -> {
-                    this.headers = new HeadersImpl(builder.getModuleContext(), builder.getHeader(), tokenClient,
-                            builder.getMpfContext(), builder.getLogger());
-                    this.policyClient = new DnpPolicyClientImpl(builder, tokenClient);
-                    return createWorldviewClient(builder.getVertx(), this.headers, builder.getModuleContext(),
-                            tokenClient, builder.getMemcachedClientDelegateMap());
-                })
+        return createTokenClient(builder).map(tc -> {
+            this.tokenClient = tc;
+            return this;
+        }).map(dnpContext -> {
+            this.headers = new HeadersImpl(builder.getModuleContext(), builder.getHeader(), this.tokenClient,
+                    builder.getMpfContext(), builder.getLogger());
+            this.policyClient = new DnpPolicyClientImpl(builder, this.tokenClient);
+            return this;
+        }).flatMapMaybe(dnpContext -> createSolutionClient(builder))
+                .map(solutionClient -> {
+                    this.solutionClient = solutionClient;
+                    return this;
+                }).flatMap(dnpContext -> createWorldviewClient(builder.getVertx(), this.headers,
+                        builder.getModuleContext(), this.tokenClient, builder.getMemcachedClientDelegateMap()))
                 .map(wv -> {
                     this.worldviewClient = wv;
                     return this;
-                })
-                .flatMap(ctx -> createSolutionClient(builder))
-                .map(sc -> {
-                    this.solutionClient = sc;
-                    return this;
                 });
+    }
+
+    private Single<TLAuthzTokenClient> createTokenClient(DnpContextBuilder builder) {
+        return TLAuthzTokenFactory.getInstance().getTokenClient(builder);
     }
 
     private Maybe<SolutionClientImpl> createSolutionClient(DnpContextBuilder builder) {
@@ -180,16 +188,16 @@ public class DnpContextImpl implements DnpContext {
         String dbName = String.format("%s-%s-db", appName, dataspace);
 
         return TLDBDelegatorsCache.getInstance()
-                                  .getClient(vertx, moduleContext, DbConfig.builder()
+                .getClient(vertx, moduleContext, DbConfig.builder()
                         .setDbName(dbName)
                         .setAppName(appName)
                         .setDataspace(dataspace)
                         .build())
-                                  .map(dlgt -> dlgt.setCacheAdapter(cacheAdapter)) //TLDBDelegator uses the Rx impl
-                                  .map(TLDBClientImpl::new)
-                                  .map(tldb -> tldb.setContext(this))
-                                  .map(TLDBClientImpl::initProcessorChain)
-                                  .map(tldb -> tldb.setAccessControlContext(tokenClient,
+                .map(dlgt -> dlgt.setCacheAdapter(cacheAdapter)) //TLDBDelegator uses the Rx impl
+                .map(TLDBClientImpl::new)
+                .map(tldb -> tldb.setContext(this))
+                .map(TLDBClientImpl::initProcessorChain)
+                .map(tldb -> tldb.setAccessControlContext(tokenClient,
                         moduleContext.isLinking(), moduleContext.getLinkingOff()));
     }
 
@@ -231,6 +239,10 @@ public class DnpContextImpl implements DnpContext {
                 .withDnpHeaderData(DnpHeaderDataAdapter.from(dnpContext.headers().event()))
                 .withContextLogger(dnpContext.log())
                 .withPolicyClient(dnpContext.policy())
+                .withSolutionClient(dnpContext.solution())
+                .withMessageClient(dnpContext.transport().messages())
+                .withEventClient(dnpContext.transport().events())
+                .withWvFactGenerationConfig(WvFactGenerationConfig.create(false, false))
                 .withWvAccessControls(WvAccessControls.create(tokenClient,
                         moduleContext.isLinking(),
                         moduleContext.getLinkingOff(),

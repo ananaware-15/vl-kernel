@@ -4,6 +4,10 @@ import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.policy.PolicyClient;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.transport.EventClient;
+import com.tracelink.dnp.api.context.transport.MessageClient;
+import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
@@ -11,6 +15,7 @@ import com.tracelink.dnp.sdk.context.policy.DnpPolicyClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -90,6 +95,9 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
         Mockito.when(dnpContextMock.policy()).thenReturn(dnpPolicyClientImplMock);
 
         TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null);
+
+        EventClient eventClientRxMock = Mockito.mock(EventClient.class);
+        SolutionClient solutionClientRxMock = Mockito.mock(SolutionClient.class);
         boolean isLinkingOn = true;
         Set<String> linkingOffObjectTypes = new HashSet<>();
 
@@ -114,6 +122,10 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
                 worldviewMetricRegistry,
                 schemaValidator,
                 dnpPolicyClientImplMock,
+                solutionClientRxMock,
+                eventClientRxMock,
+                Mockito.mock(MessageClient.class),
+                WvFactGenerationConfig.create(false, false),
                 wvAccessControls,
                 contextLogger,
                 moduleContext);

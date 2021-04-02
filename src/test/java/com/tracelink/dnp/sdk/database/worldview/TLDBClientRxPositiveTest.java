@@ -8,12 +8,12 @@ import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.js.rx.JavaScriptClientRx;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
-import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
@@ -22,12 +22,10 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
-import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.Data;
 import com.tracelink.dnp.pojos.common.transitionresponsev1.CommonTransitionResponseV1;
-import com.tracelink.dnp.pojos.workflowmanager.actiontransitionmessagev1.WorkflowManagerActionTransitionMessageV1;
 import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsresponsev1.GetNextWorkflowStateTransitionResponseData;
 import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsresponsev1.NextTransition;
 import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsresponsev1.WorkflowManagerGetNextWorkflowStateTransitionsResponseV1;
@@ -46,6 +44,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.database.worldview.util.MockDnpContextRx;
+import com.tracelink.dnp.sdk.database.worldview.util.TLDBProcessorChainRxBase;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
@@ -53,6 +52,7 @@ import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.Guid;
+import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
@@ -60,7 +60,6 @@ import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.After;
 import org.junit.Before;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -72,13 +71,11 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.buildSimpleDnpUserNameEQQuery;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.generateRandomDnpUsers;
-import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.randomDnpUser;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.MOCKING_READ_RESULT;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.assertTargetDeleteBatchResult;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.assertTargetDeleteResult;
@@ -96,6 +93,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
@@ -125,10 +123,11 @@ public class TLDBClientRxPositiveTest {
 
     private DbConfig dbConfig;
     private TLDBDelegator delegator;
-    private TLDBClientRx clientRx;
+    private TLDBProcessorChainRxBase clientRx;
     private TLDatabaseRx internalTLDB = spy(new TLDatabaseRxPositiveTestImp());
     private DnpContextRx dnpContext = spy(DnpContextRx.class);
     private MemcachedClientRx memcachedClient = Mockito.mock(MemcachedClientRx.class);
+    private SolutionClient solutionClient = spy(SolutionClient.class);
 
     @Before
     public void before() throws Exception {
@@ -153,7 +152,8 @@ public class TLDBClientRxPositiveTest {
         Whitebox.setInternalState(delegator, "internalDatabase", internalTLDB);
         when(internalTLDB.getSchema(anyString(), anyInt())).thenReturn(Single.just(TLDBTestUtils.getRegularJson()));
 
-        clientRx = new TLDBClientRxImpl(delegator);
+        clientRx = new TLDBProcessorChainRxBase(delegator);
+        clientRx = spy(clientRx);
         Whitebox.setInternalState(clientRx, "dnpContext", dnpContext);
         doReturn(spy(TransportClientRx.class)).when(dnpContext).transport();
         doReturn(spy(Headers.class)).when(dnpContext).headers();
@@ -167,6 +167,14 @@ public class TLDBClientRxPositiveTest {
         ConfigurationClient mockedConfigurationClient = mock(ConfigurationClient.class);
         when(mockedConfigurationClient.getValue(anyString(), any(), any())).thenReturn(true);
         when(dnpContext.configuration()).thenReturn(mockedConfigurationClient);
+
+        doReturn(Single.just(new PipelineRequestContextPack()))
+                .when(clientRx)
+                .requestProcessorChain(anyMap(), any(TLDBDelegator.WriteContextPack.class),
+                        any(TLDBDelegator.class));
+
+        doReturn(solutionClient).when(dnpContext).solution();
+        doReturn("solutionId").when(solutionClient).id();
 
         TestUtils.setupThreading();
     }
@@ -199,14 +207,14 @@ public class TLDBClientRxPositiveTest {
                 .sendTransition(any())).thenReturn(Single.just(response2));
         when(dnpContext.transport().messages().publishFact(anyString(), any())).thenReturn(Completable.complete());
         when(dnpContext.transport().events().send(anyString(), anyString(),
-            any(WorkflowManagerGetNextWorkflowStateTransitionsV2.class),
-            eq(WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class))).thenReturn(mockGetNextState());
+                any(WorkflowManagerGetNextWorkflowStateTransitionsV2.class),
+                eq(WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class))).thenReturn(mockGetNextState());
         when(dnpContext.transport().events().send(anyString(), anyString(),
-            any(WorkflowManagerGetTransitionConditionsV1.class),
-            eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
+                any(WorkflowManagerGetTransitionConditionsV1.class),
+                eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
         when(dnpContext.transport().events().send(anyString(), anyString(),
-            any(WorkflowManagerGetTransitionActionsV1.class),
-            eq(WorkflowManagerGetTransitionActionsResponseV1.class))).thenReturn(mockGetTransitionActionSnippetResponse());
+                any(WorkflowManagerGetTransitionActionsV1.class),
+                eq(WorkflowManagerGetTransitionActionsResponseV1.class))).thenReturn(mockGetTransitionActionSnippetResponse());
         when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse());
 
         WriteResult writeResult = clientRx
@@ -271,14 +279,14 @@ public class TLDBClientRxPositiveTest {
         when(dnpContext.transport().messages().publishFact(anyString(), any()))
                 .thenReturn(Completable.complete());
         when(dnpContext.transport().events().send(anyString(), anyString(),
-            any(WorkflowManagerGetNextWorkflowStateTransitionsV2.class),
-            eq(WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class))).thenReturn(mockGetNextState());
+                any(WorkflowManagerGetNextWorkflowStateTransitionsV2.class),
+                eq(WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class))).thenReturn(mockGetNextState());
         when(dnpContext.transport().events().send(anyString(), anyString(),
-            any(WorkflowManagerGetTransitionConditionsV1.class),
-            eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
+                any(WorkflowManagerGetTransitionConditionsV1.class),
+                eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
         when(dnpContext.transport().events().send(anyString(), anyString(),
-            any(WorkflowManagerGetTransitionActionsV1.class),
-            eq(WorkflowManagerGetTransitionActionsResponseV1.class))).thenReturn(mockGetTransitionActionSnippetResponse());
+                any(WorkflowManagerGetTransitionActionsV1.class),
+                eq(WorkflowManagerGetTransitionActionsResponseV1.class))).thenReturn(mockGetTransitionActionSnippetResponse());
         when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse());
         WriteResult writeResult = clientRx.saveOne(TLDBTestUtils.jsonWithState("TestSecondState", "newSub"), mockContext).blockingGet();
 
@@ -622,16 +630,16 @@ public class TLDBClientRxPositiveTest {
         List<CodeSnippetTypeDefinition> snippets = new ArrayList<>();
         snippets.add(new CodeSnippetTypeDefinition().withCodeSnippet("mockSnippet"));
         return Single.just(new WorkflowManagerGetTransitionConditionsResponseV1()
-            .withData(new GetTransitionConditionsResponseData()
-                .withCustomTransitionConditionSnippets(snippets)));
+                .withData(new GetTransitionConditionsResponseData()
+                        .withCustomTransitionConditionSnippets(snippets)));
     }
 
     private Single<WorkflowManagerGetTransitionActionsResponseV1> mockGetTransitionActionSnippetResponse() {
         List<com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.CodeSnippetTypeDefinition> snippets = new ArrayList<>();
         snippets.add(new com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.CodeSnippetTypeDefinition()
-            .withCodeSnippet("mockSnippet"));
+                .withCodeSnippet("mockSnippet"));
         return Single.just(new WorkflowManagerGetTransitionActionsResponseV1()
-            .withData(new ActionGetTransitionActionsResponseData().withCustomTransitionActionSnippets(snippets)));
+                .withData(new ActionGetTransitionActionsResponseData().withCustomTransitionActionSnippets(snippets)));
     }
 
     private Single<String> mockJavascriptResponse() {
@@ -642,7 +650,7 @@ public class TLDBClientRxPositiveTest {
         List<NextTransition> transitions = new ArrayList<>();
         transitions.add(new NextTransition().withBaseState("TestSecondState").withSubState("newSub"));
         return Single.just(new WorkflowManagerGetNextWorkflowStateTransitionsResponseV1()
-            .withData(new GetNextWorkflowStateTransitionResponseData()
-                .withTransitions(transitions)));
+                .withData(new GetNextWorkflowStateTransitionResponseData()
+                        .withTransitions(transitions)));
     }
 }

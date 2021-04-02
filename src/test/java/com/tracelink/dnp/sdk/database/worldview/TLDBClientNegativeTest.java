@@ -1,26 +1,30 @@
 package com.tracelink.dnp.sdk.database.worldview;
 
 import com.google.common.collect.Sets;
+import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.worldview.TLDBClient;
-import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.worldview.TLDBClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
+import com.tracelink.dnp.sdk.database.worldview.util.TLDBProcessorChainBase;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxNegativeTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.Guid;
+import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
+import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
@@ -33,6 +37,10 @@ import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.genera
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.randomDnpUser;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.spy;
 
 // TODO: add test case for getOneAfterTransaction() after it got implemented
 // TODO: add test case for getManyAfterTransaction() after it got implemented
@@ -60,8 +68,10 @@ public class TLDBClientNegativeTest {
 
     private DbConfig dbConfig;
     private TLDBDelegator delegator;
-    private TLDBClient client;
+    private TLDBProcessorChainBase client;
     private TLDatabaseRx internalTLDB = new TLDatabaseRxNegativeTestImp();
+    private DnpContext dnpContext = spy(DnpContext.class);
+    private SolutionClient solutionClient = spy(SolutionClient.class);
 
     @Before
     public void before() {
@@ -81,7 +91,17 @@ public class TLDBClientNegativeTest {
                 .build();
         Whitebox.setInternalState(delegator, "internalDatabase", internalTLDB);
 
-        client = new TLDBClientImpl(delegator);
+        client = new TLDBProcessorChainBase(delegator);
+        client = spy(client);
+        Whitebox.setInternalState(client, "dnpContext", dnpContext);
+
+        doReturn(Single.just(new PipelineRequestContextPack()))
+                .when(client)
+                .requestProcessorChain(anyMap(), any(TLDBDelegator.WriteContextPack.class),
+                        any(TLDBDelegator.class));
+
+        doReturn(solutionClient).when(dnpContext).solution();
+        doReturn("solutionId").when(solutionClient).id();
 
         TestUtils.setupThreading();
     }
@@ -181,6 +201,7 @@ public class TLDBClientNegativeTest {
             client.insertMany(generateRandomDnpUsers(3), mockWriteContext()).get();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
+            System.out.println(e.getMessage());
             assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.INSERT_MANY_ERROR_MSG));
         }
     }

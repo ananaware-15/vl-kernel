@@ -525,7 +525,6 @@ public class ElasticsearchClientJsTest extends JsTestBase {
 
     private JsQueryObject createQueryObject(String schemaId,
                                             String queryStringQuery) {
-
         return new JsQueryObject()
                 .withSchemaId(schemaId)
                 .withQueryStringQuery(queryStringQuery);
@@ -534,7 +533,6 @@ public class ElasticsearchClientJsTest extends JsTestBase {
     private JsQueryObject createQueryObjectWithNestedQuery(String schemaId,
                                             String queryStringQuery,
                                             Map<String, String> nestedQueries) {
-
         return new JsQueryObject()
                 .withSchemaId(schemaId)
                 .withQueryStringQuery(queryStringQuery)
@@ -548,7 +546,6 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                                                               Map<QueryStringParamKey, Object> queryStringParams,
                                                               int resultFrom,
                                                               int resultSize) {
-
         return new JsQueryObject()
                 .withSchemaId(schemaId)
                 .withQueryStringQuery(queryString)

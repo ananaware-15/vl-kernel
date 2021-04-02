@@ -156,4 +156,23 @@ public class MessageClientJs {
                 msUntilExecute, interval, intervalType);
         return jsJava.toCompletable(result);
     }
+
+    /**
+     * Cancels a previously submitted message timer.
+     *
+     * @param timerName Name of the timer being canceled
+     * @return Completable will indicate successful canceling of message timer
+     */
+    @JsFunction(description = "Cancels a previously submitted message timer. ",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "timerName",
+                            description = "Name of the timer being canceled")
+            },
+            returnType = @JsReturnType(type = Void.class))
+    @HostAccess.Export
+    public Value cancelMessageTimer(String timerName) {
+        var result = delegate.cancelMessageTimer(timerName);
+        return jsJava.toCompletable(result);
+    }
 }

@@ -257,7 +257,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-client</artifactId>
-            <version>5.11.1</version>
+            <version>5.11.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

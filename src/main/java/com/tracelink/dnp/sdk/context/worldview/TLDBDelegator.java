@@ -1723,11 +1723,11 @@ public class TLDBDelegator implements SchemaRepoObserver {
     /**
      * Gets the schema from LogicalDB for an objectType.
      *
-     * @param schemaId objectType schema
-     * @param version version of the schema
+     * @param objectType objectType
+     * @param version version of the objectType
      * @return An observable of the schema definition.
      */
-    public Single<String> getSchema(String schemaId, int version) {
-        return internalDatabase.getSchema(schemaId, version);
+    public Single<String> getSchema(String objectType, int version) {
+        return internalDatabase.getSchema(objectType, version);
     }
 }

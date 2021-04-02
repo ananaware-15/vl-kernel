@@ -221,10 +221,11 @@
         let r = []
             // current working dir
             .concat(parsePaths('file://', global.root.io.getCwd()))
+            // classpath resources
+            // do this before root so that internal modules such as 'uuid' are found before NPM packages of the same
+            .concat('jar://')
             // module root directory
             .concat(parsePaths('file://', global.root.io.getRootDirectory()))
-            // classpath resources
-            .concat('jar://')
 
         return r;
     };

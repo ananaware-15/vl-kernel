@@ -25,9 +25,10 @@ import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.utils.ResourceUtils;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.client.result.ReadResult;
+import com.tracelink.wv.client.result.WorldviewBatchWriteResult;
+import com.tracelink.wv.client.result.WriteResultEntry;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.VPackUtils;
 import com.tracelink.wv.utils.factgen.FactGenerator;
@@ -45,7 +46,6 @@ import org.apache.commons.lang3.tuple.MutablePair;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.Before;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.mockito.Mockito;
 import org.powermock.reflect.Whitebox;
@@ -55,8 +55,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
-import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.assertTargetDeleteBatchResult;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.MOCKING_READ_RESULT;
+import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.assertTargetDeleteBatchResult;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.assertTargetWriteBatchResult;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.assertTargetWriteResult;
 import static org.junit.Assert.assertEquals;
@@ -69,7 +69,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
-@Ignore
 public class TLDBProcessChainTest {
 
     private ContextLogger logger = DnpLoggerFactory.builder().createLogger("TLDBProcessChainTest");
@@ -173,8 +172,17 @@ public class TLDBProcessChainTest {
         doReturn(Single.just(readResult)).when(internalTLDB).getMany(any(), any());
     }
 
+    private void mockBatchWriteResult(com.tracelink.wv.client.result.WriteResult writeResult) {
+        WorldviewBatchWriteResult.Builder builder = WorldviewBatchWriteResult.builder();
+        for (WriteResultEntry entry : writeResult.getDocuments()) {
+            builder.addDocument(entry);
+        }
+        TLDatabaseRxPositiveTestImp.MOCKING_BATCH_WRITE_RESULT = builder.build();
+    }
+
     @Test
     public void insertOneProcessorChainTest() throws Exception {
+        mockBatchWriteResult(TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
         String dataModel = ResourceUtils.loadResource("data/tldb/response/dataModel.json");
         String businessRule = ResourceUtils.loadResource("data/tldb/businessRule/businessRules.json");
         Map<Pair<String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
@@ -203,6 +211,7 @@ public class TLDBProcessChainTest {
 
     @Test
     public void insertManyProcessorChainTest() throws Exception {
+        mockBatchWriteResult(TLDatabaseRxPositiveTestImp.MOCKING_MULTIPLE_WRITE_RESULT);
         String dataModel = ResourceUtils.loadResource("data/tldb/response/dataModel.json");
         String businessRule = ResourceUtils.loadResource("data/tldb/businessRule/businessRules.json");
         Map<Pair<String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
@@ -240,6 +249,7 @@ public class TLDBProcessChainTest {
 
     @Test
     public void saveOneProcessorChainTest() throws Exception {
+        mockBatchWriteResult(TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
         String dataModel = ResourceUtils.loadResource("data/tldb/response/dataModel.json");
         String businessRule = ResourceUtils.loadResource("data/tldb/businessRule/businessRules.json");
         Map<Pair<String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();

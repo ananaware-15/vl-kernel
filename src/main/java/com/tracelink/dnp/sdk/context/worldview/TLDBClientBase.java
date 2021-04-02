@@ -79,7 +79,7 @@ public abstract class TLDBClientBase {
         return new TLDBDelegator.WriteContextPack()
                 .setWriteContext(writeContext)
                 .setContextLogger(getContextLogger())
-                .setSolutionId("")
+                .setSolutionId(getSolutionId())
                 .setUserId(getUserId())
                 .setOwnerId(getOwnerId())
                 .setContextualOwnerId(getContextualOwnerId())

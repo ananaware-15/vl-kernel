@@ -119,7 +119,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wvcache-client</artifactId>
-            <version>1.4.0-integration-2021-1-wvcache-1-SNAPSHOT</version>
+            <version>1.4.0</version>
         </dependency>
 
         <dependency>
@@ -251,7 +251,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-client</artifactId>
-            <version>5.11.0-SNAPSHOT</version>
+            <version>5.11.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.github.java-json-tools</groupId>

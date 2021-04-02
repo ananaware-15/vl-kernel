@@ -3,6 +3,9 @@ package com.tracelink.dnp.sdk.context.worldview;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.policy.PolicyClient;
+import com.tracelink.dnp.api.context.transport.MessageClient;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
@@ -18,16 +21,21 @@ import java.util.Set;
  */
 public class S3ClientBuilder extends BaseS3ClientBuilder<S3ClientBuilder> {
     private static final Set<String> REQUIRED_FIELDS = Sets.newHashSet("policyClient");
+
+
+    //fields specific to S3Client
     private PolicyClient policyClient;
+    private MessageClient messageClient;
+    private EventClient eventClient;
 
     /**
      * Constructor. Vertx, ModuleContext, Headers, ContextLogger, and WvAccessControls are required
      * to construct a Builder.
      *
-     * @param vertx The vertx instance
-     * @param moduleContext moduleContext instance
-     * @param dnpHeaderData dnpHeaderData
-     * @param contextLogger logger instance
+     * @param vertx            The vertx instance
+     * @param moduleContext    moduleContext instance
+     * @param dnpHeaderData    dnpHeaderData
+     * @param contextLogger    logger instance
      * @param wvAccessControls the wvAccessControls to use
      */
     public S3ClientBuilder(Vertx vertx, ModuleContext moduleContext, DnpHeaderData dnpHeaderData,
@@ -42,6 +50,7 @@ public class S3ClientBuilder extends BaseS3ClientBuilder<S3ClientBuilder> {
 
     /**
      * Set the policyClient to use on this builder
+     *
      * @param policyClient the policy client to use
      * @return S3ClientBuilder
      */
@@ -50,11 +59,34 @@ public class S3ClientBuilder extends BaseS3ClientBuilder<S3ClientBuilder> {
         return this;
     }
 
+    public S3ClientBuilder withMessageClient(MessageClient messageClient) {
+        this.messageClient = messageClient;
+        return this;
+    }
+
     //getters
     public PolicyClient getPolicyClient() {
         return policyClient;
     }
 
+    /**
+     * Set the eventClient
+     *
+     * @param eventClient eventClient
+     * @return S3ClientBuilder
+     */
+    public S3ClientBuilder withEventClient(EventClient eventClient) {
+        this.eventClient = eventClient;
+        return this;
+    }
+
+    public EventClient getEventClient() {
+        return eventClient;
+    }
+
+    public MessageClient getMessageClient() {
+        return messageClient;
+    }
 
     /**
      * Builds an S3Client instance by passing this builder object to the
@@ -73,6 +105,9 @@ public class S3ClientBuilder extends BaseS3ClientBuilder<S3ClientBuilder> {
         return "S3ClientBuilder{"
                 + " contextLogger=" + this.getContextLogger()
                 + ", policyClient=" + this.getPolicyClient()
+                + ", messageClient=" + this.getMessageClient()
+                + ", solutionClient=" + this.getSolutionClient()
+                + ", eventClient=" + this.getEventClient()
                 + ", vertx=" + this.getVertx()
                 + ", schemaValidator=" + this.getSchemaValidator()
                 + ", worldviewMetricRegistry=" + this.getWorldviewMetricRegistry()

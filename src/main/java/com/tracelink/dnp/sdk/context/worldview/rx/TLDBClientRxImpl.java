@@ -72,11 +72,11 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
      * @return TLDBClientImpl
      */
     public TLDBClientRxImpl initProcessorChain() {
-        DEFAULT_LOGGER.info("TLDBClientRx: initializing ProcessorChain.");
+        getContextLogger().info("TLDBClientRx: initializing ProcessorChain.");
         tlCustomizationCache = TLCustomizationCache.getInstance();
-        writeRequestProcessorChain = new WriteRequestProcessorChain(dnpContext.log());
+        writeRequestProcessorChain = new WriteRequestProcessorChain(getContextLogger());
         tldbMetricRegistry = new TLDBMetricRegistry(TLDBClientRxImpl.class, getAppName());
-        DEFAULT_LOGGER.info("TLDBClientRx: ProcessorChain initialization is done.");
+        getContextLogger().info("TLDBClientRx: ProcessorChain initialization is done.");
         return this;
     }
 
@@ -393,5 +393,16 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                     }
                     return Single.just(pack);
                 });
+    }
+
+    /**
+     * Fetches a schema internally with schemaId and version.
+     *
+     * @param schemaId object type schema
+     * @param version data version for schema
+     * @return Single of schema definition
+     */
+    public Single<String> getSchema(String schemaId, int version) {
+        return dbRx.getSchema(schemaId, version);
     }
 }

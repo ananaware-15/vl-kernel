@@ -27,8 +27,15 @@ import org.elasticsearch.action.index.IndexRequest;
 import org.elasticsearch.action.update.UpdateRequest;
 import org.elasticsearch.client.RequestOptions;
 import org.elasticsearch.client.RestHighLevelClient;
+import org.elasticsearch.common.settings.Settings;
+import org.elasticsearch.common.xcontent.NamedXContentRegistry;
+import org.elasticsearch.common.xcontent.XContentFactory;
+import org.elasticsearch.common.xcontent.XContentParser;
+import org.elasticsearch.common.xcontent.XContentType;
 import org.elasticsearch.index.query.Operator;
 import org.elasticsearch.index.query.QueryStringQueryBuilder;
+import org.elasticsearch.search.SearchModule;
+import org.elasticsearch.search.builder.SearchSourceBuilder;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -615,5 +622,15 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 Stream.concat(keyValidationFailures.stream(), accessControlFailures.stream())
                         .collect(Collectors.toList());
         handleValidationFailures(failures);
+    }
+
+    protected void parseQuery(SearchSourceBuilder searchSourceBuilder, String query) throws IOException {
+        SearchModule searchModule = new SearchModule(Settings.EMPTY, false, Collections.emptyList());
+        XContentParser parser = XContentFactory
+                .xContent(XContentType.JSON)
+                .createParser(new NamedXContentRegistry(searchModule.getNamedXContents()),
+                        null,
+                        query);
+        searchSourceBuilder.parseXContent(parser);
     }
 }

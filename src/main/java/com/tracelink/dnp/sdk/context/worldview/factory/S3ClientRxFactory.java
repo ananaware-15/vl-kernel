@@ -46,7 +46,7 @@ public class S3ClientRxFactory extends ClientFactory {
         S3AsyncClient awsS3AsyncClient = (S3AsyncClient) coreClients.get(S3AsyncClient.class);
 
         TLCustomizationCache.getInstance().init(this.awsHub.getSchemaValidator(SchemaType.S3));
-        
+
         return s3ClientRxBuilder.withWorldviewMetricRegistry(worldviewMetricRegistry)
                                 .withSchemaValidator(this.awsHub.getSchemaValidator(SchemaType.S3))
                                 .withAwsClientConfiguration(this.awsClientConfiguration)

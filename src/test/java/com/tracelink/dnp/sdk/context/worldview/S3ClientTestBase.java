@@ -9,6 +9,7 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.JsonObject;
+import io.vertx.reactivex.core.Vertx;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.ClassRule;
@@ -31,6 +32,7 @@ import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
 
 import static java.lang.String.format;
+import static org.mockito.Mockito.mock;
 import static org.testcontainers.containers.localstack.LocalStackContainer.Service.S3;
 
 /**
@@ -49,7 +51,24 @@ public class S3ClientTestBase {
     public static LocalStackContainer localstack = new LocalStackContainer()
             .withServices(S3);
 
-    //these are used by each s3 client
+    public static final String APP_NAME = "app-name";
+    public static final String DATASPACE = "dataspace";
+    public static final String LICENSE_PLATE = "licensePlate";
+    public static final String LOCALIZATION_CODE = "localizationCode";
+    public static final String OWNER_ID = "ownerId";
+    public static final String AUTHZ_TOKEN = "authzToken";
+    public static final String PUBLISHER = "publisher";
+    public static final String EVENT_ID = "eventId";
+    public static final String PAYLOAD_URI = "payloadUri";
+    public static final long TIMESTAMP = 1000l;
+    public static final String EVENT_NAME = "eventName";
+    public static final String CORRELATION_ID = "correlationId";
+    public static final String FROM_METHOD = "fromMethod";
+    public static final boolean IS_MOCK = true;
+
+    public static final Vertx vertx = mock(Vertx.class);
+
+    // these are used by each s3 client
     public static ModuleContext moduleContext;
     public static ContextLogger contextLogger;
     public static AwsClientConfiguration awsClientConfiguration;
@@ -61,7 +80,7 @@ public class S3ClientTestBase {
     protected static S3AsyncClient awsAsyncS3Client;
 
     @Before
-    public void beforeEach() {
+    public void beforeEach() throws Exception {
         TestUtils.setupThreading();
     }
 

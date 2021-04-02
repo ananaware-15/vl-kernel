@@ -161,7 +161,7 @@ public class TLDatabaseRxPositiveTestImp implements TLDatabaseRx {
 
     @Override
     public Single<List<String>> getScopeIndexesFromQuery(com.tracelink.dnp.api.context.worldview.tldb.query.Query query,
-                                                         String s) {
+                String s) {
         return Single.just(List.of("index1"));
     }
 

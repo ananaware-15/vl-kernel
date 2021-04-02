@@ -3,6 +3,10 @@ package com.tracelink.dnp.sdk.context.worldview;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.transport.EventClient;
+import com.tracelink.dnp.api.context.transport.MessageClient;
+import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
@@ -10,6 +14,7 @@ import com.tracelink.dnp.sdk.context.policy.DnpPolicyClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -58,6 +63,8 @@ public class S3ClientImplTest extends S3ClientTestBase {
     private static MeterRegistry registry;
     private static DnpContext dnpContextMock;
     private static DnpPolicyClientImpl dnpPolicyClientImplMock;
+    private static EventClient eventClientMock;
+    private static SolutionClient solutionClientMock;
 
     private static S3Options s3Options;
 
@@ -109,6 +116,9 @@ public class S3ClientImplTest extends S3ClientTestBase {
         TLAuthzTokenClient tokenClientMock = Mockito.mock(TLAuthzTokenClient.class);
         Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
 
+        eventClientMock = Mockito.mock(EventClient.class);
+        solutionClientMock = Mockito.mock(SolutionClient.class);
+
         boolean isLinkingOn = false;
         Set<String> linkingOffObjectTypes = new HashSet<>();
 
@@ -124,6 +134,10 @@ public class S3ClientImplTest extends S3ClientTestBase {
                 worldviewMetricRegistry,
                 schemaValidator,
                 dnpPolicyClientImplMock,
+                solutionClientMock,
+                eventClientMock,
+                Mockito.mock(MessageClient.class),
+                WvFactGenerationConfig.create(false, false),
                 wvAccessControls,
                 contextLogger,
                 moduleContext);

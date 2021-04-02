@@ -176,6 +176,7 @@ public class WvAccessControlsTest {
         accessControlField.put(PROCESS_NETWORK_ID, StringUtils.EMPTY);
         accessControlField.put(SCHEMA_ID, "dnpHike");
         accessControlField.put(SCHEMA_VERSION, 1);
+        accessControlField.put(PARTNER_NETWORK_NODE_ID, partnerId);
 
         WvAccessControls wvAccessControls = WvAccessControls
                 .create(tlAuthzTokenClient,

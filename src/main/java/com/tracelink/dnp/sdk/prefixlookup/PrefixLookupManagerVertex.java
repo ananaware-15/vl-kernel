@@ -7,6 +7,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
+import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.redisclient.api.TLRedisClient;
 import com.tracelink.redisclient.exception.KeyNotFoundException;
 import com.tracelink.redisclient.exception.TLRedisClientException;
@@ -214,7 +215,9 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager, PrefixLoo
         }
 
         String key = StringUtils.joinWith(COLON_DELIMITER, appName, owner, messageService, messageType);
-        return getMsgHandlerPrefix(key)
+        return PropertiesUtils.disableRouting()
+                ? Single.just("")
+                : getMsgHandlerPrefix(key)
                 .onErrorResumeNext(err -> {
                     if (!isDecider) {
                         contextLogger.warn("Could not find a prefix for owner {}", owner);

@@ -271,12 +271,6 @@
         </dependency>
 
         <dependency>
-            <groupId>com.tracelink</groupId>
-            <artifactId>lib-wv-utils</artifactId>
-            <version>1.13.0</version>
-        </dependency>
-
-        <dependency>
             <groupId>com.google.guava</groupId>
             <artifactId>guava</artifactId>
             <version>27.0.1-jre</version>

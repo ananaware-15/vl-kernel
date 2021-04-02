@@ -5,8 +5,8 @@
   "provider": "tracelink",
   "buildName":  "1.0.0-SNAPSHOT",
   "moduleName": "module-test",
-  "moduleType": "javascript",
-  "appName": "tlqe-jswvtestapp",
+  "moduleType": "java",
+  "appName": "test",
   "deployedAt": ".",
   "moduleConfigMap": {
     "s3bucket": "platinum-olymtest03-dnp-dynamic",

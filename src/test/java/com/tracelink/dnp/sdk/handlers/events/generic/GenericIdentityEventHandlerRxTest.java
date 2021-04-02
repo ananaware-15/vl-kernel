@@ -79,16 +79,16 @@ public class GenericIdentityEventHandlerRxTest {
         assertThat(exCaptor.getValue().getMessage(), is("'id' missing"));
     }
 
-    
+
     @Test
     public void processEventSuccess() throws JsonProcessingException {
 
         PowerMockito.mockStatic(IdentityCache.class);
-        BDDMockito.given(IdentityCache.getIdentityAttributes(isA(String.class), 
+        BDDMockito.given(IdentityCache.getIdentityAttributes(isA(String.class),
                 any(EventClientRx.class),
                 any(ContextLogger.class)))
                 .willReturn(Single.just(List.of("attr1", "attr3_dataAttr1", "attr4_dataAttr3")));
-        
+
         String dataObject = "MockMe";
         GenericIdentityEventHandlerRx handler = new GenericIdentityEventHandlerRx(dataObject);
 
@@ -109,7 +109,7 @@ public class GenericIdentityEventHandlerRxTest {
 
         GenericIdentityEventHandlerRx handlerSpy = Mockito.spy(handler);
         Mockito.doReturn(wvClientRxMock).when(handlerSpy).createWvClient(context);
-        
+
         handlerSpy.processEvent(context, event).test()
                 .assertValue(r -> {
                     String identity = (String) r.get("identity");

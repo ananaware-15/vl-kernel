@@ -38,36 +38,46 @@ public class IdentityCache {
     }
 
     /**
-     * Retrieve the Solution ID from the local cache, or NAA (via non-RX call) if it is not present in the cache.
+     * Retrieve the list of identity attributes for a given object type from the local cache, or MDM
+     * if it is not present in the cache.
      *
-     * @param dataObject          - dataObject
-     * @param eventClient       - Non-RX Event Client
-     * @param logger            - Context logger
-     * @return The Solution ID
+     * @param dataObject    dataObject
+     * @param eventClientRx Rx Event Client
+     * @param logger        Context logger
+     * @return List of identity attributes
      */
     public static Single<List<String>> getIdentityAttributes(String dataObject,
-                                                             EventClientRx eventClient,
+                                                             EventClientRx eventClientRx,
                                                              ContextLogger logger) {
 
         if (PropertiesUtils.isLocal()) {
             return Single.just(DUMMY_LOCAL_IDENTITY);
         } else {
             return Single.defer(() -> Single.just(INSTANCE.identityCache.getIfPresent(dataObject)))
-                    .onErrorResumeNext(ex -> getModelObjectTreeFromMDM(dataObject, eventClient, logger)
+                    .onErrorResumeNext(ex -> getModelObjectTreeFromMDM(dataObject, eventClientRx, logger)
                             .doOnSuccess(id -> INSTANCE.identityCache.put(dataObject, id)))
                     .doOnError(ex -> logger.error("Failed to retrieve identity", ex));
         }
     }
 
+    /**
+     * Retrieve model object tree from MDM. Note that when calling generateRequest, even though it has schemaId
+     * as a parameter, we pass in dataObject since the MDM requires version to be included in the schemaId
+     *
+     * @param dataObject    dataObject
+     * @param eventClientRx Rx Event Client
+     * @param logger        Context logger
+     * @return List of identity attributes
+     */
     private static Single<List<String>> getModelObjectTreeFromMDM(String dataObject,
-                                                                  EventClientRx eventClient,
+                                                                  EventClientRx eventClientRx,
                                                                   ContextLogger logger) {
 
         String appName = EnvironmentUtils.getNamespace().startsWith("olym") ? APP_NAME : SMDM_APP_NAME;
 
         return Single.defer(() -> Single.just(generateRequest(dataObject)))
                 .doOnSuccess(req -> logger.debug("Sending request to {}: {}", appName, req))
-                .flatMap(req -> eventClient.send(EVENT_NAME, appName, req,
+                .flatMap(req -> eventClientRx.send(EVENT_NAME, appName, req,
                         MetadataManagerGetModelObjectTreeResponseV1.class))
                 .doOnSuccess(resp -> logger.debug("Received response from {}: {}", appName, resp))
                 .map(IdentityCache::parseIdentityAttributes)
@@ -97,6 +107,14 @@ public class IdentityCache {
         return identityAttributes;
     }
 
+    /**
+     * Parse identity attributes from object tree by checking if the DisplayIdentity property of an attribute is true
+     * If the attribute contains Typedef property, it is a subtree and we need to recurse it down
+     *
+     * @param attributes         attributes/fields of a given object type
+     * @param fieldPrefix        the attribute name of the root of the subtree
+     * @param identityAttributes List of identity attributes discovered
+     */
     private static void getIdentityAttributesFromObjectTree(List<ActionAttributeAuditInfoTypeDef> attributes,
                                                             String fieldPrefix,
                                                             List<String> identityAttributes) {
@@ -113,7 +131,7 @@ public class IdentityCache {
                     }
                 });
     }
-    
+
     private static MetadataManagerGetModelObjectTreeV1 generateRequest(
             String schemaId) {
         return new MetadataManagerGetModelObjectTreeV1().withSchemaId(schemaId)

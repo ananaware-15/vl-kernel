@@ -79,21 +79,21 @@ public class IdentityCacheTest {
     }
 
     private MetadataManagerGetModelObjectTreeResponseV1 createTestModelObjectTree() {
-        
-        var attr1  = new ActionAttributeAuditInfoTypeDef().withName("attr1").withDisplayIdentity(true);
-        var attr2  = new ActionAttributeAuditInfoTypeDef().withName("attr2").withDisplayIdentity(true);
 
-        var dataAttr1  = new ActionAttributeAuditInfoTypeDef().withName("dataAttr1").withDisplayIdentity(true);
-        var dataAttr2  = new ActionAttributeAuditInfoTypeDef().withName("dataAttr2").withDisplayIdentity(false);
+        var attr1 = new ActionAttributeAuditInfoTypeDef().withName("attr1").withDisplayIdentity(true);
+        var attr2 = new ActionAttributeAuditInfoTypeDef().withName("attr2").withDisplayIdentity(true);
+
+        var dataAttr1 = new ActionAttributeAuditInfoTypeDef().withName("dataAttr1").withDisplayIdentity(true);
+        var dataAttr2 = new ActionAttributeAuditInfoTypeDef().withName("dataAttr2").withDisplayIdentity(false);
         var attr3TypeDef = new ActionAuditInfoTypeDefTypeDef().withAttributes(List.of(dataAttr1, dataAttr2));
         var attr3 = new ActionAttributeAuditInfoTypeDef().withName("attr3").withTypedef(attr3TypeDef);
-        
-        var dataAttr3  = new ActionAttributeAuditInfoTypeDef().withName("dataAttr3").withDisplayIdentity(true);
-        var dataAttr4  = new ActionAttributeAuditInfoTypeDef().withName("dataAttr4").withDisplayIdentity(false);
+
+        var dataAttr3 = new ActionAttributeAuditInfoTypeDef().withName("dataAttr3").withDisplayIdentity(true);
+        var dataAttr4 = new ActionAttributeAuditInfoTypeDef().withName("dataAttr4").withDisplayIdentity(false);
         var attr4TypeDef = new ActionAuditInfoTypeDefTypeDef().withAttributes(List.of(dataAttr3, dataAttr4));
         var attr4 = new ActionAttributeAuditInfoTypeDef().withName("attr4").withTypedef(attr4TypeDef);
 
-        var attr5  = new ActionAttributeAuditInfoTypeDef().withName("attr5");
+        var attr5 = new ActionAttributeAuditInfoTypeDef().withName("attr5");
 
 
         return new MetadataManagerGetModelObjectTreeResponseV1()

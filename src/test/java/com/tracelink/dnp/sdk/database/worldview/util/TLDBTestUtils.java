@@ -33,7 +33,7 @@ import static org.junit.Assert.assertTrue;
 public class TLDBTestUtils {
 
     public static final String DNP_USER = ResourceUtils.loadResource("/data/tldb/dnp-user.json");
-    public static final String DNP_USER_SCHEMA_ID = "wv:dnp-user-schema:v1.json";
+    public static final String DNP_USER_SCHEMA_ID = "wv:dnp-user-schema";
     public static final String DNP_USER_NAME_INDEX = "index-username";
 
     public static final String DOG_LUCENE = ResourceUtils.loadResource("/data/tldb/dog-lucene.json");

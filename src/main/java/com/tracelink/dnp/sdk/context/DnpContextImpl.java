@@ -198,6 +198,7 @@ public class DnpContextImpl implements DnpContext {
                                   .map(dlgt -> dlgt.setCacheAdapter(cacheAdapter)) //TLDBDelegator uses the Rx impl
                                   .map(TLDBClientImpl::new)
                                   .map(tldb -> tldb.setContext(this))
+                                  .map(TLDBClientImpl::initProcessorChain)
                                   .map(tldb -> tldb.setAccessControlContext(tokenClient,
                         moduleContext.isLinking(), moduleContext.getLinkingOff()));
     }

@@ -66,6 +66,7 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
         schemas.add(userSchemaStr);
 
         schemaValidator = new SchemaValidator(SchemaType.S3);
+
         Try.run(() -> {
             // init schema validator
             schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(schemas).get());

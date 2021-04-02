@@ -108,7 +108,7 @@ public class JsQueryObject {
             builder.withAggregationQuery(json.getString("aggregationQuery"));
         }
         if (json.getString("sortingQuery") != null) {
-            builder.withSortingQuery(json.getString("aggregationQuery"));
+            builder.withSortingQuery(json.getString("sortingQuery"));
         }
         if (json.getInteger("resultFrom") != null) {
             builder.withResultFrom(json.getInteger("resultFrom"));

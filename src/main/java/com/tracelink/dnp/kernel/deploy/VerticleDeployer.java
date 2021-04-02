@@ -224,6 +224,7 @@ public class VerticleDeployer {
         jvf.init(vertx.getDelegate());
         TLLoaderManager.ClassLoaderHolder holder = loaderManager.getClassLoader(dd);
         ClassLoader loader = holder != null ? holder.getLoader() : getCurrentClassLoader();
+        String moduleKey = ModuleContextUtils.getModuleKey(dd.getModuleContext());
 
         final Promise<Callable<Verticle>> p = Promise.promise();
         try {
@@ -241,7 +242,10 @@ public class VerticleDeployer {
                 .map(verticle -> (TLApplicationVerticle) verticle)
                 .doOnSuccess(verticle -> verticle.setMessageRegistries(pipelineManagerRegistry,
                         messageHandlerRegistry))
-                .flatMap(verticle -> vertx.rxDeployVerticle(verticle, dd.getDeploymentOptions()))
+                .flatMap(verticle -> vertx.rxDeployVerticle(verticle, dd.getDeploymentOptions())
+                        .doOnSuccess(s -> {
+                            dd.withDeployedVerticle(verticle);
+                        }))
                 .doOnSuccess(id -> {
                     if (holder != null) {
                         holder.setDeploymentId(id);

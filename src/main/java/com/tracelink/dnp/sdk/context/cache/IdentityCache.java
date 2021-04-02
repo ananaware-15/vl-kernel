@@ -25,7 +25,7 @@ public class IdentityCache {
     private static final long TIME_TO_LIVE = 30;
     private static final String APP_NAME = "metadata-manager";
     private static final String SMDM_APP_NAME = "secondary-metadata-manager";
-    private static final String EVENT_NAME = APP_NAME + ":get-object-model-tree:v1";
+    private static final String EVENT_NAME = APP_NAME + ":get-model-object-tree:v1";
 
     private final Cache<String, List<String>> identityCache;
 

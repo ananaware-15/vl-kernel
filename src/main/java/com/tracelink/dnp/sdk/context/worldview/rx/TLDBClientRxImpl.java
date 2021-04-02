@@ -394,9 +394,4 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                     return Single.just(pack);
                 });
     }
-
-    @Override
-    public Single<String> getSchema(String objectType, int version) {
-        return dbRx.getSchema(objectType, version);
-    }
 }

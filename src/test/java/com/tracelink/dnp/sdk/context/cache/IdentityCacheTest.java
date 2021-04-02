@@ -22,7 +22,7 @@ import static org.mockito.ArgumentMatchers.isA;
 
 public class IdentityCacheTest {
 
-    private static final String SCHEMA_ID = "schemaId";
+    private static final String DATA_OBJECT = "dataObject";
 
     @BeforeClass
     public static void before() {
@@ -44,7 +44,7 @@ public class IdentityCacheTest {
                 any(MetadataManagerGetModelObjectTreeV1.class), any(Class.class)))
                 .thenReturn(Single.just(createTestModelObjectTree()));
 
-        IdentityCache.getIdentityAttributes(SCHEMA_ID,
+        IdentityCache.getIdentityAttributes(DATA_OBJECT,
                 mockedEventClient, mockedContextLogger)
                 .doOnSuccess(attrList -> { // retrieved item not yet in cache
                     assertEquals(4, attrList.size());
@@ -60,7 +60,7 @@ public class IdentityCacheTest {
                 .test()
                 .assertNoErrors();
 
-        IdentityCache.getIdentityAttributes(SCHEMA_ID,
+        IdentityCache.getIdentityAttributes(DATA_OBJECT,
                 mockedEventClient, mockedContextLogger)
                 .doOnSuccess(
                         attrList -> { // retrieved item not yet in cache

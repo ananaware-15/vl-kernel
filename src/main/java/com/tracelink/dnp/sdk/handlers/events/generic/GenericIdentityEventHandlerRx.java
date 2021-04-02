@@ -52,10 +52,10 @@ public class GenericIdentityEventHandlerRx extends GenericEventHandlerRx {
                                                       DnpContextRx context,
                                                       String id) {
 
-        return IdentityCache.getIdentityAttributes(schemaId, context.transport().events() , context.log())
+        return IdentityCache.getIdentityAttributes(dataObject, context.transport().events() , context.log())
                 .map(idAttributes -> {
                     if (idAttributes.isEmpty()) {
-                        return new GenericTLObject().with("identity", schemaId + id);
+                        return new GenericTLObject().with("identity", dataObject + "_" + id);
                     } else {
                         return new GenericTLObject().with("identity",
                                 idAttributes.stream()

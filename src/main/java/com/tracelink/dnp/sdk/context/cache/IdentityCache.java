@@ -40,32 +40,32 @@ public class IdentityCache {
     /**
      * Retrieve the Solution ID from the local cache, or NAA (via non-RX call) if it is not present in the cache.
      *
-     * @param schemaId          - schemaId
+     * @param dataObject          - dataObject
      * @param eventClient       - Non-RX Event Client
      * @param logger            - Context logger
      * @return The Solution ID
      */
-    public static Single<List<String>> getIdentityAttributes(String schemaId,
+    public static Single<List<String>> getIdentityAttributes(String dataObject,
                                                              EventClientRx eventClient,
                                                              ContextLogger logger) {
 
         if (PropertiesUtils.isLocal()) {
             return Single.just(DUMMY_LOCAL_IDENTITY);
         } else {
-            return Single.defer(() -> Single.just(INSTANCE.identityCache.getIfPresent(schemaId)))
-                    .onErrorResumeNext(ex -> getModelObjectTreeFromMDM(schemaId, eventClient, logger)
-                            .doOnSuccess(id -> INSTANCE.identityCache.put(schemaId, id)))
+            return Single.defer(() -> Single.just(INSTANCE.identityCache.getIfPresent(dataObject)))
+                    .onErrorResumeNext(ex -> getModelObjectTreeFromMDM(dataObject, eventClient, logger)
+                            .doOnSuccess(id -> INSTANCE.identityCache.put(dataObject, id)))
                     .doOnError(ex -> logger.error("Failed to retrieve identity", ex));
         }
     }
 
-    private static Single<List<String>> getModelObjectTreeFromMDM(String schemaId,
-                                                               EventClientRx eventClient,
-                                                               ContextLogger logger) {
+    private static Single<List<String>> getModelObjectTreeFromMDM(String dataObject,
+                                                                  EventClientRx eventClient,
+                                                                  ContextLogger logger) {
 
         String appName = EnvironmentUtils.getNamespace().startsWith("olym") ? APP_NAME : SMDM_APP_NAME;
 
-        return Single.defer(() -> Single.just(generateRequest(schemaId)))
+        return Single.defer(() -> Single.just(generateRequest(dataObject)))
                 .doOnSuccess(req -> logger.debug("Sending request to {}: {}", appName, req))
                 .flatMap(req -> eventClient.send(EVENT_NAME, appName, req,
                         MetadataManagerGetModelObjectTreeResponseV1.class))

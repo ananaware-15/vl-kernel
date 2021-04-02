@@ -27,8 +27,15 @@ import org.elasticsearch.action.index.IndexRequest;
 import org.elasticsearch.action.update.UpdateRequest;
 import org.elasticsearch.client.RequestOptions;
 import org.elasticsearch.client.RestHighLevelClient;
+import org.elasticsearch.common.settings.Settings;
+import org.elasticsearch.common.xcontent.NamedXContentRegistry;
+import org.elasticsearch.common.xcontent.XContentFactory;
+import org.elasticsearch.common.xcontent.XContentParser;
+import org.elasticsearch.common.xcontent.XContentType;
 import org.elasticsearch.index.query.Operator;
 import org.elasticsearch.index.query.QueryStringQueryBuilder;
+import org.elasticsearch.search.SearchModule;
+import org.elasticsearch.search.builder.SearchSourceBuilder;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -178,7 +185,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                         + "for doc id: " + payloadDocId + " schema version: " + indexedSchemaVersion);
             }
 
-            checkImmutableStringField(schema, PARTNER_NODE_ID, indexedDocMap, payloadDocMap)
+            checkImmutableStringField(schema, PARTNER_NETWORK_NODE_ID, indexedDocMap, payloadDocMap)
                     .ifPresent(errorMessages::add);
             checkImmutableStringField(schema, PROCESS_NETWORK_ID, indexedDocMap, dnpHeaderData.getProcessNetworkId())
                     .ifPresent(errorMessages::add);
@@ -241,8 +248,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
         var schemaId = indexedDoc.get(SCHEMA_ID).toString();
         var dataMap = (HashMap<String, String>) (indexedDoc.get(schemaId));
-        if (dataMap.get(PARTNER_NODE_ID) != null) {
-            accessControlFields.put(PARTNER_NODE_ID, dataMap.get(PARTNER_NODE_ID));
+        if (dataMap.get(PARTNER_NETWORK_NODE_ID) != null) {
+            accessControlFields.put(PARTNER_NETWORK_NODE_ID, dataMap.get(PARTNER_NETWORK_NODE_ID));
         }
         if (dataMap.get(PROCESS_NETWORK_ID) != null) {
             accessControlFields.put(PROCESS_NETWORK_ID, dataMap.get(PROCESS_NETWORK_ID));
@@ -320,9 +327,9 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
     protected Map<Boolean, List<ElasticsearchValidationResult>> getKeyValidationResult(List<String> keys) {
         return keys.stream()
                 .map(key -> {
-                    if (key.contains(DOC_ID_SEPARATOR) && key.split(DOC_ID_SEPARATOR).length == 2) {
+                    if (key.contains(DOC_ID_SEPARATOR) && key.split(DOC_ID_SEPARATOR).length == 5) {
                         return new ElasticsearchValidationResult(key,
-                                Try.of(() -> JsonObject.of(Map.of("docId", generateDocId(key)))));
+                                Try.of(() -> JsonObject.of(Map.of("docId", key))));
                     } else {
                         return new ElasticsearchValidationResult(key,
                                 Try.failure(new BadRequestException(
@@ -470,9 +477,9 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
     }
 
 
-    private String injectPartnerAccessControl(String schemaId, Set<String> partnerNodeId) {
-        StringBuilder sb = new StringBuilder(" AND " + schemaId + "." + PARTNER_NODE_ID + ":(");
-        Iterator<String> itr = partnerNodeId.iterator();
+    private String injectPartnerAccessControl(String schemaId, Set<String> partnerNetworkNodeId) {
+        StringBuilder sb = new StringBuilder(" AND " + schemaId + "." + PARTNER_NETWORK_NODE_ID + ":(");
+        Iterator<String> itr = partnerNetworkNodeId.iterator();
         if (itr.hasNext()) {
             sb.append(itr.next());
         }
@@ -589,13 +596,6 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         }
     }
 
-    protected String generateDocId(String key) {
-        String[] parts = key.split(DOC_ID_SEPARATOR);
-        String schemaId = parts[0];
-        String id = parts[1];
-        return generateDocId(schemaId, id);
-    }
-
     protected String generateDocId(String schemaId, String id) {
         return String.join(DOC_ID_SEPARATOR, ownerId, application, dataspace, schemaId, id);
     }
@@ -622,5 +622,15 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 Stream.concat(keyValidationFailures.stream(), accessControlFailures.stream())
                         .collect(Collectors.toList());
         handleValidationFailures(failures);
+    }
+
+    protected void parseQuery(SearchSourceBuilder searchSourceBuilder, String query) throws IOException {
+        SearchModule searchModule = new SearchModule(Settings.EMPTY, false, Collections.emptyList());
+        XContentParser parser = XContentFactory
+                .xContent(XContentType.JSON)
+                .createParser(new NamedXContentRegistry(searchModule.getNamedXContents()),
+                        null,
+                        query);
+        searchSourceBuilder.parseXContent(parser);
     }
 }

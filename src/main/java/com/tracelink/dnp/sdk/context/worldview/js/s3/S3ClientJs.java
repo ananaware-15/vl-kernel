@@ -962,7 +962,7 @@ public class S3ClientJs {
         }
 
         var result = delegate.generatePresignedUrl(presignedRequest);
-        return jsJava.toPromiseJson(result);
+        return jsJava.toPromiseString(result);
     }
 
     /**

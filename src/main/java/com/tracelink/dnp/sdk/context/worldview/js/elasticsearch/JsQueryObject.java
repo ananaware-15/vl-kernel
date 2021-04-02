@@ -21,6 +21,7 @@ public class JsQueryObject {
     private String queryStringQuery;
     private Map<String, String> nestedQueries = new HashMap<>();
     private String aggregationQuery;
+    private String sortingQuery;
     private int resultFrom;
     private int resultSize;
     private Map<QueryStringParamKey, Object> queryStringParams = new HashMap<>();
@@ -106,6 +107,9 @@ public class JsQueryObject {
         if (json.getString("aggregationQuery") != null) {
             builder.withAggregationQuery(json.getString("aggregationQuery"));
         }
+        if (json.getString("sortingQuery") != null) {
+            builder.withSortingQuery(json.getString("sortingQuery"));
+        }
         if (json.getInteger("resultFrom") != null) {
             builder.withResultFrom(json.getInteger("resultFrom"));
         }
@@ -171,6 +175,20 @@ public class JsQueryObject {
 
     public JsQueryObject withAggregationQuery(String aggregationQuery) {
         this.aggregationQuery = aggregationQuery;
+        return this;
+    }
+
+    @JsProperty(type = String.class,
+            name = "sortingQuery",
+            description = "The sorting query")
+    @JsonInclude(JsonInclude.Include.NON_DEFAULT)
+    @JsonProperty("sortingQuery")
+    public String getSortingQuery() {
+        return sortingQuery;
+    }
+
+    public JsQueryObject withSortingQuery(String sortingQuery) {
+        this.sortingQuery = sortingQuery;
         return this;
     }
 

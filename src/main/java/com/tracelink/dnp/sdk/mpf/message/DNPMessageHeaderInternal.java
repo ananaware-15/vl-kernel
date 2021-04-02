@@ -22,6 +22,8 @@ public class DNPMessageHeaderInternal {
     private String appName;
     private String dataSpace;
     private String processNetworkId;
+    private String partnerNetworkNodeId;
+    private String businessObjectTypeId;
     private String contextualOwner;
     private String authzToken;
     private String spanId;
@@ -84,6 +86,22 @@ public class DNPMessageHeaderInternal {
         this.processNetworkId = processNetworkId;
     }
 
+    public String getPartnerNetworkNodeId() {
+        return partnerNetworkNodeId;
+    }
+
+    public void setPartnerNetworkNodeId(String partnerNetworkNodeId) {
+        this.partnerNetworkNodeId = partnerNetworkNodeId;
+    }
+
+    public String getBusinessObjectTypeId() {
+        return businessObjectTypeId;
+    }
+
+    public void setBusinessObjectTypeId(String businessObjectTypeId) {
+        this.businessObjectTypeId = businessObjectTypeId;
+    }
+
     public String getContextualOwner() {
         return contextualOwner;
     }
@@ -139,6 +157,8 @@ public class DNPMessageHeaderInternal {
                 + ", appName='" + appName + '\''
                 + ", dataSpace='" + dataSpace + '\''
                 + ", processNetworkId='" + processNetworkId + '\''
+                + ", partnerNetworkNodeId='" + partnerNetworkNodeId + '\''
+                + ", businessObjectTypeId='" + businessObjectTypeId + '\''
                 + ", contextualOwner='" + contextualOwner + '\''
                 + ", spanId='" + spanId + '\''
                 + ", traceId='" + traceId + '\''

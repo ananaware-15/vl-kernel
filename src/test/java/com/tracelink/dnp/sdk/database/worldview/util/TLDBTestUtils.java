@@ -30,7 +30,7 @@ import static org.junit.Assert.assertTrue;
 public class TLDBTestUtils {
 
     public static final String DNP_USER = ResourceUtils.loadResource("/data/tldb/dnp-user.json");
-    public static final String DNP_USER_SCHEMA_ID = "wv:dnp-user-schema:v1.json";
+    public static final String DNP_USER_SCHEMA_ID = "wv:dnp-user-schema";
     public static final String DNP_USER_NAME_INDEX = "index-username";
 
     public static final String DOG_LUCENE = ResourceUtils.loadResource("/data/tldb/dog-lucene.json");
@@ -224,6 +224,8 @@ public class TLDBTestUtils {
     public static String getRegularJson() {
         return "{\n"
                 + "\t\"id\": \"123\",\n"
+                + "\t\"schemaId\": \"test-workflow:testDocument\",\n"
+                + "\t\"schemaVersion\": 1,\n"
                 + "\t\"objectType\": \"owner:type:v1\",\n"
                 + "    \"data\": {\n"
                 + "    \t\"stuff\": \"" + randomKey() + "\"\n"
@@ -234,6 +236,8 @@ public class TLDBTestUtils {
     public static String jsonWithState(String baseState, String subState) {
         return "{\n"
                 + "\t\"id\": \"123\",\n"
+                + "\t\"schemaId\": \"test-workflow:testDocument\",\n"
+                + "\t\"schemaVersion\": 1,\n"
                 + "\t\"objectType\": \"workflow:object:v1\",\n"
                 + "\t\"currentBaseState\": \"" + baseState + "\",\n"
                 + "\t\"currentSubState\": \"" + subState + "\"\n"

@@ -4,6 +4,10 @@ import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.policy.PolicyClient;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.transport.EventClient;
+import com.tracelink.dnp.api.context.transport.MessageClient;
+import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
@@ -11,6 +15,7 @@ import com.tracelink.dnp.sdk.context.policy.DnpPolicyClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -66,6 +71,7 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
         schemas.add(userSchemaStr);
 
         schemaValidator = new SchemaValidator(SchemaType.S3);
+
         Try.run(() -> {
             // init schema validator
             schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(schemas).get());
@@ -89,6 +95,9 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
         Mockito.when(dnpContextMock.policy()).thenReturn(dnpPolicyClientImplMock);
 
         TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null);
+
+        EventClient eventClientRxMock = Mockito.mock(EventClient.class);
+        SolutionClient solutionClientRxMock = Mockito.mock(SolutionClient.class);
         boolean isLinkingOn = true;
         Set<String> linkingOffObjectTypes = new HashSet<>();
 
@@ -102,7 +111,7 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
         metadata.put("schemaId", "user-schema.json");
         metadata.put("schemaVersion", "1");
         metadata.put("ownerId", "tracelink");
-        metadata.put("partnerNodeId", ownerId);
+        metadata.put("partnerNetworkNodeId", ownerId);
 
         S3ClientImpl client = new S3ClientImpl(
                 Vertx.vertx(),
@@ -113,6 +122,10 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
                 worldviewMetricRegistry,
                 schemaValidator,
                 dnpPolicyClientImplMock,
+                solutionClientRxMock,
+                eventClientRxMock,
+                Mockito.mock(MessageClient.class),
+                WvFactGenerationConfig.create(false, false),
                 wvAccessControls,
                 contextLogger,
                 moduleContext);
@@ -188,7 +201,7 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
                 .put("schemaId", "user-schema.json")
                 .put("schemaVersion", 1)
                 .put("data", new JsonObject()
-                        .put("partnerNodeId", ownerId)
+                        .put("partnerNetworkNodeId", ownerId)
                         .put("firstName", "Mickey")
                         .put("lastName", "Mouse")
                         .put("phone", "1234567890")

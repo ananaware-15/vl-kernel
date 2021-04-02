@@ -660,8 +660,9 @@ public class S3ClientJsTest extends JsTestBase {
                 .withKeyRelative("testObject")
                 .withSignatureValidityInMins(10);
 
+        String mockPresignedUrl = "mock-presigned-url-to-get-object";
         PowerMockito.when(s3Client.generatePresignedUrl(any())).thenAnswer(inv -> {
-            return Single.just("mock-presigned-url-to-get-object");
+            return Single.just(mockPresignedUrl);
         });
 
         String event = createEvent("generatePresignedUrl",
@@ -670,8 +671,7 @@ public class S3ClientJsTest extends JsTestBase {
         jsEntity.asyncExecute(event)
                 .doOnSuccess(resp -> {
                     assertThat(resp, is(not(emptyOrNullString())));
-                    var result = respToMap(resp);
-                    assertThat(result.get("good").toString(), is("\"mock-presigned-url-to-get-object\""));
+                    assertThat(resp, is(mockPresignedUrl));
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()

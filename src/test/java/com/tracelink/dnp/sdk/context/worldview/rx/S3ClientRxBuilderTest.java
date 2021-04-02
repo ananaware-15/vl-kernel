@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
@@ -25,6 +26,7 @@ import org.junit.Before;
 import org.junit.Ignore;
 import org.junit.Test;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
 
@@ -38,7 +40,7 @@ import static org.mockito.Mockito.when;
  * Tests for the S3ClientRxImpl class
  */
 @Ignore("Ignored until localstack can run on cluster - TLNK-18542")
-public class S3ClientRxBuilderTest  {
+public class S3ClientRxBuilderTest {
     static S3ClientRx s3ClientRxUnderTest;
     static S3ClientRxBuilder s3ClientRxBuilderUnderTest;
     static String appName = "s3ClientAppRx-Tester";
@@ -66,6 +68,7 @@ public class S3ClientRxBuilderTest  {
     private static S3AsyncClient s3AsyncClientMock;
     private static ModuleContext moduleContextMock;
     private static TLAuthzTokenClient tlAuthzTokenClientMock;
+    private static MessageClientRx messageClientRxMock;
 
     /**
      * Create the s3ClientRxBuilder to be tested
@@ -91,6 +94,7 @@ public class S3ClientRxBuilderTest  {
         s3ConfigurationMock = mock(S3Configuration.class);
         dnpPolicyClientRxImplMock = mock(DnpPolicyClientRxImpl.class);
         tlAuthzTokenClientMock = mock(TLAuthzTokenClient.class);
+        messageClientRxMock = mock(MessageClientRx.class);
 
         when(dnpContextRxMock.headers()).thenReturn(headersMock);
         when(headersMock.event()).thenReturn(eventHeadersMock);
@@ -100,13 +104,13 @@ public class S3ClientRxBuilderTest  {
         //create the AwsClientConfiguration
         awsClientConfigurationMock = AwsClientConfigRegistry.getConfig(loggerMock, moduleContextMock);
 
-        s3ClientRxBuilderUnderTest = new S3ClientRxBuilder(vertxMock,moduleContextMock,
-                                                           DnpHeaderDataAdapter.from(eventHeadersMock),
-                                                           loggerMock,
-                                                           WvAccessControls.create(tlAuthzTokenClientMock,
-                                                                   false,
-                                                                   Set.<String>of(),
-                                                                   loggerMock));
+        s3ClientRxBuilderUnderTest = new S3ClientRxBuilder(vertxMock, moduleContextMock,
+                DnpHeaderDataAdapter.from(eventHeadersMock),
+                loggerMock,
+                WvAccessControls.create(tlAuthzTokenClientMock,
+                        false,
+                        Set.<String>of(),
+                        loggerMock));
     }
 
     @Test
@@ -114,7 +118,7 @@ public class S3ClientRxBuilderTest  {
         S3ClientRxBuilder temp = this.getEmptyBuilder();
 
         temp = temp.withSchemaValidator(schemaValidatorMock);
-        Assert.assertEquals(temp.getSchemaValidator(),schemaValidatorMock);
+        Assert.assertEquals(temp.getSchemaValidator(), schemaValidatorMock);
         Assert.assertEquals(false, temp.isReady());
 
         temp = temp.withPolicyClientRx(dnpPolicyClientRxImplMock);
@@ -125,15 +129,19 @@ public class S3ClientRxBuilderTest  {
         Assert.assertEquals(false, temp.isReady());
 
         temp = temp.withS3Client(s3ClientMock);
-        Assert.assertEquals(temp.getS3Client(),s3ClientMock);
+        Assert.assertEquals(temp.getS3Client(), s3ClientMock);
         Assert.assertEquals(false, temp.isReady());
 
         temp = temp.withS3AsyncClient(s3AsyncClientMock);
-        Assert.assertEquals(temp.getS3AsyncClient(),s3AsyncClientMock);
+        Assert.assertEquals(temp.getS3AsyncClient(), s3AsyncClientMock);
         Assert.assertEquals(false, temp.isReady());
 
         temp = temp.withAwsClientConfiguration(awsClientConfigurationMock);
-        Assert.assertEquals(temp.getAwsClientConfiguration(),awsClientConfigurationMock);
+        Assert.assertEquals(temp.getAwsClientConfiguration(), awsClientConfigurationMock);
+        Assert.assertEquals(false, temp.isReady());
+
+        temp = temp.withMessageClientRx(messageClientRxMock);
+        Assert.assertEquals(temp.getMessageClientRx(), messageClientRxMock);
         Assert.assertEquals(false, temp.isReady());
 
         temp = temp.withContextLogger(loggerMock);
@@ -147,7 +155,7 @@ public class S3ClientRxBuilderTest  {
 
         //add final required fields, isReady should return true
         temp = temp.withVertx(vertxMock);
-        Assert.assertEquals(temp.getVertx(),vertxMock);
+        Assert.assertEquals(temp.getVertx(), vertxMock);
         Assert.assertEquals(true, temp.isReady());
     }
 
@@ -169,7 +177,7 @@ public class S3ClientRxBuilderTest  {
     public void testBuild_ThrowsExceptionWhenNotPopulated() {
         SchemaValidator schemaValidatorMock = mock(SchemaValidator.class);
         S3ClientRxBuilder temp = s3ClientRxBuilderUnderTest.withSchemaValidator(schemaValidatorMock);
-        Assert.assertEquals(temp.getSchemaValidator(),schemaValidatorMock);
+        Assert.assertEquals(temp.getSchemaValidator(), schemaValidatorMock);
 
         try {
             S3ClientRx impl = temp.build();
@@ -184,7 +192,7 @@ public class S3ClientRxBuilderTest  {
     public void testToString_WhenLogReturnsNull() {
         SchemaValidator schemaValidatorMock = mock(SchemaValidator.class);
         S3ClientRxBuilder temp = s3ClientRxBuilderUnderTest.withSchemaValidator(schemaValidatorMock);
-        Assert.assertEquals(temp.getSchemaValidator(),schemaValidatorMock);
+        Assert.assertEquals(temp.getSchemaValidator(), schemaValidatorMock);
 
         try {
             S3ClientRx impl = temp.build();
@@ -203,18 +211,19 @@ public class S3ClientRxBuilderTest  {
 
     private S3ClientRxBuilder getFullyPopulatedBuilder() {
         S3ClientRxBuilder bldr = new S3ClientRxBuilder(vertxMock, moduleContextMock,
-                                                       DnpHeaderDataAdapter.from(eventHeadersMock),
-                                                       loggerMock,
-                                                       WvAccessControls.create(tlAuthzTokenClientMock,
-                                                               false,
-                                                               Set.<String>of(),
-                                                               loggerMock));
+                DnpHeaderDataAdapter.from(eventHeadersMock),
+                loggerMock,
+                WvAccessControls.create(tlAuthzTokenClientMock,
+                        false,
+                        Set.<String>of(),
+                        loggerMock));
         bldr.withPolicyClientRx(dnpPolicyClientRxImplMock)
-            .withSchemaValidator(schemaValidatorMock)
-               .withWorldviewMetricRegistry(worldviewMetricRegistryMock)
-               .withS3Client(s3ClientMock)
-               .withS3AsyncClient(s3AsyncClientMock)
-               .withAwsClientConfiguration(awsClientConfigurationMock);
+                .withMessageClientRx(messageClientRxMock)
+                .withSchemaValidator(schemaValidatorMock)
+                .withWorldviewMetricRegistry(worldviewMetricRegistryMock)
+                .withS3Client(s3ClientMock)
+                .withS3AsyncClient(s3AsyncClientMock)
+                .withAwsClientConfiguration(awsClientConfigurationMock);
         return bldr;
     }
 }

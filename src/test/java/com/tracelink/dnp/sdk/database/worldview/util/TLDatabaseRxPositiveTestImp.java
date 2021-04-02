@@ -138,6 +138,17 @@ public class TLDatabaseRxPositiveTestImp implements TLDatabaseRx {
         return null;
     }
 
+    @Override
+    public Single<List<String>> getScopeIndexesFromPayload(String payload, String queryScopeSchemaId) {
+        return null;
+    }
+
+    @Override
+    public Single<List<String>> getScopeIndexesFromQuery(com.tracelink.dnp.api.context.worldview.tldb.query.Query query,
+                                                         String queryScopeSchemaId) {
+        return null;
+    }
+
     private WriteResultEntry randomWriteResultEntry() {
         return WriteResultEntry.builder()
                 .withPrimaryKey(Guid.type1())

@@ -660,6 +660,7 @@
                     <sourceDirectory>${basedir}</sourceDirectory>
                     <schemas>
                         <param>schemas/types/system:tldbQueryScope:v1</param>
+                        <param>schemas/types/environment-manager:runtimeDeploymentDefinition:v1</param>
                         <param>schemas/events/authorization-manager:get-policies-for-application:v1</param>
                         <param>schemas/events/authorization-manager:get-policies-for-application-response:v1</param>
                         <param>schemas/events/workflow-manager:read-workflow-version:v1</param>

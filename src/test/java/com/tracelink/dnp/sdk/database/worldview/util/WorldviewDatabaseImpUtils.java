@@ -25,7 +25,7 @@ public class WorldviewDatabaseImpUtils {
         String dateTimeStr = (new DateTime()).toString();
         List<SchemaRegistryInfo> registryInfoList = schemas.stream().map(SchemaRegistryInfo::parse)
                 .map(Try::get).peek((reg) -> {
-                    reg.registeredTime = dateTimeStr;
+                    reg.setRegisteredTime(dateTimeStr);
                 }).collect(Collectors.toList());
         schemaManager.loadSchema(registryInfoList);
     }

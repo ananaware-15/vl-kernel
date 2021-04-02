@@ -196,8 +196,10 @@ public class DnpContextRxImpl implements DnpContextRx {
                         .setDataspace(dataspace)
                         .build())
                 .map(dlgt -> dlgt.setCacheAdapter(cacheAdapter))
-                .map(TLDBClientRxImpl::new)
+                // PowerMockito.whenNew will fail if use TLDBClientRxImpl::new, this will fail unit test
+                .map(dlgt -> new TLDBClientRxImpl(dlgt))
                 .map(tldb -> tldb.setContext(this))
+                .map(TLDBClientRxImpl::initProcessorChain)
                 .map(tldb -> tldb.setAccessControlContext(tokenClient,
                         moduleContext.isLinking(), moduleContext.getLinkingOff()));
     }

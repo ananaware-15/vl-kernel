@@ -1,15 +1,12 @@
 package com.tracelink.dnp.sdk.database.worldview;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.context.worldview.MemcachedClient;
-import com.tracelink.dnp.api.context.worldview.TLDBClient;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
@@ -17,8 +14,9 @@ import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
 import com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
+import com.tracelink.dnp.sdk.database.worldview.util.TLDBProcessorChainBase;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.wv.common.model.misc.Metadata;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
@@ -28,19 +26,17 @@ import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
-import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultEntryImpl;
 import com.tracelink.dnp.sdk.database.worldview.util.MockDnpContext;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.Guid;
+import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import io.reactivex.Single;
-import io.reactivex.functions.BiFunction;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.RandomStringUtils;
-import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -54,7 +50,6 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.buildSimpleDnpUserNameEQQuery;
@@ -74,7 +69,11 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 /**
@@ -96,9 +95,11 @@ public class TLDBClientPositiveTest {
 
     private DbConfig dbConfig;
     private TLDBDelegator delegator;
-    private TLDBClient client;
+    private TLDBProcessorChainBase client;
     private TLDatabaseRx internalTLDB = new TLDatabaseRxPositiveTestImp();
     private MemcachedClientRx memcachedClient = Mockito.mock(MemcachedClientRx.class);
+    private DnpContext dnpContext = spy(DnpContext.class);
+    private SolutionClient solutionClient = spy(SolutionClient.class);
 
     @Before
     public void before() throws JsonProcessingException {
@@ -120,7 +121,17 @@ public class TLDBClientPositiveTest {
                 .build();
         Whitebox.setInternalState(delegator, "internalDatabase", internalTLDB);
 
-        client = new TLDBClientImpl(delegator);
+        client = new TLDBProcessorChainBase(delegator);
+        client = spy(client);
+        Whitebox.setInternalState(client, "dnpContext", dnpContext);
+
+        doReturn(Single.just(new PipelineRequestContextPack()))
+                .when(client)
+                .requestProcessorChain(anyMap(), any(TLDBDelegator.WriteContextPack.class),
+                        any(TLDBDelegator.class));
+
+        doReturn(solutionClient).when(dnpContext).solution();
+        doReturn("solutionId").when(solutionClient).id();
 
         TestUtils.setupThreading();
     }
@@ -441,6 +452,40 @@ public class TLDBClientPositiveTest {
     }
 
     @Test
+    public void processNetworkMembershipTest() throws Exception {
+        // client without dnp context
+        TLDBClientImpl client1 = new TLDBClientImpl(delegator);
+        assertEquals(Sets.newHashSet(), Whitebox.invokeMethod(client1, "getProcessNetworkMemberships"));
+
+        // mock owner id
+        String processNetworkId = Guid.type1();
+        String appName = RandomStringUtils.randomAlphabetic(5);
+        DnpContext dnpContext = mockProcessNetworkId(processNetworkId, appName);
+        // request as owner
+        TLAuthzTokenClient tokenClient = mockProcessNetworkMemberships(processNetworkId,
+                Sets.newHashSet(processNetworkId));
+        TLDBClientImpl client2 = new TLDBClientImpl(delegator);
+        client2.setContext(dnpContext);
+        client2.setAccessControlContext(tokenClient, false, null);
+        assertEquals(Sets.newHashSet(processNetworkId), Whitebox.invokeMethod(client2,
+                "getProcessNetworkMemberships"));
+
+        // multiple partners
+        String nwkNodeId1 = Guid.type1();
+        String nwkNodeId2 = Guid.type1();
+        tokenClient = mockProcessNetworkMemberships(processNetworkId, Sets.newHashSet(nwkNodeId1, nwkNodeId2));
+        client2.setAccessControlContext(tokenClient, false, null);
+        assertEquals(Sets.newHashSet(nwkNodeId1, nwkNodeId2), Whitebox.invokeMethod(client2,
+                "getProcessNetworkMemberships"));
+
+        // no membership
+        tokenClient = mockProcessNetworkMemberships(processNetworkId, Sets.newHashSet());
+        client2.setAccessControlContext(tokenClient, false, null);
+        assertEquals(Sets.newHashSet(), Whitebox.invokeMethod(client2,
+                "getProcessNetworkMemberships"));
+    }
+
+    @Test
     public void contextLinkingTest() throws Exception {
         TLDBClientImpl client = new TLDBClientImpl(delegator);
         client.setAccessControlContext(null, true, Set.of("xde:screen"));
@@ -496,6 +541,12 @@ public class TLDBClientPositiveTest {
     private TLAuthzTokenClient mockMemberships(String appOwnerId, String appName, Set<String> memberships) {
         TLAuthzTokenClient tokenClient = mock(TLAuthzTokenClient.class);
         when(tokenClient.getMembershipNetworkNodeId(appOwnerId, appName)).thenReturn(memberships);
+        return tokenClient;
+    }
+
+    private TLAuthzTokenClient mockProcessNetworkMemberships(String processNetwork, Set<String> memberships) {
+        TLAuthzTokenClient tokenClient = mock(TLAuthzTokenClient.class);
+        when(tokenClient.getProcessNetworkMembershipNetworkNodeIds(processNetwork)).thenReturn(memberships);
         return tokenClient;
     }
 }

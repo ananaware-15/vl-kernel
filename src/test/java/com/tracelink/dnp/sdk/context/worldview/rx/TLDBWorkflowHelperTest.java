@@ -55,7 +55,6 @@ import java.util.Optional;
 import io.reactivex.Single;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
@@ -72,7 +71,7 @@ import static org.mockito.Mockito.when;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({DnpContextRx.class, TLDBClientRxImpl.class, TLDBDelegator.class})
+@PrepareForTest({DnpContextRx.class, TLDBClientRxImpl.class})
 public class TLDBWorkflowHelperTest {
 
     private static DnpContextRx context;
@@ -113,14 +112,10 @@ public class TLDBWorkflowHelperTest {
         when(headers.event()).thenReturn(eventHeaders);
         worldview = mock(WorldviewClientRx.class);
         when(context.worldview()).thenReturn(worldview);
-        TLDBDelegator delegator = mock(TLDBDelegator.class);
-        when(delegator.getSchema(anyString(), anyInt())).thenReturn(Single.just(mockJson()));
-        tldb = spy(new TLDBClientRxImpl(delegator));
         when(worldview.tldb()).thenReturn(tldb);
+        tldb = spy(new TLDBClientRxImpl(TLDBDelegator.builder().withAppName("TLDBWorkflowHelperTest").build()));
         javascript = mock(JavaScriptClientRx.class);
         when(context.javaScript()).thenReturn(javascript);
-
-
     }
 
     @Test
@@ -207,9 +202,8 @@ public class TLDBWorkflowHelperTest {
 
     private String mockJson() {
         return "{\n"
-                + "    \"id\": \"mockId123456\",\n"
-                + "    \"schemaId\": \"mockSchemaId123\",\n"
-                + "    \"schemaVersion\": 1\n"
+                + "    \"id\": \"mockId123456,\"\n"
+                + "    \"schemaId\": \"mockSchemaId123\"\n"
                 + "}";
     }
 
@@ -217,7 +211,6 @@ public class TLDBWorkflowHelperTest {
         JsonObject jsonObject = new JsonObject();
         jsonObject.put(JsonAttributes.ID, "mockId");
         jsonObject.put(JsonAttributes.SCHEMA_ID, "mockSchemaId123");
-        jsonObject.put(JsonAttributes.SCHEMA_VERSION, 1);
         jsonObject.put(JsonAttributes.WORKFLOW_BASE_STATE, "mockExistingBaseState1");
         return jsonObject;
     }
@@ -226,7 +219,6 @@ public class TLDBWorkflowHelperTest {
         JsonObject jsonObject = new JsonObject();
         jsonObject.put(JsonAttributes.ID, "mockId");
         jsonObject.put(JsonAttributes.SCHEMA_ID, "mockSchemaId123");
-        jsonObject.put(JsonAttributes.SCHEMA_VERSION, 1);
         jsonObject.put(JsonAttributes.WORKFLOW_BASE_STATE, "mockNewBaseState1");
         return jsonObject;
     }
@@ -235,7 +227,6 @@ public class TLDBWorkflowHelperTest {
         JsonObject jsonObject = new JsonObject();
         jsonObject.put(JsonAttributes.ID, "mockId");
         jsonObject.put(JsonAttributes.SCHEMA_ID, "mockSchemaId123");
-        jsonObject.put(JsonAttributes.SCHEMA_VERSION, 1);
         jsonObject.put(JsonAttributes.WORKFLOW_BASE_STATE, "mockNewBaseState1");
         jsonObject.put(JsonAttributes.WORKFLOW_SUB_STATE, "mockNewSubState1");
         return jsonObject;
@@ -248,7 +239,6 @@ public class TLDBWorkflowHelperTest {
             "{\n"
                 + "  \"id\" : \"mockId\",\n"
                 + "  \"schemaId\" : \"mockSchemaId\",\n"
-                + "  \"schemaVersion\" : 1,\n"
                 + "  \"objectType\" : \"module:mockObjectType:v1\",\n"
                 + "  \"currentBaseState\" : \"mockExistingBaseState1\"\n"
                 + "}");
@@ -264,7 +254,6 @@ public class TLDBWorkflowHelperTest {
             "{\n"
                 + "  \"id\" : \"mockId\",\n"
                 + "  \"schemaId\" : \"mockSchemaId\",\n"
-                + "  \"schemaVersion\" : 1,\n"
                 + "  \"objectType\" : \"module:mockObjectType:v1\",\n"
                 + "  \"currentBaseState\" : \"mockExistingBaseState1\",\n"
                 + "  \"currentSubState\" : \"mockExistingSubState1\"\n"

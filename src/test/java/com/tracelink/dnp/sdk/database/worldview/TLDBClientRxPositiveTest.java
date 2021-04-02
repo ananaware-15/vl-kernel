@@ -14,7 +14,6 @@ import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
-import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
@@ -102,7 +101,6 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -160,7 +158,6 @@ public class TLDBClientRxPositiveTest {
                 .withModuleContext(ModuleContext.builder().build())
                 .build();
         Whitebox.setInternalState(delegator, "internalDatabase", internalTLDB);
-        when(internalTLDB.getSchema(anyString(), anyInt())).thenReturn(Single.just(TLDBTestUtils.getRegularJson()));
 
         clientRx = new TLDBProcessorChainRxBase(delegator);
         clientRx = spy(clientRx);
@@ -171,8 +168,6 @@ public class TLDBClientRxPositiveTest {
         when(dnpContext.transport().messages()).thenReturn(spy(MessageClientRx.class));
         when(dnpContext.headers().event()).thenReturn(spy(EventHeaders.class));
         when(dnpContext.javaScript()).thenReturn(spy(JavaScriptClientRx.class));
-        when(dnpContext.worldview()).thenReturn(spy(WorldviewClientRx.class));
-        when(dnpContext.worldview().tldb()).thenReturn(clientRx);
         when(dnpContext.log()).thenReturn(logger);
         ConfigurationClient mockedConfigurationClient = mock(ConfigurationClient.class);
         when(mockedConfigurationClient.getValue(anyString(), any(), any())).thenReturn(true);

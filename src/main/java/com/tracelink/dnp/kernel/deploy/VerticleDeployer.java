@@ -224,7 +224,6 @@ public class VerticleDeployer {
         jvf.init(vertx.getDelegate());
         TLLoaderManager.ClassLoaderHolder holder = loaderManager.getClassLoader(dd);
         ClassLoader loader = holder != null ? holder.getLoader() : getCurrentClassLoader();
-        String moduleKey = ModuleContextUtils.getModuleKey(dd.getModuleContext());
 
         final Promise<Callable<Verticle>> p = Promise.promise();
         try {

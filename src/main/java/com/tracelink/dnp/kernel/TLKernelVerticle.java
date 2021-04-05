@@ -451,7 +451,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                             .withDataspace("default")
                             .withContext(headerContext);
 
-                    kernelLogger.info("Ready startup message [{}] : {}", messageType, payload);
+                    kernelLogger.info("Runtime startup message [{}] : {}", messageType, payload);
                     return MessageClient.publishFactUnsafe(header, messageType, payload);
                 })
                 .doOnComplete(() -> kernelLogger.info("Published startup message [{}]", messageType))

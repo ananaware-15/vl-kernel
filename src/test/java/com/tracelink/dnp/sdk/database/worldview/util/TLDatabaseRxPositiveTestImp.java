@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.database.worldview.util;
 
 import com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.wv.client.api.TLDBWriteBatch;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.client.result.DeleteResult;
@@ -35,6 +36,8 @@ public class TLDatabaseRxPositiveTestImp implements TLDatabaseRx {
     public static WriteResult MOCKING_MULTIPLE_WRITE_RESULT;
     public static ReadResult MOCKING_MULTIPLE_READ_RESULT;
     public static WorldviewBatchWriteResult MOCKING_BATCH_WRITE_RESULT;
+    public static WorldviewBatchWriteResult MOCKING_SINGLE_BATCH_WRITE_RESULT;
+    public static WorldviewBatchWriteResult MOCKING_SINGLE_BATCH_DELETE_RESULT;
     public static ReadResult MOCKING_SCAN_RESULT;
     public static ReadResult MOCKING_QUERY_RESULT;
 
@@ -50,9 +53,22 @@ public class TLDatabaseRxPositiveTestImp implements TLDatabaseRx {
                 .withEntry(randomWriteResultEntry())
                 .build();
 
+        MOCKING_MULTIPLE_WRITE_RESULT = WriteResult.builder()
+                .withEntry(randomWriteResultEntry())
+                .withEntry(randomWriteResultEntry())
+                .build();
+
         MOCKING_MULTIPLE_READ_RESULT = ReadResult.builder()
                 .addPrimaryKey(Guid.type1())
                 .addPrimaryKey(Guid.type1())
+                .build();
+
+        MOCKING_SINGLE_BATCH_WRITE_RESULT = WorldviewBatchWriteResult.builder()
+                .addDocument(randomWriteResultEntry())
+                .build();
+
+        MOCKING_SINGLE_BATCH_DELETE_RESULT = WorldviewBatchWriteResult.builder()
+                .addDeleteKey(randomKey())
                 .build();
 
         MOCKING_BATCH_WRITE_RESULT = WorldviewBatchWriteResult.builder()
@@ -138,11 +154,32 @@ public class TLDatabaseRxPositiveTestImp implements TLDatabaseRx {
         return null;
     }
 
+    @Override
+    public Single<List<String>> getScopeIndexesFromPayload(String s, String s1) {
+        return Single.just(List.of("index1"));
+    }
+
+    @Override
+    public Single<List<String>> getScopeIndexesFromQuery(com.tracelink.dnp.api.context.worldview.tldb.query.Query query,
+                String s) {
+        return Single.just(List.of("index1"));
+    }
+
     private WriteResultEntry randomWriteResultEntry() {
         return WriteResultEntry.builder()
                 .withPrimaryKey(Guid.type1())
                 .withPayload(Guid.type1())
-                .withMetadata(Metadata.builder().setDbTxId(1).setDataVersion(1).build())
+                .withMetadata(Metadata.builder().setDbTxId(1).setDataVersion(1)
+                        .setSchemaId("wv:dnp-user-schema").build())
+                .build();
+    }
+
+    private WriteResultEntry randomWriteResultEntryQueryScopeSchema() {
+        return WriteResultEntry.builder()
+                .withPrimaryKey(Guid.type1())
+                .withPayload(Guid.type1())
+                .withMetadata(Metadata.builder().setDbTxId(1).setDataVersion(1)
+                        .setSchemaId(WvUtils.QUERY_SCOPE_SCHEMA_ID).build())
                 .build();
     }
 

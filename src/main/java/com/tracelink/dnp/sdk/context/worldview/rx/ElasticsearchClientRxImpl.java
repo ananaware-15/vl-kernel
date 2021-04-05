@@ -209,13 +209,12 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
             var aggregationQuery = queryObject.getAggregationQuery();
             if (aggregationQuery != null) {
-                SearchModule searchModule = new SearchModule(Settings.EMPTY, false, Collections.emptyList());
-                XContentParser parser = XContentFactory
-                        .xContent(XContentType.JSON)
-                        .createParser(new NamedXContentRegistry(searchModule.getNamedXContents()),
-                                null,
-                                aggregationQuery);
-                searchSourceBuilder.parseXContent(parser);
+                parseQuery(searchSourceBuilder, aggregationQuery);
+            }
+
+            var sortingQuery = queryObject.getSortingQuery();
+            if (sortingQuery != null) {
+                parseQuery(searchSourceBuilder, sortingQuery);
             }
 
             searchSourceBuilder.fetchSource(new String[]{}, new String[]{APP_NAME, DATASPACE, OWNER_ID,

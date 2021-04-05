@@ -1,0 +1,81 @@
+{
+  "docSlice":{
+    "createIfNotExist":false,
+    "data":"{\"schemaId\":\"wv:dnp-user-schema\",\"schemaVersion\":1,\"dataVersion\":1,\"data\":{\"username\":\"PENDING\",\"age\":5},\"id\":\"xxx1\"}",
+    "dataVersion":1,
+    "dbTxId":0,
+    "deleted":false,
+    "indexTarget":"bd9d6717-5453-11eb-a117-abd42df9c9de",
+    "indexes":[
+      {
+        "constraints":[
+
+        ],
+        "indexMode":"NORMAL",
+        "indexType":"LONG",
+        "name":"index-age",
+        "value":"5"
+      },
+      {
+        "constraints":[
+
+        ],
+        "indexMode":"FTS",
+        "indexType":"LEXICAL",
+        "name":"index-fts-username",
+        "value":[
+          "PENDING"
+        ]
+      },
+      {
+        "constraints":[
+
+        ],
+        "indexMode":"NORMAL",
+        "indexType":"LEXICAL",
+        "name":"index-username",
+        "value":"PENDING"
+      },
+      {
+        "constraints":[
+
+        ],
+        "indexMode":"NORMAL",
+        "indexType":"LEXICAL",
+        "name":"index-compound-schema",
+        "value":"wv:dnp-user-schema_1"
+      },
+      {
+        "constraints":[
+
+        ],
+        "indexMode":"WVFTS",
+        "indexType":"LEXICAL",
+        "name":"index-wvfts-fields",
+        "value":[
+          "pending",
+          "wv:dnp-user-schema"
+        ]
+      },
+      {
+        "constraints":[
+
+        ],
+        "indexMode":"FTS",
+        "indexType":"LONG",
+        "name":"index-fts-age",
+        "value":[
+          "5"
+        ]
+      }
+    ],
+    "key":"wv:dnp-user-schema#xxx1",
+    "origSchemaId":"wv:dnp-user-schema",
+    "schemaId":"wv:dnp-user-schema",
+    "schemaVersion":1,
+    "skipVerChk":false
+  },
+  "meta":{
+    "dbTxId":49036
+  }
+}

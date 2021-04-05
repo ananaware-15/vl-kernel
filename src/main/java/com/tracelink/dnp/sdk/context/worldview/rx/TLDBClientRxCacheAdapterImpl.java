@@ -2,15 +2,19 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
+import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
+import com.tracelink.dnp.api.context.worldview.tldb.request.WriteOptions;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
-import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
 import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
+import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultEntryImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
-import com.tracelink.wvcache.rx.datacache.DataCacheRxLoader;
-import io.reactivex.Maybe;
+import com.tracelink.wv.client.api.TLDatabaseRx;
+import com.tracelink.wv.common.util.schema.SchemaUtils;
+import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
+import com.tracelink.wvcache.rx.querycache.QueryLoader;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
@@ -18,17 +22,11 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_DELETE_ERROR;
 import static com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_DELETE_HIT;
-import static com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_GET_HIT;
-import static com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_GET_MISS;
-import static com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_PUT;
-import static com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_PUT_ERROR;
 
 /**
  * Adapts the memcachedClientRx to the TLDBDelegator, simplifying calls between the TLDBDelegator and the
@@ -39,7 +37,7 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
     private Boolean cacheEnabled = Boolean.FALSE;
     private MemcachedClientRx memcachedClient;
     private TLDBCacheMetricRegistry metricRegistry;
-    private TLDBDataCacheConfig tldbDataCacheConfig;
+    private WvCacheConfig wvCacheConfig;
     private CacheInvalidator cacheInvalidator;
 
     private TLDBClientRxCacheAdapterImpl(Builder builder) {
@@ -48,22 +46,23 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
         memcachedClient = builder.memcachedClient;
         metricRegistry = builder.metricRegistry;
         logger = builder.logger;
-        tldbDataCacheConfig = builder.tldbDataCacheConfig;
+        wvCacheConfig = builder.wvCacheConfig;
         cacheInvalidator = builder.cacheInvalidator;
-        logger.debug("Main Cache Switch enabled: {}",cacheEnabled);
-        logger.debug("TLDB Data Cache enabled: {}",tldbDataCacheConfig.isEnableTLDBDataCache());
-        logger.debug("TLDB Data Cache TTL: {}",tldbDataCacheConfig.getTldbDataCacheTTL());
-        logger.debug("Data Cache test-mode enabled: {}",tldbDataCacheConfig.isCacheTestMode());
     }
 
     @Override
-    public TLDBDataCacheConfig getTldbDataCacheConfig() {
-        return tldbDataCacheConfig;
+    public WvCacheConfig getWvCacheConfig() {
+        return wvCacheConfig;
     }
 
     @Override
     public boolean isDataCacheEnabled() {
-        return cacheEnabled && tldbDataCacheConfig.isEnableTLDBDataCache();
+        return cacheEnabled && wvCacheConfig.isEnableTLDBDataCache();
+    }
+
+    @Override
+    public boolean isQueryCacheEnabled() {
+        return cacheEnabled && wvCacheConfig.isEnableTLDBQueryCache();
     }
 
     @Override
@@ -87,7 +86,16 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
                     return Single.just(rr);
                 });
     }
-    
+
+    @Override
+    public Single<ReadResult> getQueryWithLoader(QueryCacheRequest queryCacheRequest,
+                                                 QueryLoader loader,
+                                                 ContextLogger logger) {
+        return ((MemcachedClientRxImpl) memcachedClient).getQueryWithLoader(queryCacheRequest, loader, logger)
+                                                        .map(qcr -> qcr.getResult())
+                                                        .flatMap(qcrs -> Single.just(toReadResult(qcrs)));
+    }
+
     /*
      * When all records are found in the cache, we need to create a ReadResult impl
      * to hold the ReadResultEntrys.
@@ -112,18 +120,13 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
         return Json.decodeValue(json, WorldviewReadResultEntryImpl.class);
     }
 
-
-    /**
-     * {@inheritDoc}
+    /*
+     * converts a json string to the corresponding WorldviewReadResultImpl
      */
-    public Observable<CacheInvalidator.Result> invalidateByEntries(List<WriteResultEntry> entries) {
-        if (CollectionUtils.isEmpty(entries)) {
-            return Observable.just(CacheInvalidator.Result.EMPTY);
-        }
-        return Observable.fromIterable(entries)
-                  .map(entry -> entry.primaryKey())
-                  .flatMapSingle(this::invalidateByKey);
+    private WorldviewReadResultImpl toReadResult(String json) {
+        return Json.decodeValue(json, WorldviewReadResultImpl.class);
     }
+
 
     /**
      * {@inheritDoc}
@@ -139,7 +142,7 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
                                    return result;
                                });
     }
-    
+
     /**
      * {@inheritDoc}
      */
@@ -155,7 +158,7 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
         private boolean cacheEnabled;
         private ContextLogger logger;
         private TLDBCacheMetricRegistry metricRegistry;
-        private TLDBDataCacheConfig tldbDataCacheConfig;
+        private WvCacheConfig wvCacheConfig;
         private CacheInvalidator cacheInvalidator;
 
         public Builder() {}
@@ -174,8 +177,8 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
             return this;
         }
 
-        public TLDBClientRxCacheAdapterImpl.Builder withTldbDataCacheConfig(TLDBDataCacheConfig val) {
-            tldbDataCacheConfig = val;
+        public TLDBClientRxCacheAdapterImpl.Builder withWvCacheConfig(WvCacheConfig val) {
+            wvCacheConfig = val;
             return this;
         }
 

@@ -6,6 +6,8 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.Metadata;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
 import org.graalvm.polyglot.HostAccess;
 
+import java.util.Objects;
+
 public class WorldviewWriteResultEntryImpl implements WriteResultEntry {
 
     String primaryKey;
@@ -43,5 +45,24 @@ public class WorldviewWriteResultEntryImpl implements WriteResultEntry {
     @Override
     public Metadata metadata() {
         return metadata;
+    }
+
+    @Override
+    public boolean equals(Object obj) {
+        if (this == obj) {
+            return true;
+        }
+        if (!(obj instanceof WorldviewWriteResultEntryImpl)) {
+            return false;
+        }
+        WorldviewWriteResultEntryImpl that = (WorldviewWriteResultEntryImpl) obj;
+        return primaryKey.equals(that.primaryKey)
+                && payload.equals(that.payload)
+                && metadata.equals(that.metadata);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(primaryKey, payload, metadata);
     }
 }

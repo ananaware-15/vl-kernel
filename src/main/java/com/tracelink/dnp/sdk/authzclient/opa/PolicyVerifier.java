@@ -12,9 +12,11 @@ import io.vertx.reactivex.ext.web.codec.BodyCodec;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 
 public class PolicyVerifier {
     private static final String OPA_RESPONSE_KEY = "result";
@@ -49,14 +51,32 @@ public class PolicyVerifier {
         return INSTANCE;
     }
 
-    public Single<Boolean> verify(DnpOpaInput opaInputJson, String... policyNames) {
-        return internalVerifier.verify(opaInputJson, policyNames);
+    public Single<Boolean> verify(DnpOpaInput opaInputJson, String solutionId, String... policyNames) {
+        return normalizeWithSolutionId(solutionId, policyNames)
+                .flatMap(normalizedNames -> internalVerifier.verify(opaInputJson, normalizedNames));
     }
 
-    private Single<Boolean> doVerify(DnpOpaInput opaInputJson, String... policyNames) {
-        if (Objects.nonNull(opaInputJson) && ArrayUtils.isNotEmpty(policyNames)) {
+    private Single<List<String>> normalizeWithSolutionId(String solutionId, String... policyNames) {
+        if (StringUtils.isEmpty(solutionId)) {
+            logger.error("Detected attempt to verify a policy for an app that does not have a solution id");
+            return Single.error(new IllegalArgumentException("Solution id cannot be null"));
+        } else if (ArrayUtils.isEmpty(policyNames)) {
+            return Single.error(new IllegalArgumentException("No policies specified for verification"));
+        } else {
+            String solutionIdStart = solutionId + ".";
+            var res = Arrays.stream(policyNames)
+                    .map(policyName -> policyName.startsWith(solutionIdStart)
+                                       ? policyName
+                                       : solutionIdStart + policyName)
+                    .collect(Collectors.toList());
+            return Single.just(res);
+        }
+    }
+
+    private Single<Boolean> doVerify(DnpOpaInput opaInputJson, List<String> policyNames) {
+        if (Objects.nonNull(opaInputJson)) {
             String opaInput = opaInputJson.toJson().toString();
-            return Observable.fromIterable(List.of(policyNames))
+            return Observable.fromIterable(policyNames)
                     .flatMap(policyName -> verifySinglePolicy(policyName, opaInput).toObservable())
                     .reduce(true, (bool1, bool2) -> bool1 && bool2);
         }
@@ -79,23 +99,24 @@ public class PolicyVerifier {
     }
 
     private interface InternalVerifier {
-        Single<Boolean> verify(DnpOpaInput opaInputJson, String... policyNames);
+        Single<Boolean> verify(DnpOpaInput opaInputJson, List<String> policyNames);
     }
 
     //this class is to allow the base apps(owned by Prometheus) to operate by default without policies
     //until Authz builds the policies bundles for them an their opa containers downloads them.
     private class StartupVerifier implements InternalVerifier {
 
-        private PolicyVerifier parent;
+        private final PolicyVerifier parent;
 
         private StartupVerifier(PolicyVerifier policyVerifier) {
             this.parent = policyVerifier;
         }
 
         @Override
-        public Single<Boolean> verify(DnpOpaInput opaInputJson, String... policyNames) {
+        public Single<Boolean> verify(DnpOpaInput opaInputJson, List<String> policyNames) {
             if (opaInputJson.hasPrometheusAsOwner()) {
-                return opaClient.getDataForPath("localId")
+                String solutionId = StringUtils.substringBefore(policyNames.get(0), ".");
+                return opaClient.getDataForPath(solutionId)
                         .flatMap(policies -> {
                             if (!policies.isEmpty() && !policies.getJsonObject("result").isEmpty()) {
                                 //opa now has policies so switching parent internal verifier to the default verifier
@@ -164,15 +185,26 @@ public class PolicyVerifier {
         }
 
         static String normalizeDataPath(String dataPath) {
+            return normalizePolicyPackageNameForRego(dataPath).replaceAll("\\.", "/");
+        }
+
+        //this method implementation has to match exactly as the one in Authz when it builds the policies packages
+        static String normalizePolicyPackageNameForRego(String policyName) {
             AtomicReference<String> resultRef = new AtomicReference<>(
-                    dataPath.replace(':', '.')
+                    policyName.replace(':', '.')
                             .replace('-', '.'));
 
             //this will append "_" at the end of each reserved rego keyword found in the policyName
             RESERVED_REGO_KEYWORDS.forEach(keyWord -> resultRef.set(resultRef.get()
                     .replaceAll("(\\.*" + keyWord + ")", "$1_")
                     .replaceAll("(\\.*" + keyWord + ")\\.{1}", "$1_.")));
-            return resultRef.get().replaceAll("\\.", "/");
+            //this will prefix any substring that starts with "." + digit with an "_" to be "._digit"
+            //example "a73b640b.9278.11eb.bb74" will be "a73b640b._9278._11eb.bb74"
+            resultRef.set(resultRef.get()
+                    .replaceAll("(\\.\\d)", "null$1")
+                    .replace("null.", "._"));
+
+            return resultRef.get();
         }
     }
 }

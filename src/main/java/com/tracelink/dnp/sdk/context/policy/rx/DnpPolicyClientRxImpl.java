@@ -6,6 +6,7 @@ import com.tracelink.dnp.sdk.authzclient.opa.DnpOpaInput;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
 
@@ -13,6 +14,7 @@ import java.util.Map;
 
 public class DnpPolicyClientRxImpl implements PolicyClientRx {
     private final DnpOpaInput dnpOpaInput;
+    private final SolutionClientImpl solutionClient;
 
     /**
      * @param builder     context builder
@@ -23,16 +25,17 @@ public class DnpPolicyClientRxImpl implements PolicyClientRx {
         HeadersInternalRequestHeaderV2 headers = builder.getHeader();
         Map<String, Object> moduleConfig = builder.getModuleContext().getConfigMap();
         this.dnpOpaInput = DnpOpaInput.generate(tokenJson, headers, moduleConfig);
+        this.solutionClient = new SolutionClientImpl(builder, builder.getLogger());
     }
 
     @Override
     public Single<Boolean> verify(String policyName) {
-        return PolicyVerifier.getInstance().verify(this.dnpOpaInput, policyName);
+        return PolicyVerifier.getInstance().verify(this.dnpOpaInput, this.solutionClient.id(), policyName);
     }
 
     @Override
     public Single<Boolean> verify(String policyName, JsonObject jsonObject) {
         DnpOpaInput dnpOpaInputWithData = DnpOpaInput.generate(this.dnpOpaInput, jsonObject);
-        return PolicyVerifier.getInstance().verify(dnpOpaInputWithData, policyName);
+        return PolicyVerifier.getInstance().verify(dnpOpaInputWithData, this.solutionClient.id(), policyName);
     }
 }

@@ -11,6 +11,7 @@ package com.tracelink.dnp.sdk.handlers.messages.rx;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
@@ -24,7 +25,7 @@ import io.reactivex.Single;
 /**
  * The class for reactive notification processor
  */
-public class DnpNotificationProcessorRx extends DnpBaseNotificationProcessor {
+public class DnpNotificationProcessorRx extends DnpBaseNotificationProcessor implements DnpMessageProcessorRx {
 
 
     /**
@@ -51,13 +52,18 @@ public class DnpNotificationProcessorRx extends DnpBaseNotificationProcessor {
     @Override
     protected Single<TLNotificationMessageReturnSuccess> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
-        return mpfIntermidateMessage.getContext()
+        return verifyPolicy(moduleConfig, getName(), defaultLogger,
+            mpfIntermidateMessage, mpfIntermidateMessage.getPayload())
+            .filter(val -> val)
+            .switchIfEmpty(Single.error(new ForbiddenException("Unauthorized to execute the action")))
+            .flatMap(x -> mpfIntermidateMessage.getContext()
                 .switchIfEmpty(Single.error(new IllegalStateException("Fail to get DnpContextRx")))
                 .map(DnpContextRx.class::cast)
                 .flatMap(dnpContextRx -> Try.of(() -> notificationMessageHandlerRx.processMessage(dnpContextRx,
                         mpfContext, mpfIntermidateMessage.getPayload()))
                         .getOrElseGet(err -> Single.error(new MessageProcessException(err.getMessage(), err)))
                         .flatMap(NotificationMessageUtils.handleNotificationMessageReturn())
-                );
+                ));
     }
+
 }

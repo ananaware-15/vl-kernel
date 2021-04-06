@@ -10,8 +10,6 @@ import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
-import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.models.HelloRequest;
@@ -83,12 +81,6 @@ public class EventClientRxImplTest {
     @Mock
     private ContextLogger logger;
 
-    @Mock
-    private TLOpaClient opaClient;
-
-    @Mock
-    protected TLPolicyLoader policyLoader;
-
     private JsonObject defaultConfig;
     private ModuleContext moduleContext;
 
@@ -101,8 +93,6 @@ public class EventClientRxImplTest {
         eventBus = mock(EventBus.class);
 
         vertx = mock(Vertx.class);
-        opaClient = mock(TLOpaClient.class);
-        policyLoader = mock(TLPolicyLoader.class);
         PowerMockito.when(vertx.eventBus()).thenReturn(eventBus);
 
         logger = mock(ContextLogger.class);
@@ -131,9 +121,7 @@ public class EventClientRxImplTest {
                 .withHeader(header)
                 .withLogger(logger)
                 .withModuleContext(moduleContext)
-                .withVertx(vertx)
-                .withPolicyLoader(policyLoader)
-                .withOpaClient(opaClient);
+                .withVertx(vertx);
     }
 
     @Test
@@ -271,18 +259,18 @@ public class EventClientRxImplTest {
         mockEventBusForSuccess(headerResponse);
 
         PowerMockito.when(eventBus.rxRequest(anyString(), any(), any(DeliveryOptions.class)))
-            .thenReturn(Single.just(response));
+                .thenReturn(Single.just(response));
 
         EventClientRx eventClient = createClient(builder);
         eventClient.sendCondition(condition)
-            .test()
-            .assertNoErrors();
+                .test()
+                .assertNoErrors();
     }
 
     @Test
     public void testSendConditionSuccessWithPrefixNotFound() {
         PowerMockito.when(prefixLookupManager.getPrefix(anyString(), anyString(), anyString()))
-            .thenReturn(Single.error(new KeyNotFoundException()));
+                .thenReturn(Single.error(new KeyNotFoundException()));
 
         CommonConditionV1 condition = mockCommonConditionEvent();
         HeadersInternalRequestHeaderV2 headerRequest = createRequestHeader(CONDITION_HANDLER_EVENT);
@@ -299,12 +287,12 @@ public class EventClientRxImplTest {
         PowerMockito.when(response.body()).thenReturn(Json.encode(new HelloResponse(RESP_MSG)));
 
         PowerMockito.when(eventBus.rxRequest(anyString(), any(), any(DeliveryOptions.class)))
-            .thenReturn(Single.just(response));
+                .thenReturn(Single.just(response));
 
         EventClientRx eventClient = createClient(builder);
         eventClient.sendCondition(condition)
-            .test()
-            .assertNoErrors();
+                .test()
+                .assertNoErrors();
     }
 
     @Test
@@ -323,13 +311,13 @@ public class EventClientRxImplTest {
         PowerMockito.when(response.body()).thenReturn(Json.encode(new HelloResponse(RESP_MSG)));
 
         PowerMockito.when(eventBus.rxRequest(anyString(), any(), any(DeliveryOptions.class)))
-            .thenReturn(Single.just(response));
+                .thenReturn(Single.just(response));
 
         EventClientRx eventClient = createClient(builder);
         eventClient.sendCondition(null)
-            .test()
-            .assertError(ex -> ex instanceof BadRequestException
-                    && ex.getMessage().equals(INVALID_EVENT));
+                .test()
+                .assertError(ex -> ex instanceof BadRequestException
+                        && ex.getMessage().equals(INVALID_EVENT));
     }
 
     @Test
@@ -349,13 +337,13 @@ public class EventClientRxImplTest {
         PowerMockito.when(response.body()).thenReturn(Json.encode(new HelloResponse(RESP_MSG)));
 
         PowerMockito.when(eventBus.rxRequest(anyString(), any(), any(DeliveryOptions.class)))
-            .thenReturn(Single.just(response));
+                .thenReturn(Single.just(response));
 
         EventClientRx eventClient = createClient(builder);
         eventClient.sendCondition(notACondition)
-            .test()
-            .assertError(ex -> ex instanceof BadRequestException
-                    && ex.getMessage().equals(INVALID_EVENT));
+                .test()
+                .assertError(ex -> ex instanceof BadRequestException
+                        && ex.getMessage().equals(INVALID_EVENT));
     }
 
     @Test
@@ -376,13 +364,13 @@ public class EventClientRxImplTest {
         PowerMockito.when(response.body()).thenReturn(Json.encode(new HelloResponse(RESP_MSG)));
 
         PowerMockito.when(eventBus.rxRequest(anyString(), any(), any(DeliveryOptions.class)))
-            .thenReturn(Single.just(response));
+                .thenReturn(Single.just(response));
 
         EventClientRx eventClient = createClient(builder);
         eventClient.sendCondition(condition)
-            .test()
-            .assertError(ex -> ex instanceof BadRequestException
-                    && ex.getMessage().equals(INVALID_EVENT));
+                .test()
+                .assertError(ex -> ex instanceof BadRequestException
+                        && ex.getMessage().equals(INVALID_EVENT));
     }
 
     @Test
@@ -402,18 +390,18 @@ public class EventClientRxImplTest {
         PowerMockito.when(response.body()).thenReturn(Json.encode(new HelloResponse(RESP_MSG)));
 
         PowerMockito.when(eventBus.rxRequest(anyString(), any(), any(DeliveryOptions.class)))
-            .thenReturn(Single.just(response));
+                .thenReturn(Single.just(response));
 
         EventClientRx eventClient = createClient(builder);
         eventClient.sendTransition(transition)
-            .test()
-            .assertNoErrors();
+                .test()
+                .assertNoErrors();
     }
 
     @Test
     public void testSendTransitionSuccessWithPrefixNotFound() {
         PowerMockito.when(prefixLookupManager.getPrefix(anyString(), anyString(), anyString()))
-            .thenReturn(Single.error(new KeyNotFoundException()));
+                .thenReturn(Single.error(new KeyNotFoundException()));
 
         CommonTransitionV1 transition = mockCommonTransitionEvent();
         HeadersInternalRequestHeaderV2 headerRequest = createRequestHeader(TRANSITION_HANDLER_EVENT);
@@ -430,12 +418,12 @@ public class EventClientRxImplTest {
         PowerMockito.when(response.body()).thenReturn(Json.encode(new HelloResponse(RESP_MSG)));
 
         PowerMockito.when(eventBus.rxRequest(anyString(), any(), any(DeliveryOptions.class)))
-            .thenReturn(Single.just(response));
+                .thenReturn(Single.just(response));
 
         EventClientRx eventClient = createClient(builder);
         eventClient.sendTransition(transition)
-            .test()
-            .assertNoErrors();
+                .test()
+                .assertNoErrors();
     }
 
     @Test
@@ -454,13 +442,13 @@ public class EventClientRxImplTest {
         PowerMockito.when(response.body()).thenReturn(Json.encode(new HelloResponse(RESP_MSG)));
 
         PowerMockito.when(eventBus.rxRequest(anyString(), any(), any(DeliveryOptions.class)))
-            .thenReturn(Single.just(response));
+                .thenReturn(Single.just(response));
 
         EventClientRx eventClient = createClient(builder);
         eventClient.sendTransition(null)
-            .test()
-            .assertError(ex -> ex instanceof BadRequestException
-                    && ex.getMessage().equals(INVALID_EVENT));
+                .test()
+                .assertError(ex -> ex instanceof BadRequestException
+                        && ex.getMessage().equals(INVALID_EVENT));
     }
 
     @Test
@@ -480,13 +468,13 @@ public class EventClientRxImplTest {
         PowerMockito.when(response.body()).thenReturn(Json.encode(new HelloResponse(RESP_MSG)));
 
         PowerMockito.when(eventBus.rxRequest(anyString(), any(), any(DeliveryOptions.class)))
-            .thenReturn(Single.just(response));
+                .thenReturn(Single.just(response));
 
         EventClientRx eventClient = createClient(builder);
         eventClient.sendTransition(null)
-            .test()
-            .assertError(ex -> ex instanceof BadRequestException
-                && ex.getMessage().equals(INVALID_EVENT));
+                .test()
+                .assertError(ex -> ex instanceof BadRequestException
+                        && ex.getMessage().equals(INVALID_EVENT));
     }
 
     @Test
@@ -507,13 +495,13 @@ public class EventClientRxImplTest {
         PowerMockito.when(response.body()).thenReturn(Json.encode(new HelloResponse(RESP_MSG)));
 
         PowerMockito.when(eventBus.rxRequest(anyString(), any(), any(DeliveryOptions.class)))
-            .thenReturn(Single.just(response));
+                .thenReturn(Single.just(response));
 
         EventClientRx eventClient = createClient(builder);
         eventClient.sendTransition(null)
-            .test()
-            .assertError(ex -> ex instanceof BadRequestException
-                && ex.getMessage().equals(INVALID_EVENT));
+                .test()
+                .assertError(ex -> ex instanceof BadRequestException
+                        && ex.getMessage().equals(INVALID_EVENT));
     }
 
     private void mockEventBusForResponseSuccess(String eventName) {
@@ -577,17 +565,17 @@ public class EventClientRxImplTest {
 
     private CommonConditionV1 mockCommonConditionEvent() {
         return new CommonConditionV1()
-            .withData(new com.tracelink.dnp.pojos.common.conditionv1.Data()
-                .withFromState(new WorkflowState().withBaseState("Begin"))
-                .withToState(new WorkflowState().withBaseState("NewState"))
-                .withObjectType("objectType"));
+                .withData(new com.tracelink.dnp.pojos.common.conditionv1.Data()
+                        .withFromState(new WorkflowState().withBaseState("Begin"))
+                        .withToState(new WorkflowState().withBaseState("NewState"))
+                        .withObjectType("objectType"));
     }
 
     private CommonTransitionV1 mockCommonTransitionEvent() {
         return new CommonTransitionV1()
-            .withData(new com.tracelink.dnp.pojos.common.transitionv1.Data()
-                .withFromState(new com.tracelink.dnp.pojos.common.transitionv1.WorkflowState().withBaseState("Begin"))
-                .withToState(new com.tracelink.dnp.pojos.common.transitionv1.WorkflowState().withBaseState("NewState"))
-                .withObjectType("objectType"));
+                .withData(new com.tracelink.dnp.pojos.common.transitionv1.Data()
+                        .withFromState(new com.tracelink.dnp.pojos.common.transitionv1.WorkflowState().withBaseState("Begin"))
+                        .withToState(new com.tracelink.dnp.pojos.common.transitionv1.WorkflowState().withBaseState("NewState"))
+                        .withObjectType("objectType"));
     }
 }

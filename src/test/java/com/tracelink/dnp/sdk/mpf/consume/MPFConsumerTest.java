@@ -35,8 +35,6 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.TLAuthzClient;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
-import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
@@ -173,7 +171,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
         TLDBDelegatorsCache.class, ClassLoader.class, TLAuthzTokenFactory.class,
         TLAuthzClient.class, EventUtils.class, DnpContextRxImpl.class, TimerClientRxImpl.class,
         TransportClientRxImpl.class, KafkaProducer.class, KafkaConsumer.class, Producer.class,
-        PrefixLookupRegistry.class,  VaultKeyLoader.class, TLOpaClient.class, TLPolicyLoader.class,
+        PrefixLookupRegistry.class, VaultKeyLoader.class,
         TLDecidersRepo.class, SolutionIdCache.class, SMClientRxFactory.class, JsonSchemaManager.class})
 public class MPFConsumerTest extends MPFTestBaseHelper {
 
@@ -313,7 +311,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
                         PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DELIMITER + DECIDER_MESSAGE_TYPE);
         DnpBaseDeciderProcessor dnpBaseDeciderProcessor2 =
                 new MPFConsumerTest.DeciderTestProcessor(messageProcessorBuilder,
-                         PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DEFAULT_DECIDER_NOTATION);
+                        PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DEFAULT_DECIDER_NOTATION);
 
         handlerRegistry = new TLMessageHandlerRegistry();
         handlerRegistry.getDeciderHandlers().addDecider(dnpBaseDeciderProcessor1);
@@ -324,7 +322,6 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         doNothing().when(contextLogger).info(anyString(), any(Object.class));
 
         tlAuthzClient = mock(TLAuthzClient.class);
-        when(tlAuthzClient.initialize(anyString(), anyString())).thenReturn(Maybe.just(tlAuthzClient));
 
         mockStatic(TLAuthzClient.class);
         whenNew(TLAuthzClient.class).withAnyArguments().thenReturn(tlAuthzClient);
@@ -428,8 +425,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         mockStatic(ProducerRegistry.class);
         when(ProducerRegistry.getInstance()).thenReturn(producerRegistry);
 
-        contextReqs = new MPFContextReqsCarrier(mock(VaultKeyLoader.class), mock(TLOpaClient.class),
-                mock(TLPolicyLoader.class));
+        contextReqs = new MPFContextReqsCarrier(mock(VaultKeyLoader.class));
 
         Set<String> topicsToPoll = new HashSet<>(Collections.singletonList(TOPIC));
         MPFConsumer.MPFConsumerConfig consumerConfig = new MPFConsumer.MPFConsumerConfig()
@@ -564,7 +560,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, atLeastOnce()).pause();
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
         verify(mpfs3HelperImpl, atLeastOnce()).getMPFMessageFromS3(any(MPFKafkaMessageInternal.class),
-                        any(MPFContextReqsCarrier.class));
+                any(MPFContextReqsCarrier.class));
         verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(MessageInternal.class));
         verify(kafkaProducer, times(1)).rxInitTransactions();
         verify(kafkaProducer, atLeastOnce()).rxBeginTransaction();
@@ -596,8 +592,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         PowerMockito.mockStatic(SolutionIdCache.class);
         String solutionId = "xyz";
         PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isA(String.class), isA(String.class),
-                                                        any(EventClient.class), any(ContextLogger.class)))
-                    .thenReturn(Try.success(solutionId));
+                any(EventClient.class), any(ContextLogger.class)))
+                .thenReturn(Try.success(solutionId));
 
         String processNetworkId = "TL_Network";
         String partnerNetworkNodeId = "TL_Partner_Network";
@@ -612,11 +608,11 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         messageInternal.getDnpMessageHeaderInternal().setContextualOwner(contextualOwner);
 
         DnpMessageProcessorBuilder messageProcessorBuilder = new DnpMessageProcessorBuilder()
-            .withVertx(Vertx.vertx())
-            .withModuleConfig(new JsonObject(moduleContext.getConfigMap()))
-            .withModuleContext(moduleContext)
-            .withMessageHandler(new TLDeciderTest())
-            .withLicensePlate(LICENSE_PLATE);
+                .withVertx(Vertx.vertx())
+                .withModuleConfig(new JsonObject(moduleContext.getConfigMap()))
+                .withModuleContext(moduleContext)
+                .withMessageHandler(new TLDeciderTest())
+                .withLicensePlate(LICENSE_PLATE);
         TLMessageProcessor messageProcessor = new DeciderTestProcessor(messageProcessorBuilder,
                 PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DELIMITER + DECIDER_MESSAGE_TYPE) {
 

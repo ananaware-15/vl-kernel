@@ -17,8 +17,6 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.appregister.TLAppScanner;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
-import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
@@ -26,7 +24,6 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.transport.EventClientImplTest;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
@@ -91,9 +88,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
-import static com.tracelink.dnp.sdk.utils.TestUtils.setupThreading;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
-import static org.hamcrest.Matchers.array;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.is;
@@ -122,9 +117,6 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
     private static final String appName = "qe";
     private static final String moduleName = "module-qe";
-
-    @Mock
-    protected static TLOpaClient opaClient;
 
     @Mock
     private io.vertx.core.Vertx vertx;
@@ -216,8 +208,6 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
         parentVerticle.config = new JsonObject();
         parentVerticle.vaultKeyLoader = mock(VaultKeyLoader.class);
         parentVerticle.setMessageRegistries(new MPFMessagePipelineManagerRegistry(), new TLMessageHandlerRegistry());
-
-        opaClient = PowerMockito.mock(TLOpaClient.class);
 
         coreVertx = new io.vertx.reactivex.core.Vertx(vertx);
         TLDBDelegatorsCache.getInstance().init(new io.vertx.reactivex.core.Vertx(vertx));
@@ -757,9 +747,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
         DnpContextBuilder contextBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.JS)
                 .withModuleContext(moduleContext)
                 .withHeader(createRequestHeader(eventInputName))
-                .withPolicyLoader(mock(TLPolicyLoader.class))
                 .withLogger(contextLogger)
-                .withOpaClient(opaClient)
                 .withConfig(defaultConfig)
                 .withVertx(jsVerticleDelegate.getVertex());
 

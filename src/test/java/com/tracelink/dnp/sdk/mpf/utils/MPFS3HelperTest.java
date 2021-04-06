@@ -18,8 +18,6 @@ import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
-import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -42,7 +40,13 @@ import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
-
+import io.jsonwebtoken.SignatureAlgorithm;
+import io.jsonwebtoken.security.Keys;
+import io.reactivex.Maybe;
+import io.reactivex.Single;
+import io.vertx.core.VertxOptions;
+import io.vertx.core.json.JsonObject;
+import io.vertx.reactivex.core.Vertx;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -56,21 +60,13 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
 import java.security.KeyPair;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-
-import io.jsonwebtoken.SignatureAlgorithm;
-import io.jsonwebtoken.security.Keys;
-import io.reactivex.Maybe;
-import io.reactivex.Single;
-import io.vertx.core.VertxOptions;
-import io.vertx.core.json.JsonObject;
-import io.vertx.reactivex.core.Vertx;
-import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl.S3_RETURNED_EMPTY_RESPONSE;
 import static org.mockito.ArgumentMatchers.any;
@@ -84,16 +80,16 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 /**
  * Test class for MPFS3HelperImpl.
- *
+ * <p>
  * Create 10JUN2020
+ *
  * @author jlaske
  */
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({Context.class, Clients.class, MPFS3HelperImpl.class, TLAuthzTokenFactory.class, VaultKeyLoader.class,
-        TLOpaClient.class, TLPolicyLoader.class})
+@PrepareForTest({Context.class, Clients.class, MPFS3HelperImpl.class, TLAuthzTokenFactory.class, VaultKeyLoader.class})
 public class MPFS3HelperTest {
 
     private static final String MOCK_DEPLOYMENT_ID = "mockDeploymentId";
@@ -186,8 +182,7 @@ public class MPFS3HelperTest {
         TLAuthzTokenClient mockTokenClient = mock(TLAuthzTokenClient.class);
         when(mockFactory.getTokenClient(any())).thenReturn(Single.just(mockTokenClient));
 
-        contextReqs = new MPFContextReqsCarrier(mock(VaultKeyLoader.class), mock(TLOpaClient.class),
-                mock(TLPolicyLoader.class));
+        contextReqs = new MPFContextReqsCarrier(mock(VaultKeyLoader.class));
 
         contextMaybe = Maybe.fromSingle(Single.just(contextMock));
 
@@ -216,7 +211,7 @@ public class MPFS3HelperTest {
 
     @Test
     public void testSaveToS3() {
-       spiedMpfs3Helper.saveMPFMessageToS3(createMockMessageInternal())
+        spiedMpfs3Helper.saveMPFMessageToS3(createMockMessageInternal())
                 .flatMap(Single::just)
                 .doOnSuccess(s -> System.out.println("save succeeded: s3Id: " + s.getS3ObjectId() + " - kafkaMessage: " + s))
                 .doOnError(e -> System.out.println("error encountered: " + e))
@@ -278,10 +273,10 @@ public class MPFS3HelperTest {
         kafkaMessageInternal.setS3ObjectId("123456789-1591994540476");
         kafkaMessageInternal.setS3ObjectVersion("");
         mpfs3Helper.getMPFMessageFromS3(kafkaMessageInternal, contextReqs)
-        .flatMap(Single::just)
-        .doOnSuccess(s -> System.out.println("retrieve succeeded: messageInternal: " + Json.encode(s).get()))
-        .doOnError(e -> System.out.println("error encountered: " + e))
-        .subscribe();
+                .flatMap(Single::just)
+                .doOnSuccess(s -> System.out.println("retrieve succeeded: messageInternal: " + Json.encode(s).get()))
+                .doOnError(e -> System.out.println("error encountered: " + e))
+                .subscribe();
     }
 
     /**
@@ -325,22 +320,22 @@ public class MPFS3HelperTest {
         return defaultConfigMap;
     }
 
-    private static Single<PutObjectResponse> getMockSinglePutObjectResponse(){
+    private static Single<PutObjectResponse> getMockSinglePutObjectResponse() {
         PutObjectResponse putObjectResponse = PutObjectResponse.builder()
                 .eTag("123")
                 .build();
         return Single.just(putObjectResponse);
     }
 
-    private static Maybe<byte[]>getMockMaybeBytes() {
+    private static Maybe<byte[]> getMockMaybeBytes() {
         return Maybe.just(messageInternalAsString.getBytes());
     }
 
-    private static Single<PutObjectResponse> getMockEmptyMaybePutObjectResponse(){
+    private static Single<PutObjectResponse> getMockEmptyMaybePutObjectResponse() {
         return Single.just(null);
     }
 
-    private static Maybe<byte[]>getMockEmptyMaybeBytes() {
+    private static Maybe<byte[]> getMockEmptyMaybeBytes() {
         return Maybe.empty();
     }
 
@@ -391,7 +386,7 @@ public class MPFS3HelperTest {
     private List<MPFHistoryEntryInternal> createMockMPFHistoryEntryInternalList() {
 
         List<MPFHistoryEntryInternal> historyList = new ArrayList<>();
-        for(int i = 0; i < historySize; i++) {
+        for (int i = 0; i < historySize; i++) {
             MPFHeaderInternal mpfHeaderInternal = createMockMPFHeaderInternal();
             MPFHistoryEntryInternal mpfHistoryEntryInternal = new MPFHistoryEntryInternal();
             mpfHistoryEntryInternal.setMpfHeader(mpfHeaderInternal);
@@ -420,7 +415,7 @@ public class MPFS3HelperTest {
         mpfStackEntryInternal.setInputMessgeType(MESSAGE_TYPE);
         mpfStackEntryInternal.setReturnMessageService(MESSAGE_SERVICE);
         stackEntryInternalList.add(mpfStackEntryInternal);
-        for(int i = 1; i < stackSize; i++) {
+        for (int i = 1; i < stackSize; i++) {
             mpfStackEntryInternal = new MPFStackEntryInternal();
             mpfStackEntryInternal.setMessageClass(MPFMessageClass.FACT);
             mpfStackEntryInternal.setSequenceNumber(i + 1);

@@ -25,8 +25,6 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
-import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -54,7 +52,6 @@ import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.MaybeSource;
-import io.reactivex.Scheduler;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
 import io.reactivex.functions.Function;
@@ -112,8 +109,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private final ErrorHandlingUtils exceptionUtils;
     private final String prefix;
     protected final VaultKeyLoader vaultKeyLoader;
-    protected final TLOpaClient opaClient;
-    protected final TLPolicyLoader policyLoader;
     protected final Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
 
     private final String className;
@@ -128,8 +123,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         this.moduleContext = builder.getModuleContext();
         this.defaultLogger = createLogger(builder.getLicensePlate());
         this.vaultKeyLoader = builder.getVaultKeyLoader();
-        this.opaClient = builder.getOpaClient();
-        this.policyLoader = builder.getPolicyLoader();
         this.memcachedClientDelegateMap = builder.getMemcachedClientDelegateMap();
 
         this.className = getClass().getSimpleName();
@@ -142,8 +135,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .withVertx(vertx)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(builder.getVaultKeyLoader())
-                .withPolicyLoader(builder.getPolicyLoader())
-                .withOpaClient(builder.getOpaClient())
                 .withLogger(defaultLogger);
         this.eventUtils = new EventUtils(ctxBuilder);
 
@@ -469,8 +460,11 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                                                      T request,
                                                                      String topic);
 
-    protected String getPolicyName(DnpIntermediateRequest<String> input) {
-        return input.context().headers().event().appName().replace("-", ".");
+    protected String getPolicyName(String solutionId, String topic) {
+        if (StringUtils.isEmpty(solutionId)) {
+            throw new IllegalArgumentException("The solution Id cannot be empty");
+        }
+        return StringUtils.joinWith(".", solutionId, topic, "handler.ep");
     }
 
     protected Single<DnpIntermediateRequest<V>> handleException(DnpIntermediateRequest<String> input, Throwable err,

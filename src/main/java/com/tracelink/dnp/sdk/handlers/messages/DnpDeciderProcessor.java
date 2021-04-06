@@ -11,6 +11,7 @@ package com.tracelink.dnp.sdk.handlers.messages;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.messages.MPFContext;
+import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnError;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
@@ -27,7 +28,7 @@ import io.reactivex.schedulers.Schedulers;
 /**
  * The class for non-reactive decider processor
  */
-public class DnpDeciderProcessor extends DnpBaseDeciderProcessor {
+public class DnpDeciderProcessor extends DnpBaseDeciderProcessor implements DnpMessageProcessor {
 
     /**
      * Constructor for DnpDeciderProcessor
@@ -52,15 +53,19 @@ public class DnpDeciderProcessor extends DnpBaseDeciderProcessor {
 
     @Override
     protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
-        return Single.defer(() -> handleMessageNonRx(mpfIntermidateMessage).toSingle())
+        return Single.defer(() -> handleMessageNonRx(mpfIntermidateMessage))
                 .subscribeOn(Schedulers.io());
     }
 
-    private Try<TLDeciderMessageReturnSuccess> handleMessageNonRx(MPFIntermidateMessage mpfIntermidateMessage) {
+    private Single<TLDeciderMessageReturnSuccess> handleMessageNonRx(MPFIntermidateMessage mpfIntermidateMessage) {
 
         MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
 
-        return Try.of(() -> mpfIntermidateMessage.getContext().blockingGet())
+        return verifyPolicy(moduleConfig, getName(), defaultLogger,
+            mpfIntermidateMessage, mpfIntermidateMessage.getPayload())
+            .filter(val -> val)
+            .switchIfEmpty(Single.error(new ForbiddenException("Unauthorized to execute the action")))
+                .flatMap(x -> Try.of(() -> mpfIntermidateMessage.getContext().blockingGet())
                 .mapException(Throwable::getCause)
                 .map(DnpContext.class::cast)
                 .map(dnpContext -> deciderMessageHandler
@@ -76,6 +81,6 @@ public class DnpDeciderProcessor extends DnpBaseDeciderProcessor {
                         return Try.failure(MPFErrorHandlingUtil
                                 .createDnpExceptionFromTLMessageErrorResponse((errorResponse)));
                     }
-                });
+                }).toSingle());
     }
 }

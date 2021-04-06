@@ -111,7 +111,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         return Flowable.fromIterable(scanRecords)
                 .flatMapCompletable(record -> createModule(record)
                         .doOnSuccess(e -> appModuleHolders.add(e))
-                        .doOnError(err -> defaultLogger.error("Error While Creating Module Holder Record",err))
+                        .doOnError(err -> defaultLogger.error("Error While Creating Module Holder Record", err))
                         .ignoreElement()
                         // Ignore error if module fails to register
                         .onErrorComplete())
@@ -135,10 +135,10 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                                 + " event handler", ex))
                         .toFlowable())
                 .flatMap(processor -> processor.register(startupContext)
-                                .doOnComplete(() -> defaultLogger.info("Registered {} event handler [{}]",
-                                        getType(), processor.getInput()))
-                                .doOnError(ex -> defaultLogger.error("Failed to register " + getType()
-                                        + " event handler [" + processor.getInput() + "]", ex))
+                        .doOnComplete(() -> defaultLogger.info("Registered {} event handler [{}]",
+                                getType(), processor.getInput()))
+                        .doOnError(ex -> defaultLogger.error("Failed to register " + getType()
+                                + " event handler [" + processor.getInput() + "]", ex))
                         .toFlowable())
                 .sequential()
                 .doOnComplete(() -> defaultLogger.info("Total {} Event Handlers registered: {}",
@@ -340,11 +340,10 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     Completable startMessagePipelineManager(ModuleContext moduleContext, TLAppScannerResults scannerResults) {
         // If no message handlers found by the scan, then no need to start message pipeline manager
         return CollectionUtils.isEmpty(scannerResults.getMessageHandlers())
-                ? Completable.complete()
-                : messagePipelineManager.start(new MPFContextReqsCarrier(parent.getVaultKeyLoader(),
-                        parent.getOpaClient(), parent.getPolicyLoader()))
-                        .doOnError(err -> defaultLogger.error("Fail to start message pipeline manager", err))
-                        .doOnComplete(() -> defaultLogger.info("Successfully start the message pipeline"));
+               ? Completable.complete()
+               : messagePipelineManager.start(new MPFContextReqsCarrier(parent.getVaultKeyLoader()))
+                       .doOnError(err -> defaultLogger.error("Fail to start message pipeline manager", err))
+                       .doOnComplete(() -> defaultLogger.info("Successfully start the message pipeline"));
     }
 
     @Override
@@ -368,7 +367,6 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .collect(Collectors.toList());
 
         return Completable.merge(appStarters)
-                .andThen(Completable.defer(() -> parent.getPolicyLoader().initializePolicyMapFromOpa()))
                 .doOnComplete(() -> defaultLogger.info("Successfully started all {} application modules", getType()));
     }
 
@@ -454,8 +452,6 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .withModuleContext(parent.moduleContext)
                 .withLicensePlate(defaultLogger.getLicensePlate())
                 .withVaultKeyLoader(parent.vaultKeyLoader)
-                .withOpaClient(parent.getOpaClient())
-                .withPolicyLoader(parent.getPolicyLoader())
                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap());
     }
 

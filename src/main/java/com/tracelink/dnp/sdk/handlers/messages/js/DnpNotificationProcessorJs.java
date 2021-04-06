@@ -9,6 +9,7 @@
 package com.tracelink.dnp.sdk.handlers.messages.js;
 
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
+import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturn;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnError;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
@@ -23,7 +24,7 @@ import io.reactivex.Single;
 /**
  * The class for java script notification message processor
  */
-public class DnpNotificationProcessorJs extends DnpBaseNotificationProcessor {
+public class DnpNotificationProcessorJs extends DnpBaseNotificationProcessor implements DnpMesssageProcessorJs {
     private final MessageHandlerJs<TLNotificationMessageReturn> messageHandler;
 
     /**
@@ -52,7 +53,11 @@ public class DnpNotificationProcessorJs extends DnpBaseNotificationProcessor {
 
     @Override
     protected Single<TLNotificationMessageReturnSuccess> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
-        return getHandlerArguments(mpfIntermidateMessage, DnpContextJs.class)
+        return verifyPolicy(moduleConfig, getName(), defaultLogger,
+                mpfIntermidateMessage, mpfIntermidateMessage.getPayload())
+            .filter(val -> val)
+            .switchIfEmpty(Single.error(new ForbiddenException("Unauthorized to execute the action")))
+            .flatMap(x -> getHandlerArguments(mpfIntermidateMessage, DnpContextJs.class))
                 .flatMap(handlerArgs -> messageHandler.processMessage(
                         handlerArgs.getLeft(),
                         handlerArgs.getMiddle(),

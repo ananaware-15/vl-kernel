@@ -13,13 +13,13 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
-import io.reactivex.schedulers.Schedulers;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 
 import static java.util.Objects.nonNull;
 
@@ -89,8 +89,6 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
                 .withLogger(logger)
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
-                .withOpaClient(opaClient)
-                .withPolicyLoader(policyLoader)
                 .withVaultKeyLoader(vaultKeyLoader)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .build();
@@ -131,11 +129,12 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
     private Single<Boolean> verifyPolicy(DnpIntermediateRequest<String> input, T request) {
         JsonObject payload = JsonObject.mapFrom(request).orElse(new JsonObject());
         if (handlerEnforcement) {
-            String policyName = getPolicyName(input);
             return getContext(input.context())
-                    .flatMap(ctx -> ctx.policy().verify(policyName, payload))
-                    .onFailure(ex ->
-                            input.context().log().error("Policy verify failed [" + policyName + "]", ex))
+                    .flatMap(ctx ->
+                            ctx.policy().verify(getPolicyName(ctx.solution().id(), ctx.headers().event().eventTopic()),
+                                    payload))
+                    .onFailure(ex -> input.context().log().error("Policy verify failed ["
+                            + input.context().headers().event().eventTopic() + "]", ex))
                     .toSingle();
         } else {
             return Single.just(true);

@@ -11,6 +11,7 @@ package com.tracelink.dnp.sdk.handlers.messages;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.messages.MPFContext;
+import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnError;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
@@ -27,7 +28,7 @@ import io.reactivex.schedulers.Schedulers;
 /**
  * The class for non-reactive activity processor
  */
-public class DnpActivityProcessor extends DnpBaseActivityProcessor {
+public class DnpActivityProcessor extends DnpBaseActivityProcessor implements DnpMessageProcessor {
 
     /**
      * The constructor method for DnpActivityProcessor
@@ -52,30 +53,36 @@ public class DnpActivityProcessor extends DnpBaseActivityProcessor {
 
     @Override
     protected Single<TLActivityMessageReturnSuccess> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
-        return Single.defer(() -> handleMessageNonRx(mpfIntermidateMessage).toSingle())
+        return Single.defer(() -> handleMessageNonRx(mpfIntermidateMessage))
                 .subscribeOn(Schedulers.io());
     }
 
-    private Try<TLActivityMessageReturnSuccess> handleMessageNonRx(MPFIntermidateMessage mpfIntermidateMessage) {
+    private Single<TLActivityMessageReturnSuccess> handleMessageNonRx(MPFIntermidateMessage mpfIntermidateMessage) {
 
         MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
 
-        return Try.of(() -> mpfIntermidateMessage.getContext().blockingGet())
-                .mapException(Throwable::getCause)
-                .map(DnpContext.class::cast)
-                .map(dnpContext -> activityMessageHandler
-                        .processMessage(dnpContext, mpfContext, mpfIntermidateMessage.getPayload()))
-                .mapException(err -> new MessageProcessException(err.getMessage(), err))
-                .flatMap(activityMessageReturn -> {
-                    if (!activityMessageReturn.isError()) {
-                        return Try.success(activityMessageReturn)
-                                .map(TLActivityMessageReturnSuccess.class::cast);
-                    } else {
-                        TLMessageErrorResponse errorResponse
-                                = ((TLActivityMessageReturnError) activityMessageReturn).getErrorResponse();
-                        return Try.failure(MPFErrorHandlingUtil
-                                .createDnpExceptionFromTLMessageErrorResponse((errorResponse)));
-                    }
-                });
+
+        return verifyPolicy(moduleConfig, getName(), defaultLogger,
+                mpfIntermidateMessage, mpfIntermidateMessage.getPayload())
+            .filter(val -> val)
+            .switchIfEmpty(Single.error(new ForbiddenException("Unauthorized to execute the action")))
+            .flatMap(x -> Try.of(() -> mpfIntermidateMessage.getContext().blockingGet())
+             .mapException(Throwable::getCause)
+             .map(DnpContext.class::cast)
+             .map(dnpContext -> activityMessageHandler
+                 .processMessage(dnpContext, mpfContext, mpfIntermidateMessage.getPayload()))
+             .mapException(err -> new MessageProcessException(err.getMessage(), err))
+             .flatMap(activityMessageReturn -> {
+                 if (!activityMessageReturn.isError()) {
+                     return Try.success(activityMessageReturn)
+                         .map(TLActivityMessageReturnSuccess.class::cast);
+                 } else {
+                     TLMessageErrorResponse errorResponse =
+                             ((TLActivityMessageReturnError) activityMessageReturn).getErrorResponse();
+                     return Try.failure(MPFErrorHandlingUtil
+                         .createDnpExceptionFromTLMessageErrorResponse((errorResponse)));
+                 }
+             })
+             .toSingle());
     }
 }

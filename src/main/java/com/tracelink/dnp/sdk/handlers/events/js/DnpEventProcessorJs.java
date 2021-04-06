@@ -57,7 +57,8 @@ public class DnpEventProcessorJs
         var moduleContext = builder.getModuleContext();
         var poolSupplier = builder.getJsContextPoolSupplier();
 
-        this.handler = new JsHandler<>(moduleContext, handlerInfo, poolSupplier) {};
+        this.handler = new JsHandler<>(moduleContext, handlerInfo, poolSupplier) {
+        };
         this.requestClass = handler.getRequestType();
         this.responseClass = handler.getResponseType();
 
@@ -124,8 +125,6 @@ public class DnpEventProcessorJs
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withOpaClient(opaClient)
-                .withPolicyLoader(policyLoader)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .buildJs();
     }
@@ -155,11 +154,11 @@ public class DnpEventProcessorJs
     private Single<Boolean> verifyPolicy(DnpIntermediateRequest<String> input, GenericTLObject request) {
         JsonObject payload = JsonObject.mapFrom(request).orElse(new JsonObject());
         if (handlerEnforcement) {
-            String policyName = getPolicyName(input);
             return getContext(input.context())
-                    .flatMap(ctx -> ctx.policy().nativeClient().verify(policyName, payload))
-                    .doOnError(ex ->
-                            input.context().log().error("Policy verify failed [" + policyName + "]", ex));
+                    .flatMap(ctx -> ctx.policy().nativeClient().verify(getPolicyName(ctx.contextRx().solution().id(),
+                            ctx.headers().event().eventTopic()), payload))
+                    .doOnError(ex -> input.context().log().error("Policy verify failed ["
+                            + input.context().headers().event().eventTopic() + "]", ex));
         } else {
             return Single.just(true);
         }
@@ -167,7 +166,7 @@ public class DnpEventProcessorJs
 
     private static String getHandlerClassNameFromTopic(String topic) {
         String[] pieces = topic.split(":");
-        return pascalCase(new String[] {pieces[1], pieces[0], pieces[2]}).trim() + "Handler";
+        return pascalCase(new String[]{pieces[1], pieces[0], pieces[2]}).trim() + "Handler";
     }
 
     private static class JsHandler<T extends TLObject, V extends TLObject> extends JsEntity {

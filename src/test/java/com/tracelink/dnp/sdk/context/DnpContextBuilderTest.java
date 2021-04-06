@@ -38,8 +38,6 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.mockTLDBClientRxInit;
@@ -57,8 +55,6 @@ import static org.mockito.Mockito.times;
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class DnpContextBuilderTest extends ContextTestHelper {
 
-    private static final ExecutorService threadPool = Executors.newFixedThreadPool(1);
-
     @Before
     public void beforeEach() throws Exception {
         super.beforeEach();
@@ -73,7 +69,7 @@ public class DnpContextBuilderTest extends ContextTestHelper {
     public void testBuildByTypeRx() {
         PowerMockito.mockStatic(EnvironmentUtils.class);
         BDDMockito.given(EnvironmentUtils.isWvEnabled())
-                  .willReturn(true);
+                .willReturn(true);
         //TLDBDelegatorsCache mocks
         TLDBDelegatorsCache tldbDelegatorsCache = Mockito.mock(TLDBDelegatorsCache.class);
         PowerMockito.mockStatic(TLDBDelegatorsCache.class);
@@ -110,14 +106,14 @@ public class DnpContextBuilderTest extends ContextTestHelper {
 
         //verify that the delegator was provided with a cacheAdapter
         Mockito.verify(delegator, times(1)).setCacheAdapter(any(TLDBClientRxCacheAdapter.class));
-        
+
     }
 
     @Test
     public void testBuildByTypeNonRx() {
         PowerMockito.mockStatic(EnvironmentUtils.class);
         BDDMockito.given(EnvironmentUtils.isWvEnabled())
-                  .willReturn(true);
+                .willReturn(true);
         //TLDBDelegatorsCache mocks
         TLDBDelegatorsCache tldbDelegatorsCache = Mockito.mock(TLDBDelegatorsCache.class);
         PowerMockito.mockStatic(TLDBDelegatorsCache.class);
@@ -143,7 +139,7 @@ public class DnpContextBuilderTest extends ContextTestHelper {
                 .doOnSuccess(dnpContext -> {
                     assertThat(dnpContext, is(not(nullValue())));
                     assertThat(dnpContext.log(), is(contextLogger));
-                    assertThat(((DnpContext) dnpContext).worldview(),is(not(nullValue())));
+                    assertThat(((DnpContext) dnpContext).worldview(), is(not(nullValue())));
                     worldviewClient[0] = (WorldviewClientImpl) ((DnpContext) dnpContext).worldview();
                 })
                 .test()
@@ -222,8 +218,6 @@ public class DnpContextBuilderTest extends ContextTestHelper {
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withOpaClient(opaClient)
-                .withPolicyLoader(policyLoader)
                 .build("test")
                 .blockingGet();
     }

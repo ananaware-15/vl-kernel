@@ -8,8 +8,6 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
-import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.models.HelloRequest;
@@ -75,15 +73,11 @@ public class EventClientImplTest {
     @Mock
     private ContextLogger logger;
 
-    @Mock
-    private TLOpaClient opaClient;
-
     @Before
     public void beforeEach() {
         eventBus = mock(EventBus.class);
 
         vertx = mock(Vertx.class);
-        opaClient = mock(TLOpaClient.class);
         PowerMockito.when(vertx.eventBus()).thenReturn(eventBus);
 
         logger = mock(ContextLogger.class);
@@ -306,8 +300,6 @@ public class EventClientImplTest {
                 .withVertx(vertx)
                 .withModuleContext(ModuleContext.builder().build())
                 .withVaultKeyLoader(mock(VaultKeyLoader.class))
-                .withPolicyLoader(mock(TLPolicyLoader.class))
-                .withOpaClient(opaClient)
                 .withLogger(logger)
                 .withHeader(header);
         return createClient(ctxBuilder);

@@ -123,7 +123,7 @@ public class PolicyVerifier {
                         .flatMap(policies -> {
                             if (!policies.isEmpty() && !policies.getJsonObject("result").isEmpty()) {
                                 //opa now has policies so switching parent internal verifier to the default verifier
-                                logger.info("Switching to default policy verifier");
+                                logger.info("Startup verifier found policies switching to default policy verifier");
                                 parent.internalVerifier = parent::doVerify;
                                 return parent.doVerify(opaInputJson, solutionId, policyNames);
                             } else {

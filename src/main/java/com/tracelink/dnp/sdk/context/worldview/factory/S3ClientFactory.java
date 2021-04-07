@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview.factory;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientBuilder;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
+import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.wv.utils.schema.SchemaType;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
@@ -43,12 +44,15 @@ public class S3ClientFactory extends ClientFactory {
                         software.amazon.awssdk.services.s3.S3Client.class);
         S3AsyncClient awsS3AsyncClient = (S3AsyncClient) coreClients.get(S3AsyncClient.class);
 
+        TLCustomizationCache.getInstance().init(this.awsHub.getSchemaValidator(SchemaType.S3));
+
         return s3ClientBuilder.withWorldviewMetricRegistry(worldviewMetricRegistry)
-                              .withSchemaValidator(this.awsHub.getSchemaValidator(SchemaType.S3))
-                              .withAwsClientConfiguration(this.awsClientConfiguration)
-                              .withS3Client(awsS3Client)
-                              .withS3AsyncClient(awsS3AsyncClient)
-                                .build();
+                .withSchemaValidator(this.awsHub.getSchemaValidator(SchemaType.S3))
+                .withAwsClientConfiguration(this.awsClientConfiguration)
+                .withS3Client(awsS3Client)
+                .withS3AsyncClient(awsS3AsyncClient)
+                .withMessageClient(this.s3ClientBuilder.getMessageClient())
+                .build();
     }
 
     /**

@@ -102,4 +102,15 @@ public class TLDatabaseRxNegativeTestImp implements TLDatabaseRx {
     public Single<String> getSchema(String s, int i) {
         return null;
     }
+
+    @Override
+    public Single<List<String>> getScopeIndexesFromPayload(String s, String s1) {
+        return Single.just(List.of("index1"));
+    }
+
+    @Override
+    public Single<List<String>> getScopeIndexesFromQuery(com.tracelink.dnp.api.context.worldview.tldb.query.Query query,
+                                                         String s) {
+        return Single.just(List.of("index1"));
+    }
 }

@@ -6,6 +6,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.wv.utils.schema.SchemaValidator;
+import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 
@@ -27,6 +28,7 @@ public abstract class BaseWorldviewClient {
     protected final String application;
     protected final String ownerId;
     protected final String processNetworkId;
+    protected final String contextualOwner;
     protected final ContextLogger contextLogger;
     protected final SchemaValidator schemaValidator;
     protected final WvAccessControls wvAccessControls;
@@ -42,6 +44,7 @@ public abstract class BaseWorldviewClient {
         this.ownerId = dnpHeaderData.getOwnerId();
         this.dataspace = dnpHeaderData.getDataSpace();
         this.processNetworkId = dnpHeaderData.getProcessNetworkId();
+        this.contextualOwner = dnpHeaderData.getContextualOwner();
         this.application = dnpHeaderData.getAppName();
         this.contextLogger = contextLogger;
         this.schemaValidator = schemaValidator;
@@ -77,6 +80,22 @@ public abstract class BaseWorldviewClient {
     protected <T> Single<T> wrapInMetricsSingle(Single<T> action, WorldviewMetricsEnum metric) {
         return Single.fromCallable(io.micrometer.core.instrument.Timer::start)
                 .flatMap(sample ->
+                        action.doFinally(() -> {
+                            sample.stop(worldviewMetricRegistry.getTimer(metric).get());
+                            worldviewMetricRegistry.getCounter(metric).get().increment();
+                        }));
+    }
+
+    /**
+     * Wrapper to wrap the result of the APIs in their respective metrics
+     *
+     * @param action action
+     * @param metric metric
+     * @return Completable
+     */
+    protected Completable wrapInMetricsCompletable(Completable action, WorldviewMetricsEnum metric) {
+        return Single.fromCallable(io.micrometer.core.instrument.Timer::start)
+                .flatMapCompletable(sample ->
                         action.doFinally(() -> {
                             sample.stop(worldviewMetricRegistry.getTimer(metric).get());
                             worldviewMetricRegistry.getCounter(metric).get().increment();

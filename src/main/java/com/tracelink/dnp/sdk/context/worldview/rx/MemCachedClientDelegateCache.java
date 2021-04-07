@@ -2,12 +2,11 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
-
-import java.util.Map;
-
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
+
+import java.util.Map;
 
 import static java.util.Objects.isNull;
 
@@ -37,4 +36,5 @@ public class MemCachedClientDelegateCache {
             return memcachedClientDelegateMap.get(wvCacheConfigurationSettings);
         }).subscribeOn(Schedulers.io());
     }
+
 }

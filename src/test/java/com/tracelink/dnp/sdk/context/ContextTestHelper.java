@@ -16,8 +16,6 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
-import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
@@ -40,7 +38,6 @@ import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Maybe;
-import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.Handler;
 import io.vertx.micrometer.backends.BackendRegistries;
@@ -89,12 +86,6 @@ public class ContextTestHelper {
 
     @Mock
     protected EventBus eventBus;
-
-    @Mock
-    protected TLOpaClient opaClient;
-
-    @Mock
-    protected TLPolicyLoader policyLoader;
 
     @Spy
     protected Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
@@ -203,8 +194,6 @@ public class ContextTestHelper {
 
         eventBus = mock(EventBus.class);
         vaultKeyLoader = mock(VaultKeyLoader.class);
-        policyLoader = mock(TLPolicyLoader.class);
-        opaClient = mock(TLOpaClient.class);
         memcachedClientDelegateMap = Maps.newConcurrentMap();
         PowerMockito.when(vertx.eventBus()).thenReturn(eventBus);
 
@@ -274,8 +263,6 @@ public class ContextTestHelper {
                 .withLogger(contextLogger)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withOpaClient(opaClient)
-                .withPolicyLoader(policyLoader)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withVertx(vertx);
     }

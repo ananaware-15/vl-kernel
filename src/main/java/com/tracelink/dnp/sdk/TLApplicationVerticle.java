@@ -7,9 +7,7 @@ import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.appregister.TLAppScanner;
 import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.sdk.authzclient.opa.OpaConfigurationConstants;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
-import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
@@ -54,11 +52,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private LegacyApplicationVerticleDelegate legacyDelegate;
     private final List<InternalDelegate> internalDelegates = Collections.synchronizedList(new ArrayList<>());
     protected VaultKeyLoader vaultKeyLoader = null;
-    private TLOpaClient opaClient;
-    private TLPolicyLoader policyLoader;
     private final Map<WVCacheConfigurationSettings, MemcachedClientDelegate>
             memcachedClientDelegateMap = Maps.newConcurrentMap();
-
     private MPFMessagePipelineManagerRegistry pipelineManagerRegistry = new MPFMessagePipelineManagerRegistry();
     private TLMessageHandlerRegistry messageHandlerRegistry = new TLMessageHandlerRegistry();
 
@@ -79,14 +74,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     public VaultKeyLoader getVaultKeyLoader() {
         return vaultKeyLoader;
-    }
-
-    public TLOpaClient getOpaClient() {
-        return opaClient;
-    }
-
-    public TLPolicyLoader getPolicyLoader() {
-        return policyLoader;
     }
 
     public Map<WVCacheConfigurationSettings, MemcachedClientDelegate> getMemcachedClientDelegateMap() {
@@ -120,7 +107,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     protected Completable onStartup() {
         return Completable.defer(this::startAppHealthChecks)
                 .andThen(Observable.fromIterable(internalDelegates).flatMapCompletable(InternalDelegate::onStartup))
-                .andThen(Completable.defer(this::initializePolicyClient))
                 .andThen(Completable.fromAction(() -> baseLogger.info("Application module onStartup complete")));
     }
 
@@ -159,9 +145,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     @Override
     public Completable registerConsumers() {
-        baseLogger.info("Create Opa client");
-        opaClient = new TLOpaClient(vertx);
-        opaClient.init();
+        PolicyVerifier.init(vertx, baseLogger);
 
         TitleBanner.logSection(baseLogger, "REGISTER EVENTS/MESSAGES");
 
@@ -245,7 +229,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                         .sequential()
                         .toList()
                         .flatMap(pairList -> loadAuthzSecretKeyFromVault()
-                                .andThen(Completable.defer(this::createPolicyLoader))
                                 .toSingleDefault(pairList));
 
         return initializeDelegates
@@ -289,19 +272,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         }
     }
 
-    private Completable createPolicyLoader() {
-        ContextLogger policyLogger = Utils.createLogger(
-                GlobalConstants.STARTUP_DATASPACE, "authorization-manager:policy", GlobalConstants.LOGGER_OWNER_ID,
-                getClass(), null, moduleContext);
-
-        this.policyLoader = TLPolicyLoader.create(vertx,
-                OpaConfigurationConstants.OPA_CLIENT_PORT, moduleContext.getApplicationId(),
-                legacyDelegate.initialSettings.getPolicyLoaderIntervalMs(),
-                policyLogger, moduleContext.getAppName(), opaClient, moduleContext);
-
-        return Completable.complete();
-    }
-
     private Flowable<Pair<InternalDelegate, TLAppScannerResults>> setupDelegate(
             Pair<InternalDelegate, TLAppScannerResults> pair) {
 
@@ -322,19 +292,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .flatMap(p -> p.getKey()
                         .startMessagePipelineManager(moduleContext, p.getValue())
                         .toSingleDefault(p));
-    }
-
-    /**
-     * Note that at the moment only the legacy delegate can initialize the PolicyLoader
-     * since it relies on the legacy context
-     */
-    private Completable initializePolicyClient() {
-        if (legacyDelegate.initialSettings.getEnableAuthz()) {
-            return Objects.requireNonNull(policyLoader)
-                    .startPolicyLoading(legacyDelegate.startupContext);
-        } else {
-            return Completable.complete();
-        }
     }
 
     private Completable startAppHealthChecks() {

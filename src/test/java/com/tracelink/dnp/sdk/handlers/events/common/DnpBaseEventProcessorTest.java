@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
+import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.events.impl.IntermediateRequest;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
@@ -33,6 +34,8 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.Mockito;
+import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -50,11 +53,12 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 
 @SuppressWarnings({"rawtypes"})
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PrepareForTest({TLDBDelegator.class, SolutionIdCache.class})
+@PrepareForTest({TLDBDelegator.class, SolutionIdCache.class, AwsHub.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class DnpBaseEventProcessorTest extends ProcessorTestBase {
 
@@ -75,6 +79,10 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
 
     @Before
     public void init() {
+        AwsHub mockAwsHub = Mockito.mock(AwsHub.class);
+        PowerMockito.mockStatic(AwsHub.class);
+        PowerMockito.when(AwsHub.getInstance(any(),any(),any())).thenReturn(mockAwsHub);
+
         Whitebox.setInternalState(MPFConfigRetrieverRegistry.getInstance(), "initialized", true);
         Whitebox.setInternalState(ProducerRegistry.getInstance(), "initialized", true);
         mockTLDBClientRxInit();

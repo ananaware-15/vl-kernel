@@ -5,12 +5,11 @@ import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
-import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
+import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.generic.DnpEventProcessorGeneric;
 import com.tracelink.dnp.sdk.handlers.events.generic.GenericEventHandlerRx;
@@ -23,7 +22,6 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.reactivex.Maybe;
-import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.Context;
 import io.vertx.micrometer.backends.BackendRegistries;
@@ -35,6 +33,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -57,7 +56,7 @@ import static org.mockito.ArgumentMatchers.any;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({BackendRegistries.class, DnpContextRxImpl.class, SMClientRxFactory.class, Schedulers.class,
-                 SolutionIdCache.class})
+                 SolutionIdCache.class, AwsHub.class})
 public class DefaultEventHandlerRegistrantTest {
 
     @Mock
@@ -84,6 +83,10 @@ public class DefaultEventHandlerRegistrantTest {
 
     @Before
     public void beforeEach() {
+        AwsHub mockAwsHub = Mockito.mock(AwsHub.class);
+        PowerMockito.mockStatic(AwsHub.class);
+        PowerMockito.when(AwsHub.getInstance(any(),any(),any())).thenReturn(mockAwsHub);
+
         MeterRegistry registry = PowerMockito.mock(MeterRegistry.class);
         PowerMockito.mockStatic(BackendRegistries.class);
         PowerMockito.when(BackendRegistries.getDefaultNow()).thenReturn(registry);
@@ -112,8 +115,6 @@ public class DefaultEventHandlerRegistrantTest {
         Whitebox.setInternalState(vertical, "baseLogger", logger);
         Whitebox.setInternalState(vertical, "moduleContext", moduleContext);
         Whitebox.setInternalState(vertical, "vaultKeyLoader", PowerMockito.mock(VaultKeyLoader.class));
-        Whitebox.setInternalState(vertical, "opaClient", PowerMockito.mock(TLOpaClient.class));
-        Whitebox.setInternalState(vertical, "policyLoader", PowerMockito.mock(TLPolicyLoader.class));
         Whitebox.setInternalState(vertical, "pipelineManagerRegistry", new MPFMessagePipelineManagerRegistry());
         Whitebox.setInternalState(vertical, "messageHandlerRegistry", new TLMessageHandlerRegistry());
         setupThreading();

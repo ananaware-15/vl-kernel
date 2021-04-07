@@ -8,6 +8,7 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyNameNormalizer;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
@@ -57,7 +58,8 @@ public class DnpEventProcessorJs
         var moduleContext = builder.getModuleContext();
         var poolSupplier = builder.getJsContextPoolSupplier();
 
-        this.handler = new JsHandler<>(moduleContext, handlerInfo, poolSupplier) {};
+        this.handler = new JsHandler<>(moduleContext, handlerInfo, poolSupplier) {
+        };
         this.requestClass = handler.getRequestType();
         this.responseClass = handler.getResponseType();
 
@@ -124,8 +126,6 @@ public class DnpEventProcessorJs
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
                 .withVaultKeyLoader(vaultKeyLoader)
-                .withOpaClient(opaClient)
-                .withPolicyLoader(policyLoader)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .buildJs();
     }
@@ -155,11 +155,12 @@ public class DnpEventProcessorJs
     private Single<Boolean> verifyPolicy(DnpIntermediateRequest<String> input, GenericTLObject request) {
         JsonObject payload = JsonObject.mapFrom(request).orElse(new JsonObject());
         if (handlerEnforcement) {
-            String policyName = getPolicyName(input);
             return getContext(input.context())
-                    .flatMap(ctx -> ctx.policy().nativeClient().verify(policyName, payload))
-                    .doOnError(ex ->
-                            input.context().log().error("Policy verify failed [" + policyName + "]", ex));
+                    .flatMap(ctx -> ctx.policy().nativeClient()
+                            .verify(PolicyNameNormalizer.normalizeForHandler(ctx.headers().event().eventTopic()),
+                                    payload))
+                    .doOnError(ex -> input.context().log().error("Policy verify failed ["
+                            + input.context().headers().event().eventTopic() + "]", ex));
         } else {
             return Single.just(true);
         }
@@ -167,7 +168,7 @@ public class DnpEventProcessorJs
 
     private static String getHandlerClassNameFromTopic(String topic) {
         String[] pieces = topic.split(":");
-        return pascalCase(new String[] {pieces[1], pieces[0], pieces[2]}).trim() + "Handler";
+        return pascalCase(new String[]{pieces[1], pieces[0], pieces[2]}).trim() + "Handler";
     }
 
     private static class JsHandler<T extends TLObject, V extends TLObject> extends JsEntity {

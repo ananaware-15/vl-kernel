@@ -1,18 +1,14 @@
 package com.tracelink.dnp.sdk.context;
 
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
-import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
-import com.tracelink.dnp.sdk.graal.FileMonitor;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
@@ -40,7 +36,6 @@ import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
@@ -51,10 +46,6 @@ public class JavaTestBase extends ContextTestHelper {
     protected static Vertx vertx;
     @Mock
     protected static EventBus eventBus;
-    @Mock
-    protected static TLOpaClient opaClient;
-    @Mock
-    protected static TLPolicyLoader policyLoader;
     @Spy
     protected static Map<WVCacheConfigurationSettings, MemcachedClientDelegate>
             memcachedClientDelegateMap = Maps.newConcurrentMap();
@@ -71,7 +62,6 @@ public class JavaTestBase extends ContextTestHelper {
         eventBus = PowerMockito.mock(EventBus.class);
 
         vertx = PowerMockito.mock(Vertx.class);
-        opaClient = PowerMockito.mock(TLOpaClient.class);
         PowerMockito.when(vertx.eventBus()).thenReturn(eventBus);
         PowerMockito.doAnswer(inv -> {
             Handler<Void> handler = inv.getArgument(0);
@@ -130,8 +120,6 @@ public class JavaTestBase extends ContextTestHelper {
                 .withLogger(contextLogger)
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
-                .withOpaClient(opaClient)
-                .withPolicyLoader(policyLoader)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .buildRx()
                 .blockingGet();
@@ -143,7 +131,8 @@ public class JavaTestBase extends ContextTestHelper {
                 .withContext(createHeaderContext("foo"))
                 .withDataspace("default")
                 .withEventName("foo:foo-bar:v1")
-                .withLicensePlate("XXYY");
+                .withLicensePlate("XXYY")
+                .withFromMethod("pre-foo:pre-foo-bar:v1");
     }
 
     protected HeadersInternalResponseHeaderV2 createResponseHeader(String appName) {

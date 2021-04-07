@@ -2,19 +2,14 @@ package com.tracelink.dnp.sdk.events;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
-import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.events.impl.EventHandlerData;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
-import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.Map;
-import java.util.Objects;
-import java.util.concurrent.ExecutorService;
 
 import static java.util.Objects.isNull;
 
@@ -26,8 +21,6 @@ public class TLEventProcessorBuilder {
     private String licensePlate;
     private ModuleContext moduleContext;
     private VaultKeyLoader vaultKeyLoader;
-    private TLOpaClient opaClient;
-    private TLPolicyLoader policyLoader;
 
     TLEventProcessorBuilder() {
     }
@@ -62,16 +55,6 @@ public class TLEventProcessorBuilder {
         return this;
     }
 
-    public TLEventProcessorBuilder withOpaClient(TLOpaClient opaClient) {
-        this.opaClient = opaClient;
-        return this;
-    }
-
-    public TLEventProcessorBuilder withPolicyLoader(TLPolicyLoader policyLoader) {
-        this.policyLoader = policyLoader;
-        return this;
-    }
-
     /**
      * Builds the event processor.
      *
@@ -100,21 +83,11 @@ public class TLEventProcessorBuilder {
             return Try.failure(new IllegalArgumentException("Must specify vault key loader"));
         }
 
-        if (isNull(opaClient)) {
-            return Try.failure(new IllegalArgumentException("Must specify the opa client"));
-        }
-
-        if (isNull(policyLoader)) {
-            return Try.failure(new IllegalArgumentException("Must specify the policy loader"));
-        }
-
         DnpEventProcessorBuilder builder = new DnpEventProcessorBuilder()
                 .withVertx(vertx)
                 .withLicensePlate(licensePlate)
                 .withModuleContext(moduleContext)
-                .withVaultKeyLoader(vaultKeyLoader)
-                .withPolicyLoader(policyLoader)
-                .withOpaClient(opaClient);
+                .withVaultKeyLoader(vaultKeyLoader);
 
         var tlEventProcessor = new TLEventProcessor<>(builder, moduleConfiguration);
 

@@ -9,8 +9,6 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
-import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
@@ -25,7 +23,6 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.LocalFileSystem;
-import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
@@ -76,15 +73,9 @@ public class JsTestBase extends ContextTestHelper {
     @Mock
     protected static EventBus eventBus;
 
-    @Mock
-    protected static TLOpaClient opaClient;
-
-    @Mock
-    protected static TLPolicyLoader policyLoader;
-
     @Spy
     protected static Map<WVCacheConfigurationSettings, MemcachedClientDelegate>
-        memcachedClientDelegateMap = Maps.newConcurrentMap();
+            memcachedClientDelegateMap = Maps.newConcurrentMap();
 
     protected DnpContextJs dnpContextJs;
     protected DnpContextRx dnpContext;
@@ -119,7 +110,6 @@ public class JsTestBase extends ContextTestHelper {
         when(vertx.getDelegate()).thenReturn(delegate);
         VertxUtils.getInstance().init(vertx);
 
-        opaClient = PowerMockito.mock(TLOpaClient.class);
         when(vertx.eventBus()).thenReturn(eventBus);
         PowerMockito.doAnswer(inv -> {
             Handler<Void> handler = inv.getArgument(0);
@@ -166,8 +156,6 @@ public class JsTestBase extends ContextTestHelper {
                 .withLogger(contextLogger)
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
-                .withOpaClient(opaClient)
-                .withPolicyLoader(policyLoader)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .buildRx()
                 .blockingGet();
@@ -210,7 +198,8 @@ public class JsTestBase extends ContextTestHelper {
                 .withContext(createHeaderContext("foo"))
                 .withDataspace("default")
                 .withEventName("foo:foo-bar:v1")
-                .withLicensePlate("XXYY");
+                .withLicensePlate("XXYY")
+                .withFromMethod("pre-foo:pre-foo-bar:v1");
     }
 
     protected HeadersInternalResponseHeaderV2 createResponseHeader(String appName) {

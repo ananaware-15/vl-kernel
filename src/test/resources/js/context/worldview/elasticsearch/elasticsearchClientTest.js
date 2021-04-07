@@ -28,7 +28,7 @@ async function handleEvent(context, event) {
         let result = await elasticsearch.index(event.indexType, event.payload);
         return {
             'good': JSON.stringify(result),
-            'docId': result.jsBulkItemResponses[0].id,
+            'firstDocId': result.jsBulkItemResponses[0].id,
             'hasFailures': result.hasFailures,
             'tookInMillis': result.tookInMillis,
             'ingestTookInMillis': result.ingestTookInMillis,
@@ -40,7 +40,7 @@ async function handleEvent(context, event) {
         let result = await elasticsearch.create(event.indexType, event.payload);
         return {
             'good': JSON.stringify(result),
-            'docId': result.jsBulkItemResponses[0].id,
+            'firstDocId': result.jsBulkItemResponses[0].id,
             'hasFailures': result.hasFailures,
             'tookInMillis': result.tookInMillis,
             'ingestTookInMillis': result.ingestTookInMillis,
@@ -53,7 +53,7 @@ async function handleEvent(context, event) {
         let result = await elasticsearch.update(event.indexType, event.payload);
         return {
             'good': JSON.stringify(result),
-            'docId': result.jsBulkItemResponses[0].id,
+            'firstDocId': result.jsBulkItemResponses[0].id,
             'hasFailures': result.hasFailures,
             'tookInMillis': result.tookInMillis,
             'ingestTookInMillis': result.ingestTookInMillis,
@@ -92,7 +92,8 @@ async function handleEvent(context, event) {
             'good': JSON.stringify(result, (key, value) =>
                 typeof value === 'bigint' ? value.toString() : value),
             'totalHits': result.jsSearchHits.jsTotalHits.value,
-            'docId': result.jsSearchHits.hits[0].id,
+            'firstDocId': result.jsSearchHits.hits[0].id,
+            'firstDnpPlayerAge': "dnpPlayer" in result.jsSearchHits.hits[0].sourceAsMap ? result.jsSearchHits.hits[0].sourceAsMap.dnpPlayer.age: 'N/A',
             'avgAge': "jsAggregations" in result ? result.jsAggregations.asMap.avg_age.valueAsString : 'N/A'
         };
     }

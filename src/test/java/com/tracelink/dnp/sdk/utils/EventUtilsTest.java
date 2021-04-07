@@ -7,8 +7,6 @@ import com.tracelink.dnp.pojos.headers.externalresponseheaderv1.HeadersExternalR
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
-import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
@@ -56,24 +54,18 @@ public class EventUtilsTest {
     @Mock
     private Vertx vertx;
 
-    @Mock
-    private TLOpaClient opaClient;
-
     private DnpContextBuilder ctxBuilder;
 
     @Before
     public void beforeEach() {
         contextLogger = PowerMockito.mock(ContextLogger.class);
         vertx = PowerMockito.mock(Vertx.class);
-        opaClient = PowerMockito.mock(TLOpaClient.class);
 
         ModuleContext moduleContext = ModuleContext.builder().withModuleType("java").build();
         ctxBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withVertx(vertx)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(mock(VaultKeyLoader.class))
-                .withPolicyLoader(mock(TLPolicyLoader.class))
-                .withOpaClient(opaClient)
                 .withLogger(contextLogger);
     }
 
@@ -268,6 +260,7 @@ public class EventUtilsTest {
         GenericTLObject updatedEvent = EventUtils.appendSchemaVersionToEvent(originalEvent, defaultVersion);
         assertThat(updatedEvent.get("schemaVersion"), is(versionInRequest));
     }
+
     @Test
     public void testAppendSchemaVersionToEvent_SchemaVersionIsNotPresent() {
         int defaultVersion = 1;

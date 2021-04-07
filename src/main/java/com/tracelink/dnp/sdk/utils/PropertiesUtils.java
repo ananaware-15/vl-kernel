@@ -30,6 +30,22 @@ public class PropertiesUtils {
     }
 
     /**
+     * Check if local metrics are enabled (must be local)
+     * @return true if isLocal and localMetricsEnabled is true
+     */
+    public static boolean isLocalMetrics() {
+        return isLocal() && getBooleanProperty("localMetrics", "false");
+    }
+
+    /**
+     * If enableLocalMetrics, this is the port on which to expose the metrics
+     * @return port for local metrics
+     */
+    public static int localMetricsPort() {
+        return getIntegerProperty("localMetricsPort", "8181");
+    }
+
+    /**
      * Check if workflow should be enabled
      * @return workflowEnabled
      */
@@ -72,5 +88,10 @@ public class PropertiesUtils {
     @SuppressWarnings("SameParameterValue")
     private static boolean getBooleanProperty(String key, String def) {
         return BooleanUtils.toBoolean(System.getProperty(key, def));
+    }
+
+    @SuppressWarnings("SameParameterValue")
+    private static int getIntegerProperty(String key, String def) {
+        return Integer.parseInt(System.getProperty(key, def));
     }
 }

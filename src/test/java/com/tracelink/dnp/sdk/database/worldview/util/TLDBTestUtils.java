@@ -3,12 +3,15 @@ package com.tracelink.dnp.sdk.database.worldview.util;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Filters;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
+import com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
+import com.tracelink.dnp.sdk.context.worldview.result.WorldviewBatchWriteResultImpl;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewDatabaseImpl;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.wv.client.result.ReadResultEntry;
+import com.tracelink.wv.client.result.WorldviewBatchWriteResult;
 import com.tracelink.wv.client.result.WriteResultEntry;
 import com.tracelink.wv.common.model.misc.Metadata;
 import com.tracelink.wv.common.util.Guid;
@@ -30,7 +33,7 @@ import static org.junit.Assert.assertTrue;
 public class TLDBTestUtils {
 
     public static final String DNP_USER = ResourceUtils.loadResource("/data/tldb/dnp-user.json");
-    public static final String DNP_USER_SCHEMA_ID = "wv:dnp-user-schema:v1.json";
+    public static final String DNP_USER_SCHEMA_ID = "wv:dnp-user-schema";
     public static final String DNP_USER_NAME_INDEX = "index-username";
 
     public static final String DOG_LUCENE = ResourceUtils.loadResource("/data/tldb/dog-lucene.json");
@@ -221,9 +224,20 @@ public class TLDBTestUtils {
                         .build()).build());
     }
 
+    public static Single<com.tracelink.wv.client.result.WorldviewBatchWriteResult> getPositiveBatchSaveForNegativeTest() {
+        WriteResultEntry wre = WriteResultEntry.builder()
+                .withPrimaryKey(Guid.type1())
+                .withPayload(Guid.type1())
+                .withMetadata(Metadata.builder().setDbTxId(1).setDataVersion(1).setSchemaId("schemaId").build())
+                .build();
+//        WorldviewBatchWriteResultImpl dnpBatchWriteResult = new WorldviewBatchWriteResultImpl(WorldviewBatchWriteResult.builder().addDocument(wre).build());
+        return Single.just(WorldviewBatchWriteResult.builder().addDocument(wre).build());
+    }
+
     public static String getRegularJson() {
         return "{\n"
                 + "\t\"id\": \"123\",\n"
+                + "\t\"dataVersion\": 1,\n"
                 + "\t\"objectType\": \"owner:type:v1\",\n"
                 + "    \"data\": {\n"
                 + "    \t\"stuff\": \"" + randomKey() + "\"\n"
@@ -234,6 +248,7 @@ public class TLDBTestUtils {
     public static String jsonWithState(String baseState, String subState) {
         return "{\n"
                 + "\t\"id\": \"123\",\n"
+                + "\t\"dataVersion\": 1,\n"
                 + "\t\"objectType\": \"workflow:object:v1\",\n"
                 + "\t\"currentBaseState\": \"" + baseState + "\",\n"
                 + "\t\"currentSubState\": \"" + subState + "\"\n"

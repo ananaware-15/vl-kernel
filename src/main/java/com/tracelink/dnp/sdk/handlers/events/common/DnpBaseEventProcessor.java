@@ -460,13 +460,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                                                      T request,
                                                                      String topic);
 
-    protected String getPolicyName(String solutionId, String topic) {
-        if (StringUtils.isEmpty(solutionId)) {
-            throw new IllegalArgumentException("The solution Id cannot be empty");
-        }
-        return StringUtils.joinWith(".", solutionId, topic, "handler.ep");
-    }
-
     protected Single<DnpIntermediateRequest<V>> handleException(DnpIntermediateRequest<String> input, Throwable err,
                                                                 String topic) {
         // TODO Backward Compatibility for Edison 2 need to remove this in Edison 3,

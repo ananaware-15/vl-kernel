@@ -9,7 +9,7 @@ import io.vertx.reactivex.core.buffer.Buffer;
 import io.vertx.reactivex.ext.web.client.HttpResponse;
 import io.vertx.reactivex.ext.web.client.WebClient;
 import io.vertx.reactivex.ext.web.codec.BodyCodec;
-import org.apache.commons.lang3.ArrayUtils;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.Arrays;
@@ -52,19 +52,18 @@ public class PolicyVerifier {
     }
 
     public Single<Boolean> verify(DnpOpaInput opaInputJson, String solutionId, String... policyNames) {
-        return normalizeWithSolutionId(solutionId, policyNames)
-                .flatMap(normalizedNames -> internalVerifier.verify(opaInputJson, normalizedNames));
+        return internalVerifier.verify(opaInputJson, solutionId, Arrays.asList(policyNames.clone()));
     }
 
-    private Single<List<String>> normalizeWithSolutionId(String solutionId, String... policyNames) {
+    private Single<List<String>> validateAndNormalizeWithSolutionId(String solutionId, List<String> policyNames) {
         if (StringUtils.isEmpty(solutionId)) {
             logger.error("Detected attempt to verify a policy for an app that does not have a solution id");
             return Single.error(new IllegalArgumentException("Solution id cannot be null"));
-        } else if (ArrayUtils.isEmpty(policyNames)) {
+        } else if (CollectionUtils.isEmpty(policyNames)) {
             return Single.error(new IllegalArgumentException("No policies specified for verification"));
         } else {
             String solutionIdStart = solutionId + ".";
-            var res = Arrays.stream(policyNames)
+            var res = policyNames.stream()
                     .map(policyName -> policyName.startsWith(solutionIdStart)
                                        ? policyName
                                        : solutionIdStart + policyName)
@@ -73,11 +72,12 @@ public class PolicyVerifier {
         }
     }
 
-    private Single<Boolean> doVerify(DnpOpaInput opaInputJson, List<String> policyNames) {
+    private Single<Boolean> doVerify(DnpOpaInput opaInputJson, String solutionId, List<String> policyNames) {
         if (Objects.nonNull(opaInputJson)) {
-            String opaInput = opaInputJson.toJson().toString();
-            return Observable.fromIterable(policyNames)
-                    .flatMap(policyName -> verifySinglePolicy(policyName, opaInput).toObservable())
+            return validateAndNormalizeWithSolutionId(solutionId, policyNames)
+                    .flatMapObservable(Observable::fromIterable)
+                    .flatMap(policyName -> verifySinglePolicy(policyName, opaInputJson.toJson().toString())
+                            .toObservable())
                     .reduce(true, (bool1, bool2) -> bool1 && bool2);
         }
         return Single.just(false);
@@ -99,7 +99,7 @@ public class PolicyVerifier {
     }
 
     private interface InternalVerifier {
-        Single<Boolean> verify(DnpOpaInput opaInputJson, List<String> policyNames);
+        Single<Boolean> verify(DnpOpaInput opaInputJson, String solutionId, List<String> policyNames);
     }
 
     //this class is to allow the base apps(owned by Prometheus) to operate by default without policies
@@ -113,16 +113,19 @@ public class PolicyVerifier {
         }
 
         @Override
-        public Single<Boolean> verify(DnpOpaInput opaInputJson, List<String> policyNames) {
+        public Single<Boolean> verify(DnpOpaInput opaInputJson, String solutionId, List<String> policyNames) {
             if (opaInputJson.hasPrometheusAsOwner()) {
-                String solutionId = StringUtils.substringBefore(policyNames.get(0), ".");
+                if (StringUtils.isEmpty(solutionId)) {
+                    logger.warn("The app doesn't have a solution id yet");
+                    return Single.just(true);
+                }
                 return opaClient.getDataForPath(solutionId)
                         .flatMap(policies -> {
                             if (!policies.isEmpty() && !policies.getJsonObject("result").isEmpty()) {
                                 //opa now has policies so switching parent internal verifier to the default verifier
                                 logger.info("Switching to default policy verifier");
                                 parent.internalVerifier = parent::doVerify;
-                                return parent.doVerify(opaInputJson, policyNames);
+                                return parent.doVerify(opaInputJson, solutionId, policyNames);
                             } else {
                                 logger.warn("There are still no policies in OPA");
                                 return Single.just(true);
@@ -134,7 +137,7 @@ public class PolicyVerifier {
             //switching parent internal verifier to the default verifier
             logger.info("Switching to default policy verifier");
             parent.internalVerifier = parent::doVerify;
-            return parent.doVerify(opaInputJson, policyNames);
+            return parent.doVerify(opaInputJson, solutionId, policyNames);
         }
     }
 

@@ -9,6 +9,7 @@ import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyNameNormalizer;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
@@ -130,9 +131,8 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
         JsonObject payload = JsonObject.mapFrom(request).orElse(new JsonObject());
         if (handlerEnforcement) {
             return getContext(input.context())
-                    .flatMap(ctx ->
-                            ctx.policy().verify(getPolicyName(ctx.solution().id(), ctx.headers().event().eventTopic()),
-                                    payload))
+                    .flatMap(ctx -> ctx.policy().verify(
+                            PolicyNameNormalizer.normalizeForHandler(ctx.headers().event().eventTopic()), payload))
                     .onFailure(ex -> input.context().log().error("Policy verify failed ["
                             + input.context().headers().event().eventTopic() + "]", ex))
                     .toSingle();

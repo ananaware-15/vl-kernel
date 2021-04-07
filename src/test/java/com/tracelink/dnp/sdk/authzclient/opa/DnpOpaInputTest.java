@@ -1,8 +1,6 @@
 package com.tracelink.dnp.sdk.authzclient.opa;
 
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.sdk.utils.GlobalConstants;
-import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.Test;
@@ -76,13 +74,12 @@ public class DnpOpaInputTest {
     public void hasPrometheusAsOwner() {
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2();
         headers.withFromMethod("olymtest03:eventgateway:events:v1");
+        headers.withContextualOwner("55555efa-80c0-11ea-90af-0242ac110018");
         DnpOpaInput input = DnpOpaInput.generate(JsonObject.fromJson(authzToken).get(), headers, Map.of());
         assertFalse(input.hasPrometheusAsOwner());
 
         JsonObject tokenWithPrometheusOwner = JsonObject.fromJson(authzToken).get();
-        JsonArray appMemberships = tokenWithPrometheusOwner.getJsonArray("ApplicationMemberships");
-        appMemberships.getJsonObject(0).put("applicationOwner", GlobalConstants.PROMETHEUS_OWNER_ID);
-        tokenWithPrometheusOwner.put("ApplicationMemberships", appMemberships);
+        headers.getContext().withOwnerId("00000000-0000-0000-0000-000000000000");
         DnpOpaInput input2 = DnpOpaInput.generate(tokenWithPrometheusOwner, headers, Map.of());
         assertTrue(input2.hasPrometheusAsOwner());
     }
@@ -95,12 +92,12 @@ public class DnpOpaInputTest {
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2();
         Map<String, Object> configMap = Map.of("appName", "application-manager");
         Map<String, Object> stackInfo = Map
-            .of("0", "prod|eventgateway|eventgateway|authorization-manager:create-policy:v1",
-            "1", "prod|solution-builder|solution-builder|authorization-manager:create-policy:v1");
+                .of("0", "prod|eventgateway|eventgateway|authorization-manager:create-policy:v1",
+                        "1", "prod|solution-builder|solution-builder|authorization-manager:create-policy:v1");
         headers.withDataspace("default")
-            .withFromMethod("olymtest03:eventgateway:eventgateway:events:v1")
-            .withEventName("application-manager:create-dataspace:v1")
-            .withStack(stackInfo);
+                .withFromMethod("olymtest03:eventgateway:eventgateway:events:v1")
+                .withEventName("application-manager:create-dataspace:v1")
+                .withStack(stackInfo);
         DnpOpaInput inputWithoutData = DnpOpaInput.generate(JsonObject.fromJson(authzToken).get(), headers, configMap);
         DnpOpaInput input = DnpOpaInput.generate(inputWithoutData, extraData);
         JsonObject inputJson = input.toJson();

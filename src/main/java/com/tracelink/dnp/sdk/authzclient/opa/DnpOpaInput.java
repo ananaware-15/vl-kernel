@@ -6,13 +6,9 @@ import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.dnp.utils.parser.TypeReferences;
-import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -27,6 +23,7 @@ public class DnpOpaInput {
     private static final String DATA_KEY = "data";
     private final JsonObject authorizationSection;
     private final JsonObject dataSection;
+    private final String ownerId;
 
 
     /**
@@ -34,30 +31,19 @@ public class DnpOpaInput {
      *
      * @param authorizationSection The authz related information that will be used in verification
      * @param dataSection          The external data that will be used in verification
+     * @param ownerId              The application owner id
      */
-    private DnpOpaInput(JsonObject authorizationSection, JsonObject dataSection) {
+    private DnpOpaInput(JsonObject authorizationSection, JsonObject dataSection, String ownerId) {
         this.authorizationSection = authorizationSection;
         this.dataSection = dataSection;
+        this.ownerId = ownerId;
     }
 
     /**
-     * @return true if the owner is Prometheus
+     * @return true if the owner of the app is Prometheus
      */
     public boolean hasPrometheusAsOwner() {
-        List<String> appMemberships = authorizationSection.at("principal.ApplicationMemberships",
-                TypeReferences.LIST_STRING);
-        if (CollectionUtils.isNotEmpty(appMemberships)) {
-            return new JsonArray(appMemberships)
-                    .stream()
-                    .map(JsonObject::mapFrom)
-                    .filter(Try::isSuccess)
-                    .map(Try::get)
-                    .map(appMembership -> appMembership.getString("applicationOwner"))
-                    .filter(StringUtils::isNotEmpty)
-                    .anyMatch(GlobalConstants.PROMETHEUS_OWNER_ID::equals);
-        }
-
-        return false;
+        return GlobalConstants.PROMETHEUS_OWNER_ID.equals(ownerId);
     }
 
     /**
@@ -79,13 +65,21 @@ public class DnpOpaInput {
     }
 
     public static DnpOpaInput generate(DnpOpaInput dnpOpaInput, JsonObject data) {
-        return new DnpOpaInput(dnpOpaInput.authorizationSection, data);
+        return new DnpOpaInput(dnpOpaInput.authorizationSection, data, dnpOpaInput.ownerId);
     }
 
+    /**
+     * @param authzToken the authz token
+     * @param headers    teh headers
+     * @param configMap  the config map
+     * @return a DnpOpaInput
+     */
     public static DnpOpaInput generate(JsonObject authzToken,
                                        HeadersInternalRequestHeaderV2 headers,
                                        Map<String, Object> configMap) {
-        return new DnpOpaInput(generateAuthorizationSection(authzToken, headers, configMap), null);
+        return new DnpOpaInput(generateAuthorizationSection(authzToken, headers, configMap),
+                null,
+                headers.getContext().getOwnerId());
     }
 
     /**
@@ -110,8 +104,8 @@ public class DnpOpaInput {
 
     private static JsonObject generateStackInfo(Map<String, Object> stackMap) {
         return Objects.isNull(stackMap)
-            ? new JsonObject()
-            : JsonObject.of(stackMap);
+               ? new JsonObject()
+               : JsonObject.of(stackMap);
     }
 
     private static JsonObject generateEnvironmentInfo(HeadersInternalRequestHeaderV2 headers,

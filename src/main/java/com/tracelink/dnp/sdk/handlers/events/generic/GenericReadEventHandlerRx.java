@@ -21,7 +21,7 @@ public class GenericReadEventHandlerRx extends GenericEventHandlerRx {
     @Override
     public Single<GenericTLObject> processEvent(DnpContextRx context, GenericTLObject event) {
 
-        var wvClient = new WvClientRx(context);
+        var wvClient = new WvClientRx(context, eventType);
         return Try.ofNullable(event.get("id"))
                 .mapException(ex -> new IllegalArgumentException("'id' missing"))
                 .toSingle()

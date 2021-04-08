@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.handlers.events.generic;
 
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
@@ -36,6 +37,7 @@ import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.powermock.api.mockito.PowerMockito.mock;
+import static org.powermock.api.mockito.PowerMockito.spy;
 import static org.powermock.api.mockito.PowerMockito.when;
 
 @RunWith(PowerMockRunner.class)
@@ -56,7 +58,7 @@ public class GenericBulkReadEventHandlerRxTest {
     public void beforeEach() {
         context = mock(DnpContextRx.class);
 
-        contextLogger = mock(ContextLogger.class);
+        contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));
         when(context.log()).thenReturn(contextLogger);
 
         WorldviewClientRx worldviewClientRx = mock(WorldviewClientRx.class);
@@ -82,7 +84,7 @@ public class GenericBulkReadEventHandlerRxTest {
         ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Throwable> exCaptor = ArgumentCaptor.forClass(Throwable.class);
         Mockito.verify(contextLogger).error(msgCaptor.capture(), exCaptor.capture());
-        assertThat(msgCaptor.getValue(), is("Failed to perform generic BULK_READ operation on " + dataObject));
+        assertThat(msgCaptor.getValue(), is("Failed to perform bulkread operation for " + dataObject));
         assertThat(exCaptor.getValue().getMessage(), is("'id' missing"));
     }
 
@@ -103,7 +105,7 @@ public class GenericBulkReadEventHandlerRxTest {
         ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Throwable> exCaptor = ArgumentCaptor.forClass(Throwable.class);
         Mockito.verify(contextLogger).error(msgCaptor.capture(), exCaptor.capture());
-        assertThat(msgCaptor.getValue(), is("Failed to perform generic BULK_READ operation on " + dataObject));
+        assertThat(msgCaptor.getValue(), is("Failed to perform bulkread operation for " + dataObject));
         assertThat(exCaptor.getValue().getMessage(), is("'id' field expecting array"));
     }
 
@@ -125,7 +127,7 @@ public class GenericBulkReadEventHandlerRxTest {
 
         handler.processEvent(context, event).test().assertError(e -> {
             assertTrue(e instanceof InternalServerErrorException);
-            assertEquals("Failed operation getMany on [[" + id1 + "]], Error: " + tldbError.getMessage(),
+            assertEquals("Failed bulkread operation on [[" + id1 + "]], Error: " + tldbError.getMessage(),
                     e.getMessage());
             return true;
         });
@@ -133,8 +135,8 @@ public class GenericBulkReadEventHandlerRxTest {
         ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Throwable> exCaptor = ArgumentCaptor.forClass(Throwable.class);
         Mockito.verify(contextLogger).error(msgCaptor.capture(), exCaptor.capture());
-        assertThat(msgCaptor.getValue(), is("Failed to perform generic BULK_READ operation on " + dataObject));
-        assertThat(exCaptor.getValue().getMessage(), is("Failed operation getMany on [[" + id1 + "]], Error: "
+        assertThat(msgCaptor.getValue(), is("Failed to perform bulkread operation for " + dataObject));
+        assertThat(exCaptor.getValue().getMessage(), is("Failed bulkread operation on [[" + id1 + "]], Error: "
                 + tldbError.getMessage()));
     }
 

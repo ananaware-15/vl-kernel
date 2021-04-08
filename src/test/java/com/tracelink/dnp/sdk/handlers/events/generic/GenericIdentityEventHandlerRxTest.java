@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.handlers.events.generic;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
@@ -33,6 +34,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.*;
+import static org.powermock.api.mockito.PowerMockito.spy;
 import static org.powermock.api.mockito.PowerMockito.when;
 
 @RunWith(PowerMockRunner.class)
@@ -54,6 +56,8 @@ public class GenericIdentityEventHandlerRxTest {
 
     @Before
     public void beforeEach() {
+        contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));
+
         when(context.log()).thenReturn(contextLogger);
         when(context.transport()).thenReturn(transportClientRx);
         when(transportClientRx.events()).thenReturn(eventClientRx);
@@ -75,7 +79,7 @@ public class GenericIdentityEventHandlerRxTest {
         ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Throwable> exCaptor = ArgumentCaptor.forClass(Throwable.class);
         Mockito.verify(contextLogger).error(msgCaptor.capture(), exCaptor.capture());
-        assertThat(msgCaptor.getValue(), is("Failed to perform generic IDENTITY operation on " + dataObject));
+        assertThat(msgCaptor.getValue(), is("Failed to perform identity operation for " + dataObject));
         assertThat(exCaptor.getValue().getMessage(), is("'id' missing"));
     }
 

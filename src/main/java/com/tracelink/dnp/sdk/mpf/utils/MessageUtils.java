@@ -168,13 +168,11 @@ public class MessageUtils {
                 .withPublisher(uuid())
                 .withTimestamp(utcNow());
 
-        LogLicensePlate logLicensePlate = new LogLicensePlate(dnpMessageHeaderInternal.getLicensePlate());
-
         // TODO Check if DNPMessageHeaderInternal can be totally replaced by HeadersInternalRequestHeaderV2
         return new HeadersInternalRequestHeaderV2()
                 .withEventName(StringUtils.EMPTY)
                 .withCorrelationId(StringUtils.EMPTY)
-                .withLicensePlate(logLicensePlate.generateChildLicensePlate())
+                .withLicensePlate(dnpMessageHeaderInternal.getLicensePlate())
                 .withLocalizationCode(dnpMessageHeaderInternal.getLocalizationCode())
                 .withDataspace(dnpMessageHeaderInternal.getDataSpace())
                 .withFromMethod(StringUtils.EMPTY)

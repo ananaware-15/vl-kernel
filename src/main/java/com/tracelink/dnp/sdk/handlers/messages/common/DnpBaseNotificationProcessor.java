@@ -95,6 +95,7 @@ public abstract class DnpBaseNotificationProcessor extends DnpBaseMessageProcess
     @Override
     public Single<List<MessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         return Single.just(mpfIntermidateMessage)
+                .flatMap(this::appendChildLicensePlate)
                 .flatMap(this::pushMessageToCallStack)
                 .flatMap(this::preProcess)
                 .flatMap(this::handleMessage)

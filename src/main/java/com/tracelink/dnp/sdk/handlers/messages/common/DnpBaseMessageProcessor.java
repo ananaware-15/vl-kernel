@@ -16,8 +16,10 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.FileMonitor;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
+import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.js.MessageHandler;
+import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextJs;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
@@ -153,6 +155,17 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
                             imMessage.getMessageInternal(), headerInternal);
                     return imMessage;
                 });
+    }
+
+    protected Single<MPFIntermidateMessage> appendChildLicensePlate(MPFIntermidateMessage mpfIntermidateMessage) {
+        return Single.fromCallable(() -> {
+            DNPMessageHeaderInternal internalHeader = mpfIntermidateMessage
+                    .getMessageInternal()
+                    .getDnpMessageHeaderInternal();
+            LogLicensePlate logLicensePlate = new LogLicensePlate(internalHeader.getLicensePlate());
+            internalHeader.setLicensePlate(logLicensePlate.generateChildLicensePlate());
+            return mpfIntermidateMessage;
+        });
     }
 
     @Override

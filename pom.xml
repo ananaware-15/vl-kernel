@@ -257,7 +257,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-client</artifactId>
-            <version>5.12.0</version>
+            <version>5.13.0-integration-TLNK-32057-global-scope-key-fix-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

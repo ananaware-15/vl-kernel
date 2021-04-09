@@ -3,8 +3,10 @@ package com.tracelink.dnp.kernel;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.MessageClient;
+import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.adminutils.sdk.PropertiesUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.kernel.awskafkalistcluster.TLKafkaListClusterSetRedis;
 import com.tracelink.dnp.kernel.configs.ApplicationConfig;
 import com.tracelink.dnp.kernel.configs.DeployConfigUtil;
 import com.tracelink.dnp.kernel.configs.DeploymentConfig;
@@ -100,6 +102,12 @@ public class TLKernelVerticle extends TLBaseVerticle {
         if (kernelLogger == null) {
             kernelLogger = Utils.createLogger("default", "kernelLogger", "prometheus",
                     TLKernelVerticle.class, baseLogger.getLicensePlate(), moduleContext);
+        }
+
+        var setUpKafkaListCluster = EnvironmentUtils.getValue("enableKafkaListCluster", false);
+        if (setUpKafkaListCluster) {
+            TLKafkaListClusterSetRedis kafkaListCluster = new TLKafkaListClusterSetRedis(vertx, kernelLogger);
+            kafkaListCluster.listKafkaClusterAndSetBootStrapAddress();
         }
 
         DeployConfigUtil.setLogger(kernelLogger);

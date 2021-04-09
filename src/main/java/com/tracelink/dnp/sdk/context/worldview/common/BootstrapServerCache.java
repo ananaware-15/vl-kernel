@@ -9,7 +9,7 @@ import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Cache implementation to store bootstrap servers(kafka brokers) obtained from redis
+ * Cache implementation to store bootstrap servers(kafka brokers) obtained from redis.
  */
 public class BootstrapServerCache implements TLCache {
     private Cache<String, String> cache;
@@ -41,7 +41,7 @@ public class BootstrapServerCache implements TLCache {
      * @param cacheKey cachedKey that needs eviction
      * @return Returns evicted keys
      */
-    private List<String> evict(String cacheKey) {
+    public List<String> evict(String cacheKey) {
         Set<String> keys = cache.asMap().keySet();
         List<String> evictedKeys = new ArrayList<>();
         for (String key : keys) {

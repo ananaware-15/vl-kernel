@@ -1256,14 +1256,14 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .getCustomization(solutionId, schemaIds, eventClientRx, contextLogger)
                 .map(resPair -> {
                     if (resPair.getLeft().size() == 0) {
-                        contextLogger.info("TLCustomizationCache did not return any customization for solutionId: %s"
-                                + " and schemaIds: %s", solutionId, schemaIds);
+                        contextLogger.info("TLCustomizationCache did not return any customization for solutionId: {}"
+                                + " and schemaIds: {}", solutionId, schemaIds);
                         return null;
                     }
                     return resPair.getLeft().get(Pair.of(solutionId, schemaId));
                 })
                 .onErrorResumeNext(throwable -> {
-                    contextLogger.info("Unable to fetch customization for solutionId: %s and schemaIds: %s",
+                    contextLogger.info("Unable to fetch customization for solutionId: {} and schemaIds: {}",
                             solutionId, schemaIds);
                     return null;
                 });

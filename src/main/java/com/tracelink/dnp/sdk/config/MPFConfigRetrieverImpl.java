@@ -153,7 +153,8 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
             contextLogger.debug("Cached value for {} not found. Getting from redis", BOOTSTRAP_SERVER_ADDRESS);
             return redisWrapper.rxGetHashFieldValue(KAFKA_INFO, BOOTSTRAP_SERVER_ADDRESS)
                 .flatMap(address -> {
-                    contextLogger.debug("Key: {} Address stored in the cache: {}",BOOTSTRAP_SERVER_ADDRESS, address);
+                    contextLogger.debug("Key: {}, Address being stored in cache: {}",BOOTSTRAP_SERVER_ADDRESS,
+                            address);
                     bootstrapServerCache.putBootstrapServerAddress(BOOTSTRAP_SERVER_ADDRESS, address);
                     return Single.just(address);
                 });

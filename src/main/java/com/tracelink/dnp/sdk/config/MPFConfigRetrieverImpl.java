@@ -15,11 +15,19 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev1.MessageTopic;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev1.MessageType;
+import com.tracelink.dnp.sdk.context.worldview.common.BootstrapServerCache;
+import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
+import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.redis.RedisWrapper;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.kafka.client.util.TLSystemUtils;
 import com.tracelink.redisclient.exception.KeyNotFoundException;
+import io.reactivex.Flowable;
 import io.reactivex.Single;
+import io.reactivex.functions.BiFunction;
 import io.vertx.reactivex.core.Vertx;
+
+import java.util.concurrent.TimeUnit;
 
 /**
  * The implementation class for mpfConfigRetriever
@@ -30,10 +38,13 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
     private static final String MESSAGE_SERVICE_CONFIG_TABLE = "MESSAGE_SERVICES_TABLE";
     private static final String MESSAGE_TOPIC_CONFIG_TABLE = "MESSAGE_TOPICS_TABLE";
     private static final String APP_MESSAGE_INFO_TABLE = "APP_MESSAGE_INFO_TABLE";
+    private static final String KAFKA_INFO = "KAFKA_INFO";
+    private static final String BOOTSTRAP_SERVER_ADDRESS = "bootstrapserveraddress";
+    private static final int GET_KAFKAINFO_RETRY_MAX_ATTEMPT = 3;
 
-
-    private ContextLogger contextLogger;
+    private static ContextLogger contextLogger = DnpLoggerFactory.builder().createLogger(MPFConfigRetrieverImpl.class);
     private RedisWrapper redisWrapper;
+    private BootstrapServerCache bootstrapServerCache;
 
 
     /**
@@ -45,6 +56,7 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
     public MPFConfigRetrieverImpl(String redisServerAddr, int redisServerPort,
                                   Vertx vertx) {
         this.redisWrapper = new RedisWrapper(redisServerAddr, redisServerPort, vertx);
+        bootstrapServerCache = new BootstrapServerCache(1, 5, TimeUnit.MINUTES);
     }
 
     @Override
@@ -114,4 +126,49 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
                 .flatMap(appMessageInfo -> Json.decodeValue(appMessageInfo, AppMessageInfo.class)
                         .toSingle());
     }
+
+    @Override
+    public synchronized Single<String> getKafkaBootstrapServerAddress() {
+        String clusterNameServerAddress = TLSystemUtils.getSystemEnvKafkaClusterName();
+        contextLogger.info("Getting bootstrap server addresses from cluster {}", clusterNameServerAddress);
+        if (TLSystemUtils.LOCALHOST.equals(clusterNameServerAddress)) {
+            return Single.just(TLSystemUtils.LOCALHOST);
+        } else {
+            return getBootstrapFromRedis()
+                    .doOnSuccess(res -> contextLogger.info("Successfully retrieved bootstrap address from redis {}",
+                            res))
+                    .doOnError(err -> contextLogger.error("RedisClient: Failed to get boostrap address. Retrying: ",
+                            err))
+                    .retryWhen(errors -> errors
+                            .zipWith(Flowable.range(1, GET_KAFKAINFO_RETRY_MAX_ATTEMPT + 1),
+                                    retryMaxAttempts)
+                            .flatMap(retryCount -> Flowable.timer((long) Math.pow(2, retryCount - 1),
+                                    TimeUnit.SECONDS)));
+        }
+    }
+
+    private Single<String> getBootstrapFromRedis() {
+        String cachedAddress = bootstrapServerCache.getBootstrapServerAddress(BOOTSTRAP_SERVER_ADDRESS);
+        if (cachedAddress == null) {
+            contextLogger.debug("Cached value for {} not found. Getting from redis", BOOTSTRAP_SERVER_ADDRESS);
+            return redisWrapper.rxGetHashFieldValue(KAFKA_INFO, BOOTSTRAP_SERVER_ADDRESS)
+                .flatMap(address -> {
+                    contextLogger.debug("Key: {} Address stored in the cache: {}",BOOTSTRAP_SERVER_ADDRESS, address);
+                    bootstrapServerCache.putBootstrapServerAddress(BOOTSTRAP_SERVER_ADDRESS, address);
+                    return Single.just(address);
+                });
+        }
+        contextLogger.debug("Found the cached value: {}", cachedAddress);
+        return Single.just(cachedAddress);
+    }
+
+    protected final BiFunction<Throwable, Integer, Integer> retryMaxAttempts = (err, retryCount) -> {
+        if (retryCount > GET_KAFKAINFO_RETRY_MAX_ATTEMPT) {
+            contextLogger.info("RedisClient: hit the maxAttempts {} trying to get the kafka info",
+                    GET_KAFKAINFO_RETRY_MAX_ATTEMPT);
+            throw new TooManyRetriesException(err);
+        }
+        contextLogger.info("RedisClient: Retrying to get kafka info ");
+        return retryCount;
+    };
 }

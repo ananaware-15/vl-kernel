@@ -5,7 +5,6 @@ import com.tracelink.redisclient.api.TLRedisClient;
 import com.tracelink.redisclient.impl.TLRedisClientLettuceImpl;
 import com.tracelink.redisclient.utils.RedisEnvironment;
 import io.reactivex.Completable;
-import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 
 public class TLKafkaListClusterSetRedis {
@@ -42,7 +41,8 @@ public class TLKafkaListClusterSetRedis {
      */
     public void listKafkaClusterAndSetBootStrapAddress() {
         periodicPollAwsListKafkaCluster().blockingAwait();
-        vertx.setPeriodic(KAFKA_LIST_CLUSTER_POLLING_TIME, ar -> periodicPollAwsListKafkaCluster().blockingAwait());
+        vertx.setPeriodic(KAFKA_LIST_CLUSTER_POLLING_TIME, ar -> periodicPollAwsListKafkaCluster()
+                .subscribe());
     }
 
     private Completable periodicPollAwsListKafkaCluster() {

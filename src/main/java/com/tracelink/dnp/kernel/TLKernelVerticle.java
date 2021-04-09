@@ -103,13 +103,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
             kernelLogger = Utils.createLogger("default", "kernelLogger", "prometheus",
                     TLKernelVerticle.class, baseLogger.getLicensePlate(), moduleContext);
         }
-
-        var setUpKafkaListCluster = EnvironmentUtils.getValue("ENABLE_KAFKA_LIST_CLUSTER", false);
-        if (setUpKafkaListCluster) {
-            TLKafkaListClusterSetRedis kafkaListCluster = new TLKafkaListClusterSetRedis(vertx, kernelLogger);
-            kafkaListCluster.listKafkaClusterAndSetBootStrapAddress();
-        }
-
         DeployConfigUtil.setLogger(kernelLogger);
 
         setupConfigChange();
@@ -126,6 +119,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .doOnSuccess(x -> TitleBanner.logSection(kernelLogger, "BEGIN MODULE DEPLOYMENT"))
                 .doOnSuccess(x -> kernelLogger.info("Config retrieved: {}", x.encodePrettily()))
                 .doOnError(e -> kernelLogger.error("Failed to retrieve config", e))
+                .flatMap(this::setUpKafkaListCluster)
                 .flatMap(this::processConfig)
                 .doOnSuccess(x -> kernelLogger.info("Done processing config, {} modules deployed", x.size()))
                 .doOnError(ex -> kernelLogger.error("Failed to process config", ex))
@@ -160,6 +154,17 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 });
 
         return Completable.complete();
+    }
+
+    private Single<JsonObject> setUpKafkaListCluster(JsonObject config) {
+        var setUpKafkaListCluster = EnvironmentUtils.getValue("ENABLE_KAFKA_LIST_CLUSTER", false);
+        if (setUpKafkaListCluster) {
+            TLKafkaListClusterSetRedis kafkaListCluster = new TLKafkaListClusterSetRedis(vertx, kernelLogger);
+            return kafkaListCluster.listKafkaClusterAndSetBootStrapAddress()
+                    .map(ign -> config);
+        } else {
+            return Single.just(config);
+        }
     }
 
     @Override

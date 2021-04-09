@@ -104,7 +104,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                     TLKernelVerticle.class, baseLogger.getLicensePlate(), moduleContext);
         }
 
-        var setUpKafkaListCluster = EnvironmentUtils.getValue("enableKafkaListCluster", false);
+        var setUpKafkaListCluster = EnvironmentUtils.getValue("ENABLE_KAFKA_LIST_CLUSTER", false);
         if (setUpKafkaListCluster) {
             TLKafkaListClusterSetRedis kafkaListCluster = new TLKafkaListClusterSetRedis(vertx, kernelLogger);
             kafkaListCluster.listKafkaClusterAndSetBootStrapAddress();

@@ -46,16 +46,11 @@ public class KafkaInfoTest {
 
         PowerMockito.mockStatic(TLSystemUtils.class);
         when(TLSystemUtils.getSystemEnvKafkaClusterName()).thenReturn(LOCALHOST);
-        //RedisWrapper redisWrapper = mock(RedisWrapper.class);
         MPFConfigRetrieverRegistry mpfConfigRetrieverRegistry = PowerMockito.mock(MPFConfigRetrieverRegistry.class);
         PowerMockito.mockStatic(MPFConfigRetrieverRegistry.class);
         Mockito.when(MPFConfigRetrieverRegistry.getInstance()).thenReturn(mpfConfigRetrieverRegistry);
         MPFConfigRetrieverImpl mpfConfigRetriever = new MPFConfigRetrieverImpl(SERVERADDR, PORT, vertx);
         when(mpfConfigRetrieverRegistry.getTlMpfConfigRetriever()).thenReturn(mpfConfigRetriever);
-
-
-        //Whitebox.setInternalState(mpfConfigRetriever, "redisWrapper", PowerMockito.mock(RedisWrapper.class));
-
         MPFConfigRetrieverRegistry.getInstance()
                 .getTlMpfConfigRetriever()
                 .getKafkaBootstrapServerAddress()

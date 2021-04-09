@@ -8,6 +8,9 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
+/**
+ * Cache implementation to store bootstrap servers(kafka brokers) obtained from redis
+ */
 public class BootstrapServerCache implements TLCache {
     private Cache<String, String> cache;
 

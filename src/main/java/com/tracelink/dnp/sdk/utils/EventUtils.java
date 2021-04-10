@@ -6,6 +6,8 @@ import com.google.common.collect.Maps;
 import com.networknt.schema.JsonSchemaException;
 import com.tracelink.dnp.api.context.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.database.Database;
 import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
@@ -23,6 +25,9 @@ import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.DefaultClients;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
+import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
+import com.tracelink.dnp.sdk.context.transport.EventClientImpl;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.events.client.TLEventClient;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
@@ -510,9 +515,25 @@ public class EventUtils {
 
     private Maybe<TLAuthzClient> createTLAuthzClient(ContextLogger contextLogger) {
         return Maybe.defer(() -> TLAuthzTokenFactory.getInstance().getTokenClient(builder)
-                .flatMapMaybe(tokenClient -> new TLAuthzClient(contextLogger, this.builder, tokenClient)
-                        .initialize())
+                .flatMapMaybe(tokenClient -> {
+                    SolutionClientImpl solutionClient = createSolutionClient();
+                    return new TLAuthzClient(contextLogger, this.builder, tokenClient, solutionClient).initialize();
+                })
                 .doOnError(e -> contextLogger.error("Failed to construct authz client", e)));
+    }
+
+    private SolutionClientImpl createSolutionClient() {
+        HeadersInternalRequestHeaderV2 header = builder.getHeader();
+        String processNetworkId = header.getProcessNetworkId();
+
+        HeaderContextV2 headerContext = header.getContext();
+        String appName = headerContext.getAppName();
+        String ownerId = headerContext.getOwnerId();
+
+        EventClient eventClient = new EventClientImpl(builder);
+        String solutionId = SolutionIdCache.getSolutionId(
+                appName, ownerId, processNetworkId, eventClient, defaultLogger).orElse("");
+        return new SolutionClientImpl(solutionId);
     }
 
     public static class FromMethodInfo {

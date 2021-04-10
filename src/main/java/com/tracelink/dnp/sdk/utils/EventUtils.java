@@ -8,6 +8,7 @@ import com.tracelink.dnp.api.context.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.EventClient;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.database.Database;
 import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
@@ -28,6 +29,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.context.transport.EventClientImpl;
+import com.tracelink.dnp.sdk.context.transport.rx.EventClientRxImpl;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.events.client.TLEventClient;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
@@ -51,6 +53,7 @@ import org.apache.commons.lang3.StringUtils;
 import java.util.Date;
 import java.util.List;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DISABLE_SOLUTION_ID_LOOKUP_KEY;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.apache.commons.lang3.StringUtils.defaultIfEmpty;
@@ -515,14 +518,12 @@ public class EventUtils {
 
     private Maybe<TLAuthzClient> createTLAuthzClient(ContextLogger contextLogger) {
         return Maybe.defer(() -> TLAuthzTokenFactory.getInstance().getTokenClient(builder)
-                .flatMapMaybe(tokenClient -> {
-                    SolutionClientImpl solutionClient = createSolutionClient();
-                    return new TLAuthzClient(contextLogger, this.builder, tokenClient, solutionClient).initialize();
-                })
+                .flatMapMaybe(tokenClient -> createSolutionClient().flatMap(solutionClient ->
+                            new TLAuthzClient(contextLogger, this.builder, tokenClient, solutionClient).initialize()))
                 .doOnError(e -> contextLogger.error("Failed to construct authz client", e)));
     }
 
-    private SolutionClientImpl createSolutionClient() {
+    private Maybe<SolutionClientImpl> createSolutionClient() {
         HeadersInternalRequestHeaderV2 header = builder.getHeader();
         String processNetworkId = header.getProcessNetworkId();
 
@@ -530,10 +531,16 @@ public class EventUtils {
         String appName = headerContext.getAppName();
         String ownerId = headerContext.getOwnerId();
 
-        EventClient eventClient = new EventClientImpl(builder);
-        String solutionId = SolutionIdCache.getSolutionId(
-                appName, ownerId, processNetworkId, eventClient, defaultLogger).orElse("");
-        return new SolutionClientImpl(solutionId);
+        EventClientRx eventClientRx = new EventClientRxImpl(builder);
+        boolean disableSolutionIdLookup = builder.getConfig().getBoolean(DISABLE_SOLUTION_ID_LOOKUP_KEY, false);
+
+        if (disableSolutionIdLookup) {
+            return Maybe.just(new SolutionClientImpl(StringUtils.EMPTY));
+        } else {
+            return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClientRx, defaultLogger)
+                    .toMaybe()
+                    .map(SolutionClientImpl::new);
+        }
     }
 
     public static class FromMethodInfo {

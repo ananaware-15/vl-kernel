@@ -69,6 +69,7 @@ import java.util.Map;
 import static com.tracelink.dnp.sdk.context.worldview.rx.MemCachedClientDelegateCache.getMemCachedDelegate;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getNamespace;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.isWvEnabled;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DISABLE_SOLUTION_ID_LOOKUP_KEY;
 import static com.tracelink.wvcache.WVCacheCompartment.WVDataStoreType.MEMCACHED;
 
 public class DnpContextImpl implements DnpContext {
@@ -85,8 +86,6 @@ public class DnpContextImpl implements DnpContext {
     private WorldviewClient worldviewClient;
     private final MetricClient metricClient;
     private SolutionClient solutionClient;
-
-    private static final String DISABLE_SOLUTION_ID_LOOKUP_KEY = "disableSolutionIdLookup";
 
     /**
      * Construct new DnpContextImpl.

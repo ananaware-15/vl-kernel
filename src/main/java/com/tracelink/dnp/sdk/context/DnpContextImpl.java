@@ -251,7 +251,7 @@ public class DnpContextImpl implements DnpContext {
                         moduleContext.isLinking(),
                         moduleContext.getLinkingOff(),
                         dnpContext.log(),
-                        PropertiesUtils.isLocal()));
+                        true)); //disable access control for 2021.1.0
     }
 
     private TLDBClientRxCacheAdapter getTldbCacheAdapter(String appName, MemcachedClientRx memcachedClientRx,

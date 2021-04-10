@@ -38,8 +38,6 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.config.TLKafkaConsumerConfig;
 import com.tracelink.kafka.client.config.TLKafkaProducerConfig;
-import com.tracelink.kafka.client.util.AWSKafkaUtil;
-
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -48,7 +46,6 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
-
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
@@ -117,8 +114,9 @@ public class MPFConsumer {
      */
     public Completable init() {
 
-        return AWSKafkaUtil.getInstance()
-                .getBootstrapServerAddresses()
+        return MPFConfigRetrieverRegistry.getInstance()
+                .getTlMpfConfigRetriever()
+                .getKafkaBootstrapServerAddress()
                 .doOnError(err -> contextLogger.error("Fail to get bootstrap address", err))
                 .flatMapCompletable(bootstrapServerAddress ->
                         createKafkaConsumer(bootstrapServerAddress)

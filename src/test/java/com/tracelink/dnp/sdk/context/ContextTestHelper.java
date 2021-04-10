@@ -254,8 +254,11 @@ public class ContextTestHelper {
                                                         any(EventClient.class), any(ContextLogger.class)))
                     .thenReturn(Try.success(SOLUTION_ID));
         PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isA(String.class), isNull(),
-                any(EventClient.class), any(ContextLogger.class)))
-                .thenReturn(Try.success(SOLUTION_ID));
+                                                        any(EventClient.class), any(ContextLogger.class)))
+                    .thenReturn(Try.success(SOLUTION_ID));
+        PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isNull(), isNull(),
+                                                        any(EventClient.class), any(ContextLogger.class)))
+                    .thenReturn(Try.success(SOLUTION_ID));
     }
 
     protected DnpContextBuilder fillContextBuilder(DnpContextBuilder builder) {

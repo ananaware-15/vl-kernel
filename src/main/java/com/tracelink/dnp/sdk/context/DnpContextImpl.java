@@ -61,6 +61,7 @@ import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Map;
@@ -84,6 +85,8 @@ public class DnpContextImpl implements DnpContext {
     private WorldviewClient worldviewClient;
     private final MetricClient metricClient;
     private SolutionClient solutionClient;
+
+    private static final String DISABLE_SOLUTION_ID_LOOKUP_KEY = "disableSolutionIdLookup";
 
     /**
      * Construct new DnpContextImpl.
@@ -143,8 +146,12 @@ public class DnpContextImpl implements DnpContext {
             String ownerId = headerContext.getOwnerId();
 
             EventClient eventClient = new EventClientImpl(builder);
-            String solutionId = SolutionIdCache.getSolutionId(
-                    appName, ownerId, processNetworkId, eventClient, this.logger).orElse("");
+
+            boolean disableSolutionIdLookup = builder.getConfig().getBoolean(DISABLE_SOLUTION_ID_LOOKUP_KEY, false);
+            String solutionId = disableSolutionIdLookup
+                    ? StringUtils.EMPTY
+                    : SolutionIdCache.getSolutionId(
+                            appName, ownerId, processNetworkId, eventClient, this.logger).orElse("");
             return new SolutionClientImpl(solutionId);
         });
     }

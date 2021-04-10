@@ -199,7 +199,8 @@ public class JsTestBase extends ContextTestHelper {
                 .withDataspace("default")
                 .withEventName("foo:foo-bar:v1")
                 .withLicensePlate("XXYY")
-                .withFromMethod("pre-foo:pre-foo-bar:v1");
+                .withFromMethod("pre-foo:pre-foo-bar:v1")
+                .withProcessNetworkId("xyz");
     }
 
     protected HeadersInternalResponseHeaderV2 createResponseHeader(String appName) {
@@ -207,7 +208,8 @@ public class JsTestBase extends ContextTestHelper {
                 .withContext(createHeaderContext(appName))
                 .withDataspace("default")
                 .withEventName("foo:foo-bar:v1")
-                .withLicensePlate("XXYY-ZZZZ");
+                .withLicensePlate("XXYY-ZZZZ")
+                .withProcessNetworkId("xyz");
     }
 
     private HeaderContextV2 createHeaderContext(String appName) {

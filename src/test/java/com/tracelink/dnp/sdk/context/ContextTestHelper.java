@@ -57,9 +57,7 @@ import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.isA;
+import static org.mockito.ArgumentMatchers.*;
 import static org.powermock.api.mockito.PowerMockito.mock;
 
 @PrepareForTest({DnpContextImpl.class, DnpContextRxImpl.class, BackendRegistries.class, DefaultMetricRegistry.class,
@@ -255,6 +253,9 @@ public class ContextTestHelper {
         PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isA(String.class), isA(String.class),
                                                         any(EventClient.class), any(ContextLogger.class)))
                     .thenReturn(Try.success(SOLUTION_ID));
+        /*PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isA(String.class), isNull(),
+                any(EventClient.class), any(ContextLogger.class)))
+                .thenReturn(Try.success(SOLUTION_ID));*/
     }
 
     protected DnpContextBuilder fillContextBuilder(DnpContextBuilder builder) {

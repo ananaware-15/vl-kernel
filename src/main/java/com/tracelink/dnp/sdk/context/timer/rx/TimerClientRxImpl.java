@@ -4,6 +4,9 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.timer.rx.TimerClientRx;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.internal.functions.Functions;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.concurrent.atomic.AtomicLong;
@@ -29,7 +32,7 @@ public class TimerClientRxImpl implements TimerClientRx {
     @Override
     public long schedulePeriodicTask(long delay, Consumer<DnpContextRx> handler) {
         final var child = new ChildRunnable(logger, builder.copy(), handler);
-        return vertx.setPeriodic(delay, id -> child.run());
+        return vertx.setPeriodic(delay, child::run);
     }
 
     @Override
@@ -39,8 +42,8 @@ public class TimerClientRxImpl implements TimerClientRx {
 
         // Schedule a one-time timer that schedules the handler periodically in turn.
         long generatedTimerId = vertx.setTimer(initialDelay, timerId -> {
-            child.run(); // execute once before scheduling as execution is further delayed by periodicDelay
-            long generatedPeriodicId = vertx.setPeriodic(periodicDelay, periodicId -> child.run());
+            child.run(timerId); // execute once before scheduling as execution is further delayed by periodicDelay
+            long generatedPeriodicId = vertx.setPeriodic(periodicDelay, child::run);
             result.set(generatedPeriodicId);
         });
 
@@ -51,7 +54,7 @@ public class TimerClientRxImpl implements TimerClientRx {
     @Override
     public long timer(long delay, Consumer<DnpContextRx> handler) {
         final var child = new ChildRunnable(logger, builder.copy(), handler);
-        return vertx.setTimer(delay, id -> child.run());
+        return vertx.setTimer(delay, child::run);
     }
 
     @Override
@@ -59,7 +62,7 @@ public class TimerClientRxImpl implements TimerClientRx {
         return vertx.cancelTimer(id);
     }
 
-    static class ChildRunnable implements Runnable {
+    private static class ChildRunnable {
 
         private final ContextLogger logger;
         private final DnpContextBuilder builder;
@@ -71,11 +74,14 @@ public class TimerClientRxImpl implements TimerClientRx {
             this.handler = handler;
         }
 
-        @Override
-        public void run() {
-            builder.withLogger(logger.createChildLogger()).buildRx()
-                .doOnSuccess(context -> handler.accept((DnpContextRx) context))
-                .subscribe();
+        public void run(long id) {
+            ContextLogger childLogger = logger.createChildLogger();
+            builder.withLogger(childLogger).buildRx()
+                    .flatMap(context -> Try.run(() -> handler.accept((DnpContextRx) context)).toMaybe())
+                    .subscribeOn(Schedulers.io())
+                    .subscribe(Functions.emptyConsumer(),
+                            ex -> childLogger.error("Timer [" + id + "] callback failed", ex),
+                            Functions.EMPTY_ACTION);
         }
     }
 }

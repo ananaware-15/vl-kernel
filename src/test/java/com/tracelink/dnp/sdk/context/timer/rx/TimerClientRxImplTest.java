@@ -101,6 +101,24 @@ public class TimerClientRxImplTest extends ContextTestHelper {
         assertThat(msgCaptor.getValue(), is(msg));
     }
 
+    @Test
+    public void handlerThrowsExceptionTest() {
+        mockVertxTimer(TIMER_ID);
+
+        final String msg = "Expected";
+        long id = timerClient.timer(50, ctx -> {
+            throw new RuntimeException(msg);
+        });
+        assertThat(id, is(TIMER_ID));
+        sleep(100);
+
+        ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Throwable> exCaptor = ArgumentCaptor.forClass(Throwable.class);
+        Mockito.verify(childLogger).error(msgCaptor.capture(), exCaptor.capture());
+        assertThat(msgCaptor.getValue(), is("Timer [" + TIMER_ID + "] callback failed"));
+        assertThat(exCaptor.getValue().getMessage(), is(msg));
+    }
+
     private DnpContextBuilder createBuilder() {
         return fillContextBuilder(DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
     }

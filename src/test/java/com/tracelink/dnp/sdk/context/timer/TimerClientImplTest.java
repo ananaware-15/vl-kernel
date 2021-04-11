@@ -18,10 +18,6 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
-import java.util.concurrent.Callable;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.hamcrest.Matchers.is;
@@ -102,6 +98,24 @@ public class TimerClientImplTest extends ContextTestHelper {
         ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
         Mockito.verify(childLogger).info(msgCaptor.capture());
         assertThat(msgCaptor.getValue(), is(msg));
+    }
+
+    @Test
+    public void handlerThrowsExceptionTest() {
+        mockVertxTimer(TIMER_ID);
+
+        final String msg = "Expected";
+        long id = timerClient.timer(50, ctx -> {
+            throw new RuntimeException(msg);
+        });
+        assertThat(id, is(TIMER_ID));
+        sleep(100);
+
+        ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Throwable> exCaptor = ArgumentCaptor.forClass(Throwable.class);
+        Mockito.verify(childLogger).error(msgCaptor.capture(), exCaptor.capture());
+        assertThat(msgCaptor.getValue(), is("Timer [" + TIMER_ID + "] callback failed"));
+        assertThat(exCaptor.getValue().getMessage(), is(msg));
     }
 
     private DnpContextBuilder createBuilder() {

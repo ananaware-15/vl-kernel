@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.utils.RxUtils;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
+import org.apache.commons.collections4.CollectionUtils;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.core.retry.RetryPolicy;
@@ -88,7 +89,7 @@ public class AWSKafkaUtil {
 
     private Single<String> getBootStrapServerAddress(String clusterNameServerAddress,
                                                      ListClustersResponse clusterResponse) {
-        if (null != clusterResponse.clusterInfoList() && 0 < clusterResponse.clusterInfoList().size()) {
+        if (CollectionUtils.isNotEmpty(clusterResponse.clusterInfoList())) {
             Optional<ClusterInfo> clusterInfo = clusterResponse.clusterInfoList().stream()
                     .filter(cluster -> clusterNameServerAddress.equals(cluster.clusterName()))
                     .findFirst();

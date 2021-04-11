@@ -4,11 +4,11 @@ import com.tracelink.dnp.api.context.AuthzClient;
 import com.tracelink.dnp.api.context.PolicyClient;
 import com.tracelink.dnp.api.context.RxPolicyClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyClientImpl;
 import com.tracelink.dnp.sdk.authzclient.policy.TLRxPolicyClientImpl;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
-import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
 import com.tracelink.dnp.sdk.exceptions.InternalKeyMismatchException;
 import com.tracelink.dnp.sdk.exceptions.UnauthorizedException;
 import com.tracelink.dnp.utils.functional.Try;
@@ -45,7 +45,7 @@ public class TLAuthzClient implements AuthzClient {
     public TLAuthzClient(ContextLogger logger,
                          DnpContextBuilder builder,
                          TLAuthzTokenClient tokenClient,
-                         SolutionClientImpl solutionClient) {
+                         SolutionClient solutionClient) {
         this.defaultLogger = logger;
         this.vaultKeyLoader = builder.getVaultKeyLoader();
         this.jwtAuthzToken = defaultIfEmpty(builder.getHeader().getContext().getAuthzToken(), "Authz");

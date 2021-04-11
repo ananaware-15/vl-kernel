@@ -153,7 +153,7 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
             contextLogger.debug("Cached value for {} not found. Getting from redis", BOOTSTRAP_SERVER_ADDRESS);
             return redisWrapper.rxGetHashFieldValue(KAFKA_INFO, BOOTSTRAP_SERVER_ADDRESS)
                 .flatMap(address -> {
-                    contextLogger.debug("Key: {}, Bootstrap address being stored in cache: {}",
+                    contextLogger.info("Key: {}, Bootstrap address being stored in cache: {}",
                             BOOTSTRAP_SERVER_ADDRESS, address);
                     bootstrapServerCache.putBootstrapServerAddress(BOOTSTRAP_SERVER_ADDRESS, address);
                     return Single.just(address);
@@ -165,11 +165,11 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
 
     protected final BiFunction<Throwable, Integer, Integer> retryMaxAttempts = (err, retryCount) -> {
         if (retryCount > GET_KAFKAINFO_RETRY_MAX_ATTEMPT) {
-            contextLogger.info("RedisClient: hit the maxAttempts {} trying to get the kafka info",
+            contextLogger.error("RedisClient: hit the maxAttempts {} trying to get the kafka info",
                     GET_KAFKAINFO_RETRY_MAX_ATTEMPT);
             throw new TooManyRetriesException(err);
         }
-        contextLogger.info("RedisClient: Retrying to get kafka info ");
+        contextLogger.error("retryCount: {} RedisClient: Retrying to get kafka info ", retryCount, err);
         return retryCount;
     };
 }

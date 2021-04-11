@@ -415,8 +415,8 @@ public class EventUtils {
                         );
 
 
-        return secretBuilder
-                .flatMap(bld -> authzBuilder)
+        return authzBuilder
+                .flatMap(bld -> secretBuilder)
                 .map(bld -> builder.build());
     }
 

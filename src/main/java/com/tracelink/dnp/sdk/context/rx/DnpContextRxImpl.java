@@ -122,22 +122,24 @@ public class DnpContextRxImpl implements DnpContextRx {
             this.headers = new HeadersImpl(builder.getModuleContext(), builder.getHeader(), this.tokenClient,
                     builder.getMpfContext(), builder.getLogger());
             return this;
-        }).flatMapMaybe(dnpContextRx -> SMClientRxFactory.getInstance(builder, transportClient, configurationClient))
-                .map(smClient -> {
-                    this.secretClient = smClient;
-                    return this;
-                })
-                .flatMap(dnpContextRx -> createSolutionClient(builder))
-                .map(solutionClient -> {
-                    this.solutionClient = solutionClient;
-                    this.policyClient = new DnpPolicyClientRxImpl(builder, this.tokenClient, solutionClient);
-                    return this;
-                }).flatMap(dnpContextRx -> createWorldviewClient(builder.getVertx(), this.headers,
-                        builder.getModuleContext(), this.tokenClient, builder.getMemcachedClientDelegateMap()))
-                .map(wv -> {
-                    this.worldviewClient = wv;
-                    return this;
-                });
+        })
+        .flatMapMaybe(dnpContextRx -> createSolutionClient(builder))
+        .map(solutionClient -> {
+            this.solutionClient = solutionClient;
+            this.policyClient = new DnpPolicyClientRxImpl(builder, this.tokenClient, solutionClient);
+            return this;
+        })
+        .flatMap(dnpContextRx -> SMClientRxFactory.getInstance(builder, transportClient, configurationClient))
+        .map(smClient -> {
+            this.secretClient = smClient;
+            return this;
+        })
+        .flatMap(dnpContextRx -> createWorldviewClient(builder.getVertx(), this.headers,
+                builder.getModuleContext(), this.tokenClient, builder.getMemcachedClientDelegateMap()))
+        .map(wv -> {
+            this.worldviewClient = wv;
+            return this;
+        });
     }
 
     private Single<TLAuthzTokenClient> createTokenClient(DnpContextBuilder builder) {

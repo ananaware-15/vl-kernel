@@ -47,12 +47,10 @@ import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.rx.NoOpRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapterImpl;
-import com.tracelink.dnp.sdk.context.worldview.rx.TLDBDataCacheConfig;
 import com.tracelink.dnp.sdk.context.worldview.rx.WvCacheConfig;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
-import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.utils.schema.SchemaType;
@@ -61,7 +59,6 @@ import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
-import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Map;
@@ -69,7 +66,6 @@ import java.util.Map;
 import static com.tracelink.dnp.sdk.context.worldview.rx.MemCachedClientDelegateCache.getMemCachedDelegate;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getNamespace;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.isWvEnabled;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.DISABLE_SOLUTION_ID_LOOKUP_KEY;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.SOLUTION_ID_NOT_FOUND;
 import static com.tracelink.wvcache.WVCacheCompartment.WVDataStoreType.MEMCACHED;
 
@@ -146,12 +142,8 @@ public class DnpContextImpl implements DnpContext {
             String ownerId = headerContext.getOwnerId();
 
             EventClient eventClient = new EventClientImpl(builder);
-
-            boolean disableSolutionIdLookup = builder.getConfig().getBoolean(DISABLE_SOLUTION_ID_LOOKUP_KEY, false);
-            String solutionId = disableSolutionIdLookup
-                    ? StringUtils.EMPTY
-                    : SolutionIdCache.getSolutionId(
-                            appName, ownerId, processNetworkId, eventClient, this.logger).orElse(SOLUTION_ID_NOT_FOUND);
+            String solutionId = SolutionIdCache.getSolutionId(
+                    appName, ownerId, processNetworkId, eventClient, this.logger).orElse(SOLUTION_ID_NOT_FOUND);
             return new SolutionClientImpl(solutionId);
         });
     }

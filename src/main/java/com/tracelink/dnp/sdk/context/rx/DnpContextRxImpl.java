@@ -64,7 +64,6 @@ import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
-import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Map;
@@ -72,7 +71,6 @@ import java.util.Map;
 import static com.tracelink.dnp.sdk.context.worldview.rx.MemCachedClientDelegateCache.getMemCachedDelegate;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getNamespace;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.isWvEnabled;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.DISABLE_SOLUTION_ID_LOOKUP_KEY;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.SOLUTION_ID_NOT_FOUND;
 import static com.tracelink.wvcache.WVCacheCompartment.WVDataStoreType.MEMCACHED;
 
@@ -152,16 +150,10 @@ public class DnpContextRxImpl implements DnpContextRx {
         String ownerId = headerContext.getOwnerId();
 
         EventClientRx eventClientRx = new EventClientRxImpl(builder);
-        boolean disableSolutionIdLookup = builder.getConfig().getBoolean(DISABLE_SOLUTION_ID_LOOKUP_KEY, false);
-
-        if (disableSolutionIdLookup) {
-            return Maybe.just(new SolutionClientImpl(StringUtils.EMPTY));
-        } else {
-            return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClientRx, this.logger)
-                    .onErrorResumeNext(ex -> Single.just(SOLUTION_ID_NOT_FOUND))
-                    .toMaybe()
-                    .map(SolutionClientImpl::new);
-        }
+        return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClientRx, this.logger)
+                .onErrorResumeNext(ex -> Single.just(SOLUTION_ID_NOT_FOUND))
+                .toMaybe()
+                .map(SolutionClientImpl::new);
     }
 
     private Maybe<WorldviewClientRx> createWorldviewClient(

@@ -5,10 +5,9 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.timer.rx.TimerClientRx;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
-import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import io.vertx.core.Handler;
 import org.junit.Before;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -19,6 +18,9 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.hamcrest.Matchers.is;
@@ -62,7 +64,7 @@ public class TimerClientRxImplTest extends ContextTestHelper {
         final String msg = "schedulePeriodicTaskTest";
         long id = timerClient.schedulePeriodicTask(50, ctx -> ctx.log().info(msg));
         assertThat(id, is(PERIODIC_ID));
-        sleep(100);
+        TestUtils.sleep(100);
 
         ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
         Mockito.verify(childLogger).info(msgCaptor.capture());
@@ -70,9 +72,9 @@ public class TimerClientRxImplTest extends ContextTestHelper {
     }
 
     @Test
-    @Ignore
-    public void scheduleTimedPeriodicTaskTest() {
-        mockVertxTimerForTimedPeriodicTask(TIMER_ID, PERIODIC_ID);
+    public void scheduleTimedPeriodicTaskTest() throws InterruptedException {
+        ScheduledExecutorService executorService = Executors.newSingleThreadScheduledExecutor();
+        mockVertxTimerForTimedPeriodicTask(executorService, TIMER_ID, PERIODIC_ID);
 
         final String msg = "scheduleTimedPeriodicTaskTest";
         AtomicLong id = timerClient.schedulePeriodicTask(500, 100, ctx -> ctx.log().info(msg));
@@ -81,7 +83,11 @@ public class TimerClientRxImplTest extends ContextTestHelper {
         ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
         Mockito.verify(childLogger, Mockito.times(0)).info(msgCaptor.capture());
 
-        sleep(3000);  // sleep to ensure periodic timer is triggered
+        // Force scheduled task to run and wait for it to complete
+        executorService.shutdown();
+        boolean term = executorService.awaitTermination(5, TimeUnit.SECONDS);
+        assertThat(term, is(true));
+
         assertThat(id.get(), is(PERIODIC_ID));
         Mockito.verify(childLogger, Mockito.times(2)).info(msgCaptor.capture());
         assertThat(msgCaptor.getValue(), is(msg));
@@ -94,7 +100,7 @@ public class TimerClientRxImplTest extends ContextTestHelper {
         final String msg = "timerTest";
         long id = timerClient.timer(50, ctx -> ctx.log().info(msg));
         assertThat(id, is(TIMER_ID));
-        sleep(100);
+        TestUtils.sleep(100);
 
         ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
         Mockito.verify(childLogger).info(msgCaptor.capture());
@@ -110,7 +116,7 @@ public class TimerClientRxImplTest extends ContextTestHelper {
             throw new RuntimeException(msg);
         });
         assertThat(id, is(TIMER_ID));
-        sleep(100);
+        TestUtils.sleep(100);
 
         ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Throwable> exCaptor = ArgumentCaptor.forClass(Throwable.class);
@@ -121,9 +127,5 @@ public class TimerClientRxImplTest extends ContextTestHelper {
 
     private DnpContextBuilder createBuilder() {
         return fillContextBuilder(DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
-    }
-
-    private static void sleep(long ms) {
-        Try.run(() -> Thread.sleep(ms));
     }
 }

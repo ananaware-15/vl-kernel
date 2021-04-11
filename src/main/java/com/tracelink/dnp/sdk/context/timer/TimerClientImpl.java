@@ -74,6 +74,7 @@ public class TimerClientImpl implements TimerClient {
             this.handler = handler;
         }
 
+        @SuppressWarnings("ResultOfMethodCallIgnored")
         public void run(long id) {
             ContextLogger childLogger = logger.createChildLogger();
             builder.withLogger(childLogger).buildNonRx()

@@ -53,7 +53,6 @@ import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 
 import java.util.Map;
-import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
@@ -240,9 +239,10 @@ public class ContextTestHelper {
         });
     }
 
-    protected void mockVertxTimerForTimedPeriodicTask(long timerId, long periodicId) {
+    protected void mockVertxTimerForTimedPeriodicTask(ScheduledExecutorService executorService,
+                                                      long timerId,
+                                                      long periodicId) {
         PowerMockito.when(vertx.setTimer(anyLong(), any())).thenAnswer(inv -> {
-            ScheduledExecutorService executorService = Executors.newSingleThreadScheduledExecutor();
             Handler<Long> handler = inv.getArgument(1);
             // Schedule the mocked setPeriodic() execution to mimic the Vertx timer
             executorService.schedule(() -> handler.handle(periodicId),

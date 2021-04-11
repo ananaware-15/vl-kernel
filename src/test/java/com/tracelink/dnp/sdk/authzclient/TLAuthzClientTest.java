@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.authzclient;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -9,7 +10,6 @@ import com.tracelink.dnp.sdk.authzclient.policy.TLRxPolicyClientImpl;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
 import com.tracelink.dnp.sdk.exceptions.InternalKeyMismatchException;
 import com.tracelink.dnp.utils.functional.Try;
 import io.jsonwebtoken.Claims;
@@ -111,7 +111,7 @@ public class TLAuthzClientTest {
         PowerMockito.when(jwsClaims.getBody()).thenReturn(claims);
 
         Maybe<TLAuthzClient> authzClientTry =
-                new TLAuthzClient(logger, ctxBuilder, mock(TLAuthzTokenClient.class), mock(SolutionClientImpl.class))
+                new TLAuthzClient(logger, ctxBuilder, mock(TLAuthzTokenClient.class), mock(SolutionClient.class))
                         .initialize();
 
         authzClientTry
@@ -129,7 +129,7 @@ public class TLAuthzClientTest {
         PowerMockito.when(jwsClaims.getBody()).thenThrow(new ExpiredJwtException(null, null, "Expected"));
 
         Maybe<TLAuthzClient> authzClientTry =
-                new TLAuthzClient(logger, ctxBuilder, mock(TLAuthzTokenClient.class), mock(SolutionClientImpl.class))
+                new TLAuthzClient(logger, ctxBuilder, mock(TLAuthzTokenClient.class), mock(SolutionClient.class))
                         .initialize();
 
         authzClientTry
@@ -147,7 +147,7 @@ public class TLAuthzClientTest {
         PowerMockito.when(jwsClaims.getBody()).thenThrow(new SignatureException("Expected")).thenReturn(claims);
 
         Maybe<TLAuthzClient> authzClientTry =
-                new TLAuthzClient(logger, ctxBuilder, mock(TLAuthzTokenClient.class), mock(SolutionClientImpl.class))
+                new TLAuthzClient(logger, ctxBuilder, mock(TLAuthzTokenClient.class), mock(SolutionClient.class))
                         .initialize();
 
         authzClientTry
@@ -172,7 +172,7 @@ public class TLAuthzClientTest {
         PowerMockito.when(jwsClaims.getBody()).thenThrow(new SignatureException("Expected")).thenThrow(new SignatureException("Expected"));
 
         Maybe<TLAuthzClient> authzClientTry =
-                new TLAuthzClient(logger, ctxBuilder, mock(TLAuthzTokenClient.class), mock(SolutionClientImpl.class))
+                new TLAuthzClient(logger, ctxBuilder, mock(TLAuthzTokenClient.class), mock(SolutionClient.class))
                         .initialize();
 
         authzClientTry

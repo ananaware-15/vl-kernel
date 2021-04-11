@@ -2,11 +2,11 @@ package com.tracelink.dnp.sdk.authzclient.policy;
 
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.PolicyClient;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.policy.DnpPolicyClientImpl;
-import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
 import com.tracelink.dnp.utils.parser.JsonObject;
 
 //to be removed when old Context is not supported any more
@@ -21,7 +21,7 @@ public class TLPolicyClientImpl implements PolicyClient {
      */
     public TLPolicyClientImpl(DnpContextBuilder builder,
                               TLAuthzTokenClient tokenClient,
-                              SolutionClientImpl solutionClient) {
+                              SolutionClient solutionClient) {
         dnpPolicyClient = new DnpPolicyClientImpl(builder, tokenClient, solutionClient);
     }
 

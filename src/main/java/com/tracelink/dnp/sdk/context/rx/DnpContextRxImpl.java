@@ -156,7 +156,9 @@ public class DnpContextRxImpl implements DnpContextRx {
         String disableSolutionIdLookupString =
                 (String) builder.getModuleContext().getConfigMap().get(DISABLE_SOLUTION_ID_LOOKUP_KEY);
         boolean disableSolutionIdLookup = Boolean.parseBoolean(disableSolutionIdLookupString);
-
+        logger.debug("configmap: {}", builder.getModuleContext().getConfigMap());
+        logger.debug("string disableSolutionIdLookupString: {}", disableSolutionIdLookupString);
+        logger.debug("disable SolutionId lookup ? {}", disableSolutionIdLookup);
         if (disableSolutionIdLookup) {
             String solutionId = StringUtils.defaultString(
                     (String) builder.getModuleContext().getConfigMap().get(SOLUTION_ID_KEY));

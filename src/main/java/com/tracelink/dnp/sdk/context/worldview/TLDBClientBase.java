@@ -14,6 +14,7 @@ import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
+import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.exception.WvDbException;
 import com.tracelink.wv.client.exception.WvReadException;
@@ -134,7 +135,6 @@ public abstract class TLDBClientBase {
     protected Single<PipelineRequestContextPack> requestProcessorChain(Map<FactGenerator.Action, List<String>> dataMap,
                                                                        TLDBDelegator.WriteContextPack packContext,
                                                                        TLDBDelegator dbRx) {
-
         Map<String, List<PipelineRequestContext>> contextMap = new HashedMap<>();
         Map<String, PipelineRequestContext> primaryKeyMap = new HashedMap<>();
         ContextLogger contextLogger = packContext.getContextLogger();
@@ -330,12 +330,14 @@ public abstract class TLDBClientBase {
             TLDBDelegator dbRx) {
 
         ContextLogger contextLogger = packContext.getContextLogger();
+        String effectiveSolutionId = PropertiesUtils.isLocal() ? "" : solutionId;
         return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_AND_PROCESS_CUSTOMIZATION_TIME)
                 .get()
                 .record(() ->
-                        getCustomization(solutionId, contextMap.keySet(), contextLogger)
-                                .flatMap(customizationPair -> processCustomization(customizationPair, solutionId,
-                                        contextMap, packContext, pipelineRequestContextPack, dbRx)));
+                        getCustomization(effectiveSolutionId, contextMap.keySet(), contextLogger)
+                                .flatMap(customizationPair -> processCustomization(customizationPair,
+                                        effectiveSolutionId, contextMap, packContext,
+                                        pipelineRequestContextPack, dbRx)));
     }
 
     protected Single<PipelineRequestContextPack> processCustomization(

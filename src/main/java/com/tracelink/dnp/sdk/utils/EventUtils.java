@@ -533,16 +533,10 @@ public class EventUtils {
         String ownerId = headerContext.getOwnerId();
 
         EventClientRx eventClientRx = new EventClientRxImpl(builder);
-        boolean disableSolutionIdLookup = builder.getConfig().getBoolean(DISABLE_SOLUTION_ID_LOOKUP_KEY, false);
-
-        if (disableSolutionIdLookup) {
-            return Maybe.just(new SolutionClientImpl(StringUtils.EMPTY));
-        } else {
-            return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClientRx, defaultLogger)
-                    .onErrorResumeNext(ex -> Single.just(SOLUTION_ID_NOT_FOUND))
-                    .toMaybe()
-                    .map(SolutionClientImpl::new);
-        }
+        return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClientRx, defaultLogger)
+                .onErrorResumeNext(ex -> Single.just(SOLUTION_ID_NOT_FOUND))
+                .toMaybe()
+                .map(SolutionClientImpl::new);
     }
 
     public static class FromMethodInfo {

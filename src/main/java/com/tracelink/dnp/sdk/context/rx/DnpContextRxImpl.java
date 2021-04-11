@@ -14,12 +14,15 @@ import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.timer.rx.TimerClientRx;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
+import com.tracelink.dnp.pojos.headers.HeaderContextV2;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -30,7 +33,9 @@ import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.js.rx.JavaScriptClientRxImpl;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
+import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
+import com.tracelink.dnp.sdk.context.transport.rx.EventClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
@@ -45,14 +50,12 @@ import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxBuilder;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapterImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
-import com.tracelink.dnp.sdk.context.worldview.rx.TLDBDataCacheConfig;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WvCacheConfig;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
-import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.utils.schema.SchemaType;
@@ -61,6 +64,7 @@ import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Map;
@@ -68,6 +72,9 @@ import java.util.Map;
 import static com.tracelink.dnp.sdk.context.worldview.rx.MemCachedClientDelegateCache.getMemCachedDelegate;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getNamespace;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.isWvEnabled;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DISABLE_SOLUTION_ID_LOOKUP_KEY;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.SOLUTION_ID_KEY;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.SOLUTION_ID_NOT_FOUND;
 import static com.tracelink.wvcache.WVCacheCompartment.WVDataStoreType.MEMCACHED;
 
 public class DnpContextRxImpl implements DnpContextRx {
@@ -114,7 +121,6 @@ public class DnpContextRxImpl implements DnpContextRx {
         }).map(dnpContextRx -> {
             this.headers = new HeadersImpl(builder.getModuleContext(), builder.getHeader(), this.tokenClient,
                     builder.getMpfContext(), builder.getLogger());
-            this.policyClient = new DnpPolicyClientRxImpl(builder, this.tokenClient);
             return this;
         }).flatMapMaybe(dnpContextRx -> SMClientRxFactory.getInstance(builder, transportClient, configurationClient))
                 .map(smClient -> {
@@ -124,6 +130,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                 .flatMap(dnpContextRx -> createSolutionClient(builder))
                 .map(solutionClient -> {
                     this.solutionClient = solutionClient;
+                    this.policyClient = new DnpPolicyClientRxImpl(builder, this.tokenClient, solutionClient);
                     return this;
                 }).flatMap(dnpContextRx -> createWorldviewClient(builder.getVertx(), this.headers,
                         builder.getModuleContext(), this.tokenClient, builder.getMemcachedClientDelegateMap()))
@@ -138,7 +145,28 @@ public class DnpContextRxImpl implements DnpContextRx {
     }
 
     private Maybe<SolutionClientImpl> createSolutionClient(DnpContextBuilder builder) {
-        return Maybe.fromCallable(() -> new SolutionClientImpl(builder, this.logger));
+        HeadersInternalRequestHeaderV2 header = builder.getHeader();
+        String processNetworkId = header.getProcessNetworkId();
+
+        HeaderContextV2 headerContext = header.getContext();
+        String appName = headerContext.getAppName();
+        String ownerId = headerContext.getOwnerId();
+
+        EventClientRx eventClientRx = new EventClientRxImpl(builder);
+        String disableSolutionIdLookupString =
+                (String) builder.getModuleContext().getConfigMap().get(DISABLE_SOLUTION_ID_LOOKUP_KEY);
+        boolean disableSolutionIdLookup = Boolean.parseBoolean(disableSolutionIdLookupString);
+
+        if (disableSolutionIdLookup) {
+            String solutionId = StringUtils.defaultString(
+                    (String) builder.getModuleContext().getConfigMap().get(SOLUTION_ID_KEY));
+            return Maybe.just(new SolutionClientImpl(solutionId));
+        } else {
+            return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClientRx, this.logger)
+                    .onErrorResumeNext(ex -> Single.just(SOLUTION_ID_NOT_FOUND))
+                    .toMaybe()
+                    .map(SolutionClientImpl::new);
+        }
     }
 
     private Maybe<WorldviewClientRx> createWorldviewClient(

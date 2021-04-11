@@ -146,12 +146,8 @@ public class DnpContextImpl implements DnpContext {
             String ownerId = headerContext.getOwnerId();
 
             EventClient eventClient = new EventClientImpl(builder);
-
-            boolean disableSolutionIdLookup = builder.getConfig().getBoolean(DISABLE_SOLUTION_ID_LOOKUP_KEY, false);
-            String solutionId = disableSolutionIdLookup
-                    ? StringUtils.EMPTY
-                    : SolutionIdCache.getSolutionId(
-                            appName, ownerId, processNetworkId, eventClient, this.logger).orElse(SOLUTION_ID_NOT_FOUND);
+            String solutionId = SolutionIdCache.getSolutionId(
+                    appName, ownerId, processNetworkId, eventClient, this.logger).orElse(SOLUTION_ID_NOT_FOUND);
             return new SolutionClientImpl(solutionId);
         });
     }

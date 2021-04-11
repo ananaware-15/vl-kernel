@@ -169,7 +169,7 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
                     GET_KAFKAINFO_RETRY_MAX_ATTEMPT);
             throw new TooManyRetriesException(err);
         }
-        contextLogger.error("retryCount: {} RedisClient: Retrying to get kafka info ", retryCount, err);
+        contextLogger.error("retryCount: " + retryCount + " RedisClient: Retrying to get kafka info ", err);
         return retryCount;
     };
 }

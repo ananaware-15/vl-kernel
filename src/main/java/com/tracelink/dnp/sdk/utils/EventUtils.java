@@ -54,6 +54,7 @@ import java.util.Date;
 import java.util.List;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DISABLE_SOLUTION_ID_LOOKUP_KEY;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.SOLUTION_ID_NOT_FOUND;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.apache.commons.lang3.StringUtils.defaultIfEmpty;
@@ -538,6 +539,7 @@ public class EventUtils {
             return Maybe.just(new SolutionClientImpl(StringUtils.EMPTY));
         } else {
             return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClientRx, defaultLogger)
+                    .onErrorResumeNext(ex -> Single.just(SOLUTION_ID_NOT_FOUND))
                     .toMaybe()
                     .map(SolutionClientImpl::new);
         }

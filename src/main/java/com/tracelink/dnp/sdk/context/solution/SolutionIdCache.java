@@ -55,10 +55,7 @@ public class SolutionIdCache {
             return Try.ofNullable(INSTANCE.solutionIdCache.getIfPresent(cacheKey))
                       .recoverWith(ex -> NetworkAdminClient.getSolutionId(appName, ownerId, eventClient, logger)
                                                            .onSuccess(id -> INSTANCE.solutionIdCache.put(cacheKey, id)))
-                      .onFailure(ex -> {
-                          logger.error("Failed to retrieve Solution ID", ex);
-                          INSTANCE.solutionIdCache.put(cacheKey, StringUtils.EMPTY);
-                      });
+                      .onFailure(ex -> logger.error("Failed to retrieve Solution ID", ex));
         }
     }
 
@@ -85,10 +82,7 @@ public class SolutionIdCache {
                     .flatMap(key -> Maybe.fromCallable(() -> INSTANCE.solutionIdCache.getIfPresent(key)))
                     .switchIfEmpty(NetworkAdminClient.getSolutionId(appName, ownerId, eventClientRx, logger)
                             .doOnSuccess(id -> INSTANCE.solutionIdCache.put(cacheKey, id)))
-                    .doOnError(ex -> {
-                        logger.error("Failed to retrieve Solution ID", ex);
-                        INSTANCE.solutionIdCache.put(cacheKey, StringUtils.EMPTY);
-                    });
+                    .doOnError(ex -> logger.error("Failed to retrieve Solution ID", ex));
         }
     }
 

@@ -70,6 +70,7 @@ import static com.tracelink.dnp.sdk.context.worldview.rx.MemCachedClientDelegate
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getNamespace;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.isWvEnabled;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DISABLE_SOLUTION_ID_LOOKUP_KEY;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.SOLUTION_ID_NOT_FOUND;
 import static com.tracelink.wvcache.WVCacheCompartment.WVDataStoreType.MEMCACHED;
 
 public class DnpContextImpl implements DnpContext {
@@ -150,7 +151,7 @@ public class DnpContextImpl implements DnpContext {
             String solutionId = disableSolutionIdLookup
                     ? StringUtils.EMPTY
                     : SolutionIdCache.getSolutionId(
-                            appName, ownerId, processNetworkId, eventClient, this.logger).orElse("");
+                            appName, ownerId, processNetworkId, eventClient, this.logger).orElse(SOLUTION_ID_NOT_FOUND);
             return new SolutionClientImpl(solutionId);
         });
     }

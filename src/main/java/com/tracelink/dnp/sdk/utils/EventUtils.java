@@ -50,7 +50,7 @@ import org.apache.commons.lang3.StringUtils;
 import java.util.Date;
 import java.util.List;
 
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.SOLUTION_ID_NOT_FOUND;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.*;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.apache.commons.lang3.StringUtils.defaultIfEmpty;
@@ -529,10 +529,20 @@ public class EventUtils {
         String ownerId = headerContext.getOwnerId();
 
         EventClientRx eventClientRx = new EventClientRxImpl(builder);
-        return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClientRx, defaultLogger)
-                .onErrorResumeNext(ex -> Single.just(SOLUTION_ID_NOT_FOUND))
-                .toMaybe()
-                .map(SolutionClientImpl::new);
+        String disableSolutionIdLookupString =
+                (String) builder.getModuleContext().getConfigMap().get(DISABLE_SOLUTION_ID_LOOKUP_KEY);
+        boolean disableSolutionIdLookup = Boolean.parseBoolean(disableSolutionIdLookupString);
+
+        if (disableSolutionIdLookup) {
+            String solutionId = StringUtils.defaultString(
+                    (String) builder.getModuleContext().getConfigMap().get(SOLUTION_ID_KEY));
+            return Maybe.just(new SolutionClientImpl(solutionId));
+        } else {
+            return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClientRx, defaultLogger)
+                    .onErrorResumeNext(ex -> Single.just(SOLUTION_ID_NOT_FOUND))
+                    .toMaybe()
+                    .map(SolutionClientImpl::new);
+        }
     }
 
     public static class FromMethodInfo {

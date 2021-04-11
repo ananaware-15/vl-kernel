@@ -59,6 +59,7 @@ import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Map;
@@ -66,7 +67,7 @@ import java.util.Map;
 import static com.tracelink.dnp.sdk.context.worldview.rx.MemCachedClientDelegateCache.getMemCachedDelegate;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getNamespace;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.isWvEnabled;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.SOLUTION_ID_NOT_FOUND;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.*;
 import static com.tracelink.wvcache.WVCacheCompartment.WVDataStoreType.MEMCACHED;
 
 public class DnpContextImpl implements DnpContext {
@@ -142,8 +143,18 @@ public class DnpContextImpl implements DnpContext {
             String ownerId = headerContext.getOwnerId();
 
             EventClient eventClient = new EventClientImpl(builder);
-            String solutionId = SolutionIdCache.getSolutionId(
-                    appName, ownerId, processNetworkId, eventClient, this.logger).orElse(SOLUTION_ID_NOT_FOUND);
+            String disableSolutionIdLookupString =
+                    (String) builder.getModuleContext().getConfigMap().get(DISABLE_SOLUTION_ID_LOOKUP_KEY);
+            boolean disableSolutionIdLookup = Boolean.parseBoolean(disableSolutionIdLookupString);
+
+            String solutionId;
+            if (disableSolutionIdLookup) {
+                solutionId = StringUtils.defaultString(
+                        (String) builder.getModuleContext().getConfigMap().get(SOLUTION_ID_KEY));
+            } else {
+                solutionId = SolutionIdCache.getSolutionId(
+                        appName, ownerId, processNetworkId, eventClient, this.logger).orElse(SOLUTION_ID_NOT_FOUND);
+            }
             return new SolutionClientImpl(solutionId);
         });
     }

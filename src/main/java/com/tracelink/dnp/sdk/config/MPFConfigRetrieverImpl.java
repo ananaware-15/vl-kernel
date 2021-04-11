@@ -130,12 +130,12 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
     @Override
     public synchronized Single<String> getKafkaBootstrapServerAddress() {
         String clusterNameServerAddress = TLSystemUtils.getSystemEnvKafkaClusterName();
-        contextLogger.info("Getting bootstrap server addresses from cluster {}", clusterNameServerAddress);
+        contextLogger.debug("Getting bootstrap server addresses from cluster {}", clusterNameServerAddress);
         if (TLSystemUtils.LOCALHOST.equals(clusterNameServerAddress)) {
             return Single.just(TLSystemUtils.LOCALHOST);
         } else {
             return getBootstrapFromRedis()
-                    .doOnSuccess(res -> contextLogger.info("Successfully retrieved bootstrap address from redis {}",
+                    .doOnSuccess(res -> contextLogger.debug("Successfully retrieved bootstrap address from redis {}",
                             res))
                     .doOnError(err -> contextLogger.error("RedisClient: Failed to get boostrap address. Retrying: ",
                             err))

@@ -534,9 +534,7 @@ public class EventUtils {
         String disableSolutionIdLookupString =
                 (String) builder.getModuleContext().getConfigMap().get(DISABLE_SOLUTION_ID_LOOKUP_KEY);
         boolean disableSolutionIdLookup = Boolean.parseBoolean(disableSolutionIdLookupString);
-        contextLogger.debug("configmap: {}", builder.getModuleContext().getConfigMap());
-        contextLogger.debug("string disableSolutionIdLookupString: {}", disableSolutionIdLookupString);
-        contextLogger.debug("disable SolutionId lookup ? {}", disableSolutionIdLookup);
+        contextLogger.trace("disable SolutionId lookup ? {}", disableSolutionIdLookup);
         if (disableSolutionIdLookup) {
             String solutionId = StringUtils.defaultString(
                     (String) builder.getModuleContext().getConfigMap().get(SOLUTION_ID_KEY));

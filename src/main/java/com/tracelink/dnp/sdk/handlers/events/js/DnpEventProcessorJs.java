@@ -141,7 +141,7 @@ public class DnpEventProcessorJs
                 .flatMap(ctx -> input.startTimer()
                         .flatMap(in -> handler.processEvent(ctx, request))
                         .doFinally(() -> input.recordTimer(handleEventTimer)))
-                .flatMap(resp -> buildResponse(input, resp).toSingle());
+                .flatMap(resp -> buildResponse(input, resp));
     }
 
     private Single<DnpContextJs> getContext(TLContext context) {

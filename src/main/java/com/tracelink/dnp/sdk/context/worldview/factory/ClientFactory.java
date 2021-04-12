@@ -307,13 +307,6 @@ public abstract class ClientFactory {
                                 RequestOptions.DEFAULT);
 
                         IndicesAliasesRequest indicesAliasesRequest = new IndicesAliasesRequest();
-                        if (writeOnceAliasExists) {
-                            AliasActions removeWriteOnceAliasAction = new AliasActions(AliasActions.Type.REMOVE)
-                                    .index(writeOnceInitialIndex)
-                                    .alias(writeOnceIndex);
-                            indicesAliasesRequest.addAliasAction(removeWriteOnceAliasAction);
-                        }
-
                         AliasActions addWriteAliasAction = new AliasActions(AliasActions.Type.ADD)
                                 .index(writeOnceInitialIndex)
                                 .alias(writeOnceWriteAlias);

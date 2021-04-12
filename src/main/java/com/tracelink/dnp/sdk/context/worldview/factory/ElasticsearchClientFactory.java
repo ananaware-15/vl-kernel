@@ -76,9 +76,8 @@ public class ElasticsearchClientFactory extends ClientFactory {
                 if (esEndpoint.equals(DEFAULT_ES_ENDPOINT)) {
                     createIndices(restHighLevelClient);
                 } else {
-                    createIndex(restHighLevelClient, BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE));
-                    createIndex(restHighLevelClient,
-                            BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.WRITE_ONCE));
+                    createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE);
+                    createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE);
                 }
                 ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, vertx, dnpHeaderData.getAppName(),
                         contextLogger);

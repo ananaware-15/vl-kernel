@@ -7,6 +7,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.BaseClientBuilder;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3ClientBuilder;
+import com.tracelink.dnp.sdk.context.worldview.ElasticsearchActionType;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
@@ -19,13 +20,20 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.elasticsearch.action.admin.indices.alias.Alias;
+import org.elasticsearch.action.admin.indices.alias.IndicesAliasesRequest;
+import org.elasticsearch.action.admin.indices.alias.IndicesAliasesRequest.AliasActions;
 import org.elasticsearch.action.admin.indices.alias.get.GetAliasesRequest;
 import org.elasticsearch.action.admin.indices.delete.DeleteIndexRequest;
+import org.elasticsearch.action.admin.indices.settings.put.UpdateSettingsRequest;
 import org.elasticsearch.client.RequestOptions;
 import org.elasticsearch.client.RestHighLevelClient;
 import org.elasticsearch.client.indices.CreateIndexRequest;
 import org.elasticsearch.client.indices.GetIndexRequest;
+import org.elasticsearch.client.indices.GetIndexTemplatesRequest;
+import org.elasticsearch.client.indices.GetIndexTemplatesResponse;
 import org.elasticsearch.client.indices.IndexTemplatesExistRequest;
+import org.elasticsearch.common.settings.Settings;
 import software.amazon.awssdk.auth.signer.Aws4Signer;
 import software.amazon.awssdk.auth.signer.params.Aws4PresignerParams;
 
@@ -139,7 +147,19 @@ public abstract class ClientFactory {
         return esEndpoint;
     }
 
-    protected void createIndex(RestHighLevelClient restHighLevelClient, String indexName) {
+    /**
+     * Create index and corresponding read and write alias for a given index type
+     *
+     * @param restHighLevelClient Elasticsearch restHighLevelClient
+     * @param esIndexType         Elasticsearch index type
+     */
+    public static void createIndexAndAliases(RestHighLevelClient restHighLevelClient, ESIndexTypeEnum esIndexType) {
+        String indexName = BaseElasticsearchClient.getIndexByType(esIndexType);
+        String writeIndexAlias = BaseElasticsearchClient.getIndexAliasByTypeAndAction(esIndexType,
+                ElasticsearchActionType.WRITE);
+        String readIndexAlias = BaseElasticsearchClient.getIndexAliasByTypeAndAction(esIndexType,
+                ElasticsearchActionType.READ);
+
         Try.run(() -> {
             GetIndexRequest indexGetRequest = new GetIndexRequest(indexName);
             boolean indexExists = restHighLevelClient.indices().exists(indexGetRequest, RequestOptions.DEFAULT);
@@ -148,8 +168,38 @@ public abstract class ClientFactory {
                 CreateIndexRequest indexCreateRequest = new CreateIndexRequest(indexName);
                 restHighLevelClient.indices().create(indexCreateRequest, RequestOptions.DEFAULT);
             }
+
+            IndicesAliasesRequest indicesAliasesRequest = new IndicesAliasesRequest();
+
+            GetAliasesRequest getWriteAliasesRequest = new GetAliasesRequest(writeIndexAlias);
+            boolean writeIndexAliasExists = restHighLevelClient.indices().existsAlias(getWriteAliasesRequest,
+                    RequestOptions.DEFAULT);
+
+            if (!writeIndexAliasExists) {
+                AliasActions addWriteAliasAction = new AliasActions(AliasActions.Type.ADD)
+                        .index(indexName)
+                        .alias(writeIndexAlias);
+                indicesAliasesRequest.addAliasAction(addWriteAliasAction);
+            }
+
+            GetAliasesRequest getReadAliasesRequest = new GetAliasesRequest(readIndexAlias);
+            boolean readIndexAliasExists = restHighLevelClient.indices().existsAlias(getReadAliasesRequest,
+                    RequestOptions.DEFAULT);
+
+            if (!readIndexAliasExists) {
+                AliasActions addReadAliasAction = new AliasActions(AliasActions.Type.ADD)
+                        .index(indexName)
+                        .alias(readIndexAlias);
+                indicesAliasesRequest.addAliasAction(addReadAliasAction);
+            }
+
+            if (!indicesAliasesRequest.getAliasActions().isEmpty()) {
+                restHighLevelClient.indices().updateAliases(indicesAliasesRequest, RequestOptions.DEFAULT);
+            }
+
         }).orElseThrow(ex -> {
-            throw new ElasticsearchInitializationException("Cannot create Elasticsearch index: " + indexName, ex);
+            throw new ElasticsearchInitializationException("Cannot create Elasticsearch index and aliases: "
+                    + indexName, ex);
         });
     }
 
@@ -173,7 +223,7 @@ public abstract class ClientFactory {
     }
 
     /**
-     * Create index for mutable and index template for write_once
+     * Create index and aliases for mutable and index template, initial index, policy and aliases for write_once
      *
      * @param restHighLevelClient   Elasticsearch REST High Level Client
      */
@@ -186,13 +236,14 @@ public abstract class ClientFactory {
             String writeOnceInitialIndex = writeOnceIndex + "-000001";
             String writeOnceIndexTemplate = writeOnceIndex + "_template";
             String writeOncePolicy = writeOnceIndex + "_policy";
-            String mutableIndex = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE);
+            String writeOnceWriteAlias = writeOnceIndex + ElasticsearchActionType.WRITE.getIndexAliasSuffix();
+            String writeOnceReadAlias = writeOnceIndex + ElasticsearchActionType.READ.getIndexAliasSuffix();
 
             String policyUrl = getElasticsearchEndpoint() + "/_opendistro/_ism/policies/" + writeOncePolicy;
             String templateUrl = getElasticsearchEndpoint() + "/_template/" + writeOnceIndexTemplate;
 
             // create mutable index
-            createIndex(restHighLevelClient, mutableIndex);
+            createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE);
 
             // create policy for write_once
             HttpRequest policyGetRequest = HttpRequest.newBuilder()
@@ -214,15 +265,68 @@ public abstract class ClientFactory {
             // create index template with alias & initial index for write_once
             IndexTemplatesExistRequest indexTemplatesExistRequest =
                     new IndexTemplatesExistRequest(writeOnceIndexTemplate);
-            boolean writeOnceExists = restHighLevelClient.indices().existsTemplate(indexTemplatesExistRequest,
+            boolean writeOnceTemplateExists = restHighLevelClient.indices().existsTemplate(indexTemplatesExistRequest,
                     RequestOptions.DEFAULT);
 
-            if (!writeOnceExists) {
+            if (!writeOnceTemplateExists) {
                 createElasticsearchISMComponent("template", templateUrl);
 
-                CreateIndexRequest createIndexRequest = new CreateIndexRequest(writeOnceInitialIndex);
+                CreateIndexRequest createIndexRequest = new CreateIndexRequest(writeOnceInitialIndex)
+                        .alias(new Alias(writeOnceWriteAlias));
                 restHighLevelClient.indices().create(createIndexRequest, RequestOptions.DEFAULT);
 
+            } else {
+                GetIndexTemplatesRequest request = new GetIndexTemplatesRequest(writeOnceIndexTemplate);
+                GetIndexTemplatesResponse getTemplatesResponse = restHighLevelClient
+                        .indices()
+                        .getIndexTemplate(request, RequestOptions.DEFAULT);
+
+                // if the template exists but containing the old alias write_once instead of write_once_read
+                // and rollover_alias write_once instead of write_once_write
+                if (getTemplatesResponse.getIndexTemplates().size() == 1) {
+                    if (getTemplatesResponse.getIndexTemplates().get(0).aliases().containsKey(writeOnceIndex)) {
+
+                        // 1. Update the template
+                        createElasticsearchISMComponent("template", templateUrl);
+
+                        // 2. Update the initial index to use write_once_write as the rollover_alias
+                        String settingKey = "opendistro.index_state_management.rollover_alias";
+                        String settingValue = writeOnceWriteAlias;
+                        Settings settings =
+                                Settings.builder()
+                                        .put(settingKey, settingValue)
+                                        .build();
+
+                        UpdateSettingsRequest updateSettingsRequest = new UpdateSettingsRequest(writeOnceIndex);
+                        updateSettingsRequest.settings(settings);
+                        restHighLevelClient.indices().putSettings(updateSettingsRequest, RequestOptions.DEFAULT);
+
+                        // Delete old alias if exists
+                        GetAliasesRequest getAliasesRequest = new GetAliasesRequest(writeOnceIndex);
+                        boolean writeOnceAliasExists = restHighLevelClient.indices().existsAlias(getAliasesRequest,
+                                RequestOptions.DEFAULT);
+
+                        IndicesAliasesRequest indicesAliasesRequest = new IndicesAliasesRequest();
+                        if (writeOnceAliasExists) {
+                            AliasActions removeWriteOnceAliasAction = new AliasActions(AliasActions.Type.REMOVE)
+                                    .index(writeOnceInitialIndex)
+                                    .alias(writeOnceIndex);
+                            indicesAliasesRequest.addAliasAction(removeWriteOnceAliasAction);
+                        }
+
+                        AliasActions addWriteAliasAction = new AliasActions(AliasActions.Type.ADD)
+                                .index(writeOnceInitialIndex)
+                                .alias(writeOnceWriteAlias);
+                        AliasActions addReadAliasAction = new AliasActions(AliasActions.Type.ADD)
+                                .index(writeOnceInitialIndex)
+                                .alias(writeOnceReadAlias);
+
+                        indicesAliasesRequest.addAliasAction(addWriteAliasAction);
+                        indicesAliasesRequest.addAliasAction(addReadAliasAction);
+
+                        restHighLevelClient.indices().updateAliases(indicesAliasesRequest, RequestOptions.DEFAULT);
+                    }
+                }
             }
         }).andFinally(() -> {
             final Properties props = System.getProperties();

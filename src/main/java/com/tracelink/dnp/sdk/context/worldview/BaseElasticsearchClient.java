@@ -105,9 +105,9 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                                            ESIndexTypeEnum indexType,
                                                            Set<String> docIds) throws IOException {
         MultiGetRequest multiGetRequest = new MultiGetRequest();
-        String indexName = getIndexByType(indexType);
+        String indexAliasName = getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.READ);
         docIds.stream()
-                .map(docId -> new MultiGetRequest.Item(indexName, docId))
+                .map(docId -> new MultiGetRequest.Item(indexAliasName, docId))
                 .forEach(multiGetRequest::add);
 
         // perform a multiget and return those comes back with matching documents,
@@ -578,6 +578,18 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                     queryObject.getQueryStringParam(QueryStringParamKey.TIME_ZONE));
         }
         return queryStringQueryBuilder;
+    }
+
+    /**
+     * Return index alias for a given index and action type
+     *
+     * @param indexType type of index
+     * @param elasticsearchActionType elasticsearchActionType
+     * @return String
+     */
+    public static String getIndexAliasByTypeAndAction(ESIndexTypeEnum indexType,
+                                                      ElasticsearchActionType elasticsearchActionType) {
+        return getIndexByType(indexType) + elasticsearchActionType.getIndexAliasSuffix();
     }
 
     /**

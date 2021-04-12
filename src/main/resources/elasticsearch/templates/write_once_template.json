@@ -4,9 +4,9 @@
   ],
   "settings": {
     "opendistro.index_state_management.policy_id": "write_once_policy",
-    "opendistro.index_state_management.rollover_alias": "write_once"
+    "opendistro.index_state_management.rollover_alias": "write_once_write"
   },
   "aliases": {
-    "write_once": {}
+    "write_once_read": {}
   }
 }

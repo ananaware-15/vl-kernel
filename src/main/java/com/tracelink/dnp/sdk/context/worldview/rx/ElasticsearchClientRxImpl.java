@@ -6,6 +6,7 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
+import com.tracelink.dnp.sdk.context.worldview.ElasticsearchActionType;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.ElasticsearchMetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
@@ -25,16 +26,10 @@ import org.elasticsearch.action.get.MultiGetResponse;
 import org.elasticsearch.action.search.SearchRequest;
 import org.elasticsearch.action.search.SearchResponse;
 import org.elasticsearch.client.RequestOptions;
-import org.elasticsearch.common.settings.Settings;
-import org.elasticsearch.common.xcontent.NamedXContentRegistry;
-import org.elasticsearch.common.xcontent.XContentFactory;
-import org.elasticsearch.common.xcontent.XContentParser;
-import org.elasticsearch.common.xcontent.XContentType;
 import org.elasticsearch.index.query.MatchQueryBuilder;
 import org.elasticsearch.index.query.QueryBuilders;
 import org.elasticsearch.index.reindex.BulkByScrollResponse;
 import org.elasticsearch.index.reindex.DeleteByQueryRequest;
-import org.elasticsearch.search.SearchModule;
 import org.elasticsearch.search.builder.SearchSourceBuilder;
 import org.elasticsearch.search.fetch.subphase.FetchSourceContext;
 
@@ -131,9 +126,9 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             validateKeysAndAccessControl(restHighLevelClient, indexType, keys);
 
             MultiGetRequest request = new MultiGetRequest();
-            String indexName = getIndexByType(indexType);
+            String indexAliasName = getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.READ);
             keys.stream()
-                    .map(key -> new MultiGetRequest.Item(indexName, key)
+                    .map(key -> new MultiGetRequest.Item(indexAliasName, key)
                             .fetchSourceContext(new FetchSourceContext(
                                     true,
                                     new String[]{},
@@ -153,9 +148,9 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             validateKeysAndAccessControl(restHighLevelClient, indexType, keys);
 
             BulkRequest request = new BulkRequest();
-            String indexName = getIndexByType(indexType);
+            String indexAliasName = getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.WRITE);
             keys.stream()
-                    .map(key -> new DeleteRequest(indexName, key))
+                    .map(key -> new DeleteRequest(indexAliasName, key))
                     .forEach(request::add);
             return request;
         }).flatMap(request -> restHighLevelClientRx.rxBulkAsync(request, RequestOptions.DEFAULT));
@@ -221,7 +216,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     CONTEXTUAL_OWNER_ID});
 
             var searchRequest = new SearchRequest()
-                    .indices(getIndexByType(indexType))
+                    .indices(getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.READ))
                     .source(searchSourceBuilder);
 
             return searchRequest;
@@ -236,8 +231,9 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @return ES response object {@code Single<{@link BulkByScrollResponse}>}
      */
     public Single<BulkByScrollResponse> deleteByApp(ESIndexTypeEnum indexType) {
-        DeleteByQueryRequest deleteByQueryRequest = new DeleteByQueryRequest(getIndexByType(indexType))
-                .setQuery(new MatchQueryBuilder(APP_NAME, dnpHeaderData.getAppName()));
+        DeleteByQueryRequest deleteByQueryRequest =
+                new DeleteByQueryRequest(getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.WRITE))
+                        .setQuery(new MatchQueryBuilder(APP_NAME, dnpHeaderData.getAppName()));
         return restHighLevelClientRx.rxDeleteByQueryAsync(deleteByQueryRequest, RequestOptions.DEFAULT);
     }
 
@@ -247,8 +243,9 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @return ES response object {@code Single<{@link BulkByScrollResponse}>}
      */
     public Single<BulkByScrollResponse> deleteByDataspace(ESIndexTypeEnum indexType) {
-        DeleteByQueryRequest deleteByQueryRequest = new DeleteByQueryRequest(getIndexByType(indexType))
-                .setQuery(new MatchQueryBuilder(APP_NAME, dnpHeaderData.getDataSpace()));
+        DeleteByQueryRequest deleteByQueryRequest =
+                new DeleteByQueryRequest(getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.WRITE))
+                        .setQuery(new MatchQueryBuilder(APP_NAME, dnpHeaderData.getDataSpace()));
         return restHighLevelClientRx.rxDeleteByQueryAsync(deleteByQueryRequest, RequestOptions.DEFAULT);
     }
 
@@ -310,8 +307,11 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 mitem.put(CONTEXTUAL_OWNER_ID, dnpHeaderData.getContextualOwner());
                 DocWriteRequest<?> req =
                         opType == DocWriteRequest.OpType.UPDATE
-                                ? toUpdateRequest(getIndexByType(indexType), mitem) :
-                                toIndexRequest(getIndexByType(indexType), mitem, opType);
+                                ? toUpdateRequest(
+                                        getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.WRITE), mitem) :
+                                toIndexRequest(
+                                        getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.WRITE),
+                                        mitem, opType);
                 return req;
             })
                     .forEachOrdered(request::add);

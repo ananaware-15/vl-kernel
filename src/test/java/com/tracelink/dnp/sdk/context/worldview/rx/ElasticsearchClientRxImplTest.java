@@ -20,6 +20,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest;
 import com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient;
+import com.tracelink.dnp.sdk.context.worldview.ElasticsearchActionType;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
@@ -57,10 +58,8 @@ import org.elasticsearch.action.bulk.BulkResponse;
 import org.elasticsearch.action.get.MultiGetResponse;
 import org.elasticsearch.action.search.SearchResponse;
 import org.elasticsearch.client.Request;
-import org.elasticsearch.client.RequestOptions;
 import org.elasticsearch.client.Response;
 import org.elasticsearch.client.RestClient;
-import org.elasticsearch.client.indices.CreateIndexRequest;
 import org.elasticsearch.index.reindex.BulkByScrollResponse;
 import org.elasticsearch.rest.RestStatus;
 import org.elasticsearch.search.aggregations.metrics.Avg;
@@ -160,12 +159,8 @@ public class ElasticsearchClientRxImplTest {
                 HttpHost.create(container.getHttpHostAddress())));
 
         // Create elasticsearch indices
-        CreateIndexRequest createMutableIndexRequest =
-                new CreateIndexRequest(BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE));
-        CreateIndexRequest createWriteOnceIndexRequest =
-                new CreateIndexRequest(BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.WRITE_ONCE));
-        restHighLevelClient.indices().create(createMutableIndexRequest, RequestOptions.DEFAULT);
-        restHighLevelClient.indices().create(createWriteOnceIndexRequest, RequestOptions.DEFAULT);
+        ClientFactory.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE);
+        ClientFactory.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE);
 
         schemaValidator = loadSchemaValidator();
 
@@ -979,13 +974,15 @@ public class ElasticsearchClientRxImplTest {
 
         // Step #2: Get documents count
         Request countRequest = new Request("GET",
-                BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE) + "/_count");
+                BaseElasticsearchClient
+                        .getIndexAliasByTypeAndAction(ESIndexTypeEnum.MUTABLE,
+                                ElasticsearchActionType.READ) + "/_count");
         Response countResponse = restHighLevelClient.getLowLevelClient().performRequest(countRequest);
 
         // Step #3: Get dnpUser document through ES API to check if the access control related fields are populated
         Request getRequest = new Request("GET",
-                BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE)
-                        + "/_doc/"+ compartmentPrefix + "dnpUser_123");
+                BaseElasticsearchClient.getIndexAliasByTypeAndAction(ESIndexTypeEnum.MUTABLE,
+                        ElasticsearchActionType.READ) + "/_doc/"+ compartmentPrefix + "dnpUser_123");
         Response getResponse = restHighLevelClient.getLowLevelClient().performRequest(getRequest);
         JsonObject source = JsonObject.fromJson(EntityUtils.toString(getResponse.getEntity())).get()
                 .getJsonObject("_source");
@@ -1062,7 +1059,9 @@ public class ElasticsearchClientRxImplTest {
         String docId = indexResponse.getItems()[0].getResponse().getId();
 
         Request getRequest = new Request("GET",
-                BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE) + "/_doc/" + docId);
+                BaseElasticsearchClient
+                        .getIndexAliasByTypeAndAction(ESIndexTypeEnum.MUTABLE,
+                                ElasticsearchActionType.READ) + "/_doc/" + docId);
         Response getResponse = restHighLevelClient.getLowLevelClient().performRequest(getRequest);
         JsonObject dnpUser = JsonObject.fromJson(EntityUtils.toString(getResponse.getEntity())).get();
         assertEquals(docId, dnpUser.getString("_id"));
@@ -1392,7 +1391,8 @@ public class ElasticsearchClientRxImplTest {
 
         // Step #2: Check document before update
         Request beforeUpdateGetRequest = new Request("GET",
-                BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE)
+                BaseElasticsearchClient
+                        .getIndexAliasByTypeAndAction(ESIndexTypeEnum.MUTABLE, ElasticsearchActionType.READ)
                         + "/_doc/" + compartmentPrefix + "dnpUser_123");
         Response beforeUpdateGetResponse = restHighLevelClient
                 .getLowLevelClient()
@@ -1421,7 +1421,8 @@ public class ElasticsearchClientRxImplTest {
 
         // Step #2: Check document after update
         Request afterUpdateGetRequest = new Request("GET",
-                BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE)
+                BaseElasticsearchClient
+                        .getIndexAliasByTypeAndAction(ESIndexTypeEnum.MUTABLE, ElasticsearchActionType.READ)
                         + "/_doc/" + compartmentPrefix + "dnpUser_123");
         Response afterUpdateGetResponse = restHighLevelClient
                 .getLowLevelClient()

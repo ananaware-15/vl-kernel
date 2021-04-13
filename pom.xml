@@ -13,7 +13,6 @@
         <checkstyle.maven.version>3.0.0</checkstyle.maven.version>
         <tracelink.coverage>0.20</tracelink.coverage>
         <vertx.version>4.0.3</vertx.version>
-        <skipTests>true</skipTests>
         <powermock.version>2.0.0</powermock.version>
         <tracelink.buildnum>SNAPSHOT</tracelink.buildnum>
         <buildNumber>local</buildNumber>

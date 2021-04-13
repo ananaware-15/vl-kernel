@@ -20,7 +20,7 @@ import java.util.Map;
  * Wrapper class for redis client, it takes care all common logic
  */
 @SuppressWarnings("unused")
-public class RedisWrapper {
+public class RedisClient {
     private final String redisServerAddr;
     private final int redisServerPort;
     private final Vertx vertx;
@@ -34,7 +34,7 @@ public class RedisWrapper {
      * @param redisServerPort - redis server port
      * @param vertx           - vertx
      */
-    RedisWrapper(String redisServerAddr, int redisServerPort, Vertx vertx) {
+    RedisClient(String redisServerAddr, int redisServerPort, Vertx vertx) {
         this.redisServerAddr = redisServerAddr;
         this.redisServerPort = redisServerPort;
         this.vertx = vertx;

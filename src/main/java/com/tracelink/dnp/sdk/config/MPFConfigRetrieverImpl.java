@@ -18,7 +18,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev1.Me
 import com.tracelink.dnp.sdk.context.worldview.common.BootstrapServerCache;
 import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
-import com.tracelink.dnp.sdk.redis.RedisWrapper;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.util.TLSystemUtils;
@@ -44,7 +44,7 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
     private static final int GET_KAFKAINFO_RETRY_MAX_ATTEMPT = 3;
 
     private static ContextLogger contextLogger = DnpLoggerFactory.builder().createLogger(MPFConfigRetrieverImpl.class);
-    private final RedisWrapper redisWrapper;
+    private final RedisClient redisClient;
     private final BootstrapServerCache bootstrapServerCache;
 
 
@@ -53,13 +53,13 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
      * @param vertx - vertx
      */
     public MPFConfigRetrieverImpl(Vertx vertx) {
-        this.redisWrapper = RedisClientHolder.getInstance(vertx);
+        this.redisClient = RedisClientHolder.getInstance(vertx);
         bootstrapServerCache = new BootstrapServerCache(1, 5, TimeUnit.MINUTES);
     }
 
     @Override
     public Single<MessageType> getConfigForMessageType(String messageTypeFQN) {
-        return redisWrapper.rxGetHashFieldValue(MESSAGE_TYPE_CONFIG_TABLE, messageTypeFQN)
+        return redisClient.rxGetHashFieldValue(MESSAGE_TYPE_CONFIG_TABLE, messageTypeFQN)
                 .onErrorResumeNext(err -> {
                     String errMsg;
                     if (err instanceof KeyNotFoundException) {
@@ -76,7 +76,7 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
 
     @Override
     public Single<MessageService> getConfigForMessageService(String messageServiceFQN) {
-        return redisWrapper.rxGetHashFieldValue(MESSAGE_SERVICE_CONFIG_TABLE, messageServiceFQN)
+        return redisClient.rxGetHashFieldValue(MESSAGE_SERVICE_CONFIG_TABLE, messageServiceFQN)
                 .onErrorResumeNext(err -> {
                     String errMsg;
                     if (err instanceof KeyNotFoundException) {
@@ -93,7 +93,7 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
 
     @Override
     public Single<MessageTopic> getConfigForMessageTopic(String messageTopicFQN) {
-        return redisWrapper.rxGetHashFieldValue(MESSAGE_TOPIC_CONFIG_TABLE, messageTopicFQN)
+        return redisClient.rxGetHashFieldValue(MESSAGE_TOPIC_CONFIG_TABLE, messageTopicFQN)
                 .onErrorResumeNext(err -> {
                     String errMsg;
                     if (err instanceof KeyNotFoundException) {
@@ -110,7 +110,7 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
 
     @Override
     public Single<AppMessageInfo> getConfigForAppMesssageInfo(String appName) {
-        return redisWrapper.rxGetHashFieldValue(APP_MESSAGE_INFO_TABLE, appName)
+        return redisClient.rxGetHashFieldValue(APP_MESSAGE_INFO_TABLE, appName)
                 .onErrorResumeNext(err -> {
                     String errMsg;
                     if (err instanceof KeyNotFoundException) {
@@ -149,7 +149,7 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
         String cachedAddress = bootstrapServerCache.getBootstrapServerAddress(BOOTSTRAP_SERVER_ADDRESS);
         if (cachedAddress == null) {
             contextLogger.debug("Cached value for {} not found. Getting from redis", BOOTSTRAP_SERVER_ADDRESS);
-            return redisWrapper.rxGetHashFieldValue(KAFKA_INFO, BOOTSTRAP_SERVER_ADDRESS)
+            return redisClient.rxGetHashFieldValue(KAFKA_INFO, BOOTSTRAP_SERVER_ADDRESS)
                 .flatMap(address -> {
                     contextLogger.info("Key: {}, Bootstrap address being stored in cache: {}",
                             BOOTSTRAP_SERVER_ADDRESS, address);

@@ -125,14 +125,15 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         Single<MultiGetResponse> action = Single.fromCallable(() -> {
             validateKeysAndAccessControl(restHighLevelClient, indexType, keys);
 
+            var indexNames = getIndexNamesForReadAlias(restHighLevelClient, indexType);
             MultiGetRequest request = new MultiGetRequest();
-            String indexAliasName = getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.READ);
             keys.stream()
-                    .map(key -> new MultiGetRequest.Item(indexAliasName, key)
+                    .flatMap(key -> indexNames.stream()
+                            .map(indexName -> new MultiGetRequest.Item(indexName, key)
                             .fetchSourceContext(new FetchSourceContext(
                                     true,
                                     new String[]{},
-                                    new String[]{APP_NAME, DATASPACE, OWNER_ID, CONTEXTUAL_OWNER_ID})))
+                                    new String[]{APP_NAME, DATASPACE, OWNER_ID, CONTEXTUAL_OWNER_ID}))))
                     .forEach(request::add);
             return request;
         }).flatMap(request -> restHighLevelClientRx.rxMgetAsync(request, RequestOptions.DEFAULT));
@@ -147,10 +148,11 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         Single<BulkResponse> action = Single.fromCallable(() -> {
             validateKeysAndAccessControl(restHighLevelClient, indexType, keys);
 
+            var indexNames = getIndexNamesForReadAlias(restHighLevelClient, indexType);
             BulkRequest request = new BulkRequest();
-            String indexAliasName = getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.WRITE);
             keys.stream()
-                    .map(key -> new DeleteRequest(indexAliasName, key))
+                    .flatMap(key -> indexNames.stream()
+                            .map(indexName -> new DeleteRequest(indexName, key)))
                     .forEach(request::add);
             return request;
         }).flatMap(request -> restHighLevelClientRx.rxBulkAsync(request, RequestOptions.DEFAULT));
@@ -262,32 +264,36 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
             List<ElasticsearchValidationResult> successes =
                     toJson.getOrDefault(Boolean.TRUE, Collections.emptyList());
-            List<ElasticsearchValidationResult> schemaValidationFailures =
-                    toJson.getOrDefault(Boolean.FALSE, Collections.emptyList());
 
             // filter for all the documents that have id field. For documents that have already existed
             // this would be an update operation. We'd need to check for schema version and access control
             var docsWithId = getDocMapWithLookupKey(successes);
 
-            List<ElasticsearchValidationResult> accessControlFailures = Collections.emptyList();
-            List<ElasticsearchValidationResult> schemaVersionFailures = Collections.emptyList();
+            var indexedDocMap = getInternal(restHighLevelClient, indexType, docsWithId.keySet());
+            var idToContentMap = indexedDocMap.entrySet().stream()
+                    .collect(Collectors.toMap(Map.Entry::getKey, item -> item.getValue().getRight()));
+            var idToIndexMap = indexedDocMap.entrySet().stream()
+                    .collect(Collectors.toMap(Map.Entry::getKey, item -> item.getValue().getLeft()));
 
-            if (docsWithId.size() > 0) {
-                var indexedDocMap = getInternal(restHighLevelClient, indexType, docsWithId.keySet());
-                if (indexedDocMap.size() > 0) {
-                    var accessControlCheckResult = getAccessControlValidationResult(indexedDocMap, docsWithId);
-                    accessControlFailures = accessControlCheckResult.getOrDefault(Boolean.FALSE,
-                            Collections.emptyList());
-                    var accessControlSuccess = accessControlCheckResult.getOrDefault(
-                            Boolean.TRUE, Collections.emptyList());
-                    schemaVersionFailures = getContentValidationFailures(
-                            indexedDocMap,
-                            getDocMapWithLookupKey(accessControlSuccess));
-                }
-            }
+            var accessControlCheckResult = getAccessControlValidationResult(idToContentMap, docsWithId);
+            var accessControlFailures = accessControlCheckResult.getOrDefault(Boolean.FALSE,
+                    Collections.emptyList());
+            var accessControlSuccess = accessControlCheckResult.getOrDefault(
+                    Boolean.TRUE, Collections.emptyList());
+            var validateContentResult = getContentValidationResult(
+                    idToContentMap,
+                    getDocMapWithLookupKey(accessControlSuccess));
+
+            var contentValidationFailures = validateContentResult.getOrDefault(Boolean.FALSE,
+                    Collections.emptyList());
+            var contentValidationSuccesses = validateContentResult.getOrDefault(Boolean.TRUE,
+                    Collections.emptyList());
+
+            List<ElasticsearchValidationResult> schemaValidationFailures =
+                    toJson.getOrDefault(Boolean.FALSE, Collections.emptyList());
 
             List<ElasticsearchValidationResult> failures = Stream.concat(
-                    Stream.concat(schemaValidationFailures.stream(), schemaVersionFailures.stream()),
+                    Stream.concat(schemaValidationFailures.stream(), contentValidationFailures.stream()),
                     accessControlFailures.stream())
                     .collect(Collectors.toList());
 
@@ -299,19 +305,17 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     ((Map<String, String>) docMap.get(docMap.get(SCHEMA_ID)))
                             .put(PROCESS_NETWORK_ID, dnpHeaderData.getProcessNetworkId());
                 }
-                return docMap;
-            }).map(mitem -> {
-                mitem.put(APP_NAME, dnpHeaderData.getAppName());
-                mitem.put(DATASPACE, dnpHeaderData.getDataSpace());
-                mitem.put(OWNER_ID, dnpHeaderData.getOwnerId());
-                mitem.put(CONTEXTUAL_OWNER_ID, dnpHeaderData.getContextualOwner());
+                docMap.put(APP_NAME, dnpHeaderData.getAppName());
+                docMap.put(DATASPACE, dnpHeaderData.getDataSpace());
+                docMap.put(OWNER_ID, dnpHeaderData.getOwnerId());
+                docMap.put(CONTEXTUAL_OWNER_ID, dnpHeaderData.getContextualOwner());
+                String targetIndex = getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.WRITE);
+                if (s.getDocId() != null && idToIndexMap.get(s.getDocId()) != null) {
+                    targetIndex = idToIndexMap.get(s.getDocId());
+                }
                 DocWriteRequest<?> req =
                         opType == DocWriteRequest.OpType.UPDATE
-                                ? toUpdateRequest(
-                                        getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.WRITE), mitem) :
-                                toIndexRequest(
-                                        getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.WRITE),
-                                        mitem, opType);
+                                ? toUpdateRequest(targetIndex, docMap) : toIndexRequest(targetIndex, docMap, opType);
                 return req;
             })
                     .forEachOrdered(request::add);

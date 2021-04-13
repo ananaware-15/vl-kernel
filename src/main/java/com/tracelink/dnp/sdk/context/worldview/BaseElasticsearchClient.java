@@ -21,10 +21,13 @@ import com.tracelink.wv.utils.util.json.JsonUtils;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 import org.elasticsearch.action.DocWriteRequest;
+import org.elasticsearch.action.admin.indices.alias.get.GetAliasesRequest;
 import org.elasticsearch.action.get.MultiGetRequest;
 import org.elasticsearch.action.index.IndexRequest;
 import org.elasticsearch.action.update.UpdateRequest;
+import org.elasticsearch.client.GetAliasesResponse;
 import org.elasticsearch.client.RequestOptions;
 import org.elasticsearch.client.RestHighLevelClient;
 import org.elasticsearch.common.settings.Settings;
@@ -101,28 +104,35 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      * @return Elasticsearch document in the format of java map
      * @throws IOException IOException
      */
-    protected Map<String, Map<String, Object>> getInternal(RestHighLevelClient restHighLevelClient,
-                                                           ESIndexTypeEnum indexType,
-                                                           Set<String> docIds) throws IOException {
+    protected Map<String, Pair<String, Map<String, Object>>> getInternal(RestHighLevelClient restHighLevelClient,
+                                                                         ESIndexTypeEnum indexType,
+                                                                         Set<String> docIds) throws IOException {
+
+        var indexNames = getIndexNamesForReadAlias(restHighLevelClient, indexType);
+
         MultiGetRequest multiGetRequest = new MultiGetRequest();
-        String indexAliasName = getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.READ);
         docIds.stream()
-                .map(docId -> new MultiGetRequest.Item(indexAliasName, docId))
+                .flatMap(docId -> indexNames.stream()
+                        .map(indexName -> new MultiGetRequest.Item(indexName, docId)))
                 .forEach(multiGetRequest::add);
 
-        // perform a multiget and return those comes back with matching documents,
-        return Arrays.stream(restHighLevelClient.mget(multiGetRequest, RequestOptions.DEFAULT).getResponses())
-                .peek(resp -> {
-                    if (resp.isFailed()) {
-                        contextLogger.error(resp.getFailure().getMessage(), resp.getFailure().getFailure());
-                    }
-                })
-                .filter(resp -> !resp.isFailed())
-                .filter(resp -> resp.getResponse().isExists())
-                .collect(Collectors.toMap(
-                        resp -> resp.getResponse().getId(),
-                        resp -> resp.getResponse().getSourceAsMap()
-                ));
+        if (!multiGetRequest.getItems().isEmpty()) {
+            // perform a multiget and return those comes back with matching documents,
+            return Arrays.stream(restHighLevelClient.mget(multiGetRequest, RequestOptions.DEFAULT).getResponses())
+                    .peek(resp -> {
+                        if (resp.isFailed()) {
+                            contextLogger.error(resp.getFailure().getMessage(), resp.getFailure().getFailure());
+                        }
+                    })
+                    .filter(resp -> !resp.isFailed())
+                    .filter(resp -> resp.getResponse().isExists())
+                    .collect(Collectors.toMap(
+                            resp -> resp.getResponse().getId(),
+                            resp -> Pair.of(resp.getResponse().getIndex(), resp.getResponse().getSourceAsMap())
+                    ));
+        } else {
+            return Collections.emptyMap();
+        }
     }
 
     /**
@@ -159,10 +169,15 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 throw new NoSuchFieldException("field id not found, required for elasticsearch update operation");
             }
             schemaValidator.validateData(schema, JsonUtils.fromString(doc)).get();
+            String docId = null;
+            var docMap = jsonObject.get().getMap();
+            if (docMap.get("id") != null) {
+                docId = generateDocId(docMap.get(SCHEMA_ID).toString(), docMap.get("id").toString());
+            }
             return new ElasticsearchValidationResult(doc, jsonObject,
-                    schema.getDataNode().findValue(PROCESS_NETWORK_ID) != null);
+                    schema.getDataNode().findValue(PROCESS_NETWORK_ID) != null, docId);
         } catch (Throwable t) {
-            return new ElasticsearchValidationResult(doc, Try.failure(t), false);
+            return new ElasticsearchValidationResult(doc, Try.failure(t), false, null);
         }
     }
 
@@ -380,17 +395,16 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 }).collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess()));
     }
 
-    protected List<ElasticsearchValidationResult> getContentValidationFailures(
+    protected Map<Boolean, List<ElasticsearchValidationResult>> getContentValidationResult(
             Map<String, Map<String, Object>> indexedDocs,
             Map<String, Map<String, Object>> payloadDocs) {
 
-        Map<Boolean, List<ElasticsearchValidationResult>> schemaVersionCheck = payloadDocs.entrySet().stream()
+        return payloadDocs.entrySet().stream()
                 .filter(doc -> indexedDocs.get(doc.getKey()) != null)
                 .map(doc -> validateContent(indexedDocs.get(doc.getKey()),
                         doc.getValue()))
                 .collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess()));
 
-        return schemaVersionCheck.getOrDefault(Boolean.FALSE, Collections.emptyList());
     }
 
     /**
@@ -632,8 +646,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 .map(mapItem -> mapItem.get("docId").toString())
                 .collect(Collectors.toList());
 
-        var indexedDocs = getInternal(restHighLevelClient, indexType, new HashSet<>(docIds));
-
+        var indexedDocs = getInternal(restHighLevelClient, indexType, new HashSet<>(docIds))
+                .entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, item -> item.getValue().getRight()));;
         var accessControlCheckResult = getAccessControlValidationResult(indexedDocs);
         var accessControlFailures = accessControlCheckResult.getOrDefault(Boolean.FALSE, Collections.emptyList());
         List<ElasticsearchValidationResult> failures =
@@ -650,5 +664,14 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                         null,
                         query);
         searchSourceBuilder.parseXContent(parser);
+    }
+
+    protected Set<String> getIndexNamesForReadAlias(RestHighLevelClient restHighLevelClient, ESIndexTypeEnum indexType)
+            throws IOException {
+        String indexAliasName = getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.READ);
+        GetAliasesRequest getAliasesRequest = new GetAliasesRequest(indexAliasName);
+        GetAliasesResponse getAliasesResponse = restHighLevelClient.indices()
+                .getAlias(getAliasesRequest, RequestOptions.DEFAULT);
+        return getAliasesResponse.getAliases().keySet();
     }
 }

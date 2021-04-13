@@ -8,10 +8,8 @@
 
 package com.tracelink.dnp.sdk.redis;
 
-import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.redisclient.api.TLRedisClient;
 import com.tracelink.redisclient.impl.TLRedisClientVertxImpl;
-import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
@@ -20,22 +18,23 @@ import java.util.Map;
 
 /**
  * Wrapper class for redis client, it takes care all common logic
- *
  */
+@SuppressWarnings("unused")
 public class RedisWrapper {
-    private TLRedisClient redisClient;
-    private String redisServerAddr;
-    private int redisServerPort;
-    private Vertx vertx;
+    private final String redisServerAddr;
+    private final int redisServerPort;
+    private final Vertx vertx;
     private volatile boolean initialized = false;
+    private TLRedisClient redisClient;
 
     /**
-     * The constructor of RedisWrapper
-     * @param redisServerAddr   - redis server addresss
-     * @param redisServerPort   - redis server port
-     * @param vertx             - vertx
+     * The constructor of RedisWrapper.
+     *
+     * @param redisServerAddr - redis server addresss
+     * @param redisServerPort - redis server port
+     * @param vertx           - vertx
      */
-    public RedisWrapper(String redisServerAddr, int redisServerPort, Vertx vertx) {
+    RedisWrapper(String redisServerAddr, int redisServerPort, Vertx vertx) {
         this.redisServerAddr = redisServerAddr;
         this.redisServerPort = redisServerPort;
         this.vertx = vertx;
@@ -43,10 +42,10 @@ public class RedisWrapper {
 
     /**
      * The method to initialize the RedisWrapper
-     * @return  A single of TLRedisClient
+     *
+     * @return A single of TLRedisClient
      */
-    public Single<TLRedisClient> init() {
-
+    private Single<TLRedisClient> init() {
         if (initialized) {
             return Single.just(redisClient);
         } else {
@@ -57,16 +56,17 @@ public class RedisWrapper {
                     .build()
                     .rxInit()
                     .doOnSuccess(client -> {
-                        initialized = true;
                         redisClient = client;
+                        initialized = true;
                     });
         }
     }
 
     /**
      * Returns the value associated with field in the hash stored at key.
+     *
      * @param hashKey the hash key
-     * @param field the key of the hash
+     * @param field   the key of the hash
      * @return the value associated with field
      */
     public Single<String> rxGetHashFieldValue(String hashKey, String field) {
@@ -74,11 +74,23 @@ public class RedisWrapper {
                 .flatMap(client -> client.rxGetHashFieldValue(hashKey, field));
     }
 
+    /**
+     * Returns the value associated with fields in the hash stored at key.
+     *
+     * @param hashKey the hash key
+     * @param fields  the keys of the hash
+     * @return the values associated with fields
+     */
+    Single<Map<String, String>> rxGetMultiHashFieldValue(String hashKey, List<String> fields) {
+        return init()
+                .flatMap(client -> client.rxGetMultiHashFieldValue(hashKey, fields));
+    }
 
     /**
      * Set key to hold the string value. If key already holds a value,
      * it is overwritten, regardless of its type.
-     * @param key the key against which the value has to be set
+     *
+     * @param key   the key against which the value has to be set
      * @param value the value to be set against the key
      * @return OK if successful
      */
@@ -89,6 +101,7 @@ public class RedisWrapper {
 
     /**
      * Get the value of key. If the key does not exist the special value 'nil' is returned.
+     *
      * @param key key to fetch from redis
      * @return String value stored at the key else return 'nil'
      */
@@ -100,7 +113,8 @@ public class RedisWrapper {
     /**
      * Set key to hold string value if key does not exist.
      * When key already holds a value, no operation is performed.
-     * @param key key to be stored
+     *
+     * @param key   key to be stored
      * @param value value to be stored at the key
      * @return 1 if key is set, 0 otherwise
      */
@@ -111,6 +125,7 @@ public class RedisWrapper {
 
     /**
      * Removes the specified keys. A key is ignored if it does not exist.
+     *
      * @param key input the key to delete
      * @return integer representing number of keys deleted
      */
@@ -123,12 +138,13 @@ public class RedisWrapper {
      * Sets field in the hash stored at key to value.
      * If key does not exist, a new key holding a hash is created.
      * If field already exists in the hash, it is overwritten.
-     * @param hkey key of the hash to be created/or hash in which key has to be added
-     * @param fkey sub-key or the field key to be stored inside the hash
+     *
+     * @param hkey  key of the hash to be created/or hash in which key has to be added
+     * @param fkey  sub-key or the field key to be stored inside the hash
      * @param value value to be stored at sub-key/field key
      * @return 1 if field is a new field in the hash, 0 if field already exists in the hash
      */
-    public Single<String> rxSetHashWithKeyValue(String hkey,String fkey, String value) {
+    public Single<String> rxSetHashWithKeyValue(String hkey, String fkey, String value) {
         return init()
                 .flatMap(client -> client.rxSetHashWithKeyValue(hkey, fkey, value));
     }
@@ -137,8 +153,9 @@ public class RedisWrapper {
      * Sets field in the hash stored at key to value if none exists.
      * If key does not exist, a new key holding a hash is created.
      * If field already exists in the hash, it is overwritten.
-     * @param hkey key of the hash to be created/or hash in which key has to be added
-     * @param fkey sub-key or the field key to be stored inside the hash
+     *
+     * @param hkey  key of the hash to be created/or hash in which key has to be added
+     * @param fkey  sub-key or the field key to be stored inside the hash
      * @param value value to be stored at sub-key/field key
      * @return boolean value of operation
      */
@@ -150,6 +167,7 @@ public class RedisWrapper {
     /**
      * Sets the given keys to their respective values.
      * This replaces existing values with new values, just as regular setKey command.
+     *
      * @param args list containing keys values
      * @return string reply OK.
      */
@@ -161,11 +179,12 @@ public class RedisWrapper {
     /**
      * If key already exists and is a string, this command appends the value at the end of the string.
      * If key does not exist it is created and set as an empty string
-     * @param key the key, the value of which has to be appended
+     *
+     * @param key   the key, the value of which has to be appended
      * @param value the value that is appended
      * @return the length of the string after the append operation
      */
-    public Single<String> rxAppendValue(String key,String value) {
+    public Single<String> rxAppendValue(String key, String value) {
         return init()
                 .flatMap(client -> client.rxAppendValue(key, value));
     }
@@ -174,6 +193,7 @@ public class RedisWrapper {
      * Sets the specified fields to their respective values in the hash stored at key.
      * This command overwrites any specified fields already existing in the hash.
      * If key does not exist, a new key holding a hash is created.
+     *
      * @param key the key of the hash set
      * @param map the map of values
      * @return OK if successful
@@ -187,6 +207,7 @@ public class RedisWrapper {
     /**
      * Returns the values of all specified keys. For every key that does not hold a string value or does not exist,
      * the special value nil is returned. Because of this, the operation never fails.
+     *
      * @param keyList list of keys
      * @return list of values at the specified keys
      */
@@ -198,6 +219,7 @@ public class RedisWrapper {
     /**
      * Returns all fields and values of the hash stored at key. In the returned value, every field name is followed by
      * its value.
+     *
      * @param hashKey the hash key
      * @return all fields and values of the hash stored at key, or an empty list when key does not exist
      */
@@ -208,6 +230,7 @@ public class RedisWrapper {
 
     /**
      * Returns all key names in the hash stored at key.
+     *
      * @param hashKey the hash key
      * @return list of keys in the hash, or an empty list when key does not exist
      */
@@ -219,6 +242,7 @@ public class RedisWrapper {
     /**
      * Increments the number stored at key by one. If the key does not exist,
      * it is set to 0 before performing the operation.
+     *
      * @param key the key
      * @return value of key after the increment
      */
@@ -230,28 +254,29 @@ public class RedisWrapper {
     /**
      * Removes the specified fields from the hash stored at key. Specified fields that do not exist
      * within this hash are ignored. If key does not exist, it is treated as an empty hash and this command returns 0.
+     *
      * @param hashKey hash from which the field/sub-key has to be dropped
-     * @param subkey key to be dropped
+     * @param subkey  key to be dropped
      * @return returns integer specifying number of fields deleted
      */
-    public Single<String> rxDeleteKeyInHash(String hashKey,String subkey) {
+    public Single<String> rxDeleteKeyInHash(String hashKey, String subkey) {
         return init()
                 .flatMap(client -> client.rxDeleteKeyInHash(hashKey, subkey));
     }
 
     /**
-     *  Deletes everything in the current DB, never fails.
+     * Deletes everything in the current DB, never fails.
+     *
      * @return Ok on success.
      */
     public Single<String> rxFlushDb() {
         return init()
-                .flatMap(client -> client.rxFlushDb());
+                .flatMap(TLRedisClient::rxFlushDb);
     }
 
     /**
-     *
      * @param hashKey key of the hash from which multiple fields/keys has to be deleted.
-     * @param args list of keys that are to be deleted.
+     * @param args    list of keys that are to be deleted.
      * @return Integer specifying the number of keys deleted.
      */
     public Single<String> rxDeleteMultipleHashFields(String hashKey, List<String> args) {
@@ -260,7 +285,6 @@ public class RedisWrapper {
     }
 
     /**
-     *
      * @param key check if a given key exists
      * @return 1 if it exists else 0
      */
@@ -270,20 +294,18 @@ public class RedisWrapper {
     }
 
     /**
-     *
-     * @param key key for which expire time has to be set
+     * @param key     key for which expire time has to be set
      * @param seconds time in seconds to set for ttl
      * @return 1 is time is set, 0 if key does not exist
      */
-    public Single<Boolean> rxExpireKey(String key,long seconds) {
+    public Single<Boolean> rxExpireKey(String key, long seconds) {
         return init()
                 .flatMap(client -> client.rxExpireKey(key, seconds));
     }
 
     /**
-     *
-     * @param key key to be set
-     * @param secs time in seconds to be set for expiration
+     * @param key   key to be set
+     * @param secs  time in seconds to be set for expiration
      * @param value the value to be set for the key
      * @return OK for success
      */
@@ -293,8 +315,7 @@ public class RedisWrapper {
     }
 
     /**
-     *
-     * @param key hash key
+     * @param key      hash key
      * @param fieldKey field key in hash
      * @return 1 if exist 0 if doesn't
      */

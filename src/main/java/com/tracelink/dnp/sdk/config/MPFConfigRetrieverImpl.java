@@ -19,6 +19,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.BootstrapServerCache;
 import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.redis.RedisWrapper;
+import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.util.TLSystemUtils;
 import com.tracelink.redisclient.exception.KeyNotFoundException;
@@ -43,19 +44,16 @@ public class MPFConfigRetrieverImpl implements MPFConfigRetriever {
     private static final int GET_KAFKAINFO_RETRY_MAX_ATTEMPT = 3;
 
     private static ContextLogger contextLogger = DnpLoggerFactory.builder().createLogger(MPFConfigRetrieverImpl.class);
-    private RedisWrapper redisWrapper;
-    private BootstrapServerCache bootstrapServerCache;
+    private final RedisWrapper redisWrapper;
+    private final BootstrapServerCache bootstrapServerCache;
 
 
     /**
      * The constructure for MPFConfigRetrieverImpl
-     * @param redisServerAddr   - redis server address
-     * @param redisServerPort   - redis server port
-     * @param vertx             - vertx
+     * @param vertx - vertx
      */
-    public MPFConfigRetrieverImpl(String redisServerAddr, int redisServerPort,
-                                  Vertx vertx) {
-        this.redisWrapper = new RedisWrapper(redisServerAddr, redisServerPort, vertx);
+    public MPFConfigRetrieverImpl(Vertx vertx) {
+        this.redisWrapper = RedisClientHolder.getInstance(vertx);
         bootstrapServerCache = new BootstrapServerCache(1, 5, TimeUnit.MINUTES);
     }
 

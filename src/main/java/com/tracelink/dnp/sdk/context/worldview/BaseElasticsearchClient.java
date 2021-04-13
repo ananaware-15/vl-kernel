@@ -112,6 +112,12 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
         // perform a multiget and return those comes back with matching documents,
         return Arrays.stream(restHighLevelClient.mget(multiGetRequest, RequestOptions.DEFAULT).getResponses())
+                .peek(resp -> {
+                    if (resp.isFailed()) {
+                        contextLogger.error(resp.getFailure().getMessage(), resp.getFailure().getFailure());
+                    }
+                })
+                .filter(resp -> !resp.isFailed())
                 .filter(resp -> resp.getResponse().isExists())
                 .collect(Collectors.toMap(
                         resp -> resp.getResponse().getId(),

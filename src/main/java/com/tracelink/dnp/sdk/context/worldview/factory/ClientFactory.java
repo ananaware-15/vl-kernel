@@ -301,11 +301,8 @@ public abstract class ClientFactory {
                         updateSettingsRequest.settings(settings);
                         restHighLevelClient.indices().putSettings(updateSettingsRequest, RequestOptions.DEFAULT);
 
-                        // Delete old alias if exists
-                        GetAliasesRequest getAliasesRequest = new GetAliasesRequest(writeOnceIndex);
-                        boolean writeOnceAliasExists = restHighLevelClient.indices().existsAlias(getAliasesRequest,
-                                RequestOptions.DEFAULT);
-
+                        // TODO: Delete old alias write_once once all services have the version of the SDK that
+                        //  uses separate read and write alias
                         IndicesAliasesRequest indicesAliasesRequest = new IndicesAliasesRequest();
                         AliasActions addWriteAliasAction = new AliasActions(AliasActions.Type.ADD)
                                 .index(writeOnceInitialIndex)

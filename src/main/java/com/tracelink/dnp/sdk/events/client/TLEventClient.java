@@ -5,7 +5,6 @@ import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.Events;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.GatewayTimeoutException;
@@ -17,14 +16,14 @@ import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.events.client.models.HeaderInfo;
 import com.tracelink.dnp.sdk.events.client.models.TopicAndDeliveryOptions;
 import com.tracelink.dnp.sdk.events.client.models.VertxEvent;
 import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
-import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.metrics.EventBusMetrics;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
@@ -318,15 +317,18 @@ public class TLEventClient implements Events {
 
     private Single<HeaderInfo> createHeaderInfo(String topic, String appName) {
         HeadersInternalRequestHeaderV2 eventHeader = utils.createHeaderV2(header, appName, topic);
-        return utils.getPrefix(eventHeader, prefixLookupManager, contextLogger)
-                .map(prefix -> {
-                    String decodedHeader = Json.encode(eventHeader).orElse("");
+        var lookUpMan = (PrefixLookupManagerVertex) PrefixLookupRegistry.getPrefixLookupManager();
+        return lookUpMan.resolvePrefix(eventHeader, contextLogger)
+                .map(pair -> {
+                    var hdr = pair.getKey();
+                    var prefix = pair.getValue();
+                    String decodedHeader = Json.encode(hdr).orElse("");
                     contextLogger.trace("Decoded header: " + decodedHeader);
-                    return new HeaderInfo(eventHeader.getEventName(),
+                    return new HeaderInfo(pair.getKey().getEventName(),
                             decodedHeader,
-                            eventHeader.getHeaderVersion(),
-                            eventHeader.getContext().getAppName(),
-                            eventHeader.getContextualOwner(),
+                            hdr.getHeaderVersion(),
+                            hdr.getContext().getAppName(),
+                            hdr.getContextualOwner(),
                             prefix);
                 });
     }

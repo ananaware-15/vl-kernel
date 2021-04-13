@@ -9,17 +9,18 @@ import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyNameNormalizer;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
-import com.tracelink.dnp.sdk.utils.Schedulers;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 
 import static java.util.Objects.nonNull;
 
@@ -89,8 +90,6 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
                 .withLogger(logger)
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
-                .withOpaClient(opaClient)
-                .withPolicyLoader(policyLoader)
                 .withVaultKeyLoader(vaultKeyLoader)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .build();
@@ -103,7 +102,7 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
         // TODO Fix Error Returned From Blocking Handler, When wrapped in RX-Utils they by default result in a
         //  completion error
         return Single.fromCallable(() -> handleNonRxEvent(input, request, topic))
-                .subscribeOn(Schedulers.get(moduleContext).io());
+                .subscribeOn(Schedulers.io());
     }
 
     private Try<DnpContext> getContext(TLContext context) {
@@ -131,11 +130,11 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
     private Single<Boolean> verifyPolicy(DnpIntermediateRequest<String> input, T request) {
         JsonObject payload = JsonObject.mapFrom(request).orElse(new JsonObject());
         if (handlerEnforcement) {
-            String policyName = getPolicyName(input);
             return getContext(input.context())
-                    .flatMap(ctx -> ctx.policy().verify(policyName, payload))
-                    .onFailure(ex ->
-                            input.context().log().error("Policy verify failed [" + policyName + "]", ex))
+                    .flatMap(ctx -> ctx.policy().verify(
+                            PolicyNameNormalizer.normalizeForHandler(ctx.headers().event().eventTopic()), payload))
+                    .onFailure(ex -> input.context().log().error("Policy verify failed ["
+                            + input.context().headers().event().eventTopic() + "]", ex))
                     .toSingle();
         } else {
             return Single.just(true);

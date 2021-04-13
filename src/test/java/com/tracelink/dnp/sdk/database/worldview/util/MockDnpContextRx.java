@@ -9,8 +9,9 @@ import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
-import com.tracelink.dnp.api.context.solution.rx.SolutionClientRx;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.timer.rx.TimerClientRx;
+import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 
@@ -57,12 +58,17 @@ public class MockDnpContextRx implements DnpContextRx {
     }
 
     @Override
-    public SolutionClientRx solution() {
+    public SolutionClient solution() {
         return null;
     }
 
     @Override
     public JavaScriptClientRx javaScript() {
+        return null;
+    }
+
+    @Override
+    public TranslateClient translate() {
         return null;
     }
 

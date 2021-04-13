@@ -4,28 +4,25 @@ import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
-import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
+import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
+import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.generic.DnpEventProcessorGeneric;
 import com.tracelink.dnp.sdk.handlers.events.generic.GenericEventHandlerRx;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
-import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.EventUtils;
-import com.tracelink.dnp.sdk.utils.Schedulers;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.reactivex.Maybe;
-import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.Context;
 import io.vertx.micrometer.backends.BackendRegistries;
 import org.apache.commons.collections4.ListUtils;
@@ -36,6 +33,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -50,15 +48,15 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.utils.TestUtils.setupThreading;
 import static org.hamcrest.Matchers.is;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
-import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({BackendRegistries.class, DnpContextRxImpl.class, SMClientRxFactory.class, Schedulers.class,
-                 SolutionIdCache.class})
+                 SolutionIdCache.class, AwsHub.class})
 public class DefaultEventHandlerRegistrantTest {
 
     @Mock
@@ -74,12 +72,6 @@ public class DefaultEventHandlerRegistrantTest {
 
         System.setProperty("local", "true");
         System.setProperty("disableRouting", "true");
-
-        PowerMockito.mockStatic(SolutionIdCache.class);
-        String solutionId = "xyz";
-        PowerMockito.when(SolutionIdCache.getSolutionId(any(), any(), any(), any(EventClientRx.class),
-                                                        any(ContextLogger.class)))
-                    .thenReturn(Single.just(solutionId));
     }
 
     @AfterClass
@@ -91,6 +83,10 @@ public class DefaultEventHandlerRegistrantTest {
 
     @Before
     public void beforeEach() {
+        AwsHub mockAwsHub = Mockito.mock(AwsHub.class);
+        PowerMockito.mockStatic(AwsHub.class);
+        PowerMockito.when(AwsHub.getInstance(any(),any(),any())).thenReturn(mockAwsHub);
+
         MeterRegistry registry = PowerMockito.mock(MeterRegistry.class);
         PowerMockito.mockStatic(BackendRegistries.class);
         PowerMockito.when(BackendRegistries.getDefaultNow()).thenReturn(registry);
@@ -119,11 +115,9 @@ public class DefaultEventHandlerRegistrantTest {
         Whitebox.setInternalState(vertical, "baseLogger", logger);
         Whitebox.setInternalState(vertical, "moduleContext", moduleContext);
         Whitebox.setInternalState(vertical, "vaultKeyLoader", PowerMockito.mock(VaultKeyLoader.class));
-        Whitebox.setInternalState(vertical, "opaClient", PowerMockito.mock(TLOpaClient.class));
-        Whitebox.setInternalState(vertical, "policyLoader", PowerMockito.mock(TLPolicyLoader.class));
         Whitebox.setInternalState(vertical, "pipelineManagerRegistry", new MPFMessagePipelineManagerRegistry());
         Whitebox.setInternalState(vertical, "messageHandlerRegistry", new TLMessageHandlerRegistry());
-        setupThreading(vertical);
+        setupThreading();
 
         // Setup DnpAppVert with one data object
         var delegateDnp = new DnpApplicationVerticleDelegate(vertical);
@@ -131,10 +125,11 @@ public class DefaultEventHandlerRegistrantTest {
                 "appModuleHolders",
                 mockAppModules("dnp:dnpFoo:v1"));
 
-        // Setup event processors for all but create and read
+        // Setup event processors for UPDATE, DELETE, QUERY, BROWSE, and IDENTITY
         List<TLEventProcessor> dnpProcessors = mockEventProcessors("dnp:dnpFoo:v1",
                 EventUtils.DataObjectEventType.UPDATE, EventUtils.DataObjectEventType.DELETE,
-                EventUtils.DataObjectEventType.QUERY, EventUtils.DataObjectEventType.BROWSE);
+                EventUtils.DataObjectEventType.QUERY, EventUtils.DataObjectEventType.BROWSE,
+                EventUtils.DataObjectEventType.IDENTITY);
 
         Whitebox.setInternalState(delegateDnp, "eventProcessors", dnpProcessors);
 
@@ -144,12 +139,13 @@ public class DefaultEventHandlerRegistrantTest {
                 "appModuleHolders",
                 mockAppModules("rx:rxFoo:v1", "rx:rxBar:v1"));
 
-        // Setup rxFoo with all but update and delete
+        // Setup rxFoo with CREATE, READ, QUERY, BROWSE, and BULK_READ
         List<TLEventProcessor> rxFooProcessors = mockEventProcessors("rx:rxFoo:v1",
                 EventUtils.DataObjectEventType.CREATE, EventUtils.DataObjectEventType.READ,
-                EventUtils.DataObjectEventType.QUERY, EventUtils.DataObjectEventType.BROWSE);
+                EventUtils.DataObjectEventType.QUERY, EventUtils.DataObjectEventType.BROWSE,
+                EventUtils.DataObjectEventType.BULK_READ);
 
-        // Setup rxBar with all but query and browse
+        // Setup rxBar with CREATE, READ, UPDATE, and DELETE
         List<TLEventProcessor> rxBarProcessors = mockEventProcessors("rx:rxBar:v1",
                 EventUtils.DataObjectEventType.CREATE, EventUtils.DataObjectEventType.READ,
                 EventUtils.DataObjectEventType.UPDATE, EventUtils.DataObjectEventType.DELETE);
@@ -184,9 +180,26 @@ public class DefaultEventHandlerRegistrantTest {
 
         registrant.registerHandlers().test().assertNoErrors();
 
-        // Make sure the missing events were created.  Each processor is missing 2 so should be an additional 6 created
+        int genericHandlerForTwoProcessors = 2;
+        int genericHandlerForOneProcessor = 1;
+
+        // Get generic handler count. Add new generic handler types here
+        int genericCreateHandlersCount = genericHandlerForOneProcessor;
+        int genericReadHandlersCount = genericHandlerForOneProcessor;
+        int genericUpdateHandlersCount = genericHandlerForOneProcessor;
+        int genericDeleteHandlersCount = genericHandlerForOneProcessor;
+        int genericQueryHandlersCount = genericHandlerForOneProcessor;
+        int genericBrowseHandlersCount = genericHandlerForOneProcessor;
+        int genericIdentityHandlersCount = genericHandlerForTwoProcessors;
+        int genericBulkReadHandlersCount = genericHandlerForTwoProcessors;
+
+        int genericHandlersTotal = genericCreateHandlersCount + genericReadHandlersCount + genericUpdateHandlersCount
+                + genericDeleteHandlersCount + genericQueryHandlersCount + genericBrowseHandlersCount
+                + genericIdentityHandlersCount + genericBulkReadHandlersCount;
+
+        // Make sure the missing events generate generic handlers.
         List<TLEventProcessor> eventProcessors = Whitebox.getInternalState(delegateRx, "eventProcessors");
-        assertThat(eventProcessors.size(), is(rxFooProcessors.size() + rxBarProcessors.size() + 6));
+        assertThat(eventProcessors.size(), is(rxFooProcessors.size() + rxBarProcessors.size() + genericHandlersTotal));
 
         List<DnpEventProcessorGeneric> genericProcessors = eventProcessors.stream()
                 .filter(p -> p instanceof DnpEventProcessorGeneric)
@@ -194,41 +207,32 @@ public class DefaultEventHandlerRegistrantTest {
                 .collect(Collectors.toList());
 
         // Verify all of the input event names were created correctly
-        assertThat(genericProcessors.size(), is(6));
+        assertThat(genericProcessors.size(), is(genericHandlersTotal));
 
         genericProcessors.forEach(proc -> {
             String input = proc.getInput();
             var typeTry = EventUtils.getEventType(input);
             assertThat("Bad input event: " + proc.getInput(), typeTry.isSuccess(), is(true));
 
-            String dataObject = "";
             var eventType = typeTry.get();
-            switch (eventType) {
-                case CREATE:
-                case READ:
-                    dataObject = "dnp:dnpFoo:v1";
-                    break;
 
-                case UPDATE:
-                case DELETE:
-                    dataObject = "rx:rxFoo:v1";
-                    break;
+            var eventParts = input.split(":");
 
-                case QUERY:
-                case BROWSE:
-                    dataObject = "rx:rxBar:v1";
-                    break;
+            assertEquals(3, eventParts.length);
+            var part = eventParts[1].replace(eventType.prefix(), "");
+            String dataObject = eventParts[0] + ":" + part + ":" + eventParts[2];
 
-                default:
-                    fail("Unsupported event type " + eventType);
-            }
-
+            // Ensure request event
             assertThat(input, is(EventUtils.constructRequestEvent(dataObject, eventType)));
 
             // Ensure generated schemaId is in the correct format
             GenericEventHandlerRx handler = Whitebox.getInternalState(proc, "eventHandler");
             String generatedSchemaId = Whitebox.getInternalState(handler, "schemaId");
             assertThat(generatedSchemaId, is(EventUtils.convertDataObjectToSchemaId(dataObject)));
+
+            // Ensure response event
+            var expectedEventResponse = eventParts[0] + ":" + eventParts[1] + "-response:" + eventParts[2];
+            assertThat(expectedEventResponse, is(EventUtils.constructResponseEvent(dataObject, eventType)));
         });
     }
 

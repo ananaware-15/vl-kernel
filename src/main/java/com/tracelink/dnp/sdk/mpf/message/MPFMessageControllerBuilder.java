@@ -26,13 +26,12 @@ import com.tracelink.dnp.sdk.handlers.messages.rx.DnpDeciderProcessorRx;
 import com.tracelink.dnp.sdk.handlers.messages.rx.DnpNotificationProcessorRx;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
-
-import java.util.concurrent.ConcurrentHashMap;
-
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+
+import java.util.concurrent.ConcurrentHashMap;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
 import static java.util.Objects.isNull;
@@ -151,7 +150,7 @@ public class MPFMessageControllerBuilder {
      * @return Built DNPContext stored in a Maybe
      */
     private Maybe<TLContext> buildTlContextMaybe(DnpContextBuilder.BuilderType type) {
-        var headers = MessageUtils.getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal(), moduleContext);
+        var headers = MessageUtils.getHeadersFromMessage(messageInternal, moduleContext);
         return DnpContextBuilder.ofType(type)
                 .withConfig(moduleConfig)
                 .withHeader(headers)
@@ -161,8 +160,6 @@ public class MPFMessageControllerBuilder {
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
                 .withVaultKeyLoader(contextReqs.getVaultKeyLoader())
-                .withOpaClient(contextReqs.getTlOpaClient())
-                .withPolicyLoader(contextReqs.getTlPolicyLoader())
                 // TODO(TLNK-22453) use MemcachedClientDelegateMap from TLApplicationVerticle
                 //  to support memcache client
                 .withMemcachedClientDelegateMap(new ConcurrentHashMap<>())

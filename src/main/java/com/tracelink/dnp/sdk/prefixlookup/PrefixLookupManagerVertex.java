@@ -1,20 +1,32 @@
 package com.tracelink.dnp.sdk.prefixlookup;
 
+import com.google.common.collect.Lists;
 import com.tracelink.dnp.adminutils.PrefixLookup;
 import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.pojos.headers.HeaderContextV2;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
+import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.redisclient.api.TLRedisClient;
+import com.tracelink.redisclient.exception.KeyNotFoundException;
 import com.tracelink.redisclient.exception.TLRedisClientException;
 import com.tracelink.redisclient.impl.TLRedisClientVertxImpl;
+
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
+
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
+import org.apache.commons.lang3.tuple.Triple;
 
 import java.util.ArrayList;
 import java.util.List;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.PROMETHEUS_OWNER_ID;
+import static org.apache.commons.lang3.StringUtils.isEmpty;
 
 /**
  * The PrefixLookupManager implementation class based on vertx
@@ -101,6 +113,77 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager, PrefixLoo
                 .doOnSuccess(res -> contextLogger.debug("found key {} mapped to {}", key, res));
     }
 
+    private static String getKey(HeadersInternalRequestHeaderV2 headerV2) {
+        var appName = headerV2.getContext().getAppName();
+        var owner = headerV2.getContextualOwner();
+        var eventName = headerV2.getEventName();
+        return StringUtils.joinWith(COLON_DELIMITER, appName, owner, eventName);
+    }
+
+    private static String getPrometheusKey(HeadersInternalRequestHeaderV2 headerV2) {
+        var appName = headerV2.getContext().getAppName();
+        var eventName = headerV2.getEventName();
+        return StringUtils.joinWith(COLON_DELIMITER, appName, PROMETHEUS_OWNER_ID, eventName);
+    }
+
+    /**
+     * Resolve the prefix and gen header
+     *
+     * @param headerV2 - the starting header
+     * @param logger   - the logger
+     * @return - Header
+     */
+    public Single<Pair<HeadersInternalRequestHeaderV2, String>>
+            resolvePrefix(final HeadersInternalRequestHeaderV2 headerV2, ContextLogger logger) {
+
+
+        var key = getKey(headerV2);
+        var prometheusKey = getPrometheusKey(headerV2);
+        List<String> keys = Lists.newArrayList(key);
+
+        if (isEmpty(headerV2.getContextualOwner())
+                || !headerV2.getContextualOwner().equalsIgnoreCase(PROMETHEUS_OWNER_ID)) {
+            keys.add(prometheusKey);
+        }
+        logger.trace(String.format("Looking up prefix [%s]", key));
+
+        if (!initialized) {
+            return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
+        }
+
+        logger.debug("looking up prefix for key: {}", key);
+        var oldHeader =
+                Single.fromCallable(() -> Triple.of(headerV2, key, prometheusKey));
+        return Single.zip(oldHeader, redisClient.rxGetMultiHashFieldValue(REDIS_ROUTERING_HASH, keys), Pair::of)
+                .observeOn(Schedulers.io())
+                .doOnSuccess(pair -> {
+                    var response = pair.getValue();
+                    response.forEach((kkey, value) -> logger.debug("found key {} mapped to {}", kkey, value));
+                })
+                .map(pair -> {
+                    var hdr = pair.getKey().getLeft();
+                    var custKey = pair.getKey().getMiddle();
+                    var promKey = pair.getKey().getRight();
+                    var response = pair.getValue();
+                    final String prefix;
+                    final String owner;
+                    if (!isEmpty(response.get(custKey))) {
+                        owner = hdr.getContextualOwner();
+                        prefix = response.get(custKey);
+                    } else if (!isEmpty(response.get(promKey))) {
+                        owner = PROMETHEUS_OWNER_ID;
+                        prefix = response.get(promKey);
+                    } else {
+                        throw new KeyNotFoundException(REDIS_ROUTERING_HASH, custKey);
+                    }
+
+                    HeaderContextV2 context = hdr.getContext();
+                    context.setOwnerId(owner);
+                    return Pair.of(hdr.withContext(context), prefix);
+                })
+                .doOnError(throwable -> logger.debug("Could not find any prefix for key [{}]", key));
+    }
+
     /**
      * Helper method to return all keys and values for debugging
      *
@@ -114,13 +197,14 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager, PrefixLoo
     }
 
     /**
-     * lookup prefix from Redis for message handler
+     * Lookup prefix from Redis for message handler.
+     * If the message is for a decider, allows checking for a default decider if the first lookup fails.
      *
-     * @param appName        - the application name
-     * @param owner          - the application owner
-     * @param messageService - the target message service
-     * @param messageType    - the target message type
-     * @param isDecider      - whether is a decider or not
+     * @param appName        - The application name
+     * @param owner          - The application owner
+     * @param messageService - The target message service
+     * @param messageType    - The target message type
+     * @param isDecider      - Whether is a decider or not
      * @return the prefix for message handler
      */
     @Override
@@ -129,8 +213,11 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager, PrefixLoo
         if (!initialized) {
             return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
         }
+
         String key = StringUtils.joinWith(COLON_DELIMITER, appName, owner, messageService, messageType);
-        return getMsgHandlerPrefix(key)
+        return PropertiesUtils.disableRouting()
+                ? Single.just("")
+                : getMsgHandlerPrefix(key)
                 .onErrorResumeNext(err -> {
                     if (!isDecider) {
                         contextLogger.warn("Could not find a prefix for owner {}", owner);
@@ -138,20 +225,13 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager, PrefixLoo
                     } else {
                         // If it is a decider, will lookup for default decider
                         contextLogger.debug("Looking up default decider for owner {}", owner);
-                        String defaultDeciderKey = StringUtils.joinWith(COLON_DELIMITER, appName, owner,
-                                messageService, "*");
-                        return getMsgHandlerPrefix(defaultDeciderKey);
+                        return getMsgHandlerPrefix(StringUtils.joinWith(COLON_DELIMITER, appName, owner,
+                                messageService, "*"))
+                                .onErrorResumeNext(defaultError -> {
+                                    contextLogger.warn("Could not find a prefix for owner {}", owner);
+                                    return Single.error(defaultError);
+                                });
                     }
-                })
-                .onErrorResumeNext(err -> {
-                    // If the owner is already "00000000-0000-0000-0000-000000000000", stop for the further lookup
-                    if (owner.equalsIgnoreCase(GlobalConstants.PROMETHEUS_OWNER_ID)) {
-                        contextLogger.warn("Could not find a prefix for owner {}", owner);
-                        return Single.error(err);
-                    }
-                    // If no prefix found, will lookup by using "00000000-0000-0000-0000-000000000000" as the owner
-                    return getMsgHandlerPrefix(appName, GlobalConstants.PROMETHEUS_OWNER_ID, messageService,
-                            messageType, isDecider);
                 })
                 .doOnError(throwable -> contextLogger.debug("Could not find a prefix for key {}", key));
     }

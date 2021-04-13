@@ -1,8 +1,12 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.transport.MessageClient;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetRequest;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToPutRequest;
@@ -10,12 +14,14 @@ import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPipelineManagerDataMeshFactV1;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
-import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.exceptions.WvConfigException;
 import com.tracelink.dnp.sdk.models.s3.DynamicS3;
 import com.tracelink.dnp.sdk.models.s3.EphemeralS3;
@@ -26,20 +32,31 @@ import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.sdk.models.s3.StaticS3;
 import com.tracelink.dnp.sdk.models.s3.TransferS3;
 import com.tracelink.dnp.sdk.utils.CaseUtils;
+import com.tracelink.dnp.sdk.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.client.exception.WvClientException;
+import com.tracelink.wv.utils.factgen.FactGenerator;
+import com.tracelink.wv.utils.pipeline.businessRule.BusinessRuleValidatorManager;
+import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
+import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
+import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
+import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChain;
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
-import com.tracelink.wv.utils.security.AccessControlHelper;
+import com.tracelink.wv.utils.util.json.JsonAttributes;
+import com.tracelink.wv.utils.util.json.JsonUtils;
+import io.reactivex.Completable;
 import io.reactivex.Maybe;
+import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
-import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
 import software.amazon.awssdk.core.sync.RequestBody;
@@ -70,6 +87,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -80,45 +98,36 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static java.util.Objects.isNull;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
-import static org.apache.commons.lang3.StringUtils.isNotEmpty;
 import static org.apache.commons.lang3.StringUtils.join;
 
 /**
  * Class to hold common functionalities between rx and non-rx client
  */
-public abstract class BaseS3Client {
-
-    protected static final String OWNER_ID = "ownerId";
-    protected static final String PARTNER_NODE_ID = "partnerNodeId";
-    protected static final String SCHEMA_ID = "schemaId";
-    protected static final String SCHEMA_VERSION = "objectTypeSchemaVersion";
-    protected static final String OBJECT_TYPE = "objectType";
-
+public abstract class BaseS3Client extends BaseWorldviewClient {
     protected Map<String, S3BucketConfiguration> bucketMap;
     protected Map<Class<? extends IS3Category>, List<String>> s3TypeToBucketMap;
     protected String defaultBucketName;
 
     protected final S3Presigner presigner;
-    protected final String dataspace;
-    protected final String application;
-    protected final String ownerId;
-
-    protected final ContextLogger contextLogger;
-    protected final S3MetricRegistry s3MetricRegistry;
-    protected final SchemaValidator schemaValidator;
     protected final S3Configuration s3Configuration;
     protected final S3Client s3Client;
     protected final S3AsyncClient s3AsyncClient;
     protected final Vertx vertx;
-    protected final WvAccessControls wvAccessControls;
     protected final ModuleContext moduleContext;
+
+    protected final MessageClient messageClient;
+    protected final MessageClientRx messageClientRx;
+    protected final WriteRequestProcessorChain writeRequestProcessorChain;
+    protected final TLCustomizationCache tlCustomizationCache;
 
     boolean isLinkingOn;
     Set<String> linkingOffObjectTypes;
     boolean isAccessControlsDisabled;
+    protected WvFactGenerationConfig wvFactGenerationConfig;
     TLAuthzTokenClient tokenClient;
 
     // type of buckets supported
@@ -136,26 +145,30 @@ public abstract class BaseS3Client {
                            AwsClientConfiguration clientConfig,
                            ContextLogger contextLogger,
                            SchemaValidator schemaValidator,
-                           S3MetricRegistry s3MetricRegistry,
+                           WorldviewMetricRegistry worldviewMetricRegistry,
+                           MessageClient messageClient,
+                           MessageClientRx messageClientRx,
+                           WvFactGenerationConfig wvFactGenerationConfig,
                            WvAccessControls wvAccessControls,
                            ModuleContext moduleContext) {
+        super(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls, worldviewMetricRegistry);
         this.vertx = vertx;
-        this.ownerId = dnpHeaderData.getOwnerId();
-        this.dataspace = dnpHeaderData.getDataSpace();
-        this.application = dnpHeaderData.getAppName();
-        this.contextLogger = contextLogger;
         this.s3Configuration = clientConfig.getS3Configuration();
         this.s3Client = s3Client;
         this.s3AsyncClient = s3AsyncClient;
-        this.schemaValidator = schemaValidator;
-        this.s3MetricRegistry = s3MetricRegistry;
-        this.wvAccessControls = wvAccessControls;
+        this.messageClient = messageClient;
+        this.messageClientRx = messageClientRx;
         this.moduleContext = moduleContext;
 
         this.isLinkingOn = wvAccessControls.isLinkingOn();
         this.linkingOffObjectTypes = wvAccessControls.getLinkingOffObjectTypes();
         this.isAccessControlsDisabled = wvAccessControls.isAccessControlsDisabled();
+        this.wvFactGenerationConfig = wvFactGenerationConfig;
         this.tokenClient = wvAccessControls.getTokenClient();
+
+        this.writeRequestProcessorChain = new WriteRequestProcessorChain(contextLogger);
+        this.tlCustomizationCache = TLCustomizationCache.getInstance();
+        this.tlCustomizationCache.init(schemaValidator);
 
         this.presigner = S3Presigner.builder()
                 .credentialsProvider(clientConfig.getCredentialsProvider())
@@ -167,6 +180,26 @@ public abstract class BaseS3Client {
                 .orElseThrow(e -> new RuntimeException("Failed to initialize S3", e));
     }
 
+    protected BaseS3Client(Vertx vertx, DnpHeaderData dnpHeaderData, S3Client s3Client, S3AsyncClient s3AsyncClient,
+                           AwsClientConfiguration clientConfig, ContextLogger contextLogger,
+                           SchemaValidator schemaValidator, WorldviewMetricRegistry worldviewMetricRegistry,
+                           MessageClient messageClient, WvFactGenerationConfig wvFactGenerationConfig,
+                           WvAccessControls wvAccessControls, ModuleContext moduleContext) {
+        this(vertx, dnpHeaderData, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
+                worldviewMetricRegistry, messageClient, null, wvFactGenerationConfig, wvAccessControls,
+                moduleContext);
+    }
+
+    protected BaseS3Client(Vertx vertx, DnpHeaderData dnpHeaderData, S3Client s3Client, S3AsyncClient s3AsyncClient,
+                           AwsClientConfiguration clientConfig, ContextLogger contextLogger,
+                           SchemaValidator schemaValidator, WorldviewMetricRegistry worldviewMetricRegistry,
+                           MessageClientRx messageClientRx, WvFactGenerationConfig wvFactGenerationConfig,
+                           WvAccessControls wvAccessControls, ModuleContext moduleContext) {
+        this(vertx, dnpHeaderData, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
+                worldviewMetricRegistry, null, messageClientRx, wvFactGenerationConfig, wvAccessControls,
+                moduleContext);
+    }
+
     private void initialize() throws WvConfigException {
 
         if (isNull(s3Configuration)) {
@@ -176,10 +209,13 @@ public abstract class BaseS3Client {
         Try.run(() -> parseBuckets(s3Configuration))
                 .orElseThrow(throwable -> new WvConfigException("Could not parse buckets for S3 client.", throwable));
 
-        bucketMap.forEach((key, value) -> contextLogger.debug("Bucket: {} => {}", key, value));
+        if (contextLogger.isTraceEnabled()) {
+            bucketMap.forEach((key, value) -> contextLogger.trace("Bucket: {} => {}", key, value));
 
-        s3TypeToBucketMap.forEach((key, value) ->
-                contextLogger.debug("Category: {} , Bucket: {}", key.getSimpleName(), join(value, ",")));
+            s3TypeToBucketMap.forEach((key, value) ->
+                    contextLogger.trace("Category: {} , Bucket: {}",
+                            key.getSimpleName(), join(value, ",")));
+        }
 
         String archiveBucket = bucketMap.values().stream()
                 .filter(S3BucketConfiguration::getArchiveBucket)
@@ -222,9 +258,6 @@ public abstract class BaseS3Client {
                 .map(s3BucketConfiguration ->
                         s3BucketConfiguration.getBucketName() + ":" + s3BucketConfiguration.getBucket())
                 .collect(Collectors.toList());
-
-        contextLogger.info("Buckets: {}", bucketNameStrings);
-        contextLogger.info("Archive Bucket: {}", StringUtils.defaultIfEmpty(archiveBucketName, "--"));
     }
 
     private void parseBuckets(S3Configuration s3Configuration) throws WvConfigException {
@@ -673,8 +706,8 @@ public abstract class BaseS3Client {
                     .range("bytes=-1")
                     .build();
 
-            return ScheduledRxUtils.singleFromFuture(moduleContext,
-                    s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))
+            return ScheduledRxUtils
+                    .singleFromFuture(s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))
                     .flatMap(response -> Single.just(true))
                     .onErrorResumeNext(ex -> {
                         if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
@@ -686,6 +719,10 @@ public abstract class BaseS3Client {
         } else {
             return Single.error(emptyKeyRelativeException());
         }
+    }
+
+    protected Single<Boolean> doesObjectExistInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
+        return doesObjectExistInternal(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative));
     }
 
     protected Boolean doesObjectExistBlocking(String bucket, String fullKey) {
@@ -700,27 +737,45 @@ public abstract class BaseS3Client {
                     .range("bytes=-1")
                     .build();
 
-            return ScheduledRxUtils.singleFromFuture(moduleContext,
-                    s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))
+            return ScheduledRxUtils
+                    .singleFromFuture(s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))
                     .map(response -> response.response().metadata())
-                    .onErrorResumeNext(ex -> Single.error(ex))
-                    .doOnError(error ->
-                            contextLogger.error("Failed to retrieve s3 object metadata " + fullKey, error));
+                    .map(this::convertMetadataKeysToCamelCase)
+                    .map(this::removeSchemaPrefixFromMetadata)
+                    .onErrorResumeNext(e -> {
+                        contextLogger.debug("Failed to get metadata", e);
+                        return Single.error(e);
+                    });
         } else {
             return Single.error(new IllegalArgumentException("keyRelative cannot be empty"));
         }
+    }
+
+    protected Single<Map<String, String>> getObjectMetadata(S3TypeEnum s3TypeEnum, String keyRelative) {
+        return getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative));
     }
 
     protected Map<String, String> getObjectMetadataBlocking(String bucket, String fullKey) {
         return getObjectMetadata(bucket, fullKey).blockingGet();
     }
 
-    protected void gorBuilder(String bucketName, String key, GetObjectRequest.Builder gor) {
-        gor.key(key).bucket(bucketName);
-    }
-
-    protected void porBuilder(String bucketName, String key, PutObjectRequest.Builder por) {
-        por.key(key).bucket(bucketName);
+    protected Single<List<Pair<String, Map<String, String>>>> getObjectsMetadata(
+            S3TypeEnum s3TypeEnum,
+            List<String> keyRelatives) {
+        return Observable.fromIterable(keyRelatives)
+                .filter(keyRelative -> {
+                    if (isEmpty(keyRelative)) {
+                        throw emptyKeyRelativeException();
+                    }
+                    return true;
+                })
+                .flatMap(keyRelative -> {
+                    String bucket = getBucketByType(s3TypeEnum);
+                    String fullKey = generateKey(s3TypeEnum, keyRelative);
+                    return getObjectMetadata(bucket, fullKey)
+                            .map(metadata -> Pair.of(keyRelative, metadata))
+                            .toObservable();
+                }).toList();
     }
 
     /**
@@ -748,9 +803,30 @@ public abstract class BaseS3Client {
                             .key(generateKey(s3TypeEnum, keyRelative))
                             .build();
 
-                    return ScheduledRxUtils.singleFromFuture(moduleContext, s3AsyncClient.getObjectTagging(request))
+                    return ScheduledRxUtils.singleFromFuture(s3AsyncClient.getObjectTagging(request))
                             .toMaybe();
                 });
+    }
+
+    /**
+     * internal implementation to get object as bytes
+     *
+     * @param s3TypeEnum  s3TypeEnum
+     * @param keyRelative keyRelative
+     * @return GetObjectResponse
+     */
+    protected Single<ResponseBytes<GetObjectResponse>> getObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
+        String bucket = getBucketByType(s3TypeEnum);
+        String fullKey = generateKey(s3TypeEnum, keyRelative);
+        GetObjectRequest request = GetObjectRequest.builder()
+                .bucket(bucket)
+                .key(fullKey)
+                .build();
+
+        CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
+                s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes());
+
+        return Single.fromFuture(completableFuture);
     }
 
     /**
@@ -783,7 +859,7 @@ public abstract class BaseS3Client {
         CompletableFuture<ListObjectsV2Response> responseFromS3Future =
                 s3AsyncClient.listObjectsV2(requestBuilder.build());
         Single<ListObjectsV2Response> responseFromS3 =
-                ScheduledRxUtils.singleFromFuture(moduleContext, responseFromS3Future);
+                ScheduledRxUtils.singleFromFuture(responseFromS3Future);
 
         return responseFromS3.flatMap(resp -> responseFromS3.map(ListObjectsV2Response::contents)
                 .flattenAsObservable(items -> items)
@@ -843,13 +919,13 @@ public abstract class BaseS3Client {
     protected int getSchemaVersionFromJsonObject(JsonObject jsonObject) throws BadRequestException {
         // check if null
         if (jsonObject == null || !jsonObject.containsKey(SCHEMA_VERSION)) {
-            throw new BadRequestException("jsonObject or objectTypeSchemaVersion in jsonObject is null");
+            throw new BadRequestException("jsonObject or schemaVersion in jsonObject is null");
         }
 
         // check if schemaVersion and is blank
         Integer schemaVersion = MapUtils.getInteger(jsonObject.getMap(), SCHEMA_VERSION);
         if (schemaVersion == null) {
-            throw new BadRequestException("objectTypeSchemaVersion is blank");
+            throw new BadRequestException("schemaVersion is blank");
         }
         return schemaVersion;
     }
@@ -863,115 +939,34 @@ public abstract class BaseS3Client {
      */
     protected Single<Boolean> hasAccess(S3TypeEnum s3TypeEnum, String keyRelative) {
         // get the metadata
-        return getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative))
-                .map(this::convertMetadataKeysToCamelCase)
-                .map(camelCaseMetadata -> {
-                    return hasAccess(keyRelative, camelCaseMetadata);
-                });
+        return hasAccess(s3TypeEnum, keyRelative, false);
     }
 
     /**
      * Check if user has access to read, update and delete
      *
+     * @param s3TypeEnum  s3TypeEnum
      * @param keyRelative keyRelative
-     * @param metadata    S3 metadata
      * @return true if has access, else false
      */
-    protected boolean hasAccess(String keyRelative, Map<String, String> metadata) throws Exception {
-        if (isAccessControlsDisabled) {
-            return true;
-        }
-
-        // metadata should not be null
-        if (isNull(metadata)) {
-            return false;
-        }
-        metadata = removeSchemaPrefixFromMetadata(metadata);
-
-        final String dataOwnerId = metadata.getOrDefault(OWNER_ID, null);
-        final String dataPartnerNodeId = metadata.getOrDefault(PARTNER_NODE_ID, null);
-        final String dataSchemaId = metadata.getOrDefault(SCHEMA_ID, null);
-        final Integer dataObjectTypeSchemaVersion = Optional.ofNullable(metadata.get(SCHEMA_VERSION))
-                .map(Integer::parseInt)
-                .orElse(null);
-
-        // TODO: Remove this logic once data have been migrated to contain ownerId
-        if (isEmpty(dataOwnerId)) {
-            return true;
-        }
-        // keyRelative, ownerId should not be empty
-        if (isEmpty(keyRelative) || isEmpty(ownerId)) {
-            return false;
-        }
-        if (dataSchemaId == null) { // handle unmodeled object
-            return ownerId.equals(dataOwnerId);
-        }
-
-        Schema schema = schemaValidator.getSchema(dataSchemaId, dataObjectTypeSchemaVersion);
-
-        boolean isLinkingEnabled = !isEmpty(dataSchemaId)
-                && isLinkingEnabled(dataSchemaId,
-                isLinkingOn,
-                linkingOffObjectTypes);
-
-        boolean result;
-
-        if (isLinkingEnabled) {
-
-            if (tokenClient != null) {
-                result = hasApplicationAccess(schema,
-                        tokenClient.getMembershipNetworkNodeId(ownerId, application),
-                        dataPartnerNodeId,
-                        ownerId,
-                        dataOwnerId);
-            } else {
-                result = false;
-            }
-
-            contextLogger.debug("Checking if the user has application access on key:{}, result:{}",
-                    keyRelative, result);
-
-        } else {
-            result = ownerId.equals(dataOwnerId);
-        }
-
-        return result;
+    protected Single<Boolean> hasAccess(S3TypeEnum s3TypeEnum, String keyRelative, boolean isUpdate) {
+        // get the metadata
+        return getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative))
+                .map(this::convertMetadataForAccessControl)
+                .map(accessControlFields -> {
+                    return wvAccessControls.hasAccess(keyRelative, accessControlFields, dnpHeaderData,
+                            isUpdate, schemaValidator);
+                });
     }
 
-    /**
-     * Check if user has application access to this record
-     *
-     * @param schema schema
-     * @param appMembershipNetworkIds network node ids for the this user application memberships
-     * @param dataPartnerNodeId partner node id from data
-     * @param requestOwnerId ownerId from request
-     * @param dataOwnerId ownerId from data
-     *
-     * @return true if has access, else false
-     */
-    protected boolean hasApplicationAccess(Schema schema,
-                                                Set<String> appMembershipNetworkIds,
-                                                String dataPartnerNodeId,
-                                                String requestOwnerId,
-                                                String dataOwnerId) {
+    protected boolean hasAccess(String keyRelative, Map<String, String> metadata) throws Exception {
+        return hasAccess(keyRelative, metadata, false);
+    }
 
-        if (CollectionUtils.isEmpty(appMembershipNetworkIds)) {
-            return false;
-        }
-
-        if (isNotEmpty(requestOwnerId)) {
-            if (AccessControlHelper.isAppOwner(requestOwnerId, appMembershipNetworkIds)) {
-                return requestOwnerId.equals(dataOwnerId);
-            } else {
-                // Check if partnerNodeId exists in the schema. If it doesn't exist we return false
-                // This is not supposed to happen when linking is on, otherwise it's a modeling error.
-                if (schema.getDataNode().findValue(PARTNER_NODE_ID) == null) {
-                    return false;
-                }
-                return requestOwnerId.equals(dataOwnerId) && appMembershipNetworkIds.contains(dataPartnerNodeId);
-            }
-        }
-        return false;
+    protected boolean hasAccess(String keyRelative, Map<String, String> metadata, boolean isUpdate) throws Exception {
+        metadata = removeSchemaPrefixFromMetadata(metadata);
+        return wvAccessControls.hasAccess(keyRelative, convertMetadataForAccessControl(metadata),
+                dnpHeaderData, isUpdate, schemaValidator);
     }
 
     /**
@@ -984,6 +979,26 @@ public abstract class BaseS3Client {
         Map<String, String> result = new HashMap<>();
         metadata.keySet().forEach(key ->
                 result.put(CaseUtils.snakeCaseToCamelCase(key), metadata.get(key)));
+        return result;
+    }
+
+    /**
+     * Convert metadata keys from snake_case to camelCase and convert schemaVersion from String
+     * to Integer
+     *
+     * @param metadata metadata with keys in snake_case
+     * @return metadata with keys in camelCase
+     */
+    protected Map<String, Object> convertMetadataForAccessControl(Map<String, String> metadata) {
+        Map<String, Object> result = new HashMap<>();
+        metadata.keySet().forEach(key -> {
+            if (CaseUtils.snakeCaseToCamelCase(key).equals(SCHEMA_VERSION)) {
+                var schemaVersion = Integer.valueOf(metadata.get(key));
+                result.put(CaseUtils.snakeCaseToCamelCase(key), schemaVersion);
+            } else {
+                result.put(CaseUtils.snakeCaseToCamelCase(key), metadata.get(key));
+            }
+        });
         return result;
     }
 
@@ -1082,10 +1097,181 @@ public abstract class BaseS3Client {
         }
     }
 
+    protected Map<String, String> extractMetadataFromJsonObject(JsonObject jsonObject) {
+        Map<String, String> metadata = new HashMap<>();
+        jsonObject.getMap().keySet().forEach(key -> {
+            if (key.equals(JsonAttributes.DATA)) {
+                // try to search for partnerNodeId in "data" element
+                String dataStr = jsonObject.getMap().get(JsonAttributes.DATA).toString();
+                if (!(StringUtils.isEmpty(dataStr) && StringUtils.isBlank(dataStr))) {
+                    String partnerNodeId =
+                            JsonObject.fromJson(dataStr).get()
+                                    .getString(PARTNER_NETWORK_NODE_ID);
+                    // if found, add it to metadata
+                    if (!(StringUtils.isEmpty(partnerNodeId)
+                            && StringUtils.isBlank(partnerNodeId))) {
+                        metadata.put(PARTNER_NETWORK_NODE_ID, partnerNodeId);
+                    }
+                }
+            } else {
+                // add to metadata
+                // prefix with "schema-" to differentiate from system-defined metadata
+                metadata.put("schema-" + key,
+                        String.valueOf(jsonObject.getMap().get(key)));
+            }
+        });
+        return metadata;
+    }
+
+    /**
+     * is delta calculation is needed
+     *
+     * @return if true if delta calculation is needed, else return false
+     */
+    protected boolean isDeltaCalculationNeeded(TLCustomizationCache.Customization customization) throws Exception {
+        if (Objects.nonNull(customization)) {
+            JsonNode model = ProcessChainUtils.convertToJsonNode(customization.getModel());
+            return ProcessChainUtils.isDeltaCalculationNeeded(customization.getBusinessRuleValidatorManager(), model);
+        }
+        return false;
+    }
+
+    /**
+     * Internal implementation to handle pipeline request to process -
+     * - custom schema validation
+     * - custom business rules validation
+     * - generating fact message
+     *
+     * @param objectFromRequest objectFromRequest
+     * @param objectFromStore   objectFromStore
+     * @param action            action
+     * @param customization     customization
+     * @return PipelineRequestContextPack
+     */
+    protected Single<PipelineRequestContextPack> processPipelineRequest(
+            String fullKey, JsonObject objectFromRequest, JsonObject objectFromStore, FactGenerator.Action action,
+            TLCustomizationCache.Customization customization) throws Exception {
+
+        // build the Pipeline Context
+        PipelineRequestContextPack pack = new PipelineRequestContextPack();
+        pack.setContextLogger(contextLogger);
+
+        // get model from customization
+        String modelInString = customization.getModel();
+        JsonNode model = ProcessChainUtils.convertToJsonNode(modelInString);
+
+        // get business rule validator from customization
+        BusinessRuleValidatorManager businessRuleValidatorManager = customization.getBusinessRuleValidatorManager();
+
+        // populate the required fields
+        String schemaId = null;
+        String onBehalfOfApplication = StringUtils.isNotEmpty(contextualOwner) && !contextualOwner.equals(ownerId)
+                ? application
+                : "";
+        String reasonForChange = "";
+        int schemaVersion = 0;
+        JsonNode payloadFromRequest = null;
+        JsonNode payloadFromStore = null;
+
+        if (action == FactGenerator.Action.DELETE) {
+            if (objectFromStore == null) {
+                contextLogger.debug("ProcessPipelineRequest: Object from store is null");
+                throw new BadRequestException("ProcessPipelineRequest: Object from store is null");
+            }
+            schemaId = getSchemaIdFromJsonObject(objectFromStore);
+            schemaVersion = getSchemaVersionFromJsonObject(objectFromStore);
+            payloadFromRequest = ProcessChainUtils.createEmptyNode();
+            payloadFromStore = ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromStore)
+                    .get(JsonAttributes.DATA);
+        } else {
+            if (objectFromRequest == null) {
+                contextLogger.debug("ProcessPipelineRequest: Object from request is null");
+                throw new BadRequestException("ProcessPipelineRequest: Object from request is null");
+            }
+            schemaId = getSchemaIdFromJsonObject(objectFromRequest);
+            schemaVersion = getSchemaVersionFromJsonObject(objectFromRequest);
+            payloadFromRequest = ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromRequest)
+                    .get(JsonAttributes.DATA);
+            payloadFromStore = ProcessChainUtils.createEmptyNode();
+        }
+
+        PipelineRequestContext context = PipelineRequestContext.builder()
+                .setDataModel(model)
+                .setBusinessRuleValidatorManager(businessRuleValidatorManager)
+                .setObjectId(fullKey)
+                .setObjectSchemaName(schemaId)
+                .setObjectSchemaVersion(schemaVersion)
+                .setOnBehalfOfApplication(onBehalfOfApplication)
+                .setPayloadFromRequest(payloadFromRequest)
+                .setPayloadFromStore(payloadFromStore)
+                .setAction(action)
+                .setReasonForChange(reasonForChange)
+                .build();
+        pack.setPipelineRequestContextList(Arrays.asList(context));
+
+        WriteRequestProcessorChain writeRequestProcessorChain = new WriteRequestProcessorChain(contextLogger);
+        return writeRequestProcessorChain.handle(pack)
+                .doOnSuccess(contextPack -> {
+                    contextLogger.info("ProcessPipelineRequest: Successfully processed pipeline request");
+                })
+                .doOnError(e -> {
+                    contextLogger.error("ProcessPipelineRequest: Failed to process pipeline request", e);
+                });
+    }
+
+    /**
+     * Validate JsonObject
+     *
+     * @param jsonObject jsonObject
+     * @return true if valid
+     */
+    protected Try<Boolean> validateJsonObject(JsonObject jsonObject) throws Exception {
+        String schemaId = getSchemaIdFromJsonObject(jsonObject);
+        int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
+        Schema schema = schemaValidator.getSchema(schemaId, schemaVersion);
+        if (schema == null) {
+            throw schemaNotFoundException(schemaId, schemaVersion);
+        }
+        return schemaValidator.validateData(schema, JsonUtils.fromString(jsonObject.toString()))
+                .map(() -> true);
+    }
+
+    /**
+     * Get latest customizations from cache
+     *
+     * @param solutionId    solutionId
+     * @param schemaId      schemaId
+     * @param eventClientRx eventClientRx
+     * @return Customization
+     * @throws WvClientException in case of event or solution client is null
+     */
+    protected Single<TLCustomizationCache.Customization>
+            getLatestCustomizationFromCache(String solutionId, String schemaId, EventClientRx eventClientRx)
+            throws WvClientException {
+        if (eventClientRx == null) {
+            throw new WvClientException("EventClientRx passed to S3ClientRx is null");
+        }
+        Set<String> schemaIds = Stream.of(schemaId).collect(Collectors.toSet());
+        return this.tlCustomizationCache
+                .getCustomization(solutionId, schemaIds, eventClientRx, contextLogger)
+                .map(resPair -> {
+                    if (resPair.getLeft().size() == 0) {
+                        contextLogger.info("TLCustomizationCache did not return any customization for solutionId: {}"
+                                + " and schemaIds: {}", solutionId, schemaIds);
+                        return null;
+                    }
+                    return resPair.getLeft().get(Pair.of(solutionId, schemaId));
+                })
+                .onErrorResumeNext(throwable -> {
+                    contextLogger.info("Unable to fetch customization for solutionId: {} and schemaIds: {}",
+                            solutionId, schemaIds);
+                    return null;
+                });
+    }
+
     /*
         Exceptions
-     */
-
+    */
     protected BadRequestException emptyKeyRelativeException() {
         return new BadRequestException("keyRelative cannot be empty");
     }
@@ -1113,10 +1299,11 @@ public abstract class BaseS3Client {
 
     private Single<Boolean> hasAccessToS3Object(S3TypeEnum s3TypeEnum, S3Object s3Object) {
         return getObjectMetadata(getBucketByType(s3TypeEnum), s3Object.key())
-                .map(this::convertMetadataKeysToCamelCase)
-                .map(camelCaseMetadata -> {
+                .map(this::convertMetadataForAccessControl)
+                .map(accessControlFields -> {
                     // if user does not have access, return false
-                    if (!hasAccess(s3Object.key(), camelCaseMetadata)) {
+                    if (!wvAccessControls.hasAccess(s3Object.key(), accessControlFields,
+                            dnpHeaderData, false, schemaValidator)) {
                         return false;
                     } else {
                         return true;
@@ -1124,19 +1311,36 @@ public abstract class BaseS3Client {
                 });
     }
 
+    protected boolean isFactGenerationDisabled() {
+        return wvFactGenerationConfig == null ? false : wvFactGenerationConfig.isFactGenerationDisabled();
+    }
+
+    protected boolean skipFailingTxInCaseOfErrorsWhileFactGeneration() {
+        return wvFactGenerationConfig == null ? false : wvFactGenerationConfig.skipFailingTxInCaseOfErrors();
+    }
+
     /**
-     * Check if linking is enabled. Linking is enabled if:
-     * 1. LinkingOn flag is true and linkingOffObject list is empty OR
-     * 2. LinkingOn flag is true and linkinOffObject list is not empty but the record's schema is NOT in the list
+     * Publish fact message using MessageClientRx
      *
-     * @param objectType objectType of the record
-     * @param isLinkingOn flag for linking based access control
-     * @param linkingOffObjectTypes list of object types on which linking is not applied
-     * @return isLinkingEnabled
+     * @param factMessage factMessage
+     * @return Completable
+     * @throws WvClientException in case of MessageClientRx is not initialized
      */
-    public static boolean isLinkingEnabled(String objectType, boolean isLinkingOn, Set<String> linkingOffObjectTypes) {
-        return isLinkingOn
-                && (CollectionUtils.isEmpty(linkingOffObjectTypes)
-                || (!CollectionUtils.isEmpty(linkingOffObjectTypes) && !linkingOffObjectTypes.contains(objectType)));
+    public Completable publishFactMessageRx(DatameshPipelineManagerDataMeshFactV1 factMessage)
+            throws WvClientException {
+        if (messageClientRx == null) {
+            String message = "Unable to publish fact message: MessageClientRx passed to S3ClientRx instance is null";
+            contextLogger.info(message);
+            throw new WvClientException(message);
+        }
+
+        return this.messageClientRx.publishFact(
+                ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE, factMessage)
+                .doOnComplete(() -> {
+                    contextLogger.info("Successfully published fact message");
+                })
+                .doOnError(e -> {
+                    contextLogger.error("Failed to publish fact message", e);
+                });
     }
 }

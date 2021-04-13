@@ -5,8 +5,8 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.networknt.schema.JsonSchemaException;
 import com.tracelink.dnp.api.context.EventHeaders;
-import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.database.Database;
 import com.tracelink.dnp.api.exceptions.HandlerErrorCode;
 import com.tracelink.dnp.api.exceptions.HttpCodedException;
@@ -18,11 +18,15 @@ import com.tracelink.dnp.pojos.headers.externalresponseheaderv1.HeadersExternalR
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.TLAuthzClient;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.awsclient.TLAwsRegistry;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.DefaultClients;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
+import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
+import com.tracelink.dnp.sdk.context.transport.rx.EventClientRxImpl;
 import com.tracelink.dnp.sdk.database.worldview.WorldviewClientsCache;
 import com.tracelink.dnp.sdk.events.client.TLEventClient;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
@@ -46,8 +50,9 @@ import org.apache.commons.lang3.StringUtils;
 import java.util.Date;
 import java.util.List;
 
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.PROMETHEUS_OWNER_ID;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DISABLE_SOLUTION_ID_LOOKUP_KEY;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.SOLUTION_ID_KEY;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.SOLUTION_ID_NOT_FOUND;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.apache.commons.lang3.StringUtils.defaultIfEmpty;
@@ -55,6 +60,7 @@ import static org.apache.commons.lang3.StringUtils.defaultIfEmpty;
 public class EventUtils {
 
     public static final String VERTX_EVENT_BUS_HEADER_KEY = "headerJson";
+    public static final String HEADER_MESSAGE_TYPE_KEY = "inputMessageType";
     private static final String FROM_METHOD_DELIMITER = ":";
     private static final String ENVIRONMENT = EnvironmentUtils.getNamespace();
     private final Vertx vertx;
@@ -64,6 +70,7 @@ public class EventUtils {
 
     /**
      * Constructor
+     *
      * @param builder - The context builder
      */
     public EventUtils(DnpContextBuilder builder) {
@@ -75,6 +82,7 @@ public class EventUtils {
 
     /**
      * Constructor
+     *
      * @param builder - The context builder
      * @param logger  - override logger
      */
@@ -124,24 +132,28 @@ public class EventUtils {
      */
     public HeadersInternalRequestHeaderV2 createHeaderV2(HeadersInternalRequestHeaderV2 existingHeader,
                                                          String appName, String topic) {
+        String authz = defaultIfEmpty(existingHeader.getContext().getAuthzToken(), "Authz");
+        String fromEvent = defaultIfEmpty(existingHeader.getEventName(),
+                defaultIfEmpty((String) existingHeader.getAdditionalProperties().get(HEADER_MESSAGE_TYPE_KEY),
+                        "none"));
 
         return Json.convertValue(existingHeader, HeadersInternalRequestHeaderV2.class)
                 .onSuccess(hdr -> {
                     // TODO Discussion to be done on handling the AUTHZ Token
                     hdr.getContext()
-                            .withAuthzToken(defaultIfEmpty(existingHeader.getContext().getAuthzToken(), "Authz"))
+                            .withAuthzToken(authz)
                             .withEventId(uuid())
                             .withAppName(appName)
                             .withTimestamp(utcNow());
 
                     hdr.withEventName(topic)
-                            .withFromMethod(createFromMethod(appName, existingHeader.getEventName()))
+                            .withFromMethod(createFromMethod(appName, fromEvent))
                             .withIsMock(false);
                 })
                 .getOrElseGet(ex -> {
                     // TODO Discussion to be done on handling the AUTHZ Token
                     HeaderContextV2 contextV2 = new HeaderContextV2()
-                            .withAuthzToken(defaultIfEmpty(existingHeader.getContext().getAuthzToken(), "Authz"))
+                            .withAuthzToken(authz)
                             .withEventId(uuid())
                             .withAppName(appName)
                             .withOwnerId(existingHeader.getContext().getOwnerId())
@@ -154,12 +166,14 @@ public class EventUtils {
                             .withLicensePlate(existingHeader.getLicensePlate())
                             .withLocalizationCode(existingHeader.getLocalizationCode())
                             .withDataspace(existingHeader.getDataspace())
-                            .withFromMethod(createFromMethod(appName, existingHeader.getEventName()))
+                            .withFromMethod(createFromMethod(appName, fromEvent))
                             .withStack(existingHeader.getStack())
                             .withSpanId(existingHeader.getSpanId())
                             .withTraceId(existingHeader.getTraceId())
                             .withContextualOwner(existingHeader.getContextualOwner())
                             .withProcessNetworkId(existingHeader.getProcessNetworkId())
+                            .withPartnerNetworkNodeId(existingHeader.getPartnerNetworkNodeId())
+                            .withBusinessObjectTypeId(existingHeader.getBusinessObjectTypeId())
                             .withContext(contextV2)
                             .withIsMock(false);
                 });
@@ -175,10 +189,10 @@ public class EventUtils {
      * @param fromMethod       - function from which request originates
      * @return headers - internal headers
      */
-    public HeadersInternalRequestHeaderV2
-            convertHeaderExternalToInternalV1(HeadersExternalRequestHeaderV1 externalHeader,
-                                              String localizationCode, String licensePlate, String authzToken,
-                                              String fromMethod) {
+    public HeadersInternalRequestHeaderV2 convertHeaderExternalToInternalV1(
+            HeadersExternalRequestHeaderV1 externalHeader,
+            String localizationCode, String licensePlate, String authzToken,
+            String fromMethod) {
         // TODO Discussion to be done on handling the AUTHZ Token
         HeaderContextV2 contextV1 = new HeaderContextV2()
                 .withAuthzToken(defaultIfEmpty(authzToken, "Authz"))
@@ -210,9 +224,9 @@ public class EventUtils {
      * @param licensePlate     - License plate for request
      * @return headers - internal headers
      */
-    public HeadersInternalRequestHeaderV2
-                    convertHeaderExternalToInternalV1(HeadersExternalRequestHeaderV1 externalHeader,
-                                      String localizationCode, String licensePlate) {
+    public HeadersInternalRequestHeaderV2 convertHeaderExternalToInternalV1(
+            HeadersExternalRequestHeaderV1 externalHeader,
+            String localizationCode, String licensePlate) {
         return convertHeaderExternalToInternalV1(externalHeader, localizationCode, licensePlate, null,
                 null);
     }
@@ -223,8 +237,8 @@ public class EventUtils {
      * @param internalHeader - the internal header to convert
      * @return - external header wrapped by Try
      */
-    public Single<HeadersExternalRequestHeaderV1>
-            convertHeaderInternalToExternalV1(HeadersInternalRequestHeaderV2 internalHeader) {
+    public Single<HeadersExternalRequestHeaderV1> convertHeaderInternalToExternalV1(
+            HeadersInternalRequestHeaderV2 internalHeader) {
         HeadersExternalRequestHeaderV1 externalHeader = new HeadersExternalRequestHeaderV1();
 
         HeaderContextV2 contextV1 = internalHeader.getContext();
@@ -248,8 +262,8 @@ public class EventUtils {
      * @param errorCode      - ErrorCode
      * @return headers - external headers
      */
-    public HeadersExternalResponseHeaderV1
-            convertHeadersInternalToExternalV1(HeadersInternalResponseHeaderV2 internalHeader, String errorCode) {
+    public HeadersExternalResponseHeaderV1 convertHeadersInternalToExternalV1(
+            HeadersInternalResponseHeaderV2 internalHeader, String errorCode) {
         HeadersExternalResponseHeaderV1 header = new HeadersExternalResponseHeaderV1();
         String genericMessage = "Internal Server Error";
         if (StringUtils.equals(internalHeader.getErrCode(), HandlerErrorCode._500_INTERNAL_SERVER_ERROR
@@ -308,41 +322,6 @@ public class EventUtils {
     }
 
     /**
-     * Get prefix from Redis and sets the Owner in header based on the lookup owner
-     * @param headerV2 - Internal Header Request
-     * @param prefixLookupManager - PrefixLookup Manager Instance
-     * @param logger - ContextLogger
-     * @return Prefix retrieved from Redis or Error if prefix not found
-     */
-    public Single<String> getPrefix(HeadersInternalRequestHeaderV2 headerV2, PrefixLookupManager prefixLookupManager,
-                                    ContextLogger logger) {
-        if (PropertiesUtils.disableRouting()) {
-            return Single.just("");
-        } else {
-            var appName = headerV2.getContext().getAppName();
-            var owner = headerV2.getContextualOwner();
-            var eventName = headerV2.getEventName();
-            String key = StringUtils.joinWith(COLON_DELIMITER, appName, owner, eventName);
-            logger.trace(String.format("Looking up prefix [%s:%s:%s]", appName, owner, eventName));
-            return prefixLookupManager
-                    .getPrefix(appName, owner, eventName)
-                    .doOnSuccess(prefix -> {
-                        headerV2.getContext().setOwnerId(headerV2.getContextualOwner());
-                        logger.trace("prefix retrieved: [{}]", key);
-                    })
-                    .onErrorResumeNext(ign ->
-                            prefixLookupManager
-                                    .getPrefix(appName, PROMETHEUS_OWNER_ID, eventName)
-                                    .doOnSuccess(prefix -> {
-                                        headerV2.getContext().setOwnerId(PROMETHEUS_OWNER_ID);
-                                        logger.trace("prefix retrieved: [{}:{}:{}][{}]", appName, PROMETHEUS_OWNER_ID,
-                                                eventName, prefix);
-                                    }))
-                    .doOnError(throwable -> logger.debug("Could not find any prefix for key [{}]", key));
-        }
-    }
-
-    /**
      * get AppName from internal header
      *
      * @param internalHeader - internal header
@@ -390,7 +369,7 @@ public class EventUtils {
      * @return Clients for context
      */
     public Maybe<DefaultClients> createClients(HeadersInternalRequestHeaderV2 headers,
-                                        WorldviewClientsCache wvClients, ContextLogger contextLogger) {
+                                               WorldviewClientsCache wvClients, ContextLogger contextLogger) {
         var builder = DefaultClients.builder();
         Try.of(() ->
                 new TLEventClient(this.builder, PrefixLookupRegistry.getPrefixLookupManager(), headers, contextLogger))
@@ -424,20 +403,20 @@ public class EventUtils {
                 .map(bld -> builder.withSecretClientRx(SMClientRxFactory.getSecretClientRx()));
 
         Maybe<DefaultClients.DefaultClientsBuilder> authzBuilder =
-                    createTLAuthzClient(headers, contextLogger)
-                                .map(builder::withAuthzClient)
-                                .doOnError(e -> contextLogger.error("Failed to construct authz client", e))
-                                .onErrorResumeNext((Function<? super Throwable,
-                                            ? extends MaybeSource<? extends DefaultClients.DefaultClientsBuilder>>)
-                                            ex -> Maybe.error(
-                                                        new DnpContextInitializationException(
-                                                                    DnpContextBuilder.BuilderType.NON_RX, ex)
-                                            )
-                                );
+                createTLAuthzClient(contextLogger)
+                        .map(builder::withAuthzClient)
+                        .doOnError(e -> contextLogger.error("Failed to construct authz client", e))
+                        .onErrorResumeNext((Function<? super Throwable,
+                                ? extends MaybeSource<? extends DefaultClients.DefaultClientsBuilder>>)
+                                ex -> Maybe.error(
+                                        new DnpContextInitializationException(
+                                                DnpContextBuilder.BuilderType.NON_RX, ex)
+                                )
+                        );
 
 
-        return secretBuilder
-                .flatMap(bld -> authzBuilder)
+        return authzBuilder
+                .flatMap(bld -> secretBuilder)
                 .map(bld -> builder.build());
     }
 
@@ -450,7 +429,7 @@ public class EventUtils {
      * @return Clients for context
      */
     public Maybe<DefaultClients> createClients(HeadersInternalRequestHeaderV2 headers, Database wvDatabase,
-                                        ContextLogger contextLogger) {
+                                               ContextLogger contextLogger) {
         var builder = DefaultClients.builder();
         Try.of(() -> new TLEventClient(this.builder, PrefixLookupRegistry.getPrefixLookupManager(),
                 headers, contextLogger))
@@ -463,9 +442,9 @@ public class EventUtils {
             builder.withDatabase(wvDatabase);
         }
 
-        return createTLAuthzClient(headers, contextLogger)
-                    .map(builder::withAuthzClient)
-                    .map(b -> builder.build());
+        return createTLAuthzClient(contextLogger)
+                .map(builder::withAuthzClient)
+                .map(b -> builder.build());
 
     }
 
@@ -485,9 +464,9 @@ public class EventUtils {
         TLAwsRegistry.getClient(contextLogger, this.builder.getModuleContext())
                 .onSuccess(builder::withAWSClient);
 
-        return createTLAuthzClient(headers, contextLogger)
-                    .map(builder::withAuthzClient)
-                    .map(b -> builder.build());
+        return createTLAuthzClient(contextLogger)
+                .map(builder::withAuthzClient)
+                .map(b -> builder.build());
     }
 
     /**
@@ -518,30 +497,54 @@ public class EventUtils {
     }
 
     public Completable validateJson(Vertx vertx, String appName, String json,
-            String topic, ContextLogger contextLogger) {
+                                    String topic, ContextLogger contextLogger) {
         return schemaManager.validateJson(vertx, appName, json, topic, contextLogger);
     }
 
     /**
-     * @param input the input message.
+     * @param input         the input message.
      * @param moduleContext the module context.
-     * @param <T>   the input message type.
+     * @param <T>           the input message type.
      * @return the input message if the application health check is healthy.
      *         Otherwise throws a ServiceUnavailableException.
      */
     public <T> Try<T> verifyHealthCheck(T input, ModuleContext moduleContext) {
         return ApplicationHealthCheck.isHealthy(moduleContext.moduleHash())
-               ? Try.success(input)
-               : Try.failure(new ServiceTemporaryUnavailableException(
-                "The service is unavailable at this time. Please try again later"));
+                ? Try.success(input)
+                : Try.failure(new ServiceTemporaryUnavailableException(
+                "The " + moduleContext.getAppName() + " service is unavailable at this time. Please try again later"));
     }
 
-    private Maybe<TLAuthzClient> createTLAuthzClient(HeadersInternalRequestHeaderV2 headers,
-                ContextLogger contextLogger) {
-        var client = new TLAuthzClient(contextLogger, this.builder);
-        return client.initialize(defaultIfEmpty(headers.getContext().getAuthzToken(), "Authz"),
-                defaultIfEmpty(headers.getFromMethod(),
-                        createFromMethod(headers.getContext().getAppName(), headers.getEventName())));
+    private Maybe<TLAuthzClient> createTLAuthzClient(ContextLogger contextLogger) {
+        return Maybe.defer(() -> TLAuthzTokenFactory.getInstance().getTokenClient(builder)
+                .flatMapMaybe(tokenClient -> createSolutionClient(contextLogger).flatMap(solutionClient ->
+                            new TLAuthzClient(contextLogger, this.builder, tokenClient, solutionClient).initialize()))
+                .doOnError(e -> contextLogger.error("Failed to construct authz client", e)));
+    }
+
+    private Maybe<SolutionClientImpl> createSolutionClient(ContextLogger contextLogger) {
+        HeadersInternalRequestHeaderV2 header = builder.getHeader();
+        String processNetworkId = header.getProcessNetworkId();
+
+        HeaderContextV2 headerContext = header.getContext();
+        String appName = headerContext.getAppName();
+        String ownerId = headerContext.getOwnerId();
+
+        EventClientRx eventClientRx = new EventClientRxImpl(builder);
+        String disableSolutionIdLookupString =
+                (String) builder.getModuleContext().getConfigMap().get(DISABLE_SOLUTION_ID_LOOKUP_KEY);
+        boolean disableSolutionIdLookup = Boolean.parseBoolean(disableSolutionIdLookupString);
+        contextLogger.trace("disable SolutionId lookup ? {}", disableSolutionIdLookup);
+        if (disableSolutionIdLookup) {
+            String solutionId = StringUtils.defaultString(
+                    (String) builder.getModuleContext().getConfigMap().get(SOLUTION_ID_KEY));
+            return Maybe.just(new SolutionClientImpl(solutionId));
+        } else {
+            return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClientRx, defaultLogger)
+                    .onErrorResumeNext(ex -> Single.just(SOLUTION_ID_NOT_FOUND))
+                    .toMaybe()
+                    .map(SolutionClientImpl::new);
+        }
     }
 
     public static class FromMethodInfo {
@@ -576,9 +579,12 @@ public class EventUtils {
         UPDATE("update"),
         DELETE("delete"),
         QUERY("query"),
-        BROWSE("browse");
+        BROWSE("browse"),
+        BULK_READ("bulkread"),
+        IDENTITY("identity");
 
         private final String prefix;
+
         DataObjectEventType(String prefix) {
             this.prefix = prefix + "-";
         }
@@ -598,8 +604,8 @@ public class EventUtils {
     public static String constructRequestEvent(String dataObject, DataObjectEventType eventType) {
         String[] parts = dataObject.split(":");
         return parts.length == 3
-                ? String.join(":", parts[0], eventType.prefix() + parts[1], parts[2])
-                : "";
+               ? String.join(":", parts[0], eventType.prefix() + parts[1], parts[2])
+               : "";
     }
 
     /**
@@ -607,17 +613,17 @@ public class EventUtils {
      *
      * @param dataObject - Data object (full name)
      * @param eventType  - CRUDQB event type
-     * @return Event name
+     * @return Event response in the [app]:[eventType]-[object]-response:[version] format.
      */
     public static String constructResponseEvent(String dataObject, DataObjectEventType eventType) {
         String[] parts = dataObject.split(":");
         return parts.length == 3
-                ? String.join(":", parts[0], eventType.prefix() + parts[1] + "-response", parts[2])
-                : "";
+               ? String.join(":", parts[0], eventType.prefix() + parts[1] + "-response", parts[2])
+               : "";
     }
 
     /**
-     * Get the CRUDQB event type for the given event name.
+     * Get the CRUDQB event type for the given event name which is in [app]:[eventType]-[object]:[version] format.
      *
      * @param eventName - Event name
      * @return DataObjectEventType
@@ -626,8 +632,42 @@ public class EventUtils {
         return Try.of(() -> eventName.split(":"))
                 .filter(parts -> parts.length > 1)
                 .mapException(ex -> new IllegalArgumentException("Invalid event name: " + eventName))
-                .map(parts -> parts[1].split("-")[0])
-                .map(verb -> DataObjectEventType.valueOf(verb.toUpperCase()));
+                .map(parts -> parts[1])
+                .map(part -> {
+                    if (part.startsWith(DataObjectEventType.CREATE.prefix())) {
+                        return DataObjectEventType.CREATE;
+                    }
+
+                    if (part.startsWith(DataObjectEventType.READ.prefix())) {
+                        return DataObjectEventType.READ;
+                    }
+
+                    if (part.startsWith(DataObjectEventType.UPDATE.prefix())) {
+                        return DataObjectEventType.UPDATE;
+                    }
+
+                    if (part.startsWith(DataObjectEventType.DELETE.prefix())) {
+                        return DataObjectEventType.DELETE;
+                    }
+
+                    if (part.startsWith(DataObjectEventType.QUERY.prefix())) {
+                        return DataObjectEventType.QUERY;
+                    }
+
+                    if (part.startsWith(DataObjectEventType.BROWSE.prefix())) {
+                        return DataObjectEventType.BROWSE;
+                    }
+
+                    if (part.startsWith(DataObjectEventType.BULK_READ.prefix())) {
+                        return DataObjectEventType.BULK_READ;
+                    }
+
+                    if (part.startsWith(DataObjectEventType.IDENTITY.prefix())) {
+                        return DataObjectEventType.IDENTITY;
+                    }
+
+                    throw new IllegalArgumentException("Invalid event type for event name: " + eventName);
+                });
     }
 
     /**
@@ -648,8 +688,8 @@ public class EventUtils {
      */
     public static int extractSchemaVersionFromDataObject(String dataObject) {
         return Try.of(() -> StringUtils.substringAfterLast(dataObject, ":v"))
-                  .map(Integer::parseInt)
-                  .orElse(1);
+                .map(Integer::parseInt)
+                .orElse(1);
     }
 
     /**

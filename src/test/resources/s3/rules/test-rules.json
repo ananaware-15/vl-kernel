@@ -1,0 +1,14 @@
+{
+  "customBusinessRule": [
+    {
+      "ruleName": "valueAlwaysRequired",
+      "applicableAttribute": "firstName",
+      "ruleParameters": {}
+    },
+    {
+      "ruleName": "valueAlwaysRequired",
+      "applicableAttribute": "lastName",
+      "ruleParameters": {}
+    }
+  ]
+}

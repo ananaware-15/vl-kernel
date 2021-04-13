@@ -8,12 +8,12 @@ import com.tracelink.dnp.api.TLEventHandlerReactive;
 import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Context;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.appregister.JavaClassScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
-import com.tracelink.dnp.sdk.context.DefaultClients;
 import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -25,26 +25,22 @@ import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.health.check.HealthCheck;
 import com.tracelink.dnp.sdk.models.ApplicationModuleData;
 import com.tracelink.dnp.sdk.models.ApplicationModuleData.ApplicationModuleDataBuilder;
-import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
-import com.tracelink.dnp.sdk.utils.TLThreadHelper;
 import com.tracelink.dnp.sdk.utils.VerticleHelper;
-import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.utils.RxUtils;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.circuitbreaker.CircuitBreakerOptions;
 import io.vertx.core.Handler;
 import io.vertx.core.Promise;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
-import org.apache.commons.lang3.BooleanUtils;
 
 import java.util.List;
-import java.util.Optional;
 import java.util.stream.Collectors;
 
 @SuppressWarnings("rawtypes")
@@ -81,8 +77,8 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                 .withVertx(parent.getRxVertx())
                 .withModuleContext(parent.moduleContext)
                 .withVaultKeyLoader(parent.getVaultKeyLoader())
-                .withPolicyLoader(parent.getPolicyLoader())
-                .withOpaClient(parent.getOpaClient())
+                .withHeader(createStartupHeaders(parent.moduleContext,
+                        com.tracelink.dnp.utils.parser.JsonObject.of(parent.moduleContext.getConfigMap())))
                 .withLogger(defaultLogger);
 
         EventUtils eventUtils = new EventUtils(builder);
@@ -91,6 +87,18 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
         } else {
             return getContextWithoutWv(eventUtils);
         }
+    }
+
+    HeadersInternalRequestHeaderV2 createStartupHeaders(ModuleContext moduleContext,
+                                                        com.tracelink.dnp.utils.parser.JsonObject config) {
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withLicensePlate(defaultLogger.getLicensePlate())
+                .withDataspace(config.getString("initialOutboundDataSpace"));
+        headers.getContext()
+                .withAppName(moduleContext.getAppName())
+                .withOwnerId(config.getString("initialOwner"))
+                .withAuthzToken("");
+        return headers;
     }
 
     private Single<Context> getContextWithWv(EventUtils eventUtils) {
@@ -150,15 +158,15 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                                                 .doOnError(ex ->
                                                         defaultLogger
                                                                 .error("Failed to create or start health check on "
-                                                                + getType() + " "
+                                                                        + getType() + " "
                                                                         + parent.moduleContext.getModuleName(), ex))
                                                 .doOnComplete(() -> defaultLogger
                                                         .info("Successfully started health check on "
-                                                        + getType() + " " + parent.moduleContext.getModuleName())))))
+                                                                + getType()
+                                                                + " " + parent.moduleContext.getModuleName())))))
                                 .collect(Collectors.toList());
                         return Completable.merge(appStarters)
-                                .andThen(Completable.defer(parent.getPolicyLoader()::initializePolicyMapFromOpa)
-                                        .onErrorComplete());
+                                .onErrorComplete();
                     })
                     .doOnComplete(() -> defaultLogger.info("Successfully started all Legacy application modules"));
         } else {
@@ -214,11 +222,13 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
     }
 
     private Completable startModule(ApplicationModule module) {
-        return RxUtils.rxBlocking(() -> module.onStart(startupContext), TLThreadHelper.getThreadPoolExecutorService());
+        return Completable.fromRunnable(() -> module.onStart(startupContext))
+                .subscribeOn(Schedulers.io());
     }
 
     private Completable stopModule(ApplicationModule module) {
-        return RxUtils.rxBlocking(() -> module.onFinish(startupContext), TLThreadHelper.getThreadPoolExecutorService());
+        return Completable.fromRunnable(() -> module.onFinish(startupContext))
+                .subscribeOn(Schedulers.io());
     }
 
     /**
@@ -306,8 +316,6 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                 .withModuleContext(parent.moduleContext)
                 .withLicensePlate(defaultLogger.getLicensePlate())
                 .withVaultKeyLoader(parent.getVaultKeyLoader())
-                .withOpaClient(parent.getOpaClient())
-                .withPolicyLoader(parent.getPolicyLoader())
                 .build()
                 .doOnSuccess(eventProcessors::add)
                 .flatMap(TLEventProcessor::register)
@@ -401,13 +409,14 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
          * @param configs the configurations for this HealthCheck.
          */
         public LegacyModuleHealthCheck(HealthCheckConfigs<?> configs,
-                                 ModuleContext moduleContext) {
+                                       ModuleContext moduleContext) {
             super(configs);
             this.moduleContext = moduleContext;
         }
 
         /**
          * Gets the health check status.
+         *
          * @return Json Object containing the health check status information.
          */
         @Override

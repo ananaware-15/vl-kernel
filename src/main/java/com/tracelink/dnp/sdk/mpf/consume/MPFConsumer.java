@@ -17,6 +17,7 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseMessageProcessor;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
@@ -31,12 +32,12 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.config.TLKafkaConsumerConfig;
 import com.tracelink.kafka.client.config.TLKafkaProducerConfig;
-import com.tracelink.kafka.client.util.AWSKafkaUtil;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -46,6 +47,7 @@ import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
 import org.apache.kafka.common.TopicPartition;
 
@@ -63,23 +65,23 @@ import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
  */
 public class MPFConsumer {
 
-    private Vertx vertx;
-    private ModuleContext moduleContext;
-    private ContextLogger contextLogger;
-    private MPFConsumerConfig config;
-    private PrefixLookupManager prefixLookupManager;
-    private MPFConfigRetriever mpfConfigRetriever;
-    private TLMessageHandlerRegistry messageHandlerRegistry;
+    private final Vertx vertx;
+    private final ModuleContext moduleContext;
+    private final ContextLogger contextLogger;
+    private final MPFConsumerConfig config;
+    private final PrefixLookupManager prefixLookupManager;
+    private final MPFConfigRetriever mpfConfigRetriever;
+    private final TLMessageHandlerRegistry messageHandlerRegistry;
     private KafkaConsumer kafkaConsumer;
     private KafkaProducer kafkaProducer;
-    private MPFS3Helper mpfs3Helper;
-    private CountDownLatch shutdownLatch = new CountDownLatch(1);
+    private final MPFS3Helper mpfs3Helper;
+    private final CountDownLatch shutdownLatch = new CountDownLatch(1);
     private volatile boolean shuttingdown = false;
     private volatile boolean processing = false;
     private String transactionalId;
     private Observable<KafkaConsumerRecord> consumerRecordObservable;
-    private String errorMessageType;
-    private MPFContextReqsCarrier contextReqs;
+    private final String errorMessageType;
+    private final MPFContextReqsCarrier contextReqs;
 
     /**
      * Constructor for MPFConsumer
@@ -89,7 +91,7 @@ public class MPFConsumer {
      * @param messageHandlerRegistry Registry of all the app's message handlers
      * @param contextLogger          context logger
      * @param config                 MPFConsumerConfig
-     * @param contextReqs    Required objects to create a context
+     * @param contextReqs            Required objects to create a context
      */
     public MPFConsumer(Vertx vertx, ModuleContext moduleContext, TLMessageHandlerRegistry messageHandlerRegistry,
                        ContextLogger contextLogger, MPFConsumerConfig config, MPFContextReqsCarrier contextReqs) {
@@ -112,8 +114,9 @@ public class MPFConsumer {
      */
     public Completable init() {
 
-        return AWSKafkaUtil.getInstance()
-                .getBootstrapServerAddresses()
+        return MPFConfigRetrieverRegistry.getInstance()
+                .getTlMpfConfigRetriever()
+                .getKafkaBootstrapServerAddress()
                 .doOnError(err -> contextLogger.error("Fail to get bootstrap address", err))
                 .flatMapCompletable(bootstrapServerAddress ->
                         createKafkaConsumer(bootstrapServerAddress)
@@ -194,7 +197,7 @@ public class MPFConsumer {
     public Completable stopPoll() {
         return Completable.fromRunnable(() -> {
             shuttingdown = true;
-            if (!processing) {
+            if (processing) {
                 stop();
             }
             Try.run(() -> shutdownLatch.await());
@@ -478,17 +481,15 @@ public class MPFConsumer {
     }
 
     private Single<List<MPFMessageController>> buildMPFMessageControllers(MessageInternal messageInternal) {
-
         return getMessageProcessors(messageInternal)
                 .flatMapObservable(Observable::fromIterable)
-                .flatMapSingle(messageProcessor -> buildMPFMessageController(messageInternal, messageProcessor))
+                .flatMapSingle(messageProcessor -> updateOwnerId(messageInternal.clone(), messageProcessor))
+                .flatMapSingle(pair -> buildMPFMessageController(pair.getLeft(), pair.getRight()))
                 .toList();
-
     }
 
     Single<MPFMessageController> buildMPFMessageController(MessageInternal messageInternal,
                                                            TLMessageProcessor messageProcessor) {
-
         return MPFMessageController
                 .builder()
                 .withTLMessageProcessor(messageProcessor)
@@ -560,18 +561,25 @@ public class MPFConsumer {
     private Single<String> includePrefixForFQN(DNPMessageHeaderInternal dnpMessageHeaderInternal,
                                                String messageServiceName, MPFHeaderInternal mpfHeader) {
         String messageType = mpfHeader.getInputMessageType();
-        if (PropertiesUtils.disableRouting()) {
-            return Single.just(StringUtils.joinWith(":", messageServiceName, messageType));
-        } else {
+        String appName = moduleContext.getAppName();
+        String owner = dnpMessageHeaderInternal.getOwnerId();
+        boolean isDecider = DeciderMessageUtils.isDeciderMessageClass(mpfHeader.getMessageClass());
 
-            String appName = moduleContext.getAppName();
-            String owner = dnpMessageHeaderInternal.getOwnerId();
-            boolean isDecider = DeciderMessageUtils.isDeciderMessageClass(mpfHeader.getMessageClass());
-            return prefixLookupManager.getMsgHandlerPrefix(appName, owner, messageServiceName, messageType, isDecider)
-                    .onErrorResumeNext(err
-                            -> Single.error(new MPFInternalServerErrorException("Failed to lookup prefix", err)))
-                    .map(prefix -> prefix + StringUtils.joinWith(":", messageServiceName, messageType));
-        }
+        return prefixLookupManager.getMsgHandlerPrefix(appName, owner, messageServiceName, messageType, isDecider)
+                .onErrorResumeNext(err -> {
+                    // If the owner is already "00000000-0000-0000-0000-000000000000", stop for the further lookup
+                    if (owner.equalsIgnoreCase(GlobalConstants.PROMETHEUS_OWNER_ID)) {
+                        contextLogger.warn("Could not find a prefix for owner {}", owner);
+                        return Single.error(err);
+                    }
+                    // If no prefix found, will lookup by using "00000000-0000-0000-0000-000000000000" as the owner
+                    return prefixLookupManager.getMsgHandlerPrefix(appName, GlobalConstants.PROMETHEUS_OWNER_ID,
+                            messageServiceName, messageType, isDecider);
+                })
+                .onErrorResumeNext(err
+                        -> Single.error(new MPFInternalServerErrorException("Failed to lookup prefix", err)))
+                .map(prefix -> prefix + StringUtils.joinWith(":", messageServiceName, messageType));
+
     }
 
     private static final String DEFAULT_DECIDER_MESSAGE_TYPE = "*";
@@ -601,6 +609,27 @@ public class MPFConsumer {
                 .filter(Optional::isPresent)
                 .map(Optional::get)
                 .toList();
+    }
+
+    /**
+     * Updates a message's ownerId to the prometheus ownerId if the message handler is owned by Prometheus
+     *
+     * @param message   The message to update
+     * @param processor The message processor for the message handler
+     * @return Pair of updated message and message processor
+     */
+    Single<Pair<MessageInternal, TLMessageProcessor>> updateOwnerId(MessageInternal message,
+                                                                    TLMessageProcessor processor) {
+        return prefixLookupManager.getMsgHandlerPrefix(
+                moduleContext.getAppName(),
+                message.getDnpMessageHeaderInternal().getOwnerId(),
+                ((DnpBaseMessageProcessor) processor).getMessageService(),
+                message.getMpfHeaderInternal().getInputMessageType(),
+                DeciderMessageUtils.isDeciderMessageClass(message.getMpfHeaderInternal().getMessageClass()))
+                .onErrorResumeNext(err -> {
+                    message.getDnpMessageHeaderInternal().setOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID);
+                    return Single.just(GlobalConstants.PROMETHEUS_OWNER_ID);
+                }).map(ignore -> Pair.of(message, processor));
     }
 
     public static class MPFConsumerConfig {

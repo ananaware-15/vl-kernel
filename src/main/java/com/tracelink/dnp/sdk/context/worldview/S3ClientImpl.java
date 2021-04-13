@@ -2,16 +2,22 @@ package com.tracelink.dnp.sdk.context.worldview;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.policy.PolicyClient;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.transport.EventClient;
+import com.tracelink.dnp.api.context.transport.MessageClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
-import com.tracelink.dnp.sdk.context.worldview.common.S3MetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.common.S3MetricsEnum;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.util.json.JsonUtils;
@@ -59,22 +65,27 @@ import static org.apache.commons.lang3.StringUtils.isEmpty;
 @SuppressWarnings({"unused", "WeakerAccess"})
 public class S3ClientImpl extends BaseS3Client implements S3Client {
 
-    private final PolicyClient policyClient;
     private static final String PRESIGN_URL_POLICYNAME = "worldview.presignedURLpolicy";
+    private final PolicyClient policyClient;
+    private final SolutionClient solutionClient;
+    private final EventClient eventClient;
+
 
     /**
      * Package-private Constructor. Use S3ClientBuilder with build() method
      *
-     * @param vertx            Vertx instance
-     * @param headers          event headers
-     * @param clientConfig     {@link AwsClientConfiguration}
-     * @param s3Client         Aws S3 client
-     * @param s3AsyncClient    Aws S3 async client
-     * @param metricRegistry   S3 Metric Registry
-     * @param schemaValidator  SchemaValidator instance to validate modeled objects against the provided schema
-     * @param policyClient     The PolicyClient to use for checking authz
-     * @param wvAccessControls The access control parameters
-     * @param contextLogger    context logger {@link ContextLogger}
+     * @param vertx                  Vertx instance
+     * @param headers                event headers
+     * @param clientConfig           {@link AwsClientConfiguration}
+     * @param s3Client               Aws S3 client
+     * @param s3AsyncClient          Aws S3 async client
+     * @param schemaValidator        SchemaValidator instance to validate modeled objects against the provided schema
+     * @param policyClient           The PolicyClient to use for checking authz
+     * @param solutionClient         The solutionClient to get the solutionId
+     * @param eventClient            The eventClient to fetch schemas, models and business rules from MDM
+     * @param wvFactGenerationConfig Wv Fact Generation Config
+     * @param wvAccessControls       The access control parameters
+     * @param contextLogger          context logger {@link ContextLogger}
      */
     S3ClientImpl(
             Vertx vertx,
@@ -82,15 +93,21 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
             AwsClientConfiguration clientConfig,
             software.amazon.awssdk.services.s3.S3Client s3Client,
             S3AsyncClient s3AsyncClient,
-            S3MetricRegistry metricRegistry,
+            WorldviewMetricRegistry worldviewMetricRegistry,
             SchemaValidator schemaValidator,
             PolicyClient policyClient,
+            SolutionClient solutionClient,
+            EventClient eventClient,
+            MessageClient messageClient,
+            WvFactGenerationConfig wvFactGenerationConfig,
             WvAccessControls wvAccessControls,
             ContextLogger contextLogger,
             ModuleContext moduleContext) {
-        super(vertx, headers, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator, metricRegistry,
-                wvAccessControls, moduleContext);
+        super(vertx, headers, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
+                worldviewMetricRegistry, messageClient, wvFactGenerationConfig, wvAccessControls, moduleContext);
         this.policyClient = policyClient;
+        this.solutionClient = solutionClient;
+        this.eventClient = eventClient;
     }
 
     /**
@@ -119,9 +136,13 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                 builder.getAwsClientConfiguration(),
                 builder.getS3Client(),
                 builder.getS3AsyncClient(),
-                builder.getS3MetricRegistry(),
+                builder.getWorldviewMetricRegistry(),
                 builder.getSchemaValidator(),
                 builder.getPolicyClient(),
+                builder.getSolutionClient(),
+                builder.getEventClient(),
+                builder.getMessageClient(),
+                builder.getWvFactGenerationConfig(),
                 builder.getWvAccessControls(),
                 builder.getContextLogger(),
                 builder.getModuleContext());
@@ -134,9 +155,9 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
     public Boolean doesObjectExist(S3TypeEnum s3TypeEnum, String keyRelative) {
         contextLogger.debug("Invoked doesObjectExist on S3Client, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
-        s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.DOES_OBJECT_EXISTS).get()
+        worldviewMetricRegistry.getCounter(S3MetricsEnum.DOES_OBJECT_EXISTS).get()
                 .increment();
-        return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.DOES_OBJECT_EXISTS).get()
+        return worldviewMetricRegistry.getTimer(S3MetricsEnum.DOES_OBJECT_EXISTS).get()
                 .record(() -> super.doesObjectExistBlocking(getBucketByType(s3TypeEnum),
                         generateKey(s3TypeEnum, keyRelative)));
     }
@@ -148,9 +169,9 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
     public Try<ListObjectsV2Response> listObjects(S3TypeEnum s3TypeEnum, String keyRelative, S3Options s3Options) {
         contextLogger.debug("Invoked listObjects on S3Client, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
-        s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.LIST_OBJECTS).get()
+        worldviewMetricRegistry.getCounter(S3MetricsEnum.LIST_OBJECTS).get()
                 .increment();
-        return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.LIST_OBJECTS).get()
+        return worldviewMetricRegistry.getTimer(S3MetricsEnum.LIST_OBJECTS).get()
                 .record(() -> Try.of(() -> {
                     int maxKeysToList = 1000; // default value
                     if (s3Options != null) {
@@ -186,9 +207,9 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
             S3Options s3Options) {
         contextLogger.debug("Invoked listNextBatchOfObjects on S3Client, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
-        s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.LIST_NEXT_BATCH_OF_OBJECTS).get()
+        worldviewMetricRegistry.getCounter(S3MetricsEnum.LIST_NEXT_BATCH_OF_OBJECTS).get()
                 .increment();
-        return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.LIST_NEXT_BATCH_OF_OBJECTS).get()
+        return worldviewMetricRegistry.getTimer(S3MetricsEnum.LIST_NEXT_BATCH_OF_OBJECTS).get()
                 .record(() -> Try.of(() -> {
                     int maxKeysToList = 1000; // default value
                     if (s3Options != null) {
@@ -220,9 +241,9 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
     public Try<JsonObject> getModeledObject(S3TypeEnum s3TypeEnum, String keyRelative) {
         contextLogger.debug("Invoked getObject on S3Client, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
-        s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.GET_MODELED_OBJECT).get()
+        worldviewMetricRegistry.getCounter(S3MetricsEnum.GET_MODELED_OBJECT).get()
                 .increment();
-        return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.GET_MODELED_OBJECT).get()
+        return worldviewMetricRegistry.getTimer(S3MetricsEnum.GET_MODELED_OBJECT).get()
                 .record(() -> Try.of(() -> {
                     // handle empty relativeKey
                     if (isEmpty(keyRelative)) {
@@ -259,9 +280,9 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
     public Try<byte[]> getUnmodeledObjectAsBytes(S3TypeEnum s3TypeEnum, String keyRelative) {
         contextLogger.debug("Invoked getObjectAsBytes on S3Client, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
-        s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.GET_UNMODELED_OBJECT_AS_BYTES).get()
+        worldviewMetricRegistry.getCounter(S3MetricsEnum.GET_UNMODELED_OBJECT_AS_BYTES).get()
                 .increment();
-        return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.GET_UNMODELED_OBJECT_AS_BYTES).get()
+        return worldviewMetricRegistry.getTimer(S3MetricsEnum.GET_UNMODELED_OBJECT_AS_BYTES).get()
                 .record(() -> Try.of(() -> {
                     // handle empty relativeKey
                     if (isEmpty(keyRelative)) {
@@ -297,9 +318,9 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
     public Try<Map<String, String>> getMetadata(S3TypeEnum s3TypeEnum, String keyRelative) {
         contextLogger.debug("Invoked getMetadata on S3Client, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
-        s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.GET_METADATA).get()
+        worldviewMetricRegistry.getCounter(S3MetricsEnum.GET_METADATA).get()
                 .increment();
-        return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.GET_METADATA).get()
+        return worldviewMetricRegistry.getTimer(S3MetricsEnum.GET_METADATA).get()
                 .record(() -> Try.of(() -> {
                     Map<String, String> metadataFromS3 =
                             getObjectMetadataBlocking(getBucketByType(s3TypeEnum),
@@ -344,9 +365,9 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
             S3Options s3Options) {
         contextLogger.debug("Invoked putObject on S3Client, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
-        s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.PUT_MODELED_OBJECT).get()
+        worldviewMetricRegistry.getCounter(S3MetricsEnum.PUT_MODELED_OBJECT).get()
                 .increment();
-        return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.PUT_MODELED_OBJECT).get()
+        return worldviewMetricRegistry.getTimer(S3MetricsEnum.PUT_MODELED_OBJECT).get()
                 .record(() -> Try.of(() -> {
                     // handle empty relativeKey
                     if (isEmpty(keyRelative)) {
@@ -382,15 +403,15 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     jsonObject.getMap().keySet()
                             .forEach(key -> {
                                 if (key.equals("data")) {
-                                    // try to search for partnerNodeId in "data" element
+                                    // try to search for partnerNetworkNodeId in "data" element
                                     String dataStr = jsonObject.getMap().get("data").toString();
                                     if (!(StringUtils.isEmpty(dataStr) && StringUtils.isBlank(dataStr))) {
-                                        String partnerNodeId =
-                                                JsonObject.fromJson(dataStr).get().getString(PARTNER_NODE_ID);
+                                        String partnerNetworkNodeId =
+                                                JsonObject.fromJson(dataStr).get().getString(PARTNER_NETWORK_NODE_ID);
                                         // if found, add it to metadata
-                                        if (!(StringUtils.isEmpty(partnerNodeId)
-                                                && StringUtils.isBlank(partnerNodeId))) {
-                                            metadata.put(PARTNER_NODE_ID, partnerNodeId);
+                                        if (!(StringUtils.isEmpty(partnerNetworkNodeId)
+                                                && StringUtils.isBlank(partnerNetworkNodeId))) {
+                                            metadata.put(PARTNER_NETWORK_NODE_ID, partnerNetworkNodeId);
                                         }
                                     }
                                 } else {
@@ -425,9 +446,9 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
             S3Options s3Options) {
         contextLogger.debug("Invoked putObjectAsBytes on S3Client, s3TypeEnum:{} keyRelative:{}",
                 s3TypeEnum, keyRelative);
-        s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.PUT_UNMODELED_OBJECT_AS_BYTES).get()
+        worldviewMetricRegistry.getCounter(S3MetricsEnum.PUT_UNMODELED_OBJECT_AS_BYTES).get()
                 .increment();
-        return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.PUT_UNMODELED_OBJECT_AS_BYTES).get()
+        return worldviewMetricRegistry.getTimer(S3MetricsEnum.PUT_UNMODELED_OBJECT_AS_BYTES).get()
                 .record(() -> Try.of(() -> {
                     // handle empty relativeKey
                     if (isEmpty(keyRelative)) {
@@ -465,9 +486,9 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
             S3Options s3Options) {
         contextLogger.debug("Invoked updateObject on S3Client, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
-        s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.UPDATE_MODELED_OBJECT).get()
+        worldviewMetricRegistry.getCounter(S3MetricsEnum.UPDATE_MODELED_OBJECT).get()
                 .increment();
-        return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.UPDATE_MODELED_OBJECT).get()
+        return worldviewMetricRegistry.getTimer(S3MetricsEnum.UPDATE_MODELED_OBJECT).get()
                 .record(() -> Try.of(() -> {
                     // handle empty relativeKey
                     if (isEmpty(keyRelative)) {
@@ -519,15 +540,15 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     jsonObject.getMap().keySet()
                             .forEach(key -> {
                                 if (key.equals("data")) {
-                                    // try to search for partnerNodeId in "data" element
+                                    // try to search for partnerNetworkNodeId in "data" element
                                     String dataStr = jsonObject.getMap().get("data").toString();
                                     if (!(StringUtils.isEmpty(dataStr) && StringUtils.isBlank(dataStr))) {
-                                        String partnerNodeId =
-                                                JsonObject.fromJson(dataStr).get().getString(PARTNER_NODE_ID);
+                                        String partnerNetworkNodeId =
+                                                JsonObject.fromJson(dataStr).get().getString(PARTNER_NETWORK_NODE_ID);
                                         // if found, add it to metadata
-                                        if (!(StringUtils.isEmpty(partnerNodeId)
-                                                && StringUtils.isBlank(partnerNodeId))) {
-                                            metadata.put(PARTNER_NODE_ID, partnerNodeId);
+                                        if (!(StringUtils.isEmpty(partnerNetworkNodeId)
+                                                && StringUtils.isBlank(partnerNetworkNodeId))) {
+                                            metadata.put(PARTNER_NETWORK_NODE_ID, partnerNetworkNodeId);
                                         }
                                     }
                                 } else {
@@ -564,9 +585,9 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
             S3Options s3Options) {
         contextLogger.debug("Invoked updateObjectAsBytes on S3Client, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
-        s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.PUT_UNMODELED_OBJECT_AS_BYTES).get()
+        worldviewMetricRegistry.getCounter(S3MetricsEnum.PUT_UNMODELED_OBJECT_AS_BYTES).get()
                 .increment();
-        return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.PUT_UNMODELED_OBJECT_AS_BYTES).get()
+        return worldviewMetricRegistry.getTimer(S3MetricsEnum.PUT_UNMODELED_OBJECT_AS_BYTES).get()
                 .record(() -> Try.of(() -> {
                     // handle empty relativeKey
                     if (isEmpty(keyRelative)) {
@@ -610,9 +631,9 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
     public Try<Boolean> deleteObject(S3TypeEnum s3TypeEnum, String keyRelative) {
         contextLogger.debug("Invoked deleteObject on S3Client, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
-        s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.DELETE_OBJECT).get()
+        worldviewMetricRegistry.getCounter(S3MetricsEnum.DELETE_OBJECT).get()
                 .increment();
-        return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.DELETE_OBJECT).get()
+        return worldviewMetricRegistry.getTimer(S3MetricsEnum.DELETE_OBJECT).get()
                 .record(() -> Try.of(() -> {
                     // handle empty relativeKey
                     if (isEmpty(keyRelative)) {
@@ -645,9 +666,9 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
     public Try<List<String>> deleteObjects(S3TypeEnum s3TypeEnum, List<String> keyRelatives) {
         contextLogger.debug("Invoked deleteObjects on S3Client, s3TypeEnum:{}, keyRelatives:{}",
                 s3TypeEnum, keyRelatives);
-        s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.DELETE_OBJECTS).get()
+        worldviewMetricRegistry.getCounter(S3MetricsEnum.DELETE_OBJECTS).get()
                 .increment();
-        return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.DELETE_OBJECTS).get()
+        return worldviewMetricRegistry.getTimer(S3MetricsEnum.DELETE_OBJECTS).get()
                 .record(() -> {
                     List<String> deletedKeys = new ArrayList<>();
                     return Try.of(() -> {
@@ -701,7 +722,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
     public Try<String> getPresignedUrl(S3TypeEnum s3TypeEnum, String keyRelative, int signatureDurationInMinutes) {
         contextLogger.debug("Invoked getPresignedUrl on S3Client, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
-        s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.GET_PRE_SIGNED_URL).get()
+        worldviewMetricRegistry.getCounter(S3MetricsEnum.GET_PRE_SIGNED_URL).get()
                 .increment();
         return Try.of(() ->
                 super.getPresignedUrlInternal(s3TypeEnum, keyRelative, signatureDurationInMinutes, null)
@@ -715,9 +736,9 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
     @Override
     public Try<byte[]> getPresignedObjectBytes(String presignedUrl) {
         contextLogger.debug("Invoked getPresignedObjectBytes on S3Client, presignedUrl:{}", presignedUrl);
-        s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.GET_PRE_SIGNED_OBJECT_AS_BYTES).get()
+        worldviewMetricRegistry.getCounter(S3MetricsEnum.GET_PRE_SIGNED_OBJECT_AS_BYTES).get()
                 .increment();
-        return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.GET_PRE_SIGNED_OBJECT_AS_BYTES).get()
+        return worldviewMetricRegistry.getTimer(S3MetricsEnum.GET_PRE_SIGNED_OBJECT_AS_BYTES).get()
                 .record(() ->
                         Try.of(() -> {
                             HttpRequest request = HttpRequest.newBuilder()
@@ -741,9 +762,9 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
         contextLogger.debug(
                 "Invoked createMultipartUpload on S3Client, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
-        s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.CREATE_MULTIPART_UPLOAD).get()
+        worldviewMetricRegistry.getCounter(S3MetricsEnum.CREATE_MULTIPART_UPLOAD).get()
                 .increment();
-        return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.CREATE_MULTIPART_UPLOAD).get()
+        return worldviewMetricRegistry.getTimer(S3MetricsEnum.CREATE_MULTIPART_UPLOAD).get()
                 .record(() -> {
                     CreateMultipartUploadRequest createMultipartUploadRequest = CreateMultipartUploadRequest.builder()
                             .bucket(getBucketByType(s3TypeEnum))
@@ -766,9 +787,9 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
         contextLogger.debug(
                 "Invoked uploadPart on S3Client, s3TypeEnum:{}, keyRelative:{}, partNumber:{}, uploadId:{}",
                 s3TypeEnum, keyRelative, partNumber, uploadId);
-        s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.UPLOAD_PART).get()
+        worldviewMetricRegistry.getCounter(S3MetricsEnum.UPLOAD_PART).get()
                 .increment();
-        return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.UPLOAD_PART).get()
+        return worldviewMetricRegistry.getTimer(S3MetricsEnum.UPLOAD_PART).get()
                 .record(() -> {
                     UploadPartRequest uploadPartRequest = UploadPartRequest.builder()
                             .bucket(getBucketByType(s3TypeEnum))
@@ -796,9 +817,9 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
         contextLogger.debug(
                 "Invoked completeMultipartUpload on S3Client, s3TypeEnum:{}, keyRelative:{}, uploadId:{}",
                 s3TypeEnum, keyRelative, uploadId);
-        s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.COMPLETE_MULTIPART_UPLOAD).get()
+        worldviewMetricRegistry.getCounter(S3MetricsEnum.COMPLETE_MULTIPART_UPLOAD).get()
                 .increment();
-        return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.COMPLETE_MULTIPART_UPLOAD).get()
+        return worldviewMetricRegistry.getTimer(S3MetricsEnum.COMPLETE_MULTIPART_UPLOAD).get()
                 .record(() -> {
                     CompletedMultipartUpload completedMultipartUpload =
                             CompletedMultipartUpload.builder().parts(parts).build();
@@ -824,9 +845,9 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
         contextLogger.debug(
                 "Invoked abortMultipartUpload on S3Client, s3TypeEnum:{}, keyRelative:{}, uploadId:{}",
                 s3TypeEnum, keyRelative, uploadId);
-        s3MetricRegistry.getCounter(S3MetricRegistry.S3MetricsEnum.ABORT_MULTIPART_UPLOAD).get()
+        worldviewMetricRegistry.getCounter(S3MetricsEnum.ABORT_MULTIPART_UPLOAD).get()
                 .increment();
-        return s3MetricRegistry.getTimer(S3MetricRegistry.S3MetricsEnum.ABORT_MULTIPART_UPLOAD).get()
+        return worldviewMetricRegistry.getTimer(S3MetricsEnum.ABORT_MULTIPART_UPLOAD).get()
                 .record(() -> {
                     AbortMultipartUploadRequest abortMultipartUploadRequest =
                             AbortMultipartUploadRequest.builder()
@@ -906,5 +927,18 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
         } else {
             return Try.failure(keyRelativeNotFoundException(keyRelative));
         }
+    }
+
+    /**
+     * Get solutionId from solutionClient
+     *
+     * @return solutionId
+     * @throws WvClientException if solutionClient is null
+     */
+    private String getSolutionId() throws WvClientException {
+        if (solutionClient == null) {
+            throw new WvClientException("SolutionClientRx passed to S3Client is null");
+        }
+        return solutionClient.id();
     }
 }

@@ -2,71 +2,155 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
-import com.tracelink.wvcache.rx.datacache.DataCacheRxLoader;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
+import com.tracelink.dnp.sdk.context.worldview.common.ImplicitCacheMetricsEnum;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wvcache.rx.datacache.DataLoader;
+import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
+import com.tracelink.wvcache.rx.querycache.QueryCacheResult;
+import com.tracelink.wvcache.rx.querycache.QueryLoader;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
-
-import java.util.Map;
-import java.util.Set;
-import java.util.function.Function;
-
 import io.reactivex.Completable;
-import io.reactivex.Maybe;
 import io.reactivex.Single;
 
-public class MemcachedClientRxImpl implements MemcachedClientRx {
-    MemcachedClientDelegate memcachedClientDelegate;
-    ContextLogger logger;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+public class MemcachedClientRxImpl extends BaseMemcachedClient implements MemcachedClientRx {
+
+
+    private MemcachedClientRxImpl(ContextLogger logger,
+                                  MemcachedClientDelegate delegate,
+                                  DnpHeaderData dnpHeaderData,
+                                  SchemaValidator schemaValidator,
+                                  WvAccessControls wvAccessControls,
+                                  WorldviewMetricRegistry metricRegistry) {
+
+        super(logger, delegate, dnpHeaderData, schemaValidator, wvAccessControls, metricRegistry);
+    }
 
     /**
-     * private constructor. See getMemcacheClientRx method
+     * get an instance of MemcachedClientRxImpl for reading/writing to the Worldview Memcached cluster.
      *
-     * @param memcachedClientDelegate the memcachedClientDelegate
+     * @param logger the opus logger
+     * @param delegate the wvcache delegate
+     * @param dnpHeaderData request header data
+     * @param schemaValidator schema validator to use
+     * @param wvAccessControls access control utils
+     * @return the Memcached client object
+     */
+    public static MemcachedClientRxImpl getMemcacheClientRx(ContextLogger logger,
+                                                            MemcachedClientDelegate delegate,
+                                                            DnpHeaderData dnpHeaderData,
+                                                            SchemaValidator schemaValidator,
+                                                            WvAccessControls wvAccessControls) {
+        WorldviewMetricRegistry metricRegistry =
+                new WorldviewMetricRegistry(MemcachedClientRxImpl.class, dnpHeaderData.getAppName());
+        return new MemcachedClientRxImpl(logger,
+                delegate,
+                dnpHeaderData,
+                schemaValidator,
+                wvAccessControls,
+                metricRegistry);
+    }
+
+    /**
+     * gets a value from the cache. If the value is found in the cache, and it is not stale,
+     * that value will be returned. If the value is not found in the cache, the supplied loader will be
+     * invoked to fetch the value. The value is then added to the cache and returned to the caller.
+     *
+     * @param keys the set of keys to fetch from the cache
+     * @param loader the loader impl to use when a value is not found in the cache
      * @param logger the logger
+     * @return a Map of key to values that were found.
      */
-    private MemcachedClientRxImpl(MemcachedClientDelegate memcachedClientDelegate, ContextLogger logger) {
-        this.memcachedClientDelegate = memcachedClientDelegate;
-        this.logger = logger;
+    public Single<Map<String,String>> getWithLoader(Set<String> keys, DataLoader loader, ContextLogger logger) {
+        return wrapInMetricsSingle(
+                memcachedClientDelegate.getWithLoad(keys, loader, logger).flatMap(this::applyAccessControl),
+                ImplicitCacheMetricsEnum.GET_WITH_LOADER_INVOKE
+        );
+    }
+
+    // verify each key->value to ensure each passes ac rules, if any don't, return the error.
+    private Single<Map<String, String>> applyAccessControl(Map<String, String> resultSet) {
+        var acResult = validateAccessControls(resultSet);
+        Optional<Map.Entry<String, Try<Boolean>>> failure = acResult.entrySet().stream()
+                .filter(e -> e.getValue().isFailure()).findFirst();
+        if (failure.isEmpty()) {
+            return Single.just(resultSet);
+        }
+        return Single.error(failure.get().getValue().getCause());
     }
 
     /**
-     * creates a new MemcachedClientRxImpl
+     * Given a QueryCacheRequest and a QueryLoader, this method first attempts to find the query result
+     * in the Implicit Cache. If the result is found and is not stale, the result is returned. If the result
+     * is not found or is stale, the QueryLoader is used to read the data from TLDB, add it to the cache and return
+     * it to the caller.
      *
-     * @param delegate The memcachedClientDelegate
-     * @param logger the contextLogger
-     * @return an instance of MemcachedClientRx
+     * @param queryCacheRequest the query for which to return the result
+     * @param loader the loader to use if the data is not found in the cache
+     * @param logger the Opus logger
+     * @return the query result wrapped in a QueryCacheResult
      */
-    public static MemcachedClientRxImpl getMemcacheClientRx(MemcachedClientDelegate delegate, ContextLogger logger) {
-        return new MemcachedClientRxImpl(delegate, logger);
+    public Single<QueryCacheResult> getQueryWithLoader(QueryCacheRequest queryCacheRequest,
+                                                       QueryLoader loader,
+                                                       ContextLogger logger) {
+        return wrapInMetricsSingle(memcachedClientDelegate.getQueryWithLoad(queryCacheRequest, loader, logger),
+                ImplicitCacheMetricsEnum.QUERY_WITH_LOADER_INVOKE
+        );
     }
 
+    /**
+     * obtains a cache lock on the supplied key and then deletes the entry from the cache.
+     *
+     * @param key the key to lock and delete
+     * @return a Completable of the result
+     */
+    public Completable lockAndDelete(String key) {
+        return wrapInMetricsCompletable(memcachedClientDelegate.lockAndDelete(key, contextLogger),
+                ImplicitCacheMetricsEnum.LOCKING_DELETE_INVOKE
+        );
+    }
 
-    public Single<Map<String,String>> getWithLoader(Set<String> keys, DataLoader loader, ContextLogger logger) {
-        return memcachedClientDelegate.getWithLoad(keys, loader, logger);
+    /**
+     * obtains a cache lock on the supplied keys and then deletes the entries from the cache.
+     *
+     * @param keys the set of keys to lock and delete
+     * @return a Completable of the result
+     */
+    public Completable lockAndDelete(Set<String> keys) {
+        return wrapInMetricsCompletable(memcachedClientDelegate.lockAndDelete(keys, contextLogger),
+                ImplicitCacheMetricsEnum.LOCKING_DELETE_INVOKE
+        );
     }
 
     @Override
     public Single<String> get(String key) {
-        return memcachedClientDelegate.get(key, logger);
+        return memcachedClientDelegate.get(key, contextLogger);
     }
     
     @Override
     public Single<Map<String, String>> get(Set<String> keys) {
-        return memcachedClientDelegate.get(keys, logger);
+        return memcachedClientDelegate.get(keys, contextLogger);
     }
 
     @Override
     public Single<Boolean> set(String key, String val) {
-        return memcachedClientDelegate.set(key, val, logger);
+        return memcachedClientDelegate.set(key, val, contextLogger);
     }
 
     @Override
     public Completable delete(String key) {
-        return memcachedClientDelegate.delete(key, logger);
+        return memcachedClientDelegate.delete(key, contextLogger);
     }
 
     @Override
     public Completable delete(Set<String> keys) {
-        return memcachedClientDelegate.delete(keys, logger);
+        return memcachedClientDelegate.delete(keys, contextLogger);
     }
 }

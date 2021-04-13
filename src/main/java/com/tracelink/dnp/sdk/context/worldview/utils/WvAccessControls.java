@@ -1,21 +1,40 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
+import com.tracelink.wv.utils.schema.Schema;
+import com.tracelink.wv.utils.schema.SchemaValidator;
+import com.tracelink.wv.utils.security.AccessControlHelper;
+import com.tracelink.wv.utils.security.DataAccessControl;
+import com.tracelink.wv.utils.security.RequestAccessControl;
+
+import java.util.Map;
 import java.util.Set;
+
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.OWNER_ID;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_ID;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_VERSION;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PARTNER_NETWORK_NODE_ID;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PROCESS_NETWORK_ID;
+import static java.util.Objects.isNull;
 
 public class WvAccessControls {
     private TLAuthzTokenClient tokenClient;
     private boolean isLinkingOn;
     private Set<String> linkingOffObjectTypes;
+    private final ContextLogger contextLogger;
     private final boolean isAccessControlsDisabled;
 
     private WvAccessControls(TLAuthzTokenClient tokenClient,
                              boolean isLinkingOn,
                              Set<String> linkingOffObjectTypes,
+                             ContextLogger contextLogger,
                              boolean isAccessControlsDisabled) {
         this.tokenClient = tokenClient;
         this.isLinkingOn = isLinkingOn;
         this.linkingOffObjectTypes = linkingOffObjectTypes;
+        this.contextLogger = contextLogger;
         this.isAccessControlsDisabled = isAccessControlsDisabled;
     }
 
@@ -25,12 +44,14 @@ public class WvAccessControls {
      * @param tokenClient           Instance of TLAuthzTokenClient
      * @param isLinkingOn           is linking enabled at module level
      * @param linkingOffObjectTypes objects types for which linking is turned off
+     * @param contextLogger         context logger
      * @return WvAccessControls
      */
     public static WvAccessControls create(TLAuthzTokenClient tokenClient,
                                           boolean isLinkingOn,
-                                          Set<String> linkingOffObjectTypes) {
-        return new WvAccessControls(tokenClient, isLinkingOn, linkingOffObjectTypes, false);
+                                          Set<String> linkingOffObjectTypes,
+                                          ContextLogger contextLogger) {
+        return new WvAccessControls(tokenClient, isLinkingOn, linkingOffObjectTypes, contextLogger, false);
     }
 
     /**
@@ -39,14 +60,17 @@ public class WvAccessControls {
      * @param tokenClient              Instance of TLAuthzTokenClient
      * @param isLinkingOn              is linking enabled at module level
      * @param linkingOffObjectTypes    objects types for which linking is turned off
+     * @param contextLogger            context logger
      * @param isAccessControlsDisabled is access control checks turned off
      * @return WvAccessControls
      */
     public static WvAccessControls create(TLAuthzTokenClient tokenClient,
                                           boolean isLinkingOn,
                                           Set<String> linkingOffObjectTypes,
+                                          ContextLogger contextLogger,
                                           boolean isAccessControlsDisabled) {
-        return new WvAccessControls(tokenClient, isLinkingOn, linkingOffObjectTypes, isAccessControlsDisabled);
+        return new WvAccessControls(tokenClient, isLinkingOn, linkingOffObjectTypes,
+                contextLogger, isAccessControlsDisabled);
     }
 
     public TLAuthzTokenClient getTokenClient() {
@@ -64,4 +88,82 @@ public class WvAccessControls {
     public boolean isAccessControlsDisabled() {
         return isAccessControlsDisabled;
     }
+
+    /**
+     * Check if user has access to read, update and delete
+     *
+     * @param targetObjectId        identifier for target object e.g. primary key for TLDB or key relative for s3
+     * @param accessControlFields   record or document accessControlFields
+     * @param dnpHeaderData         dnpHeaderData
+     * @param isUpdate              whether this is an update operation
+     * @param schemaValidator       schemaValidator
+     * @return true if has access, else false
+     * @throws Exception Exception
+     */
+    public boolean hasAccess(String targetObjectId,
+                             Map<String, Object> accessControlFields,
+                             DnpHeaderData dnpHeaderData,
+                             boolean isUpdate,
+                             SchemaValidator schemaValidator) throws Exception {
+
+        if (isAccessControlsDisabled) {
+            return true;
+        }
+
+        // TODO: Remove this logic once all the data have been migrated to have ownerId metadata
+        if (isNull(accessControlFields.get(OWNER_ID))) {
+            return true;
+        }
+
+        var requestAccessControlBuilder =
+                RequestAccessControl.builder(targetObjectId,
+                        dnpHeaderData.getOwnerId(),
+                        isLinkingOn,
+                        linkingOffObjectTypes,
+                        isUpdate
+                );
+
+
+        if (tokenClient != null) {
+            // when linking is off for system app during module startup, authz token
+            // is not available
+
+            requestAccessControlBuilder.withAppMembershipNetworkNodeIds(
+                    tokenClient.getMembershipNetworkNodeId(
+                            dnpHeaderData.getOwnerId(), dnpHeaderData.getAppName()));
+
+            if (dnpHeaderData.getProcessNetworkId() != null) {
+                requestAccessControlBuilder.withProcessNetworkInfo(dnpHeaderData.getProcessNetworkId(),
+                        tokenClient.getProcessNetworkMembershipNetworkNodeIds(dnpHeaderData.getProcessNetworkId()));
+            }
+        }
+
+        DataAccessControl.Builder dataAccessControlBuilder;
+        Schema schema = null;
+        // case for unmodeled object/record
+        if (accessControlFields.get(SCHEMA_ID) == null) {
+            dataAccessControlBuilder = DataAccessControl.builder(accessControlFields.get(OWNER_ID).toString());
+        } else {
+            var schemaVersion = (Integer) accessControlFields.get(SCHEMA_VERSION);
+            dataAccessControlBuilder =
+                    DataAccessControl.builder(accessControlFields.get(OWNER_ID).toString(),
+                            accessControlFields.get(SCHEMA_ID).toString());
+            schema = schemaValidator.getSchema(accessControlFields.get(SCHEMA_ID).toString(),
+                    schemaVersion);
+        }
+
+        if (accessControlFields.get(PARTNER_NETWORK_NODE_ID) != null) {
+            dataAccessControlBuilder.withPartnerNetworkNodeId(accessControlFields.get(PARTNER_NETWORK_NODE_ID)
+                    .toString());
+        }
+        if (accessControlFields.get(PROCESS_NETWORK_ID) != null) {
+            dataAccessControlBuilder.withProcessNetworkId(accessControlFields.get(PROCESS_NETWORK_ID).toString());
+        }
+
+        var requestAccessControl = requestAccessControlBuilder.build();
+        var dataAccessControl = dataAccessControlBuilder.build();
+
+        return AccessControlHelper.hasAccess(requestAccessControl, dataAccessControl, schema);
+    }
+
 }

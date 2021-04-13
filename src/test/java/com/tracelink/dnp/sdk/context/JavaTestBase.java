@@ -1,20 +1,17 @@
 package com.tracelink.dnp.sdk.context;
 
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
-import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
-import com.tracelink.dnp.sdk.graal.FileMonitor;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
@@ -26,6 +23,7 @@ import io.vertx.core.Handler;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
+import org.apache.commons.lang3.tuple.Pair;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.mockito.Mock;
@@ -38,7 +36,6 @@ import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
@@ -49,10 +46,6 @@ public class JavaTestBase extends ContextTestHelper {
     protected static Vertx vertx;
     @Mock
     protected static EventBus eventBus;
-    @Mock
-    protected static TLOpaClient opaClient;
-    @Mock
-    protected static TLPolicyLoader policyLoader;
     @Spy
     protected static Map<WVCacheConfigurationSettings, MemcachedClientDelegate>
             memcachedClientDelegateMap = Maps.newConcurrentMap();
@@ -69,7 +62,6 @@ public class JavaTestBase extends ContextTestHelper {
         eventBus = PowerMockito.mock(EventBus.class);
 
         vertx = PowerMockito.mock(Vertx.class);
-        opaClient = PowerMockito.mock(TLOpaClient.class);
         PowerMockito.when(vertx.eventBus()).thenReturn(eventBus);
         PowerMockito.doAnswer(inv -> {
             Handler<Void> handler = inv.getArgument(0);
@@ -86,11 +78,12 @@ public class JavaTestBase extends ContextTestHelper {
         RxJavaPlugins.setIoSchedulerHandler(scheduler -> Schedulers.trampoline());
 
         contextLogger = PowerMockito.mock(ContextLogger.class);
-        PrefixLookupManager prefixLookupManager = PowerMockito.mock(PrefixLookupManager.class);
-        PowerMockito.when(prefixLookupManager.getPrefix(anyString(), anyString(), anyString()))
+        PrefixLookupManagerVertex prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);
+        PowerMockito.when(prefixLookupManager.resolvePrefix(any(), any()))
                 .thenAnswer(inv -> {
-                    String appName = inv.getArgument(0);
-                    return Single.just(appName + ":");
+                    HeadersInternalRequestHeaderV2 hdr = inv.getArgument(0);
+                    String appName = hdr.getContext().getAppName();
+                    return Single.just(Pair.of(hdr, appName + ":"));
                 });
 
         PrefixLookupRegistry.setPrefixLookupManager(prefixLookupManager);
@@ -127,8 +120,6 @@ public class JavaTestBase extends ContextTestHelper {
                 .withLogger(contextLogger)
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
-                .withOpaClient(opaClient)
-                .withPolicyLoader(policyLoader)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .buildRx()
                 .blockingGet();
@@ -140,7 +131,9 @@ public class JavaTestBase extends ContextTestHelper {
                 .withContext(createHeaderContext("foo"))
                 .withDataspace("default")
                 .withEventName("foo:foo-bar:v1")
-                .withLicensePlate("XXYY");
+                .withLicensePlate("XXYY")
+                .withFromMethod("pre-foo:pre-foo-bar:v1")
+                .withProcessNetworkId("xyz");
     }
 
     protected HeadersInternalResponseHeaderV2 createResponseHeader(String appName) {
@@ -148,7 +141,8 @@ public class JavaTestBase extends ContextTestHelper {
                 .withContext(createHeaderContext(appName))
                 .withDataspace("default")
                 .withEventName("foo:foo-bar:v1")
-                .withLicensePlate("XXYY-ZZZZ");
+                .withLicensePlate("XXYY-ZZZZ")
+                .withProcessNetworkId("xyz");
     }
 
     private HeaderContextV2 createHeaderContext(String appName) {

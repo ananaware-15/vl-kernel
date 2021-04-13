@@ -8,11 +8,14 @@ import com.uber.rxdogtag.RxDogTag;
 import io.vertx.core.Launcher;
 import io.vertx.core.Vertx;
 import io.vertx.core.VertxOptions;
+import io.vertx.core.http.HttpServerOptions;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.micrometer.impl.VertxMetricsFactoryImpl;
 import io.vertx.spi.cluster.ignite.IgniteClusterManager;
+import io.vertx.spi.cluster.ignite.util.ConfigHelper;
 import org.apache.commons.io.IOUtils;
+import org.apache.ignite.logger.slf4j.Slf4jLogger;
 
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -56,38 +59,43 @@ public class TLLauncher extends Launcher {
         Vertex loads factories from both libraries and picks the first one. Which happens to be the DropWizard one.
         Causing the io.vertx.micrometer.backends.BackendRegistries not loading the default registry.
         */
+        VertxPrometheusOptions vertxPrometheusOptions = new VertxPrometheusOptions();
+        vertxPrometheusOptions.setEnabled(true);
+
+        if (PropertiesUtils.isLocalMetrics()) {
+            int port = PropertiesUtils.localMetricsPort();
+            vertxPrometheusOptions
+                    .setStartEmbeddedServer(true)
+                    .setEmbeddedServerOptions(new HttpServerOptions().setPort(port))
+                    .setEmbeddedServerEndpoint("/metrics");
+        }
+
         MicrometerMetricsOptions micrometerMetricsOptions =
                 new MicrometerMetricsOptions()
-                        .setPrometheusOptions(new VertxPrometheusOptions().setEnabled(true))
+                        .setPrometheusOptions(vertxPrometheusOptions)
                         .setEnabled(true);
         micrometerMetricsOptions.setFactory(new VertxMetricsFactoryImpl());
 
-        InputStream content;
-        try {
-            if (isLocal) {
-                url = TLLauncher.this.getClass().getResource(localIgnitePath);
-                content = TLLauncher.this.getClass().getResourceAsStream(localIgnitePath);
-                System.out.println("When running an app locally start Zookeeper Server before the app starts!\n"
-                        + "In order to do that first install the Zookeeper Server by running on a terminal "
-                        + "the command \"brew install zookeeper\" and then run \"zkServer start\"\n"
-                        + "In order to stop Zookeeper Server run \"zkServer stop\"");
-            } else {
-                url = Try.of(() -> Paths.get(clusterIgnitePath).toUri().toURL())
-                        .getOrElseGet(ign -> null);
-                content = new FileInputStream(clusterIgnitePath);
-            }
 
-            System.out.printf("Ignite File URL: %s \n\t Ignite File Content: %s", url,
-                    IOUtils.toString(content, "UTF-8"));
-
-            this.clusterManager = new IgniteClusterManager(url);
-            options.setMetricsOptions(micrometerMetricsOptions)
-                    .setClusterManager(clusterManager)
-                    .setHAEnabled(false)
-                    .setQuorumSize(20);
-        } catch (IOException e) {
-            e.printStackTrace();
+        if (isLocal) {
+            url = TLLauncher.this.getClass().getResource(localIgnitePath);
+            System.out.println("When running an app locally start Zookeeper Server before the app starts!\n"
+                    + "In order to do that first install the Zookeeper Server by running on a terminal "
+                    + "the command \"brew install zookeeper\" and then run \"zkServer start\"\n"
+                    + "In order to stop Zookeeper Server run \"zkServer stop\"");
+        } else {
+            url = Try.of(() -> Paths.get(clusterIgnitePath).toUri().toURL())
+                    .getOrElseGet(ign -> null);
         }
+
+        var igniteOptions = ConfigHelper.loadConfiguration(url);
+        igniteOptions.setGridLogger(new Slf4jLogger());
+        this.clusterManager = new IgniteClusterManager(igniteOptions);
+        options.setMetricsOptions(micrometerMetricsOptions)
+                .setClusterManager(clusterManager)
+                .setHAEnabled(false)
+                .setQuorumSize(20);
+
     }
 
     @Override
@@ -98,7 +106,6 @@ public class TLLauncher extends Launcher {
             UUID localNodeId = UUID.fromString(clusterManager.getNodeId());
             String nodeInfo = clusterManager.getNodeInfo().toString();
             vertx.setPeriodic(2000L, aLong -> {
-
                 boolean active = Try.success(true)
                         .map(() -> clusterManager.getIgniteInstance().cluster().pingNode(localNodeId))
                         .orElse(false);
@@ -111,6 +118,7 @@ public class TLLauncher extends Launcher {
     }
 
     private void shutdown(Vertx vertx, String nodeInfo, UUID localNodeId) {
+
         // Note: Once vertx is shutdown it will not accept further connections and
         // kubernetes will automatically kill the pod if liveness probe is configured.
         LivenessManager.getInstance()
@@ -128,9 +136,17 @@ public class TLLauncher extends Launcher {
                             + "Thread [%s] Initiating Vertx shutdown...\n",
                     nodeInfo, localNodeId, Thread.currentThread().getName());
             vertx.close(closeResult -> {
-                System.out.println("Vertx shutdown");
+                if (closeResult.succeeded()) {
+                    System.out.printf("Vertx shutdown: %s", closeResult.succeeded());
+                } else {
+                    System.out.printf("Vertx Shutdown failed: %s ", closeResult.cause());
+                }
                 System.exit(1);
             });
         }
+    }
+
+    private static boolean isLocalMetricsEnabled() {
+        return Boolean.valueOf(System.getProperty("localMetricsEnabled","false"));
     }
 }

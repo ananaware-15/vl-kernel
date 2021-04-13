@@ -4,7 +4,6 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.module.DnpApplicationModule;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
-import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
@@ -59,8 +58,6 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
                 .withHeader(createStartupHeaders(moduleContext, configMapAsJsonObject))
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(parent.getVaultKeyLoader())
-                .withOpaClient(parent.getOpaClient())
-                .withPolicyLoader(parent.getPolicyLoader())
                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
                 .buildNonRx();
     }
@@ -74,12 +71,10 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
                         handler -> new DnpEventProcessorBuilder()
                                 .withEventHandler(handler)
                                 .withVertx(getVertex())
-                                .withOpaClient(parent.getOpaClient())
                                 .withModuleConfig(config)
                                 .withModuleContext(parent.moduleContext)
                                 .withLicensePlate(defaultLogger.getLicensePlate())
                                 .withVaultKeyLoader(parent.vaultKeyLoader)
-                                .withPolicyLoader(parent.getPolicyLoader())
                                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
                                 .buildNonRx(parent.moduleContext.getPrefix()));
     }
@@ -94,7 +89,6 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
                                 .withVertx(getVertex())
                                 .withModuleConfig(config)
                                 .withModuleContext(parent.moduleContext)
-                                .withThreadPool(parent.messageHandlersThreadPool)
                                 .withLicensePlate(defaultLogger.getLicensePlate())
                                 .buildNonRx());
     }

@@ -3,25 +3,30 @@ package com.tracelink.dnp.sdk.graal;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.utils.JsUtils;
-import com.tracelink.dnp.sdk.utils.Schedulers;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import org.graalvm.polyglot.Source;
+
+import java.util.List;
 
 public class JsEntity {
     private final String sourceCodeLocation;
     private final ModuleContext moduleContext;
+    private final List<String> defaultExports;
     private Source sourceCode;
 
     /**
      * Construct new JsEntity.
      *
-     * @param sourceCodeLocation the location of java script source code.
-     * @param moduleContext moduleContext
+     * @param sourceCodeLocation - Location of java script source code.
+     * @param defaultExports     - Functions to export from file if "module.exports" is missing
+     * @param moduleContext      - Module context
      */
-    public JsEntity(String sourceCodeLocation, ModuleContext moduleContext) {
+    public JsEntity(String sourceCodeLocation, List<String> defaultExports, ModuleContext moduleContext) {
         this.sourceCodeLocation = sourceCodeLocation;
         this.moduleContext = moduleContext;
+        this.defaultExports = defaultExports;
         reloadSourceFile();
     }
 
@@ -34,13 +39,14 @@ public class JsEntity {
      */
     public final void reloadSourceFile() {
         Try.success(sourceCodeLocation)
-                .flatMap(ESModuleIO::adaptFile)
-                .mapTry(file -> {
+                .flatMap(scl -> ESModuleIO.adaptFile(scl, defaultExports))
+                .mapTry(pair -> {
                     String contentType = sourceCodeLocation.endsWith(".mjs")
                             ? "application/javascript+module"
                             : "application/javascript";
-                    return Source.newBuilder(JsUtils.LANG, file)
-                            .name(sourceCodeLocation)
+
+                    return Source.newBuilder(JsUtils.LANG, pair.getRight(), pair.getLeft())
+                            .name(pair.getLeft())
                             .mimeType(contentType)
                             .build();
                 })
@@ -67,11 +73,10 @@ public class JsEntity {
                                        DnpContextJs dnpContextJs,
                                        String funcName,
                                        Object... funcArgs) {
-        return Single.just(dnpContextJs)
-                .observeOn(Schedulers.get(moduleContext).js())
+        return Single.just(new DnpContextJs(dnpContextJs, dnpContextJs.log().createChildLogger()))
+                .observeOn(Schedulers.io())
                 .flatMap(ctx -> JsExecutor.asyncExecute(this.sourceCode, graalContextPool, moduleContext,
-                        dnpContextJs, funcName, funcArgs))
-                .observeOn(Schedulers.get(moduleContext).io());
+                        ctx, funcName, funcArgs));
     }
 
     private void setSourceCode(Source sourceCode) {

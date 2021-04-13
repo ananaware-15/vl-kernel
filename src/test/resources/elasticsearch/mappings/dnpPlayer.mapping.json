@@ -15,36 +15,45 @@
       "index": true,
       "store": true
     },
+    "contextualOwnerId": {
+      "type": "text",
+      "index": true,
+      "store": true
+    },
     "schemaId": {
       "type": "text",
-      "analyzer": "standard",
       "index": true,
       "store": true
     },
     "id": {
       "type": "text",
-      "index": true,
-      "store": true
+      "index": false,
+      "store": false
     },
     "schemaVersion": {
       "type": "integer",
+      "index": false,
+      "store": false
+    },
+    "objectType": {
+      "type": "text",
       "index": true,
       "store": true
     },
     "objectTypeSchemaVersion": {
       "type": "integer",
-      "index": true,
-      "store": true
+      "index": false,
+      "store": false
     },
     "dataVersion": {
       "type": "integer",
       "index": false,
-      "store": true
+      "store": false
     },
     "lastUpdatedDateTime": {
       "type": "long",
       "index": false,
-      "store": true
+      "store": false
     },
     "dnpPlayer": {
       "properties": {
@@ -70,8 +79,12 @@
           "index": false,
           "store": false
         },
+        "partnerNetworkNodeId": {
+          "type": "text",
+          "index": true,
+          "store": true
+        },
         "address": {
-          "dynamic": false,
           "properties": {
             "addressLine1": {
               "type": "text",

@@ -10,36 +10,38 @@ package com.tracelink.dnp.sdk.handlers.messages.common;
 
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
-import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
-import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
+import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
+import org.junit.runner.RunWith;
 import org.mockito.Mockito;
+import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
 
 /**
  * The test class for DnpBaseDeciderProcessor
  *
  */
+@RunWith(PowerMockRunner.class)
+@PrepareForTest({System.class, PropertiesUtils.class})
 public class DnpBaseDeciderProcessorTest {
 
     public TLMessageHandlerRegistry handlerRegistry;
     public Vertx vertx;
-    public ExecutorService threadPool;
     public com.tracelink.dnp.utils.parser.JsonObject moduleConfig;
     public ModuleContext moduleContext;
     public String licensePlate;
@@ -62,7 +64,6 @@ public class DnpBaseDeciderProcessorTest {
     public void init() {
         vertx = Vertx.vertx();
         handlerRegistry = new TLMessageHandlerRegistry();
-        threadPool = Executors.newFixedThreadPool(1);
         moduleContext = ConfigUtilsForTest.getGeneralModuleContext();
         moduleConfig = new JsonObject(moduleContext.getConfigMap());
         licensePlate = "default";
@@ -74,8 +75,8 @@ public class DnpBaseDeciderProcessorTest {
     static class DeciderTestProcessor extends DnpBaseDeciderProcessor {
 
         String name;
-        protected DeciderTestProcessor(Vertx vertx, ExecutorService threadPool, JsonObject moduleConfig, ModuleContext moduleContext, String licensePlate, String name) {
-            super(vertx, threadPool, moduleConfig, moduleContext, licensePlate);
+        protected DeciderTestProcessor(DnpMessageProcessorBuilder builder, String name) {
+            super(builder);
             this.name = name;
         }
 
@@ -99,13 +100,15 @@ public class DnpBaseDeciderProcessorTest {
     public void registerUnregisterTest() {
 
         TLContext tlContext = Mockito.mock(TLContext.class);
-
+        DnpMessageProcessorBuilder builder = new DnpMessageProcessorBuilder()
+            .withVertx(vertx)
+            .withModuleConfig(moduleConfig)
+            .withModuleContext(moduleContext)
+            .withLicensePlate(licensePlate);
         DnpBaseDeciderProcessor dnpBaseDeciderProcessor1 =
-                new DeciderTestProcessor(vertx, threadPool, moduleConfig,
-                        moduleContext, licensePlate, "d1");
+                new DeciderTestProcessor(builder, "d1");
         DnpBaseDeciderProcessor dnpBaseDeciderProcessor2 =
-                new DeciderTestProcessor(vertx, threadPool, moduleConfig,
-                        moduleContext, licensePlate, "d2");
+                new DeciderTestProcessor(builder, "d2");
 
         Assert.assertEquals(dnpBaseDeciderProcessor1.getPrefix(), moduleContext.getPrefix());
         dnpBaseDeciderProcessor1.register(tlContext, handlerRegistry).test();
@@ -118,19 +121,23 @@ public class DnpBaseDeciderProcessorTest {
 
     @Test
     public void prefixFQNTest() {
-
+        DnpMessageProcessorBuilder messageProcessorBuilder = new DnpMessageProcessorBuilder()
+                .withVertx(vertx)
+                .withModuleConfig(moduleConfig)
+                .withModuleContext(moduleContext)
+                .withLicensePlate(licensePlate);
         DnpBaseDeciderProcessor dnpBaseDeciderProcessor1 =
-                new DeciderTestProcessor(vertx, threadPool, moduleConfig,
-                        moduleContext, licensePlate, "d1");
-
+            new DeciderTestProcessor(messageProcessorBuilder, "d1");
+        PowerMockito.mockStatic(System.class);
+        PowerMockito.when(System.getProperty("disableRouting", "false")).thenReturn("false");
         String prefix = dnpBaseDeciderProcessor1.getPrefix();
         String fqn = dnpBaseDeciderProcessor1.getFQN();
         String name = dnpBaseDeciderProcessor1.getName();
-        System.setProperty("disableRouting", "false");
+
         Assert.assertEquals(prefix, moduleContext.getPrefix());
         Assert.assertEquals(fqn, moduleContext.getPrefix() +  name);
 
-        System.setProperty("disableRouting", "true");
+        PowerMockito.when(System.getProperty("disableRouting", "false")).thenReturn("true");
 
         fqn = dnpBaseDeciderProcessor1.getFQN();
         Assert.assertEquals(fqn, name);

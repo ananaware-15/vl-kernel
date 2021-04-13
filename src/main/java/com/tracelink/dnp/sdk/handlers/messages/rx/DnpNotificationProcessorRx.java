@@ -11,47 +11,31 @@ package com.tracelink.dnp.sdk.handlers.messages.rx;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
-import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseNotificationProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
-import io.vertx.reactivex.core.Vertx;
-
-import java.util.concurrent.ExecutorService;
 
 /**
  * The class for reactive notification processor
  */
-public class DnpNotificationProcessorRx extends DnpBaseNotificationProcessor {
+public class DnpNotificationProcessorRx extends DnpBaseNotificationProcessor implements DnpMessageProcessorRx {
 
-    private final TLNotificationMessageHandlerRx notificationMessageHandler;
 
     /**
      * The constructor method for DnpNotificationProcessorRx
      *
-     * @param vertx                      - vertx
-     * @param threadPool                 - thread pool to execute non-reactive message handlers
-     * @param moduleConfig               - module configs
-     * @param moduleContext              - module context
-     * @param notificationMessageHandler - notification handler
-     * @param licensePlate               - license plate
+     * @param builder   - DnpMessageProcessorBuilder
      */
-    public DnpNotificationProcessorRx(Vertx vertx,
-                                      ExecutorService threadPool,
-                                      JsonObject moduleConfig,
-                                      ModuleContext moduleContext,
-                                      TLNotificationMessageHandlerRx notificationMessageHandler,
-                                      String licensePlate) {
+    public DnpNotificationProcessorRx(DnpMessageProcessorBuilder builder) {
 
-        super(vertx, threadPool, moduleConfig, moduleContext, licensePlate);
-        this.notificationMessageHandler = notificationMessageHandler;
+        super(builder);
         initMessageServiceAndType();
     }
 
@@ -62,19 +46,24 @@ public class DnpNotificationProcessorRx extends DnpBaseNotificationProcessor {
      */
     @Override
     protected Try<TLMessageHandler> getAnnotationInformation() {
-        return AnnotationProcessor.getAnnotation(notificationMessageHandler.getClass(), TLMessageHandler.class);
+        return AnnotationProcessor.getAnnotation(notificationMessageHandlerRx.getClass(), TLMessageHandler.class);
     }
 
     @Override
     protected Single<TLNotificationMessageReturnSuccess> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
-        return mpfIntermidateMessage.getContext()
+        return verifyPolicy(moduleConfig, getName(), defaultLogger,
+            mpfIntermidateMessage, mpfIntermidateMessage.getPayload())
+            .filter(val -> val)
+            .switchIfEmpty(Single.error(new ForbiddenException("Unauthorized to execute the action")))
+            .flatMap(x -> mpfIntermidateMessage.getContext()
                 .switchIfEmpty(Single.error(new IllegalStateException("Fail to get DnpContextRx")))
                 .map(DnpContextRx.class::cast)
-                .flatMap(dnpContextRx -> Try.of(() -> notificationMessageHandler.processMessage(dnpContextRx,
+                .flatMap(dnpContextRx -> Try.of(() -> notificationMessageHandlerRx.processMessage(dnpContextRx,
                         mpfContext, mpfIntermidateMessage.getPayload()))
                         .getOrElseGet(err -> Single.error(new MessageProcessException(err.getMessage(), err)))
                         .flatMap(NotificationMessageUtils.handleNotificationMessageReturn())
-                );
+                ));
     }
+
 }

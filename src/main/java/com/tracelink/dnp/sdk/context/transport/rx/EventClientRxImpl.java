@@ -1,20 +1,15 @@
 package com.tracelink.dnp.sdk.context.transport.rx;
 
 import com.tracelink.dnp.api.TLObject;
-import com.tracelink.dnp.api.context.PrefixLookupManager;
-import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
-import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.transport.EventClientBase;
 import io.reactivex.Single;
-import io.vertx.reactivex.core.Vertx;
 
 public class EventClientRxImpl extends EventClientBase implements EventClientRx {
 
-    EventClientRxImpl(DnpContextBuilder builder, PrefixLookupManager prefixLookupManager) {
-        super(builder, prefixLookupManager);
+    public EventClientRxImpl(DnpContextBuilder builder) {
+        super(builder);
     }
 
     /**

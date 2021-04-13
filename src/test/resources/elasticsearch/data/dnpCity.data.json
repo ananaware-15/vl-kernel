@@ -1,8 +1,9 @@
 {
   "id": "12345",
   "schemaId": "dnpCity",
-  "objectTypeSchemaVersion": 1,
+  "schemaVersion": 1,
   "dataVersion": 0,
+  "objectType": "dnpCity",
   "dnpCity": {
     "id": "1",
     "city": "Andover",

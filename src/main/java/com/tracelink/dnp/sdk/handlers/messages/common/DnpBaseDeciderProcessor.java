@@ -10,56 +10,35 @@ package com.tracelink.dnp.sdk.handlers.messages.common;
 
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.TLContext;
-import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.TLDeciderMessage;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLFactMessage;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
-import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
-import com.tracelink.dnp.sdk.utils.GlobalConstants;
-import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.JsonObject;
-
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.io.FilenameUtils;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.ExecutorService;
 
 /**
  * The class for BaseDeciderProcessor that has common methods for both rx and non-rx DeciderProcessor
  */
 public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
-    protected ContextLogger defaultLogger;
 
-    protected final Vertx vertx;
-    protected final ExecutorService threadPool;
-    protected final JsonObject moduleConfig;
-
-    protected DnpBaseDeciderProcessor(Vertx vertx,
-                                      ExecutorService threadPool,
-                                      JsonObject moduleConfig,
-                                      ModuleContext moduleContext,
-                                      String licensePlate) {
-        super(moduleContext);
-
-        this.vertx = vertx;
-        this.threadPool = threadPool;
-        this.moduleConfig = moduleConfig;
-        this.defaultLogger = createStartupLogger(licensePlate);
+    protected DnpBaseDeciderProcessor(DnpMessageProcessorBuilder builder) {
+        super(builder);
     }
 
     /**
@@ -98,17 +77,6 @@ public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
     protected abstract Try<TLMessageHandler> getAnnotationInformation();
 
     /**
-     * Create logger to be used on start up.
-     *
-     * @param licensePlate License plate
-     * @return ContextLogger
-     */
-    private ContextLogger createStartupLogger(String licensePlate) {
-        return Utils.createLogger(GlobalConstants.STARTUP_EVENTNAME, GlobalConstants.STARTUP_DATASPACE,
-                GlobalConstants.LOGGER_OWNER_ID, this.getClass(), licensePlate, moduleContext);
-    }
-
-    /**
      * Get prefix for decider
      *
      * @return prefix
@@ -123,7 +91,8 @@ public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
     @Override
     public Single<List<MessageInternal>> processMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         return Single.just(mpfIntermidateMessage)
-                .doOnSuccess(this::pushMessageToCallStack)
+                .flatMap(this::appendChildLicensePlate)
+                .flatMap(this::pushMessageToCallStack)
                 .flatMap(this::preProcess)
                 .flatMap(this::handleMessage)
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunction(defaultLogger))
@@ -131,10 +100,18 @@ public abstract class DnpBaseDeciderProcessor extends DnpBaseMessageProcessor {
     }
 
     protected Single<MPFIntermidateMessage> preProcess(MPFIntermidateMessage mpfIntermidateMessage) {
+        String topicName = FilenameUtils.removeExtension(mpfIntermidateMessage
+                .getMessageInternal()
+                .getMpfHeaderInternal()
+                .getPayloadSchemaName());
+        String appName = moduleContext.getAppName();
         return MessageUtils.decodePayload(mpfIntermidateMessage, moduleContext).map(decodedPayload -> {
             mpfIntermidateMessage.setPayload(decodedPayload);
             return mpfIntermidateMessage;
-        });
+        }).flatMap(message ->
+            JsonSchemaManager.getInstance(moduleContext)
+                .validateJson(vertx, appName, message.getMessageInternal().getPayload(),
+                    topicName, this.defaultLogger).toSingleDefault(message));
     }
 
     // A place holder method that can be extended to have more logic, like marking metrics

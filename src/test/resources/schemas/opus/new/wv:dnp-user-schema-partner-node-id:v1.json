@@ -45,8 +45,11 @@
     "data": {
       "type": "object",
       "properties": {
-        "partnerNodeId": {
+        "partnerNetworkNodeId": {
           "type": "string"
+        },
+        "processNetworkId": {
+          "es_type": "text"
         },
         "username": {
           "type": "string"
@@ -135,25 +138,25 @@
       ]
     },
     {
-      "indexName": "index-partnerNodeId",
+      "indexName": "index-partnerNetworkNodeId",
       "style": "DNP",
       "category": "NORMAL",
       "dataType": "string",
       "unique": false,
       "asc": true,
       "fields": [
-        "/data/partnerNodeId"
+        "/data/partnerNetworkNodeId"
       ]
     },
     {
-      "indexName": "index-lucene-partnerNodeId",
+      "indexName": "index-lucene-partnerNetworkNodeId",
       "style": "DNP",
       "category": "LUCENE_FTS",
       "dataType": "string",
       "unique": false,
       "asc": true,
       "fields": [
-        "partnerNodeId"
+        "partnerNetworkNodeId"
       ]
     },
     {

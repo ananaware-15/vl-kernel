@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.context.policy.PolicyClient;
 import com.tracelink.dnp.api.context.secret.SecretClient;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.timer.TimerClient;
+import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.context.transport.TransportClient;
 import com.tracelink.dnp.api.context.worldview.WorldviewClient;
 
@@ -54,6 +55,9 @@ public class MockDnpContext implements DnpContext {
     public MetricClient metric() {
         return null;
     }
+
+    @Override
+    public TranslateClient translate() { return null;}
 
     @Override
     public SolutionClient solution() {

@@ -21,6 +21,7 @@ public class JsQueryObject {
     private String queryStringQuery;
     private Map<String, String> nestedQueries = new HashMap<>();
     private String aggregationQuery;
+    private String sortingQuery;
     private int resultFrom;
     private int resultSize;
     private Map<QueryStringParamKey, Object> queryStringParams = new HashMap<>();
@@ -62,9 +63,14 @@ public class JsQueryObject {
                 Object value = entry.getValue();
 
                 // special cases
-                if (QueryStringParamKey.valueOf(key).getClassName() == Float.class
-                        && value instanceof Long) {
-                    value = ((Long) value).floatValue();
+                if (QueryStringParamKey.valueOf(key).getClassName() == Float.class) {
+                    if (value instanceof Long) {
+                        value = ((Long) value).floatValue();
+                    } else if (value instanceof Integer) {
+                        value = ((Integer) value).floatValue();
+                    } else if (value instanceof Double) {
+                        value = ((Double) value).floatValue();
+                    }
                 }
                 if (QueryStringParamKey.valueOf(key) == QueryStringParamKey.FUZZINESS) {
                     Fuzziness fuzziness;
@@ -77,8 +83,18 @@ public class JsQueryObject {
                 }
                 if (QueryStringParamKey.valueOf(key) == QueryStringParamKey.FIELDS) {
                     Map<String, Float> modifiedFields = new HashMap<>();
-                    ((Map<String, Long>) value).forEach((fieldKey, longValue) -> {
-                        float floatValue = longValue.floatValue();
+                    ((Map<String, Object>) value).forEach((fieldKey, fieldValue) -> {
+                        float floatValue;
+                        if (fieldValue instanceof Long) {
+                            floatValue = ((Long) fieldValue).floatValue();
+                        } else if (fieldValue instanceof Integer) {
+                            floatValue = ((Integer) fieldValue).floatValue();
+                        } else if (fieldValue instanceof Double) {
+                            floatValue = ((Double) fieldValue).floatValue();
+                        } else {
+                            floatValue = (Float) fieldValue;
+                        }
+
                         modifiedFields.put(fieldKey, floatValue);
                     });
                     value = modifiedFields;
@@ -90,6 +106,9 @@ public class JsQueryObject {
         }
         if (json.getString("aggregationQuery") != null) {
             builder.withAggregationQuery(json.getString("aggregationQuery"));
+        }
+        if (json.getString("sortingQuery") != null) {
+            builder.withSortingQuery(json.getString("sortingQuery"));
         }
         if (json.getInteger("resultFrom") != null) {
             builder.withResultFrom(json.getInteger("resultFrom"));
@@ -156,6 +175,20 @@ public class JsQueryObject {
 
     public JsQueryObject withAggregationQuery(String aggregationQuery) {
         this.aggregationQuery = aggregationQuery;
+        return this;
+    }
+
+    @JsProperty(type = String.class,
+            name = "sortingQuery",
+            description = "The sorting query")
+    @JsonInclude(JsonInclude.Include.NON_DEFAULT)
+    @JsonProperty("sortingQuery")
+    public String getSortingQuery() {
+        return sortingQuery;
+    }
+
+    public JsQueryObject withSortingQuery(String sortingQuery) {
+        this.sortingQuery = sortingQuery;
         return this;
     }
 

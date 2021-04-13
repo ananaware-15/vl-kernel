@@ -26,7 +26,8 @@ public class ContextUtils {
             writeContext.setLogger(logger);
             return writeContext;
         } else {
-            writeContext.setLogger(writeContext.getLogger().createChildLogger());
+            // TODO: disable child logger creation for now as it's an expensive operation. Enable it in the future.
+            // writeContext.setLogger(writeContext.getLogger().createChildLogger());
             return writeContext;
         }
     }
@@ -59,7 +60,8 @@ public class ContextUtils {
             readContext.setLogger(logger);
             return readContext;
         } else {
-            readContext.setLogger(readContext.getLogger().createChildLogger());
+            // TODO: disable child logger creation for now as it's an expensive operation. Enable it in the future.
+            // readContext.setLogger(readContext.getLogger().createChildLogger());
             return readContext;
         }
     }

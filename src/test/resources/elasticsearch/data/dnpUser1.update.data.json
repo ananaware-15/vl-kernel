@@ -4,8 +4,9 @@
   "ownerId": "123456",
   "id": "123",
   "schemaId": "dnpUser",
-  "objectTypeSchemaVersion": 1,
+  "schemaVersion": 1,
   "dataVersion": 0,
+  "objectType": "dnpUser",
   "dnpUser": {
     "username": "john",
     "age": 20,
@@ -44,6 +45,7 @@
     "hobbies": [
       {"name": "basketball"},
       {"name": "ski"}
-    ]
+    ],
+    "partnerNetworkNodeId": "partnerNetworkNodeId1"
   }
 }

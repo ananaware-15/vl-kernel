@@ -25,8 +25,6 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
-import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -43,7 +41,6 @@ import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
-import com.tracelink.dnp.sdk.utils.Schedulers;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -58,6 +55,7 @@ import io.reactivex.MaybeSource;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
 import io.reactivex.functions.Function;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.eventbus.ReplyException;
 import io.vertx.core.json.Json;
@@ -111,8 +109,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private final ErrorHandlingUtils exceptionUtils;
     private final String prefix;
     protected final VaultKeyLoader vaultKeyLoader;
-    protected final TLOpaClient opaClient;
-    protected final TLPolicyLoader policyLoader;
     protected final Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
 
     private final String className;
@@ -127,8 +123,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         this.moduleContext = builder.getModuleContext();
         this.defaultLogger = createLogger(builder.getLicensePlate());
         this.vaultKeyLoader = builder.getVaultKeyLoader();
-        this.opaClient = builder.getOpaClient();
-        this.policyLoader = builder.getPolicyLoader();
         this.memcachedClientDelegateMap = builder.getMemcachedClientDelegateMap();
 
         this.className = getClass().getSimpleName();
@@ -141,8 +135,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .withVertx(vertx)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(builder.getVaultKeyLoader())
-                .withPolicyLoader(builder.getPolicyLoader())
-                .withOpaClient(builder.getOpaClient())
                 .withLogger(defaultLogger);
         this.eventUtils = new EventUtils(ctxBuilder);
 
@@ -221,15 +213,13 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     protected abstract Try<TLHandler> getAnnotationInformation();
 
     private ContextLogger createLogger(String licensePlate) {
-        LogLicensePlate logLicensePlate = new LogLicensePlate(licensePlate);
         return Utils.createLogger("default", "startup", "prometheus",
-                this.getClass(), logLicensePlate.generateChildLicensePlate(), moduleContext);
+                this.getClass(), licensePlate, moduleContext);
     }
 
     private ContextLogger createLogger(HeadersInternalRequestHeaderV2 headers) {
-        LogLicensePlate logLicensePlate = new LogLicensePlate(headers.getLicensePlate());
         return Utils.createLogger(headers.getDataspace(), headers.getEventName(),
-                headers.getContext().getOwnerId(), getLoggerName(), logLicensePlate.generateChildLicensePlate(),
+                headers.getContext().getOwnerId(), getLoggerName(), headers.getLicensePlate(),
                 moduleContext);
     }
 
@@ -271,11 +261,11 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                     var timerStart = Timer.start();
                                     return processEvent(request, topic, replyTopic)
                                             .doOnComplete(() -> timerStart.stop(processEventTimer));
-                                }).subscribeOn(Schedulers.get(moduleContext).newThread());
+                                }).subscribeOn(Schedulers.io());
                             })
                             .subscribe(() -> handleOnComplete(messageConsumer),
                                     ex -> logExceptionForConsumer(ex, messageConsumer));
-                    defaultLogger.debug("Registered event handler [{}] @ [{}]", topic, address);
+                    defaultLogger.trace("Registered event handler [{}] @ [{}]", topic, address);
 
                     return messageConsumer;
                 })
@@ -334,8 +324,16 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
     private Maybe<DnpIntermediateRequest<String>> extractHeadersAndBuildContext(Message<String> event, String topic) {
         return eventUtils.getHeadersFromEB(event)
+                .flatMap(this::appendChildLicensePlate)
                 .doOnSuccess(hdr -> CallStackUtils.pushEventToCallStack(moduleContext, createLogger(hdr), hdr))
                 .flatMap(headerV2 -> createIntermediateRequest(event, headerV2, topic));
+    }
+
+    private Maybe<HeadersInternalRequestHeaderV2> appendChildLicensePlate(HeadersInternalRequestHeaderV2 header) {
+        return Maybe.fromCallable(() -> {
+            LogLicensePlate logLicensePlate = new LogLicensePlate(header.getLicensePlate());
+            return header.withLicensePlate(logLicensePlate.generateChildLicensePlate());
+        });
     }
 
     private Maybe<DnpIntermediateRequest<String>> createIntermediateRequest(Message<String> event,
@@ -398,7 +396,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .map(EventHeaders::eventTopic)
                 .filter(StringUtils::isNotEmpty)
                 .map(eventTopic -> {
-                    String errMsg = className + " can not handle event '" + eventTopic + "': Failed to match topic";
+                    String errMsg = className + " can not handle event '" + eventTopic + "': Failed to match topic: "
+                            + topic;
                     contextPayload.getLeft().log().warn(errMsg);
                     return exceptionUtils.createDnpError(new BadRequestException(errMsg), event, topic);
                 })
@@ -450,7 +449,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                                                               String topic) {
 
         return Single.just(input)
-                .observeOn(Schedulers.get(moduleContext).io())
+                .observeOn(Schedulers.io())
                 .doOnSuccess(in -> logRequest(in.context().log(), topic, request))
                 .flatMap(in -> handleEvent(in, request, topic))
                 .doOnSuccess(req -> {
@@ -466,10 +465,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     protected abstract Single<DnpIntermediateRequest<V>> handleEvent(DnpIntermediateRequest<String> input,
                                                                      T request,
                                                                      String topic);
-
-    protected String getPolicyName(DnpIntermediateRequest<String> input) {
-        return input.context().headers().event().appName().replace("-", ".");
-    }
 
     protected Single<DnpIntermediateRequest<V>> handleException(DnpIntermediateRequest<String> input, Throwable err,
                                                                 String topic) {
@@ -587,6 +582,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .withLocalizationCode(eventHeaders.localizationCode())
                 .withOwnerId(eventHeaders.ownerId())
                 .withProcessNetworkId(eventHeaders.processNetworkId())
+                .withPartnerNetworkNodeId(eventHeaders.partnerNetworkNodeId())
+                .withBusinessObjectTypeId(eventHeaders.businessObjectTypeId())
                 .withContextualOwner(eventHeaders.contextualOwner());
 
         DeliveryOptions options = new DeliveryOptions();

@@ -28,18 +28,23 @@ public class GenericQueryEventHandlerRx extends GenericEventHandlerRx {
 
         var wvClient = new WvClientRx(context);
         return wvClient.query(event, schemaId)
-                .map(this::buildResponse)
+                .map(GenericQueryEventHandlerRx::buildReadGenericTLObjectResponse)
                 .doOnError(ex -> logError(context, ex));
     }
 
-    private GenericTLObject buildResponse(ReadResult readResult) {
+    /**
+     * Builds the read generic TL Object response.
+     * @param readResult - The TLDB read result.
+     * @return the generic TL Object.
+     */
+    private static GenericTLObject buildReadGenericTLObjectResponse(ReadResult readResult) {
         return new GenericTLObject()
                 .with("documents", convertDocuments(readResult.documents()))
                 .with("facets", readResult.facets())
                 .with("pagingInfo", readResult.pagingInfo());
     }
 
-    private List<GenericTLObject> convertDocuments(List<? extends ReadResultEntry> documents) {
+    private static List<GenericTLObject> convertDocuments(List<? extends ReadResultEntry> documents) {
         return documents.stream()
                 .map(doc -> {
                     GenericTLObject newDoc = new GenericTLObject();
@@ -51,12 +56,12 @@ public class GenericQueryEventHandlerRx extends GenericEventHandlerRx {
                 .collect(Collectors.toList());
     }
 
-    private void setMetadata(GenericTLObject doc, Object value) {
+    private static void setMetadata(GenericTLObject doc, Object value) {
         Json.convertValue(value, TypeReferences.MAP_STRING_OBJECT)
                 .onSuccess(map -> doc.put("metadata", map));
     }
 
-    private void setPayload(GenericTLObject doc, String payload) {
+    private static void setPayload(GenericTLObject doc, String payload) {
         Json.decodeValue(payload, TypeReferences.MAP_STRING_OBJECT)
                 .onSuccess(map -> doc.put("payload", map));
     }

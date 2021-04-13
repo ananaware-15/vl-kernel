@@ -18,6 +18,10 @@
         {
           "packageName": "com.tracelink.dnp.sdk",
           "logLevel": "DEBUG"
+        },
+        {
+          "packageName": "com.tracelink.wv.utils",
+          "logLevel": "DEBUG"
         }
       ]
     }

@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.eventClient;
 
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
@@ -12,8 +11,6 @@ import com.tracelink.dnp.sdk.annotations.testCases.schema.FooBarSchema;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloResponseSchema;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloSchema;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
-import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -23,6 +20,7 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.eventClient.testClasses.BootVerticle;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -40,6 +38,7 @@ import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.spi.cluster.ignite.IgniteClusterManager;
 import org.apache.commons.lang3.reflect.FieldUtils;
+import org.apache.commons.lang3.tuple.Pair;
 import org.apache.curator.test.TestingServer;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -47,6 +46,7 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mockito;
+import org.powermock.api.mockito.PowerMockito;
 import org.testcontainers.shaded.org.apache.commons.io.IOUtils;
 
 import java.io.IOException;
@@ -63,6 +63,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
@@ -72,6 +73,7 @@ import static org.hamcrest.Matchers.startsWith;
 import static org.hamcrest.junit.MatcherAssert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.powermock.api.mockito.PowerMockito.mock;
+import static org.powermock.api.mockito.PowerMockito.when;
 
 @RunWith(VertxUnitRunner.class)
 public class TLEventBusClientTest {
@@ -79,12 +81,12 @@ public class TLEventBusClientTest {
     private static final List<String> SYSTEM_PROPERTIES =
             Arrays.asList("local", "disableRouting", "skipVaultInit", "debugVaultInst");
     private static Vertx vertx;
-    private static TLOpaClient opaClient;
     private ModuleContext moduleContext;
-    private PrefixLookupManager prefixLookupManager;
+    private PrefixLookupManagerVertex prefixLookupManager;
     private ContextLogger contextLogger;
     private static String deploymentId;
     private static TestingServer zkServer;
+
 
     @BeforeClass
     public static void before() {
@@ -95,7 +97,6 @@ public class TLEventBusClientTest {
 
         SYSTEM_PROPERTIES.forEach(prop -> System.setProperty(prop, "true"));
         Try.run(() -> zkServer = new TestingServer(2181, true));
-        opaClient = mock(TLOpaClient.class);
     }
 
     @AfterClass
@@ -147,9 +148,15 @@ public class TLEventBusClientTest {
         //Clearing the ApplicationHealthCheck INSTANCE in case it was already initialized.
         Try.run(() -> FieldUtils.writeDeclaredStaticField(ApplicationHealthCheck.class, "INSTANCE", null, true));
         ApplicationHealthCheck.init(vertx.getDelegate(), 60000L);
-        prefixLookupManager = Mockito.mock(PrefixLookupManagerVertex.class);
+        prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);
+        when(prefixLookupManager.resolvePrefix(any(), any()))
+                .thenAnswer(inv -> {
+                    HeadersInternalRequestHeaderV2 hdr = inv.getArgument(0);
+                    String appName = hdr.getContext().getAppName();
+                    return Single.just(Pair.of(hdr, appName + ":"));
+                });
 
-        Mockito.when(prefixLookupManager.getPrefix(any(), any(), any())).thenReturn(Single.just(moduleContext.getPrefix()));
+        PrefixLookupRegistry.setPrefixLookupManager(prefixLookupManager);
 
         VaultKeyLoader vaultKeyLoader = Mockito.mock(VaultKeyLoader.class);
         KeyPair keyPair = Keys.keyPairFor(SignatureAlgorithm.RS256);
@@ -275,8 +282,6 @@ public class TLEventBusClientTest {
                 .withModuleContext(moduleContext)
                 .withLogger(contextLogger)
                 .withVaultKeyLoader(mock(VaultKeyLoader.class))
-                .withOpaClient(opaClient)
-                .withPolicyLoader(mock(TLPolicyLoader.class))
                 .withHeader(headers)
                 .withMemcachedClientDelegateMap(Maps.newHashMap())
                 .withConfig(new com.tracelink.dnp.utils.parser.JsonObject())

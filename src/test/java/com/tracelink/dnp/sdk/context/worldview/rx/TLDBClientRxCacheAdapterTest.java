@@ -144,7 +144,7 @@ public class TLDBClientRxCacheAdapterTest {
     public void testGetWithLoader() {
         TLDBClientRxCacheAdapterImpl.Builder builder = TLDBClientRxCacheAdapter.builder();
         tldbClientRxCacheAdapter = builder.withWvCachingEnabled(true)
-                                          .withTldbDataCacheConfig(getCacheConfig(true))
+                                          .withWvCacheConfig(getCacheConfig(true, false))
                                           .withLogger(logger)
                                           .withMemcachedClient(memcachedClientRx)
                                           .withMetricRegistry(metricRegistry).build();
@@ -202,10 +202,11 @@ public class TLDBClientRxCacheAdapterTest {
         Assert.assertNull(err1[0]);
     }
     
-    private TLDBDataCacheConfig getCacheConfig(boolean cacheEnabled) {
+    private WvCacheConfig getCacheConfig(boolean dataCacheEnabled, boolean queryCacheEnabled) {
         JsonObject configMap = JsonObject.fromJson(CONFIG_MAP).get();
-        configMap.put("enableTLDBDataCache",cacheEnabled);
-        TLDBDataCacheConfig dataCacheConfig = TLDBDataCacheConfig.builder().from(configMap).build();
+        configMap.put("enableTLDBDataCache",dataCacheEnabled);
+        configMap.put("enableTLDBQueryCache",queryCacheEnabled);
+        WvCacheConfig dataCacheConfig = WvCacheConfig.builder().from(configMap).build();
         return dataCacheConfig;
     }
 
@@ -215,7 +216,7 @@ public class TLDBClientRxCacheAdapterTest {
         CacheInvalidator cacheInvalidator = CacheInvalidator.newInstance(this.logger);
 
         tldbClientRxCacheAdapter = builder.withWvCachingEnabled(true)
-                                          .withTldbDataCacheConfig(getCacheConfig(true))
+                                          .withWvCacheConfig(getCacheConfig(true, false))
                                           .withLogger(logger)
                                           .withMemcachedClient(memcachedClientRx)
                                           .withCacheInvalidator(cacheInvalidator)
@@ -256,14 +257,14 @@ public class TLDBClientRxCacheAdapterTest {
         CacheInvalidator cacheInvalidator = CacheInvalidator.newInstance(this.logger);
 
         tldbClientRxCacheAdapter = builder.withWvCachingEnabled(true)
-                                          .withTldbDataCacheConfig(getCacheConfig(true))
+                                          .withWvCacheConfig(getCacheConfig(true, false))
                                           .withLogger(logger)
                                           .withMemcachedClient(memcachedClientRx)
                                           .withCacheInvalidator(cacheInvalidator)
                                           .withMetricRegistry(metricRegistry).build();
 
         Completable completable = Completable.complete();
-        when(memcachedClientRx.delete(Mockito.anyString())).thenReturn(completable);
+        when(memcachedClientRx.lockAndDelete(Mockito.anyString())).thenReturn(completable);
 
         //now try with legit keys - no errors
         //try with empty string first - should get EmptyResult
@@ -291,9 +292,9 @@ public class TLDBClientRxCacheAdapterTest {
         for (int i = 0; i < 3; i++) {
             Assert.assertTrue(results.get(i).getEffectiveKey().equals(keysToInvalidate.get(i)));
         }
-        Mockito.verify(memcachedClientRx,times(1)).delete("wv:abc#1");
-        Mockito.verify(memcachedClientRx,times(1)).delete("wv:abc#2");
-        Mockito.verify(memcachedClientRx,times(1)).delete("wv:abc#3");
+        Mockito.verify(memcachedClientRx,times(1)).lockAndDelete("wv:abc#1");
+        Mockito.verify(memcachedClientRx,times(1)).lockAndDelete("wv:abc#2");
+        Mockito.verify(memcachedClientRx,times(1)).lockAndDelete("wv:abc#3");
 
         Assert.assertEquals(Double.valueOf(3), getNumDeleteHits(metricRegistry));
         Assert.assertEquals(Double.valueOf(0), getNumDeleteErrors(metricRegistry));
@@ -305,14 +306,14 @@ public class TLDBClientRxCacheAdapterTest {
         CacheInvalidator cacheInvalidator = CacheInvalidator.newInstance(this.logger);
 
         tldbClientRxCacheAdapter = builder.withWvCachingEnabled(true)
-                                          .withTldbDataCacheConfig(getCacheConfig(true))
+                                          .withWvCacheConfig(getCacheConfig(true, false))
                                           .withLogger(logger)
                                           .withMemcachedClient(memcachedClientRx)
                                           .withCacheInvalidator(cacheInvalidator)
                                           .withMetricRegistry(metricRegistry).build();
 
         Completable completable = Completable.complete();
-        when(memcachedClientRx.delete(Mockito.anyString())).thenReturn(completable);
+        when(memcachedClientRx.lockAndDelete(Mockito.anyString())).thenReturn(completable);
 
         //now try with legit key - and error thrown by the cacheInvalidator
         List<String> keysToInvalidate = null;
@@ -321,7 +322,7 @@ public class TLDBClientRxCacheAdapterTest {
         Object err1[] = {null};
 
         //the error to throw on the 2nd record
-        when(memcachedClientRx.delete("wv:abc#2")).thenThrow(RuntimeException.class);
+        when(memcachedClientRx.lockAndDelete("wv:abc#2")).thenThrow(RuntimeException.class);
 
         keysToInvalidate = List.of("wv:abc#1", "wv:abc#2", "wv:abc#3");
         List<CacheInvalidator.Result> results2 = new ArrayList<>();
@@ -347,9 +348,9 @@ public class TLDBClientRxCacheAdapterTest {
         Assert.assertEquals("wv:abc#2", results2.get(1).getEffectiveKey());
         Assert.assertEquals(Boolean.FALSE, results2.get(1).getSuccess());
         Assert.assertTrue(results2.get(1).getThrowable() instanceof RuntimeException);
-        Mockito.verify(memcachedClientRx,times(1)).delete("wv:abc#1");
-        Mockito.verify(memcachedClientRx,times(1)).delete("wv:abc#2");
-        Mockito.verify(memcachedClientRx,times(1)).delete("wv:abc#3");
+        Mockito.verify(memcachedClientRx,times(1)).lockAndDelete("wv:abc#1");
+        Mockito.verify(memcachedClientRx,times(1)).lockAndDelete("wv:abc#2");
+        Mockito.verify(memcachedClientRx,times(1)).lockAndDelete("wv:abc#3");
         Assert.assertEquals(Double.valueOf(2), getNumDeleteHits(metricRegistry));
         Assert.assertEquals(Double.valueOf(1), getNumDeleteErrors(metricRegistry));
     }
@@ -388,7 +389,7 @@ public class TLDBClientRxCacheAdapterTest {
     public void testDeleteFromCache_withCacheEnabled_withDeleteError() {
         TLDBClientRxCacheAdapterImpl.Builder builder = TLDBClientRxCacheAdapter.builder();
         tldbClientRxCacheAdapter = builder.withWvCachingEnabled(true)
-                                          .withTldbDataCacheConfig(getCacheConfig(true))
+                                          .withWvCacheConfig(getCacheConfig(true, false))
                                           .withLogger(logger)
                                           .withMemcachedClient(memcachedClientRx)
                                           .withCacheInvalidator(CacheInvalidator.newInstance(logger))
@@ -399,9 +400,9 @@ public class TLDBClientRxCacheAdapterTest {
         List<Map<String,String>> cacheValues = this.getTestCacheValues(testReadResult.readResult);
 
         //succeed on the 1st and 3rd document, make fail on second 1.
-        when(memcachedClientRx.delete(Mockito.eq(testReadResult.pkForEntry(0)))).thenReturn(Completable.complete());
-        when(memcachedClientRx.delete(Mockito.eq(testReadResult.pkForEntry(1)))).thenReturn(Completable.error(new RuntimeException("oops")));
-        when(memcachedClientRx.delete(Mockito.eq(testReadResult.pkForEntry(2)))).thenReturn(Completable.complete());
+        when(memcachedClientRx.lockAndDelete(Mockito.eq(testReadResult.pkForEntry(0)))).thenReturn(Completable.complete());
+        when(memcachedClientRx.lockAndDelete(Mockito.eq(testReadResult.pkForEntry(1)))).thenReturn(Completable.error(new RuntimeException("oops")));
+        when(memcachedClientRx.lockAndDelete(Mockito.eq(testReadResult.pkForEntry(2)))).thenReturn(Completable.complete());
 
         Object out1[] = {null};
         Object err1[] = {null};

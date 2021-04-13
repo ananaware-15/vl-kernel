@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.events.impl;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.exceptions.DnpException;
-import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.reactivex.core.eventbus.Message;
 import org.apache.commons.lang3.StringUtils;
 

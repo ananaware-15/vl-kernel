@@ -16,6 +16,9 @@ function handleEvent(context, event) {
         case 'number':
             return getNumber(config, key, subKey);
 
+        case 'boolean':
+            return getBoolean(config, key, subKey);
+
         case 'object':
             return getObject(config, key, subKey);
 
@@ -42,6 +45,15 @@ function getNumber(config, key, subKey) {
         'key': config.getNumber(key, defaultVal),
         'subKey': config.getNumber(subKey, defaultVal),
         'missing': config.getNumber('invalidPath', defaultVal)
+    };
+}
+
+function getBoolean(config, key, subKey) {
+    var defaultVal = true;
+    return {
+        'key': config.getBoolean(key, defaultVal),
+        'subKey': config.getBoolean(subKey, defaultVal),
+        'missing': config.getBoolean('invalidPath', defaultVal)
     };
 }
 

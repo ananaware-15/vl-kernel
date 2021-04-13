@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.handlers.events;
 
-import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -8,7 +7,6 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
@@ -18,29 +16,23 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
-
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
 import java.util.Map;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
 @SuppressWarnings("rawtypes")
 public class ProcessorTestHelper {
 
-    private static final ExecutorService threadPool = Executors.newFixedThreadPool(20);
     private static Vertx defaultVertx;
     private static JsonObject defaultConfig;
     private static VaultKeyLoader vaultKeyLoader;
-    private static TLOpaClient opaClient;
     private static Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
 
     static void init(Vertx vertx, JsonObject config, VaultKeyLoader vaultKeyLoader,
-                     TLOpaClient opaClient,
                      Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap) {
         defaultConfig = config;
         defaultVertx = vertx;
@@ -67,7 +59,6 @@ public class ProcessorTestHelper {
                                                    JsonObject config) {
         return new DnpEventProcessorBuilder()
                 .withVertx(vertx)
-                .withOpaClient(opaClient)
                 .withModuleConfig(config)
                 .withModuleContext(buildModuleContext())
                 .withLicensePlate("12345")
@@ -97,7 +88,6 @@ public class ProcessorTestHelper {
                                                      JsonObject config) {
         return new DnpEventProcessorBuilder()
                 .withVertx(vertx)
-                .withOpaClient(opaClient)
                 .withModuleConfig(config)
                 .withModuleContext(buildModuleContext())
                 .withLicensePlate("12345")

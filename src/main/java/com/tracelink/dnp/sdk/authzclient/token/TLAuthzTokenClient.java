@@ -1,13 +1,20 @@
 package com.tracelink.dnp.sdk.authzclient.token;
 
 import com.google.common.collect.Sets;
+import com.tracelink.dnp.api.context.headers.membership.ApplicationMembership;
+import com.tracelink.dnp.api.context.headers.membership.CompanyMembership;
+import com.tracelink.dnp.api.context.headers.membership.ProcessNetworkMembership;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.vault.PublicKeyFactory;
+import com.tracelink.dnp.sdk.context.headers.membership.ApplicationMembershipImpl;
+import com.tracelink.dnp.sdk.context.headers.membership.CompanyMembershipImpl;
+import com.tracelink.dnp.sdk.context.headers.membership.ProcessNetworkMembershipImpl;
 import com.tracelink.dnp.sdk.exceptions.InternalKeyMismatchException;
 import com.tracelink.dnp.sdk.exceptions.UnauthorizedException;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.jsonwebtoken.ExpiredJwtException;
@@ -20,10 +27,13 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.security.PublicKey;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 /**
  * The Authorization Token Client.
@@ -59,6 +69,9 @@ public class TLAuthzTokenClient {
     private Map<Pair<String, String>, Set<String>> appOwnerAppNameNetworkNodeIdsMap = new ConcurrentHashMap<>();
     private Map<String, Set<String>> processNetworkIdNetworkNodeIdsMap = new ConcurrentHashMap<>();
     private JsonObject authzClaims = new JsonObject();
+    private List<CompanyMembership> companyMemberships = new ArrayList<>();
+    private List<ApplicationMembership> applicationMemberships = new ArrayList<>();
+    private List<ProcessNetworkMembership> processNetworkMemberships = new ArrayList<>();
     private VaultKeyLoader vaultKeyLoader;
 
     /**
@@ -66,7 +79,7 @@ public class TLAuthzTokenClient {
      *
      * @param cachedKeyFactory  - Public key factory that supplies a cached key
      * @param refreshKeyFactory - Public key factory that supplies a refreshed key
-     * @param vaultKeyLoader - the vault key loader
+     * @param vaultKeyLoader    - the vault key loader
      * @param logger            - The context logger
      */
     public TLAuthzTokenClient(PublicKeyFactory cachedKeyFactory,
@@ -141,6 +154,33 @@ public class TLAuthzTokenClient {
     }
 
     /**
+     * Get the list of Company Memberships from the Authz token claims.
+     *
+     * @return The list of Company Memberships.
+     */
+    public List<CompanyMembership> getCompanyMemberships() {
+        return companyMemberships;
+    }
+
+    /**
+     * Get the list of Application Memberships from the Authz token claims.
+     *
+     * @return The list of Application Memberships.
+     */
+    public List<ApplicationMembership> getApplicationMemberships() {
+        return applicationMemberships;
+    }
+
+    /**
+     * Get the list of Process Network Memberships from the Authz token claims.
+     *
+     * @return The list of Process Network Memberships.
+     */
+    public List<ProcessNetworkMembership> getProcessNetworkMemberships() {
+        return processNetworkMemberships;
+    }
+
+    /**
      * Get the entirety of the AuthZ token claims.
      *
      * @return AuthZ claims
@@ -209,7 +249,7 @@ public class TLAuthzTokenClient {
 
                             // NOTE: A user should never be associated with more than one company.
                             if (companiesInfo != null && companiesInfo.size() > 1) {
-                                defaultLogger.error("Authz Token contains more than one company information. "
+                                defaultLogger.warn("Authz Token contains more than one company information. "
                                         + "User id: " + userId);
                                 throw new InternalServerErrorException(
                                         "Authz Token contains more than one company information");
@@ -227,6 +267,22 @@ public class TLAuthzTokenClient {
                             JsonArray companyMembershipsInfo = authzToken.getJsonArray(
                                     TOKEN_V2_COMPANY_MEMBERSHIPS);
 
+                            // Store deserialized CompanyMemberships to expose via context
+                            companyMemberships = companyMembershipsInfo
+                                    .stream()
+                                    .map(membership -> Json.convertValue(membership,
+                                            com.tracelink.dnp.pojos.authorization.tokenv2
+                                                    .CompanyMembership.class)
+                                            .getOrElseGet(ex -> {
+                                                defaultLogger.error(
+                                                        "Failed to deserialize CompanyMembership {}", membership);
+                                                return new com.tracelink.dnp.pojos.authorization.tokenv2
+                                                        .CompanyMembership();
+                                            })
+                                    )
+                                    .map(CompanyMembershipImpl::from)
+                                    .collect(Collectors.toList());
+
                             // NOTE: A user should never be associated with more than one company.
                             if (companyMembershipsInfo != null && companyMembershipsInfo.size() > 1) {
                                 defaultLogger.error("Authz Token contains more than one company information. "
@@ -240,7 +296,7 @@ public class TLAuthzTokenClient {
                                 networkNodeId = StringUtils.EMPTY;
                             } else {
                                 networkNodeId = StringUtils.defaultString(companyMembershipsInfo.getJsonObject(0)
-                                    .getString(TOKEN_V2_NETWORK_NODE_ID));
+                                        .getString(TOKEN_V2_NETWORK_NODE_ID));
                             }
                         }
                     }
@@ -260,12 +316,12 @@ public class TLAuthzTokenClient {
                                     if (membershipObj.getBoolean(MEMBERSHIP_ACTIVE, false)) {
                                         String appOwnerId = membershipObj.getString(MEMBERSHIP_APP_OWNER, null);
                                         String appName = membershipObj.getString(MEMBERSHIP_APP_NAME, null);
-                                        String partnerNodeId
+                                        String partnerNetworkNodeId
                                                 = membershipObj.getString(MEMBERSHIP_NETWORK_NODE_ID, null);
-                                        if (appOwnerId != null && appName != null && partnerNodeId != null) {
+                                        if (appOwnerId != null && appName != null && partnerNetworkNodeId != null) {
                                             Set<String> nwkNodeIdSet = appOwnerAppNameNetworkNodeIdsMap.computeIfAbsent(
                                                     Pair.of(appOwnerId, appName), key -> Sets.newHashSet());
-                                            nwkNodeIdSet.add(partnerNodeId);
+                                            nwkNodeIdSet.add(partnerNetworkNodeId);
                                         }
                                     }
                                 }
@@ -273,20 +329,31 @@ public class TLAuthzTokenClient {
                     } else if (authzToken.containsKey(TOKEN_V2_APP_MEMBERSHIPS)) {
                         // NOTE: TLNK-25135: Authz Token V2
                         JsonArray appMemberships = authzToken.getJsonArray(TOKEN_V2_APP_MEMBERSHIPS);
-                        appMemberships.forEach(
-                                appMembership -> {
-                                    JsonObject membershipObj = (JsonObject) appMembership;
+                        applicationMemberships = appMemberships
+                                .stream() // Store deserialized ApplicationMemberships to expose via context
+                                .peek(membership -> {
+                                    JsonObject membershipObj = (JsonObject) membership;
                                     String appOwnerId
                                             = membershipObj.getString(TOKEN_V2_APP_OWNER_NETWORK_NODE_ID, null);
                                     String appName = membershipObj.getString(MEMBERSHIP_APP_NAME, null);
-                                    String partnerNodeId = membershipObj.getString(MEMBERSHIP_NETWORK_NODE_ID, null);
-                                    if (appOwnerId != null && appName != null && partnerNodeId != null) {
+                                    String partnerNetworkNodeId = membershipObj.getString(MEMBERSHIP_NETWORK_NODE_ID,
+                                            null);
+                                    if (appOwnerId != null && appName != null && partnerNetworkNodeId != null) {
                                         Set<String> nwkNodeIdSet = appOwnerAppNameNetworkNodeIdsMap.computeIfAbsent(
                                                 Pair.of(appOwnerId, appName), key -> Sets.newHashSet());
-                                        nwkNodeIdSet.add(partnerNodeId);
+                                        nwkNodeIdSet.add(partnerNetworkNodeId);
                                     }
-                                }
-                        );
+                                })
+                                .map(membership -> Json.convertValue(membership,
+                                        com.tracelink.dnp.pojos.authorization.tokenv2.ApplicationMembership.class)
+                                        .getOrElseGet(ex -> {
+                                            defaultLogger.error(
+                                                    "Failed to deserialize ApplicationMembership {}", membership);
+                                            return new com.tracelink.dnp.pojos.authorization.tokenv2
+                                                    .ApplicationMembership();
+                                        }))
+                                .map(ApplicationMembershipImpl::from)
+                                .collect(Collectors.toList());
                     }
                     return token;
                 });
@@ -297,18 +364,28 @@ public class TLAuthzTokenClient {
             .mapTry(token -> {
                 if (authzToken.containsKey(TOKEN_V2_PROCESS_NETWORK_MEMBERSHIPS)) {
                     JsonArray processNetworkMemberships = authzToken.getJsonArray(TOKEN_V2_PROCESS_NETWORK_MEMBERSHIPS);
-                    processNetworkMemberships.forEach(
-                            membership -> {
+                    this.processNetworkMemberships = processNetworkMemberships
+                            .stream()
+                            .peek(membership -> {
                                 JsonObject membershipObj = (JsonObject) membership;
                                 String processNetworkId = membershipObj.getString(TOKEN_V2_PROCESS_NETWORK_ID, null);
-                                String partnerNodeId = membershipObj.getString(MEMBERSHIP_NETWORK_NODE_ID, null);
-                                if (processNetworkId != null && partnerNodeId != null) {
+                                String partnerNetworkNodeId = membershipObj.getString(MEMBERSHIP_NETWORK_NODE_ID, null);
+                                if (processNetworkId != null && partnerNetworkNodeId != null) {
                                     Set<String> nwkNodeIdSet = processNetworkIdNetworkNodeIdsMap.computeIfAbsent(
                                             processNetworkId, key -> Sets.newHashSet());
-                                    nwkNodeIdSet.add(partnerNodeId);
+                                    nwkNodeIdSet.add(partnerNetworkNodeId);
                                 }
-                        }
-                    );
+                            })
+                            .map(membership -> Json.convertValue(membership,
+                                    com.tracelink.dnp.pojos.authorization.tokenv2.ProcessNetworkMembership.class)
+                                    .getOrElseGet(ex -> {
+                                        defaultLogger.error(
+                                                "Failed to deserialize ApplicationMembership {}", membership);
+                                        return new com.tracelink.dnp.pojos.authorization.tokenv2
+                                                .ProcessNetworkMembership();
+                                    }))
+                            .map(ProcessNetworkMembershipImpl::from)
+                            .collect(Collectors.toList());
                 }
                 return token;
             });

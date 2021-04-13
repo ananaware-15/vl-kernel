@@ -4,8 +4,6 @@ import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
-import com.tracelink.dnp.sdk.authzclient.policy.TLPolicyLoader;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.FileMonitor;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
@@ -26,7 +24,6 @@ import org.apache.commons.lang3.ObjectUtils;
 
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ExecutorService;
 import java.util.function.Function;
 
 import static java.util.Objects.isNull;
@@ -44,8 +41,6 @@ public class DnpEventProcessorBuilder {
     private FileMonitor fileMonitor;
     private ModuleContext moduleContext;
     private VaultKeyLoader vaultKeyLoader;
-    private TLOpaClient opaClient;
-    private TLPolicyLoader policyLoader;
     private Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
     private String prefix;
 
@@ -130,18 +125,8 @@ public class DnpEventProcessorBuilder {
         return this;
     }
 
-    public DnpEventProcessorBuilder withPolicyLoader(TLPolicyLoader policyLoader) {
-        this.policyLoader = policyLoader;
-        return this;
-    }
-
     public DnpEventProcessorBuilder withModuleContext(ModuleContext moduleContext) {
         this.moduleContext = moduleContext;
-        return this;
-    }
-
-    public DnpEventProcessorBuilder withOpaClient(TLOpaClient opaClient) {
-        this.opaClient = opaClient;
         return this;
     }
 
@@ -189,14 +174,6 @@ public class DnpEventProcessorBuilder {
 
     public VaultKeyLoader getVaultKeyLoader() {
         return vaultKeyLoader;
-    }
-
-    public TLOpaClient getOpaClient() {
-        return opaClient;
-    }
-
-    public TLPolicyLoader getPolicyLoader() {
-        return policyLoader;
     }
 
     public Map<WVCacheConfigurationSettings, MemcachedClientDelegate> getMemcachedClientDelegateMap() {
@@ -305,12 +282,6 @@ public class DnpEventProcessorBuilder {
                 }
                 if (isNull(vaultKeyLoader)) {
                     missing.add("vaultKeyLoader");
-                }
-                if (isNull(opaClient)) {
-                    missing.add("opaClient");
-                }
-                if (isNull(policyLoader)) {
-                    missing.add("policyLoader");
                 }
                 if (isNull(memcachedClientDelegateMap)) {
                     missing.add("memcachedClientDelegateMap");

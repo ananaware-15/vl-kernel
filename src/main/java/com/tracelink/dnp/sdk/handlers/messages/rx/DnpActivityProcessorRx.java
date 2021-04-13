@@ -11,48 +11,31 @@ package com.tracelink.dnp.sdk.handlers.messages.rx;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
-import com.tracelink.dnp.api.handlers.messages.rx.TLActivityMessageHandlerRx;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseActivityProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.sdk.mpf.utils.ActivityMessageUtils;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
-import io.vertx.reactivex.core.Vertx;
-
-import java.util.concurrent.ExecutorService;
 
 /**
  * The class for reactive activity processor
  */
-public class DnpActivityProcessorRx extends DnpBaseActivityProcessor {
-
-    private final TLActivityMessageHandlerRx activityMessageHandler;
+public class DnpActivityProcessorRx extends DnpBaseActivityProcessor implements DnpMessageProcessorRx {
 
     /**
      * The constructor method for DnpActivityProcessorRx
      *
-     * @param vertx                  - vertx
-     * @param threadPool             - thread pool to execute non-reactive message handlers
-     * @param moduleConfig           - module configs
-     * @param moduleContext          - module context
-     * @param activityMessageHandler - activity message handler
-     * @param licensePlate           - license plate
+     * @param builder                  - DnpMessageProcessorBuilder
      */
-    public DnpActivityProcessorRx(Vertx vertx,
-                                  ExecutorService threadPool,
-                                  JsonObject moduleConfig,
-                                  ModuleContext moduleContext,
-                                  TLActivityMessageHandlerRx activityMessageHandler,
-                                  String licensePlate) {
+    public DnpActivityProcessorRx(DnpMessageProcessorBuilder builder) {
 
-        super(vertx, threadPool, moduleConfig, moduleContext, licensePlate);
-        this.activityMessageHandler = activityMessageHandler;
+        super(builder);
         initMessageServiceAndType();
     }
 
@@ -63,19 +46,24 @@ public class DnpActivityProcessorRx extends DnpBaseActivityProcessor {
      */
     @Override
     protected Try<TLMessageHandler> getAnnotationInformation() {
-        return AnnotationProcessor.getAnnotation(activityMessageHandler.getClass(), TLMessageHandler.class);
+        return AnnotationProcessor.getAnnotation(activityMessageHandlerRx.getClass(), TLMessageHandler.class);
     }
 
     @Override
     protected Single<TLActivityMessageReturnSuccess> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
-        return mpfIntermidateMessage.getContext()
+        return verifyPolicy(moduleConfig, getName(), defaultLogger,
+                mpfIntermidateMessage, mpfIntermidateMessage.getPayload())
+                .filter(val -> val)
+                .switchIfEmpty(Single.error(new ForbiddenException("Unauthorized to execute the action")))
+            .flatMap(x -> mpfIntermidateMessage.getContext()
                 .switchIfEmpty(Single.error(new MPFInternalServerErrorException("Fail to get DnpContextRx")))
                 .map(DnpContextRx.class::cast)
-                .flatMap(dnpContextRx -> Try.of(() -> activityMessageHandler.processMessage(dnpContextRx, mpfContext,
+                .flatMap(dnpContextRx -> Try.of(() -> activityMessageHandlerRx.processMessage(dnpContextRx, mpfContext,
                         mpfIntermidateMessage.getPayload()))
                         .getOrElseGet(err -> Single.error(new MessageProcessException(err.getMessage(), err)))
                         .flatMap(ActivityMessageUtils.handleActivityMessageReturn())
-                );
+                ));
     }
+
 }

@@ -272,7 +272,7 @@ public class TLS3ClientImpl implements com.tracelink.dnp.api.context.S3Client {
                         .build();
 
                 RequestBody body = RequestBody.fromInputStream(input, contentLength);
-                
+
                 result = Optional.ofNullable(s3Client.putObject(request, body));
             }
         }
@@ -676,7 +676,9 @@ public class TLS3ClientImpl implements com.tracelink.dnp.api.context.S3Client {
         Try.run(() -> parseBuckets(s3Configuration))
                 .orElseThrow(e -> new Exception("Could not parse buckets for S3 client.", e));
 
-        bucketMap.forEach((key, value) -> contextLogger.info("Bucket: " + key + " => " + value));
+        if (contextLogger.isTraceEnabled()) {
+            bucketMap.forEach((key, value) -> contextLogger.trace("Bucket: " + key + " => " + value));
+        }
 
         archiveBucket = bucketMap.values().stream()
                 .filter(S3BucketConfiguration::getArchiveBucket)
@@ -847,7 +849,7 @@ public class TLS3ClientImpl implements com.tracelink.dnp.api.context.S3Client {
      * Parse an s3:// path into bucket, relative path, and object id.
      * @param s3Path - path to parse
      * @return S3Path containing parsed path
-     * @throws S3Exception - Exception when path of incorrect uri
+     * @throws Exception - Exception when path of incorrect uri
      */
     @Override
     public S3Path parsePath(String s3Path) throws Exception {

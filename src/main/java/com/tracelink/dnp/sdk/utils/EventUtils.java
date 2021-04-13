@@ -415,8 +415,8 @@ public class EventUtils {
                         );
 
 
-        return secretBuilder
-                .flatMap(bld -> authzBuilder)
+        return authzBuilder
+                .flatMap(bld -> secretBuilder)
                 .map(bld -> builder.build());
     }
 
@@ -517,12 +517,12 @@ public class EventUtils {
 
     private Maybe<TLAuthzClient> createTLAuthzClient(ContextLogger contextLogger) {
         return Maybe.defer(() -> TLAuthzTokenFactory.getInstance().getTokenClient(builder)
-                .flatMapMaybe(tokenClient -> createSolutionClient().flatMap(solutionClient ->
+                .flatMapMaybe(tokenClient -> createSolutionClient(contextLogger).flatMap(solutionClient ->
                             new TLAuthzClient(contextLogger, this.builder, tokenClient, solutionClient).initialize()))
                 .doOnError(e -> contextLogger.error("Failed to construct authz client", e)));
     }
 
-    private Maybe<SolutionClientImpl> createSolutionClient() {
+    private Maybe<SolutionClientImpl> createSolutionClient(ContextLogger contextLogger) {
         HeadersInternalRequestHeaderV2 header = builder.getHeader();
         String processNetworkId = header.getProcessNetworkId();
 
@@ -534,7 +534,7 @@ public class EventUtils {
         String disableSolutionIdLookupString =
                 (String) builder.getModuleContext().getConfigMap().get(DISABLE_SOLUTION_ID_LOOKUP_KEY);
         boolean disableSolutionIdLookup = Boolean.parseBoolean(disableSolutionIdLookupString);
-
+        contextLogger.trace("disable SolutionId lookup ? {}", disableSolutionIdLookup);
         if (disableSolutionIdLookup) {
             String solutionId = StringUtils.defaultString(
                     (String) builder.getModuleContext().getConfigMap().get(SOLUTION_ID_KEY));

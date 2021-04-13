@@ -57,8 +57,8 @@ public class ContextLoggerJsTest extends JsTestBase {
         ArgumentCaptor<Throwable> exCaptor;
         {
             msgCaptor = ArgumentCaptor.forClass(String.class);
-            Mockito.verify(contextLogger, Mockito.times(3)).trace(msgCaptor.capture());
-            assertThat(msgCaptor.getAllValues().get(2), is("Hello trace"));
+            Mockito.verify(contextLogger, Mockito.times(1)).trace(msgCaptor.capture());
+            assertThat(msgCaptor.getAllValues().get(0), is("Hello trace"));
 
             msgCaptor = ArgumentCaptor.forClass(String.class);
             argCaptor1 = ArgumentCaptor.forClass(String.class);

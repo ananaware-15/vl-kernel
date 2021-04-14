@@ -54,14 +54,6 @@ public class PropertiesUtils {
     }
 
     /**
-     * Check if Redis connections should be enbaled.
-     * @return redisEnabled
-     */
-    public static boolean redisEnabledLocal() {
-        return getBooleanProperty("redisEnabled", "false");
-    }
-
-    /**
      * Check if disabled shutdown of kernel verticle (special local debug flag)
      * @return disableShutdown
      */

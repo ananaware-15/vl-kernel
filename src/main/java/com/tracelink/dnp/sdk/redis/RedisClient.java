@@ -8,9 +8,7 @@
 
 package com.tracelink.dnp.sdk.redis;
 
-import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.redisclient.api.TLRedisClient;
-import com.tracelink.redisclient.impl.TLRedisClientNoOpImpl;
 import com.tracelink.redisclient.impl.TLRedisClientVertxImpl;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -59,16 +57,12 @@ public class RedisClient {
     }
 
     private Single<TLRedisClient> buildRedisClient() {
-        if (PropertiesUtils.isLocal() && !PropertiesUtils.redisEnabledLocal()) {
-            return Single.just(new TLRedisClientNoOpImpl());
-        } else {
-            return TLRedisClientVertxImpl
-                    .builder(vertx)
-                    .withHost(redisServerAddr)
-                    .withPort(redisServerPort)
-                    .build()
-                    .rxInit();
-        }
+        return TLRedisClientVertxImpl
+                .builder(vertx)
+                .withHost(redisServerAddr)
+                .withPort(redisServerPort)
+                .build()
+                .rxInit();
     }
 
     /**

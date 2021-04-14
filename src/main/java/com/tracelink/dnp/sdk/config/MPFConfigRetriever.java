@@ -27,4 +27,6 @@ public interface MPFConfigRetriever {
     Single<MessageTopic> getConfigForMessageTopic(String messageTopicFQN);
 
     Single<AppMessageInfo> getConfigForAppMesssageInfo(String appName);
+
+    Single<String> getKafkaBootstrapServerAddress();
 }

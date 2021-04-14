@@ -62,7 +62,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 @PrepareForTest({MPFConfigRetrieverRegistry.class, ProducerRegistry.class, KafkaProducer.class, MessageClientBase.class})
 public class JsTestBase extends ContextTestHelper {
-    protected static final long TIMEOUT = 10000;
+    protected static final long TIMEOUT = 15000;
 
     protected static Vertx vertx;
     protected static GraalContextPool contextPool;
@@ -199,7 +199,8 @@ public class JsTestBase extends ContextTestHelper {
                 .withDataspace("default")
                 .withEventName("foo:foo-bar:v1")
                 .withLicensePlate("XXYY")
-                .withFromMethod("pre-foo:pre-foo-bar:v1");
+                .withFromMethod("pre-foo:pre-foo-bar:v1")
+                .withProcessNetworkId("xyz");
     }
 
     protected HeadersInternalResponseHeaderV2 createResponseHeader(String appName) {
@@ -207,7 +208,8 @@ public class JsTestBase extends ContextTestHelper {
                 .withContext(createHeaderContext(appName))
                 .withDataspace("default")
                 .withEventName("foo:foo-bar:v1")
-                .withLicensePlate("XXYY-ZZZZ");
+                .withLicensePlate("XXYY-ZZZZ")
+                .withProcessNetworkId("xyz");
     }
 
     private HeaderContextV2 createHeaderContext(String appName) {

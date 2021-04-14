@@ -153,8 +153,33 @@ public abstract class ClientFactory {
      * @param restHighLevelClient Elasticsearch restHighLevelClient
      * @param esIndexType         Elasticsearch index type
      */
-    public static void createIndexAndAliases(RestHighLevelClient restHighLevelClient, ESIndexTypeEnum esIndexType) {
-        String indexName = BaseElasticsearchClient.getIndexByType(esIndexType);
+    public static void createIndexAndAliases(RestHighLevelClient restHighLevelClient,
+                                             ESIndexTypeEnum esIndexType) {
+
+        createIndexAndAliases(restHighLevelClient, esIndexType, false);
+    }
+
+    /**
+     * Create index and corresponding read and write alias for a given index type
+     *
+     * @param restHighLevelClient Elasticsearch restHighLevelClient
+     * @param esIndexType         Elasticsearch index type
+     * @param isInitialIndex      Does this index use rollover
+     */
+    public static void createIndexAndAliases(RestHighLevelClient restHighLevelClient,
+                                             ESIndexTypeEnum esIndexType,
+                                             boolean isInitialIndex) {
+        String indexName;
+        String indexAltName;
+
+        if (isInitialIndex) {
+            indexName = BaseElasticsearchClient.getIndexByType(esIndexType) + "-000001";
+            indexAltName = indexName + "_alt-000001";
+        } else {
+            indexName = BaseElasticsearchClient.getIndexByType(esIndexType);
+            indexAltName = indexName + "_alt";
+        }
+
         String writeIndexAlias = BaseElasticsearchClient.getIndexAliasByTypeAndAction(esIndexType,
                 ElasticsearchActionType.WRITE);
         String readIndexAlias = BaseElasticsearchClient.getIndexAliasByTypeAndAction(esIndexType,
@@ -167,6 +192,14 @@ public abstract class ClientFactory {
             if (!indexExists) {
                 CreateIndexRequest indexCreateRequest = new CreateIndexRequest(indexName);
                 restHighLevelClient.indices().create(indexCreateRequest, RequestOptions.DEFAULT);
+            }
+
+            GetIndexRequest indexAltGetRequest = new GetIndexRequest(indexAltName);
+            boolean indexAltExists = restHighLevelClient.indices().exists(indexAltGetRequest, RequestOptions.DEFAULT);
+
+            if (!indexAltExists) {
+                CreateIndexRequest indexAltCreateRequest = new CreateIndexRequest(indexAltName);
+                restHighLevelClient.indices().create(indexAltCreateRequest, RequestOptions.DEFAULT);
             }
 
             IndicesAliasesRequest indicesAliasesRequest = new IndicesAliasesRequest();
@@ -233,11 +266,9 @@ public abstract class ClientFactory {
             props.setProperty("jdk.internal.httpclient.disableHostnameVerification", Boolean.TRUE.toString());
 
             String writeOnceIndex = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.WRITE_ONCE);
-            String writeOnceInitialIndex = writeOnceIndex + "-000001";
             String writeOnceIndexTemplate = writeOnceIndex + "_template";
             String writeOncePolicy = writeOnceIndex + "_policy";
             String writeOnceWriteAlias = writeOnceIndex + ElasticsearchActionType.WRITE.getIndexAliasSuffix();
-            String writeOnceReadAlias = writeOnceIndex + ElasticsearchActionType.READ.getIndexAliasSuffix();
 
             String policyUrl = getElasticsearchEndpoint() + "/_opendistro/_ism/policies/" + writeOncePolicy;
             String templateUrl = getElasticsearchEndpoint() + "/_template/" + writeOnceIndexTemplate;
@@ -270,22 +301,24 @@ public abstract class ClientFactory {
 
             if (!writeOnceTemplateExists) {
                 createElasticsearchISMComponent("template", templateUrl);
-
-                CreateIndexRequest createIndexRequest = new CreateIndexRequest(writeOnceInitialIndex)
-                        .alias(new Alias(writeOnceWriteAlias));
-                restHighLevelClient.indices().create(createIndexRequest, RequestOptions.DEFAULT);
-
             } else {
+                // This section is a temporary code to transition from the current state to a state where
+                // we can support rollover and reindex
+                
+                // If a template exists but containing the old alias write_once instead of write_once_read
+                // and rollover_alias value write_once instead of write_once_write, update the template and the indices
+                // pointed by the old index alias
+
+                // TODO: Delete old alias write_once once all services have the version of the SDK that 
+                //  uses separate read and write alias
+
                 GetIndexTemplatesRequest request = new GetIndexTemplatesRequest(writeOnceIndexTemplate);
                 GetIndexTemplatesResponse getTemplatesResponse = restHighLevelClient
                         .indices()
                         .getIndexTemplate(request, RequestOptions.DEFAULT);
 
-                // if the template exists but containing the old alias write_once instead of write_once_read
-                // and rollover_alias write_once instead of write_once_write
                 if (getTemplatesResponse.getIndexTemplates().size() == 1) {
                     if (getTemplatesResponse.getIndexTemplates().get(0).aliases().containsKey(writeOnceIndex)) {
-
                         // 1. Update the template
                         createElasticsearchISMComponent("template", templateUrl);
 
@@ -300,24 +333,12 @@ public abstract class ClientFactory {
                         UpdateSettingsRequest updateSettingsRequest = new UpdateSettingsRequest(writeOnceIndex);
                         updateSettingsRequest.settings(settings);
                         restHighLevelClient.indices().putSettings(updateSettingsRequest, RequestOptions.DEFAULT);
-
-                        // TODO: Delete old alias write_once once all services have the version of the SDK that
-                        //  uses separate read and write alias
-                        IndicesAliasesRequest indicesAliasesRequest = new IndicesAliasesRequest();
-                        AliasActions addWriteAliasAction = new AliasActions(AliasActions.Type.ADD)
-                                .index(writeOnceInitialIndex)
-                                .alias(writeOnceWriteAlias);
-                        AliasActions addReadAliasAction = new AliasActions(AliasActions.Type.ADD)
-                                .index(writeOnceInitialIndex)
-                                .alias(writeOnceReadAlias);
-
-                        indicesAliasesRequest.addAliasAction(addWriteAliasAction);
-                        indicesAliasesRequest.addAliasAction(addReadAliasAction);
-
-                        restHighLevelClient.indices().updateAliases(indicesAliasesRequest, RequestOptions.DEFAULT);
                     }
                 }
             }
+
+            createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE, true);
+
         }).andFinally(() -> {
             final Properties props = System.getProperties();
             props.setProperty("jdk.internal.httpclient.disableHostnameVerification", Boolean.FALSE.toString());

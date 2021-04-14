@@ -101,7 +101,7 @@ import static org.junit.Assert.*;
 /**
  * Tests for the {@link ElasticsearchClientRxImpl} class
  */
-//@Ignore
+@Ignore
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
@@ -166,7 +166,7 @@ public class ElasticsearchClientRxImplTest {
         GetIndexRequest mutableIndexGetRequest = new GetIndexRequest(mutableIndexName);
         assertTrue(restHighLevelClient.indices().exists(mutableIndexGetRequest, RequestOptions.DEFAULT));
 
-        String mutableIndexAltName = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE) + "_alt";
+        String mutableIndexAltName = "alt_" + mutableIndexName;
         GetIndexRequest mutableIndexAltGetRequest = new GetIndexRequest(mutableIndexAltName);
         assertTrue(restHighLevelClient.indices().exists(mutableIndexAltGetRequest, RequestOptions.DEFAULT));
 
@@ -174,7 +174,7 @@ public class ElasticsearchClientRxImplTest {
         GetIndexRequest writeOnceIndexGetRequest = new GetIndexRequest(writeOnceIndexName);
         assertTrue(restHighLevelClient.indices().exists(writeOnceIndexGetRequest, RequestOptions.DEFAULT));
 
-        String writeOnceIndexAltName = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.WRITE_ONCE) + "_alt-000001";
+        String writeOnceIndexAltName = "alt_" + writeOnceIndexName;
         GetIndexRequest writeOnceIndexAltGetRequest = new GetIndexRequest(writeOnceIndexAltName);
         assertTrue(restHighLevelClient.indices().exists(writeOnceIndexAltGetRequest, RequestOptions.DEFAULT));
 

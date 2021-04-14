@@ -20,7 +20,6 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
-import org.elasticsearch.action.admin.indices.alias.Alias;
 import org.elasticsearch.action.admin.indices.alias.IndicesAliasesRequest;
 import org.elasticsearch.action.admin.indices.alias.IndicesAliasesRequest.AliasActions;
 import org.elasticsearch.action.admin.indices.alias.get.GetAliasesRequest;
@@ -174,10 +173,10 @@ public abstract class ClientFactory {
 
         if (isInitialIndex) {
             indexName = BaseElasticsearchClient.getIndexByType(esIndexType) + "-000001";
-            indexAltName = BaseElasticsearchClient.getIndexByType(esIndexType) + "_alt-000001";
+            indexAltName = "alt_" + indexName;
         } else {
             indexName = BaseElasticsearchClient.getIndexByType(esIndexType);
-            indexAltName = BaseElasticsearchClient.getIndexByType(esIndexType) + "_alt";
+            indexAltName = "alt_" + indexName;
         }
 
         String writeIndexAlias = BaseElasticsearchClient.getIndexAliasByTypeAndAction(esIndexType,

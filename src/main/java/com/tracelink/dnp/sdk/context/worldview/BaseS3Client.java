@@ -1130,7 +1130,13 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      */
     protected boolean isDeltaCalculationNeeded(TLCustomizationCache.Customization customization) throws Exception {
         if (Objects.nonNull(customization)) {
-            JsonNode model = ProcessChainUtils.convertToJsonNode(customization.getModel());
+            JsonNode model = null;
+            String modelAsString = customization.getModel();
+            if (StringUtils.isEmpty(modelAsString)) {
+                contextLogger.info("objectModel inside customization is empty, hence will skip fact generation");
+            } else {
+                model = ProcessChainUtils.convertToJsonNode(modelAsString);
+            }
             return ProcessChainUtils.isDeltaCalculationNeeded(customization.getBusinessRuleValidatorManager(), model);
         }
         return false;

@@ -58,8 +58,10 @@ import org.elasticsearch.action.bulk.BulkResponse;
 import org.elasticsearch.action.get.MultiGetResponse;
 import org.elasticsearch.action.search.SearchResponse;
 import org.elasticsearch.client.Request;
+import org.elasticsearch.client.RequestOptions;
 import org.elasticsearch.client.Response;
 import org.elasticsearch.client.RestClient;
+import org.elasticsearch.client.indices.GetIndexRequest;
 import org.elasticsearch.index.reindex.BulkByScrollResponse;
 import org.elasticsearch.rest.RestStatus;
 import org.elasticsearch.search.aggregations.metrics.Avg;
@@ -94,14 +96,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.assertNull;
+import static org.junit.Assert.*;
 
 /**
  * Tests for the {@link ElasticsearchClientRxImpl} class
  */
-@Ignore
+//@Ignore
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
@@ -160,7 +160,23 @@ public class ElasticsearchClientRxImplTest {
 
         // Create elasticsearch indices
         ClientFactory.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE);
-        ClientFactory.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE);
+        ClientFactory.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE, true);
+
+        String mutableIndexName = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE);
+        GetIndexRequest mutableIndexGetRequest = new GetIndexRequest(mutableIndexName);
+        assertTrue(restHighLevelClient.indices().exists(mutableIndexGetRequest, RequestOptions.DEFAULT));
+
+        String mutableIndexAltName = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE) + "_alt";
+        GetIndexRequest mutableIndexAltGetRequest = new GetIndexRequest(mutableIndexAltName);
+        assertTrue(restHighLevelClient.indices().exists(mutableIndexAltGetRequest, RequestOptions.DEFAULT));
+
+        String writeOnceIndexName = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.WRITE_ONCE) + "-000001";
+        GetIndexRequest writeOnceIndexGetRequest = new GetIndexRequest(writeOnceIndexName);
+        assertTrue(restHighLevelClient.indices().exists(writeOnceIndexGetRequest, RequestOptions.DEFAULT));
+
+        String writeOnceIndexAltName = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.WRITE_ONCE) + "_alt-000001";
+        GetIndexRequest writeOnceIndexAltGetRequest = new GetIndexRequest(writeOnceIndexAltName);
+        assertTrue(restHighLevelClient.indices().exists(writeOnceIndexAltGetRequest, RequestOptions.DEFAULT));
 
         schemaValidator = loadSchemaValidator();
 
@@ -312,7 +328,7 @@ public class ElasticsearchClientRxImplTest {
         BulkResponse bulkResponse = response.blockingGet();
 
         Assert.assertNotNull(bulkResponse);
-        Assert.assertFalse(bulkResponse.hasFailures());
+        assertFalse(bulkResponse.hasFailures());
         Assert.assertEquals(bulkResponse.getItems().length, num_to_index);
 
     }
@@ -699,8 +715,8 @@ public class ElasticsearchClientRxImplTest {
                 .get(ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "dnpPlayerDummy_1", compartmentPrefix + "dnpPlayerDummy_2"))
                 .blockingGet();
         Assert.assertEquals(2, getResponse.getResponses().length);
-        Assert.assertFalse(getResponse.getResponses()[0].getResponse().isExists());
-        Assert.assertFalse(getResponse.getResponses()[1].getResponse().isExists());
+        assertFalse(getResponse.getResponses()[0].getResponse().isExists());
+        assertFalse(getResponse.getResponses()[1].getResponse().isExists());
 
     }
 

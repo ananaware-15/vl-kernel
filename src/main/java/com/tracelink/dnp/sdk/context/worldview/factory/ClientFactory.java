@@ -174,10 +174,10 @@ public abstract class ClientFactory {
 
         if (isInitialIndex) {
             indexName = BaseElasticsearchClient.getIndexByType(esIndexType) + "-000001";
-            indexAltName = indexName + "_alt-000001";
+            indexAltName = BaseElasticsearchClient.getIndexByType(esIndexType) + "_alt-000001";
         } else {
             indexName = BaseElasticsearchClient.getIndexByType(esIndexType);
-            indexAltName = indexName + "_alt";
+            indexAltName = BaseElasticsearchClient.getIndexByType(esIndexType) + "_alt";
         }
 
         String writeIndexAlias = BaseElasticsearchClient.getIndexAliasByTypeAndAction(esIndexType,

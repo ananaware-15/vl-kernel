@@ -45,7 +45,7 @@ public class RedisClient {
      *
      * @return A single of TLRedisClient
      */
-    private Single<TLRedisClient> init() {
+    public Single<TLRedisClient> init() {
         if (initialized) {
             return Single.just(redisClient);
         } else {

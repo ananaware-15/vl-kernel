@@ -51,6 +51,7 @@ import com.tracelink.dnp.sdk.context.worldview.rx.WvCacheConfig;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.utils.schema.SchemaType;
@@ -86,6 +87,7 @@ public class DnpContextImpl implements DnpContext {
     private WorldviewClient worldviewClient;
     private final MetricClient metricClient;
     private SolutionClient solutionClient;
+    private RedisClient redisClient;
 
     /**
      * Construct new DnpContextImpl.
@@ -101,6 +103,7 @@ public class DnpContextImpl implements DnpContext {
         this.secretClient = null;       // TODO
         this.metricClient = DefaultMetricRegistry.instance();
         this.tokenClient = null;
+        this.redisClient = builder.getRedisClient();
     }
 
     /**
@@ -237,6 +240,7 @@ public class DnpContextImpl implements DnpContext {
                 .map(dlgt -> dlgt.setCacheAdapter(cacheAdapter)) //TLDBDelegator uses the Rx impl
                 .map(TLDBClientImpl::new)
                 .map(tldb -> tldb.setContext(this))
+                .map(tldb -> tldb.setRedisClient(redisClient))
                 .map(TLDBClientImpl::initProcessorChain)
                 .map(tldb -> tldb.setAccessControlContext(tokenClient,
                         moduleContext.isLinking(), moduleContext.getLinkingOff()));

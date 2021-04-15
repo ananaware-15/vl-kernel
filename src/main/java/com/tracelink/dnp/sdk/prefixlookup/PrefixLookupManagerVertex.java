@@ -215,9 +215,7 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager, PrefixLoo
         }
 
         String key = StringUtils.joinWith(COLON_DELIMITER, appName, owner, messageService, messageType);
-        return PropertiesUtils.disableRouting()
-                ? Single.just("")
-                : getMsgHandlerPrefix(key)
+        return getMsgHandlerPrefix(key)
                 .onErrorResumeNext(err -> {
                     if (!isDecider) {
                         contextLogger.warn("Could not find a prefix for owner {}", owner);

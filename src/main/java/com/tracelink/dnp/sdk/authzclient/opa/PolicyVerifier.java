@@ -10,6 +10,7 @@ import io.vertx.reactivex.ext.web.client.HttpResponse;
 import io.vertx.reactivex.ext.web.client.WebClient;
 import io.vertx.reactivex.ext.web.codec.BodyCodec;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang3.RegExUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.Arrays;
@@ -206,6 +207,10 @@ public class PolicyVerifier {
             resultRef.set(resultRef.get()
                     .replaceAll("(\\.\\d)", "null$1")
                     .replace("null.", "._"));
+
+            //this will prefix a string that starts with a digit with an "_" to be "_digit"
+            //example "873b640b.9278.11eb.bb74" will be "_873b640b._9278._11eb.bb74"
+            resultRef.set(RegExUtils.replaceFirst(resultRef.get(), "(\\d)", "_$1"));
 
             return resultRef.get();
         }

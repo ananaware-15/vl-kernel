@@ -16,6 +16,7 @@ import com.tracelink.dnp.sdk.graal.FileMonitor;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
+import com.tracelink.dnp.sdk.graal.pool2.ContextPoolConductor;
 import com.tracelink.dnp.sdk.handlers.conditions.JsConditionHandler;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
@@ -53,6 +54,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
     private boolean logPoolCreate = true;
     private Map<String, Object> configMapWithoutDebugOptions;
     private FileMonitor fileMonitor = null;
+    public static ContextPoolConductor contextPoolConductor;
 
     DnpApplicationVerticleDelegateJs(TLApplicationVerticle parent) {
         super(parent);
@@ -68,6 +70,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
 
         defaultLogger.info("Load JS Delegate Config Settings");
         processConfigChange(parent.moduleContext.getConfigMap());
+        contextPoolConductor = new ContextPoolConductor(parent.getRxVertx(), parent.moduleContext, defaultLogger);
     }
 
     @Override

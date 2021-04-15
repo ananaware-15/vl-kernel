@@ -9,6 +9,8 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.js.JsError;
 import com.tracelink.dnp.sdk.context.js.JsPromiseBase;
+import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
+import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -78,6 +80,28 @@ public class JsExecutor {
                                 graalContextPool.getName(), funcName);
                     }
                 });
+    }
+
+    public static Single<String> asyncExecute(Source sourceCode,
+                                              GenericReferencedObjectPool<GraalContext> contextPool,
+                                              DnpContextJs dnpContextJs,
+                                              String funcName,
+                                              Object... funcArgs) {
+
+        AtomicReference<ReferencedObject<GraalContext>> graalContextRef = new AtomicReference<>();
+        return contextPool.borrowObject()
+                .onSuccess(ctx -> dnpContextJs.log().trace("JsExecutor allocated context '{}' from pool {} for {}",
+                        ctx.hashCode(), contextPool.name(), funcName))
+                .onFailure(ex -> dnpContextJs.log().error("Failed to allocate context from pool "
+                        + contextPool.name() + " for " + funcName, ex))
+                .peek(graalContextRef::set)
+                .map(ref -> ref.data())
+                .toSingle()
+                .map(dnpContextJs::init)
+                .flatMap(jsctx -> asyncExecute(dnpContextJs.log(), sourceCode, jsctx.getContext(), funcName, funcArgs))
+                .doOnEvent((val, ex) ->
+                        Optional.ofNullable(graalContextRef.get())
+                                .ifPresent(ReferencedObject::release));
     }
 
     /**

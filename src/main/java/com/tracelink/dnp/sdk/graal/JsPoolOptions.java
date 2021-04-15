@@ -1,0 +1,98 @@
+package com.tracelink.dnp.sdk.graal;
+
+import com.tracelink.dnp.utils.parser.Json;
+import org.apache.commons.lang3.builder.EqualsBuilder;
+import org.apache.commons.lang3.builder.HashCodeBuilder;
+
+import java.util.Map;
+
+public class JsPoolOptions {
+
+    private int minIdle = 20;
+    private int maxIdle = 100;
+    private int maxTotal = 1000;
+    private long timeBetweenEvictionRunsMillis = 5L * 60L * 1000L;      // 5 minutes
+    private long softMinEvictableIdleTimeMillis = 30L * 60L * 1000L;    // 30 minutes
+
+    /**
+     * Create JsPoolOptions from Map.
+     *
+     * @param options - JS pool options map
+     * @return JsPoolOptions
+     */
+    public static JsPoolOptions fromMap(Map<?, ?> options) {
+        return Json.encode(options)
+                .flatMap(json -> Json.decodeValue(json, JsPoolOptions.class))
+                .getOrElseGet(ex -> new JsPoolOptions());
+    }
+
+    public int getMinIdle() {
+        return minIdle;
+    }
+
+    public void setMinIdle(int minIdle) {
+        this.minIdle = minIdle;
+    }
+
+    public int getMaxIdle() {
+        return maxIdle;
+    }
+
+    public void setMaxIdle(int maxIdle) {
+        this.maxIdle = maxIdle;
+    }
+
+    public int getMaxTotal() {
+        return maxTotal;
+    }
+
+    public void setMaxTotal(int maxTotal) {
+        this.maxTotal = maxTotal;
+    }
+
+    public long getTimeBetweenEvictionRunsMillis() {
+        return timeBetweenEvictionRunsMillis;
+    }
+
+    public void setTimeBetweenEvictionRunsMillis(long timeBetweenEvictionRunsMillis) {
+        this.timeBetweenEvictionRunsMillis = timeBetweenEvictionRunsMillis;
+    }
+
+    public long getSoftMinEvictableIdleTimeMillis() {
+        return softMinEvictableIdleTimeMillis;
+    }
+
+    public void setSoftMinEvictableIdleTimeMillis(long softMinEvictableIdleTimeMillis) {
+        this.softMinEvictableIdleTimeMillis = softMinEvictableIdleTimeMillis;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o)
+            return true;
+
+        if (!(o instanceof JsPoolOptions))
+            return false;
+
+        JsPoolOptions that = (JsPoolOptions) o;
+
+        return new EqualsBuilder()
+                .append(minIdle, that.minIdle)
+                .append(maxIdle, that.maxIdle)
+                .append(maxTotal, that.maxTotal)
+                .append(timeBetweenEvictionRunsMillis, that.timeBetweenEvictionRunsMillis)
+                .append(softMinEvictableIdleTimeMillis, that.softMinEvictableIdleTimeMillis)
+                .isEquals();
+    }
+
+    @Override
+    public int hashCode() {
+        return new HashCodeBuilder(17, 37)
+                .append(minIdle)
+                .append(maxIdle)
+                .append(maxTotal)
+                .append(timeBetweenEvictionRunsMillis)
+                .append(softMinEvictableIdleTimeMillis)
+                .toHashCode();
+    }
+}

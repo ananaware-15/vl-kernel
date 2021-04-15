@@ -8,10 +8,12 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.DnpApplicationVerticleDelegateJs;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyNameNormalizer;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
@@ -20,6 +22,7 @@ import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.js.EventHandler;
+import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.utils.functional.Try;
@@ -244,24 +247,28 @@ public class DnpEventProcessorJs
         }
 
         public CompletableSource preRegister(DnpContextJs dnpContextJs) {
-            return asyncExecute(graalContextPool, dnpContextJs, PRE_REG_FUNC, dnpContextJs)
+            return asyncExecute(getContextPool(), dnpContextJs, PRE_REG_FUNC, dnpContextJs)
                     .onErrorResumeNext(this::ignoreUnsupportedOperationException)
                     .ignoreElement();
         }
 
         public CompletableSource preDestroy(DnpContextJs dnpContextJs) {
-            return asyncExecute(graalContextPool, dnpContextJs, PRE_DEST_FUNC, dnpContextJs)
+            return asyncExecute(getContextPool(), dnpContextJs, PRE_DEST_FUNC, dnpContextJs)
                     .onErrorResumeNext(this::ignoreUnsupportedOperationException)
                     .ignoreElement();
         }
 
         public Single<V> processEvent(DnpContextJs dnpContextJs, T request) {
-            return asyncExecute(graalContextPool,
+            return asyncExecute(getContextPool(),
                     dnpContextJs,
                     HANDLER_FUNC,
                     dnpContextJs,
                     JsUtils.wrapObjectForJavaScript(request))
                     .map(val -> JacksonCodec.decodeValue(val, getResponseType()));
+        }
+
+        private GenericReferencedObjectPool<GraalContext> getContextPool() {
+            return DnpApplicationVerticleDelegateJs.contextPoolConductor.getPoolForHandler(name);
         }
 
         private Single<String> ignoreUnsupportedOperationException(Throwable throwable) {

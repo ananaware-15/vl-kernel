@@ -1,0 +1,126 @@
+package com.tracelink.dnp.sdk.graal;
+
+import com.fasterxml.jackson.annotation.JsonAnyGetter;
+import com.fasterxml.jackson.annotation.JsonAnySetter;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
+import com.tracelink.dnp.utils.parser.Json;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
+
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
+
+public class JsContextOptions {
+
+    /**
+     * Create JsContextOptions from a Map.
+     *
+     * @param options - JS context options map
+     * @return JsContextOptions
+     */
+    public static JsContextOptions fromMap(Map<?, ?> options) {
+        return Json.encode(options)
+                .flatMap(json -> Json.decodeValue(json, JsContextOptions.class))
+                .orElse(new JsContextOptions());
+    }
+
+    @JsonProperty("debuggingSource")
+    private String debuggingSource = "";
+
+    @JsonProperty("debugHandlers")
+    private List<String> debugHandlers = Lists.newArrayList();
+
+    @JsonProperty("inspect")
+    private Object inspect = "localhost:9229";
+
+    @JsonProperty("inspect.Path")
+    private String inspectPath = uuid();
+
+    @JsonProperty("inspect.Suspend")
+    private boolean inspectSuspend = false;
+
+    @JsonIgnore
+    private final Map<String, Object> additionalProperties = new HashMap<>();
+
+    @JsonProperty("debuggingSource")
+    public String getDebuggingSource() {
+        return debuggingSource;
+    }
+
+    @JsonProperty("debuggingSource")
+    public void setDebuggingSource(String debuggingSource) {
+        this.debuggingSource = debuggingSource;
+    }
+
+    @JsonProperty("debugHandlers")
+    public List<String> getDebugHandlers() {
+        return debugHandlers;
+    }
+
+    @JsonProperty("debugHandlers")
+    public void setDebugHandlers(List<String> debugHandlers) {
+        this.debugHandlers = debugHandlers;
+    }
+
+    @JsonProperty("inspect")
+    public Object getInspect() {
+        return inspect;
+    }
+
+    @JsonProperty("inspect")
+    public void setInspect(Object inspect) {
+        this.inspect = inspect;
+    }
+
+    @JsonProperty("inspect.Path")
+    public String getInspectPath() {
+        return inspectPath;
+    }
+
+    @JsonProperty("inspect.Path")
+    public void setInspectPath(String inspectPath) {
+        this.inspectPath = inspectPath;
+    }
+
+    @JsonProperty("inspect.Suspend")
+    public boolean isInspectSuspend() {
+        return inspectSuspend;
+    }
+
+    @JsonProperty("inspect.Suspend")
+    public void setInspectSuspend(boolean inspectSuspend) {
+        this.inspectSuspend = inspectSuspend;
+    }
+
+    @JsonAnyGetter
+    public Map<String, Object> getAdditionalProperties() {
+        return this.additionalProperties;
+    }
+
+    @JsonAnySetter
+    public void setAdditionalProperty(String name, Object value) {
+        this.additionalProperties.put(name, value);
+    }
+
+    @JsonIgnore
+    public Map<String, String> getInspectOptions() {
+        return Maps.newHashMap(
+                Map.of(
+                        "inspect", String.valueOf(this.getInspect()),
+                        "inspect.Path", this.getInspectPath(),
+                        "inspect.Suspend", String.valueOf(this.isInspectSuspend())));
+    }
+
+    @JsonIgnore
+    public Map<String, String> getBuildOptions() {
+        return this.getAdditionalProperties().entrySet().stream()
+                .filter(entry -> Objects.nonNull(entry.getKey()) && Objects.nonNull(entry.getValue()))
+                .collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().toString()));
+    }
+}

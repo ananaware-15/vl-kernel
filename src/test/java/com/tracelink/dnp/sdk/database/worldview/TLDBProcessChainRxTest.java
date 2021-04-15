@@ -24,7 +24,9 @@ import com.tracelink.dnp.sdk.database.worldview.util.TLDBProcessorChainRxBase;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.ResourceUtils;
+import com.tracelink.redisclient.api.TLRedisClient;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.client.result.ReadResult;
 import com.tracelink.wv.client.result.WorldviewBatchWriteResult;
@@ -138,6 +140,7 @@ public class TLDBProcessChainRxTest {
 
         doReturn(solutionClient).when(dnpContext).solution();
         doReturn("solutionId").when(solutionClient).id();
+        mockRedisClient();
     }
 
     @After
@@ -158,8 +161,16 @@ public class TLDBProcessChainRxTest {
         tlCustomizationCache = mock(TLCustomizationCache.class);
         Whitebox.setInternalState(clientRx, "tlCustomizationCache", tlCustomizationCache);
         doReturn(Single.just(new MutablePair<>(customizationMap, schemas)))
-                .when(tlCustomizationCache).getCustomization(anyString(), anySet(), any(EventClientRx.class),
+                .when(tlCustomizationCache).getCustomizationFromRedis(anyString(), anySet(), any(TLRedisClient.class),
                 any(ContextLogger.class));
+    }
+
+    private void mockRedisClient() {
+        RedisClient redisClient = mock(RedisClient.class);
+        TLRedisClient tlRedisClient = mock(TLRedisClient.class);
+        doReturn(Single.just(tlRedisClient))
+                .when(redisClient).init();
+        Whitebox.setInternalState(clientRx, "redisClient", redisClient);
     }
 
     private void mockGetFromTLDB(List<String> docsFromDb){

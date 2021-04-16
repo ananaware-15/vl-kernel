@@ -127,7 +127,8 @@ public class DnpContextImpl implements DnpContext {
                     return this;
                 })
                 .flatMap(dnpContext -> createWorldviewClient(builder.getVertx(), this.headers,
-                        builder.getModuleContext(), this.tokenClient, builder.getMemcachedClientDelegateMap()))
+                        builder.getModuleContext(), this.tokenClient, builder.getMemcachedClientDelegateMap(),
+                        this.redisClient))
                 .map(wv -> {
                     this.worldviewClient = wv;
                     return this;
@@ -169,13 +170,14 @@ public class DnpContextImpl implements DnpContext {
             Headers headers,
             ModuleContext moduleContext,
             TLAuthzTokenClient tokenClient,
-            Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap) {
+            Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap,
+            RedisClient TLRedisClient) {
 
         return getMemcached(vertx, headers, moduleContext, tokenClient, memcachedClientDelegateMap)
                 .map(memcachedClient ->
                              Pair.of(WorldviewClientImpl.builder()
                                               .withMemcached(memcachedClient)
-                                              .withS3(getS3(vertx, moduleContext, tokenClient, this))
+                                              .withS3(getS3(vertx, moduleContext, tokenClient, TLRedisClient, this))
                                               .withElasticsearch(getElasticsearch(vertx,
                                                       headers.event(),
                                                       logger,
@@ -294,6 +296,7 @@ public class DnpContextImpl implements DnpContext {
             Vertx vertx,
             ModuleContext moduleContext,
             TLAuthzTokenClient tokenClient,
+            RedisClient TLRedisClient,
             DnpContext dnpContext) {
 
         S3ClientBuilder bldr = new S3ClientBuilder();
@@ -303,9 +306,10 @@ public class DnpContextImpl implements DnpContext {
                 .withContextLogger(dnpContext.log())
                 .withPolicyClient(dnpContext.policy())
                 .withSolutionClient(dnpContext.solution())
+                .withRedisClient(TLRedisClient)
                 .withMessageClient(dnpContext.transport().messages())
                 .withEventClient(dnpContext.transport().events())
-                .withWvFactGenerationConfig(WvFactGenerationConfig.create(false, false))
+                .withWvFactGenerationConfig(WvFactGenerationConfig.create(false, true))
                 .withWvAccessControls(WvAccessControls.create(tokenClient,
                         moduleContext.isLinking(),
                         moduleContext.getLinkingOff(),

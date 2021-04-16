@@ -31,6 +31,7 @@ import com.tracelink.dnp.sdk.models.s3.S3BucketConfiguration;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.sdk.models.s3.StaticS3;
 import com.tracelink.dnp.sdk.models.s3.TransferS3;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.CaseUtils;
 import com.tracelink.dnp.sdk.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
@@ -129,6 +130,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     boolean isAccessControlsDisabled;
     protected WvFactGenerationConfig wvFactGenerationConfig;
     TLAuthzTokenClient tokenClient;
+    RedisClient redisClient;
 
     // type of buckets supported
     protected static final List<Class<? extends IS3Category>> S3_BUCKET_TYPE_CLASSES = Lists.newArrayList(
@@ -148,6 +150,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                            WorldviewMetricRegistry worldviewMetricRegistry,
                            MessageClient messageClient,
                            MessageClientRx messageClientRx,
+                           RedisClient redisClient,
                            WvFactGenerationConfig wvFactGenerationConfig,
                            WvAccessControls wvAccessControls,
                            ModuleContext moduleContext) {
@@ -158,6 +161,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         this.s3AsyncClient = s3AsyncClient;
         this.messageClient = messageClient;
         this.messageClientRx = messageClientRx;
+        this.redisClient = redisClient;
         this.moduleContext = moduleContext;
 
         this.isLinkingOn = wvAccessControls.isLinkingOn();
@@ -183,21 +187,22 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected BaseS3Client(Vertx vertx, DnpHeaderData dnpHeaderData, S3Client s3Client, S3AsyncClient s3AsyncClient,
                            AwsClientConfiguration clientConfig, ContextLogger contextLogger,
                            SchemaValidator schemaValidator, WorldviewMetricRegistry worldviewMetricRegistry,
-                           MessageClient messageClient, WvFactGenerationConfig wvFactGenerationConfig,
-                           WvAccessControls wvAccessControls, ModuleContext moduleContext) {
+                           MessageClient messageClient, RedisClient redisClient,
+                           WvFactGenerationConfig wvFactGenerationConfig, WvAccessControls wvAccessControls,
+                           ModuleContext moduleContext) {
         this(vertx, dnpHeaderData, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
-                worldviewMetricRegistry, messageClient, null, wvFactGenerationConfig, wvAccessControls,
-                moduleContext);
+                worldviewMetricRegistry, messageClient, null, redisClient, wvFactGenerationConfig,
+                wvAccessControls, moduleContext);
     }
 
     protected BaseS3Client(Vertx vertx, DnpHeaderData dnpHeaderData, S3Client s3Client, S3AsyncClient s3AsyncClient,
                            AwsClientConfiguration clientConfig, ContextLogger contextLogger,
                            SchemaValidator schemaValidator, WorldviewMetricRegistry worldviewMetricRegistry,
-                           MessageClientRx messageClientRx, WvFactGenerationConfig wvFactGenerationConfig,
+                           MessageClientRx messageClientRx, RedisClient redisClient, WvFactGenerationConfig wvFactGenerationConfig,
                            WvAccessControls wvAccessControls, ModuleContext moduleContext) {
         this(vertx, dnpHeaderData, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
-                worldviewMetricRegistry, null, messageClientRx, wvFactGenerationConfig, wvAccessControls,
-                moduleContext);
+                worldviewMetricRegistry, null, messageClientRx, redisClient, wvFactGenerationConfig,
+                wvAccessControls, moduleContext);
     }
 
     private void initialize() throws WvConfigException {
@@ -1273,6 +1278,38 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             solutionId, schemaIds);
                     return null;
                 });
+    }
+
+    /**
+     * Get latest customizations from redis
+     *
+     * @param solutionId solutionId
+     * @param schemaId   schemaId
+     * @return Customization
+     * @throws WvClientException in case of event or solution client is null
+     */
+    protected Single<TLCustomizationCache.Customization>
+            getLatestCustomizationFromRedis(String solutionId, String schemaId)
+            throws WvClientException {
+        if (redisClient == null) {
+            throw new WvClientException("RedisClient passed to S3ClientRx is null");
+        }
+        Set<String> schemaIds = Stream.of(schemaId).collect(Collectors.toSet());
+        return redisClient.init().flatMap(tlRedisClient ->
+                this.tlCustomizationCache.getCustomizationFromRedis(solutionId, schemaIds, tlRedisClient, contextLogger)
+                        .map(resPair -> {
+                            if (resPair.getLeft().size() == 0) {
+                                contextLogger.info("Redis did not return any customization for solutionId: {}"
+                                        + " and schemaIds: {}", solutionId, schemaIds);
+                                return null;
+                            }
+                            return resPair.getLeft().get(Pair.of(solutionId, schemaId));
+                        })
+                        .onErrorResumeNext(throwable -> {
+                            contextLogger.info("Unable to fetch customization from Redis for solutionId: {}"
+                                    + " and schemaIds: {}", solutionId, schemaIds);
+                            return null;
+                        }));
     }
 
     /*

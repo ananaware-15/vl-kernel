@@ -5,10 +5,10 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.graal.GraalContextPool;
-import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
-import com.tracelink.dnp.sdk.graal.GraalContextPoolHub;
+import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.JsExecutor;
+import com.tracelink.dnp.sdk.graal.pool2.ContextPoolConductor;
+import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -18,20 +18,18 @@ import org.apache.commons.lang3.tuple.MutablePair;
 
 import java.util.Arrays;
 import java.util.Objects;
+import java.util.function.Function;
 
 public class JavaScriptClientRxImpl implements JavaScriptClientRx {
-    private final GraalContextPool graalContextPool;
+    private final Function<String, GenericReferencedObjectPool<GraalContext>> contextPoolSupplier;
     private final ModuleContext moduleContext;
 
     /**
      * @param builder the DnpContextBuilder.
      */
     public JavaScriptClientRxImpl(DnpContextBuilder builder) {
-        graalContextPool = GraalContextPoolHub.getDefault(builder.getVertx(),
-                builder.getLogger(),
-                builder.getModuleContext(),
-                GraalContextPoolBuilder.PoolType.BOTTOMLESS);
-        moduleContext = builder.getModuleContext();
+        this.contextPoolSupplier = builder.getJsContextPoolSupplier();
+        this.moduleContext = builder.getModuleContext();
     }
 
     /**
@@ -61,25 +59,26 @@ public class JavaScriptClientRxImpl implements JavaScriptClientRx {
         MutablePair<DnpContextJs, Object> pair = new MutablePair<>();
         Object[] argsAsValues = Arrays.stream(functionArguments)
                 .map(arg -> arg instanceof DnpContextRx
-                            ? pair.left = new DnpContextJs((DnpContextRx) arg, moduleContext)
-                            : JsUtils.wrapAnyObjectForJavaScript(arg))
+                        ? pair.left = new DnpContextJs((DnpContextRx) arg, moduleContext)
+                        : JsUtils.wrapAnyObjectForJavaScript(arg))
                 .toArray();
 
+        var pool = contextPoolSupplier.apply(ContextPoolConductor.JAVASCRIPT_CLIENT_EXECUTE);
         if (Objects.isNull(pair.left)) {
             var logger = Utils.createLogger(
                     GlobalConstants.STARTUP_DATASPACE, "asyncExecute",
                     GlobalConstants.LOGGER_OWNER_ID, this.getClass(), RandomStringUtils.randomAlphanumeric(6),
                     moduleContext);
             return JsExecutor.asyncExecute(JsUtils.toUncachedSource(sourceCode, functionName),
-                    this.graalContextPool,
+                    pool,
+                    true,
                     logger,
-                    moduleContext,
                     functionName,
                     argsAsValues);
         } else {
             return JsExecutor.asyncExecute(JsUtils.toUncachedSource(sourceCode, functionName),
-                    this.graalContextPool,
-                    moduleContext,
+                    pool,
+                    true,
                     pair.left,
                     functionName,
                     argsAsValues);

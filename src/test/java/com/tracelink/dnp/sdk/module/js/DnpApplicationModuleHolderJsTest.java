@@ -47,11 +47,12 @@ public class DnpApplicationModuleHolderJsTest extends JsTestBase {
         JsModuleScanRecord record = PowerMockito.mock(JsModuleScanRecord.class);
         PowerMockito.when(record.getModuleAnnotation()).thenReturn(moduleAnnotation);
 
-        jsModule = new DnpApplicationModuleHolderJs(moduleContext, createGraalContextPool(), record);
+        jsModule = new DnpApplicationModuleHolderJs(moduleContext, record, this::getGraalContextPoolForHandler);
     }
 
     @After
     public void afterEach() {
+        super.afterEach();
         if (context != null) {
             returnContext(context);
             context = null;
@@ -85,7 +86,7 @@ public class DnpApplicationModuleHolderJsTest extends JsTestBase {
         JsModuleScanRecord record = PowerMockito.mock(JsModuleScanRecord.class);
         PowerMockito.when(record.getModuleAnnotation()).thenReturn(moduleInformation);
 
-        var holderJs = new DnpApplicationModuleHolderJs(moduleContext, createGraalContextPool(), record);
+        var holderJs = new DnpApplicationModuleHolderJs(moduleContext, record, this::getGraalContextPoolForHandler);
         assertThat(holderJs.dataObjects().size(), is(2));
     }
 
@@ -102,7 +103,7 @@ public class DnpApplicationModuleHolderJsTest extends JsTestBase {
         JsModuleScanRecord record = PowerMockito.mock(JsModuleScanRecord.class);
         PowerMockito.when(record.getModuleAnnotation()).thenReturn(moduleInformation);
 
-        var holderJs = new DnpApplicationModuleHolderJs(moduleContext, createGraalContextPool(), record);
+        var holderJs = new DnpApplicationModuleHolderJs(moduleContext, record, this::getGraalContextPoolForHandler);
         assertThat(holderJs.dataObjects().size(), is(3));
     }
 
@@ -115,7 +116,7 @@ public class DnpApplicationModuleHolderJsTest extends JsTestBase {
         JsModuleScanRecord record = PowerMockito.mock(JsModuleScanRecord.class);
         PowerMockito.when(record.getModuleAnnotation()).thenReturn(moduleInformation);
 
-        var holderJs = new DnpApplicationModuleHolderJs(moduleContext, createGraalContextPool(), record);
+        var holderJs = new DnpApplicationModuleHolderJs(moduleContext, record, this::getGraalContextPoolForHandler);
         assertThat(holderJs.linkingOff().size(), is(0));
     }
 }

@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
+import com.tracelink.dnp.adminutils.test.annotations.HostExport;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
@@ -31,6 +32,7 @@ import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
+import com.tracelink.dnp.sdk.graal.pool2.ContextPoolConductor;
 import com.tracelink.dnp.sdk.handlers.messages.js.DnpActivityProcessorJs;
 import com.tracelink.dnp.sdk.handlers.messages.js.DnpDeciderProcessorJs;
 import com.tracelink.dnp.sdk.handlers.messages.js.DnpNotificationProcessorJs;
@@ -81,8 +83,10 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
+import java.lang.annotation.Annotation;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -111,15 +115,12 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({MPFConfigRetrieverRegistry.class, ProducerRegistry.class, KafkaProducer.class, ApplicationHealthCheck.class,
-        EnvironmentUtils.class, TLDBDelegatorsCache.class, PojoSchemaUtils.class, Schedulers.class, JsonSchemaManager.class,
-        DnpApplicationVerticleDelegateJs.class})
+@PrepareForTest({MPFConfigRetrieverRegistry.class, ProducerRegistry.class, KafkaProducer.class,
+        ApplicationHealthCheck.class, EnvironmentUtils.class, TLDBDelegatorsCache.class, PojoSchemaUtils.class,
+        Schedulers.class, JsonSchemaManager.class, DnpApplicationVerticleDelegateJs.class})
 public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
     private static final String appName = "qe";
     private static final String moduleName = "module-qe";
-
-    @Mock
-    private io.vertx.core.Vertx vertx;
 
     @Mock
     private ContextLogger contextLogger;
@@ -127,6 +128,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
     @Mock
     private TLDBDelegator tldbDelegator;
 
+    private io.vertx.core.Vertx vertx;
     private ModuleContext moduleContext;
     private TLApplicationVerticle parentVerticle;
     private DnpApplicationVerticleDelegateJs jsVerticleDelegate;
@@ -137,6 +139,9 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
     @Before
     public void beforeEach() throws Exception {
         super.beforeEach();
+
+        List<Class<? extends Annotation>> allowAccess = Collections.singletonList(HostExport.class);
+        Whitebox.setInternalState(ContextPoolConductor.class, "ALLOW_ACCESS", allowAccess);
 
         tldbDelegator = prepareMockTLDBClient();
         Mockito.when(tldbDelegator.setCacheAdapter(any(TLDBClientRxCacheAdapter.class))).thenReturn(tldbDelegator);
@@ -226,7 +231,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
     public void afterEach() {
         parentVerticle.rxStop()
                 .test()
-                .awaitDone(10, TimeUnit.SECONDS);
+                .awaitDone(5, TimeUnit.SECONDS);
         moduleContext = null;
         jsVerticleDelegate = null;
     }
@@ -749,13 +754,15 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
                 .withHeader(createRequestHeader(eventInputName))
                 .withLogger(contextLogger)
                 .withConfig(defaultConfig)
-                .withVertx(jsVerticleDelegate.getVertex());
+                .withVertx(jsVerticleDelegate.getVertex())
+                .withJsContextPoolSupplier(this::getGraalContextPoolForHandler);
 
         return EventClientImplTest.createClient(contextBuilder);
     }
 
     private ModuleContext createModuleContext() {
         return ModuleContext.builder()
+                .withModuleType("javascript")
                 .withApplicationId(uuid())
                 .withDeployedAt(JsUtils.getJarResourceFullPath("js/module-qe"))
                 .withDeploymentName("testDep")

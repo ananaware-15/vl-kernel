@@ -50,11 +50,11 @@ import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
 public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegate {
 
+    private final ContextPoolConductor contextPoolConductor;
     private GraalContextPoolBuilder.PoolType poolType;
     private boolean logPoolCreate = true;
     private Map<String, Object> configMapWithoutDebugOptions;
     private FileMonitor fileMonitor = null;
-    public static ContextPoolConductor contextPoolConductor;
 
     DnpApplicationVerticleDelegateJs(TLApplicationVerticle parent) {
         super(parent);
@@ -69,8 +69,8 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                         + parent.moduleContext.getDeployedAt(), ex));
 
         defaultLogger.info("Load JS Delegate Config Settings");
-        processConfigChange(parent.moduleContext.getConfigMap());
         contextPoolConductor = new ContextPoolConductor(parent.getRxVertx(), parent.moduleContext, defaultLogger);
+        processConfigChange(parent.moduleContext.getConfigMap());
     }
 
     @Override
@@ -82,6 +82,8 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
     }
 
     private void processConfigChange(Map<String, Object> configMap) {
+        contextPoolConductor.onConfigChange(configMap);
+
         boolean hotReload = MapUtils.getBoolean(configMap, "enableHotReload", true);
         if (hotReload) {
             poolType = GraalContextPoolBuilder.PoolType.BOTTOMLESS;
@@ -129,10 +131,8 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
     protected Single<TLApplicationModuleHolder> createModule(ScanRecord scanRecord) {
         return Single.just(scanRecord)
                 .map(JsModuleScanRecord.class::cast)
-                .map(record -> new DnpApplicationModuleHolderJs(parent.moduleContext,
-                        createGraalContextPool(
-                                StringUtils.remove(record.getModuleAnnotation().getModuleFileName(), ".js")),
-                        record));
+                .map(record -> new DnpApplicationModuleHolderJs(parent.moduleContext, record,
+                        contextPoolConductor::getPoolForHandler));
     }
 
     @Override
@@ -145,6 +145,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(parent.getVaultKeyLoader())
                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
+                .withJsContextPoolSupplier(contextPoolConductor::getPoolForHandler)
                 .buildJs();
     }
 
@@ -155,7 +156,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                 .map(JsEventScanRecord::getEventHandlerInfo)
                 .flatMap(handlerInfo -> new DnpEventProcessorBuilder()
                         .withJsHandlerInfo(handlerInfo)
-                        .withJsContextPoolSupplier(this::createGraalContextPool)
+                        .withJsContextPoolSupplier(contextPoolConductor::getPoolForHandler)
                         .withFileMonitor(fileMonitor)
                         .withVertx(getVertex())
                         .withModuleConfig(config)
@@ -173,7 +174,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                 .map(JsMessageScanRecord::getMessageHandlerInfo)
                 .flatMap(messageHandlerInfo -> new DnpMessageProcessorBuilder()
                         .withJsHandlerInfo(messageHandlerInfo)
-                        .withJsContextPoolSupplier(this::createGraalContextPool)
+                        .withJsContextPoolSupplier(contextPoolConductor::getPoolForHandler)
                         .withFileMonitor(fileMonitor)
                         .withVertx(getVertex())
                         .withModuleConfig(config)

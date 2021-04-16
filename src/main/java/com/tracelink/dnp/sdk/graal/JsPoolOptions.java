@@ -67,14 +67,16 @@ public class JsPoolOptions {
     }
 
     @Override
-    public boolean equals(Object o) {
-        if (this == o)
+    public boolean equals(Object other) {
+        if (this == other) {
             return true;
+        }
 
-        if (!(o instanceof JsPoolOptions))
+        if (!(other instanceof JsPoolOptions)) {
             return false;
+        }
 
-        JsPoolOptions that = (JsPoolOptions) o;
+        JsPoolOptions that = (JsPoolOptions) other;
 
         return new EqualsBuilder()
                 .append(minIdle, that.minIdle)

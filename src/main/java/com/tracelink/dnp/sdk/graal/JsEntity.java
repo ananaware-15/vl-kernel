@@ -80,6 +80,21 @@ public class JsEntity {
                         ctx, funcName, funcArgs));
     }
 
+    /**
+     * Initializes the DnpContextJs with a graal context from the graalContextPool and then executes a java script
+     * function of the source code of this entity asynchronously.
+     * When the execution is done the graal context is returned to the pool.
+     * Note that the function must be asynchronous and return a Promise.
+     *
+     * @param contextPool  the GraalContextPool from where a graal context will be borrowed to initialize the
+     *                     dnpContextJs. Once the execution is done the graal context will be returned to the pool.
+     * @param dnpContextJs the DnpContextJs that will be used to evaluate java script function and its arguments.
+     *                     Before executing the DnpContextJs will be initialized with a graal context
+     *                     from graalContextPool.
+     * @param funcName     the java script function name to be executed.
+     * @param funcArgs     the java script args of the function to be executed.
+     * @return returns a Single with graal Value as a String of the execution result.
+     */
     public Single<String> asyncExecute(GenericReferencedObjectPool<GraalContext> contextPool,
                                        DnpContextJs dnpContextJs,
                                        String funcName,

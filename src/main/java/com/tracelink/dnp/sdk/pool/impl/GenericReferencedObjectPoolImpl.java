@@ -9,7 +9,10 @@ import com.tracelink.dnp.utils.functional.Try;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.pool2.impl.GenericObjectPool;
 
+import java.util.Map;
 import java.util.function.ToDoubleFunction;
+
+import static com.tracelink.dnp.sdk.utils.TitleBanner.logAlert;
 
 public class GenericReferencedObjectPoolImpl<T> implements GenericReferencedObjectPool<T> {
 
@@ -44,6 +47,13 @@ public class GenericReferencedObjectPoolImpl<T> implements GenericReferencedObje
         addCounter("returnedCount", GenericObjectPool::getReturnedCount);
         addCounter("createdCount", GenericObjectPool::getCreatedCount);
         addCounter("destroyedCount", GenericObjectPool::getDestroyedCount);
+
+        logAlert(logger, String.format("CREATED OBJECT POOL [%s] USING %s AND %s",
+                name,
+                builder.getPoolConfig(),
+                builder.getAbandonedConfig() == null
+                        ? "AbandonedConfig []"
+                        : builder.getAbandonedConfig().toString()));
     }
 
     private void addGauge(String metricName, ToDoubleFunction<GenericObjectPool<?>> valueFunction) {
@@ -62,22 +72,36 @@ public class GenericReferencedObjectPoolImpl<T> implements GenericReferencedObje
     }
 
     @Override
+    public Try<Void> preparePool() {
+        return Try.run(objectPool::preparePool);
+    }
+
+    @Override
     public Try<ReferencedObject<T>> borrowObject() {
         return Try.of(() -> objectPool.borrowObject(BORROW_BLOCK_TIMEOUT_MS))
-                .onSuccess(obj -> logger.info("Pool [{}] borrowed [{}]", name, obj))
+                .onSuccess(obj -> logger.trace("Pool [{}] borrowed [{}]", name, obj.hashCode()))
+                .onFailure(ex -> logger.error("Failed to borrow from pool [" + name + "]", ex))
                 .mapException(ex -> new ServiceTemporaryUnavailableException(
                         "Unable to allocate object from pool [" + name + "]",
                         ex));
     }
 
     @Override
-    public Try<Void> preparePool() {
-        return Try.run(objectPool::preparePool);
+    public Map<String, Object> getStats() {
+        return Map.of(
+                "numActive", objectPool.getNumActive(),
+                "numIdle", objectPool.getNumIdle(),
+                "numWaiters", objectPool.getNumWaiters(),
+                "borrowedCount", objectPool.getBorrowedCount(),
+                "returnedCount", objectPool.getReturnedCount(),
+                "createdCount", objectPool.getCreatedCount(),
+                "destroyedCount", objectPool.getDestroyedCount()
+        );
     }
 
     void returnObject(ReferencedObject<T> obj) {
         Try.run(() -> objectPool.returnObject(obj))
-                .onSuccess(() -> logger.info("Pool [{}] returned [{}]", name, obj))
+                .onSuccess(() -> logger.trace("Pool [{}] returned [{}]", name, obj.hashCode()))
                 .onFailure(ex -> logger.error("Failed to return object to pool [" + name + "]", ex));
     }
 }

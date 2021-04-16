@@ -17,8 +17,8 @@ import com.tracelink.dnp.sdk.context.policy.js.PolicyClientJs;
 import com.tracelink.dnp.sdk.context.transport.js.TransportClientJs;
 import com.tracelink.dnp.sdk.context.worldview.js.WorldviewClientJs;
 import com.tracelink.dnp.sdk.graal.GraalContext;
+import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.sdk.utils.JsUtils;
-import org.apache.commons.io.IOUtils;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Source;
 
@@ -40,6 +40,7 @@ public class DnpContextJs implements TLContext {
     private final ModuleContext moduleContext;
     private final DnpContextRx dnpContextRx;
     private GraalContext context;
+    private ReferencedObject<GraalContext> contextRef;
 
     /**
      * Construct DnpContextJs.
@@ -100,6 +101,33 @@ public class DnpContextJs implements TLContext {
             context.uncachedEval(consoleSource);
             this.jsJava.init(context, moduleContext, logger);
             this.context = context;
+            return this;
+        } finally {
+            context.leave();
+        }
+    }
+
+    /**
+     * Initialize the JS DNP Context.
+     *
+     * @param contextRef - Referenced GraalVM context
+     * @return The current instance, for chaining
+     */
+    public DnpContextJs init(ReferencedObject<GraalContext> contextRef) {
+        GraalContext context = contextRef.data();
+        try {
+            context.enter();
+
+            context.getBindings(JsUtils.LANG).putMember("log", logger);
+            Source consoleSource = Source.newBuilder(JsUtils.LANG,
+                    loadResource("/js/polyfill/console.js"),
+                    "/js/polyfill/console.js")
+                    .internal(true)
+                    .buildLiteral();
+            context.uncachedEval(consoleSource);
+            this.jsJava.init(context, moduleContext, logger);
+            this.context = context;
+            this.contextRef = contextRef;
             return this;
         } finally {
             context.leave();

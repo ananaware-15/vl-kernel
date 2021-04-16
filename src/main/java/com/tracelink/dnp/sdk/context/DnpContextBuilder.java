@@ -8,9 +8,11 @@ import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
+import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
+import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
@@ -35,6 +37,7 @@ public class DnpContextBuilder {
     private Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
     private Vertx vertx;
     private MPFContext mpfContext;
+    private java.util.function.Function<String, GenericReferencedObjectPool<GraalContext>> jsContextPoolSupplier;
 
     public enum BuilderType {
         RX,
@@ -102,7 +105,8 @@ public class DnpContextBuilder {
                 .withVertx(getVertx())
                 .withVaultKeyLoader(getVaultKeyLoader())
                 .withMemcachedClientDelegateMap(getMemcachedClientDelegateMap())
-                .withMpfContext(getMpfContext());
+                .withMpfContext(getMpfContext())
+                .withJsContextPoolSupplier(getJsContextPoolSupplier());
     }
 
     public JsonObject getConfig() {
@@ -176,6 +180,16 @@ public class DnpContextBuilder {
     public DnpContextBuilder withMpfContext(MPFContext mpfContext) {
         this.mpfContext = mpfContext;
         return this;
+    }
+
+    public DnpContextBuilder withJsContextPoolSupplier(
+            java.util.function.Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
+        this.jsContextPoolSupplier = poolSupplier;
+        return this;
+    }
+
+    public java.util.function.Function<String, GenericReferencedObjectPool<GraalContext>> getJsContextPoolSupplier() {
+        return jsContextPoolSupplier;
     }
 
     /**

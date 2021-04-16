@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.graal.pool2;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.sdk.graal.JsContextOptions;
@@ -11,13 +12,13 @@ import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
-import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
 
+import java.lang.annotation.Annotation;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -29,7 +30,11 @@ public class ContextPoolConductor {
 
     public static final String JAVASCRIPT_CLIENT_EXECUTE = "JS_CLIENT";
 
+    // This field is set during unit test
+    private static final List<Class<? extends Annotation>> ALLOW_ACCESS = null;
+
     private final Vertx vertx;
+    private final ModuleType moduleType;
     private final String deployedAt;
     private final ContextLogger logger;
     private final String name;
@@ -51,6 +56,7 @@ public class ContextPoolConductor {
                                 ModuleContext moduleContext,
                                 ContextLogger logger) {
         this.vertx = vertx;
+        this.moduleType = moduleContext.getModuleType();
         this.deployedAt = moduleContext.getDeployedAt();
         this.logger = logger;
         this.name = String.join("_", moduleContext.getModuleName(), moduleContext.getBuildName());
@@ -78,12 +84,12 @@ public class ContextPoolConductor {
      * Prepare the pools.
      */
     public void prepare() {
-        Single.just(standardPool)
-                .map(pool -> pool.preparePool().toSingle())
-                .doOnSuccess(ign -> logger.info("Successfully prepared pool [{}]", name))
-                .doOnError(ex -> logger.error("Failed to prepare pool [" + name + "]", ex))
-                .subscribeOn(Schedulers.io())
-                .subscribe();
+        Optional.ofNullable(standardPool)
+                .ifPresent(pool -> pool.preparePool().toSingle()
+                        .doOnSuccess(ign -> logger.info("Successfully prepared pool [{}]", name))
+                        .doOnError(ex -> logger.error("Failed to prepare pool [" + name + "]", ex))
+                        .subscribeOn(Schedulers.io())
+                        .subscribe());
     }
 
     /**
@@ -120,7 +126,7 @@ public class ContextPoolConductor {
     }
 
     private PoolsConfig parseConfigMap(Map<String, Object> configMap) {
-        return new PoolsConfig()
+        return new PoolsConfig(moduleType)
                 .withConfigMap(configMap)
                 .parse()
                 .checkChangesForStandardPool(jsPoolOptions)
@@ -128,11 +134,11 @@ public class ContextPoolConductor {
     }
 
     private void createPools(PoolsConfig poolsConfig) {
-        if (poolsConfig.reqStandardPool) {
+        if (poolsConfig.isReqStandardPool()) {
             standardPool = createStandardPool(name + "_standard", poolsConfig.poolOptions);
         }
 
-        if (poolsConfig.reqDebugPool) {
+        if (poolsConfig.isReqDebugPool()) {
             debugPool = createBottomlessPool(name + "_debug", poolsConfig.contextOptions.getInspectOptions());
         }
 
@@ -155,8 +161,7 @@ public class ContextPoolConductor {
         poolConfig.setTimeBetweenEvictionRunsMillis(poolOptions.getTimeBetweenEvictionRunsMillis());
         poolConfig.setSoftMinEvictableIdleTimeMillis(poolOptions.getSoftMinEvictableIdleTimeMillis());
 
-        logger.info("Creating pool [{}] with {}", name, poolConfig);
-        GraalEngine graalEngine = new GraalEngine(vertx, logger);
+        GraalEngine graalEngine = new GraalEngine(vertx, logger, ALLOW_ACCESS);
         return GenericReferencedObjectPool.<GraalContext>builder()
                 .withName(name)
                 .withLogger(logger)
@@ -177,8 +182,7 @@ public class ContextPoolConductor {
         poolConfig.setMaxIdle(0);
         poolConfig.setMaxTotal(1000);
 
-        logger.info("Creating pool [{}] with {}", name, poolConfig);
-        GraalEngine graalEngine = new GraalEngine(vertx, logger, debugOptions);
+        GraalEngine graalEngine = new GraalEngine(vertx, logger, ALLOW_ACCESS, debugOptions);
         return GenericReferencedObjectPool.<GraalContext>builder()
                 .withName(name)
                 .withLogger(logger)
@@ -192,12 +196,17 @@ public class ContextPoolConductor {
     }
 
     private static class PoolsConfig {
+        private final ModuleType moduleType;
         private Map<String, Object> configMap;
         private JsContextOptions contextOptions;
         private JsPoolOptions poolOptions;
         private List<String> handlers;
         private boolean reqDebugPool = false;
         private boolean reqStandardPool = false;
+
+        PoolsConfig(ModuleType moduleType) {
+            this.moduleType = moduleType;
+        }
 
         PoolsConfig withConfigMap(Map<String, Object> configMap) {
             this.configMap = configMap;
@@ -229,8 +238,12 @@ public class ContextPoolConductor {
             return this;
         }
 
-        public boolean isReqStandardPool() {
-            return reqStandardPool;
+        boolean isReqStandardPool() {
+            return reqStandardPool && moduleType == ModuleType.JAVASCRIPT;
+        }
+
+        boolean isReqDebugPool() {
+            return reqDebugPool && moduleType == ModuleType.JAVASCRIPT;
         }
 
         private JsContextOptions getJsContextOptions() {

@@ -6,7 +6,7 @@ import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.FileMonitor;
-import com.tracelink.dnp.sdk.graal.GraalContextPool;
+import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.generic.DnpEventProcessorGeneric;
@@ -14,6 +14,7 @@ import com.tracelink.dnp.sdk.handlers.events.js.DnpEventProcessorJs;
 import com.tracelink.dnp.sdk.handlers.events.proxy.DnpProxyEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.models.js.EventHandler;
+import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
@@ -37,7 +38,7 @@ public class DnpEventProcessorBuilder {
     private DnpEventHandler eventHandler;
     private DnpEventHandlerRx eventHandlerRx;
     private EventHandler jsHandlerInfo;
-    private Function<String, GraalContextPool> jsContextPoolSupplier;
+    private Function<String, GenericReferencedObjectPool<GraalContext>> jsContextPoolSupplier;
     private FileMonitor fileMonitor;
     private ModuleContext moduleContext;
     private VaultKeyLoader vaultKeyLoader;
@@ -110,7 +111,8 @@ public class DnpEventProcessorBuilder {
         return this;
     }
 
-    public DnpEventProcessorBuilder withJsContextPoolSupplier(Function<String, GraalContextPool> poolSupplier) {
+    public DnpEventProcessorBuilder withJsContextPoolSupplier(
+            Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
         this.jsContextPoolSupplier = poolSupplier;
         return this;
     }
@@ -160,7 +162,7 @@ public class DnpEventProcessorBuilder {
         return jsHandlerInfo;
     }
 
-    public Function<String, GraalContextPool> getJsContextPoolSupplier() {
+    public Function<String, GenericReferencedObjectPool<GraalContext>> getJsContextPoolSupplier() {
         return jsContextPoolSupplier;
     }
 

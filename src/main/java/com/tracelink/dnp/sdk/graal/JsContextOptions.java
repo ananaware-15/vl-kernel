@@ -108,6 +108,11 @@ public class JsContextOptions {
         this.additionalProperties.put(name, value);
     }
 
+    /**
+     * Construct map of "inspect" options (Graal context debugging).
+     *
+     * @return Map with inspect options
+     */
     @JsonIgnore
     public Map<String, String> getInspectOptions() {
         return Maps.newHashMap(
@@ -117,6 +122,11 @@ public class JsContextOptions {
                         "inspect.Suspend", String.valueOf(this.isInspectSuspend())));
     }
 
+    /**
+     * Construct map of Graal Context build options.
+     *
+     * @return Map with build options.
+     */
     @JsonIgnore
     public Map<String, String> getBuildOptions() {
         return this.getAdditionalProperties().entrySet().stream()

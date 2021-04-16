@@ -88,6 +88,8 @@ public class DefaultEventHandlerRegistrantTest {
         PowerMockito.when(AwsHub.getInstance(any(),any(),any())).thenReturn(mockAwsHub);
 
         MeterRegistry registry = PowerMockito.mock(MeterRegistry.class);
+        MeterRegistry.More more = PowerMockito.mock(MeterRegistry.More.class);
+        PowerMockito.when(registry.more()).thenReturn(more);
         PowerMockito.mockStatic(BackendRegistries.class);
         PowerMockito.when(BackendRegistries.getDefaultNow()).thenReturn(registry);
 

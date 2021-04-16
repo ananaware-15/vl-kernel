@@ -3,6 +3,8 @@ package com.tracelink.dnp.sdk.pool;
 import com.tracelink.dnp.sdk.pool.impl.GenericReferencedObjectPoolBuilder;
 import com.tracelink.dnp.utils.functional.Try;
 
+import java.util.Map;
+
 public interface GenericReferencedObjectPool<T> {
 
     /**
@@ -13,11 +15,18 @@ public interface GenericReferencedObjectPool<T> {
     String name();
 
     /**
+     * Tries to ensure that the minimum number of idle instances are available in the pool.
+     *
+     * @return Success(null) or Failure(Exception)
+     */
+    Try<Void> preparePool();
+
+    /**
      * Borrow an object from the pool.  May wait a short period of time if the pool is empty
      * for an object to become available.
-     *
+     * <p>
      * Returned ReferencedPooledObject objects will have a reference count of 1.
-     *
+     * <p>
      * The ReferencedPooledObject object is not explicitly returned to the pool, rather
      * it's {@code release} method must be called.  If releasing causes the object's reference
      * count to fall to 0 it is automatically returned to the pool.
@@ -27,16 +36,17 @@ public interface GenericReferencedObjectPool<T> {
     Try<ReferencedObject<T>> borrowObject();
 
     /**
-     * Tries to ensure that the minimum number of idle instances are available in the pool.
+     * Get a snapshot of the current pool stats.
      *
-     * @return Success(null) or Failure(Exception)
+     * @return Pool stats
      */
-    Try<Void> preparePool();
+    Map<String, Object> getStats();
 
     /**
      * Create a new pool builder.
      *
-     * @return New pool builder.
+     * @param <T> Pool object type
+     * @return New pool builder
      */
     static <T> GenericReferencedObjectPoolBuilder<T> builder() {
         return new GenericReferencedObjectPoolBuilder<>();

@@ -138,7 +138,8 @@ public class DnpContextRxImpl implements DnpContextRx {
             return this;
         })
         .flatMap(dnpContextRx -> createWorldviewClient(builder.getVertx(), this.headers,
-                builder.getModuleContext(), this.tokenClient, builder.getMemcachedClientDelegateMap()))
+                builder.getModuleContext(), this.tokenClient, builder.getMemcachedClientDelegateMap(),
+                this.redisClient))
         .map(wv -> {
             this.worldviewClient = wv;
             return this;
@@ -179,13 +180,14 @@ public class DnpContextRxImpl implements DnpContextRx {
             Headers headers,
             ModuleContext moduleContext,
             TLAuthzTokenClient tokenClient,
-            Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap) {
+            Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap,
+            RedisClient redisClient) {
 
         return getMemcachedRx(vertx, headers, moduleContext, tokenClient, memcachedClientDelegateMap)
                 .map(memcachedClientRx ->
                         Pair.of(WorldviewClientRxImpl.builder()
                                         .withMemcached(memcachedClientRx)
-                                        .withS3(getS3(vertx, moduleContext, tokenClient, this))
+                                        .withS3(getS3(vertx, moduleContext, tokenClient, redisClient, this))
                                         .withElasticsearch(getElasticsearch(vertx,
                                                 headers.event(),
                                                 logger,
@@ -304,6 +306,7 @@ public class DnpContextRxImpl implements DnpContextRx {
     private static S3ClientRx getS3(Vertx vertx,
             ModuleContext moduleContext,
             TLAuthzTokenClient tokenClient,
+            RedisClient redisClient,
             DnpContextRx dnpContextRx) {
         S3ClientRxBuilder bldr = new S3ClientRxBuilder();
         bldr.withVertx(vertx)
@@ -314,6 +317,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                 .withMessageClientRx(dnpContextRx.transport().messages())
                 .withWvFactGenerationConfig(WvFactGenerationConfig.create(false, true))
                 .withSolutionClient(dnpContextRx.solution())
+                .withRedisClient(redisClient)
                 .withEventClientRx(dnpContextRx.transport().events())
                 .withWvAccessControls(WvAccessControls.create(tokenClient,
                         moduleContext.isLinking(),

@@ -10,6 +10,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxBuilder;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import io.vertx.reactivex.core.Vertx;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -28,6 +29,7 @@ public abstract class BaseS3ClientBuilder<T extends BaseS3ClientBuilder<T>> exte
     private S3AsyncClient s3AsyncClient;
     private WvFactGenerationConfig wvFactGenerationConfig;
     private SolutionClient solutionClient;
+    private RedisClient redisClient;
     private static final Set<String> REQUIRED_FIELDS = Sets.newHashSet(
             "worldviewMetricRegistry",
             "s3Client", "s3AsyncClient");
@@ -84,8 +86,17 @@ public abstract class BaseS3ClientBuilder<T extends BaseS3ClientBuilder<T>> exte
         return (T) this;
     }
 
+    public T withRedisClient(RedisClient redisClient) {
+        this.redisClient = redisClient;
+        return (T) this;
+    }
+
     public SolutionClient getSolutionClient() {
         return solutionClient;
+    }
+
+    public RedisClient getRedisClient() {
+        return redisClient;
     }
 
     public abstract AwsClient build();

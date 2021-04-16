@@ -94,6 +94,7 @@ public class S3ClientRxBuilder extends BaseS3ClientBuilder<S3ClientRxBuilder> {
                 + " contextLogger=" + this.getContextLogger()
                 + ", policyClientRx=" + this.getPolicyClientRx()
                 + ", solutionClient=" + this.getSolutionClient()
+                + ", redisClient=" + this.getRedisClient()
                 + ", eventClientRx=" + this.getEventClientRx()
                 + ", messageClientRx=" + this.getMessageClientRx()
                 + ", vertx=" + this.getVertx()

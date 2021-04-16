@@ -21,6 +21,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -97,6 +98,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * @param schemaValidator         SchemaValidator instance to validate modeled objects against the provided schema
      * @param policyClientRx          The policyClient to use when checking authz policies
      * @param solutionClient          The solutionClientRx to get the solutionId
+     * @param redisClient             The redisClient to fetch the schemas, modes and business rules from Redis
      * @param eventClientRx           The eventClientRx to fetch schemas, models and business rules from MDM
      * @param wvFactGenerationConfig  Wv Fact Generation Config
      * @param wvAccessControls        The access control parameters
@@ -112,6 +114,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             SchemaValidator schemaValidator,
             PolicyClientRx policyClientRx,
             SolutionClient solutionClient,
+            RedisClient redisClient,
             EventClientRx eventClientRx,
             MessageClientRx messageClientRx,
             WvFactGenerationConfig wvFactGenerationConfig,
@@ -119,7 +122,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             ContextLogger contextLogger,
             ModuleContext moduleContext) {
         super(vertx, headers, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
-                worldviewMetricRegistry, messageClientRx, wvFactGenerationConfig, wvAccessControls, moduleContext);
+                worldviewMetricRegistry, messageClientRx, redisClient, wvFactGenerationConfig, wvAccessControls,
+                moduleContext);
         this.policyClientRx = policyClientRx;
         this.solutionClient = solutionClient;
         this.eventClientRx = eventClientRx;
@@ -155,6 +159,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 builder.getSchemaValidator(),
                 builder.getPolicyClientRx(),
                 builder.getSolutionClient(),
+                builder.getRedisClient(),
                 builder.getEventClientRx(),
                 builder.getMessageClientRx(),
                 builder.getWvFactGenerationConfig(),
@@ -867,11 +872,16 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         AtomicReference<JsonObject> objectFromStore = new AtomicReference<>(null);
 
         // fetch schemas, models and business rules from MDM
-        return getLatestCustomizationFromCache(getSolutionId(), schemaId, this.eventClientRx)
-                .map(customizationFromCache -> {
-                    customization.set(customizationFromCache);
-                    return customization.get();
-                }).map(c -> {
+        return getLatestCustomizationFromRedis(getSolutionId(), schemaId)
+                .map(customizationFromRedis -> {
+                    customization.set(customizationFromRedis);
+                    return customization;
+                })
+                .onErrorResumeNext(throwable -> {
+                    contextLogger.error("Failed to retrieve customizations from Redis", throwable);
+                    return Single.just(customization);
+                })
+                .map(c -> {
                     return validateJsonObject(jsonObject).get();
                 }).map(isValid -> extractMetadataFromJsonObject(jsonObject))
                 .map(metadata -> {
@@ -1073,9 +1083,16 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             objectFromStore.set(objectFromS3);
             String schemaId = getSchemaIdFromJsonObject(objectFromStore.get());
             // fetch schemas, models and business rules from MDM
-            return getLatestCustomizationFromCache(getSolutionId(), schemaId, this.eventClientRx)
-                    .flatMap(customizationFromCache -> {
-                        customization.set(customizationFromCache);
+            return getLatestCustomizationFromRedis(getSolutionId(), schemaId)
+                    .map(customizationFromRedis -> {
+                        customization.set(customizationFromRedis);
+                        return customization;
+                    })
+                    .onErrorResumeNext(throwable -> {
+                        contextLogger.error("Failed to retrieve customizations from Redis", throwable);
+                        return Single.just(customization);
+                    })
+                    .flatMap(c -> {
                         if (isDeltaCalculationNeeded(customization.get())) {
                             return processPipelineRequest(fullKey, new JsonObject(), objectFromStore.get(),
                                     FactGenerator.Action.DELETE, customization.get())

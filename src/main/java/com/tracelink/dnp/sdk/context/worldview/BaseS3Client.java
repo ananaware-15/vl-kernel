@@ -1286,7 +1286,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @param solutionId solutionId
      * @param schemaId   schemaId
      * @return Customization
-     * @throws WvClientException in case of event or solution client is null
+     * @throws WvClientException in case of redis client is null
      */
     protected Single<TLCustomizationCache.Customization>
             getLatestCustomizationFromRedis(String solutionId, String schemaId)

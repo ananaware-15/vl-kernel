@@ -171,13 +171,13 @@ public class DnpContextImpl implements DnpContext {
             ModuleContext moduleContext,
             TLAuthzTokenClient tokenClient,
             Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap,
-            RedisClient TLRedisClient) {
+            RedisClient redisClient) {
 
         return getMemcached(vertx, headers, moduleContext, tokenClient, memcachedClientDelegateMap)
                 .map(memcachedClient ->
                              Pair.of(WorldviewClientImpl.builder()
                                               .withMemcached(memcachedClient)
-                                              .withS3(getS3(vertx, moduleContext, tokenClient, TLRedisClient, this))
+                                              .withS3(getS3(vertx, moduleContext, tokenClient, redisClient, this))
                                               .withElasticsearch(getElasticsearch(vertx,
                                                       headers.event(),
                                                       logger,
@@ -296,7 +296,7 @@ public class DnpContextImpl implements DnpContext {
             Vertx vertx,
             ModuleContext moduleContext,
             TLAuthzTokenClient tokenClient,
-            RedisClient TLRedisClient,
+            RedisClient redisClient,
             DnpContext dnpContext) {
 
         S3ClientBuilder bldr = new S3ClientBuilder();
@@ -306,7 +306,7 @@ public class DnpContextImpl implements DnpContext {
                 .withContextLogger(dnpContext.log())
                 .withPolicyClient(dnpContext.policy())
                 .withSolutionClient(dnpContext.solution())
-                .withRedisClient(TLRedisClient)
+                .withRedisClient(redisClient)
                 .withMessageClient(dnpContext.transport().messages())
                 .withEventClient(dnpContext.transport().events())
                 .withWvFactGenerationConfig(WvFactGenerationConfig.create(false, true))

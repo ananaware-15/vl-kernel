@@ -55,6 +55,7 @@ import com.tracelink.dnp.sdk.context.worldview.rx.WvCacheConfig;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.tcp.DbConfig;
@@ -92,6 +93,7 @@ public class DnpContextRxImpl implements DnpContextRx {
     private final MetricClient metricClient;
     private final JavaScriptClientRx javaScriptClient;
     private SolutionClient solutionClient;
+    private RedisClient redisClient;
 
     /**
      * Construct new DnpContextRxImpl.
@@ -106,6 +108,7 @@ public class DnpContextRxImpl implements DnpContextRx {
         this.metricClient = DefaultMetricRegistry.instance();
         this.javaScriptClient = new JavaScriptClientRxImpl(builder);
         this.instanceCacheClient = new InstanceCacheClientImpl(builder.getModuleContext());
+        this.redisClient = builder.getRedisClient();
     }
 
     /**
@@ -247,6 +250,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                 // PowerMockito.whenNew will fail if use TLDBClientRxImpl::new, this will fail unit test
                 .map(dlgt -> new TLDBClientRxImpl(dlgt))
                 .map(tldb -> tldb.setContext(this))
+                .map(tldb -> tldb.setRedisClient(redisClient))
                 .map(TLDBClientRxImpl::initProcessorChain)
                 .map(tldb -> tldb.setAccessControlContext(tokenClient,
                         moduleContext.isLinking(), moduleContext.getLinkingOff()));

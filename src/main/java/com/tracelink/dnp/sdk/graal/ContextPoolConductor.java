@@ -1,13 +1,9 @@
-package com.tracelink.dnp.sdk.graal.pool2;
+package com.tracelink.dnp.sdk.graal;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
-import com.tracelink.dnp.sdk.graal.GraalContext;
-import com.tracelink.dnp.sdk.graal.GraalEngine;
-import com.tracelink.dnp.sdk.graal.JsContextOptions;
-import com.tracelink.dnp.sdk.graal.JsPoolOptions;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;

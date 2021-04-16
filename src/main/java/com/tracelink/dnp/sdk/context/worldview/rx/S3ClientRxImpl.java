@@ -873,10 +873,15 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
         // fetch schemas, models and business rules from MDM
         return getLatestCustomizationFromRedis(getSolutionId(), schemaId)
-                .map(customizationFromCache -> {
-                    customization.set(customizationFromCache);
-                    return customization.get();
-                }).map(c -> {
+                .map(customizationFromRedis -> {
+                    customization.set(customizationFromRedis);
+                    return customization;
+                })
+                .onErrorResumeNext(throwable -> {
+                    contextLogger.error("Failed to retrieve customizations from Redis", throwable);
+                    return Single.just(customization);
+                })
+                .map(c -> {
                     return validateJsonObject(jsonObject).get();
                 }).map(isValid -> extractMetadataFromJsonObject(jsonObject))
                 .map(metadata -> {
@@ -1079,8 +1084,15 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             String schemaId = getSchemaIdFromJsonObject(objectFromStore.get());
             // fetch schemas, models and business rules from MDM
             return getLatestCustomizationFromRedis(getSolutionId(), schemaId)
-                    .flatMap(customizationFromCache -> {
-                        customization.set(customizationFromCache);
+                    .map(customizationFromRedis -> {
+                        customization.set(customizationFromRedis);
+                        return customization;
+                    })
+                    .onErrorResumeNext(throwable -> {
+                        contextLogger.error("Failed to retrieve customizations from Redis", throwable);
+                        return Single.just(customization);
+                    })
+                    .flatMap(c -> {
                         if (isDeltaCalculationNeeded(customization.get())) {
                             return processPipelineRequest(fullKey, new JsonObject(), objectFromStore.get(),
                                     FactGenerator.Action.DELETE, customization.get())

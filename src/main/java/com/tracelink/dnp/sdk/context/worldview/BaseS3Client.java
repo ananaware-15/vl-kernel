@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToPutR
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPipelineManagerDataMeshFactV1;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
@@ -198,8 +199,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected BaseS3Client(Vertx vertx, DnpHeaderData dnpHeaderData, S3Client s3Client, S3AsyncClient s3AsyncClient,
                            AwsClientConfiguration clientConfig, ContextLogger contextLogger,
                            SchemaValidator schemaValidator, WorldviewMetricRegistry worldviewMetricRegistry,
-                           MessageClientRx messageClientRx, RedisClient redisClient, WvFactGenerationConfig wvFactGenerationConfig,
-                           WvAccessControls wvAccessControls, ModuleContext moduleContext) {
+                           MessageClientRx messageClientRx, RedisClient redisClient,
+                           WvFactGenerationConfig wvFactGenerationConfig, WvAccessControls wvAccessControls,
+                           ModuleContext moduleContext) {
         this(vertx, dnpHeaderData, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
                 worldviewMetricRegistry, null, messageClientRx, redisClient, wvFactGenerationConfig,
                 wvAccessControls, moduleContext);
@@ -1257,7 +1259,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @throws WvClientException in case of event or solution client is null
      */
     protected Single<TLCustomizationCache.Customization>
-            getLatestCustomizationFromCache(String solutionId, String schemaId, EventClientRx eventClientRx)
+    getLatestCustomizationFromCache(String solutionId, String schemaId, EventClientRx eventClientRx)
             throws WvClientException {
         if (eventClientRx == null) {
             throw new WvClientException("EventClientRx passed to S3ClientRx is null");
@@ -1267,16 +1269,11 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .getCustomization(solutionId, schemaIds, eventClientRx, contextLogger)
                 .map(resPair -> {
                     if (resPair.getLeft().size() == 0) {
-                        contextLogger.info("TLCustomizationCache did not return any customization for solutionId: {}"
-                                + " and schemaIds: {}", solutionId, schemaIds);
-                        return null;
+                        throw new InternalServerErrorException(
+                                String.format("Cache did not return any customization for solutionId: %s "
+                                        + "and schemaIds: %s", solutionId, schemaIds));
                     }
                     return resPair.getLeft().get(Pair.of(solutionId, schemaId));
-                })
-                .onErrorResumeNext(throwable -> {
-                    contextLogger.info("Unable to fetch customization for solutionId: {} and schemaIds: {}",
-                            solutionId, schemaIds);
-                    return null;
                 });
     }
 
@@ -1299,16 +1296,15 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 this.tlCustomizationCache.getCustomizationFromRedis(solutionId, schemaIds, tlRedisClient, contextLogger)
                         .map(resPair -> {
                             if (resPair.getLeft().size() == 0) {
-                                contextLogger.info("Redis did not return any customization for solutionId: {}"
-                                        + " and schemaIds: {}", solutionId, schemaIds);
-                                return null;
+                                throw new InternalServerErrorException(
+                                        String.format("Redis did not return any customization for solutionId: %s "
+                                                + "and schemaIds: %s", solutionId, schemaIds));
                             }
                             return resPair.getLeft().get(Pair.of(solutionId, schemaId));
                         })
-                        .onErrorResumeNext(throwable -> {
+                        .doOnError(throwable -> {
                             contextLogger.info("Unable to fetch customization from Redis for solutionId: {}"
                                     + " and schemaIds: {}", solutionId, schemaIds);
-                            return null;
                         }));
     }
 

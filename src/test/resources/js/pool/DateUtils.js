@@ -5,9 +5,9 @@ class DateUtils {
         this.id = id;
     }
 
-    nowAsUTCString() {
+    nowAsISOString() {
         const now = new Date();
-        return now.toUTCString();
+        return now.toISOString();
     }
 
     getId() {

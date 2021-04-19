@@ -34,6 +34,7 @@ public class ContextPoolConductor {
     private JsPoolOptions jsPoolOptions;
     private JsContextOptions jsContextOptions;
     private List<String> debugHandlers;
+    private boolean enableHotReload = false;
     private GenericReferencedObjectPool<GraalContext> standardPool;
     private GenericReferencedObjectPool<GraalContext> bottomlessPool;
     private GenericReferencedObjectPool<GraalContext> debugPool;
@@ -95,7 +96,7 @@ public class ContextPoolConductor {
         GenericReferencedObjectPool<GraalContext> pool;
         if (debugHandlers.contains(handlerName) && Objects.nonNull(debugPool)) {
             pool = debugPool;
-        } else if (JAVASCRIPT_CLIENT_EXECUTE.equals(handlerName)) {
+        } else if (enableHotReload || JAVASCRIPT_CLIENT_EXECUTE.equals(handlerName)) {
             pool = bottomlessPool;
         } else {
             pool = standardPool;
@@ -112,6 +113,7 @@ public class ContextPoolConductor {
         jsPoolOptions = poolsConfig.poolOptions;
         jsContextOptions = poolsConfig.contextOptions;
         debugHandlers = poolsConfig.handlers;
+        enableHotReload = poolsConfig.enableHotReload;
 
         // Create pools
         createPools(poolsConfig);
@@ -194,6 +196,7 @@ public class ContextPoolConductor {
         private JsContextOptions contextOptions;
         private JsPoolOptions poolOptions;
         private List<String> handlers;
+        private boolean enableHotReload;
         private boolean reqDebugPool = false;
         private boolean reqStandardPool = false;
 
@@ -210,6 +213,7 @@ public class ContextPoolConductor {
             contextOptions = getJsContextOptions();
             poolOptions = getJsPoolOptions();
             handlers = contextOptions.getHandlers();
+            enableHotReload = MapUtils.getBoolean(configMap, "enableHotReload", false);
             return this;
         }
 

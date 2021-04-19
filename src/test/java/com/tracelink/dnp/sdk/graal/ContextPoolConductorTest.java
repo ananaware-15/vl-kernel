@@ -69,13 +69,20 @@ public class ContextPoolConductorTest {
 
         // Verify bottomless pool was created with correct values
         verifyPool(bottomlessPool, "_bottomless");
+
+        // Verify hot reload is turned off
+        boolean enableHotReload = Whitebox.getInternalState(conductor, "enableHotReload");
+        assertThat(enableHotReload, is(false));
     }
 
     @Test
     public void testJsAppNoDebug() {
         JsContextOptions jsContextOptions = new JsContextOptions();
         JsPoolOptions jsPoolOptions = new JsPoolOptions().withMinIdle(0).withMaxIdle(20).withMaxTotal(100);
-        ModuleContext moduleContext = buildModuleContext(ModuleType.JAVASCRIPT, buildConfigMap(jsContextOptions, jsPoolOptions));
+        var configMap = buildConfigMap(jsContextOptions, jsPoolOptions);
+        configMap.put("enableHotReload", true);
+
+        ModuleContext moduleContext = buildModuleContext(ModuleType.JAVASCRIPT, configMap);
         ContextPoolConductor conductor = new ContextPoolConductor(vertx, moduleContext, logger);
         var standardPool = getPool(conductor, "standardPool");
         var bottomlessPool = getPool(conductor, "bottomlessPool");
@@ -89,6 +96,10 @@ public class ContextPoolConductorTest {
         // Verify pools were created with correct values
         verifyPool(standardPool, jsPoolOptions);
         verifyPool(bottomlessPool, "_bottomless");
+
+        // Verify hot reload is turned on
+        boolean enableHotReload = Whitebox.getInternalState(conductor, "enableHotReload");
+        assertThat(enableHotReload, is(true));
     }
 
     @Test
@@ -110,6 +121,10 @@ public class ContextPoolConductorTest {
         verifyPool(standardPool, jsPoolOptions);
         verifyPool(bottomlessPool, "_bottomless");
         verifyPool(debugPool, "_debug");
+
+        // Verify hot reload is turned off
+        boolean enableHotReload = Whitebox.getInternalState(conductor, "enableHotReload");
+        assertThat(enableHotReload, is(false));
     }
 
     private Map<String, Object> buildConfigMap(JsContextOptions jsContextOptions, JsPoolOptions jsPoolOptions) {

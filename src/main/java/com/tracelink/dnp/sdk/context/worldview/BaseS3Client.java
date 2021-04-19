@@ -1259,7 +1259,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @throws WvClientException in case of event or solution client is null
      */
     protected Single<TLCustomizationCache.Customization>
-    getLatestCustomizationFromCache(String solutionId, String schemaId, EventClientRx eventClientRx)
+            getLatestCustomizationFromCache(String solutionId, String schemaId, EventClientRx eventClientRx)
             throws WvClientException {
         if (eventClientRx == null) {
             throw new WvClientException("EventClientRx passed to S3ClientRx is null");

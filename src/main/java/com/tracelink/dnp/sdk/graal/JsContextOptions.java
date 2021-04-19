@@ -7,12 +7,12 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.utils.parser.Json;
+import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -145,9 +145,7 @@ public class JsContextOptions {
     public Map<String, String> getInspectOptions() {
         return getHandlers().isEmpty()
                 ? Map.of()
-                : Map.of("inspect", String.valueOf(this.getInspect()),
-                "inspect.Path", this.getInspectPath(),
-                "inspect.Suspend", String.valueOf(this.isInspectSuspend()));
+                : constructInspectOptions();
     }
 
     /**
@@ -157,8 +155,9 @@ public class JsContextOptions {
      */
     @JsonIgnore
     public Map<String, String> getBuildOptions() {
-        return this.getAdditionalProperties().entrySet().stream()
-                .filter(entry -> Objects.nonNull(entry.getKey()) && Objects.nonNull(entry.getValue()))
+        return additionalProperties.entrySet().stream()
+                .filter(entry -> ObjectUtils.allNotNull(entry.getKey(), entry.getValue()))
+                .filter(entry -> !entry.getKey().startsWith("inspect."))
                 .collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().toString()));
     }
 
@@ -172,5 +171,25 @@ public class JsContextOptions {
         return Stream.concat(debugHandlers.stream(), Stream.of(debuggingSource))
                 .filter(StringUtils::isNotEmpty)
                 .collect(Collectors.toList());
+    }
+
+    private Map<String, String> constructInspectOptions() {
+        String inspectValue = String.valueOf(inspect);
+        if (!inspectValue.contains(":")) {
+            // Only the port is specified, prepend "localhost:"
+            inspectValue = "localhost:" + inspectValue;
+        }
+
+        Map<String, String> options = Maps.newHashMap();
+        options.put("inspect", inspectValue);
+        options.put("inspect.Path", inspectPath);
+        options.put("inspect.Suspend", String.valueOf(inspectSuspend));
+
+        additionalProperties.entrySet().stream()
+                .filter(entry -> ObjectUtils.allNotNull(entry.getKey(), entry.getValue()))
+                .filter(entry -> entry.getKey().startsWith("inspect."))
+                .forEach(entry -> options.put(entry.getKey(), entry.getValue().toString()));
+
+        return options;
     }
 }

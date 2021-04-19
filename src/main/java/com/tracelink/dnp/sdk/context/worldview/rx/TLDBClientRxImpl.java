@@ -130,9 +130,9 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         CommonConditionV1 condition = new CommonConditionV1();
         return TLDBWorkflowHelper.beginTransition(json, dnpContext, bypassWorkflow, condition)
-                .flatMap(s -> getDataMapWithActonType(FactGenerator.Action.CREATE, List.of(s)))
-                .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
-                .flatMap(ctx -> dbRx.insertOne(json, packContext))
+                .flatMap(writeJson -> getDataMapWithActonType(FactGenerator.Action.CREATE, List.of(writeJson))
+                        .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
+                        .flatMap(ctx -> dbRx.insertOne(writeJson, packContext)))
                 .flatMap(result -> TLDBWorkflowHelper.processTransition(condition, bypassWorkflow, dnpContext, result))
                 .map(Pair::getRight);
     }

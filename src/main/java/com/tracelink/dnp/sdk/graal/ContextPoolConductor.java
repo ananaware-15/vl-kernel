@@ -11,7 +11,6 @@ import io.reactivex.Maybe;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.MapUtils;
-import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
 
 import java.lang.annotation.Annotation;
@@ -19,8 +18,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 public class ContextPoolConductor {
 
@@ -81,7 +78,7 @@ public class ContextPoolConductor {
      */
     public void prepare() {
         Optional.ofNullable(standardPool)
-                .ifPresent(pool -> pool.preparePool().toSingle()
+                .ifPresent(pool -> pool.preparePool().toMaybe()
                         .doOnSuccess(ign -> logger.info("Successfully prepared pool [{}]", name))
                         .doOnError(ex -> logger.error("Failed to prepare pool [" + name + "]", ex))
                         .subscribeOn(Schedulers.io())
@@ -176,7 +173,7 @@ public class ContextPoolConductor {
         poolConfig.setFairness(true);
         poolConfig.setMinIdle(0);
         poolConfig.setMaxIdle(0);
-        poolConfig.setMaxTotal(1000);
+        poolConfig.setMaxTotal(2000);
 
         GraalEngine graalEngine = new GraalEngine(vertx, logger, ALLOW_ACCESS, debugOptions);
         return GenericReferencedObjectPool.<GraalContext>builder()
@@ -212,9 +209,7 @@ public class ContextPoolConductor {
         PoolsConfig parse() {
             contextOptions = getJsContextOptions();
             poolOptions = getJsPoolOptions();
-            handlers = getHandlers();
-
-            reqDebugPool = !handlers.isEmpty();
+            handlers = contextOptions.getHandlers();
             return this;
         }
 
@@ -254,13 +249,6 @@ public class ContextPoolConductor {
                     .filter(MapUtils::isNotEmpty)
                     .map(JsPoolOptions::fromMap)
                     .getOrElseGet(ex -> new JsPoolOptions());
-        }
-
-        private List<String> getHandlers() {
-            return Stream.concat(contextOptions.getDebugHandlers().stream(),
-                    Stream.of(contextOptions.getDebuggingSource()))
-                    .filter(StringUtils::isNotEmpty)
-                    .collect(Collectors.toList());
         }
     }
 }

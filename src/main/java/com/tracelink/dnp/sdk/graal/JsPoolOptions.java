@@ -6,6 +6,7 @@ import org.apache.commons.lang3.builder.HashCodeBuilder;
 
 import java.util.Map;
 
+@SuppressWarnings("unused")
 public class JsPoolOptions {
 
     private int minIdle = 20;
@@ -34,12 +35,22 @@ public class JsPoolOptions {
         this.minIdle = minIdle;
     }
 
+    public JsPoolOptions withMinIdle(int minIdle) {
+        this.minIdle = minIdle;
+        return this;
+    }
+
     public int getMaxIdle() {
         return maxIdle;
     }
 
     public void setMaxIdle(int maxIdle) {
         this.maxIdle = maxIdle;
+    }
+
+    public JsPoolOptions withMaxIdle(int maxIdle) {
+        this.maxIdle = maxIdle;
+        return this;
     }
 
     public int getMaxTotal() {
@@ -50,6 +61,11 @@ public class JsPoolOptions {
         this.maxTotal = maxTotal;
     }
 
+    public JsPoolOptions withMaxTotal(int maxTotal) {
+        this.maxTotal = maxTotal;
+        return this;
+    }
+
     public long getTimeBetweenEvictionRunsMillis() {
         return timeBetweenEvictionRunsMillis;
     }
@@ -58,12 +74,22 @@ public class JsPoolOptions {
         this.timeBetweenEvictionRunsMillis = timeBetweenEvictionRunsMillis;
     }
 
+    public JsPoolOptions withTimeBetweenEvictionRunsMillis(long timeBetweenEvictionRunsMillis) {
+        this.timeBetweenEvictionRunsMillis = timeBetweenEvictionRunsMillis;
+        return this;
+    }
+
     public long getSoftMinEvictableIdleTimeMillis() {
         return softMinEvictableIdleTimeMillis;
     }
 
     public void setSoftMinEvictableIdleTimeMillis(long softMinEvictableIdleTimeMillis) {
         this.softMinEvictableIdleTimeMillis = softMinEvictableIdleTimeMillis;
+    }
+
+    public JsPoolOptions withSoftMinEvictableIdleTimeMillis(long softMinEvictableIdleTimeMillis) {
+        this.softMinEvictableIdleTimeMillis = softMinEvictableIdleTimeMillis;
+        return this;
     }
 
     @Override

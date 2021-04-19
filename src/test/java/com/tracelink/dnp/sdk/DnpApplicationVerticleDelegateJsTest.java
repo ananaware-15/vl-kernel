@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
-import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.adminutils.test.annotations.HostExport;
 import com.tracelink.dnp.api.context.TLContext;
@@ -30,8 +29,6 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
-import com.tracelink.dnp.sdk.graal.GraalContextPool;
-import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
 import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.handlers.messages.js.DnpActivityProcessorJs;
 import com.tracelink.dnp.sdk.handlers.messages.js.DnpDeciderProcessorJs;
@@ -65,7 +62,6 @@ import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.apache.commons.collections4.CollectionUtils;
-import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.Before;
@@ -213,6 +209,14 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
         parentVerticle.config = new JsonObject();
         parentVerticle.vaultKeyLoader = mock(VaultKeyLoader.class);
         parentVerticle.setMessageRegistries(new MPFMessagePipelineManagerRegistry(), new TLMessageHandlerRegistry());
+
+        ContextPoolConductor conductor = PowerMockito.mock(ContextPoolConductor.class);
+        PowerMockito.when(conductor.onConfigChange(any())).thenReturn(Completable.complete());
+        PowerMockito.when(conductor.getPoolForHandler(anyString())).thenAnswer(inv -> {
+            String handler = inv.getArgument(0);
+            return getGraalContextPoolForHandler(handler);
+        });
+        Whitebox.setInternalState(parentVerticle, conductor, TLApplicationVerticle.class);
 
         coreVertx = new io.vertx.reactivex.core.Vertx(vertx);
         TLDBDelegatorsCache.getInstance().init(new io.vertx.reactivex.core.Vertx(vertx));
@@ -659,68 +663,6 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)
                 .assertNoErrors();
-    }
-
-    @Test
-    public void enableDebugging() {
-        DnpApplicationVerticleDelegateJs jsDelegate = new DnpApplicationVerticleDelegateJs(parentVerticle);
-        Map<String, Object> configMap = Maps.newHashMap();
-        String name = "testSourceCode";
-
-        //test debug enabled with only debuggingSource configured
-        configMap.put("jsContextOptions", Map.of("debuggingSource", name));
-        Pair<GraalContextPool, Map<?, ?>> pair = createPoolWithConfig(jsDelegate, configMap, name);
-        assertThat(pair.getLeft().getConfig().get("type"), is(GraalContextPoolBuilder.PoolType.BOTTOMLESS));
-        assertThat(pair.getRight().containsKey("debuggingSource"), is(false));
-        assertThat(pair.getRight().get("inspect"), is("localhost:9229"));
-
-        //test debug enabled with inspect option set to empty
-        configMap.put("jsContextOptions",
-                Map.of("debuggingSource", name,
-                        "inspect", ""));
-        pair = createPoolWithConfig(jsDelegate, configMap, name);
-        assertThat(pair.getLeft().getConfig().get("type"), is(GraalContextPoolBuilder.PoolType.BOTTOMLESS));
-        assertThat(pair.getRight().containsKey("debuggingSource"), is(false));
-        assertThat(pair.getRight().get("inspect"), is("localhost:9229"));
-
-        //test debug enabled with inspect option set to specific host and port
-        configMap.put("jsContextOptions",
-                Map.of("debuggingSource", name,
-                        "inspect", "localhost:1234"));
-        pair = createPoolWithConfig(jsDelegate, configMap, name);
-        assertThat(pair.getLeft().getConfig().get("type"), is(GraalContextPoolBuilder.PoolType.BOTTOMLESS));
-        assertThat(pair.getRight().containsKey("debuggingSource"), is(false));
-        assertThat(pair.getRight().get("inspect"), is("localhost:1234"));
-
-        //test debug enabled with inspect option set to specific port and other inspect options
-        configMap.put("jsContextOptions",
-                Map.of("debuggingSource", name,
-                        "inspect", 1234,
-                        "inspect.Path", "local",
-                        "inspect.Suspend", false));
-        pair = createPoolWithConfig(jsDelegate, configMap, name);
-        assertThat(pair.getLeft().getConfig().get("type"), is(GraalContextPoolBuilder.PoolType.BOTTOMLESS));
-        assertThat(pair.getRight().containsKey("debuggingSource"), is(false));
-        assertThat(pair.getRight().get("inspect"), is("localhost:1234"));
-        assertThat(pair.getRight().get("inspect.Path"), is("local"));
-        assertThat(pair.getRight().get("inspect.Suspend"), is("false"));
-
-        //setting back the original moduleContext to avoid interference with other tests in this class
-        parentVerticle.moduleContext = moduleContext;
-    }
-
-    private Pair<GraalContextPool, Map<?, ?>> createPoolWithConfig(DnpApplicationVerticleDelegateJs jsDelegate,
-                                                                   Map<String, Object> configMap,
-                                                                   String name) {
-        jsDelegate.parent.onConfigChange(configMap);
-        Try<GraalContextPool> createPoolTry = Try.of(() ->
-                Whitebox.invokeMethod(jsDelegate, "createGraalContextPool", name));
-
-        Try<Map<String, Object>> createConfigMapWithDebugOptionsTry = Try.of(() ->
-                Whitebox.invokeMethod(jsDelegate, "createConfigMapWithDebugOptions", configMap));
-
-        return Pair.of(createPoolTry.get(),
-                MapUtils.getMap(createConfigMapWithDebugOptionsTry.get(), "jsContextOptions"));
     }
 
     private EventClient setupForEventProcessingAndGetEventClient(String eventInputName) {

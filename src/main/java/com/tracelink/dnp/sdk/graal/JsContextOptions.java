@@ -7,15 +7,18 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.utils.parser.Json;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
+@SuppressWarnings("unused")
 public class JsContextOptions {
 
     /**
@@ -58,6 +61,11 @@ public class JsContextOptions {
         this.debuggingSource = debuggingSource;
     }
 
+    public JsContextOptions withDebuggingSource(String debuggingSource) {
+        this.debuggingSource = debuggingSource;
+        return this;
+    }
+
     @JsonProperty("debugHandlers")
     public List<String> getDebugHandlers() {
         return debugHandlers;
@@ -66,6 +74,11 @@ public class JsContextOptions {
     @JsonProperty("debugHandlers")
     public void setDebugHandlers(List<String> debugHandlers) {
         this.debugHandlers = debugHandlers;
+    }
+
+    public JsContextOptions withDebugHandlers(List<String> debugHandlers) {
+        this.debugHandlers = debugHandlers;
+        return this;
     }
 
     @JsonProperty("inspect")
@@ -78,6 +91,11 @@ public class JsContextOptions {
         this.inspect = inspect;
     }
 
+    public JsContextOptions withInspect(Object inspect) {
+        this.inspect = inspect;
+        return this;
+    }
+
     @JsonProperty("inspect.Path")
     public String getInspectPath() {
         return inspectPath;
@@ -88,6 +106,11 @@ public class JsContextOptions {
         this.inspectPath = inspectPath;
     }
 
+    public JsContextOptions withInspectPath(String inspectPath) {
+        this.inspectPath = inspectPath;
+        return this;
+    }
+
     @JsonProperty("inspect.Suspend")
     public boolean isInspectSuspend() {
         return inspectSuspend;
@@ -96,6 +119,11 @@ public class JsContextOptions {
     @JsonProperty("inspect.Suspend")
     public void setInspectSuspend(boolean inspectSuspend) {
         this.inspectSuspend = inspectSuspend;
+    }
+
+    public JsContextOptions withInspectSuspend(boolean inspectSuspend) {
+        this.inspectSuspend = inspectSuspend;
+        return this;
     }
 
     @JsonAnyGetter
@@ -115,11 +143,11 @@ public class JsContextOptions {
      */
     @JsonIgnore
     public Map<String, String> getInspectOptions() {
-        return Maps.newHashMap(
-                Map.of(
-                        "inspect", String.valueOf(this.getInspect()),
-                        "inspect.Path", this.getInspectPath(),
-                        "inspect.Suspend", String.valueOf(this.isInspectSuspend())));
+        return getHandlers().isEmpty()
+                ? Map.of()
+                : Map.of("inspect", String.valueOf(this.getInspect()),
+                "inspect.Path", this.getInspectPath(),
+                "inspect.Suspend", String.valueOf(this.isInspectSuspend()));
     }
 
     /**
@@ -132,5 +160,17 @@ public class JsContextOptions {
         return this.getAdditionalProperties().entrySet().stream()
                 .filter(entry -> Objects.nonNull(entry.getKey()) && Objects.nonNull(entry.getValue()))
                 .collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().toString()));
+    }
+
+    /**
+     * Get the list of all handlers configured for debugging.
+     *
+     * @return List of handlers
+     */
+    @JsonIgnore
+    public List<String> getHandlers() {
+        return Stream.concat(debugHandlers.stream(), Stream.of(debuggingSource))
+                .filter(StringUtils::isNotEmpty)
+                .collect(Collectors.toList());
     }
 }

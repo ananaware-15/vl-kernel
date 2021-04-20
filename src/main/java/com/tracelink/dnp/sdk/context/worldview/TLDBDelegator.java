@@ -630,9 +630,10 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                                    com.tracelink.wv.common.model.query.QueryWithScope queryWithScope,
                                                    com.tracelink.wv.common.model.context.ReadContext readContext,
                                                    List<String> queryScopeStrings) {
-        QueryWithScope queryWithScopeAc = (QueryWithScope) ((TLDatabaseRxImpl)db)
-                .queryWithAc(queryWithScope, readContext).get();
-
+        QueryWithScope queryWithScopeAc = queryWithScope;
+        if (db instanceof TLDatabaseRxImpl) {
+            queryWithScopeAc = (QueryWithScope) ((TLDatabaseRxImpl) db).queryWithAc(queryWithScope, readContext).get();
+        }
         QueryCacheRequest queryCacheRequest = new QueryCacheRequest();
         queryCacheRequest.setQuery(queryWithScopeAc.toJson());
         queryCacheRequest.setAttrib(null);

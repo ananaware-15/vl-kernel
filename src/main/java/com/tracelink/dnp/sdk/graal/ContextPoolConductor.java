@@ -6,6 +6,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.schedulers.Schedulers;
@@ -18,6 +19,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+
+import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 
 public class ContextPoolConductor {
 
@@ -78,12 +81,15 @@ public class ContextPoolConductor {
      * Prepare the pools.
      */
     public void prepare() {
-        Optional.ofNullable(standardPool)
-                .ifPresent(pool -> pool.preparePool().toMaybe()
-                        .doOnSuccess(ign -> logger.info("Successfully prepared pool [{}]", name))
-                        .doOnError(ex -> logger.error("Failed to prepare pool [" + name + "]", ex))
-                        .subscribeOn(Schedulers.io())
-                        .subscribe());
+        Optional.ofNullable(standardPool).ifPresent(pool -> {
+            long startTime = utcNow();
+            pool.preparePool().toMaybe()
+                    .doOnComplete(() -> logger.info("Successfully prepared pool [{}], took {} ms",
+                            pool.name(), utcNow() - startTime))
+                    .doOnError(ex -> logger.error("Failed to prepare pool [" + pool.name() + "]", ex))
+                    .subscribeOn(Schedulers.io())
+                    .subscribe();
+        });
     }
 
     /**
@@ -103,6 +109,17 @@ public class ContextPoolConductor {
         }
 
         return pool;
+    }
+
+    public void logStats(ContextLogger logger) {
+        Optional.ofNullable(standardPool).ifPresent(pool -> logStats(logger, pool));
+        Optional.ofNullable(bottomlessPool).ifPresent(pool -> logStats(logger, pool));
+        Optional.ofNullable(debugPool).ifPresent(pool -> logStats(logger, pool));
+    }
+
+    private void logStats(ContextLogger logger, GenericReferencedObjectPool<GraalContext> pool) {
+        logger.debug(() -> String.format("Context pool [%s]: %s",
+                pool.name(), Json.encode(pool.getStats()).getOrElseGet(ex -> "?? " + ex.toString())));
     }
 
     private PoolsConfig handleConfigChange(Map<String, Object> configMap) {

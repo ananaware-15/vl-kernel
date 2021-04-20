@@ -88,23 +88,29 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                                                         TLAppScannerResults scannerResults) {
 
         JsonObject config = JsonObject.of(moduleContext.getConfigMap());
-        String errMsg = "Error While registering {} with {}";
 
         return registerApplicationModules(moduleContext, scannerResults.getAppModules())
-                .doOnError(err -> defaultLogger.error(errMsg, getType(), "modules", err))
+                .doOnError(err -> logRegisterError("modules", err))
                 .doOnComplete(() -> initModuleAccessControlContext(moduleContext, appModuleHolders))
                 .andThen(Maybe.defer(() -> createStartupContext(moduleContext, config)))
                 .doOnSuccess(ctx -> startupContext = ctx)
                 .doOnError(err -> defaultLogger.error("Failed to build startupContext", err))
                 .ignoreElement()
                 .andThen(Completable.defer(() -> registerEventHandlers(config, scannerResults.getEventHandlers())))
-                .doOnError(err -> defaultLogger.error(errMsg, getType(), "event handlers", err))
+                .doOnError(err -> logRegisterError("event handlers", err))
                 .andThen(Completable.defer(() -> registerProxyEventHandlers(config, scannerResults.getProxyHandlers())))
-                .doOnError(err -> defaultLogger.error(errMsg, getType(), "proxy event handlers", err))
+                .doOnError(err -> logRegisterError("proxy event handlers", err))
                 .andThen(Completable.defer(() -> registerMessageHandlers(config, scannerResults.getMessageHandlers())))
-                .doOnError(err -> defaultLogger.error(errMsg, getType(), "message handlers", err))
+                .doOnError(err -> logRegisterError("message handlers", err))
+                .andThen(Completable.defer(() -> registerConditionTransitions(moduleContext, scannerResults)))
+                .doOnError(err -> logRegisterError("condition/transition handlers", err))
                 .andThen(Completable.defer(() -> postRegistration(moduleContext, scannerResults)))
-                .doOnError(err -> defaultLogger.error(errMsg, getType(), "post registration handlers", err));
+                .doOnError(err -> logRegisterError("post registration", err));
+    }
+
+    private void logRegisterError(String msgSuffix, Throwable err) {
+        String msg = String.format("Error while registering %s with %s", getType(), msgSuffix);
+        defaultLogger.error(msg, err);
     }
 
     private Completable registerApplicationModules(ModuleContext moduleContext, List<ScanRecord> scanRecords) {
@@ -230,7 +236,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
      * @param scannerResults - Scan result that carry event handlers, message handlers, and application modules
      * @return Completable
      */
-    protected Completable postRegistration(ModuleContext moduleContext, TLAppScannerResults scannerResults) {
+    protected Completable registerConditionTransitions(ModuleContext moduleContext, TLAppScannerResults scannerResults) {
         JsonObject config = JsonObject.of(moduleContext.getConfigMap());
         return createCommonEventHandlerHelper(moduleContext, scannerResults)
                 .flatMapCompletable(helper -> registerCommonEventHandlers(moduleContext, config, helper));
@@ -334,6 +340,17 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                        .flatMapCompletable(this::registerCommonEventProcessor)
                        .doOnComplete(() -> defaultLogger.info("Total {} Transition Handlers registered: {}",
                                getType(), commonHelper.getTransitions().size()));
+    }
+
+    /**
+     * Called when all registrations are complete.
+     *
+     * @param moduleContext  - Module context
+     * @param scannerResults - Scan result that carry event handlers, message handlers, and application modules
+     * @return Completable
+     */
+    protected Completable postRegistration(ModuleContext moduleContext, TLAppScannerResults scannerResults) {
+        return Completable.complete();
     }
 
     @Override

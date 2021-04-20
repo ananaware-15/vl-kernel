@@ -58,6 +58,7 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.tcp.DbConfig;
+import com.tracelink.wv.common.util.WorldviewDatabaseUtils;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
@@ -266,7 +267,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                         moduleContext.isLinking(),
                         moduleContext.getLinkingOff(),
                         dnpContextRx.log(),
-                        true)); //disable access control for 2021.1.0
+                        ! WorldviewDatabaseUtils.isEnableAccessControl()));
     }
 
     private TLDBClientRxCacheAdapter getTldbCacheAdapter(String appName, MemcachedClientRx memcachedClientRx,

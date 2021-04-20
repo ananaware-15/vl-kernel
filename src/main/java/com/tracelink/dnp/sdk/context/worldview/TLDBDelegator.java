@@ -68,6 +68,7 @@ import org.apache.commons.lang3.tuple.Triple;
 
 import javax.persistence.PersistenceException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -1362,7 +1363,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
         private WriteContext writeContext;
         private String solutionId;
-        private Map<String, Pair<String, Integer>> extendedSchemaMap;
+        private Map<String, Pair<String, Integer>> extendedSchemaMap = new HashMap<>();
 
         public WriteContext getWriteContext() {
             return writeContext;

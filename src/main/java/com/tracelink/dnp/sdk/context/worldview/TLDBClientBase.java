@@ -368,10 +368,16 @@ public abstract class TLDBClientBase {
                         TLCustomizationCache.Customization customization =
                                 customizationMap.get(new MutablePair<>(solutionId, schemaId));
                         if (customization == null) {
+                            contextLogger.info("TLDBDelegator CustomizationProcessor: no customization found for "
+                                    + "base schemaId: {}", schemaId);
                             continue;
                         }
                         SchemaRegistryInfo schemaRegistryInfo = customization.getSchemaRegistryInfo();
                         if (schemaRegistryInfo != null) {
+                            contextLogger.debug("TLDBDelegator CustomizationProcessor: adding schemaRegistryInfo "
+                                    + "for schemaId: {}, and schemaVersion: {}, content: {}",
+                                    schemaRegistryInfo.schemaId, schemaRegistryInfo.schemaVersion,
+                                    schemaRegistryInfo.schemaContent);
                             packContext.getExtendedSchemaMap()
                                     .put(schemaId, new MutablePair<>(schemaRegistryInfo.schemaId,
                                             schemaRegistryInfo.schemaVersion));

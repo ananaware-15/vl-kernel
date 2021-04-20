@@ -397,7 +397,11 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         return Single.just(contextPack)
                 .flatMap(pack -> Observable.fromIterable(pack.getPipelineRequestContextList())
                         .concatMapSingle(context -> {
-                            if (context != null) {
+                            contextPack.getContextLogger().debug("TLDBClientRxImpl-factMessage: dataModel {}",
+                                    context.getDataModel());
+                            contextPack.getContextLogger().debug("TLDBClientRxImpl-factMessage: publishing fact "
+                                            + "message: {}", context.getDataMeshFactMessage());
+                            if (context.getDataMeshFactMessage() != null) {
                                 return  dnpContext.transport().messages()
                                         .publishFact(ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE,
                                         context.getDataMeshFactMessage())

@@ -27,8 +27,10 @@ import org.powermock.reflect.Whitebox;
 
 import java.util.Map;
 
+import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertThat;
@@ -125,6 +127,38 @@ public class ContextPoolConductorTest {
         // Verify hot reload is turned off
         boolean enableHotReload = Whitebox.getInternalState(conductor, "enableHotReload");
         assertThat(enableHotReload, is(false));
+    }
+
+    @Test
+    public void testPoolsConfigParseEmpty() throws Throwable {
+        String configJson = "{\"enableHotReload\":true,\"jsContextOptions\":{},\"jsPoolOptions\":{}}";
+        Map<String, Object> configMap = JsonObject.fromJson(configJson).map(JsonObject::getMap).orElseThrow(ex -> ex);
+
+        ContextPoolConductor.PoolsConfig poolsConfig = new ContextPoolConductor.PoolsConfig(ModuleType.JAVASCRIPT)
+                .withConfigMap(configMap)
+                .parse();
+
+        assertThat(poolsConfig.isEnableHotReload(), is(true));
+        assertThat(poolsConfig.getContextOptions(), is(notNullValue()));
+        assertThat(poolsConfig.getPoolOptions(), is(notNullValue()));
+
+        // Context options should be the default
+        JsContextOptions defaultContextOptions = new JsContextOptions();
+        JsContextOptions contextOptions = poolsConfig.getContextOptions();
+        assertThat(contextOptions.getDebuggingSource(), is(defaultContextOptions.getDebuggingSource()));
+        assertThat(contextOptions.getDebugHandlers(), is(defaultContextOptions.getDebugHandlers()));
+        assertThat(contextOptions.getInspect(), is(defaultContextOptions.getInspect()));
+        assertThat(contextOptions.getInspectPath(), is(not(emptyOrNullString())));
+        assertThat(contextOptions.isInspectSuspend(), is(defaultContextOptions.isInspectSuspend()));
+
+        // Pool options should be the default
+        JsPoolOptions defaultPoolOptions = new JsPoolOptions();
+        JsPoolOptions poolOptions = poolsConfig.getPoolOptions();
+        assertThat(poolOptions.getMinIdle(), is(defaultPoolOptions.getMinIdle()));
+        assertThat(poolOptions.getMaxIdle(), is(defaultPoolOptions.getMaxIdle()));
+        assertThat(poolOptions.getMaxTotal(), is(defaultPoolOptions.getMaxTotal()));
+        assertThat(poolOptions.getTimeBetweenEvictionRunsMillis(), is(defaultPoolOptions.getTimeBetweenEvictionRunsMillis()));
+        assertThat(poolOptions.getSoftMinEvictableIdleTimeMillis(), is(defaultPoolOptions.getSoftMinEvictableIdleTimeMillis()));
     }
 
     private Map<String, Object> buildConfigMap(JsContextOptions jsContextOptions, JsPoolOptions jsPoolOptions) {

@@ -111,6 +111,11 @@ public class ContextPoolConductor {
         return pool;
     }
 
+    /**
+     * Log pool stats.
+     *
+     * @param logger - Logger to use
+     */
     public void logStats(ContextLogger logger) {
         Optional.ofNullable(standardPool).ifPresent(pool -> logStats(logger, pool));
         Optional.ofNullable(bottomlessPool).ifPresent(pool -> logStats(logger, pool));
@@ -207,7 +212,7 @@ public class ContextPoolConductor {
         return jsContextOptions.getBuildOptions();
     }
 
-    private static class PoolsConfig {
+    static class PoolsConfig {
         private final ModuleType moduleType;
         private Map<String, Object> configMap;
         private JsContextOptions contextOptions;
@@ -227,8 +232,8 @@ public class ContextPoolConductor {
         }
 
         PoolsConfig parse() {
-            contextOptions = getJsContextOptions();
-            poolOptions = getJsPoolOptions();
+            contextOptions = parseJsContextOptions();
+            poolOptions = parseJsPoolOptions();
             handlers = contextOptions.getHandlers();
             enableHotReload = MapUtils.getBoolean(configMap, "enableHotReload", false);
             return this;
@@ -250,6 +255,18 @@ public class ContextPoolConductor {
             return this;
         }
 
+        JsContextOptions getContextOptions() {
+            return contextOptions;
+        }
+
+        JsPoolOptions getPoolOptions() {
+            return poolOptions;
+        }
+
+        boolean isEnableHotReload() {
+            return enableHotReload;
+        }
+
         boolean isReqStandardPool() {
             return reqStandardPool && moduleType == ModuleType.JAVASCRIPT;
         }
@@ -258,14 +275,14 @@ public class ContextPoolConductor {
             return reqDebugPool && moduleType == ModuleType.JAVASCRIPT;
         }
 
-        private JsContextOptions getJsContextOptions() {
+        private JsContextOptions parseJsContextOptions() {
             return Try.ofNullable(MapUtils.getMap(configMap, "jsContextOptions"))
                     .filter(MapUtils::isNotEmpty)
                     .map(JsContextOptions::fromMap)
                     .getOrElseGet(ex -> new JsContextOptions());
         }
 
-        private JsPoolOptions getJsPoolOptions() {
+        private JsPoolOptions parseJsPoolOptions() {
             return Try.ofNullable(MapUtils.getMap(configMap, "jsPoolOptions"))
                     .filter(MapUtils::isNotEmpty)
                     .map(JsPoolOptions::fromMap)

@@ -236,7 +236,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
      * @param scannerResults - Scan result that carry event handlers, message handlers, and application modules
      * @return Completable
      */
-    protected Completable registerConditionTransitions(ModuleContext moduleContext, TLAppScannerResults scannerResults) {
+    protected Completable registerConditionTransitions(ModuleContext moduleContext,
+                                                       TLAppScannerResults scannerResults) {
         JsonObject config = JsonObject.of(moduleContext.getConfigMap());
         return createCommonEventHandlerHelper(moduleContext, scannerResults)
                 .flatMapCompletable(helper -> registerCommonEventHandlers(moduleContext, config, helper));

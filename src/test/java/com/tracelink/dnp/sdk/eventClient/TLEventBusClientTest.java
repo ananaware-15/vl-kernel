@@ -147,7 +147,7 @@ public class TLEventBusClientTest {
 
         //Clearing the ApplicationHealthCheck INSTANCE in case it was already initialized.
         Try.run(() -> FieldUtils.writeDeclaredStaticField(ApplicationHealthCheck.class, "INSTANCE", null, true));
-        ApplicationHealthCheck.init(vertx.getDelegate(), 60000L);
+        ApplicationHealthCheck.init(vertx.getDelegate(), contextLogger, 60000L);
         prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);
         when(prefixLookupManager.resolvePrefix(any(), any()))
                 .thenAnswer(inv -> {

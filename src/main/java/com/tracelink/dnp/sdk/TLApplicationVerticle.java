@@ -295,7 +295,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     private Completable startAppHealthChecks() {
-        ApplicationHealthCheck.init(getVertx(), 1000L);
+        ApplicationHealthCheck.init(getVertx(), baseLogger, 1000L);
         if (EnvironmentUtils.isWvEnabled() && !PropertiesUtils.isLocal()) {
             ApplicationHealthCheck.register(new TldbHealthCheck(getVertx(), baseLogger));
         }

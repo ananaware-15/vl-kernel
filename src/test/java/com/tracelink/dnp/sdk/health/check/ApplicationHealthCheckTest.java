@@ -1,5 +1,7 @@
 package com.tracelink.dnp.sdk.health.check;
 
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.Handler;
 import io.vertx.core.Promise;
@@ -18,6 +20,7 @@ import static org.junit.Assert.assertTrue;
 public class ApplicationHealthCheckTest {
     private final Long updateFrequency = 100L;
     private final String failureReason = "Because I want it to fail";
+    private final ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
 
     @Test
     public void isHealthy() {
@@ -41,7 +44,7 @@ public class ApplicationHealthCheckTest {
         String actualBeforeInitHealthStatus = ApplicationHealthCheck.getHealthCheckStatus();
         assertEquals(expectedBeforeInitHealthStatus.toString(), actualBeforeInitHealthStatus);
 
-        ApplicationHealthCheck.init(vertx, updateFrequency + 1);
+        ApplicationHealthCheck.init(vertx, logger, updateFrequency + 1);
         //the ApplicationHealthCheck is initialized and no health checks are registered therefore it should be healthy
         assertTrue(ApplicationHealthCheck.isHealthy());
 

@@ -28,6 +28,7 @@ import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.client.exception.WvClientException;
+import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.util.json.JsonAttributes;
 import io.reactivex.Maybe;
@@ -860,7 +861,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
         String fullKey = generateKey(s3TypeEnum, keyRelative);
         String schemaId = getSchemaIdFromJsonObject(jsonObject);
-        AtomicBoolean processNetworkIdExists = new AtomicBoolean(false);
+        int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
+        AtomicBoolean processNetworkIdExistsInSchema = new AtomicBoolean(false);
         AtomicReference<String> solutionId = new AtomicReference<>(null);
         AtomicReference<TLCustomizationCache.Customization> customization =
                 new AtomicReference<>(null);
@@ -872,6 +874,12 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     customization.set(customizationFromCache);
                     return customization.get();
                 }).map(c -> {
+                    // check if schema has the processNetworkId
+                    Schema schema = schemaValidator.getSchema(schemaId, schemaVersion);
+                    if (Objects.nonNull(schema) && Objects.nonNull(schema.getDataNode()) &&
+                            schema.getDataNode().has(PROCESS_NETWORK_ID)) {
+                            processNetworkIdExistsInSchema.set(true);
+                    }
                     return validateJsonObject(jsonObject).get();
                 }).map(isValid -> extractMetadataFromJsonObject(jsonObject))
                 .map(metadata -> {
@@ -880,6 +888,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         if (key.equals(JsonAttributes.DATA)) {
                             String dataStr = entry.getValue().toString();
                             if (!(StringUtils.isEmpty(dataStr) && StringUtils.isBlank(dataStr))) {
+                                // put partnerNodeId in metadata
                                 String partnerNodeId = JsonObject.fromJson(dataStr).get()
                                         .getString(PARTNER_NETWORK_NODE_ID);
                                 metadata.put(PARTNER_NETWORK_NODE_ID, partnerNodeId);
@@ -896,9 +905,12 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         metadata.put(CONTEXTUAL_OWNER_ID, contextualOwner);
                         metadata.put("schema-" + CONTEXTUAL_OWNER_ID, contextualOwner);
                     }
-                    // put processNetworkId
-                    if (processNetworkIdExists.get() && processNetworkId != null) {
+                    // put processNetworkId in metadata and also overwrite it in jsonObject
+                    if (processNetworkIdExistsInSchema.get() && processNetworkId != null) {
                         metadata.put(PROCESS_NETWORK_ID, processNetworkId);
+                        JsonObject dataNodeWithProcessNetworkId = jsonObject.getJsonObject(JsonAttributes.DATA);
+                        dataNodeWithProcessNetworkId.put(PROCESS_NETWORK_ID, processNetworkId);
+                        jsonObject.put(JsonAttributes.DATA, dataNodeWithProcessNetworkId);
                     }
                     return convertMetadataKeysToSnakeCase(metadata);
                 })

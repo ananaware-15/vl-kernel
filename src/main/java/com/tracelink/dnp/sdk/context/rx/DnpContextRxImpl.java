@@ -75,7 +75,6 @@ import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getNamespace;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.isWvEnabled;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DISABLE_SOLUTION_ID_LOOKUP_KEY;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.SOLUTION_ID_KEY;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.SOLUTION_ID_NOT_FOUND;
 import static com.tracelink.wvcache.WVCacheCompartment.WVDataStoreType.MEMCACHED;
 
 public class DnpContextRxImpl implements DnpContextRx {
@@ -166,7 +165,7 @@ public class DnpContextRxImpl implements DnpContextRx {
             return Maybe.just(new SolutionClientImpl(solutionId));
         } else {
             return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClientRx, this.logger)
-                    .onErrorResumeNext(ex -> Single.just(SOLUTION_ID_NOT_FOUND))
+                    .onErrorResumeNext(ex -> Single.just(StringUtils.EMPTY))
                     .toMaybe()
                     .map(SolutionClientImpl::new);
         }

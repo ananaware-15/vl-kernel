@@ -888,7 +888,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     Schema schema = schemaValidator.getSchema(schemaId, schemaVersion);
                     contextLogger.info("schemaValidator.getSchema: {}", schema.toString());
                     if (Objects.nonNull(schema) && Objects.nonNull(schema.getDataNode())
-                            && schema.getDataNode().has(PROCESS_NETWORK_ID)) {
+                            && schema.getDataNode().findValue(PROCESS_NETWORK_ID) != null) {
                         contextLogger.info("ProcessNetworkId is found in schema");
                         processNetworkIdExistsInSchema.set(true);
                     }

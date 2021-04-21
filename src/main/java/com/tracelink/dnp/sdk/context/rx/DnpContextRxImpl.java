@@ -253,7 +253,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                         moduleContext.isLinking(), moduleContext.getLinkingOff()));
     }
 
-    private MemcachedClientRxImpl buildMemcachedClient(MemcachedClientDelegate mcDelegate,
+    private static MemcachedClientRxImpl buildMemcachedClient(MemcachedClientDelegate mcDelegate,
                                                        Vertx vertx,
                                                        ModuleContext moduleContext,
                                                        TLAuthzTokenClient tokenClient,
@@ -262,7 +262,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                 dnpContextRx.log(),
                 mcDelegate,
                 DnpHeaderDataAdapter.from(dnpContextRx.headers().event()),
-                AwsHub.getInstance(vertx, moduleContext, logger).getSchemaValidator(SchemaType.TLDB),
+                AwsHub.getInstance(vertx, moduleContext, dnpContextRx.log()).getSchemaValidator(SchemaType.TLDB),
                 WvAccessControls.create(tokenClient,
                         moduleContext.isLinking(),
                         moduleContext.getLinkingOff(),

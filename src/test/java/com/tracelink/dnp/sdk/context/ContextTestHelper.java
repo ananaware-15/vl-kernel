@@ -21,8 +21,10 @@ import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
+import com.tracelink.dnp.sdk.context.worldview.MemcachedClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
+import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
@@ -110,11 +112,13 @@ public class ContextTestHelper {
 
     public static void mockAWSClient() {
         mockAWSClient(PowerMockito.mock(S3Client.class),
-                PowerMockito.mock(ElasticsearchClient.class));
+                PowerMockito.mock(ElasticsearchClient.class),
+                PowerMockito.mock(MemcachedClientImpl.class));
     }
 
     public static void mockAWSClient(S3Client s3Client,
-                                     ElasticsearchClient elasticsearchClient) {
+                                     ElasticsearchClient elasticsearchClient,
+                                     MemcachedClientImpl memcachedClientImpl) {
         PowerMockito.spy(DnpContextImpl.class);
         Try.run(() -> {
             PowerMockito.doReturn(s3Client).when(DnpContextImpl.class,
@@ -131,16 +135,27 @@ public class ContextTestHelper {
                     any(ModuleContext.class),
                     any(TLAuthzTokenClient.class),
                     any(DnpContextImpl.class));
+            PowerMockito.doReturn(memcachedClientImpl).when(DnpContextImpl.class,
+                    "buildMemcachedClient",
+                    any(MemcachedClientDelegate.class),
+                    any(Vertx.class),
+                    any(ModuleContext.class),
+                    any(TLAuthzTokenClient.class),
+                    any(DnpContextImpl.class));
         });
+
+
     }
 
     public static void mockAWSClientRx() {
         mockAWSClientRx(PowerMockito.mock(S3ClientRx.class),
-                PowerMockito.mock(ElasticsearchClientRx.class));
+                PowerMockito.mock(ElasticsearchClientRx.class),
+                PowerMockito.mock(MemcachedClientRxImpl.class));
     }
 
     public static void mockAWSClientRx(S3ClientRx s3ClientRx,
-                                       ElasticsearchClientRx elasticsearchClientRx) {
+                                       ElasticsearchClientRx elasticsearchClientRx,
+                                       MemcachedClientRxImpl memcachedClientRxImpl) {
         PowerMockito.spy(DnpContextRxImpl.class);
         Try.run(() -> {
             PowerMockito.doReturn(s3ClientRx).when(DnpContextRxImpl.class,
@@ -154,6 +169,13 @@ public class ContextTestHelper {
                     any(Vertx.class),
                     any(EventHeaders.class),
                     any(ContextLogger.class),
+                    any(ModuleContext.class),
+                    any(TLAuthzTokenClient.class),
+                    any(DnpContextRxImpl.class));
+            PowerMockito.doReturn(memcachedClientRxImpl).when(DnpContextRxImpl.class,
+                    "buildMemcachedClient",
+                    any(MemcachedClientDelegate.class),
+                    any(Vertx.class),
                     any(ModuleContext.class),
                     any(TLAuthzTokenClient.class),
                     any(DnpContextRxImpl.class));

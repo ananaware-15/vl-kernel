@@ -51,6 +51,7 @@ import com.tracelink.dnp.sdk.context.worldview.rx.WvCacheConfig;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.WorldviewDatabaseUtils;
@@ -87,6 +88,7 @@ public class DnpContextImpl implements DnpContext {
     private WorldviewClient worldviewClient;
     private final MetricClient metricClient;
     private SolutionClient solutionClient;
+    private RedisClient redisClient;
 
     /**
      * Construct new DnpContextImpl.
@@ -102,6 +104,7 @@ public class DnpContextImpl implements DnpContext {
         this.secretClient = null;       // TODO
         this.metricClient = DefaultMetricRegistry.instance();
         this.tokenClient = null;
+        this.redisClient = builder.getRedisClient();
     }
 
     /**
@@ -125,7 +128,8 @@ public class DnpContextImpl implements DnpContext {
                     return this;
                 })
                 .flatMap(dnpContext -> createWorldviewClient(builder.getVertx(), this.headers,
-                        builder.getModuleContext(), this.tokenClient, builder.getMemcachedClientDelegateMap()))
+                        builder.getModuleContext(), this.tokenClient, builder.getMemcachedClientDelegateMap(),
+                        this.redisClient))
                 .map(wv -> {
                     this.worldviewClient = wv;
                     return this;
@@ -167,13 +171,14 @@ public class DnpContextImpl implements DnpContext {
             Headers headers,
             ModuleContext moduleContext,
             TLAuthzTokenClient tokenClient,
-            Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap) {
+            Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap,
+            RedisClient redisClient) {
 
         return getMemcached(vertx, headers, moduleContext, tokenClient, memcachedClientDelegateMap)
                 .map(memcachedClient ->
                              Pair.of(WorldviewClientImpl.builder()
                                               .withMemcached(memcachedClient)
-                                              .withS3(getS3(vertx, moduleContext, tokenClient, this))
+                                              .withS3(getS3(vertx, moduleContext, tokenClient, redisClient, this))
                                               .withElasticsearch(getElasticsearch(vertx,
                                                       headers.event(),
                                                       logger,
@@ -238,6 +243,7 @@ public class DnpContextImpl implements DnpContext {
                 .map(dlgt -> dlgt.setCacheAdapter(cacheAdapter)) //TLDBDelegator uses the Rx impl
                 .map(TLDBClientImpl::new)
                 .map(tldb -> tldb.setContext(this))
+                .map(tldb -> tldb.setRedisClient(redisClient))
                 .map(TLDBClientImpl::initProcessorChain)
                 .map(tldb -> tldb.setAccessControlContext(tokenClient,
                         moduleContext.isLinking(), moduleContext.getLinkingOff()));
@@ -291,6 +297,7 @@ public class DnpContextImpl implements DnpContext {
             Vertx vertx,
             ModuleContext moduleContext,
             TLAuthzTokenClient tokenClient,
+            RedisClient redisClient,
             DnpContext dnpContext) {
 
         S3ClientBuilder bldr = new S3ClientBuilder();
@@ -300,9 +307,10 @@ public class DnpContextImpl implements DnpContext {
                 .withContextLogger(dnpContext.log())
                 .withPolicyClient(dnpContext.policy())
                 .withSolutionClient(dnpContext.solution())
+                .withRedisClient(redisClient)
                 .withMessageClient(dnpContext.transport().messages())
                 .withEventClient(dnpContext.transport().events())
-                .withWvFactGenerationConfig(WvFactGenerationConfig.create(false, false))
+                .withWvFactGenerationConfig(WvFactGenerationConfig.create(false, true))
                 .withWvAccessControls(WvAccessControls.create(tokenClient,
                         moduleContext.isLinking(),
                         moduleContext.getLinkingOff(),

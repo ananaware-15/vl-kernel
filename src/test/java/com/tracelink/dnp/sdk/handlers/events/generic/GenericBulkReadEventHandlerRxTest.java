@@ -134,7 +134,7 @@ public class GenericBulkReadEventHandlerRxTest {
 
         ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Throwable> exCaptor = ArgumentCaptor.forClass(Throwable.class);
-        Mockito.verify(contextLogger).error(msgCaptor.capture(), exCaptor.capture());
+        Mockito.verify(contextLogger, Mockito.times(2)).error(msgCaptor.capture(), exCaptor.capture());
         assertThat(msgCaptor.getValue(), is("Failed to perform bulkread operation for " + dataObject));
         assertThat(exCaptor.getValue().getMessage(), is("Failed bulkread operation on [[" + id1 + "]], Error: "
                 + tldbError.getMessage()));

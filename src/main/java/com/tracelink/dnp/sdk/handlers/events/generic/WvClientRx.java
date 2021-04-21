@@ -56,7 +56,7 @@ class WvClientRx {
                 .flatMap(cli -> cli.insertOne(jsonObject, WriteContext.builder().build()))
                 .map(result -> result.documents().get(0))
                 .map(entry -> entry.primaryKey().split(SCHEMA_CONNECTOR)[1])
-                .onErrorResumeNext(ex -> Single.error(handleError(ex, id)));
+                .onErrorResumeNext(ex -> Single.error(handleError(ex, id, jsonObject)));
     }
 
     /**
@@ -70,7 +70,7 @@ class WvClientRx {
                 .flatMap(cli -> cli.saveOne(jsonObject, WriteContext.builder().build()))
                 .map(result -> result.documents().get(0))
                 .map(entry -> entry.primaryKey().split(SCHEMA_CONNECTOR)[1])
-                .onErrorResumeNext(ex -> Single.error(handleError(ex, id)));
+                .onErrorResumeNext(ex -> Single.error(handleError(ex, id, jsonObject)));
     }
 
     /**
@@ -205,15 +205,28 @@ class WvClientRx {
     }
 
     private DnpException handleError(Throwable ex, String value) {
+        return handleError(ex, value, StringUtils.EMPTY);
+    }
+
+    private DnpException handleError(Throwable ex, String value, String data) {
         String prefix = "Failed " + eventType + " operation on [" + value + "], Error: ";
 
+        DnpException dnpException;
         if (isNotFound(ex)) {
-            return getNotFoundException(prefix, ex);
+            dnpException = getNotFoundException(prefix, ex);
         } else if (ex instanceof DnpException) {
-            return getDnpException(prefix, (DnpException) ex);
+            dnpException = getDnpException(prefix, (DnpException) ex);
         } else {
-            return new InternalServerErrorException(prefix + ex.getMessage(), ex);
+            dnpException = new InternalServerErrorException(prefix + ex.getMessage(), ex);
         }
+
+        String msg = dnpException.getMessage();
+        if (StringUtils.isNotEmpty(data)) {
+            msg += ", Data: " + data;
+        }
+
+        context.log().error(msg, ex);
+        return dnpException;
     }
 
     private static boolean isNotFound(Throwable ex) {

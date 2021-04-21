@@ -24,10 +24,10 @@ import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsre
 import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsv2.GetNextWorkflowStateTransitionRequestData;
 import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsv2.WorkflowManagerGetNextWorkflowStateTransitionsV2;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.ActionGetTransitionActionsResponseData;
-import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.CodeSnippetTypeDefinition;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.WorkflowManagerGetTransitionActionsResponseV1;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsv1.ActionGetTransitionActionsRequestData;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsv1.WorkflowManagerGetTransitionActionsV1;
+import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1.CodeSnippetTypeDefinition;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1.GetTransitionConditionsResponseData;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1.WorkflowManagerGetTransitionConditionsResponseV1;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv1.GetTransitionConditionsData;
@@ -67,6 +67,7 @@ public class TLDBWorkflowHelper {
     private static final String NO_WORKFLOW_VERSION_FOUND_IN_CACHE = "No Workflow Version found in cache";
     private static final String GET_CONDITION_JS = "workflow-manager:get-transition-conditions:v1";
     private static final String GET_TRANSITION_JS = "workflow-manager:get-transition-actions:v1";
+    private static final String INVALID_TRANSITION = "Invalid transition";
 
 
     /**
@@ -177,7 +178,7 @@ public class TLDBWorkflowHelper {
                             if (matchingTransition.isPresent()) {
                                 return Completable.complete();
                             } else {
-                                return Completable.error(new ValidationException("Invalid transition"));
+                                return Completable.error(new ValidationException(INVALID_TRANSITION));
                             }
                         });
     }
@@ -217,7 +218,7 @@ public class TLDBWorkflowHelper {
         }
         return result.flatMapCompletable(res ->
                 res.booleanValue() ? Completable.complete() :
-                        Completable.error(new ValidationException("Invalid transition"))
+                        Completable.error(new ValidationException(INVALID_TRANSITION))
         );
     }
 
@@ -529,10 +530,26 @@ public class TLDBWorkflowHelper {
             existingObject.getString(JsonAttributes.WORKFLOW_SUB_STATE))
             ? getConditionJavascriptSnippet(newObject, existingObject, context)
                 .flatMapCompletable(response -> Completable.merge(response.getData()
-                    .getCustomTransitionConditionSnippets().stream().map(snippet -> Completable
-                        .fromSingle(context.javaScript().execute(snippet.getCodeSnippet(), "evaluateCondition",
-                            context, condition))).collect(Collectors.toList())))
+                    .getCustomTransitionConditionSnippets().stream().map(snippet -> evaluateJavascriptCondition(
+                                condition, context, snippet)).collect(Collectors.toList())))
             : Completable.complete();
+    }
+
+    /**
+     * Checks that the result of a javascript condition succeeds.
+     *
+     * @param condition object being evaluated
+     * @param context DNP Context
+     * @param snippet Snippit to invoke
+     * @return Complete if "true", "Invalid Transition" error if "false"
+     */
+    private static Completable evaluateJavascriptCondition(CommonConditionV1 condition, DnpContextRx context,
+                                                           CodeSnippetTypeDefinition snippet) {
+        return context.javaScript().execute(snippet.getCodeSnippet(), "evaluateCondition",
+                context, condition)
+                .flatMapCompletable(result -> Boolean.parseBoolean(result)
+                        ? Completable.complete()
+                        : Completable.error(new ValidationException(INVALID_TRANSITION)));
     }
 
     /**

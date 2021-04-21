@@ -7,6 +7,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.ImplicitCacheMetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wvcache.rx.datacache.DataLoader;
 import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
@@ -19,6 +20,7 @@ import io.reactivex.Single;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 public class MemcachedClientRxImpl extends BaseMemcachedClient implements MemcachedClientRx {
 
@@ -75,15 +77,27 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
         );
     }
 
-    // verify each key->value to ensure each passes ac rules, if any don't, return the error.
+    private boolean hasAccess(String primaryKey, Map<String, Try<Boolean>> acResult) {
+        return acResult.containsKey(primaryKey)
+                && acResult.get(primaryKey).isSuccess()
+                && acResult.get(primaryKey).get();
+    }
+
+    // verify each key->value to ensure each passes ac rules, filtering those that don't
+    // TODO: change validateAccessControls to not use Exception to indicate access validation failure.
     private Single<Map<String, String>> applyAccessControl(Map<String, String> resultSet) {
         var acResult = validateAccessControls(resultSet);
-        Optional<Map.Entry<String, Try<Boolean>>> failure = acResult.entrySet().stream()
-                .filter(e -> e.getValue().isFailure()).findFirst();
-        if (failure.isEmpty()) {
-            return Single.just(resultSet);
-        }
-        return Single.error(failure.get().getValue().getCause());
+        var resultAfterAc = resultSet.entrySet().stream().filter(es -> {
+            if (! hasAccess(es.getKey(), acResult)) {
+                contextLogger.info("doc filtered due to access control: {}", es.getKey());
+                return false;
+            }
+            return true;
+        }).collect(Collectors.toMap(
+                Map.Entry::getKey,
+                Map.Entry::getValue
+        ));
+        return Single.just(resultAfterAc);
     }
 
     /**

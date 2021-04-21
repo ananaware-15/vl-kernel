@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview.utils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
+import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.security.AccessControlHelper;
@@ -106,7 +107,9 @@ public class WvAccessControls {
                              boolean isUpdate,
                              SchemaValidator schemaValidator) throws Exception {
 
-        if (isAccessControlsDisabled) {
+        if (isAccessControlsDisabled || PropertiesUtils.isLocal()) {
+            contextLogger.info("Access controls are disabled. Either the 'isAccessControlsDisabled' flag in the "
+                    + "WvAccessControls is set to true or the app is running locally.");
             return true;
         }
 

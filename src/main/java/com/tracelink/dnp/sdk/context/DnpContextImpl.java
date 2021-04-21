@@ -307,7 +307,7 @@ public class DnpContextImpl implements DnpContext {
                         moduleContext.isLinking(),
                         moduleContext.getLinkingOff(),
                         dnpContext.log(),
-                        true));
+                        false));
 
         return new S3ClientFactory(bldr).createClient();
     }

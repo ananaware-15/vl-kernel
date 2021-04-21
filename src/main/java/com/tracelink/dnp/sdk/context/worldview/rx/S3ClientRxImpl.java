@@ -876,9 +876,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 }).map(c -> {
                     // check if schema has the processNetworkId
                     Schema schema = schemaValidator.getSchema(schemaId, schemaVersion);
-                    if (Objects.nonNull(schema) && Objects.nonNull(schema.getDataNode()) &&
-                            schema.getDataNode().has(PROCESS_NETWORK_ID)) {
-                            processNetworkIdExistsInSchema.set(true);
+                    if (Objects.nonNull(schema) && Objects.nonNull(schema.getDataNode())
+                            && schema.getDataNode().has(PROCESS_NETWORK_ID)) {
+                        processNetworkIdExistsInSchema.set(true);
                     }
                     return validateJsonObject(jsonObject).get();
                 }).map(isValid -> extractMetadataFromJsonObject(jsonObject))

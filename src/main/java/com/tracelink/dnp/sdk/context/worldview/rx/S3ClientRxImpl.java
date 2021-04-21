@@ -886,8 +886,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 .map(c -> {
                     // check if schema has the processNetworkId
                     Schema schema = schemaValidator.getSchema(schemaId, schemaVersion);
+                    contextLogger.info("schemaValidator.getSchema: {}", schema.toString());
                     if (Objects.nonNull(schema) && Objects.nonNull(schema.getDataNode())
                             && schema.getDataNode().has(PROCESS_NETWORK_ID)) {
+                        contextLogger.info("ProcessNetworkId is found in schema");
                         processNetworkIdExistsInSchema.set(true);
                     }
                     return validateJsonObject(jsonObject).get();
@@ -916,11 +918,15 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         metadata.put("schema-" + CONTEXTUAL_OWNER_ID, contextualOwner);
                     }
                     // put processNetworkId in metadata and also overwrite it in jsonObject
+                    contextLogger.info("processNetworkIdExistsInSchema: {}", processNetworkIdExistsInSchema.get());
+                    contextLogger.info("processNetworkId: {}", processNetworkId);
                     if (processNetworkIdExistsInSchema.get() && processNetworkId != null) {
                         metadata.put(PROCESS_NETWORK_ID, processNetworkId);
                         JsonObject dataNodeWithProcessNetworkId = jsonObject.getJsonObject(JsonAttributes.DATA);
                         dataNodeWithProcessNetworkId.put(PROCESS_NETWORK_ID, processNetworkId);
                         jsonObject.put(JsonAttributes.DATA, dataNodeWithProcessNetworkId);
+                        contextLogger.info("processNetworkId added to metadata: {}", metadata);
+                        contextLogger.info("processNetworkId added to jsonObject: {}", jsonObject);
                     }
                     return convertMetadataKeysToSnakeCase(metadata);
                 })

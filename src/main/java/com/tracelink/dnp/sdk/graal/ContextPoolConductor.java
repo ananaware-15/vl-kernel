@@ -177,14 +177,9 @@ public class ContextPoolConductor {
         poolConfig.setMaxTotal(poolOptions.getMaxTotal());
         poolConfig.setTimeBetweenEvictionRunsMillis(poolOptions.getTimeBetweenEvictionRunsMillis());
         poolConfig.setSoftMinEvictableIdleTimeMillis(poolOptions.getSoftMinEvictableIdleTimeMillis());
+        poolConfig.setNumTestsPerEvictionRun(poolOptions.getNumTestsPerEvictionRun());
 
-        GraalEngine graalEngine = new GraalEngine(vertx, logger, ALLOW_ACCESS);
-        return GenericReferencedObjectPool.<GraalContext>builder()
-                .withName(name)
-                .withLogger(logger)
-                .withObjectSupplier(() -> graalEngine.newContext(getBuildOptions(), deployedAt))
-                .withPoolConfig(poolConfig)
-                .build();
+        return createPool(name, poolConfig, null);
     }
 
     @SuppressWarnings("rawtypes")
@@ -199,9 +194,18 @@ public class ContextPoolConductor {
         poolConfig.setMaxIdle(0);
         poolConfig.setMaxTotal(2000);
 
+        return createPool(name, poolConfig, debugOptions);
+    }
+
+    @SuppressWarnings("rawtypes")
+    private GenericReferencedObjectPool<GraalContext> createPool(String name,
+                                                                 GenericObjectPoolConfig poolConfig,
+                                                                 Map<String, String> debugOptions) {
+
         GraalEngine graalEngine = new GraalEngine(vertx, logger, ALLOW_ACCESS, debugOptions);
         return GenericReferencedObjectPool.<GraalContext>builder()
                 .withName(name)
+                .withType(GraalContext.class)
                 .withLogger(logger)
                 .withObjectSupplier(() -> graalEngine.newContext(getBuildOptions(), deployedAt))
                 .withPoolConfig(poolConfig)

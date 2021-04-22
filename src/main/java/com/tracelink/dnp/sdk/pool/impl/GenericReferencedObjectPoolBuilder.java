@@ -12,6 +12,7 @@ import java.util.function.Supplier;
 public class GenericReferencedObjectPoolBuilder<T> {
 
     private String name;
+    private Class<T> type;
     private ContextLogger logger;
     private Supplier<T> objectSupplier;
     private GenericObjectPoolConfig poolConfig;
@@ -26,6 +27,15 @@ public class GenericReferencedObjectPoolBuilder<T> {
 
     public GenericReferencedObjectPoolBuilder<T> withName(String name) {
         this.name = name;
+        return this;
+    }
+
+    public Class<T> getType() {
+        return type;
+    }
+
+    public GenericReferencedObjectPoolBuilder<T> withType(Class<T> type) {
+        this.type = type;
         return this;
     }
 

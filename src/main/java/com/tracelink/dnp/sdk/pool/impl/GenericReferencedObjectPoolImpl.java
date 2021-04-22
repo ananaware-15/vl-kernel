@@ -48,7 +48,8 @@ public class GenericReferencedObjectPoolImpl<T> implements GenericReferencedObje
         addCounter("createdCount", GenericObjectPool::getCreatedCount);
         addCounter("destroyedCount", GenericObjectPool::getDestroyedCount);
 
-        logAlert(logger, String.format("CREATED OBJECT POOL [%s] USING %s AND %s",
+        logAlert(logger, String.format("CREATED OBJECT POOL <%s> : %s : %s : %s",
+                builder.getType().getSimpleName(),
                 name,
                 builder.getPoolConfig(),
                 builder.getAbandonedConfig() == null

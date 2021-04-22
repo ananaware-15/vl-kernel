@@ -12,8 +12,9 @@ public class JsPoolOptions {
     private int minIdle = 20;
     private int maxIdle = 100;
     private int maxTotal = 1000;
-    private long timeBetweenEvictionRunsMillis = 5L * 60L * 1000L;      // 5 minutes
-    private long softMinEvictableIdleTimeMillis = 30L * 60L * 1000L;    // 30 minutes
+    private long timeBetweenEvictionRunsMillis = 2L * 60L * 1000L;      // 2 minutes
+    private long softMinEvictableIdleTimeMillis = 20L * 60L * 1000L;    // 20 minutes
+    private int numTestsPerEvictionRun = 2;
 
     /**
      * Create JsPoolOptions from Map.
@@ -89,6 +90,19 @@ public class JsPoolOptions {
 
     public JsPoolOptions withSoftMinEvictableIdleTimeMillis(long softMinEvictableIdleTimeMillis) {
         this.softMinEvictableIdleTimeMillis = softMinEvictableIdleTimeMillis;
+        return this;
+    }
+
+    public int getNumTestsPerEvictionRun() {
+        return numTestsPerEvictionRun;
+    }
+
+    public void setNumTestsPerEvictionRun(int numTestsPerEvictionRun) {
+        this.numTestsPerEvictionRun = numTestsPerEvictionRun;
+    }
+
+    public JsPoolOptions withNumTestsPerEvictionRun(int numTestsPerEvictionRun) {
+        this.numTestsPerEvictionRun = numTestsPerEvictionRun;
         return this;
     }
 

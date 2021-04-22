@@ -359,10 +359,10 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
     protected Single<Pair<Map<Pair<String, String>, TLCustomizationCache.Customization>, List<String>>>
                             getCustomization(String solutionId, Set<String> schemaIds, ContextLogger contextLogger) {
         return redisClient
-                .init()
-                .flatMap(client -> tlCustomizationCache.getCustomizationFromRedis(solutionId, schemaIds, client,
-                        contextLogger))
-                .onErrorResumeNext(Single::error);
+            .init()
+            .flatMap(client -> tlCustomizationCache.getCustomizationFromRedis(solutionId, schemaIds, client,
+                contextLogger))
+            .onErrorResumeNext(Single::error);
     }
 
     @Override

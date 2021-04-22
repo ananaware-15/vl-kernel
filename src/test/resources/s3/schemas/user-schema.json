@@ -13,37 +13,7 @@
     "com.tracelink.dnp.api.TLPersistence"
   ],
   "additionalProperties": false,
-  "properties": {
-    "id": {
-      "type": "string"
-    },
-    "schemaId": {
-      "type": "string"
-    },
-    "schemaVersion": {
-      "type": "integer"
-    },
-    "dataVersion": {
-      "type": "integer",
-      "description": "version of the data",
-      "example": "1"
-    },
-    "objectTypeSchemaVersion": {
-      "type": "integer"
-    },
-    "creationDateTime": {
-      "type": "number",
-      "format": "utc-millisec",
-      "description": "date created in ms"
-    },
-    "lastUpdatedDateTime": {
-      "type": "number",
-      "format": "utc-millisec",
-      "description": "date modified in ms"
-    },
-    "description": {
-      "type": "string"
-    },
+  "definitions" : {
     "data": {
       "type": "object",
       "properties": {
@@ -85,6 +55,41 @@
           ]
         }
       }
+    }
+  },
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "schemaId": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "type": "integer"
+    },
+    "dataVersion": {
+      "type": "integer",
+      "description": "version of the data",
+      "example": "1"
+    },
+    "objectTypeSchemaVersion": {
+      "type": "integer"
+    },
+    "creationDateTime": {
+      "type": "number",
+      "format": "utc-millisec",
+      "description": "date created in ms"
+    },
+    "lastUpdatedDateTime": {
+      "type": "number",
+      "format": "utc-millisec",
+      "description": "date modified in ms"
+    },
+    "description": {
+      "type": "string"
+    },
+    "data" : {
+      "$ref" : "#/definitions/data"
     }
   }
 }

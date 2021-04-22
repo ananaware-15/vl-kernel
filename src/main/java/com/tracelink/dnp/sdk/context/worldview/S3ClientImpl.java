@@ -15,6 +15,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
@@ -99,12 +100,14 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
             SolutionClient solutionClient,
             EventClient eventClient,
             MessageClient messageClient,
+            RedisClient redisClient,
             WvFactGenerationConfig wvFactGenerationConfig,
             WvAccessControls wvAccessControls,
             ContextLogger contextLogger,
             ModuleContext moduleContext) {
         super(vertx, headers, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
-                worldviewMetricRegistry, messageClient, wvFactGenerationConfig, wvAccessControls, moduleContext);
+                worldviewMetricRegistry, messageClient, redisClient, wvFactGenerationConfig, wvAccessControls,
+                moduleContext);
         this.policyClient = policyClient;
         this.solutionClient = solutionClient;
         this.eventClient = eventClient;
@@ -142,6 +145,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                 builder.getSolutionClient(),
                 builder.getEventClient(),
                 builder.getMessageClient(),
+                builder.getRedisClient(),
                 builder.getWvFactGenerationConfig(),
                 builder.getWvAccessControls(),
                 builder.getContextLogger(),

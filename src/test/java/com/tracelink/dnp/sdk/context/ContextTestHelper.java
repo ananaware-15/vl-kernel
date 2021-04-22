@@ -29,6 +29,7 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.TestUtils;
@@ -126,6 +127,7 @@ public class ContextTestHelper {
                     any(Vertx.class),
                     any(ModuleContext.class),
                     any(TLAuthzTokenClient.class),
+                    any(RedisClient.class),
                     any(DnpContext.class));
             PowerMockito.doReturn(elasticsearchClient).when(DnpContextImpl.class,
                     "getElasticsearch",
@@ -163,6 +165,7 @@ public class ContextTestHelper {
                     any(Vertx.class),
                     any(ModuleContext.class),
                     any(TLAuthzTokenClient.class),
+                    any(RedisClient.class),
                     any(DnpContextRx.class));
             PowerMockito.doReturn(elasticsearchClientRx).when(DnpContextRxImpl.class,
                     "getElasticsearch",

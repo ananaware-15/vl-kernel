@@ -11,6 +11,8 @@ import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
+import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
@@ -35,6 +37,7 @@ public class DnpContextBuilder {
     private Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
     private Vertx vertx;
     private MPFContext mpfContext;
+    private RedisClient redisClient;
 
     public enum BuilderType {
         RX,
@@ -145,8 +148,15 @@ public class DnpContextBuilder {
         return vertx;
     }
 
+    /**
+     * Set Vertx instance.
+     *
+     * @param vertx - Vertx instance
+     * @return Current builder, for chaining
+     */
     public DnpContextBuilder withVertx(Vertx vertx) {
         this.vertx = vertx;
+        this.redisClient = RedisClientHolder.getInstance(vertx);
         return this;
     }
 
@@ -176,6 +186,10 @@ public class DnpContextBuilder {
     public DnpContextBuilder withMpfContext(MPFContext mpfContext) {
         this.mpfContext = mpfContext;
         return this;
+    }
+
+    public RedisClient getRedisClient() {
+        return redisClient;
     }
 
     /**

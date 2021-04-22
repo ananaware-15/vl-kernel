@@ -21,19 +21,20 @@ import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientBase;
-import com.tracelink.dnp.sdk.context.worldview.TLDBClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
-import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChain;
+import io.reactivex.Completable;
+import io.reactivex.Observable;
 import io.reactivex.Single;
 
 import org.apache.commons.lang3.tuple.ImmutablePair;
@@ -61,6 +62,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     private TLAuthzTokenClient tokenClient;
     private boolean linking;
     private Set<String> linkingOff;
+    private RedisClient redisClient;
 
     public TLDBClientRxImpl(TLDBDelegator dbRx) {
         this.dbRx = dbRx;
@@ -68,6 +70,11 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     public TLDBClientRxImpl setContext(DnpContextRx dnpContext) {
         this.dnpContext = dnpContext;
+        return this;
+    }
+
+    public TLDBClientRxImpl setRedisClient(RedisClient redisClient) {
+        this.redisClient = redisClient;
         return this;
     }
 
@@ -381,25 +388,35 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     protected Single<Pair<Map<Pair<String, String>, TLCustomizationCache.Customization>, List<String>>>
                             getCustomization(String solutionId, Set<String> schemaIds, ContextLogger contextLogger) {
-        if (EnvironmentUtils.getValue("ENABLE_SMDM_LOOKUP", true)) {
-            return tlCustomizationCache.getCustomization(solutionId, schemaIds, dnpContext.transport().events(),
-                    contextLogger);
-        } else {
-            return Single.just(new ImmutablePair<>(new HashMap<>(), new ArrayList<>()));
-        }
+        return redisClient
+                .init()
+                .flatMap(client -> tlCustomizationCache.getCustomizationFromRedis(solutionId, schemaIds, client,
+                        contextLogger))
+                .onErrorResumeNext(Single::error);
     }
 
     @Override
     protected Single<PipelineRequestContextPack> sendFactMessageRequest(PipelineRequestContextPack contextPack) {
         return Single.just(contextPack)
-                .flatMap(pack -> {
-                    for (PipelineRequestContext context : pack.getPipelineRequestContextList()) {
-                        if (context.getDataMeshFactMessage() != null) {
-                            dnpContext.transport().messages().publishFact(ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE,
-                                    context.getDataMeshFactMessage());
-                        }
-                    }
-                    return Single.just(pack);
-                });
+                .flatMap(pack -> Observable.fromIterable(pack.getPipelineRequestContextList())
+                        .concatMapSingle(context -> {
+                            contextPack.getContextLogger().debug("TLDBClientRxImpl-factMessage: dataModel {}",
+                                    context.getDataModel());
+                            contextPack.getContextLogger().debug("TLDBClientRxImpl-factMessage: publishing fact "
+                                            + "message: {}", context.getDataMeshFactMessage());
+                            if (context.getDataMeshFactMessage() != null) {
+                                return  dnpContext.transport().messages()
+                                        .publishFact(ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE,
+                                        context.getDataMeshFactMessage())
+                                        .doOnError(e -> contextPack.getContextLogger().error("TLDBClientRxImpl: "
+                                                + "Failed to publish fact message, error: {}", e.getMessage()))
+                                        .doOnComplete(() -> contextPack.getContextLogger().info("TLDBClientRxImpl: "
+                                                + "Successfully published fact message"))
+                                        .toSingleDefault(Single.just(context));
+                            }
+                            return Single.just(context);
+                        })
+                        .toList()
+                        .map(list -> contextPack));
     }
 }

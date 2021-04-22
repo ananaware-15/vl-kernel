@@ -1302,10 +1302,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             }
                             return resPair.getLeft().get(Pair.of(solutionId, schemaId));
                         })
-                        .doOnError(throwable -> {
-                            contextLogger.info("Unable to fetch customization from Redis for solutionId: {}"
-                                    + " and schemaIds: {}", solutionId, schemaIds);
-                        }));
+                        .doOnError(ex -> contextLogger.error(
+                                "Unable to fetch customization from Redis for solutionId: " + solutionId
+                                        + " and schemaIds: " + schemaIds, ex)));
     }
 
     /*

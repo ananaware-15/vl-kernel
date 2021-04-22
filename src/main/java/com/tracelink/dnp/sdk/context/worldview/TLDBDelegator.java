@@ -219,12 +219,13 @@ public class TLDBDelegator implements SchemaRepoObserver {
     }
 
     Single<List<String>> getDocumentsAsStrings(TLDatabaseRx db,
-                                                       List<String> pks,
-                                                       ContextLogger logger) {
+                                               List<String> pks,
+                                               ContextLogger logger,
+                                               com.tracelink.wv.common.model.context.WriteContext context) {
         if (pks.isEmpty()) {
             return Single.just(List.of());
         }
-        com.tracelink.wv.common.model.context.ReadContext rc = new com.tracelink.wv.common.model.context.ReadContext();
+        com.tracelink.wv.common.model.context.ReadContext rc = genInternalReadContext(context);
         return getManyWithDbOnly(db, toEffectiveKeys(pks), rc)
                 .flatMap(rr -> Single.just(rr.documents().stream()
                                      .map(rre -> rre.payload().get()).collect(Collectors.toList())));
@@ -306,7 +307,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                         List.of(params.getLeft()),
                         defaultLogger))
                 .flatMap(dw -> invalidateCacheKeys(dw, defaultLogger))
-                .flatMap(dw -> loadDocumentsForDelete(db, dw, defaultLogger))
+                .flatMap(dw -> loadDocumentsForDelete(db, dw, defaultLogger, params.getRight()))
                 .flatMap(dw -> Single.just(createWriteBatch())
                         .flatMap(batch -> invalidateScopes(db, dw, batch))
                         .flatMap(batch -> batch.delete(List.copyOf(dw.keysForUpdate)).toSingle())
@@ -502,7 +503,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
     private Single<WriteDataWrapper> loadDocumentsForDelete(TLDatabaseRx db,
                                                             WriteDataWrapper dataWrapper,
-                                                            ContextLogger logger) {
+                                                            ContextLogger logger,
+                                                            com.tracelink.wv.common.model.context.WriteContext ctx) {
         if (cacheAdapter.isQueryCacheEnabled()) {
             logger.debug("loadDocumentsForDelete: start");
             if (dataWrapper.type == BATCH) {
@@ -513,13 +515,15 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 logger.debug("loadDocumentsForDelete: batch: {} docs for delete", deletes.size());
                 return getDocumentsAsStrings(db,
                         deletes,
-                        defaultLogger)
+                        defaultLogger,
+                        ctx)
                         .flatMap(ls -> Single.just(dataWrapper.addObjectsForUpdate(ls)));
             } else {
                 logger.debug("loadDocumentsForDelete: {} docs for delete", dataWrapper.getKeysForUpdate().size());
                 return getDocumentsAsStrings(db,
                         List.copyOf(dataWrapper.getKeysForUpdate()),
-                        defaultLogger)
+                        defaultLogger,
+                        ctx)
                         .flatMap(ls -> Single.just(dataWrapper.setObjectsForUpdate(ls)));
             }
         }
@@ -530,7 +534,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
             TLDatabaseRx db, Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params) {
         return Single.fromCallable(() -> WriteDataWrapper.createForKeyList(DELETE, params.getLeft(), defaultLogger))
                 .flatMap(dw -> invalidateCacheKeys(dw, defaultLogger))
-                .flatMap(dw -> loadDocumentsForDelete(db, dw, defaultLogger))
+                .flatMap(dw -> loadDocumentsForDelete(db, dw, defaultLogger, params.getRight()))
                 .flatMap(dw -> Single.just(createWriteBatch())
                         .flatMap(batch -> invalidateScopes(db, dw, batch))
                         .flatMap(batch -> batch.delete(List.copyOf(dw.keysForUpdate)).toSingle())
@@ -550,7 +554,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private Single<BatchWriteResult> batchWriteWithDb(
             TLDatabaseRx db, Pair<WriteBatch, com.tracelink.wv.common.model.context.WriteContext> params) {
         return Single.fromCallable(() -> WriteDataWrapper.createForWriteBatch(BATCH, params.getLeft(), defaultLogger))
-                .flatMap(dw -> loadDocumentsForDelete(db, dw, defaultLogger))
+                .flatMap(dw -> loadDocumentsForDelete(db, dw, defaultLogger, params.getRight()))
                 .flatMap(dw -> invalidateCacheKeys(dw, defaultLogger))
                 .flatMap(dw -> invalidateScopes(db, dw, dw.batchForUpdate)
                                 .map(dw::setWorkingBatch)
@@ -1305,6 +1309,32 @@ public class TLDBDelegator implements SchemaRepoObserver {
         readContext.setLinkingOff(contextPack.getLinkingOff());
         readContext.setKeyOnly(contextPack.getReadContext().isKeyOnly());
         readContext.setLuceneFieldsOnly(contextPack.getReadContext().isLuceneFieldsOnly());
+        return readContext;
+    }
+
+    private com.tracelink.wv.common.model.context.ReadContext genInternalReadContext(
+            com.tracelink.wv.common.model.context.WriteContext writeContext) {
+        com.tracelink.wv.common.model.context.ReadContext readContext =
+                new com.tracelink.wv.common.model.context.ReadContext(writeContext.getLogger());
+        if (writeContext.getOwnerId().isPresent()) {
+            readContext.setUserId(writeContext.getOwnerId().get());
+        }
+        if (writeContext.getOwnerId().isPresent()) {
+            readContext.setOwnerId(writeContext.getOwnerId().get());
+        }
+        if (writeContext.getContextualOwnerId().isPresent()) {
+            readContext.setContextualOwnerId(writeContext.getContextualOwnerId().get());
+        }
+        if (writeContext.getProcessNetworkId().isPresent()) {
+            readContext.setProcessNetworkId(writeContext.getProcessNetworkId().get());
+        }
+
+        readContext.setProcessNetworkMemberships(writeContext.getProcessNetworkMemberships());
+        readContext.setRequesterMemberships(writeContext.getRequesterMemberships());
+        readContext.setLinking(writeContext.isLinking());
+        readContext.setLinkingOff(writeContext.getLinkingOff());
+        readContext.setKeyOnly(false);
+        readContext.setLuceneFieldsOnly(false);
         return readContext;
     }
 

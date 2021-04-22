@@ -610,7 +610,7 @@ public class TLDBDelegatorTrueQueryTest {
         when(mockRre1.getMetadata()).thenReturn(Metadata.builder().setDbTxId(1).setSchemaId(WvUtils.QUERY_SCOPE_SCHEMA_ID).build());
         when(mockRre2.getMetadata()).thenReturn(Metadata.builder().setDbTxId(1).setSchemaId("someOtherSchema").build());
 
-        when(spiedDelegator.getDocumentsAsStrings(any(), anyList(), any()))
+        when(spiedDelegator.getDocumentsAsStrings(any(), anyList(), any(), any()))
                 .thenReturn(Single.just(List.of(DNP_USER_TO_INVALIDATE_1)));
 
         when(internalTLDB.saveMany(any(), any())).thenReturn(Single.just(mockBatchWriteResult));
@@ -685,7 +685,7 @@ public class TLDBDelegatorTrueQueryTest {
         when(mockRre1.getMetadata()).thenReturn(Metadata.builder().setDbTxId(1).setSchemaId(WvUtils.QUERY_SCOPE_SCHEMA_ID).build());
         when(mockRre2.getMetadata()).thenReturn(Metadata.builder().setDbTxId(1).setSchemaId("someOtherSchema").build());
 
-        when(spiedDelegator.getDocumentsAsStrings(any(), anyList(), any()))
+        when(spiedDelegator.getDocumentsAsStrings(any(), anyList(), any(), any()))
                 .thenReturn(Single.just(List.of(DNP_USER_TO_INVALIDATE_1, DNP_USER_TO_INVALIDATE_2)));
 
         when(internalTLDB.saveMany(any(), any())).thenReturn(Single.just(mockBatchWriteResult));

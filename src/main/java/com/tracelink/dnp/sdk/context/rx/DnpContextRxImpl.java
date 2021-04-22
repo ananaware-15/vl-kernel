@@ -58,6 +58,7 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.tcp.DbConfig;
+import com.tracelink.wv.common.util.WorldviewDatabaseUtils;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
@@ -74,7 +75,6 @@ import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getNamespace;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.isWvEnabled;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DISABLE_SOLUTION_ID_LOOKUP_KEY;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.SOLUTION_ID_KEY;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.SOLUTION_ID_NOT_FOUND;
 import static com.tracelink.wvcache.WVCacheCompartment.WVDataStoreType.MEMCACHED;
 
 public class DnpContextRxImpl implements DnpContextRx {
@@ -165,7 +165,7 @@ public class DnpContextRxImpl implements DnpContextRx {
             return Maybe.just(new SolutionClientImpl(solutionId));
         } else {
             return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClientRx, this.logger)
-                    .onErrorResumeNext(ex -> Single.just(SOLUTION_ID_NOT_FOUND))
+                    .onErrorResumeNext(ex -> Single.just(StringUtils.EMPTY))
                     .toMaybe()
                     .map(SolutionClientImpl::new);
         }
@@ -252,7 +252,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                         moduleContext.isLinking(), moduleContext.getLinkingOff()));
     }
 
-    private MemcachedClientRxImpl buildMemcachedClient(MemcachedClientDelegate mcDelegate,
+    private static MemcachedClientRxImpl buildMemcachedClient(MemcachedClientDelegate mcDelegate,
                                                        Vertx vertx,
                                                        ModuleContext moduleContext,
                                                        TLAuthzTokenClient tokenClient,
@@ -261,12 +261,12 @@ public class DnpContextRxImpl implements DnpContextRx {
                 dnpContextRx.log(),
                 mcDelegate,
                 DnpHeaderDataAdapter.from(dnpContextRx.headers().event()),
-                AwsHub.getInstance(vertx, moduleContext, logger).getSchemaValidator(SchemaType.TLDB),
+                AwsHub.getInstance(vertx, moduleContext, dnpContextRx.log()).getSchemaValidator(SchemaType.TLDB),
                 WvAccessControls.create(tokenClient,
                         moduleContext.isLinking(),
                         moduleContext.getLinkingOff(),
                         dnpContextRx.log(),
-                        true)); //disable access control for 2021.1.0
+                        ! WorldviewDatabaseUtils.isEnableAccessControl()));
     }
 
     private TLDBClientRxCacheAdapter getTldbCacheAdapter(String appName, MemcachedClientRx memcachedClientRx,

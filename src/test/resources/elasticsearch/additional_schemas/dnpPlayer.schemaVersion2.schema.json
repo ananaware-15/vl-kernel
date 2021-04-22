@@ -4,6 +4,7 @@
   "javaType": "com.tracelink.dnp.user",
   "id": "dnpPlayer",
   "schemaId": "masterSchema",
+  "schemaType" : "es",
   "schemaVersion": 1,
   "objectTypeSchemaVersion": 2,
   "dataVersion": 1,

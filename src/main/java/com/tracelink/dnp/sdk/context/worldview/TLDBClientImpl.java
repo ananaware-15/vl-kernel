@@ -358,15 +358,11 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
     @Override
     protected Single<Pair<Map<Pair<String, String>, TLCustomizationCache.Customization>, List<String>>>
                             getCustomization(String solutionId, Set<String> schemaIds, ContextLogger contextLogger) {
-        if (EnvironmentUtils.getValue("ENABLE_SMDM_LOOKUP", true)) {
-            return redisClient
-                .init()
-                .flatMap(client -> tlCustomizationCache.getCustomizationFromRedis(solutionId, schemaIds, client,
-                    contextLogger))
-                .onErrorResumeNext(Single::error);
-        } else {
-            return Single.just(new ImmutablePair<>(new HashMap<>(), new ArrayList<>()));
-        }
+        return redisClient
+            .init()
+            .flatMap(client -> tlCustomizationCache.getCustomizationFromRedis(solutionId, schemaIds, client,
+                contextLogger))
+            .onErrorResumeNext(Single::error);
     }
 
     @Override

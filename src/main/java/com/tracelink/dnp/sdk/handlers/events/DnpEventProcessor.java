@@ -20,7 +20,6 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
-import io.reactivex.schedulers.Schedulers;
 
 import static java.util.Objects.nonNull;
 
@@ -99,10 +98,14 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
     protected Single<DnpIntermediateRequest<V>> handleEvent(DnpIntermediateRequest<String> input,
                                                             T request,
                                                             String topic) {
-        // TODO Fix Error Returned From Blocking Handler, When wrapped in RX-Utils they by default result in a
-        //  completion error
-        return Single.fromCallable(() -> handleNonRxEvent(input, request, topic))
-                .subscribeOn(Schedulers.io());
+        return verifyPolicy(input, request)
+                .filter(val -> val)
+                .switchIfEmpty(Single.error(new ForbiddenException("Unauthorized to execute the action")))
+                .flatMap(x -> getContext(input.context()).toSingle())
+                .flatMap(ctx -> input.startTimer()
+                        .flatMap(in -> handler.processEvent(ctx, request).toSingle())
+                        .doFinally(() -> input.recordTimer(handleEventTimer)))
+                .flatMap(resp -> buildResponse(input, resp));
     }
 
     private Try<DnpContext> getContext(TLContext context) {
@@ -110,21 +113,6 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
                 .mapException(ex -> new IllegalArgumentException("Context cannot be null"))
                 .mapTry(DnpContext.class::cast)
                 .onFailure(ex -> context.log().error("Failed to convert TLContext to DnpContext", ex));
-    }
-
-    private DnpIntermediateRequest<V> handleNonRxEvent(DnpIntermediateRequest<String> input,
-                                                       T request,
-                                                       String topic) {
-        return verifyPolicy(input, request)
-                .filter(val -> val)
-                .switchIfEmpty(Single.error(new ForbiddenException("Unauthorized to execute the action")))
-                .flatMap(x -> getContext(input.context())
-                        .flatMap(ctx -> input.startTimerTry()
-                                .flatMap(in -> handler.processEvent(ctx, request))
-                                .andFinally(() -> input.recordTimer(handleEventTimer)))
-                        .flatMap(resp -> buildResponse(input, resp))
-                        .toSingle())
-                .blockingGet();
     }
 
     private Single<Boolean> verifyPolicy(DnpIntermediateRequest<String> input, T request) {

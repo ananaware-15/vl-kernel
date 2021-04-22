@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
+import com.tracelink.dnp.sdk.context.worldview.ElasticsearchActionType;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.reactivex.core.Vertx;
@@ -71,7 +72,8 @@ public class ElasticsearchUtils {
                                                            RestHighLevelClient restHighLevelClient,
                                                            ContextLogger contextLogger) {
         return Try.of(() -> {
-            PutMappingRequest request = new PutMappingRequest(BaseElasticsearchClient.getIndexByType(type));
+            PutMappingRequest request = new PutMappingRequest(BaseElasticsearchClient
+                    .getIndexAliasByTypeAndAction(type, ElasticsearchActionType.WRITE));
             request.source(mapping, XContentType.JSON);
             return restHighLevelClient.indices().putMapping(request, RequestOptions.DEFAULT);
         }).getOrElseGet(ex -> {

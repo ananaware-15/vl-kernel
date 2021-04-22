@@ -7,6 +7,7 @@ public class ElasticsearchValidationResult {
     private String inputToValidate;
     private Boolean processNetworkIdExists;
     private Try<JsonObject> result;
+    private String docId;
 
     /**
      * Constructor to create schema validation result
@@ -14,11 +15,16 @@ public class ElasticsearchValidationResult {
      * @param toValidate    Document input/string to validate
      * @param result        Validaton result
      * @param processNetworkIdExists flag to show if processNetworkId field exists or not
+     * @param docId         Elasticsearch docId extracted from the input
      */
-    public ElasticsearchValidationResult(String toValidate, Try<JsonObject> result, Boolean processNetworkIdExists) {
+    public ElasticsearchValidationResult(String toValidate,
+                                         Try<JsonObject> result,
+                                         Boolean processNetworkIdExists,
+                                         String docId) {
         this.inputToValidate = toValidate;
         this.result = result;
         this.processNetworkIdExists = processNetworkIdExists;
+        this.docId = docId;
     }
 
     public ElasticsearchValidationResult(String toValidate, Try<JsonObject> result) {
@@ -55,5 +61,8 @@ public class ElasticsearchValidationResult {
     public Boolean processNetworkIdExists() {
         return processNetworkIdExists;
     }
-
+    
+    public String getDocId() {
+        return docId;
+    }
 }

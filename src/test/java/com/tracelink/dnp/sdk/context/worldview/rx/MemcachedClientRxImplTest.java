@@ -144,7 +144,8 @@ public class MemcachedClientRxImplTest {
      * linking is on
      * I try to access document created by appX, owned by owner1.
      * Doc identifies partnerNetworkNodeId as partner2.
-     * I am allowed access because I am partner2 and I am listed partner in the doc
+     * I am allowed access to doc 00003 because I am partner2 and I am listed partner in the doc
+     * but doc 00002 is filtered since I don't have access.
      */
     @Test
     public void test_GetWithLoad_Partner_LinkingOn_AccessAllowed() throws Exception {
@@ -166,20 +167,23 @@ public class MemcachedClientRxImplTest {
         var testDocs = mockMemcachedResults()
                 .entrySet()
                 .stream()
-                .filter(e -> e.getKey().equals("00003"))
+                .filter(e -> e.getKey().equals("00003")|| e.getKey().equals("00002"))
                 .collect(Collectors.toMap(e -> e.getKey(), e->e.getValue()));
 
         when(memcachedClientDelegate.getWithLoad(any(Set.class), any(DataLoader.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(testDocs));
         DataLoader loader = mock(DataLoader.class);
         Single<Map<String, String>> result = memcachedClientRxToTest.getWithLoader(Set.of(), loader, contextLogger);
-        result.test().assertNoErrors().assertResult(testDocs);
+        result.test().assertNoErrors().assertValue(v ->
+        {
+            return v.size()==1 && v.containsKey("00003");
+        });
     }
 
     /*
      * I am not the owner of appX
      * I try to access document owned by owner1.
-     * linking is off, so partnerships don't matter, access denied since I am not owner1
+     * linking is off, so partnerships don't matter, doc filtered since I am not owner1
      */
     @Test
     public void test_GetWithLoad_NotOwner_LinkingOff_AccessDenied() throws Exception {
@@ -208,10 +212,7 @@ public class MemcachedClientRxImplTest {
                 .thenReturn(Single.just(testDocs));
         DataLoader loader = mock(DataLoader.class);
         Single<Map<String, String>> result = memcachedClientRxToTest.getWithLoader(Set.of(), loader, contextLogger);
-        result.test().assertError(t -> {
-            return t instanceof AccessDeniedException
-                    && t.getMessage().equals("User doesn't have permission to doc:00003");
-        }).awaitTerminalEvent();
+        result.test().assertNoErrors().assertValue(v -> v.isEmpty());
     }
 
     /*
@@ -247,10 +248,7 @@ public class MemcachedClientRxImplTest {
                 .thenReturn(Single.just(testDocs));
         DataLoader loader = mock(DataLoader.class);
         Single<Map<String, String>> result = memcachedClientRxToTest.getWithLoader(Set.of(), loader, contextLogger);
-        result.test().assertError(t -> {
-            return t instanceof AccessDeniedException
-                    && t.getMessage().equals("User doesn't have permission to doc:00003");
-        }).awaitTerminalEvent();
+        result.test().assertNoErrors().assertValue(v -> v.isEmpty());
     }
 
 
@@ -287,10 +285,7 @@ public class MemcachedClientRxImplTest {
         DataLoader loader = mock(DataLoader.class);
         Single<Map<String, String>> result = memcachedClientRx.getWithLoader(Set.of(), loader, contextLogger);
 
-        result.test().assertError(t -> {
-            return t instanceof AccessDeniedException
-                    && t.getMessage().equals("User doesn't have permission to doc:00004");
-        }).awaitTerminalEvent();
+        result.test().assertNoErrors().assertValue(v -> v.isEmpty());
     }
 
     @Test

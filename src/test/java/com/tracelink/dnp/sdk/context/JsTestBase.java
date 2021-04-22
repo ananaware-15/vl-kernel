@@ -261,6 +261,7 @@ public class JsTestBase extends ContextTestHelper {
         GraalEngine graalEngine = new GraalEngine(vertx, logger, Collections.singletonList(HostExport.class));
         genericReferencedObjectPool = GenericReferencedObjectPool.<GraalContext>builder()
                 .withName("unit-test")
+                .withType(GraalContext.class)
                 .withLogger(logger)
                 .withObjectSupplier(() -> graalEngine.newContext(null, "."))
                 .withPoolConfig(poolConfig)

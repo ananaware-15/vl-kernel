@@ -71,7 +71,6 @@ import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getNamespace;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.isWvEnabled;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DISABLE_SOLUTION_ID_LOOKUP_KEY;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.SOLUTION_ID_KEY;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.SOLUTION_ID_NOT_FOUND;
 import static com.tracelink.wvcache.WVCacheCompartment.WVDataStoreType.MEMCACHED;
 
 public class DnpContextImpl implements DnpContext {
@@ -160,7 +159,7 @@ public class DnpContextImpl implements DnpContext {
                         (String) builder.getModuleContext().getConfigMap().get(SOLUTION_ID_KEY));
             } else {
                 solutionId = SolutionIdCache.getSolutionId(
-                        appName, ownerId, processNetworkId, eventClient, this.logger).orElse(SOLUTION_ID_NOT_FOUND);
+                        appName, ownerId, processNetworkId, eventClient, this.logger).orElse(StringUtils.EMPTY);
             }
             return new SolutionClientImpl(solutionId);
         });
@@ -249,7 +248,7 @@ public class DnpContextImpl implements DnpContext {
                         moduleContext.isLinking(), moduleContext.getLinkingOff()));
     }
 
-    private MemcachedClientImpl buildMemcachedClient(MemcachedClientDelegate mcDelegate,
+    private static MemcachedClientImpl buildMemcachedClient(MemcachedClientDelegate mcDelegate,
                                                      Vertx vertx,
                                                      ModuleContext moduleContext,
                                                      TLAuthzTokenClient tokenClient,
@@ -258,7 +257,7 @@ public class DnpContextImpl implements DnpContext {
                 dnpContext.log(),
                 mcDelegate,
                 DnpHeaderDataAdapter.from(dnpContext.headers().event()),
-                AwsHub.getInstance(vertx, moduleContext, logger).getSchemaValidator(SchemaType.TLDB),
+                AwsHub.getInstance(vertx, moduleContext, dnpContext.log()).getSchemaValidator(SchemaType.TLDB),
                 WvAccessControls.create(tokenClient,
                         moduleContext.isLinking(),
                         moduleContext.getLinkingOff(),

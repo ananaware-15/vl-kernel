@@ -4,6 +4,7 @@
   "javaType": "com.tracelink.dnp.hike",
   "id": "dnpHike",
   "schemaId": "masterSchema",
+  "schemaType": "es",
   "schemaVersion": 1,
   "objectTypeSchemaVersion": 1,
   "dataVersion": 1,

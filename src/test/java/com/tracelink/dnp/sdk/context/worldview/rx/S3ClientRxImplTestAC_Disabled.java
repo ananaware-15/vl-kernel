@@ -15,6 +15,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
@@ -111,6 +112,7 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
                 schemaValidator,
                 dnpPolicyClientRxImplMock,
                 solutionClientMock,
+                Mockito.mock(RedisClient.class),
                 eventClientRxMock,
                 messageClientRxMock,
                 WvFactGenerationConfig.create(false, false),
@@ -138,7 +140,7 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
             customization.setSchemaRegistryInfo(schemaRegistryInfoList.get(0));
             customization.setBusinessRuleValidatorManager(null);
             return Single.just(customization);
-        }).when((BaseS3Client) clientUnderTest, "getLatestCustomizationFromCache", anyString(), anyString(), any(EventClientRx.class));
+        }).when((BaseS3Client) clientUnderTest, "getLatestCustomizationFromRedis", anyString(), anyString());
 
         Map<String, String> metadata = new HashMap<>();
         metadata.put("schemaId", "dog-schema.json");

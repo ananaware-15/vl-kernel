@@ -328,7 +328,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         var undeployWork = Observable.fromIterable(undeployList)
                 .map(key -> Pair.of(key, deploymentIds.get(key).getLeft()))
-                .flatMapSingle(pair -> vertx.rxUndeploy(pair.getRight()).toSingle(pair::getLeft))
+                .flatMapSingle(pair -> undeployVerticle(pair.getRight()).toSingle(pair::getLeft))
                 .doOnNext(depName -> {
                     var depId = deploymentIds.get(depName).getKey();
                     loaderManager.removeByDeploymentId(depId);
@@ -358,8 +358,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .flatMap(x -> configNotifyWork.toSingle(() -> x))
                 .doOnSuccess(ids -> kernelLogger.info("onConfigChange : Finished applying config changes"));
     }
-
-
 
     private Single<List<DeploymentData>> processConfig(JsonObject config) {
         return Single.just(config)
@@ -425,12 +423,19 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 new VerticleDeployer(vertx, bucket_name, deploymentConfig, loaderManager, logger);
 
         return verticleDeployer.deploy(moduleContext)
+                .observeOn(Schedulers.io())
                 .doOnSuccess(res -> {
                     storeDeploymentId(res, logger);
                     //save the verticle so we can notify it for reset-cache calls
                     moduleKeyToVerticle.put(ModuleContextUtils.getModuleKey(moduleContext),
                             res.getLeft().getDeployedVerticle());
                 });
+    }
+
+    private Completable undeployVerticle(String deploymentID) {
+        return vertx.rxUndeploy(deploymentID)
+                .observeOn(Schedulers.io())
+                .doOnComplete(() -> kernelLogger.info("Undeployed deployment ID [{}]", deploymentID));
     }
 
     private Completable publishStartupMessage(List<DeploymentData> deploymentDataList) {

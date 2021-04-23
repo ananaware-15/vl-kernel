@@ -285,6 +285,12 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     private Single<List<String>> handleConfigChange(ConfigChange configChange) {
+        return Single.just(configChange)
+                .observeOn(Schedulers.io())
+                .flatMap(this::handleConfigChangeWork);
+    }
+
+    private Single<List<String>> handleConfigChangeWork(ConfigChange configChange) {
         configChangeItem.setPreviousConfiguration(configChange.getPreviousConfiguration());
         configChangeItem.setNewConfiguration(configChange.getNewConfiguration());
         kernelLogger.info("onConfigChange : new  : {}", configChange.getNewConfiguration().toString());

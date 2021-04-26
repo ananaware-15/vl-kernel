@@ -56,80 +56,63 @@ public class PolicyVerifier {
         return internalVerifier.verify(opaInputJson, solutionId, Arrays.asList(policyNames.clone()));
     }
 
-    private Single<List<String>> validateAndNormalizeWithSolutionId(String solutionId, List<String> policyNames) {
-        if (StringUtils.isEmpty(solutionId)) {
-            logger.error("Detected attempt to verify a policy for an app that does not have a solution id");
-            return Single.error(new IllegalArgumentException("Solution id cannot be null"));
-        } else if (CollectionUtils.isEmpty(policyNames)) {
-            return Single.error(new IllegalArgumentException("No policies specified for verification"));
-        } else {
-            String solutionIdStart = solutionId + ".";
-            var res = policyNames.stream()
-                    .map(policyName -> policyName.startsWith(solutionIdStart)
-                                       ? policyName
-                                       : solutionIdStart + policyName)
-                    .collect(Collectors.toList());
-            return Single.just(res);
+    public Single<JsonObject> evaluate(DnpOpaInput opaInputJson, String solutionId, String policyName) {
+        return evaluateMany(opaInputJson, solutionId, policyName)
+                .map(evaluateResults -> evaluateResults.stream().findFirst().orElse(new JsonObject()));
+    }
+
+    private Single<List<JsonObject>> evaluateMany(DnpOpaInput opaInputJson, String solutionId, String... policyNames) {
+        return internalVerifier.evaluate(opaInputJson, solutionId, Arrays.asList(policyNames.clone()));
+    }
+
+    private abstract static class InternalVerifier {
+        static final String ALLOW_KEY = "allow";
+        protected final PolicyVerifier parent;
+
+        protected InternalVerifier(PolicyVerifier parent) {
+            this.parent = parent;
         }
-    }
 
-    private Single<Boolean> doVerify(DnpOpaInput opaInputJson, String solutionId, List<String> policyNames) {
-        if (Objects.nonNull(opaInputJson)) {
-            return validateAndNormalizeWithSolutionId(solutionId, policyNames)
-                    .flatMapObservable(Observable::fromIterable)
-                    .flatMap(policyName -> verifySinglePolicy(policyName, opaInputJson.toJson().toString())
-                            .toObservable())
-                    .reduce(true, (bool1, bool2) -> bool1 && bool2);
+        Single<Boolean> verify(DnpOpaInput opaInputJson, String solutionId, List<String> policyNames) {
+            return this.evaluate(opaInputJson, solutionId, policyNames)
+                    .map(opaResults -> CollectionUtils.isNotEmpty(opaResults)
+                            && opaResults.stream()
+                            .map(opaResult -> opaResult.getJsonObject(OPA_RESPONSE_KEY))
+                            .map(result -> !result.isEmpty() && result.getBoolean(ALLOW_KEY, false))
+                            .reduce(true, (bool1, bool2) -> bool1 && bool2)
+                    );
         }
-        return Single.just(false);
-    }
 
-    private Single<Boolean> verifySinglePolicy(String policyPackageName, String data) {
-        logger.debug("verifySinglePolicy: policy input payload data {}", data);
-        return opaClient.queryDataWithInput(policyPackageName + ".allow", data)
-                .map(response -> {
-                    if (response.isEmpty()) {
-                        logger.debug("Policy not found, deny by default");
-                        return false;
-                    } else {
-                        //result will be in the format of: {"result":true}
-                        logger.debug("Policy verification result of {} {}", policyPackageName, response);
-                        return response.getBoolean(OPA_RESPONSE_KEY, false);
-                    }
-                });
-    }
-
-    private interface InternalVerifier {
-        Single<Boolean> verify(DnpOpaInput opaInputJson, String solutionId, List<String> policyNames);
+        abstract Single<List<JsonObject>> evaluate(DnpOpaInput opaInputJson, String solutionId, List<String> policyNames);
     }
 
     //this class is to allow the base apps(owned by Prometheus) to operate by default without policies
     //until Authz builds the policies bundles for them an their opa containers downloads them.
-    private class StartupVerifier implements InternalVerifier {
+    private class StartupVerifier extends InternalVerifier {
+        private final List<JsonObject> bootstrapAllowResult = List.of(
+                new JsonObject().put(OPA_RESPONSE_KEY, new JsonObject().put(ALLOW_KEY, true)));
 
-        private final PolicyVerifier parent;
-
-        private StartupVerifier(PolicyVerifier policyVerifier) {
-            this.parent = policyVerifier;
+        private StartupVerifier(PolicyVerifier parent) {
+            super(parent);
         }
 
         @Override
-        public Single<Boolean> verify(DnpOpaInput opaInputJson, String solutionId, List<String> policyNames) {
+        public Single<List<JsonObject>> evaluate(DnpOpaInput opaInputJson, String solutionId, List<String> policyNames) {
             if (opaInputJson.hasPrometheusAsOwner()) {
                 if (StringUtils.isEmpty(solutionId)) {
                     logger.warn("The app doesn't have a solution id yet");
-                    return Single.just(true);
+                    return Single.just(bootstrapAllowResult);
                 }
                 return opaClient.getDataForPath(solutionId)
                         .flatMap(policies -> {
-                            if (!policies.isEmpty() && !policies.getJsonObject("result").isEmpty()) {
+                            if (!policies.isEmpty() && !policies.getJsonObject(OPA_RESPONSE_KEY).isEmpty()) {
                                 //opa now has policies so switching parent internal verifier to the default verifier
                                 logger.info("Startup verifier found policies. Switching to default policy verifier");
-                                parent.internalVerifier = parent::doVerify;
-                                return parent.doVerify(opaInputJson, solutionId, policyNames);
+                                parent.internalVerifier = new DefaultVerifier(this.parent);
+                                return parent.internalVerifier.evaluate(opaInputJson, solutionId, policyNames);
                             } else {
                                 logger.warn("There are still no policies in OPA");
-                                return Single.just(true);
+                                return Single.just(bootstrapAllowResult);
                             }
                         })
                         .doOnError(error -> logger.error("Startup verifier failed ", error));
@@ -137,8 +120,57 @@ public class PolicyVerifier {
             //the operating app is not owned by Prometheus therefore
             //switching parent internal verifier to the default verifier
             logger.info("Switching to default policy verifier");
-            parent.internalVerifier = parent::doVerify;
-            return parent.doVerify(opaInputJson, solutionId, policyNames);
+            parent.internalVerifier = new DefaultVerifier(this.parent);
+            return parent.internalVerifier.evaluate(opaInputJson, solutionId, policyNames);
+        }
+    }
+
+    private class DefaultVerifier extends InternalVerifier {
+
+        private DefaultVerifier(PolicyVerifier parent) {
+            super(parent);
+        }
+
+        @Override
+        public Single<List<JsonObject>> evaluate(DnpOpaInput opaInputJson, String solutionId, List<String> policyNames) {
+            if (Objects.nonNull(opaInputJson)) {
+                return validateAndNormalizeWithSolutionId(solutionId, policyNames)
+                        .flatMapObservable(Observable::fromIterable)
+                        .flatMapSingle(policyName -> evaluateSinglePolicy(policyName, opaInputJson.toJson().toString()))
+                        .toList();
+            }
+            return Single.error(new IllegalArgumentException("Opa input cannot be null"));
+        }
+
+        private Single<List<String>> validateAndNormalizeWithSolutionId(String solutionId, List<String> policyNames) {
+            if (StringUtils.isEmpty(solutionId)) {
+                logger.error("Detected attempt to evaluate a policy for an app that does not have a solution id");
+                return Single.error(new IllegalArgumentException("Solution id cannot be null"));
+            } else if (CollectionUtils.isEmpty(policyNames)) {
+                return Single.error(new IllegalArgumentException("No policies specified for verification"));
+            } else {
+                String solutionIdStart = solutionId + ".";
+                var res = policyNames.stream()
+                        .map(policyName -> policyName.startsWith(solutionIdStart)
+                                           ? policyName
+                                           : solutionIdStart + policyName)
+                        .collect(Collectors.toList());
+                return Single.just(res);
+            }
+        }
+
+        private Single<JsonObject> evaluateSinglePolicy(String policyPackageName, String data) {
+            logger.debug("evaluateSinglePolicy: policy input payload data {}", data);
+            return opaClient.queryDataWithInput(policyPackageName, data)
+                    .map(response -> {
+                        if (response.isEmpty()) {
+                            logger.debug("Policy not found");
+                        } else {
+                            //result will be in the format of: {"result":{"allow": true, ...}}
+                            logger.debug("Policy verification result of {} {}", policyPackageName, response);
+                        }
+                        return response;
+                    });
         }
     }
 

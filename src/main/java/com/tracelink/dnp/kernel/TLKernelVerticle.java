@@ -285,12 +285,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     private Single<List<String>> handleConfigChange(ConfigChange configChange) {
-        return Single.just(configChange)
-                .observeOn(Schedulers.io())
-                .flatMap(this::handleConfigChangeWork);
-    }
-
-    private Single<List<String>> handleConfigChangeWork(ConfigChange configChange) {
         configChangeItem.setPreviousConfiguration(configChange.getPreviousConfiguration());
         configChangeItem.setNewConfiguration(configChange.getNewConfiguration());
         kernelLogger.info("onConfigChange : new  : {}", configChange.getNewConfiguration().toString());
@@ -351,8 +345,13 @@ public class TLKernelVerticle extends TLBaseVerticle {
                         succ.size()))
                 .doOnError(err -> kernelLogger.error("Error while deploying verticle:", err));
 
-        var configNotifyWork = Observable.fromIterable(moduleContextList)
-                .flatMapCompletable(ctx -> ModuleConfigMonitor.notify(ctx, ModuleContextUtils.getModuleConfigMap(ctx)));
+        var configNotifyWork = Flowable.fromIterable(moduleContextList)
+                .parallel()
+                .runOn(Schedulers.io())
+                .flatMap(ctx -> ModuleConfigMonitor.notify(ctx, ModuleContextUtils.getModuleConfigMap(ctx))
+                        .toFlowable())
+                .sequential()
+                .ignoreElements();
 
         return undeployWork.flatMap(x -> deployWork)
                 .flatMap(x -> configNotifyWork.toSingle(() -> x))

@@ -1,9 +1,10 @@
 package com.tracelink.dnp.sdk.utils;
 
-import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.reactivex.subjects.CompletableSubject;
 import io.reactivex.subjects.MaybeSubject;
 import io.reactivex.subjects.SingleSubject;
@@ -16,8 +17,8 @@ public class ScheduledRxUtils {
     /**
      * Function for converting CompletableFuture to Single.
      *
-     * @param future        - Completable future
-     * @param <T>           - The input/output type
+     * @param future - Completable future
+     * @param <T>    - The input/output type
      * @return Single object
      */
     public static <T> Single<T> singleFromFuture(CompletionStage<T> future) {
@@ -32,14 +33,14 @@ public class ScheduledRxUtils {
             }
         });
 
-        return cs.observeOn(io.reactivex.schedulers.Schedulers.io());
+        return cs.observeOn(Schedulers.io());
     }
 
     /**
      * Function for converting CompletableFuture to Maybe.
      *
-     * @param future        - Completable future
-     * @param <T>           - The input/output type
+     * @param future - Completable future
+     * @param <T>    - The input/output type
      * @return Maybe object
      */
     public static <T> Maybe<T> maybeFromFuture(CompletionStage<T> future) {
@@ -54,13 +55,13 @@ public class ScheduledRxUtils {
             }
         });
 
-        return ms.observeOn(io.reactivex.schedulers.Schedulers.io());
+        return ms.observeOn(Schedulers.io());
     }
 
     /**
-     * function for converting CompletableFuture to Completable.
+     * Function for converting CompletableFuture to Completable.
      *
-     * @param future        - Completable future
+     * @param future - Completable future
      * @return Completable object
      */
     public static Completable completableFromFuture(CompletionStage<?> future) {
@@ -73,6 +74,19 @@ public class ScheduledRxUtils {
             }
         });
 
-        return cs.observeOn(io.reactivex.schedulers.Schedulers.io());
+        return cs.observeOn(Schedulers.io());
+    }
+
+    /**
+     * Function for converting Single to Try.
+     *
+     * @param single - Single to convert
+     * @param <T>    - The input/output type
+     * @return Try
+     */
+    public static <T> Try<T> tryFromSingle(Single<T> single) {
+        return Try.of(() -> single.subscribeOn(Schedulers.io()))
+                .map(Single::blockingGet)
+                .mapException(Throwable::getCause);
     }
 }

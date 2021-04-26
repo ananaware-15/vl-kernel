@@ -322,7 +322,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         var undeployWork = Observable.fromIterable(undeployList)
                 .map(key -> Pair.of(key, deploymentIds.get(key).getLeft()))
-                .flatMapSingle(pair -> vertx.rxUndeploy(pair.getRight()).toSingle(pair::getLeft))
+                .flatMapSingle(pair -> undeployVerticle(pair.getRight()).toSingle(pair::getLeft))
                 .doOnNext(depName -> {
                     var depId = deploymentIds.get(depName).getKey();
                     loaderManager.removeByDeploymentId(depId);
@@ -345,15 +345,18 @@ public class TLKernelVerticle extends TLBaseVerticle {
                         succ.size()))
                 .doOnError(err -> kernelLogger.error("Error while deploying verticle:", err));
 
-        var configNotifyWork = Observable.fromIterable(moduleContextList)
-                .flatMapCompletable(ctx -> ModuleConfigMonitor.notify(ctx, ModuleContextUtils.getModuleConfigMap(ctx)));
+        var configNotifyWork = Flowable.fromIterable(moduleContextList)
+                .parallel()
+                .runOn(Schedulers.io())
+                .flatMap(ctx -> ModuleConfigMonitor.notify(ctx, ModuleContextUtils.getModuleConfigMap(ctx))
+                        .toFlowable())
+                .sequential()
+                .ignoreElements();
 
         return undeployWork.flatMap(x -> deployWork)
                 .flatMap(x -> configNotifyWork.toSingle(() -> x))
                 .doOnSuccess(ids -> kernelLogger.info("onConfigChange : Finished applying config changes"));
     }
-
-
 
     private Single<List<DeploymentData>> processConfig(JsonObject config) {
         return Single.just(config)
@@ -425,6 +428,11 @@ public class TLKernelVerticle extends TLBaseVerticle {
                     moduleKeyToVerticle.put(ModuleContextUtils.getModuleKey(moduleContext),
                             res.getLeft().getDeployedVerticle());
                 });
+    }
+
+    private Completable undeployVerticle(String deploymentID) {
+        return vertx.rxUndeploy(deploymentID)
+                .doOnComplete(() -> kernelLogger.info("Undeployed deployment ID [{}]", deploymentID));
     }
 
     private Completable publishStartupMessage(List<DeploymentData> deploymentDataList) {

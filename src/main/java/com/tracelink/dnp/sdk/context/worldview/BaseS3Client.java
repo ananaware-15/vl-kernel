@@ -733,7 +733,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     }
 
     protected Boolean doesObjectExistBlocking(String bucket, String fullKey) {
-        return doesObjectExistInternal(bucket, fullKey).blockingGet();
+        return ScheduledRxUtils.tryFromSingle(doesObjectExistInternal(bucket, fullKey))
+                .orElseThrow(RuntimeException::new);
     }
 
     protected Single<Map<String, String>> getObjectMetadata(String bucket, String fullKey) {
@@ -763,7 +764,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     }
 
     protected Map<String, String> getObjectMetadataBlocking(String bucket, String fullKey) {
-        return getObjectMetadata(bucket, fullKey).blockingGet();
+        return ScheduledRxUtils.tryFromSingle(getObjectMetadata(bucket, fullKey))
+                .orElseThrow(RuntimeException::new);
     }
 
     protected Single<List<Pair<String, Map<String, String>>>> getObjectsMetadata(

@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.utils;
 
+import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.plugins.RxJavaPlugins;
 import io.reactivex.schedulers.Schedulers;
 import org.mockito.BDDMockito;
@@ -28,5 +29,9 @@ public class TestUtils {
         BDDMockito.given(Schedulers.newThread()).willReturn(trampoline);
 
         RxJavaPlugins.setIoSchedulerHandler(s -> trampoline);
+    }
+
+    public static void sleep(long ms) {
+        Try.run(() -> Thread.sleep(ms));
     }
 }

@@ -89,4 +89,15 @@ public class ScheduledRxUtils {
                 .map(Single::blockingGet)
                 .mapException(Throwable::getCause);
     }
+
+    /**
+     * Function for converting Completable to Try.
+     *
+     * @param completable - Completable to convert
+     * @return Try
+     */
+    public static Try<Void> tryFromCompletable(Completable completable) {
+        return Try.run(() -> completable.subscribeOn(Schedulers.io()).blockingAwait())
+                .mapException(Throwable::getCause);
+    }
 }

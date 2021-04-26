@@ -24,6 +24,7 @@ import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
@@ -109,8 +110,7 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
      * @return Try for the blocking get result
      */
     private <T> Try<T> blockingTry(Single<T> single) {
-        return Try.ofNullable(single)
-                .map(Single::blockingGet)
+        return ScheduledRxUtils.tryFromSingle(single)
                 .mapException(this::handleException);
     }
 

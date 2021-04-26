@@ -423,7 +423,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 new VerticleDeployer(vertx, bucket_name, deploymentConfig, loaderManager, logger);
 
         return verticleDeployer.deploy(moduleContext)
-                .observeOn(Schedulers.io())
                 .doOnSuccess(res -> {
                     storeDeploymentId(res, logger);
                     //save the verticle so we can notify it for reset-cache calls
@@ -434,7 +433,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
     private Completable undeployVerticle(String deploymentID) {
         return vertx.rxUndeploy(deploymentID)
-                .observeOn(Schedulers.io())
                 .doOnComplete(() -> kernelLogger.info("Undeployed deployment ID [{}]", deploymentID));
     }
 

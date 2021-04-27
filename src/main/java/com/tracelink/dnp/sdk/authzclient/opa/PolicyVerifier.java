@@ -86,7 +86,8 @@ public class PolicyVerifier {
                     );
         }
 
-        abstract Single<List<JsonObject>> evaluate(DnpOpaInput opaInputJson, String solutionId, List<String> policyNames);
+        abstract Single<List<JsonObject>> evaluate(DnpOpaInput opaInputJson,
+                                                   String solutionId, List<String> policyNames);
     }
 
     //this class is to allow the base apps(owned by Prometheus) to operate by default without policies
@@ -100,7 +101,8 @@ public class PolicyVerifier {
         }
 
         @Override
-        public Single<List<JsonObject>> evaluate(DnpOpaInput opaInputJson, String solutionId, List<String> policyNames) {
+        public Single<List<JsonObject>> evaluate(DnpOpaInput opaInputJson,
+                                                 String solutionId, List<String> policyNames) {
             if (opaInputJson.hasPrometheusAsOwner()) {
                 if (StringUtils.isEmpty(solutionId)) {
                     logger.warn("The app doesn't have a solution id yet");
@@ -135,7 +137,8 @@ public class PolicyVerifier {
         }
 
         @Override
-        public Single<List<JsonObject>> evaluate(DnpOpaInput opaInputJson, String solutionId, List<String> policyNames) {
+        public Single<List<JsonObject>> evaluate(DnpOpaInput opaInputJson,
+                                                 String solutionId, List<String> policyNames) {
             if (Objects.nonNull(opaInputJson)) {
                 return validateAndNormalizeWithSolutionId(solutionId, policyNames)
                         .flatMapObservable(Observable::fromIterable)

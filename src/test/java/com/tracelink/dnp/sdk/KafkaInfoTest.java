@@ -4,35 +4,28 @@ import com.github.fppt.jedismock.RedisServer;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverImpl;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.kafka.client.util.TLSystemUtils;
+import com.tracelink.redisclient.utils.RedisEnvironment;
 import io.vertx.reactivex.core.Vertx;
+import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
-import org.mockito.Mockito;
-import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 
-import static org.mockito.Mockito.mock;
+import static org.powermock.api.mockito.PowerMockito.mock;
+import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.when;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockIgnore({"javax.net.ssl.*", "javax.crypto.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({TLSystemUtils.class, MPFConfigRetrieverRegistry.class})
+@PrepareForTest({TLSystemUtils.class, MPFConfigRetrieverRegistry.class, RedisEnvironment.class})
 public class KafkaInfoTest {
     private static final String LOCALHOST = "127.0.0.1:9092";
     private static final String SERVERADDR = "localhost";
     private static final int PORT = 8899;
-    private static final String REDIS_ROUTERING_HASH = "GLOBAL_ROUTERING_TABLE";
-    private static final String REDIS_MESSAGE_ROUTERING_HASH = "GLOBAL_MESSAGE_ROUTING_TABLE";
-    private static final String KEY_NOT_FOUND_ERROR = "Key not found";
     private static Vertx vertx;
-    private static final String KAFKA_INFO = "KAFKA_INFO";
-    private static final String BOOTSTRAP_SERVER_ADDRESS = "bootstrapserveraddress";
-    private static final String ADDRESS = "b1:3422:aws";
-
-
 
     @BeforeClass
     public static void before() throws Exception {
@@ -41,15 +34,24 @@ public class KafkaInfoTest {
         redisServer.start();
     }
 
+    @Before
+    public void beforeEach() {
+        mockStatic(RedisEnvironment.class);
+        when(RedisEnvironment.getRedisAddr()).thenReturn(SERVERADDR);
+        when(RedisEnvironment.getRedisPort()).thenReturn(PORT);
+    }
+
     @Test
     public void testBootstrapAddressForLocalSuccess() {
 
-        PowerMockito.mockStatic(TLSystemUtils.class);
+        mockStatic(TLSystemUtils.class);
         when(TLSystemUtils.getSystemEnvKafkaClusterName()).thenReturn(LOCALHOST);
-        MPFConfigRetrieverRegistry mpfConfigRetrieverRegistry = PowerMockito.mock(MPFConfigRetrieverRegistry.class);
-        PowerMockito.mockStatic(MPFConfigRetrieverRegistry.class);
-        Mockito.when(MPFConfigRetrieverRegistry.getInstance()).thenReturn(mpfConfigRetrieverRegistry);
-        MPFConfigRetrieverImpl mpfConfigRetriever = new MPFConfigRetrieverImpl(SERVERADDR, PORT, vertx);
+
+        MPFConfigRetrieverRegistry mpfConfigRetrieverRegistry = mock(MPFConfigRetrieverRegistry.class);
+        mockStatic(MPFConfigRetrieverRegistry.class);
+        when(MPFConfigRetrieverRegistry.getInstance()).thenReturn(mpfConfigRetrieverRegistry);
+
+        MPFConfigRetrieverImpl mpfConfigRetriever = new MPFConfigRetrieverImpl(vertx);
         when(mpfConfigRetrieverRegistry.getTlMpfConfigRetriever()).thenReturn(mpfConfigRetriever);
         MPFConfigRetrieverRegistry.getInstance()
                 .getTlMpfConfigRetriever()

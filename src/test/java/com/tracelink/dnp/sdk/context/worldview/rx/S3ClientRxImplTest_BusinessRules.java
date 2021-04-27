@@ -19,6 +19,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.pipeline.businessRule.BusinessRuleValidatorManager;
@@ -105,6 +106,7 @@ public class S3ClientRxImplTest_BusinessRules extends S3ClientTestBase {
                 schemaValidator,
                 dnpPolicyClientRxImplMock,
                 solutionClientMock,
+                Mockito.mock(RedisClient.class),
                 eventClientRxMock,
                 messageClientRxMock,
                 WvFactGenerationConfig.create(false, false),
@@ -145,7 +147,7 @@ public class S3ClientRxImplTest_BusinessRules extends S3ClientTestBase {
             String rules = ResourceUtils.loadResource("s3/rules/test-rules.json");
             customization.setBusinessRuleValidatorManager(new BusinessRuleValidatorManager(rules, contextLogger));
             return Single.just(customization);
-        }).when((BaseS3Client) s3ClientRxUnderTest, "getLatestCustomizationFromCache", anyString(), anyString(), any(EventClientRx.class));
+        }).when((BaseS3Client) s3ClientRxUnderTest, "getLatestCustomizationFromRedis", anyString(), anyString());
 
         JsonObject jsonObject = getTestObject();
 
@@ -183,7 +185,7 @@ public class S3ClientRxImplTest_BusinessRules extends S3ClientTestBase {
             String rules = ResourceUtils.loadResource("s3/rules/test-rules-2.json");
             customization.setBusinessRuleValidatorManager(new BusinessRuleValidatorManager(rules, contextLogger));
             return Single.just(customization);
-        }).when((BaseS3Client) s3ClientRxUnderTest, "getLatestCustomizationFromCache", anyString(), anyString(), any(EventClientRx.class));
+        }).when((BaseS3Client) s3ClientRxUnderTest, "getLatestCustomizationFromRedis", anyString(), anyString());
 
         JsonObject jsonObject = getTestObject();
 

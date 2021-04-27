@@ -16,6 +16,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -125,6 +126,7 @@ public class S3ClientImplTestAC extends S3ClientTestBaseAC {
                 solutionClientRxMock,
                 eventClientRxMock,
                 Mockito.mock(MessageClient.class),
+                Mockito.mock(RedisClient.class),
                 WvFactGenerationConfig.create(false, false),
                 wvAccessControls,
                 contextLogger,

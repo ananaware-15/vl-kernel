@@ -13,6 +13,8 @@ import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
+import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
@@ -38,6 +40,7 @@ public class DnpContextBuilder {
     private Vertx vertx;
     private MPFContext mpfContext;
     private java.util.function.Function<String, GenericReferencedObjectPool<GraalContext>> jsContextPoolSupplier;
+    private RedisClient redisClient;
 
     public enum BuilderType {
         RX,
@@ -149,8 +152,15 @@ public class DnpContextBuilder {
         return vertx;
     }
 
+    /**
+     * Set Vertx instance.
+     *
+     * @param vertx - Vertx instance
+     * @return Current builder, for chaining
+     */
     public DnpContextBuilder withVertx(Vertx vertx) {
         this.vertx = vertx;
+        this.redisClient = RedisClientHolder.getInstance(vertx);
         return this;
     }
 
@@ -190,6 +200,10 @@ public class DnpContextBuilder {
 
     public java.util.function.Function<String, GenericReferencedObjectPool<GraalContext>> getJsContextPoolSupplier() {
         return jsContextPoolSupplier;
+    }
+
+    public RedisClient getRedisClient() {
+        return redisClient;
     }
 
     /**

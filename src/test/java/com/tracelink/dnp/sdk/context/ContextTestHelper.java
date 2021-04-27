@@ -29,6 +29,7 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.TestUtils;
@@ -55,7 +56,6 @@ import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 
 import java.util.Map;
-import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
@@ -126,6 +126,7 @@ public class ContextTestHelper {
                     any(Vertx.class),
                     any(ModuleContext.class),
                     any(TLAuthzTokenClient.class),
+                    any(RedisClient.class),
                     any(DnpContext.class));
             PowerMockito.doReturn(elasticsearchClient).when(DnpContextImpl.class,
                     "getElasticsearch",
@@ -163,6 +164,7 @@ public class ContextTestHelper {
                     any(Vertx.class),
                     any(ModuleContext.class),
                     any(TLAuthzTokenClient.class),
+                    any(RedisClient.class),
                     any(DnpContextRx.class));
             PowerMockito.doReturn(elasticsearchClientRx).when(DnpContextRxImpl.class,
                     "getElasticsearch",
@@ -262,9 +264,10 @@ public class ContextTestHelper {
         });
     }
 
-    protected void mockVertxTimerForTimedPeriodicTask(long timerId, long periodicId) {
+    protected void mockVertxTimerForTimedPeriodicTask(ScheduledExecutorService executorService,
+                                                      long timerId,
+                                                      long periodicId) {
         PowerMockito.when(vertx.setTimer(anyLong(), any())).thenAnswer(inv -> {
-            ScheduledExecutorService executorService = Executors.newSingleThreadScheduledExecutor();
             Handler<Long> handler = inv.getArgument(1);
             // Schedule the mocked setPeriodic() execution to mimic the Vertx timer
             executorService.schedule(() -> handler.handle(periodicId),

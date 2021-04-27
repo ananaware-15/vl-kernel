@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.transport;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 
@@ -115,10 +116,10 @@ public class EventClientImpl extends EventClientBase implements EventClient {
     }
 
     private <T extends TLObject> Try<T> blockingGetT(Single<T> sendRx) {
-        return Try.of(sendRx::blockingGet).mapException(Throwable::getCause);
+        return ScheduledRxUtils.tryFromSingle(sendRx);
     }
 
     private Try<String> blockingGetString(Single<String> sendRx) {
-        return Try.of(sendRx::blockingGet).mapException(Throwable::getCause);
+        return ScheduledRxUtils.tryFromSingle(sendRx);
     }
 }

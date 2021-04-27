@@ -4,10 +4,8 @@ import com.google.common.collect.Lists;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.JsEntity;
-import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.utils.JsUtils;
-import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 
 import java.util.List;

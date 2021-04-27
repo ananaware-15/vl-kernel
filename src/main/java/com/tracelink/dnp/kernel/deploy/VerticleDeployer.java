@@ -1,6 +1,5 @@
 package com.tracelink.dnp.kernel.deploy;
 
-import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.kernel.MessageRegistries;
 import com.tracelink.dnp.kernel.TLLoaderManager;
@@ -27,18 +26,17 @@ import io.vertx.core.impl.JavaVerticleFactory;
 import io.vertx.core.impl.VerticleManager;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
-import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
-import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 
 import java.io.File;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
@@ -46,9 +44,6 @@ import java.util.concurrent.TimeUnit;
 public class VerticleDeployer {
 
     private static final String JS_ARTIFACT_BUCKET = "jsArtifactBucket";
-    private static final String DEFAULT_JS_BUCKET = StringUtils.join(
-            EnvironmentUtils.getValue("CLUSTER", "devkubvir"), "-",
-            EnvironmentUtils.getNamespace(), "-dnp-static");
 
     private final String currentDir = System.getProperty("user.dir");
     private final Vertx vertx;
@@ -123,24 +118,24 @@ public class VerticleDeployer {
                                  String jarName,
                                  File outputFile,
                                  ContextLogger logger) {
-        logger.info("Attempting download [{}] to [{}]", jarName, outputFile.getAbsolutePath());
+        String bucket = getS3Bucket(moduleContext);
+        logger.info("Attempting download [{}:{}] to [{}]", bucket, jarName, outputFile.getAbsolutePath());
         var getFuture =
-                s3.getObject(builder -> buildDownloadRequest(jarName, builder, moduleContext),
+                s3.getObject(builder -> builder.bucket(bucket).key(jarName),
                         AsyncResponseTransformer.toFile(outputFile));
         return RxUtils.fromFuture(getFuture)
                 .observeOn(Schedulers.io())
                 .map(resp -> outputFile);
     }
 
-    private void buildDownloadRequest(String name, GetObjectRequest.Builder gor, ModuleContext moduleContext) {
-        String bucket = artifactBucket;
-        if (moduleContext.getModuleType() == ModuleType.JAVASCRIPT) {
-            bucket = Try.ofNullable(moduleContext.getConfigMap().get(JS_ARTIFACT_BUCKET))
-                    .map(Object::toString)
-                    .orElse(DEFAULT_JS_BUCKET);
-        }
-
-        gor.key(name).bucket(bucket);
+    private String getS3Bucket(ModuleContext moduleContext) {
+        return Try.success(moduleContext)
+                .filter(ctx -> ctx.getModuleType() == ModuleType.JAVASCRIPT)
+                .map(ModuleContext::getConfigMap)
+                .map(cfg -> cfg.get(JS_ARTIFACT_BUCKET))
+                .filter(Objects::nonNull)
+                .map(Object::toString)
+                .orElse(artifactBucket);
     }
 
     private Single<Pair<DeploymentData, String>> invokeDeploy(ModuleContext moduleContext,

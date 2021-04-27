@@ -14,13 +14,12 @@ import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.graal.GraalContext;
-import com.tracelink.dnp.sdk.graal.GraalContextPool;
-import com.tracelink.dnp.sdk.graal.GraalContextPoolBuilder;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
+import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.LocalFileSystem;
@@ -37,7 +36,6 @@ import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
 import org.junit.After;
-import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -69,8 +67,7 @@ public class JsTestBase extends ContextTestHelper {
     protected static final long TIMEOUT = 15000;
 
     protected static Vertx vertx;
-    protected static GraalContextPool contextPool;
-    protected GenericReferencedObjectPool<GraalContext> genericReferencedObjectPool = null;
+    protected static GenericReferencedObjectPool<GraalContext> genericReferencedObjectPool = null;
 
     @Mock
     protected ContextLogger contextLogger;
@@ -121,8 +118,6 @@ public class JsTestBase extends ContextTestHelper {
             handler.handle(null);
             return null;
         }).when(vertx).runOnContext(any());
-
-        contextPool = createGraalContextPool();
     }
 
     @Before
@@ -175,21 +170,13 @@ public class JsTestBase extends ContextTestHelper {
             contextLogger.info("Test complete, Graal context pool stats: " + Json.encode(stats));
             assertThat(stats.get("numActive"), is(0));
             assertThat(stats.get("numIdle"), is(0));
+            assertThat(stats.get("createdCount"), is(stats.get("destroyedCount")));
+            assertThat(stats.get("borrowedCount"), is(stats.get("returnedCount")));
         }
     }
 
-    @AfterClass
-    public static void afterAll() {
-        Map<String, Object> stats = contextPool.getStats();
-        assertThat(stats.get("numActive"), is(0));
-    }
-
-    protected GraalContext createContext() {
-        return contextPool.borrowContext().orElseThrow(RuntimeException::new);
-    }
-
-    protected void returnContext(GraalContext context) {
-        contextPool.returnContext(context);
+    protected ReferencedObject<GraalContext> borrowContext() {
+        return getGraalContextPoolForHandler().borrowObject().orElseThrow(RuntimeException::new);
     }
 
     protected JsTestEntity createEntity() {
@@ -201,11 +188,11 @@ public class JsTestBase extends ContextTestHelper {
     }
 
     protected JsTestEntity createEntity(DnpContextJs dnpContext) {
-        return new JsTestEntity(sourceCodeLocation, contextPool, dnpContext, moduleContext);
+        return new JsTestEntity(sourceCodeLocation, getGraalContextPoolForHandler(), dnpContext, moduleContext);
     }
 
     protected JsTestEntity createEntity(DnpContextJs dnpContext, String funcName) {
-        return new JsTestEntity(sourceCodeLocation, contextPool, dnpContext, funcName, moduleContext);
+        return new JsTestEntity(sourceCodeLocation, getGraalContextPoolForHandler(funcName), dnpContext, funcName, moduleContext);
     }
 
     protected HeadersInternalRequestHeaderV2 createRequestHeader() {
@@ -268,27 +255,15 @@ public class JsTestBase extends ContextTestHelper {
                 .build();
     }
 
-    @SuppressWarnings("unused")
+    protected GenericReferencedObjectPool<GraalContext> getGraalContextPoolForHandler() {
+        return getGraalContextPoolForHandler("test");
+    }
+
     protected GenericReferencedObjectPool<GraalContext> getGraalContextPoolForHandler(String handlerName) {
         if (genericReferencedObjectPool == null) {
             initGraalContextPool(contextLogger);
         }
 
         return genericReferencedObjectPool;
-    }
-
-    protected static GraalContextPool createGraalContextPool() {
-        return createGraalContextPool(PowerMockito.mock(ContextLogger.class));
-    }
-
-    protected static GraalContextPool createGraalContextPool(ContextLogger logger) {
-        GraalEngine graalEngine = new GraalEngine(vertx, logger, Collections.singletonList(HostExport.class));
-        ModuleContext moduleContext = ModuleContext.builder().withApplicationId(uuid()).withAppName("test").withDeployedAt(".").build();
-        return GraalContextPool.builder()
-                .withEngine(graalEngine)
-                .withModuleContext(moduleContext)
-                .withName("unit-test")
-                .withLogger(logger)
-                .build(GraalContextPoolBuilder.PoolType.BOTTOMLESS);
     }
 }

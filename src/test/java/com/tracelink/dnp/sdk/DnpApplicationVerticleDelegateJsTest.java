@@ -227,9 +227,6 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
         jsVerticleDelegate.initialize(moduleContext)
                 .test()
                 .assertNoErrors();
-
-        var pool = createGraalContextPool(contextLogger);
-        PowerMockito.doReturn(pool).when(jsVerticleDelegate, "createGraalContextPool", anyString());
     }
 
     @After

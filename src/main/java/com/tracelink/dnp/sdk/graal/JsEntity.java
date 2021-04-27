@@ -13,7 +13,6 @@ import java.util.List;
 
 public class JsEntity {
     private final String sourceCodeLocation;
-    private final ModuleContext moduleContext;
     private final List<String> defaultExports;
     private Source sourceCode;
 
@@ -26,7 +25,6 @@ public class JsEntity {
      */
     public JsEntity(String sourceCodeLocation, List<String> defaultExports, ModuleContext moduleContext) {
         this.sourceCodeLocation = sourceCodeLocation;
-        this.moduleContext = moduleContext;
         this.defaultExports = defaultExports;
         reloadSourceFile();
     }
@@ -53,31 +51,6 @@ public class JsEntity {
                 })
                 .onSuccess(this::setSourceCode)
                 .orElseThrow(RuntimeException::new);
-    }
-
-    /**
-     * Initializes the DnpContextJs with a graal context from the graalContextPool and then executes a java script
-     * function of the source code of this entity asynchronously.
-     * When the execution is done the graal context is returned to the pool.
-     * Note that the function must be asynchronous and return a Promise.
-     *
-     * @param graalContextPool the GraalContextPool from where a graal context will be borrowed to initialize the
-     *                         dnpContextJs. Once the execution is done the graal context will be returned to the pool.
-     * @param dnpContextJs     the DnpContextJs that will be used to evaluate java script function and its arguments.
-     *                         Before executing the DnpContextJs will be initialized with a graal context
-     *                         from graalContextPool.
-     * @param funcName         the java script function name to be executed.
-     * @param funcArgs         the java script args of the function to be executed.
-     * @return returns a Single with graal Value as a String of the execution result.
-     */
-    public Single<String> asyncExecute(GraalContextPool graalContextPool,
-                                       DnpContextJs dnpContextJs,
-                                       String funcName,
-                                       Object... funcArgs) {
-        return Single.just(new DnpContextJs(dnpContextJs, dnpContextJs.log().createChildLogger()))
-                .observeOn(Schedulers.io())
-                .flatMap(ctx -> JsExecutor.asyncExecute(this.sourceCode, graalContextPool, moduleContext,
-                        ctx, funcName, funcArgs));
     }
 
     /**

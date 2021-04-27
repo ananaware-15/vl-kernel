@@ -47,4 +47,21 @@ public class DnpPolicyClientImpl implements PolicyClient {
                 policyName)
                 .blockingGet());
     }
+
+    @Override
+    public Try<JsonObject> evaluate(String policyName) {
+        return Try.of(() -> PolicyVerifier.getInstance().evaluate(this.dnpOpaInput,
+                this.solutionClient.id(),
+                policyName)
+                .blockingGet());
+    }
+
+    @Override
+    public Try<JsonObject> evaluate(String policyName, JsonObject data) {
+        DnpOpaInput dnpOpaInputWithData = DnpOpaInput.generate(this.dnpOpaInput, data);
+        return Try.of(() -> PolicyVerifier.getInstance().evaluate(dnpOpaInputWithData,
+                this.solutionClient.id(),
+                policyName)
+                .blockingGet());
+    }
 }

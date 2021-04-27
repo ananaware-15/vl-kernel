@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
@@ -165,6 +166,14 @@ public class WvAccessControls {
 
         var requestAccessControl = requestAccessControlBuilder.build();
         var dataAccessControl = dataAccessControlBuilder.build();
+
+        var ow = new ObjectMapper().writer().withDefaultPrettyPrinter();
+
+        String requestAccessControlJson = ow.writeValueAsString(requestAccessControl);
+        contextLogger.info("S3AccessControl: requestAccessControl:" + requestAccessControlJson);
+
+        String dataAccessControlJson = ow.writeValueAsString(dataAccessControl);
+        contextLogger.info("S3AccessControl: dataAccessControl:" + dataAccessControlJson);
 
         return AccessControlHelper.hasAccess(requestAccessControl, dataAccessControl, schema);
     }

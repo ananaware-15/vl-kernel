@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.context.transport;
 
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Context;
@@ -29,8 +30,10 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 
+import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.lang3.NotImplementedException;
 import org.apache.kafka.clients.producer.Producer;
 import org.junit.AfterClass;
@@ -95,7 +98,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
         "javax.xml.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
 @PrepareForTest({Context.class, Clients.class, MPFS3HelperImpl.class, MessageClientBase.class,
         ProducerRegistry.class, MPFConfigRetrieverRegistry.class, Producer.class, Object.class,
-        MessageTimerUtils.class, JsonSchemaManager.class})
+        MessageTimerUtils.class, JsonSchemaManager.class, Schedulers.class})
 public class MessageClientImplTest extends MPFTestBaseHelper {
 
     private static ModuleContext moduleContext;
@@ -135,7 +138,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
 
         JsonObject config = new JsonObject(getMockDefaultConfigMap());
         moduleContext = ModuleContext.fromConfig(config);
-        contextLogger = mock(ContextLogger.class);
+        contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));
         doNothing().when(contextLogger).info(anyString(), any(Object.class));
 
         mpfs3HelperImpl = mock(MPFS3HelperImpl.class);
@@ -186,6 +189,8 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         PowerMockito.mockStatic(JsonSchemaManager.class);
         Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
         Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any())).thenReturn(Completable.complete());
+
+        TestUtils.setupThreading();
     }
 
     @Test

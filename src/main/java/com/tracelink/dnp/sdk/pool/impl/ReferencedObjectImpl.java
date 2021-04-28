@@ -34,6 +34,7 @@ public class ReferencedObjectImpl<T> implements ReferencedObject<T> {
 
     @Override
     public boolean release() {
+        logger.info("ReferencedObject release [{}] count:{}", this.hashCode(), refCount());
         if (refCount.decrementAndGet() == 0) {
             owningPool.returnObject(this, logger);
             logger = null;

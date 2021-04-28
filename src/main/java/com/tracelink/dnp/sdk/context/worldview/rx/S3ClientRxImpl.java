@@ -482,7 +482,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 })
                 .onErrorResumeNext(e -> {
                     if (e instanceof NoSuchKeyException || e.getMessage().contains("NoSuchKeyException")) {
-                        return Single.error(keyAlreadyExistsException(keyRelative));
+                        return Single.error(keyRelativeNotFoundException(keyRelative));
                     }
                     contextLogger.error("Error in putModeledObject: {}", e.getMessage(), e);
                     return Single.error(e);

@@ -10,6 +10,7 @@ import io.reactivex.subjects.MaybeSubject;
 import io.reactivex.subjects.SingleSubject;
 
 import java.util.NoSuchElementException;
+import java.util.Optional;
 import java.util.concurrent.CompletionStage;
 
 public class ScheduledRxUtils {
@@ -87,7 +88,7 @@ public class ScheduledRxUtils {
     public static <T> Try<T> tryFromSingle(Single<T> single) {
         return Try.of(() -> single.subscribeOn(Schedulers.io()))
                 .map(Single::blockingGet)
-                .mapException(Throwable::getCause);
+                .mapException(ex -> Optional.ofNullable(ex.getCause()).orElse(ex));
     }
 
     /**
@@ -98,6 +99,6 @@ public class ScheduledRxUtils {
      */
     public static Try<Void> tryFromCompletable(Completable completable) {
         return Try.run(() -> completable.subscribeOn(Schedulers.io()).blockingAwait())
-                .mapException(Throwable::getCause);
+                .mapException(ex -> Optional.ofNullable(ex.getCause()).orElse(ex));
     }
 }

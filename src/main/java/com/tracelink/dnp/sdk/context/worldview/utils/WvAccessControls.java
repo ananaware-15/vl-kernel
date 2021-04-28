@@ -170,10 +170,10 @@ public class WvAccessControls {
         var ow = new ObjectMapper().writer().withDefaultPrettyPrinter();
 
         String requestAccessControlJson = ow.writeValueAsString(requestAccessControl);
-        contextLogger.info("S3AccessControl: requestAccessControl:" + requestAccessControlJson);
+        contextLogger.debug("S3AccessControl: requestAccessControl:" + requestAccessControlJson);
 
         String dataAccessControlJson = ow.writeValueAsString(dataAccessControl);
-        contextLogger.info("S3AccessControl: dataAccessControl:" + dataAccessControlJson);
+        contextLogger.debug("S3AccessControl: dataAccessControl:" + dataAccessControlJson);
 
         return AccessControlHelper.hasAccess(requestAccessControl, dataAccessControl, schema);
     }

@@ -748,14 +748,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             return ScheduledRxUtils
                     .singleFromFuture(s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))
                     .map(response -> response.response().metadata())
-                    .doOnSuccess(metadata -> contextLogger.info("S3AccessControl: Original metadata: "
+                    .doOnSuccess(metadata -> contextLogger.debug("S3AccessControl: Original metadata: "
                             + JsonObject.mapFrom(metadata).toString()))
                     .map(this::convertMetadataKeysToCamelCase)
-                    .doOnSuccess(metadata -> contextLogger.info("S3AccessControl: After camelcase conversion: "
-                            + JsonObject.mapFrom(metadata).toString()))
                     .map(this::removeSchemaPrefixFromMetadata)
-                    .doOnSuccess(metadata -> contextLogger.info("S3AccessControl: After prefix removal: "
-                            + JsonObject.mapFrom(metadata).toString()))
                     .onErrorResumeNext(e -> {
                         contextLogger.debug("Failed to get metadata", e);
                         return Single.error(e);

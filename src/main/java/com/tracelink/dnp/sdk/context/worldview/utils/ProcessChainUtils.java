@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.util.json.JsonAttributes;
 import com.tracelink.wv.utils.pipeline.businessRule.BusinessRuleValidatorManager;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
@@ -100,6 +101,17 @@ public class ProcessChainUtils {
             jsonNodes.add(JsonUtils.fromString(jsonString));
         }
         return jsonNodes;
+    }
+
+    /**
+     * convert jsonObject to jsonNode
+     *
+     * @param jsonObject jsonObject
+     * @return JsonNode
+     * @throws Exception if unable to convert
+     */
+    public static JsonNode convertToJsonNodeFromJsonObject(JsonObject jsonObject) throws Exception {
+        return convertToJsonNode(jsonObject == null ? "{}" : jsonObject.toString());
     }
 
     /**

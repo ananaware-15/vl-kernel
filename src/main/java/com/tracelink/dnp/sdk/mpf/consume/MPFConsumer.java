@@ -582,7 +582,7 @@ public class MPFConsumer {
                         -> Single.error(new MPFInternalServerErrorException("Failed to lookup prefix", err)))
                 .map(prefix -> prefix + StringUtils.joinWith(":", messageServiceName, messageType));
 
-    }scabber
+    }
 
     private static final String DEFAULT_DECIDER_MESSAGE_TYPE = "*";
 

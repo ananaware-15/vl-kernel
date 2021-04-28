@@ -9,7 +9,7 @@ public class ReferencedObjectImpl<T> implements ReferencedObject<T> {
 
     private final GenericReferencedObjectPoolImpl<T> owningPool;
     private final T data;
-    private final AtomicInteger refCount = new AtomicInteger(1);
+    private final AtomicInteger refCount = new AtomicInteger(0);
     private ContextLogger logger;
 
     ReferencedObjectImpl(GenericReferencedObjectPoolImpl<T> owningPool, T data) {
@@ -43,7 +43,8 @@ public class ReferencedObjectImpl<T> implements ReferencedObject<T> {
         return refCount() <= 0;
     }
 
-    void setLogger(ContextLogger logger) {
+    void init(ContextLogger logger) {
         this.logger = logger;
+        refCount.set(1);
     }
 }

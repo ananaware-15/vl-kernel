@@ -87,7 +87,7 @@ public class GenericReferencedObjectPoolImpl<T> implements GenericReferencedObje
     public Try<ReferencedObject<T>> borrowObject(ContextLogger logger) {
         ContextLogger theLogger = Optional.ofNullable(logger).orElse(contextLogger);
         return Try.of(() -> objectPool.borrowObject(BORROW_BLOCK_TIMEOUT_MS))
-                .onSuccess(obj -> ((ReferencedObjectImpl<T>) obj).setLogger(theLogger))
+                .onSuccess(obj -> ((ReferencedObjectImpl<T>) obj).init(theLogger))
                 .onSuccess(obj -> theLogger.trace("Pool [{}] borrowed [{}]", name, obj.hashCode()))
                 .onFailure(ex -> theLogger.error("Failed to borrow from pool [" + name + "]", ex))
                 .mapException(ex -> new ServiceTemporaryUnavailableException(

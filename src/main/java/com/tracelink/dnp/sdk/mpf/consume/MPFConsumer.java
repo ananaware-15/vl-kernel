@@ -566,7 +566,7 @@ public class MPFConsumer {
         boolean isDecider = DeciderMessageUtils.isDeciderMessageClass(mpfHeader.getMessageClass());
 
         return PropertiesUtils.disableRouting()
-                ? Single.just("")
+                ? Single.just(StringUtils.joinWith(":", messageServiceName, messageType))
                 : prefixLookupManager.getMsgHandlerPrefix(appName, owner, messageServiceName, messageType, isDecider)
                 .onErrorResumeNext(err -> {
                     // If the owner is already "00000000-0000-0000-0000-000000000000", stop for the further lookup

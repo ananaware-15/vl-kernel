@@ -9,7 +9,6 @@ import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.js.JsError;
 import com.tracelink.dnp.sdk.context.js.JsPromiseBase;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
-import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -29,7 +28,6 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -85,22 +83,18 @@ public class JsExecutor {
                                               String funcName,
                                               Object... funcArgs) {
 
-        AtomicReference<ReferencedObject<GraalContext>> graalContextRef = new AtomicReference<>();
-        return contextPool.borrowObject()
-                .peek(graalContextRef::set)
-                .toSingle()
-                .map(dnpContextJs::init)
-                .flatMap(jsctx -> asyncExecute(dnpContextJs.log(), sourceCode, jsctx.getContext(), funcName, funcArgs))
-                .doOnEvent((val, ex) -> Optional.ofNullable(graalContextRef.get())
-                        .ifPresent(refObj -> {
+        return contextPool.borrowObject(dnpContextJs.log()).toSingle()
+                .doOnSuccess(dnpContextJs::init)
+                .flatMap(ctxRef -> asyncExecute(dnpContextJs.log(), sourceCode, ctxRef.data(), funcName, funcArgs)
+                        .doOnEvent((val, ex) -> {
                             if (forceReleaseContext) {
                                 // Loop until the object is fully released
                                 boolean released;
                                 do {
-                                    released = refObj.release();
+                                    released = ctxRef.release();
                                 } while (!released);
                             } else {
-                                refObj.release();
+                                ctxRef.release();
                             }
                         }));
     }
@@ -146,21 +140,18 @@ public class JsExecutor {
                                               ContextLogger logger,
                                               String funcName,
                                               Object... funcArgs) {
-        AtomicReference<ReferencedObject<GraalContext>> graalContextRef = new AtomicReference<>();
-        return contextPool.borrowObject()
-                .peek(graalContextRef::set)
-                .toSingle()
-                .flatMap(graalCtx -> asyncExecute(logger, sourceCode, graalCtx.data(), funcName, funcArgs))
-                .doOnEvent((val, ex) -> Optional.ofNullable(graalContextRef.get())
-                        .ifPresent(refObj -> {
+
+        return contextPool.borrowObject(logger).toSingle()
+                .flatMap(ctxRef -> asyncExecute(logger, sourceCode, ctxRef.data(), funcName, funcArgs)
+                        .doOnEvent((val, ex) -> {
                             if (forceReleaseContext) {
                                 // Loop until the object is fully released
                                 boolean released;
                                 do {
-                                    released = refObj.release();
+                                    released = ctxRef.release();
                                 } while (!released);
                             } else {
-                                refObj.release();
+                                ctxRef.release();
                             }
                         }));
     }

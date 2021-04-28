@@ -102,7 +102,7 @@ public class DnpEventProcessorJs
 
     @Override
     protected String getLoggerName() {
-        return nonNull(handler) ? handler.getName() : null;
+        return nonNull(handler) ? "js." + handler.getName() : "js";
     }
 
     @Override

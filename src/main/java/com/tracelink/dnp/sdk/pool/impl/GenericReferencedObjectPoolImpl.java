@@ -10,6 +10,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.pool2.impl.GenericObjectPool;
 
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.ToDoubleFunction;
 
 import static com.tracelink.dnp.sdk.utils.TitleBanner.logAlert;
@@ -19,7 +20,7 @@ public class GenericReferencedObjectPoolImpl<T> implements GenericReferencedObje
     private static final long BORROW_BLOCK_TIMEOUT_MS = 1000;
 
     private final String name;
-    private final ContextLogger logger;
+    private final ContextLogger contextLogger;
     private final GenericObjectPool<ReferencedObject<T>> objectPool;
 
     /**
@@ -32,7 +33,7 @@ public class GenericReferencedObjectPoolImpl<T> implements GenericReferencedObje
         builder.validate();
 
         name = builder.getName();
-        logger = builder.getLogger();
+        contextLogger = builder.getLogger();
 
         var factory = new ReferencedObjectFactory<>(this, builder.getObjectSupplier());
         objectPool = new GenericObjectPool<ReferencedObject<T>>(
@@ -48,7 +49,7 @@ public class GenericReferencedObjectPoolImpl<T> implements GenericReferencedObje
         addCounter("createdCount", GenericObjectPool::getCreatedCount);
         addCounter("destroyedCount", GenericObjectPool::getDestroyedCount);
 
-        logAlert(logger, String.format("CREATED OBJECT POOL <%s> : %s : %s : %s",
+        logAlert(contextLogger, String.format("CREATED OBJECT POOL <%s> : %s : %s : %s",
                 builder.getType().getSimpleName(),
                 name,
                 builder.getPoolConfig(),
@@ -79,9 +80,16 @@ public class GenericReferencedObjectPoolImpl<T> implements GenericReferencedObje
 
     @Override
     public Try<ReferencedObject<T>> borrowObject() {
+        return borrowObject(contextLogger);
+    }
+
+    @Override
+    public Try<ReferencedObject<T>> borrowObject(ContextLogger logger) {
+        ContextLogger theLogger = Optional.ofNullable(logger).orElse(contextLogger);
         return Try.of(() -> objectPool.borrowObject(BORROW_BLOCK_TIMEOUT_MS))
-                .onSuccess(obj -> logger.trace("Pool [{}] borrowed [{}]", name, obj.hashCode()))
-                .onFailure(ex -> logger.error("Failed to borrow from pool [" + name + "]", ex))
+                .onSuccess(obj -> ((ReferencedObjectImpl<T>) obj).setLogger(theLogger))
+                .onSuccess(obj -> theLogger.trace("Pool [{}] borrowed [{}]", name, obj.hashCode()))
+                .onFailure(ex -> theLogger.error("Failed to borrow from pool [" + name + "]", ex))
                 .mapException(ex -> new ServiceTemporaryUnavailableException(
                         "Unable to allocate object from pool [" + name + "]",
                         ex));
@@ -100,9 +108,10 @@ public class GenericReferencedObjectPoolImpl<T> implements GenericReferencedObje
         );
     }
 
-    void returnObject(ReferencedObject<T> obj) {
+    void returnObject(ReferencedObject<T> obj, ContextLogger logger) {
+        ContextLogger theLogger = Optional.ofNullable(logger).orElse(contextLogger);
         Try.run(() -> objectPool.returnObject(obj))
-                .onSuccess(() -> logger.trace("Pool [{}] returned [{}]", name, obj.hashCode()))
-                .onFailure(ex -> logger.error("Failed to return object to pool [" + name + "]", ex));
+                .onSuccess(() -> theLogger.trace("Pool [{}] returned [{}]", name, obj.hashCode()))
+                .onFailure(ex -> theLogger.error("Failed to return object to pool [" + name + "]", ex));
     }
 }

@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.pool.impl;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
 
 import java.util.concurrent.atomic.AtomicInteger;
@@ -9,6 +10,7 @@ public class ReferencedObjectImpl<T> implements ReferencedObject<T> {
     private final GenericReferencedObjectPoolImpl<T> owningPool;
     private final T data;
     private final AtomicInteger refCount = new AtomicInteger(1);
+    private ContextLogger logger;
 
     ReferencedObjectImpl(GenericReferencedObjectPoolImpl<T> owningPool, T data) {
         this.owningPool = owningPool;
@@ -33,9 +35,14 @@ public class ReferencedObjectImpl<T> implements ReferencedObject<T> {
     @Override
     public boolean release() {
         if (refCount.decrementAndGet() == 0) {
-            owningPool.returnObject(this);
+            owningPool.returnObject(this, logger);
+            logger = null;
         }
 
         return refCount() <= 0;
+    }
+
+    void setLogger(ContextLogger logger) {
+        this.logger = logger;
     }
 }

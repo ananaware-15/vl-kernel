@@ -7,7 +7,6 @@ import com.tracelink.dnp.sdk.authzclient.opa.DnpOpaInput;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
 
@@ -45,12 +44,14 @@ public class DnpPolicyClientRxImpl implements PolicyClientRx {
 
     @Override
     public Single<JsonObject> evaluate(String policyName) {
-        return PolicyVerifier.getInstance().evaluate(this.dnpOpaInput, this.solutionClient.id(), policyName);
+        return PolicyVerifier.getInstance().evaluate(this.dnpOpaInput, this.solutionClient.id(), policyName)
+                .map(jsonobject -> com.tracelink.dnp.utils.parser.JsonObject.of(jsonobject.getMap()));
     }
 
     @Override
     public Single<JsonObject> evaluate(String policyName, JsonObject data) {
         DnpOpaInput dnpOpaInputWithData = DnpOpaInput.generate(this.dnpOpaInput, data);
-        return PolicyVerifier.getInstance().evaluate(dnpOpaInputWithData, this.solutionClient.id(), policyName);
+        return PolicyVerifier.getInstance().evaluate(dnpOpaInputWithData, this.solutionClient.id(), policyName)
+                .map(jsonobject -> com.tracelink.dnp.utils.parser.JsonObject.of(jsonobject.getMap()));
     }
 }

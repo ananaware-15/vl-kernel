@@ -1,12 +1,9 @@
 package com.tracelink.dnp.sdk.authzclient.opa;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-//import io.vertx.core.json.JsonObject;
-import com.tracelink.dnp.utils.parser.JsonObject;
+import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.buffer.Buffer;
 import io.vertx.reactivex.ext.web.client.HttpResponse;
@@ -175,21 +172,10 @@ public class PolicyVerifier {
                             //result will be in the format of: {"result":{"allow": true, ...}}
                             logger.debug("Policy verification result of {} {}", policyPackageName, response);
                         }
-                        return com.tracelink.dnp.utils.parser.JsonObject.of(response.getMap());
+                        return response;
                     });
         }
     }
-
-
-    private final class JsonObjectError extends JsonObject {
-
-        final Throwable error;
-
-        public JsonObjectError(Throwable error) {
-            this.error = error;
-        }
-    }
-
 
     private static class TLOpaClient {
         private static final int OPA_CLIENT_PORT = 8181;
@@ -211,26 +197,26 @@ public class PolicyVerifier {
          * @param input    input (must be in json format)
          * @return calculated document
          */
-        public Single<io.vertx.core.json.JsonObject> queryDataWithInput(String dataPath, String input) {
+        public Single<JsonObject> queryDataWithInput(String dataPath, String input) {
             return Single.fromCallable(() -> httpClient
                     .post(OPA_CLIENT_PORT, OPA_CLIENT_HOST, buildFullOpaDataPath(dataPath))
                     .as(BodyCodec.string()))
                     .flatMap(request -> request.rxSendBuffer(Buffer.buffer(input)))
                     .map(HttpResponse::body)
-                    .map(io.vertx.core.json.JsonObject::new);
+                    .map(JsonObject::new);
         }
 
         /**
          * @param dataPath the data path.
          * @return a json object contained at the specified data path.
          */
-        public Single<io.vertx.core.json.JsonObject> getDataForPath(String dataPath) {
+        public Single<JsonObject> getDataForPath(String dataPath) {
             return Single.fromCallable(() -> httpClient
                     .get(OPA_CLIENT_PORT, OPA_CLIENT_HOST, buildFullOpaDataPath(dataPath))
                     .as(BodyCodec.string()))
                     .flatMap(request -> request.rxSendBuffer(Buffer.buffer(StringUtils.EMPTY)))
                     .map(HttpResponse::body)
-                    .map(io.vertx.core.json.JsonObject::new);
+                    .map(JsonObject::new);
         }
 
         private String buildFullOpaDataPath(String partialDataPath) {

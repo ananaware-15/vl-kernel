@@ -53,6 +53,7 @@ public class DnpPolicyClientImpl implements PolicyClient {
         return Try.of(() -> PolicyVerifier.getInstance().evaluate(this.dnpOpaInput,
                 this.solutionClient.id(),
                 policyName)
+                .map(jsonobject -> com.tracelink.dnp.utils.parser.JsonObject.of(jsonobject.getMap()))
                 .blockingGet());
     }
 
@@ -62,6 +63,7 @@ public class DnpPolicyClientImpl implements PolicyClient {
         return Try.of(() -> PolicyVerifier.getInstance().evaluate(dnpOpaInputWithData,
                 this.solutionClient.id(),
                 policyName)
+                .map(jsonobject -> com.tracelink.dnp.utils.parser.JsonObject.of(jsonobject.getMap()))
                 .blockingGet());
     }
 }

@@ -1,10 +1,12 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectWriter;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.security.AccessControlHelper;
@@ -167,15 +169,21 @@ public class WvAccessControls {
         var requestAccessControl = requestAccessControlBuilder.build();
         var dataAccessControl = dataAccessControlBuilder.build();
 
-        var ow = new ObjectMapper().writer().withDefaultPrettyPrinter();
-
-        String requestAccessControlJson = ow.writeValueAsString(requestAccessControl);
-        contextLogger.debug("S3AccessControl: requestAccessControl:" + requestAccessControlJson);
-
-        String dataAccessControlJson = ow.writeValueAsString(dataAccessControl);
-        contextLogger.debug("S3AccessControl: dataAccessControl:" + dataAccessControlJson);
+        var ow = Json.IMPL.getPrettyMapper().writer().withDefaultPrettyPrinter();
+        contextLogger.debug(() -> logObjectContent(ow, requestAccessControl));
+        contextLogger.debug(() -> logObjectContent(ow, dataAccessControl));
 
         return AccessControlHelper.hasAccess(requestAccessControl, dataAccessControl, schema);
+    }
+
+    private String logObjectContent(ObjectWriter ow, Object object) {
+        try {
+            return String.format("S3AccessControl: {}: {}",
+                    object.getClass().getSimpleName(), ow.writeValueAsString(object));
+        } catch (JsonProcessingException e) {
+            return String.format("Failed to print {}: {}",
+                    object.getClass().getSimpleName(), e.getMessage());
+        }
     }
 
 }

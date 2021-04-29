@@ -162,7 +162,7 @@ public class TLDBWorkflowHelper {
      */
     private static Completable validateTransition(DnpContextRx dnpContextRx, JsonObject newObject,
                                                   JsonObject existingObject) {
-        return getNextStateInWorkflow(dnpContextRx, createGetNextStateRequest(existingObject, dnpContextRx))
+        return getNextStateInWorkflow(dnpContextRx, createGetNextStateRequest(existingObject, dnpContextRx, false))
                 .map(response -> response.getData().getTransitions().stream()
                         .filter(transition ->
                             StringUtils.equals(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE),
@@ -454,15 +454,7 @@ public class TLDBWorkflowHelper {
                 .withPayloadRef(json)
                 .withFromState(new WorkflowState().withBaseState(BEGIN_STATE)));
 
-        WorkflowManagerGetNextWorkflowStateTransitionsV2 request =
-                new WorkflowManagerGetNextWorkflowStateTransitionsV2();
-        request.setData(new GetNextWorkflowStateTransitionRequestData()
-                .withCompanyId(context.headers().event().ownerId())
-                .withObjectType(jsonObject.getString(JsonAttributes.OBJECT_TYPE))
-                .withSolutionId(context.solution().id())
-                .withBaseState(BEGIN_STATE));
-
-        return getNextStateInWorkflow(context, request);
+        return getNextStateInWorkflow(context, createGetNextStateRequest(jsonObject, context, true));
     }
 
     /**
@@ -510,26 +502,32 @@ public class TLDBWorkflowHelper {
     /**
      * Creates the get next workflow state request.
      *
-     * @param jsonObject - existing json object
-     * @param context - dnpContext
+     * @param jsonObject    - existing json object
+     * @param context       - dnpContext
+     * @param useBeginState - use Begin as the fromBaseState
      * @return WorkflowManagerGetNextWorkflowStateTransitionsV2 event
      */
-    private static WorkflowManagerGetNextWorkflowStateTransitionsV2 createGetNextStateRequest(JsonObject jsonObject,
-                                                                                              DnpContextRx context) {
+    private static WorkflowManagerGetNextWorkflowStateTransitionsV2 createGetNextStateRequest(
+            JsonObject jsonObject, DnpContextRx context, boolean useBeginState) {
         WorkflowManagerGetNextWorkflowStateTransitionsV2 request =
                 new WorkflowManagerGetNextWorkflowStateTransitionsV2();
         request.setData(new GetNextWorkflowStateTransitionRequestData()
                 .withCompanyId(context.headers().event().ownerId())
                 .withObjectType(jsonObject.getString(JsonAttributes.OBJECT_TYPE)));
         String solutionId = context.solution().id();
-        if (StringUtils.isNotEmpty(solutionId)) {
+        if (StringUtils.isNotEmpty(solutionId) && solutionId.length() == 36) {
             request.getData().setSolutionId(solutionId);
         }
-        if (StringUtils.isNotBlank(jsonObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))) {
-            request.getData().setBaseState(jsonObject.getString(JsonAttributes.WORKFLOW_BASE_STATE));
-        }
-        if (StringUtils.isNotBlank(jsonObject.getString(JsonAttributes.WORKFLOW_SUB_STATE))) {
-            request.getData().setSubState(jsonObject.getString(JsonAttributes.WORKFLOW_SUB_STATE));
+
+        if (useBeginState) {
+            request.getData().setBaseState(BEGIN_STATE);
+        } else {
+            if (StringUtils.isNotBlank(jsonObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))) {
+                request.getData().setBaseState(jsonObject.getString(JsonAttributes.WORKFLOW_BASE_STATE));
+            }
+            if (StringUtils.isNotBlank(jsonObject.getString(JsonAttributes.WORKFLOW_SUB_STATE))) {
+                request.getData().setSubState(jsonObject.getString(JsonAttributes.WORKFLOW_SUB_STATE));
+            }
         }
         return request;
     }

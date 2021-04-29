@@ -105,8 +105,8 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
      * @return Try for the blocking get result
      */
     private <T> Try<T> blockingTry(Single<T> single) {
-        return Try.ofNullable(single)
-                .map(Single::blockingGet);
+        return ScheduledRxUtils.tryFromSingle(single)
+                .mapException(this::handleException);
     }
 
     /**

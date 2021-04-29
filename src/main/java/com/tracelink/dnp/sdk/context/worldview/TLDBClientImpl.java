@@ -364,7 +364,7 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
         return Single.just(contextPack)
                 .flatMap(pack -> Observable.fromIterable(pack.getPipelineRequestContextList())
                         .concatMapSingle(context -> {
-                            if (context != null) {
+                            if (context.getDataMeshFactMessage() != null) {
                                 Try<Void> result = dnpContext.transport().messages()
                                         .publishFact(ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE,
                                                 context.getDataMeshFactMessage());

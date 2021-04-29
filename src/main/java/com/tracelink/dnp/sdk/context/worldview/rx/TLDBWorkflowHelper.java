@@ -491,8 +491,11 @@ public class TLDBWorkflowHelper {
                 new WorkflowManagerGetNextWorkflowStateTransitionsV2();
         request.setData(new GetNextWorkflowStateTransitionRequestData()
                 .withCompanyId(context.headers().event().ownerId())
-                .withObjectType(jsonObject.getString(JsonAttributes.OBJECT_TYPE))
-                .withSolutionId(context.solution().id()));
+                .withObjectType(jsonObject.getString(JsonAttributes.OBJECT_TYPE)));
+        String solutionId = context.solution().id();
+        if (StringUtils.isNotEmpty(solutionId)) {
+            request.getData().setSolutionId(solutionId);
+        }
         if (StringUtils.isNotBlank(jsonObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))) {
             request.getData().setBaseState(jsonObject.getString(JsonAttributes.WORKFLOW_BASE_STATE));
         }

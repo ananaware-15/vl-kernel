@@ -178,10 +178,10 @@ public class WvAccessControls {
 
     private String logObjectContent(ObjectWriter ow, Object object) {
         try {
-            return String.format("S3AccessControl: {}: {}",
+            return String.format("S3AccessControl: %s: %s",
                     object.getClass().getSimpleName(), ow.writeValueAsString(object));
         } catch (JsonProcessingException e) {
-            return String.format("Failed to print {}: {}",
+            return String.format("Failed to print %s: %s",
                     object.getClass().getSimpleName(), e.getMessage());
         }
     }

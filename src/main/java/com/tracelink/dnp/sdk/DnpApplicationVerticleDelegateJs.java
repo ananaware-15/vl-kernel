@@ -143,7 +143,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                 .withVaultKeyLoader(parent.getVaultKeyLoader())
                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
                 .withPrefixLookupManager(parent.getPrefixLookupManager())
-                //.withPolicyVerifier()
+                .withPolicyVerifier(parent.getPolicyVerifier())
                 .buildJs();
     }
 

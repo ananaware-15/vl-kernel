@@ -12,7 +12,6 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import io.vertx.reactivex.core.Vertx;
 
 /**

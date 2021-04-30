@@ -272,7 +272,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         return Completable.complete();
     }
 
-    protected synchronized Single<PrefixLookupManagerVertex> createPrefixLookupManager() {
+    protected Single<PrefixLookupManagerVertex> createPrefixLookupManager() {
         String redisAddr = RedisEnvironment.getRedisAddr();
         int redisPort = RedisEnvironment.getRedisPort();
         baseLogger.info("Redis Server address: {}, port: {}", redisAddr, redisPort);

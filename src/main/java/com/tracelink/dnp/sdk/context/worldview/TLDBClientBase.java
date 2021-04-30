@@ -26,6 +26,7 @@ import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChain;
 import com.tracelink.wv.utils.schema.SchemaRegistryInfo;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.collections4.map.HashedMap;
 import org.apache.commons.lang3.tuple.MutablePair;
 import org.apache.commons.lang3.tuple.Pair;
@@ -432,6 +433,7 @@ public abstract class TLDBClientBase {
             PipelineRequestContextPack pipelineRequestContextPack) {
         return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_PUBLISH_FACT_MESSAGE_TIME).get()
                 .record(() -> Single.just(pipelineRequestContextPack)
+                        .observeOn(Schedulers.io())
                         .flatMap(this::sendFactMessageRequest));
     }
 

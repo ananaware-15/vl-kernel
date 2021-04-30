@@ -367,7 +367,7 @@ public class TLDBWorkflowHelper {
             .flatMap(newObject -> workflowExistsInRedis(context, redisClient, json)
                 .onErrorResumeNext(err -> {
                     if (err instanceof KeyNotFoundException) {
-                        context.log().debug("Workflow not found in redis");
+                        context.log().info("Workflow not found in cache, skipping workflow processing");
                         return Single.just("");
                     } else {
                         context.log().error(String.format("Failed to get workflow version for: %s",
@@ -389,7 +389,7 @@ public class TLDBWorkflowHelper {
      * @return workflow version id
      */
     private static Single<String> workflowExistsInRedis(DnpContextRx context, RedisClient redisClient, String json) {
-        context.log().debug("Searching for workflow version in redis");
+        context.log().info("Searching for workflow version in cache");
         JsonObject newObject = JsonObject.fromJson(json).get();
         return redisClient.rxGetHashFieldValue(REDIS_WORKFLOW_VERSION_HASH,
             context.headers().event().contextualOwner() + ":" + newObject
@@ -410,7 +410,7 @@ public class TLDBWorkflowHelper {
                                                           JsonObject newObject,
                                                           DnpContextRx context,
                                                           CommonConditionV1 condition) {
-        context.log().debug("Workflow was found in redis, proceeding with workflow processing");
+        context.log().info("Workflow was found in cache, proceeding with workflow processing");
         return getFirstStateInWorkflow(context, json, newObject, condition)
                 .flatMap(response -> {
                     if (response.getData() != null) {

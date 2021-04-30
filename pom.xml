@@ -126,6 +126,12 @@
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
             <version>1.17.1</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>com.tracelink</groupId>
+                    <artifactId>lib-redis</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
 
         <dependency>

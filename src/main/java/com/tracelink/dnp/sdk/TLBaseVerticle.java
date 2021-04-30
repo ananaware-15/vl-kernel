@@ -10,7 +10,6 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
@@ -54,6 +53,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     protected PropertiesUtils propertiesUtils = new PropertiesUtils();
     protected ContextLogger baseLogger;
     protected ModuleContext moduleContext;
+    protected PrefixLookupManagerVertex prefixLookupManager;
 
     protected abstract String getVerticleName();
 
@@ -118,15 +118,17 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
             TitleBanner.logAlert(baseLogger, alertMsg);
             return registerAndInitModule();
         } else {
-            return registerPrefixLookupManager()
-                    .doOnSuccess(ign -> {
+            return createPrefixLookupManager()
+                    .doOnSuccess(prefixLookupManager -> {
                         var alertMsg = format("ROUTING %s prefix[%s] isLocal[%s] disableRouting[%s]",
                                 disableRouting ? "DISABLED" : "ENABLED",
                                 moduleContext.getPrefix(),
                                 isLocal,
                                 disableRouting);
                         TitleBanner.logAlert(baseLogger, alertMsg);
+                        this.prefixLookupManager = prefixLookupManager;
                     })
+                    .doOnError(err -> baseLogger.error("Failed to create PrefixLookupManager", err))
                     .flatMapCompletable(lookupManager -> registerAndInitModule());
         }
     }
@@ -275,21 +277,11 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         return Completable.complete();
     }
 
-    protected synchronized Single<PrefixLookupManager> registerPrefixLookupManager() {
-
-        if (PrefixLookupRegistry.getPrefixLookupManager() != null) {
-            return Single.just(PrefixLookupRegistry.getPrefixLookupManager());
-        }
-
+    protected synchronized Single<PrefixLookupManagerVertex> createPrefixLookupManager() {
         String redisAddr = RedisEnvironment.getRedisAddr();
         int redisPort = RedisEnvironment.getRedisPort();
         baseLogger.info("Redis Server address: {}, port: {}", redisAddr, redisPort);
 
-        return createPrefixLookupManager(redisAddr, redisPort)
-                .doOnSuccess(PrefixLookupRegistry::setPrefixLookupManager);
-    }
-
-    private Single<PrefixLookupManager> createPrefixLookupManager(String redisAddr, int redisPort) {
         return Single.fromCallable(() -> new PrefixLookupManagerVertex.PrefixLookupManagerVertexBuilder(
                 redisAddr, redisPort, vertx, baseLogger)
                 .build())

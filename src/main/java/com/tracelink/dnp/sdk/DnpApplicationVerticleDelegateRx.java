@@ -67,6 +67,8 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(parent.getVaultKeyLoader())
                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
+                .withPrefixLookupManager(parent.prefixLookupManager)
+                //.withPolicyVerifier()
                 .buildRx();
     }
 

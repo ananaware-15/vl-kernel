@@ -45,7 +45,6 @@ import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.JsUtils;
@@ -155,7 +154,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
                     return Single.just(Pair.of(hdr, appName + ":"));
                 });
 
-        PrefixLookupRegistry.setPrefixLookupManager(prefixLookupManager);
+
 
         MPFConfigRetriever mpfConfigRetriever = Mockito.mock(MPFConfigRetriever.class);
         when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString()))
@@ -743,7 +742,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
                     return Single.just(Pair.of(hdr, moduleContext.getPrefix()));
                 });
 
-        PrefixLookupRegistry.setPrefixLookupManager(prefixLookupManager);
+
 
         DnpContextBuilder contextBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.JS)
                 .withModuleContext(moduleContext)

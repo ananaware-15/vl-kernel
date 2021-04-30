@@ -49,6 +49,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         ProducerRegistry.getInstance().init(getVertex());
         MPFConfigRetrieverRegistry.getInstance().init(getVertex());
         parent.getPipelineManagerRegistry().init(parent.moduleContext, parent.baseLogger, getVertex(),
+                parent.getPrefixLookupManager(),
                 parent.getMessageHandlerRegistry());
         messagePipelineManager = parent.getPipelineManagerRegistry().getTlMessagePipelineManager();
     }

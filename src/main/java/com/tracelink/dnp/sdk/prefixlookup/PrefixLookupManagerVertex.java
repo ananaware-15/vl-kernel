@@ -6,17 +6,14 @@ import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.redisclient.api.TLRedisClient;
 import com.tracelink.redisclient.exception.KeyNotFoundException;
 import com.tracelink.redisclient.exception.TLRedisClientException;
 import com.tracelink.redisclient.impl.TLRedisClientVertxImpl;
-
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
-
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
@@ -60,7 +57,7 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager, PrefixLoo
      *
      * @return - PrefixLookupManager
      */
-    public Single<PrefixLookupManager> initializeRedisClient() {
+    public Single<PrefixLookupManagerVertex> initializeRedisClient() {
         contextLogger.info("Creating redis client for " + redisServerAddr + ":" + redisServerPort);
         return TLRedisClientVertxImpl
                 .builder(vertx)

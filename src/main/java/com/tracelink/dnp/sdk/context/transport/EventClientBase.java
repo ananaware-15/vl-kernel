@@ -22,7 +22,6 @@ import com.tracelink.dnp.sdk.events.client.models.VertxEvent;
 import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.metrics.EventBusMetrics;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
@@ -60,6 +59,7 @@ public class EventClientBase {
     private final EventUtils utils;
     private final PropertiesUtils propertiesUtils = new PropertiesUtils();
     private final ErrorHandlingUtils errorUtils = new ErrorHandlingUtils();
+    private final PrefixLookupManagerVertex prefixLookupManager;
 
     protected EventClientBase(DnpContextBuilder builder) {
 
@@ -67,6 +67,7 @@ public class EventClientBase {
         this.header = builder.getHeader();
         this.logger = builder.getLogger();
         this.utils = new EventUtils(builder);
+        this.prefixLookupManager = builder.getPrefixLookupManager();
     }
 
     protected Single<String> getAppName(String topic) {
@@ -390,8 +391,7 @@ public class EventClientBase {
             return Single.fromCallable(() -> localMapper.apply(StringUtils.EMPTY))
                     .doOnError(error -> logger.error("Local routing failed", error));
         } else {
-            var lookUpMan = (PrefixLookupManagerVertex) PrefixLookupRegistry.getPrefixLookupManager();
-            return lookUpMan.resolvePrefix(headerV2, logger)
+            return prefixLookupManager.resolvePrefix(headerV2, logger)
                     .map(pair -> mapper.apply(pair));
         }
     }

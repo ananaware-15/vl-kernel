@@ -16,6 +16,7 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -41,6 +42,7 @@ public class TLMessagePipelineManager {
     private ContextLogger contextLogger;
     private Vertx vertx;
     private MPFContextReqsCarrier contextReqs;
+    private PrefixLookupManagerVertex prefixLookupManager;
     private volatile boolean started = false;
     private static final long CONFIG_CHECK_INTERVAL = 5000;
 
@@ -50,14 +52,17 @@ public class TLMessagePipelineManager {
      * @param moduleContext          module context
      * @param contextLogger          context logger
      * @param vertx                  vertx
+     * @param prefixLookupManager    prefixLookupManager
      * @param messageHandlerRegistry Registry of all the message handlers for the app
      */
     public TLMessagePipelineManager(ModuleContext moduleContext, ContextLogger contextLogger, Vertx vertx,
+                                    PrefixLookupManagerVertex prefixLookupManager,
                                     TLMessageHandlerRegistry messageHandlerRegistry) {
         this.moduleContext = moduleContext;
         this.contextLogger = contextLogger;
         this.vertx = vertx;
         this.mpfConfigRetriever = MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever();
+        this.prefixLookupManager = prefixLookupManager;
         this.messageHandlerRegistry = messageHandlerRegistry;
     }
 
@@ -110,7 +115,7 @@ public class TLMessagePipelineManager {
 
     private TLMessagePipeline createMessagePipeline(MessagePipeline messagePipeline, String deadletterQueueTopicName) {
         return new TLMessagePipeline(vertx, moduleContext, messagePipeline, deadletterQueueTopicName,
-                messageHandlerRegistry, contextLogger, contextReqs);
+                messageHandlerRegistry, contextLogger, prefixLookupManager, contextReqs);
     }
 
     private Completable startAndStoreMessagePipeline(TLMessagePipeline tlMessagePipeline) {

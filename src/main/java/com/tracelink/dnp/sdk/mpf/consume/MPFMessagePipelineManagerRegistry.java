@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import io.vertx.reactivex.core.Vertx;
 
 /**
@@ -40,13 +41,15 @@ public class MPFMessagePipelineManagerRegistry {
      * @param moduleContext          moduleContext
      * @param contextLogger          logger
      * @param vertx                  vertx
+     * @param prefixLookupManager    prefixLookupManager
      * @param messageHandlerRegistry Registry of all the message handlers for the app
      */
     public synchronized void init(ModuleContext moduleContext, ContextLogger contextLogger, Vertx vertx,
+                                  PrefixLookupManagerVertex prefixLookupManager,
                                   TLMessageHandlerRegistry messageHandlerRegistry) {
         if (!initialized) {
             tlMessagePipelineManager = new TLMessagePipelineManager(moduleContext, contextLogger, vertx,
-                    messageHandlerRegistry);
+                    prefixLookupManager, messageHandlerRegistry);
             initialized = true;
         }
     }

@@ -118,20 +118,30 @@
 
         <dependency>
             <groupId>com.tracelink</groupId>
-            <artifactId>lib-wvcache-client</artifactId>
-            <version>1.4.0</version>
-        </dependency>
-
-        <dependency>
-            <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-           <version>2.28.0-integration-TLNK-26297-policyClient-evaluate-SNAPSHOT</version>
+            <version>2.27.0</version>
         </dependency>
 
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
             <version>1.17.0</version>
+        </dependency>
+
+        <dependency>
+            <groupId>com.tracelink</groupId>
+            <artifactId>lib-wvcache-client</artifactId>
+            <version>1.4.0</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>com.tracelink</groupId>
+                    <artifactId>lib-wv-utils</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>com.tracelink</groupId>
+                    <artifactId>lib-wv-client</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
 
         <dependency>

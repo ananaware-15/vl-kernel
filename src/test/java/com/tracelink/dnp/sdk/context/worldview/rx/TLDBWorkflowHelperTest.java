@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.js.rx.JavaScriptClientRx;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
@@ -82,6 +83,7 @@ public class TLDBWorkflowHelperTest {
     private static TransportClientRx transport;
     private static EventClientRx events;
     private static JavaScriptClientRx javascript;
+    private static SolutionClient solution;
 
     @BeforeClass
     public static void beforeClass() {
@@ -116,6 +118,9 @@ public class TLDBWorkflowHelperTest {
         tldb = spy(new TLDBClientRxImpl(TLDBDelegator.builder().withAppName("TLDBWorkflowHelperTest").build()));
         javascript = mock(JavaScriptClientRx.class);
         when(context.javaScript()).thenReturn(javascript);
+        solution = mock(SolutionClient.class);
+        when(context.solution()).thenReturn(solution);
+        when(solution.id()).thenReturn("mockSolutionId");
     }
 
     @Test

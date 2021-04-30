@@ -582,14 +582,21 @@ public class EventUtils {
         BULK_READ("bulkread"),
         IDENTITY("identity");
 
+        private final String type;
         private final String prefix;
 
-        DataObjectEventType(String prefix) {
-            this.prefix = prefix + "-";
+        DataObjectEventType(String type) {
+            this.type = type;
+            this.prefix = type + "-";
         }
 
         public String prefix() {
             return prefix;
+        }
+
+        @Override
+        public String toString() {
+            return type;
         }
     }
 

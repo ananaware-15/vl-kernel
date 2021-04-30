@@ -32,7 +32,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.CROSS_REGION_HAS_NOT_B
  */
 public class MessageClientRxImpl extends MessageClientBase implements MessageClientRx {
 
-    private EventClientRx eventClient;
+    private final EventClientRx eventClient;
 
     public MessageClientRxImpl(ContextLogger logger, HeadersInternalRequestHeaderV2 header,
                                ModuleContext moduleContext, Vertx vertx, EventClientRx eventClient) {
@@ -135,11 +135,9 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
         if (intervalType != TimeUnit.DAYS) {
             return Completable.error(new IllegalArgumentException(
                     "Message Timer recur interval type cannot be smaller than days."));
-
         } else if (interval < 1) {
-            return Completable
-                    .error(new IllegalArgumentException("Message Timer recur interval cannot be less than 1."));
-
+            return Completable.error(new IllegalArgumentException(
+                    "Message Timer recur interval cannot be less than 1."));
         }
 
         return super.submitMessageTimerBase(timerName, messageType, payload, msUntilExecute,

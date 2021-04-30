@@ -26,7 +26,7 @@ public class GenericQueryEventHandlerRx extends GenericEventHandlerRx {
     @Override
     public Single<GenericTLObject> processEvent(DnpContextRx context, GenericTLObject event) {
 
-        var wvClient = new WvClientRx(context);
+        var wvClient = new WvClientRx(context, eventType);
         return wvClient.query(event, schemaId)
                 .map(GenericQueryEventHandlerRx::buildReadGenericTLObjectResponse)
                 .doOnError(ex -> logError(context, ex));

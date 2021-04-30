@@ -377,7 +377,7 @@ public class TLDBWorkflowHelper {
                             new InternalServerErrorException("Failed to retrieve workflow version from redis"));
                     }
                 })
-                .flatMap(workflowVersion -> workflowVersion.isEmpty()
+                .flatMap(workflowVersion -> StringUtils.isEmpty(workflowVersion)
                     ? Single.just(json) : populateFirstTransition(json, newObject, context, condition)));
     }
 

@@ -146,16 +146,6 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
         PowerMockito.when(tldbClientRx.setAccessControlContext(any(TLAuthzTokenClient.class), anyBoolean(), anySet())).thenReturn(tldbClientRx);
         PowerMockito.when(tldbClientRx.initProcessorChain()).thenReturn(tldbClientRx);
 
-        PrefixLookupManagerVertex prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);
-        PowerMockito.when(prefixLookupManager.resolvePrefix(any(), any()))
-                .thenAnswer(inv -> {
-                    HeadersInternalRequestHeaderV2 hdr = inv.getArgument(0);
-                    String appName = hdr.getContext().getAppName();
-                    return Single.just(Pair.of(hdr, appName + ":"));
-                });
-
-
-
         MPFConfigRetriever mpfConfigRetriever = Mockito.mock(MPFConfigRetriever.class);
         when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString()))
                 .thenReturn(Single.just(MPFBaseUtil.getMockAppMessageInfo()));
@@ -742,13 +732,12 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
                     return Single.just(Pair.of(hdr, moduleContext.getPrefix()));
                 });
 
-
-
         DnpContextBuilder contextBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.JS)
                 .withModuleContext(moduleContext)
                 .withHeader(createRequestHeader(eventInputName))
                 .withLogger(contextLogger)
                 .withConfig(defaultConfig)
+                .withPrefixLookupManager(prefixLookupManager)
                 .withVertx(jsVerticleDelegate.getVertex());
 
         return EventClientImplTest.createClient(contextBuilder);

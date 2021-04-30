@@ -130,6 +130,7 @@ public class JsTestBase extends ContextTestHelper {
         when(prefixLookupManager.resolvePrefix(any(), any()))
                 .thenAnswer(inv -> {
                     HeadersInternalRequestHeaderV2 hdr = inv.getArgument(0);
+                    System.out.println(hdr.getEventName());
                     String appName = hdr.getContext().getAppName();
                     return Single.just(Pair.of(hdr, appName + ":"));
                 });

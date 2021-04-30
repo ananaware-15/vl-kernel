@@ -433,7 +433,6 @@ public abstract class TLDBClientBase {
             PipelineRequestContextPack pipelineRequestContextPack) {
         return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_PUBLISH_FACT_MESSAGE_TIME).get()
                 .record(() -> Single.just(pipelineRequestContextPack)
-                        .observeOn(Schedulers.io())
                         .flatMap(this::sendFactMessageRequest));
     }
 

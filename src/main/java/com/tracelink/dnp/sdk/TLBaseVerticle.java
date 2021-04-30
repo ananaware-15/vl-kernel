@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.adminutils.VertxUtils;
-import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
@@ -53,7 +52,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     protected PropertiesUtils propertiesUtils = new PropertiesUtils();
     protected ContextLogger baseLogger;
     protected ModuleContext moduleContext;
-    protected PrefixLookupManagerVertex prefixLookupManager;
+    private PrefixLookupManagerVertex prefixLookupManager;
 
     protected abstract String getVerticleName();
 
@@ -116,21 +115,8 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         if (isLocal && disableRouting) {
             var alertMsg = format("ROUTING DISABLED isLocal[%s] disableRouting[%s]", isLocal, disableRouting);
             TitleBanner.logAlert(baseLogger, alertMsg);
-            return registerAndInitModule();
-        } else {
-            return createPrefixLookupManager()
-                    .doOnSuccess(prefixLookupManager -> {
-                        var alertMsg = format("ROUTING %s prefix[%s] isLocal[%s] disableRouting[%s]",
-                                disableRouting ? "DISABLED" : "ENABLED",
-                                moduleContext.getPrefix(),
-                                isLocal,
-                                disableRouting);
-                        TitleBanner.logAlert(baseLogger, alertMsg);
-                        this.prefixLookupManager = prefixLookupManager;
-                    })
-                    .doOnError(err -> baseLogger.error("Failed to create PrefixLookupManager", err))
-                    .flatMapCompletable(lookupManager -> registerAndInitModule());
         }
+        return registerAndInitModule();
     }
 
     protected Completable onConfigChange(Map<String, Object> configMap) {
@@ -162,9 +148,18 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
         CoreHeadersImpl.registerChangeOwnerFunctionForAdmin(baseLogger);
 
-        // NOTE: the use of defer here, since we want to chain completables
-        // but wait for the previous one to complete
-        return this.registerConsumers()
+        return createPrefixLookupManager()
+                .doOnSuccess(prefixLookupManager -> {
+                    var alertMsg = format("ROUTING %s prefix[%s] isLocal[%s] disableRouting[%s]",
+                            disableRouting ? "DISABLED" : "ENABLED",
+                            moduleContext.getPrefix(),
+                            isLocal,
+                            disableRouting);
+                    TitleBanner.logAlert(baseLogger, alertMsg);
+                    this.prefixLookupManager = prefixLookupManager;
+                })
+                .doOnError(err -> baseLogger.error("Failed to create PrefixLookupManager", err))
+                .flatMapCompletable(ign -> this.registerConsumers())
                 .andThen(Completable.fromAction(() -> baseLogger.info("Completed registering of consumers")))
                 .andThen(Completable.defer(this::onStartup));
 
@@ -287,6 +282,11 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
                 .build())
                 .flatMap(manager -> manager.initializeRedisClient()
                         .subscribeOn(Schedulers.io()));
+    }
+
+
+    public PrefixLookupManagerVertex getPrefixLookupManager() {
+        return prefixLookupManager;
     }
 
     /**

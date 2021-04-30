@@ -423,7 +423,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         mockStatic(ProducerRegistry.class);
         when(ProducerRegistry.getInstance()).thenReturn(producerRegistry);
 
-        contextReqs = new MPFContextReqsCarrier(mock(VaultKeyLoader.class));
+        contextReqs = new MPFContextReqsCarrier(mock(VaultKeyLoader.class), prefixLookupManager);
 
         Set<String> topicsToPoll = new HashSet<>(Collections.singletonList(TOPIC));
         MPFConsumer.MPFConsumerConfig consumerConfig = new MPFConsumer.MPFConsumerConfig()
@@ -434,7 +434,6 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
                 .withTopicsToPoll(topicsToPoll);
 
         mpfConsumer = new MPFConsumer(vertx, moduleContext, handlerRegistry, contextLogger, consumerConfig,
-                prefixLookupManager,
                 contextReqs);
         spiedMpfConsumer = spy(mpfConsumer);
     }

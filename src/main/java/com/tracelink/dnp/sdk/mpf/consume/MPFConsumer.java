@@ -90,19 +90,17 @@ public class MPFConsumer {
      * @param messageHandlerRegistry Registry of all the app's message handlers
      * @param contextLogger          context logger
      * @param config                 MPFConsumerConfig
-     * @param prefixLookupManager    prefixLookupManager
      * @param contextReqs            Required objects to create a context
      */
     public MPFConsumer(Vertx vertx, ModuleContext moduleContext, TLMessageHandlerRegistry messageHandlerRegistry,
                        ContextLogger contextLogger, MPFConsumerConfig config,
-                       PrefixLookupManagerVertex prefixLookupManager,
                        MPFContextReqsCarrier contextReqs) {
         this.vertx = vertx;
         this.moduleContext = moduleContext;
         this.messageHandlerRegistry = messageHandlerRegistry;
         this.contextLogger = contextLogger;
         this.config = config;
-        this.prefixLookupManager = prefixLookupManager;
+        this.prefixLookupManager = contextReqs.getPrefixLookupManager();
         this.mpfConfigRetriever = MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever();
         this.mpfs3Helper = new MPFS3HelperImpl(contextLogger, moduleContext, vertx);
         this.errorMessageType = MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName());

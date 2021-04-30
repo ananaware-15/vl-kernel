@@ -41,15 +41,13 @@ public class MPFMessagePipelineManagerRegistry {
      * @param moduleContext          moduleContext
      * @param contextLogger          logger
      * @param vertx                  vertx
-     * @param prefixLookupManager    prefixLookupManager
      * @param messageHandlerRegistry Registry of all the message handlers for the app
      */
     public synchronized void init(ModuleContext moduleContext, ContextLogger contextLogger, Vertx vertx,
-                                  PrefixLookupManagerVertex prefixLookupManager,
                                   TLMessageHandlerRegistry messageHandlerRegistry) {
         if (!initialized) {
             tlMessagePipelineManager = new TLMessagePipelineManager(moduleContext, contextLogger, vertx,
-                    prefixLookupManager, messageHandlerRegistry);
+                    messageHandlerRegistry);
             initialized = true;
         }
     }

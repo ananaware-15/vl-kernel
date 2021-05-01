@@ -36,6 +36,8 @@ import static org.mockito.Mockito.mock;
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 @Ignore
 // TODO Fix bug https://tracelink.jira.com/browse/TLNK-31413 and remove the ignore flag
+// The mock redis server does not support hello operation, whereas vertx redis client on initialization sends a hello
+// causing unsupported operation, we might have to look for another mock redis server
 public class PrefixLookupManagerVertexTest {
     private static final String SERVERADDR = "localhost";
     private static final int PORT = 8899;

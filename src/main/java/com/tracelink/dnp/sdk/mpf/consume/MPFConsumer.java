@@ -41,6 +41,7 @@ import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
@@ -311,7 +312,8 @@ public class MPFConsumer {
                     // TODO For notification handlers, only retry those failed ones
                     contextLogger.error("Something wrong, committing the message with exception.", err);
                     return kafkaConsumer.rxCommit();
-                });
+                })
+                .observeOn(Schedulers.io());
     }
 
     private MessageWrapper checkIfNeedToBeSkipped(MessageWrapper messageWrapper) {

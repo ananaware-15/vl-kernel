@@ -1,6 +1,8 @@
 package com.tracelink.dnp.sdk.utils;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -16,6 +18,14 @@ import java.util.Optional;
 import java.util.concurrent.CompletionStage;
 
 public class ScheduledRxUtils {
+
+    private static final ContextLogger LOGGER;
+
+    static {
+        LogLicensePlate plate = new LogLicensePlate("");
+        LOGGER = Utils.createLogger(GlobalConstants.STARTUP_EVENTNAME, GlobalConstants.STARTUP_DATASPACE,
+                GlobalConstants.LOGGER_OWNER_ID, ScheduledRxUtils.class, plate.get(), null);
+    }
 
     /**
      * Function for converting CompletableFuture to Single.
@@ -110,7 +120,11 @@ public class ScheduledRxUtils {
         if (thread instanceof VertxThread) {
             VertxThread vertxThread = (VertxThread) thread;
             if (!vertxThread.isWorker()) {
-                return Try.failure(new InternalServerErrorException("Call would block"));
+                // TODO Send an alert or something that will get peoples' attention
+                var ex = new InternalServerErrorException("Operation would block. "
+                        + "tryFromSingle/tryFromCompletable needs to be called from non-event-thread.");
+                LOGGER.error("Thread " + thread.getName() + " would block", ex);
+                return Try.failure(ex);
             }
         }
 

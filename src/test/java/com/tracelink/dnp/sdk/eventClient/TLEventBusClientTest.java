@@ -11,25 +11,16 @@ import com.tracelink.dnp.sdk.annotations.testCases.schema.FooBarSchema;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloResponseSchema;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloSchema;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
-import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
-import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
-import com.tracelink.dnp.sdk.context.DnpContextImpl;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
-import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
-import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.eventClient.testClasses.BootVerticle;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
-import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
-import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
-import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
-import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -38,7 +29,6 @@ import io.jsonwebtoken.security.Keys;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.reactivex.Single;
 import io.reactivex.functions.Function;
-import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.DeploymentOptions;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.json.JsonObject;
@@ -48,7 +38,6 @@ import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
-import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import io.vertx.spi.cluster.ignite.IgniteClusterManager;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -60,7 +49,6 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
-import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.testcontainers.shaded.org.apache.commons.io.IOUtils;
 
 import java.io.IOException;
@@ -86,11 +74,9 @@ import static org.hamcrest.Matchers.startsWith;
 import static org.hamcrest.junit.MatcherAssert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.powermock.api.mockito.PowerMockito.mock;
-import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.when;
 
 @RunWith(VertxUnitRunner.class)
-@PrepareForTest({MPFConfigRetrieverRegistry.class})
 public class TLEventBusClientTest {
 
     private static final List<String> SYSTEM_PROPERTIES =
@@ -146,7 +132,6 @@ public class TLEventBusClientTest {
                 .withConfigMap(deployConfig.getJsonObject(("moduleConfigMap")).getMap())
                 .build();
         ApplicationContext.init(moduleContext);
-
         registry = Mockito.mock(MeterRegistry.class);
         MicrometerMetricsOptions micrometerMetricsOptions = new MicrometerMetricsOptions()
                 .setPrometheusOptions(new VertxPrometheusOptions().setEnabled(true))
@@ -157,6 +142,7 @@ public class TLEventBusClientTest {
         VertxOptions vertxOptions =
                 new VertxOptions().setClusterManager(mgr).setMetricsOptions(micrometerMetricsOptions);
         vertx = Vertx.rxClusteredVertx(vertxOptions).blockingGet();
+        MPFConfigRetrieverRegistry.getInstance().init(vertx);
         contextLogger =
                 Utils.createLogger("", "", "", TLEventBusClientTest.class, null, null);
 

@@ -20,6 +20,7 @@ import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.eventClient.testClasses.BootVerticle;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
+import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -142,15 +143,20 @@ public class TLEventBusClientTest {
         VertxOptions vertxOptions =
                 new VertxOptions().setClusterManager(mgr).setMetricsOptions(micrometerMetricsOptions);
         vertx = Vertx.rxClusteredVertx(vertxOptions).blockingGet();
-        MPFConfigRetrieverRegistry.getInstance().init(vertx);
         contextLogger =
                 Utils.createLogger("", "", "", TLEventBusClientTest.class, null, null);
 
         TLDBDelegatorsCache.getInstance().init(vertx);
 
-        //Clearing the ApplicationHealthCheck INSTANCE in case it was already initialized.
+        //Clearing the Static class INSTANCE's in case it was already initialized.
         Try.run(() -> FieldUtils.writeDeclaredStaticField(ApplicationHealthCheck.class, "INSTANCE", null, true));
+        Try.run(() -> FieldUtils.writeDeclaredStaticField(MPFConfigRetrieverRegistry.class, "INSTANCE", null, true));
+        Try.run(() -> FieldUtils.writeDeclaredStaticField(ProducerRegistry.class, "INSTANCE", null, true));
+
+        MPFConfigRetrieverRegistry.getInstance().init(vertx);
+        ProducerRegistry.getInstance().init(vertx);
         ApplicationHealthCheck.init(vertx.getDelegate(), 60000L);
+
         prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);
         when(prefixLookupManager.resolvePrefix(any(), any()))
                 .thenAnswer(inv -> {

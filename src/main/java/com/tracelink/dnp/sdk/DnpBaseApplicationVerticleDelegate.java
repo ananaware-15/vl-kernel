@@ -347,10 +347,11 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     Completable startMessagePipelineManager(ModuleContext moduleContext, TLAppScannerResults scannerResults) {
         // If no message handlers found by the scan, then no need to start message pipeline manager
         return CollectionUtils.isEmpty(scannerResults.getMessageHandlers())
-               ? Completable.complete()
-               : messagePipelineManager.start(new MPFContextReqsCarrier(parent.getVaultKeyLoader()))
-                       .doOnError(err -> defaultLogger.error("Fail to start message pipeline manager", err))
-                       .doOnComplete(() -> defaultLogger.info("Successfully start the message pipeline"));
+                ? Completable.complete()
+                : messagePipelineManager.start(new MPFContextReqsCarrier(parent.getVaultKeyLoader(),
+                parent.getPrefixLookupManager()))
+                .doOnError(err -> defaultLogger.error("Fail to start message pipeline manager", err))
+                .doOnComplete(() -> defaultLogger.info("Successfully start the message pipeline"));
     }
 
     @Override
@@ -481,7 +482,9 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .withModuleContext(parent.moduleContext)
                 .withLicensePlate(defaultLogger.getLicensePlate())
                 .withVaultKeyLoader(parent.vaultKeyLoader)
-                .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap());
+                .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
+                .withPolicyVerifier(parent.getPolicyVerifier())
+                .withPrefixLookupManagerVertex(parent.getPrefixLookupManager());
     }
 
     /**

@@ -17,6 +17,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 public class PolicyVerifier {
@@ -149,6 +150,8 @@ public class PolicyVerifier {
         private static final String DATA_OPERATION = "/data";
         private static final List<String> RESERVED_REGO_KEYWORDS = List.of("as", "default", "else", "false", "import",
                 "package", "not", "null", "true", "with", "some");
+        private static final String UNSUPPORTED_REGO_SYMBOLS_REGEX =
+                "([*@$&#~!?,\\\\%+^`';/=<>\\\"\\[\\]\\{\\}\\(\\)]+)";
         private final WebClient httpClient;
 
         private TLOpaClient(Vertx vertx) {
@@ -202,6 +205,13 @@ public class PolicyVerifier {
             RESERVED_REGO_KEYWORDS.forEach(keyWord -> resultRef.set(resultRef.get()
                     .replaceAll("(\\.*" + keyWord + ")", "$1_")
                     .replaceAll("(\\.*" + keyWord + ")\\.{1}", "$1_.")));
+
+            //this will prefix any non supported rego symbols group with "_" + the hashCode of the group.
+            //example "play:***.hand.$$.ler.ep" will be "play._41706.hand._1152.ler.ep"
+            Pattern pattern = Pattern.compile(UNSUPPORTED_REGO_SYMBOLS_REGEX);
+            resultRef.set(pattern.matcher(resultRef.get())
+                    .replaceAll(matchResult -> "_" + matchResult.group().hashCode()));
+
             //this will prefix any substring that starts with "." + digit with an "_" to be "._digit"
             //example "a73b640b.9278.11eb.bb74" will be "a73b640b._9278._11eb.bb74"
             resultRef.set(resultRef.get()
@@ -209,8 +219,8 @@ public class PolicyVerifier {
                     .replace("null.", "._"));
 
             //this will prefix a string that starts with a digit with an "_" to be "_digit"
-            //example "873b640b.9278.11eb.bb74" will be "_873b640b._9278._11eb.bb74"
-            resultRef.set(RegExUtils.replaceFirst(resultRef.get(), "(\\d)", "_$1"));
+            //example "873b640b._9278._11eb._bb74" will be "_873b640b._9278._11eb.bb74"
+            resultRef.set(RegExUtils.replaceFirst(resultRef.get(), "(^\\d)", "_$1"));
 
             return resultRef.get();
         }

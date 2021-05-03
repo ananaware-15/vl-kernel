@@ -150,7 +150,8 @@ public class PolicyVerifier {
         private static final String DATA_OPERATION = "/data";
         private static final List<String> RESERVED_REGO_KEYWORDS = List.of("as", "default", "else", "false", "import",
                 "package", "not", "null", "true", "with", "some");
-        private static final String UNSUPPORTED_REGO_SYMBOLS_REGEX = "([*@$&#~!?,\\\\%+^`';/=<>\\\"\\[\\]\\{\\}\\(\\)]+)";
+        private static final String UNSUPPORTED_REGO_SYMBOLS_REGEX =
+                "([*@$&#~!?,\\\\%+^`';/=<>\\\"\\[\\]\\{\\}\\(\\)]+)";
         private final WebClient httpClient;
 
         private TLOpaClient(Vertx vertx) {

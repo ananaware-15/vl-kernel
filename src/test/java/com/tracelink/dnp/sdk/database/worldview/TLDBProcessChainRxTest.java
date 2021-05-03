@@ -24,7 +24,9 @@ import com.tracelink.dnp.sdk.database.worldview.util.TLDBProcessorChainRxBase;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.ResourceUtils;
+import com.tracelink.redisclient.api.TLRedisClient;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.client.result.ReadResult;
 import com.tracelink.wv.client.result.WorldviewBatchWriteResult;
@@ -36,6 +38,8 @@ import com.tracelink.wv.utils.pipeline.businessRule.BusinessRuleValidatorManager
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
+import com.tracelink.wv.utils.schema.SchemaType;
+import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.reactivex.Single;
 import io.vertx.micrometer.MicrometerMetricsOptions;
@@ -138,6 +142,7 @@ public class TLDBProcessChainRxTest {
 
         doReturn(solutionClient).when(dnpContext).solution();
         doReturn("solutionId").when(solutionClient).id();
+        mockRedisClient();
     }
 
     @After
@@ -158,8 +163,16 @@ public class TLDBProcessChainRxTest {
         tlCustomizationCache = mock(TLCustomizationCache.class);
         Whitebox.setInternalState(clientRx, "tlCustomizationCache", tlCustomizationCache);
         doReturn(Single.just(new MutablePair<>(customizationMap, schemas)))
-                .when(tlCustomizationCache).getCustomization(anyString(), anySet(), any(EventClientRx.class),
+                .when(tlCustomizationCache).getCustomizationFromRedis(anyString(), anySet(), any(TLRedisClient.class),
                 any(ContextLogger.class));
+    }
+
+    private void mockRedisClient() {
+        RedisClient redisClient = mock(RedisClient.class);
+        TLRedisClient tlRedisClient = mock(TLRedisClient.class);
+        doReturn(Single.just(tlRedisClient))
+                .when(redisClient).init();
+        Whitebox.setInternalState(clientRx, "redisClient", redisClient);
     }
 
     private void mockGetFromTLDB(List<String> docsFromDb){
@@ -185,12 +198,15 @@ public class TLDBProcessChainRxTest {
         mockBatchWriteResult(TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
         String dataModel = ResourceUtils.loadResource("data/tldb/response/dataModel.json");
         String businessRule = ResourceUtils.loadResource("data/tldb/businessRule/businessRules.json");
+        String ext_schema = ResourceUtils.loadResource("schemas/tldb/wv:dnp-user-schema:v1.json");
         Map<Pair<String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
         TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
         BusinessRuleValidatorManager businessRuleValidatorManager
                 = new BusinessRuleValidatorManager(businessRule, contextLogger);
         customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
         customization.setModel(dataModel);
+        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.TLDB);
+        customization.setSchemaRegistryInfo(schemaValidator.toRegistryInfoList(List.of(ext_schema)).get().get(0));
         map.put(new MutablePair<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID), customization);
         mockTLCustomizationCache(map, new ArrayList<>());
 
@@ -215,12 +231,15 @@ public class TLDBProcessChainRxTest {
         mockBatchWriteResult(TLDatabaseRxPositiveTestImp.MOCKING_MULTIPLE_WRITE_RESULT);
         String dataModel = ResourceUtils.loadResource("data/tldb/response/dataModel.json");
         String businessRule = ResourceUtils.loadResource("data/tldb/businessRule/businessRules.json");
+        String ext_schema = ResourceUtils.loadResource("schemas/tldb/wv:dnp-user-schema:v1.json");
         Map<Pair<String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
         TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
         BusinessRuleValidatorManager businessRuleValidatorManager
                 = new BusinessRuleValidatorManager(businessRule, contextLogger);
         customization.setBusinessRuleValidatorManager(businessRuleValidatorManager);
         customization.setModel(dataModel);
+        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.TLDB);
+        customization.setSchemaRegistryInfo(schemaValidator.toRegistryInfoList(List.of(ext_schema)).get().get(0));
         map.put(new MutablePair<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID), customization);
         map.put(new MutablePair<>("solutionId", "dnp-user-schema"), customization);
         mockTLCustomizationCache(map, new ArrayList<>());

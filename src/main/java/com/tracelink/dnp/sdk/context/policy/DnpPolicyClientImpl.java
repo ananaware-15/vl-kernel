@@ -7,6 +7,7 @@ import com.tracelink.dnp.sdk.authzclient.opa.DnpOpaInput;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 
@@ -17,9 +18,9 @@ public class DnpPolicyClientImpl implements PolicyClient {
     private final SolutionClient solutionClient;
 
     /**
-     * @param builder           context builder
-     * @param tokenClient       auth token client
-     * @param solutionClient    solution client
+     * @param builder        context builder
+     * @param tokenClient    auth token client
+     * @param solutionClient solution client
      */
     public DnpPolicyClientImpl(DnpContextBuilder builder,
                                TLAuthzTokenClient tokenClient,
@@ -33,18 +34,18 @@ public class DnpPolicyClientImpl implements PolicyClient {
 
     @Override
     public Try<Boolean> verify(String policyName) {
-        return Try.of(() -> PolicyVerifier.getInstance().verify(this.dnpOpaInput,
-                this.solutionClient.id(),
-                policyName)
-                .blockingGet());
+        PolicyVerifier verifier = PolicyVerifier.getInstance();
+        return ScheduledRxUtils.tryFromSingle(verifier.verify(dnpOpaInput,
+                solutionClient.id(),
+                policyName));
     }
 
     @Override
     public Try<Boolean> verify(String policyName, JsonObject jsonObject) {
         DnpOpaInput dnpOpaInputWithData = DnpOpaInput.generate(this.dnpOpaInput, jsonObject);
-        return Try.of(() -> PolicyVerifier.getInstance().verify(dnpOpaInputWithData,
-                this.solutionClient.id(),
-                policyName)
-                .blockingGet());
+        PolicyVerifier verifier = PolicyVerifier.getInstance();
+        return ScheduledRxUtils.tryFromSingle(verifier.verify(dnpOpaInputWithData,
+                solutionClient.id(),
+                policyName));
     }
 }

@@ -1,0 +1,53 @@
+package com.tracelink.dnp.sdk.redis;
+
+import com.tracelink.redisclient.utils.RedisEnvironment;
+import io.vertx.reactivex.core.Vertx;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.Mock;
+import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+
+import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.is;
+import static org.junit.Assert.assertThat;
+
+@RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
+@PrepareForTest({RedisEnvironment.class})
+public class RedisClientHolderTest {
+
+    @Mock
+    private Vertx vertx;
+
+    @Before
+    public void beforeEach() {
+        vertx = PowerMockito.mock(Vertx.class);
+
+        PowerMockito.mockStatic(RedisEnvironment.class);
+        PowerMockito.when(RedisEnvironment.getRedisAddr()).thenReturn("localhost");
+        PowerMockito.when(RedisEnvironment.getRedisPort()).thenReturn(42);
+    }
+
+    @SuppressWarnings("ResultOfMethodCallIgnored")
+    @Test
+    public void testGetInstance() {
+        RedisClient client0 = RedisClientHolder.getInstance(vertx);
+        assertThat(client0, is(notNullValue()));
+
+        RedisClient client1 = RedisClientHolder.getInstance(vertx);
+        assertThat(client1, is(notNullValue()));
+
+        assertThat(client0, is(client1));
+
+        // RedisEnvironment.getRedisAddr() should only have been called once
+        PowerMockito.verifyStatic(RedisEnvironment.class);
+        RedisEnvironment.getRedisAddr();
+    }
+}

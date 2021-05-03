@@ -52,7 +52,6 @@ import java.util.List;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DISABLE_SOLUTION_ID_LOOKUP_KEY;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.SOLUTION_ID_KEY;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.SOLUTION_ID_NOT_FOUND;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.apache.commons.lang3.StringUtils.defaultIfEmpty;
@@ -541,7 +540,7 @@ public class EventUtils {
             return Maybe.just(new SolutionClientImpl(solutionId));
         } else {
             return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, eventClientRx, defaultLogger)
-                    .onErrorResumeNext(ex -> Single.just(SOLUTION_ID_NOT_FOUND))
+                    .onErrorResumeNext(ex -> Single.just(StringUtils.EMPTY))
                     .toMaybe()
                     .map(SolutionClientImpl::new);
         }
@@ -583,14 +582,21 @@ public class EventUtils {
         BULK_READ("bulkread"),
         IDENTITY("identity");
 
+        private final String type;
         private final String prefix;
 
-        DataObjectEventType(String prefix) {
-            this.prefix = prefix + "-";
+        DataObjectEventType(String type) {
+            this.type = type;
+            this.prefix = type + "-";
         }
 
         public String prefix() {
             return prefix;
+        }
+
+        @Override
+        public String toString() {
+            return type;
         }
     }
 

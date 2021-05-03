@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
 import com.google.common.collect.Sets;
-import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
@@ -23,18 +22,17 @@ import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
+import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
-import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChain;
+import io.reactivex.Observable;
 import io.reactivex.Single;
-import org.apache.commons.lang3.tuple.ImmutablePair;
 import org.apache.commons.lang3.tuple.Pair;
 
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -53,6 +51,7 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
     private TLAuthzTokenClient tokenClient;
     private boolean linking;
     private Set<String> linkingOff;
+    private RedisClient redisClient;
 
     public TLDBClientImpl(TLDBDelegator dbRx) {
         this.dbRx = dbRx;
@@ -60,6 +59,11 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
 
     public TLDBClientImpl setContext(DnpContext dnpContext) {
         this.dnpContext = dnpContext;
+        return this;
+    }
+
+    public TLDBClientImpl setRedisClient(RedisClient redisClient) {
+        this.redisClient = redisClient;
         return this;
     }
 
@@ -101,8 +105,7 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
      * @return Try for the blocking get result
      */
     private <T> Try<T> blockingTry(Single<T> single) {
-        return Try.ofNullable(single)
-                .map(Single::blockingGet)
+        return ScheduledRxUtils.tryFromSingle(single)
                 .mapException(this::handleException);
     }
 
@@ -114,11 +117,10 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
      * @return DnpException
      */
     private DnpException handleException(Throwable th) {
-        Throwable cause = th.getCause();
-        if (cause instanceof DnpException) {
-            return (DnpException) cause;
+        if (th instanceof DnpException) {
+            return (DnpException) th;
         } else {
-            return new InternalServerErrorException("unexpected error.", cause);
+            return new InternalServerErrorException("unexpected error.", th);
         }
     }
 
@@ -350,25 +352,33 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
     @Override
     protected Single<Pair<Map<Pair<String, String>, TLCustomizationCache.Customization>, List<String>>>
                             getCustomization(String solutionId, Set<String> schemaIds, ContextLogger contextLogger) {
-        if (EnvironmentUtils.getValue("ENABLE_SMDM_LOOKUP", true)) {
-            return tlCustomizationCache.getCustomization(solutionId, schemaIds, dnpContext.transport().events(),
-                    contextLogger);
-        } else {
-            return Single.just(new ImmutablePair<>(new HashMap<>(), new ArrayList<>()));
-        }
+        return redisClient
+            .init()
+            .flatMap(client -> tlCustomizationCache.getCustomizationFromRedis(solutionId, schemaIds, client,
+                contextLogger))
+            .onErrorResumeNext(Single::error);
     }
 
     @Override
     protected Single<PipelineRequestContextPack> sendFactMessageRequest(PipelineRequestContextPack contextPack) {
         return Single.just(contextPack)
-                .flatMap(pack -> {
-                    for (PipelineRequestContext context : pack.getPipelineRequestContextList()) {
-                        if (context.getDataMeshFactMessage() != null) {
-                            dnpContext.transport().messages().publishFact(ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE,
-                                    context.getDataMeshFactMessage());
-                        }
-                    }
-                    return Single.just(pack);
-                });
+                .flatMap(pack -> Observable.fromIterable(pack.getPipelineRequestContextList())
+                        .concatMapSingle(context -> {
+                            if (context.getDataMeshFactMessage() != null) {
+                                Try<Void> result = dnpContext.transport().messages()
+                                        .publishFact(ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE,
+                                                context.getDataMeshFactMessage());
+                                if (result.isSuccess()) {
+                                    contextPack.getContextLogger().info("TLDBClientImpl: "
+                                            + "Successfully published fact message");
+                                } else {
+                                    contextPack.getContextLogger().error("TLDBClientImpl: Failed to publish "
+                                            + "fact message");
+                                }
+                            }
+                            return Single.just(context);
+                        })
+                        .toList()
+                        .map(list -> contextPack));
     }
 }

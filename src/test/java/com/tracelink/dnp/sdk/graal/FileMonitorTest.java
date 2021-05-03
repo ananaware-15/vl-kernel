@@ -146,6 +146,6 @@ public class FileMonitorTest {
         // Need to manually wait 2 seconds for the WatchService to poll
         Optional.ofNullable(fileMonitorPoller)
                 .ifPresent(poller -> poller.handle(0L));
-        Try.run(() -> Thread.sleep(100));
+        TestUtils.sleep(100);
     }
 }

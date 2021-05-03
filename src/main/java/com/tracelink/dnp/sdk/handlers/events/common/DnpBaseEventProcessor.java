@@ -380,8 +380,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .toMaybe();
     }
 
-    protected Try<DnpIntermediateRequest<V>> buildResponse(DnpIntermediateRequest<String> input, V payload) {
-        return Try.of(() -> DnpIntermediateRequest.<V>builder()
+    protected Single<DnpIntermediateRequest<V>> buildResponse(DnpIntermediateRequest<String> input, V payload) {
+        return Single.fromCallable(() -> DnpIntermediateRequest.<V>builder()
                 .withEvent(input.event())
                 .withHandlerContext(input.context())
                 .withHeaders(input.headers())

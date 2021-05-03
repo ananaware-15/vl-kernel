@@ -9,7 +9,6 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.JsEntity;
-import com.tracelink.dnp.sdk.models.js.EventHandler;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
@@ -18,7 +17,6 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
 import java.util.Set;
-import java.util.function.Function;
 
 import static org.apache.commons.collections4.ListUtils.emptyIfNull;
 
@@ -111,6 +109,12 @@ public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
     }
 
     @Override
+    public Completable onHealthCheck(TLContext context) {
+        return getContext(context).flatMapCompletable(jsModule::onHealthCheck)
+                .doOnError(ex -> context.log().error("Error while executing onHealthCheck of " + appModuleName, ex));
+    }
+
+    @Override
     public String toString() {
         return "Application Module: " + appModuleName;
     }
@@ -122,8 +126,9 @@ public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
         private static final String ON_START_FUNC = "onStart";
         private static final String ON_CONFIG_FUNC = "onConfigChange";
         private static final String ON_FINISH_FUNC = "onFinish";
+        private static final String ON_HEALTH_CHECK_FUNC = "onHealthCheck";
         private static final List<String> DEFAULT_FUNC_EXPORTS =
-                Lists.newArrayList(ON_START_FUNC, ON_CONFIG_FUNC, ON_FINISH_FUNC);
+                Lists.newArrayList(ON_START_FUNC, ON_CONFIG_FUNC, ON_FINISH_FUNC, ON_HEALTH_CHECK_FUNC);
 
         /**
          * @param sourceCodeLocation the location of java script source code.
@@ -150,6 +155,12 @@ public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
 
         public Completable onFinish(DnpContextJs dnpContextJs) {
             return asyncExecute(graalContextPool, dnpContextJs, ON_FINISH_FUNC, dnpContextJs)
+                    .onErrorResumeNext(this::ignoreUnsupportedOperationException)
+                    .ignoreElement();
+        }
+
+        public Completable onHealthCheck(DnpContextJs dnpContextJs) {
+            return asyncExecute(graalContextPool, dnpContextJs, ON_HEALTH_CHECK_FUNC, dnpContextJs)
                     .onErrorResumeNext(this::ignoreUnsupportedOperationException)
                     .ignoreElement();
         }

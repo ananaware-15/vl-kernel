@@ -79,7 +79,6 @@ import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.when;
 
 @RunWith(VertxUnitRunner.class)
-@Ignore
 // TODO Fix bug https://tracelink.jira.com/browse/TLNK-31413 and remove the ignore flag
 // Changes to the Base Verticle, needs initialization of redisClient to succeed,
 // For unit testing ->

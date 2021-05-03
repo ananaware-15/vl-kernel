@@ -24,11 +24,13 @@ import java.util.List;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PROMETHEUS_OWNER_ID;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
+/*
 
+ */
 /**
  * The PrefixLookupManager implementation class based on vertx
  */
-public class PrefixLookupManagerVertex implements PrefixLookupManager, PrefixLookup {
+public class PrefixLookupManagerVertex implements PrefixLookup {
 
     private static final String REDIS_ROUTERING_HASH = "GLOBAL_ROUTERING_TABLE";
     private static final String REDIS_MESSAGE_ROUTERING_HASH = "GLOBAL_MESSAGE_ROUTING_TABLE";
@@ -95,7 +97,6 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager, PrefixLoo
      * @param eventName - the event name or for transition and condition events fromState:toState:objectType
      * @return the prefix value based on application name, owner and event name
      */
-    @Override
     public Single<String> getPrefix(String appName, String owner, String eventName) {
         if (!initialized) {
             return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
@@ -204,7 +205,6 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager, PrefixLoo
      * @param isDecider      - Whether is a decider or not
      * @return the prefix for message handler
      */
-    @Override
     public Single<String> getMsgHandlerPrefix(String appName, String owner, String messageService,
                                               String messageType, boolean isDecider) {
         if (!initialized) {

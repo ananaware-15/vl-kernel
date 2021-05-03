@@ -115,8 +115,22 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         if (isLocal && disableRouting) {
             var alertMsg = format("ROUTING DISABLED isLocal[%s] disableRouting[%s]", isLocal, disableRouting);
             TitleBanner.logAlert(baseLogger, alertMsg);
+            return registerAndInitModule();
+        } else {
+            return createPrefixLookupManager()
+                    .doOnSuccess(prefixLookupManager -> {
+                        var alertMsg = format("ROUTING %s prefix[%s] isLocal[%s] disableRouting[%s]",
+                                disableRouting ? "DISABLED" : "ENABLED",
+                                moduleContext.getPrefix(),
+                                isLocal,
+                                disableRouting);
+                        TitleBanner.logAlert(baseLogger, alertMsg);
+                        this.prefixLookupManager = prefixLookupManager;
+                    })
+                    .doOnError(err -> baseLogger.error("Failed to create PrefixLookupManager", err))
+                    .flatMapCompletable(ign -> registerAndInitModule());
         }
-        return registerAndInitModule();
+
     }
 
     protected Completable onConfigChange(Map<String, Object> configMap) {
@@ -148,18 +162,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
         CoreHeadersImpl.registerChangeOwnerFunctionForAdmin(baseLogger);
 
-        return createPrefixLookupManager()
-                .doOnSuccess(prefixLookupManager -> {
-                    var alertMsg = format("ROUTING %s prefix[%s] isLocal[%s] disableRouting[%s]",
-                            disableRouting ? "DISABLED" : "ENABLED",
-                            moduleContext.getPrefix(),
-                            isLocal,
-                            disableRouting);
-                    TitleBanner.logAlert(baseLogger, alertMsg);
-                    this.prefixLookupManager = prefixLookupManager;
-                })
-                .doOnError(err -> baseLogger.error("Failed to create PrefixLookupManager", err))
-                .flatMapCompletable(ign -> this.registerConsumers())
+        return this.registerConsumers()
                 .andThen(Completable.fromAction(() -> baseLogger.info("Completed registering of consumers")))
                 .andThen(Completable.defer(this::onStartup));
 

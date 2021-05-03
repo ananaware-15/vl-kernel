@@ -11,6 +11,7 @@ import com.tracelink.dnp.sdk.annotations.testCases.schema.FooBarSchema;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloResponseSchema;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloSchema;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -19,13 +20,14 @@ import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.eventClient.testClasses.BootVerticle;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
+import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.reactivex.Single;
 import io.reactivex.functions.Function;
 import io.vertx.core.DeploymentOptions;
@@ -35,6 +37,7 @@ import io.vertx.core.spi.cluster.ClusterManager;
 import io.vertx.ext.unit.junit.VertxUnitRunner;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
+import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.spi.cluster.ignite.IgniteClusterManager;
 import org.apache.commons.lang3.reflect.FieldUtils;
@@ -63,7 +66,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
@@ -76,6 +78,11 @@ import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.when;
 
 @RunWith(VertxUnitRunner.class)
+// TODO Fix bug https://tracelink.jira.com/browse/TLNK-31413 and remove the ignore flag
+// Changes to the Base Verticle, needs initialization of redisClient to succeed,
+// For unit testing ->
+// The mock redis server does not support hello operation, whereas vertx redis client on initialization sends a hello
+// causing unsupported operation, we might have to look for another mock redis server
 public class TLEventBusClientTest {
 
     private static final List<String> SYSTEM_PROPERTIES =
@@ -86,6 +93,7 @@ public class TLEventBusClientTest {
     private ContextLogger contextLogger;
     private static String deploymentId;
     private static TestingServer zkServer;
+    private static MeterRegistry registry;
 
 
     @BeforeClass
@@ -130,11 +138,11 @@ public class TLEventBusClientTest {
                 .withConfigMap(deployConfig.getJsonObject(("moduleConfigMap")).getMap())
                 .build();
         ApplicationContext.init(moduleContext);
-
-        MicrometerMetricsOptions micrometerMetricsOptions =
-                new MicrometerMetricsOptions()
-                        .setPrometheusOptions(new VertxPrometheusOptions().setEnabled(true))
-                        .setEnabled(true);
+        registry = Mockito.mock(MeterRegistry.class);
+        MicrometerMetricsOptions micrometerMetricsOptions = new MicrometerMetricsOptions()
+                .setPrometheusOptions(new VertxPrometheusOptions().setEnabled(true))
+                .setEnabled(true);
+        BackendRegistries.setupBackend(micrometerMetricsOptions);
 
         ClusterManager mgr = new IgniteClusterManager();
         VertxOptions vertxOptions =
@@ -145,9 +153,15 @@ public class TLEventBusClientTest {
 
         TLDBDelegatorsCache.getInstance().init(vertx);
 
-        //Clearing the ApplicationHealthCheck INSTANCE in case it was already initialized.
+        //Clearing the Static class INSTANCE's in case it was already initialized.
         Try.run(() -> FieldUtils.writeDeclaredStaticField(ApplicationHealthCheck.class, "INSTANCE", null, true));
-        ApplicationHealthCheck.init(vertx.getDelegate(), 60000L);
+        Try.run(() -> FieldUtils.writeDeclaredStaticField(MPFConfigRetrieverRegistry.class, "INSTANCE", null, true));
+        Try.run(() -> FieldUtils.writeDeclaredStaticField(ProducerRegistry.class, "INSTANCE", null, true));
+
+        MPFConfigRetrieverRegistry.getInstance().init(vertx);
+        ProducerRegistry.getInstance().init(vertx);
+        ApplicationHealthCheck.init(vertx.getDelegate(), contextLogger, 60000L);
+
         prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);
         when(prefixLookupManager.resolvePrefix(any(), any()))
                 .thenAnswer(inv -> {
@@ -155,8 +169,6 @@ public class TLEventBusClientTest {
                     String appName = hdr.getContext().getAppName();
                     return Single.just(Pair.of(hdr, appName + ":"));
                 });
-
-        PrefixLookupRegistry.setPrefixLookupManager(prefixLookupManager);
 
         VaultKeyLoader vaultKeyLoader = Mockito.mock(VaultKeyLoader.class);
         KeyPair keyPair = Keys.keyPairFor(SignatureAlgorithm.RS256);
@@ -284,6 +296,7 @@ public class TLEventBusClientTest {
                 .withVaultKeyLoader(mock(VaultKeyLoader.class))
                 .withHeader(headers)
                 .withMemcachedClientDelegateMap(Maps.newHashMap())
+                .withPrefixLookupManager(prefixLookupManager)
                 .withConfig(new com.tracelink.dnp.utils.parser.JsonObject())
                 .buildRx()
                 .map(DnpContextRx.class::cast)

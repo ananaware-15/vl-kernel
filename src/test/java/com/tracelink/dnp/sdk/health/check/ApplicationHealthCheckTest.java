@@ -1,7 +1,10 @@
 package com.tracelink.dnp.sdk.health.check;
 
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.vertx.core.Handler;
 import io.vertx.core.Promise;
 import io.vertx.core.Vertx;
@@ -9,8 +12,10 @@ import io.vertx.core.VertxOptions;
 import io.vertx.core.json.JsonObject;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
+import io.vertx.micrometer.backends.BackendRegistries;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.junit.Test;
+import org.mockito.Mockito;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -19,13 +24,14 @@ import static org.junit.Assert.assertTrue;
 public class ApplicationHealthCheckTest {
     private final Long updateFrequency = 100L;
     private final String failureReason = "Because I want it to fail";
+    private final ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
 
     @Test
     public void isHealthy() {
-        MicrometerMetricsOptions micrometerMetricsOptions =
-                new MicrometerMetricsOptions()
-                        .setPrometheusOptions(new VertxPrometheusOptions().setEnabled(true))
-                        .setEnabled(true);
+        MicrometerMetricsOptions micrometerMetricsOptions = new MicrometerMetricsOptions()
+                .setPrometheusOptions(new VertxPrometheusOptions().setEnabled(true))
+                .setEnabled(true);
+        BackendRegistries.setupBackend(micrometerMetricsOptions);
 
         VertxOptions options = new VertxOptions().setMetricsOptions(micrometerMetricsOptions);
 
@@ -42,7 +48,7 @@ public class ApplicationHealthCheckTest {
         String actualBeforeInitHealthStatus = ApplicationHealthCheck.getHealthCheckStatus();
         assertEquals(expectedBeforeInitHealthStatus.toString(), actualBeforeInitHealthStatus);
 
-        ApplicationHealthCheck.init(vertx, updateFrequency + 1);
+        ApplicationHealthCheck.init(vertx, logger, updateFrequency + 1);
         //the ApplicationHealthCheck is initialized and no health checks are registered therefore it should be healthy
         assertTrue(ApplicationHealthCheck.isHealthy());
 

@@ -1,16 +1,15 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.google.common.collect.Sets;
-import com.sun.net.httpserver.HttpServer;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -18,25 +17,23 @@ import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wvcache.rx.datacache.DataLoader;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
-import io.micrometer.core.instrument.Clock;
-import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
-import io.micrometer.core.instrument.composite.CompositeMeterRegistry;
-import io.micrometer.prometheus.PrometheusConfig;
-import io.micrometer.prometheus.PrometheusMeterRegistry;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
-import io.vertx.reactivex.core.Vertx;
 import org.junit.BeforeClass;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TestName;
+import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mockito;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
-import java.io.IOException;
-import java.io.OutputStream;
-import java.net.InetSocketAddress;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -46,15 +43,17 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+@RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
+@PrepareForTest({Schedulers.class})
 public class MemcachedClientRxImplTest {
 
     @Rule
     public final TestName name = new TestName();
 
-    private static BaseMemcachedClient baseMemcachedClient;
     private static MemcachedClientDelegate memcachedClientDelegate;
     private static ContextLogger contextLogger;
-    private static final Vertx vertx = Vertx.vertx();
     private static WvAccessControls ownerWvAccessControlsMock;
     private static final String defaultAppName = "MemcachedClientRxImplTest";
     private static final String defaultDataspace = "default";
@@ -62,10 +61,6 @@ public class MemcachedClientRxImplTest {
     private static final String defaultContextualOwnerId = "contextualOwnerId";
     private static final String defaultPartnerNodeId = "partnerNodeId1";
     private static final String defaultProcessNetworkId = "processNetworkId1";
-
-    private static EventHeaders eventHeaders = mock(EventHeaders.class);
-    private static WorldviewMetricRegistry worldviewMetricRegistry =
-            new WorldviewMetricRegistry(MemcachedClientRxImpl.class, defaultAppName);
 
     //class being tested
     private static MemcachedClientRxImpl memcachedClientRxBeingTested;
@@ -103,7 +98,6 @@ public class MemcachedClientRxImplTest {
                 false
         );
 
-        MeterRegistry registry = mock(MeterRegistry.class);
         MicrometerMetricsOptions options = new MicrometerMetricsOptions();
         BackendRegistries.setupBackend(options);
 
@@ -114,6 +108,8 @@ public class MemcachedClientRxImplTest {
                 DnpHeaderDataAdapter.from(eventHeaders),
                 loadSchemaValidator(),
                 ownerWvAccessControlsMock);
+
+        TestUtils.setupThreading();
     }
 
     /*

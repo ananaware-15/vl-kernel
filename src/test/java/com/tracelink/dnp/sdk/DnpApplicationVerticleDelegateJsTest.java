@@ -23,6 +23,7 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.ModuleHealthCheckConfig;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.transport.EventClientImplTest;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
@@ -45,12 +46,12 @@ import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
@@ -64,6 +65,7 @@ import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
+import org.apache.commons.lang3.reflect.FieldUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.Before;
@@ -147,16 +149,6 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
         PowerMockito.when(tldbClientRx.setAccessControlContext(any(TLAuthzTokenClient.class), anyBoolean(), anySet())).thenReturn(tldbClientRx);
         PowerMockito.when(tldbClientRx.initProcessorChain()).thenReturn(tldbClientRx);
 
-        PrefixLookupManagerVertex prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);
-        PowerMockito.when(prefixLookupManager.resolvePrefix(any(), any()))
-                .thenAnswer(inv -> {
-                    HeadersInternalRequestHeaderV2 hdr = inv.getArgument(0);
-                    String appName = hdr.getContext().getAppName();
-                    return Single.just(Pair.of(hdr, appName + ":"));
-                });
-
-        PrefixLookupRegistry.setPrefixLookupManager(prefixLookupManager);
-
         MPFConfigRetriever mpfConfigRetriever = Mockito.mock(MPFConfigRetriever.class);
         when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString()))
                 .thenReturn(Single.just(MPFBaseUtil.getMockAppMessageInfo()));
@@ -198,6 +190,9 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
         defaultConfig.put("initialOwner", "test");
         defaultConfig.put("initialInternalDataSpace", "test");
         defaultConfig.put("initialOutboundDataSpace", "test");
+        defaultConfig.put("moduleHealthcheck",
+                com.tracelink.dnp.utils.parser.JsonObject.mapFrom(new ModuleHealthCheckConfig().withMilliSecondFrequency(50))
+                .orElse(new com.tracelink.dnp.utils.parser.JsonObject()));
 
         moduleContext = createModuleContext();
 
@@ -212,7 +207,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
 
         coreVertx = new io.vertx.reactivex.core.Vertx(vertx);
         TLDBDelegatorsCache.getInstance().init(new io.vertx.reactivex.core.Vertx(vertx));
-        contextLogger = PowerMockito.mock(ContextLogger.class);
+        contextLogger = UnitTestUtils.createUnitTestLogger(getClass());
 
         jsVerticleDelegate = PowerMockito.spy(new DnpApplicationVerticleDelegateJs(parentVerticle));
         jsVerticleDelegate.initialize(moduleContext)
@@ -221,10 +216,17 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
 
         var pool = createGraalContextPool(contextLogger);
         PowerMockito.doReturn(pool).when(jsVerticleDelegate, "createGraalContextPool", anyString());
+
+        // Clearing the ApplicationHealthCheck INSTANCE in case it was already initialized.
+        Try.run(() -> FieldUtils.writeDeclaredStaticField(ApplicationHealthCheck.class, "INSTANCE", null, true));
+        ApplicationHealthCheck.init(vertx, contextLogger, 60000L);
     }
 
     @After
     public void afterEach() {
+        jsVerticleDelegate.onStop()
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS);
         parentVerticle.rxStop()
                 .test()
                 .awaitDone(10, TimeUnit.SECONDS);
@@ -277,10 +279,15 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS);
 
+        TestUtils.sleep(100);
+
         // the jsVerticleDelegate.onStartup has to call the onStartup of each module.
         // module-qe onStartup function invokes context.transport(), so to verify onStartup was called we check
         // the context.
         Mockito.verify(dnpContextJsSpy.get(), Mockito.times(1)).transport();
+
+        // Verify health check has happened at least once
+        Mockito.verify(dnpContextJsSpy.get(), Mockito.atLeastOnce()).solution();
 
         // Test onConfigChange
         Map<String, Object> config = Map.of(
@@ -743,13 +750,12 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
                     return Single.just(Pair.of(hdr, moduleContext.getPrefix()));
                 });
 
-        PrefixLookupRegistry.setPrefixLookupManager(prefixLookupManager);
-
         DnpContextBuilder contextBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.JS)
                 .withModuleContext(moduleContext)
                 .withHeader(createRequestHeader(eventInputName))
                 .withLogger(contextLogger)
                 .withConfig(defaultConfig)
+                .withPrefixLookupManager(prefixLookupManager)
                 .withVertx(jsVerticleDelegate.getVertex());
 
         return EventClientImplTest.createClient(contextBuilder);

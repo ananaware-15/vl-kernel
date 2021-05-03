@@ -78,6 +78,8 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
                                 .withLicensePlate(defaultLogger.getLicensePlate())
                                 .withVaultKeyLoader(parent.vaultKeyLoader)
                                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
+                                .withPrefixLookupManagerVertex(parent.getPrefixLookupManager())
+                                .withPolicyVerifier(parent.getPolicyVerifier())
                                 .buildNonRx(parent.moduleContext.getPrefix()));
     }
 

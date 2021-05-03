@@ -453,7 +453,9 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .withModuleContext(parent.moduleContext)
                 .withLicensePlate(defaultLogger.getLicensePlate())
                 .withVaultKeyLoader(parent.vaultKeyLoader)
-                .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap());
+                .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
+                .withPolicyVerifier(parent.getPolicyVerifier())
+                .withPrefixLookupManagerVertex(parent.getPrefixLookupManager());
     }
 
     /**

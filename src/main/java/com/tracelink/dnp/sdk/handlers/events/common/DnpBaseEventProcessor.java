@@ -25,6 +25,7 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -36,6 +37,7 @@ import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
@@ -110,6 +112,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private final String prefix;
     protected final VaultKeyLoader vaultKeyLoader;
     protected final Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
+    protected PrefixLookupManagerVertex prefixLookupManagerVertex;
+    protected PolicyVerifier policyVerifier;
 
     private final String className;
     private MessageConsumer<String> messageConsumer;
@@ -124,6 +128,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         this.defaultLogger = createLogger(builder.getLicensePlate());
         this.vaultKeyLoader = builder.getVaultKeyLoader();
         this.memcachedClientDelegateMap = builder.getMemcachedClientDelegateMap();
+        this.policyVerifier = builder.getPolicyVerifier();
+        this.prefixLookupManagerVertex =  builder.getPrefixLookupManager();
 
         this.className = getClass().getSimpleName();
         this.eventBus = vertx.eventBus();
@@ -135,7 +141,9 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .withVertx(vertx)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(builder.getVaultKeyLoader())
-                .withLogger(defaultLogger);
+                .withLogger(defaultLogger)
+                .withPolicyVerifier(policyVerifier)
+                .withPrefixLookupManager(prefixLookupManagerVertex);
         this.eventUtils = new EventUtils(ctxBuilder);
 
 

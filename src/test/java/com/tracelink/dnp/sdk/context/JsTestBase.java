@@ -21,7 +21,6 @@ import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.LocalFileSystem;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
@@ -131,11 +130,10 @@ public class JsTestBase extends ContextTestHelper {
         when(prefixLookupManager.resolvePrefix(any(), any()))
                 .thenAnswer(inv -> {
                     HeadersInternalRequestHeaderV2 hdr = inv.getArgument(0);
+                    System.out.println(hdr.getEventName());
                     String appName = hdr.getContext().getAppName();
                     return Single.just(Pair.of(hdr, appName + ":"));
                 });
-
-        PrefixLookupRegistry.setPrefixLookupManager(prefixLookupManager);
 
         TLDBDelegatorsCache.getInstance().init(vertx);
 
@@ -156,6 +154,7 @@ public class JsTestBase extends ContextTestHelper {
                 .withLogger(contextLogger)
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
+                .withPrefixLookupManager(prefixLookupManager)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .buildRx()
                 .blockingGet();

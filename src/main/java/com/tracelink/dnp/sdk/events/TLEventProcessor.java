@@ -29,6 +29,7 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.DefaultContext;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -41,6 +42,7 @@ import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
@@ -113,6 +115,8 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject>
     private Counter processEventFailed;
     private Timer processEventTimer;
     private VaultKeyLoader vaultKeyLoader;
+    private PrefixLookupManagerVertex prefixLookupManagerVertex;
+    private PolicyVerifier policyVerifier;
 
     private static final ParseContext PARSE_CONTEXT;
 
@@ -152,11 +156,15 @@ public class TLEventProcessor<T extends TLObject, V extends TLObject>
         this.exceptionUtils = new ErrorHandlingUtils(defaultLogger);
         this.businessContextCfg = parseBusinessContextConfiguration(this.moduleConfigMap);
         this.vaultKeyLoader = builder.getVaultKeyLoader();
+        this.prefixLookupManagerVertex = builder.getPrefixLookupManager();
+        this.policyVerifier = builder.getPolicyVerifier();
 
         DnpContextBuilder ctxBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withVertx(vertx)
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(builder.getVaultKeyLoader())
+                .withPrefixLookupManager(prefixLookupManagerVertex)
+                .withPolicyVerifier(policyVerifier)
                 .withLogger(defaultLogger);
         this.eventUtils = new EventUtils(ctxBuilder);
 

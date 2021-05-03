@@ -2,9 +2,11 @@ package com.tracelink.dnp.sdk.events;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.events.impl.EventHandlerData;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -21,6 +23,8 @@ public class TLEventProcessorBuilder {
     private String licensePlate;
     private ModuleContext moduleContext;
     private VaultKeyLoader vaultKeyLoader;
+    private PolicyVerifier policyVerifier;
+    private PrefixLookupManagerVertex prefixLookupManagerVertex;
 
     TLEventProcessorBuilder() {
     }
@@ -52,6 +56,17 @@ public class TLEventProcessorBuilder {
 
     public TLEventProcessorBuilder withModuleContext(ModuleContext moduleContext) {
         this.moduleContext = moduleContext;
+        return this;
+    }
+
+    public TLEventProcessorBuilder withPolicyVerifier(PolicyVerifier policyVerifier) {
+        this.policyVerifier = policyVerifier;
+        return this;
+    }
+
+    public TLEventProcessorBuilder withPrefixLookupManagerVertex(
+            PrefixLookupManagerVertex prefixLookupManagerVertex) {
+        this.prefixLookupManagerVertex = prefixLookupManagerVertex;
         return this;
     }
 
@@ -87,7 +102,9 @@ public class TLEventProcessorBuilder {
                 .withVertx(vertx)
                 .withLicensePlate(licensePlate)
                 .withModuleContext(moduleContext)
-                .withVaultKeyLoader(vaultKeyLoader);
+                .withVaultKeyLoader(vaultKeyLoader)
+                .withPrefixLookupManagerVertex(prefixLookupManagerVertex)
+                .withPolicyVerifier(policyVerifier);
 
         var tlEventProcessor = new TLEventProcessor<>(builder, moduleConfiguration);
 

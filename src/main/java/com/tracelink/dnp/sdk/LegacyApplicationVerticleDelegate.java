@@ -316,6 +316,8 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                 .withModuleContext(parent.moduleContext)
                 .withLicensePlate(defaultLogger.getLicensePlate())
                 .withVaultKeyLoader(parent.getVaultKeyLoader())
+                .withPrefixLookupManagerVertex(parent.getPrefixLookupManager())
+                .withPolicyVerifier(parent.getPolicyVerifier())
                 .build()
                 .doOnSuccess(eventProcessors::add)
                 .flatMap(TLEventProcessor::register)

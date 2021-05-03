@@ -52,6 +52,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private LegacyApplicationVerticleDelegate legacyDelegate;
     private final List<InternalDelegate> internalDelegates = Collections.synchronizedList(new ArrayList<>());
     protected VaultKeyLoader vaultKeyLoader = null;
+    private PolicyVerifier policyVerifier;
     private final Map<WVCacheConfigurationSettings, MemcachedClientDelegate>
             memcachedClientDelegateMap = Maps.newConcurrentMap();
     private MPFMessagePipelineManagerRegistry pipelineManagerRegistry = new MPFMessagePipelineManagerRegistry();
@@ -70,6 +71,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     protected Vertx getRxVertx() {
         return vertx;
+    }
+
+    protected PolicyVerifier getPolicyVerifier() {
+        return policyVerifier;
     }
 
     public VaultKeyLoader getVaultKeyLoader() {
@@ -145,7 +150,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     @Override
     public Completable registerConsumers() {
-        PolicyVerifier.init(vertx, baseLogger);
+        policyVerifier = new PolicyVerifier(vertx, baseLogger);
 
         TitleBanner.logSection(baseLogger, "REGISTER EVENTS/MESSAGES");
 

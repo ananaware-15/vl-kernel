@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.health.check;
 
 import com.tracelink.dnp.utils.functional.Try;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.vertx.core.Handler;
 import io.vertx.core.Promise;
 import io.vertx.core.Vertx;
@@ -8,8 +9,10 @@ import io.vertx.core.VertxOptions;
 import io.vertx.core.json.JsonObject;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
+import io.vertx.micrometer.backends.BackendRegistries;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.junit.Test;
+import org.mockito.Mockito;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -21,10 +24,10 @@ public class ApplicationHealthCheckTest {
 
     @Test
     public void isHealthy() {
-        MicrometerMetricsOptions micrometerMetricsOptions =
-                new MicrometerMetricsOptions()
-                        .setPrometheusOptions(new VertxPrometheusOptions().setEnabled(true))
-                        .setEnabled(true);
+        MicrometerMetricsOptions micrometerMetricsOptions = new MicrometerMetricsOptions()
+                .setPrometheusOptions(new VertxPrometheusOptions().setEnabled(true))
+                .setEnabled(true);
+        BackendRegistries.setupBackend(micrometerMetricsOptions);
 
         VertxOptions options = new VertxOptions().setMetricsOptions(micrometerMetricsOptions);
 

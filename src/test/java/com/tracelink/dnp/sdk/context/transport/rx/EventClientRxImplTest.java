@@ -15,7 +15,6 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.redisclient.exception.KeyNotFoundException;
 import io.reactivex.Single;
@@ -105,7 +104,7 @@ public class EventClientRxImplTest {
                     return Single.just(Pair.of(hdr, appName + ":"));
                 });
 
-        PrefixLookupRegistry.setPrefixLookupManager(prefixLookupManager);
+
 
         defaultConfig = new JsonObject();
         defaultConfig.put("initialOwner", "test");
@@ -121,6 +120,7 @@ public class EventClientRxImplTest {
                 .withHeader(header)
                 .withLogger(logger)
                 .withModuleContext(moduleContext)
+                .withPrefixLookupManager(prefixLookupManager)
                 .withVertx(vertx);
     }
 

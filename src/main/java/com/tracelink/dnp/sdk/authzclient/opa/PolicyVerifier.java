@@ -22,35 +22,18 @@ import java.util.stream.Collectors;
 
 public class PolicyVerifier {
     private static final String OPA_RESPONSE_KEY = "result";
-    private static PolicyVerifier INSTANCE;
     private final ContextLogger logger;
     private final TLOpaClient opaClient;
     private InternalVerifier internalVerifier;
-    private static boolean initialized = false;
 
     /**
-     * @param opa    the opa client
+     * @param vertx  vertx Instance
      * @param logger the logger
      */
-    private PolicyVerifier(TLOpaClient opa, ContextLogger logger) {
+    public PolicyVerifier(Vertx vertx, ContextLogger logger) {
         this.logger = logger;
-        opaClient = opa;
+        opaClient = new TLOpaClient(vertx);
         this.internalVerifier = new StartupVerifier(this);
-    }
-
-    /**
-     * @param vertx  the vertex
-     * @param logger the logger
-     */
-    public static synchronized void init(Vertx vertx, ContextLogger logger) {
-        if (!initialized) {
-            INSTANCE = new PolicyVerifier(new TLOpaClient(vertx), logger);
-            initialized = true;
-        }
-    }
-
-    public static PolicyVerifier getInstance() {
-        return INSTANCE;
     }
 
     public Single<Boolean> verify(DnpOpaInput opaInputJson, String solutionId, String... policyNames) {

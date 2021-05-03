@@ -8,7 +8,6 @@
 
 package com.tracelink.dnp.sdk.mpf.consume;
 
-import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
@@ -31,7 +30,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -70,7 +69,7 @@ public class MPFConsumer {
     private final ModuleContext moduleContext;
     private final ContextLogger contextLogger;
     private final MPFConsumerConfig config;
-    private final PrefixLookupManager prefixLookupManager;
+    private final PrefixLookupManagerVertex prefixLookupManager;
     private final MPFConfigRetriever mpfConfigRetriever;
     private final TLMessageHandlerRegistry messageHandlerRegistry;
     private KafkaConsumer kafkaConsumer;
@@ -95,13 +94,14 @@ public class MPFConsumer {
      * @param contextReqs            Required objects to create a context
      */
     public MPFConsumer(Vertx vertx, ModuleContext moduleContext, TLMessageHandlerRegistry messageHandlerRegistry,
-                       ContextLogger contextLogger, MPFConsumerConfig config, MPFContextReqsCarrier contextReqs) {
+                       ContextLogger contextLogger, MPFConsumerConfig config,
+                       MPFContextReqsCarrier contextReqs) {
         this.vertx = vertx;
         this.moduleContext = moduleContext;
         this.messageHandlerRegistry = messageHandlerRegistry;
         this.contextLogger = contextLogger;
         this.config = config;
-        this.prefixLookupManager = PrefixLookupRegistry.getPrefixLookupManager();
+        this.prefixLookupManager = contextReqs.getPrefixLookupManager();
         this.mpfConfigRetriever = MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever();
         this.mpfs3Helper = new MPFS3HelperImpl(contextLogger, moduleContext, vertx);
         this.errorMessageType = MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName());

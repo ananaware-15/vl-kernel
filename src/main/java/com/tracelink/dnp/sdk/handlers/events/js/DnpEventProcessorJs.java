@@ -127,6 +127,8 @@ public class DnpEventProcessorJs
                 .withVertx(vertx)
                 .withVaultKeyLoader(vaultKeyLoader)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
+                .withPrefixLookupManager(prefixLookupManagerVertex)
+                .withPolicyVerifier(policyVerifier)
                 .buildJs();
     }
 

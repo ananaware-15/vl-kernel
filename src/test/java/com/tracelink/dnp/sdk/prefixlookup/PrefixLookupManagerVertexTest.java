@@ -44,7 +44,7 @@ public class PrefixLookupManagerVertexTest {
     private static final String REDIS_ROUTERING_HASH = "GLOBAL_ROUTERING_TABLE";
     private static final String REDIS_MESSAGE_ROUTERING_HASH = "GLOBAL_MESSAGE_ROUTING_TABLE";
     private static final String KEY_NOT_FOUND_ERROR = "Key not found";
-    private static PrefixLookupManager prefixLookupManager;
+    private static PrefixLookupManagerVertex prefixLookupManager;
     private static Vertx vertx;
 
     @Mock

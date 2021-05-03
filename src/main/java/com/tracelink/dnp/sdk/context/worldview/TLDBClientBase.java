@@ -26,6 +26,7 @@ import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChain;
 import com.tracelink.wv.utils.schema.SchemaRegistryInfo;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.collections4.map.HashedMap;
 import org.apache.commons.lang3.tuple.MutablePair;
 import org.apache.commons.lang3.tuple.Pair;

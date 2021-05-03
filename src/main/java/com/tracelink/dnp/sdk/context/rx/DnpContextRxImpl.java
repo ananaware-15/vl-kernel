@@ -323,7 +323,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                         moduleContext.isLinking(),
                         moduleContext.getLinkingOff(),
                         dnpContextRx.log(),
-                        true));
+                        false));
 
         return new S3ClientRxFactory(bldr).createClient();
     }

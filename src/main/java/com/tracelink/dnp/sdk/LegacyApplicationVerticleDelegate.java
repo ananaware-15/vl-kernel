@@ -79,6 +79,8 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                 .withVaultKeyLoader(parent.getVaultKeyLoader())
                 .withHeader(createStartupHeaders(parent.moduleContext,
                         com.tracelink.dnp.utils.parser.JsonObject.of(parent.moduleContext.getConfigMap())))
+                .withPrefixLookupManager(parent.getPrefixLookupManager())
+                .withPolicyVerifier(parent.getPolicyVerifier())
                 .withLogger(defaultLogger);
 
         EventUtils eventUtils = new EventUtils(builder);
@@ -316,6 +318,8 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                 .withModuleContext(parent.moduleContext)
                 .withLicensePlate(defaultLogger.getLicensePlate())
                 .withVaultKeyLoader(parent.getVaultKeyLoader())
+                .withPrefixLookupManagerVertex(parent.getPrefixLookupManager())
+                .withPolicyVerifier(parent.getPolicyVerifier())
                 .build()
                 .doOnSuccess(eventProcessors::add)
                 .flatMap(TLEventProcessor::register)

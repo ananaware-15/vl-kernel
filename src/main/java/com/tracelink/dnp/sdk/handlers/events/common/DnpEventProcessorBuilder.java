@@ -4,6 +4,7 @@ import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.FileMonitor;
 import com.tracelink.dnp.sdk.graal.GraalContext;
@@ -15,6 +16,7 @@ import com.tracelink.dnp.sdk.handlers.events.proxy.DnpProxyEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.models.js.EventHandler;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
@@ -44,6 +46,8 @@ public class DnpEventProcessorBuilder {
     private VaultKeyLoader vaultKeyLoader;
     private Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
     private String prefix;
+    private PolicyVerifier policyVerifier;
+    private PrefixLookupManagerVertex prefixLookupManagerVertex;
 
     /**
      * Construct a new builder for the given event handler.
@@ -138,6 +142,17 @@ public class DnpEventProcessorBuilder {
         return this;
     }
 
+    public DnpEventProcessorBuilder withPolicyVerifier(PolicyVerifier policyVerifier) {
+        this.policyVerifier = policyVerifier;
+        return this;
+    }
+
+    public DnpEventProcessorBuilder withPrefixLookupManagerVertex(
+            PrefixLookupManagerVertex prefixLookupManagerVertex) {
+        this.prefixLookupManagerVertex = prefixLookupManagerVertex;
+        return this;
+    }
+
     public Vertx getVertx() {
         return vertx;
     }
@@ -184,6 +199,14 @@ public class DnpEventProcessorBuilder {
 
     public String getPrefix() {
         return prefix;
+    }
+
+    public PolicyVerifier getPolicyVerifier() {
+        return policyVerifier;
+    }
+
+    public PrefixLookupManagerVertex getPrefixLookupManager() {
+        return prefixLookupManagerVertex;
     }
 
     /**

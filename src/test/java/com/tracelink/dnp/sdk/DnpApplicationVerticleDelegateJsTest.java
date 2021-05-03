@@ -44,7 +44,6 @@ import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.JsUtils;
@@ -147,16 +146,6 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
         PowerMockito.when(tldbClientRx.setRedisClient(any())).thenReturn(tldbClientRx);
         PowerMockito.when(tldbClientRx.setAccessControlContext(any(TLAuthzTokenClient.class), anyBoolean(), anySet())).thenReturn(tldbClientRx);
         PowerMockito.when(tldbClientRx.initProcessorChain()).thenReturn(tldbClientRx);
-
-        PrefixLookupManagerVertex prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);
-        PowerMockito.when(prefixLookupManager.resolvePrefix(any(), any()))
-                .thenAnswer(inv -> {
-                    HeadersInternalRequestHeaderV2 hdr = inv.getArgument(0);
-                    String appName = hdr.getContext().getAppName();
-                    return Single.just(Pair.of(hdr, appName + ":"));
-                });
-
-        PrefixLookupRegistry.setPrefixLookupManager(prefixLookupManager);
 
         MPFConfigRetriever mpfConfigRetriever = Mockito.mock(MPFConfigRetriever.class);
         when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString()))
@@ -687,15 +676,14 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
                     return Single.just(Pair.of(hdr, moduleContext.getPrefix()));
                 });
 
-        PrefixLookupRegistry.setPrefixLookupManager(prefixLookupManager);
-
         DnpContextBuilder contextBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.JS)
                 .withModuleContext(moduleContext)
                 .withHeader(createRequestHeader(eventInputName))
                 .withLogger(contextLogger)
                 .withConfig(defaultConfig)
                 .withVertx(jsVerticleDelegate.getVertex())
-                .withJsContextPoolSupplier(this::getGraalContextPoolForHandler);
+                .withJsContextPoolSupplier(this::getGraalContextPoolForHandler)
+                .withPrefixLookupManager(prefixLookupManager);
 
         return EventClientImplTest.createClient(contextBuilder);
     }

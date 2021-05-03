@@ -1,5 +1,8 @@
 package com.tracelink.dnp.sdk.utils;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -8,12 +11,21 @@ import io.reactivex.schedulers.Schedulers;
 import io.reactivex.subjects.CompletableSubject;
 import io.reactivex.subjects.MaybeSubject;
 import io.reactivex.subjects.SingleSubject;
+import io.vertx.core.impl.VertxThread;
 
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.concurrent.CompletionStage;
 
 public class ScheduledRxUtils {
+
+    private static final ContextLogger LOGGER;
+
+    static {
+        LogLicensePlate plate = new LogLicensePlate("");
+        LOGGER = Utils.createLogger(GlobalConstants.STARTUP_EVENTNAME, GlobalConstants.STARTUP_DATASPACE,
+                GlobalConstants.LOGGER_OWNER_ID, ScheduledRxUtils.class, plate.get(), null);
+    }
 
     /**
      * Function for converting CompletableFuture to Single.
@@ -86,8 +98,8 @@ public class ScheduledRxUtils {
      * @return Try
      */
     public static <T> Try<T> tryFromSingle(Single<T> single) {
-        return Try.of(() -> single.subscribeOn(Schedulers.io()))
-                .map(Single::blockingGet)
+        return checkThread()
+                .map(() -> single.subscribeOn(Schedulers.io()).blockingGet())
                 .mapException(ex -> Optional.ofNullable(ex.getCause()).orElse(ex));
     }
 
@@ -98,7 +110,29 @@ public class ScheduledRxUtils {
      * @return Try
      */
     public static Try<Void> tryFromCompletable(Completable completable) {
-        return Try.run(() -> completable.subscribeOn(Schedulers.io()).blockingAwait())
+        return checkThread()
+                .andThen(() -> completable.subscribeOn(Schedulers.io()).blockingAwait())
                 .mapException(ex -> Optional.ofNullable(ex.getCause()).orElse(ex));
+    }
+
+    private static Try<Void> checkThread() {
+        Thread thread = currentThread();
+        if (thread instanceof VertxThread) {
+            VertxThread vertxThread = (VertxThread) thread;
+            if (!vertxThread.isWorker()) {
+                // TODO Send an alert or something that will get peoples' attention
+                var ex = new InternalServerErrorException("Operation would block. "
+                        + "tryFromSingle/tryFromCompletable needs to be called from non-event-thread.");
+                LOGGER.error("Thread " + thread.getName() + " would block", ex);
+                return Try.failure(ex);
+            }
+        }
+
+        return Try.success(null);
+    }
+
+    // Separate method because Thread.class can't be static mocked
+    private static Thread currentThread() {
+        return Thread.currentThread();
     }
 }

@@ -53,6 +53,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     protected VaultKeyLoader vaultKeyLoader = null;
 
     private final List<InternalDelegate> internalDelegates = Collections.synchronizedList(new ArrayList<>());
+    private PolicyVerifier policyVerifier;
     private final Map<WVCacheConfigurationSettings, MemcachedClientDelegate>
             memcachedClientDelegateMap = Maps.newConcurrentMap();
 
@@ -78,6 +79,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     protected ContextPoolConductor getContextPoolConductor() {
         return contextPoolConductor;
+    }
+
+    protected PolicyVerifier getPolicyVerifier() {
+        return policyVerifier;
     }
 
     public VaultKeyLoader getVaultKeyLoader() {
@@ -153,7 +158,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     @Override
     public Completable registerConsumers() {
-        PolicyVerifier.init(vertx, baseLogger);
+        policyVerifier = new PolicyVerifier(vertx, baseLogger);
 
         baseLogger.info("Creating ContextPoolConductor");
         contextPoolConductor = new ContextPoolConductor(vertx, moduleContext, baseLogger);

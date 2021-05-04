@@ -92,8 +92,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({Context.class, Clients.class, MPFS3HelperImpl.class, TLAuthzTokenFactory.class, VaultKeyLoader.class
-        , PolicyVerifier.class})
+@PrepareForTest({Context.class, Clients.class, MPFS3HelperImpl.class, TLAuthzTokenFactory.class, VaultKeyLoader.class})
 public class MPFS3HelperTest {
 
     private static final String MOCK_DEPLOYMENT_ID = "mockDeploymentId";

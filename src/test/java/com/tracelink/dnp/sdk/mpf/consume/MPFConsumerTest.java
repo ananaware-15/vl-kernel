@@ -173,7 +173,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
         TLDBDelegatorsCache.class, ClassLoader.class, TLAuthzTokenFactory.class,
         TLAuthzClient.class, EventUtils.class, DnpContextRxImpl.class, TimerClientRxImpl.class,
         TransportClientRxImpl.class, KafkaProducer.class, KafkaConsumer.class, Producer.class,
-        PrefixLookupManagerVertex.class, VaultKeyLoader.class, PolicyVerifier.class,
+        PrefixLookupManagerVertex.class, VaultKeyLoader.class,
         TLDecidersRepo.class, SolutionIdCache.class, SMClientRxFactory.class, JsonSchemaManager.class})
 public class MPFConsumerTest extends MPFTestBaseHelper {
 

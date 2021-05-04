@@ -9,7 +9,7 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
-import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
@@ -18,26 +18,22 @@ import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
 import com.tracelink.dnp.pojos.common.transitionresponsev1.CommonTransitionResponseV1;
 import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
 import com.tracelink.dnp.pojos.workflowmanager.actiontransitionmessagev1.WorkflowManagerActionTransitionMessageV1;
-import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsresponsev1.GetNextWorkflowStateTransitionResponseData;
 import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsresponsev1.NextTransition;
 import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsresponsev1.WorkflowManagerGetNextWorkflowStateTransitionsResponseV1;
 import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsv2.GetNextWorkflowStateTransitionRequestData;
 import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsv2.WorkflowManagerGetNextWorkflowStateTransitionsV2;
-import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.ActionGetTransitionActionsResponseData;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.WorkflowManagerGetTransitionActionsResponseV1;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsv1.ActionGetTransitionActionsRequestData;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsv1.WorkflowManagerGetTransitionActionsV1;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1.CodeSnippetTypeDefinition;
-import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1.GetTransitionConditionsResponseData;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1.WorkflowManagerGetTransitionConditionsResponseV1;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv1.GetTransitionConditionsData;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv1.TransitionFromStateTypeDefinition;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv1.TransitionToStateTypeDefinition;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv1.WorkflowManagerGetTransitionConditionsV1;
-import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.Transition;
-import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.WorkflowManagerReadWorkflowVersionResponseV1;
-import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionv1.WorkflowManagerReadWorkflowVersionV1;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.redisclient.exception.KeyNotFoundException;
 import com.tracelink.wv.common.util.json.JsonAttributes;
 
 import org.apache.commons.lang3.StringUtils;
@@ -45,9 +41,6 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.jetbrains.annotations.NotNull;
 
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Optional;
 import java.util.stream.Collectors;
 
 import io.reactivex.Completable;
@@ -68,6 +61,7 @@ public class TLDBWorkflowHelper {
     private static final String GET_CONDITION_JS = "workflow-manager:get-transition-conditions:v1";
     private static final String GET_TRANSITION_JS = "workflow-manager:get-transition-actions:v1";
     private static final String INVALID_TRANSITION = "Invalid transition";
+    private static final String REDIS_WORKFLOW_VERSION_HASH = "GLOBAL_WORKFLOW_VERSION";
 
 
     /**
@@ -347,13 +341,15 @@ public class TLDBWorkflowHelper {
      * @param context        Context for making requests
      * @param bypassWorkflow true if workflow operations should be bypassed
      * @param condition      populated with information used for a transition
+     * @param redisClient    context for redis interactions
      * @return True if validation for begin state passed
      */
     public static Single<String> beginTransition(String json,
-                                                  DnpContextRx context, boolean bypassWorkflow,
-                                                  CommonConditionV1 condition) {
+                                                 DnpContextRx context, boolean bypassWorkflow,
+                                                 CommonConditionV1 condition,
+                                                 RedisClient redisClient) {
         context.log().debug("Are we bypassing workflow: " + bypassWorkflow);
-        return bypassWorkflow ? Single.just(json) : handleBeginTransition(json, context, condition);
+        return bypassWorkflow ? Single.just(json) : handleBeginTransition(json, context, condition, redisClient);
     }
 
     /**
@@ -362,13 +358,50 @@ public class TLDBWorkflowHelper {
      * @param json      object being saved
      * @param context   Context for making requests
      * @param condition populated with information used for a transition
+     * @param redisClient client for redis interactions
      * @return Updated json body with transition
      */
     private static Single<String> handleBeginTransition(String json, DnpContextRx context,
-                                                        CommonConditionV1 condition) {
+                                                        CommonConditionV1 condition,
+                                                        RedisClient redisClient) {
         return JsonObject.fromJson(json).toSingle()
-                .flatMap(newObject -> populateFirstTransition(json, newObject, context, condition));
+            .flatMap(newObject -> workflowExistsInRedis(context, redisClient, newObject)
+                .onErrorResumeNext(err -> {
+                    String cacheKey = newObject.getString(JsonAttributes.CONTEXTUAL_OWNER_ID) + ":"
+                            + newObject.getString(JsonAttributes.OBJECT_TYPE);
+                    if (err instanceof KeyNotFoundException) {
+                        context.log().debug("Workflow not found in cache, skipping workflow processing for: "
+                                + cacheKey);
+                        return Single.just("");
+                    } else {
+                        context.log().error("Failed to get workflow version for: " + cacheKey);
+                        return Single.error(
+                            new InternalServerErrorException("Failed to retrieve workflow version from redis"));
+                    }
+                })
+                .flatMap(workflowVersion -> StringUtils.isEmpty(workflowVersion)
+                    ? Single.just(json) : populateFirstTransition(json, newObject, context, condition)));
     }
+
+    /**
+     * Checks redis for existence of workflow version.
+     *
+     * @param context     - dnp context
+     * @param redisClient - wrapper for common logic for redis
+     * @param newObject   - new object
+     * @return workflow version id
+     */
+    private static Single<String> workflowExistsInRedis(DnpContextRx context,
+                                                        RedisClient redisClient,
+                                                        JsonObject newObject) {
+        context.log().debug("Searching for workflow version in cache for: "
+                + newObject.getString(JsonAttributes.CONTEXTUAL_OWNER_ID) + ":"
+                + newObject.getString(JsonAttributes.OBJECT_TYPE));
+        return redisClient.rxGetHashFieldValue(REDIS_WORKFLOW_VERSION_HASH,
+            context.headers().event().contextualOwner() + ":" + newObject
+                .getString(JsonAttributes.OBJECT_TYPE));
+    }
+
 
     /**
      * Populate transition information from the Begin state, save the first state on the object.
@@ -383,6 +416,9 @@ public class TLDBWorkflowHelper {
                                                           JsonObject newObject,
                                                           DnpContextRx context,
                                                           CommonConditionV1 condition) {
+        context.log().debug("Workflow was found in cache, proceeding with workflow processing for "
+                + newObject.getString(JsonAttributes.CONTEXTUAL_OWNER_ID) + ":"
+                + newObject.getString(JsonAttributes.OBJECT_TYPE));
         return getFirstStateInWorkflow(context, json, newObject, condition)
                 .flatMap(response -> {
                     if (response.getData() != null) {

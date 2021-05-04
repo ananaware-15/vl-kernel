@@ -164,6 +164,8 @@ public class MPFMessageControllerBuilder {
                 //  to support memcache client
                 .withMemcachedClientDelegateMap(new ConcurrentHashMap<>())
                 .withMpfContext(mpfContext)
+                .withPolicyVerifier(contextReqs.getPolicyVerifier())
+                .withPrefixLookupManager(contextReqs.getPrefixLookupManager())
                 .build();
     }
 

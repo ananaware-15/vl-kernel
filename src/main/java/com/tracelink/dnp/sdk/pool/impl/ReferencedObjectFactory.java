@@ -1,13 +1,12 @@
 package com.tracelink.dnp.sdk.pool.impl;
 
-import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import org.apache.commons.pool2.BasePooledObjectFactory;
 import org.apache.commons.pool2.PooledObject;
 import org.apache.commons.pool2.impl.DefaultPooledObject;
 
 import java.util.function.Supplier;
 
-public class ReferencedObjectFactory<T> extends BasePooledObjectFactory<ReferencedObject<T>> {
+public class ReferencedObjectFactory<T> extends BasePooledObjectFactory<ReferencedObjectImpl<T>> {
 
     private final GenericReferencedObjectPoolImpl<T> owningPool;
     private final Supplier<T> objectSupplier;
@@ -18,12 +17,12 @@ public class ReferencedObjectFactory<T> extends BasePooledObjectFactory<Referenc
     }
 
     @Override
-    public ReferencedObject<T> create() throws Exception {
+    public ReferencedObjectImpl<T> create() throws Exception {
         return new ReferencedObjectImpl<>(owningPool, objectSupplier.get());
     }
 
     @Override
-    public PooledObject<ReferencedObject<T>> wrap(ReferencedObject<T> obj) {
+    public PooledObject<ReferencedObjectImpl<T>> wrap(ReferencedObjectImpl<T> obj) {
         return new DefaultPooledObject<>(obj);
     }
 }

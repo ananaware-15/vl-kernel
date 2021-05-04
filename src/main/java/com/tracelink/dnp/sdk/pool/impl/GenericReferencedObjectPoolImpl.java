@@ -21,7 +21,7 @@ public class GenericReferencedObjectPoolImpl<T> implements GenericReferencedObje
 
     private final String name;
     private final ContextLogger contextLogger;
-    private final GenericObjectPool<ReferencedObject<T>> objectPool;
+    private final GenericObjectPool<ReferencedObjectImpl<T>> objectPool;
 
     /**
      * Construct GenericReferencedObjectPoolImpl.
@@ -36,7 +36,7 @@ public class GenericReferencedObjectPoolImpl<T> implements GenericReferencedObje
         contextLogger = builder.getLogger();
 
         var factory = new ReferencedObjectFactory<>(this, builder.getObjectSupplier());
-        objectPool = new GenericObjectPool<ReferencedObject<T>>(
+        objectPool = new GenericObjectPool<ReferencedObjectImpl<T>>(
                 factory,
                 builder.getPoolConfig(),
                 builder.getAbandonedConfig());
@@ -87,7 +87,7 @@ public class GenericReferencedObjectPoolImpl<T> implements GenericReferencedObje
     public Try<ReferencedObject<T>> borrowObject(ContextLogger logger) {
         ContextLogger theLogger = Optional.ofNullable(logger).orElse(contextLogger);
         return Try.of(() -> objectPool.borrowObject(BORROW_BLOCK_TIMEOUT_MS))
-                .onSuccess(obj -> ((ReferencedObjectImpl<T>) obj).init(theLogger))
+                .map(obj -> obj.activate(theLogger))
                 .onSuccess(obj -> theLogger.trace("Pool [{}] borrowed [{}]", name, obj.hashCode()))
                 .onFailure(ex -> theLogger.error("Failed to borrow from pool [" + name + "]", ex))
                 .mapException(ex -> new ServiceTemporaryUnavailableException(
@@ -108,8 +108,8 @@ public class GenericReferencedObjectPoolImpl<T> implements GenericReferencedObje
         );
     }
 
-    void returnObject(ReferencedObject<T> obj, ContextLogger logger) {
-        ContextLogger theLogger = Optional.ofNullable(logger).orElse(contextLogger);
+    void returnObject(ReferencedObjectImpl<T> obj) {
+        ContextLogger theLogger = Optional.ofNullable(obj.logger()).orElse(contextLogger);
         Try.run(() -> objectPool.returnObject(obj))
                 .onSuccess(() -> theLogger.trace("Pool [{}] returned [{}]", name, obj.hashCode()))
                 .onFailure(ex -> theLogger.error("Failed to return object to pool [" + name + "]", ex));

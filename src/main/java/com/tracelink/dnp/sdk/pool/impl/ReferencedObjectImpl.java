@@ -35,15 +35,20 @@ public class ReferencedObjectImpl<T> implements ReferencedObject<T> {
     @Override
     public boolean release() {
         if (refCount.decrementAndGet() == 0) {
-            owningPool.returnObject(this, logger);
+            owningPool.returnObject(this);
             logger = null;
         }
 
         return refCount() <= 0;
     }
 
-    void init(ContextLogger logger) {
+    ReferencedObject<T> activate(ContextLogger logger) {
         this.logger = logger;
         refCount.set(1);
+        return this;
+    }
+
+    ContextLogger logger() {
+        return logger;
     }
 }

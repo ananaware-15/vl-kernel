@@ -243,6 +243,7 @@ public class TLDBWorkflowHelper {
     private static Single<Pair<Boolean, WriteResult>> startTransition(CommonConditionV1 condition,
                                                                       DnpContextRx context,
                                                                       WriteResult result) {
+        condition.getData().setPayloadRef(result.documents().get(0).payload());
         return invokeTransitionMessage(condition, context)
                 .andThen(executeTransitionActionJavaScript(condition, context))
                 .andThen(invokeTransitionHandler(condition, context, result));

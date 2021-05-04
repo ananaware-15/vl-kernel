@@ -924,6 +924,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         dataNodeWithProcessNetworkId.put(PROCESS_NETWORK_ID, processNetworkId);
                         jsonObject.put(JsonAttributes.DATA, dataNodeWithProcessNetworkId);
                     }
+
+                    if (!hasAccess(keyRelative, metadata)) {
+                        throw accessDeniedException();
+                    }
                     return convertMetadataKeysToSnakeCase(metadata);
                 })
                 // get byte array of the object to store on S3

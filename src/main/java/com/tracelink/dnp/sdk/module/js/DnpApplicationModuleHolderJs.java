@@ -108,6 +108,12 @@ public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
     }
 
     @Override
+    public Completable onHealthCheck(TLContext context) {
+        return getContext(context).flatMapCompletable(jsModule::onHealthCheck)
+                .doOnError(ex -> context.log().error("Error while executing onHealthCheck of " + appModuleName, ex));
+    }
+
+    @Override
     public String toString() {
         return "Application Module: " + appModuleName;
     }
@@ -120,8 +126,9 @@ public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
         private static final String ON_START_FUNC = "onStart";
         private static final String ON_CONFIG_FUNC = "onConfigChange";
         private static final String ON_FINISH_FUNC = "onFinish";
+        private static final String ON_HEALTH_CHECK_FUNC = "onHealthCheck";
         private static final List<String> DEFAULT_FUNC_EXPORTS =
-                Lists.newArrayList(ON_START_FUNC, ON_CONFIG_FUNC, ON_FINISH_FUNC);
+                Lists.newArrayList(ON_START_FUNC, ON_CONFIG_FUNC, ON_FINISH_FUNC, ON_HEALTH_CHECK_FUNC);
 
         /**
          * Construct JsModule.
@@ -158,6 +165,14 @@ public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
             return Single.just(name)
                     .map(poolSupplier::apply)
                     .flatMap(pool -> asyncExecute(pool, dnpContextJs, ON_FINISH_FUNC, dnpContextJs))
+                    .onErrorResumeNext(this::ignoreUnsupportedOperationException)
+                    .ignoreElement();
+        }
+
+        public Completable onHealthCheck(DnpContextJs dnpContextJs) {
+            return Single.just(name)
+                    .map(poolSupplier::apply)
+                    .flatMap(pool -> asyncExecute(pool, dnpContextJs, ON_HEALTH_CHECK_FUNC, dnpContextJs))
                     .onErrorResumeNext(this::ignoreUnsupportedOperationException)
                     .ignoreElement();
         }

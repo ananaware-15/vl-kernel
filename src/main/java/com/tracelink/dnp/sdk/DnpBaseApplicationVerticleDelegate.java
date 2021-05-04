@@ -17,6 +17,8 @@ import com.tracelink.dnp.sdk.handlers.events.proxy.ProxyEventHandlerRx;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.transitions.CommonTransitionEventHandler;
+import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
+import com.tracelink.dnp.sdk.health.check.HealthCheck;
 import com.tracelink.dnp.sdk.models.ProxyEvent;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
@@ -31,11 +33,15 @@ import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
+import io.vertx.circuitbreaker.CircuitBreakerOptions;
+import io.vertx.core.Handler;
+import io.vertx.core.Promise;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.utils.AccessControlUtils.initModuleAccessControlContext;
@@ -43,6 +49,7 @@ import static com.tracelink.dnp.sdk.utils.AccessControlUtils.initModuleAccessCon
 abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     TLContext startupContext;
     private final TLMessagePipelineManager messagePipelineManager;
+    private ModuleHealthCheck moduleHealthCheck;
 
     DnpBaseApplicationVerticleDelegate(TLApplicationVerticle parent) {
         super(parent);
@@ -360,7 +367,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         return CollectionUtils.isEmpty(scannerResults.getMessageHandlers())
                 ? Completable.complete()
                 : messagePipelineManager.start(new MPFContextReqsCarrier(parent.getVaultKeyLoader(),
-                parent.getPrefixLookupManager()))
+                parent.getPrefixLookupManager(), parent.getPolicyVerifier()))
                 .doOnError(err -> defaultLogger.error("Fail to start message pipeline manager", err))
                 .doOnComplete(() -> defaultLogger.info("Successfully start the message pipeline"));
     }
@@ -376,13 +383,13 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .peek(moduleHolder -> defaultLogger.info("Starting {}", moduleHolder.toString()))
                 .map(moduleHolder -> startModule(moduleHolder)
                         .doOnError(ex -> defaultLogger.error("Failed to start " + getType()
-                                + " " + moduleHolder.toString(), ex))
+                                + " " + moduleHolder, ex))
                         .andThen(Completable.defer(() -> createAndRegisterModuleHealthCheck(moduleHolder)
                                 .doOnError(ex ->
                                         defaultLogger.error("Failed to create or start health check on "
-                                                + getType() + " " + moduleHolder.toString(), ex))
+                                                + getType() + " " + moduleHolder, ex))
                                 .doOnComplete(() -> defaultLogger.info("Successfully started health check on "
-                                        + getType() + " " + moduleHolder.toString())))))
+                                        + getType() + " " + moduleHolder)))))
                 .collect(Collectors.toList());
 
         return Completable.merge(appStarters)
@@ -433,11 +440,33 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     }
 
     private Completable createAndRegisterModuleHealthCheck(TLApplicationModuleHolder moduleHolder) {
-        return moduleHolder.createAndRegisterHealthCheck(startupContext, parent.moduleContext);
+        CircuitBreakerOptions circuitBreakerOptions = new CircuitBreakerOptions();
+        circuitBreakerOptions.setMaxFailures(parent.moduleContext.getModuleHealthcheck().getMaxFailures());
+        circuitBreakerOptions.setTimeout(parent.moduleContext.getModuleHealthcheck().getTimeout());
+
+        return Completable.fromRunnable(() -> {
+            HealthCheck.HealthCheckConfigs<?> configs = new HealthCheck.HealthCheckConfigs<>()
+                    .withName(parent.moduleContext.getModuleName())
+                    .withId(parent.moduleContext.moduleHash())
+                    .withMillisecondsFrequency(parent.moduleContext.getModuleHealthcheck().getMilliSecondFrequency())
+                    .withCircuitBreakerOptions(circuitBreakerOptions)
+                    .withVertx(parent.getVertx());
+            moduleHealthCheck = new ModuleHealthCheck(configs, startupContext, parent.moduleContext, moduleHolder);
+            ApplicationHealthCheck.register(moduleHealthCheck);
+        });
+    }
+
+    private Completable unregisterModuleHealthCheck() {
+        return Completable.fromRunnable(() -> {
+            if (Objects.nonNull(moduleHealthCheck)) {
+                ApplicationHealthCheck.unregister(moduleHealthCheck);
+            }
+        });
     }
 
     private Completable stopModule(TLApplicationModuleHolder moduleHolder) {
-        return moduleHolder.onFinish(startupContext);
+        return unregisterModuleHealthCheck()
+                .andThen(Completable.defer(() -> moduleHolder.onFinish(startupContext)));
     }
 
     /**
@@ -509,4 +538,50 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     protected boolean transitionMapsEmpty(CommonEventHandlerHelper helper) {
         return helper.getTransitions().isEmpty();
     }
+
+    private static class ModuleHealthCheck extends HealthCheck<Void> {
+        protected final TLContext context;
+        protected final TLApplicationModuleHolder holder;
+        protected final ModuleContext moduleContext;
+
+        /**
+         * @param configs the configurations for this HealthCheck.
+         */
+        ModuleHealthCheck(HealthCheckConfigs<?> configs,
+                          TLContext context,
+                          ModuleContext moduleContext,
+                          TLApplicationModuleHolder holder) {
+            super(configs);
+            this.context = context;
+            this.moduleContext = moduleContext;
+            this.holder = holder;
+        }
+
+        /**
+         * Gets the health check status.
+         * @return Json Object containing the health check status information.
+         */
+        @Override
+        public io.vertx.core.json.JsonObject getHealthCheckStatus() {
+            io.vertx.core.json.JsonObject healthStatus = super.getHealthCheckStatus();
+
+            healthStatus.put("manifestId", this.moduleContext.getManifestId());
+            healthStatus.put("appversionId", this.moduleContext.getAppversionId());
+            healthStatus.put("appName", this.moduleContext.getAppName());
+            healthStatus.put("applicationId", this.moduleContext.getApplicationId());
+            healthStatus.put("moduleName", this.moduleContext.getModuleName());
+            healthStatus.put("moduleType", this.moduleContext.getModuleType());
+
+            return healthStatus;
+        }
+
+        @Override
+        protected Handler<Promise<Void>> getCheckCommand() {
+            return voidPromise -> holder.onHealthCheck(this.context)
+                    .doOnComplete(voidPromise::complete)
+                    .doOnError(voidPromise::fail)
+                    .subscribe();
+        }
+    }
+
 }

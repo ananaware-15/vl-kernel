@@ -34,7 +34,7 @@ public class DnpApplicationModuleHolderTest {
     @Test
     public void testDoHealthCheckSucceeded() {
         DnpApplicationModuleHolder goodAppModule = new DnpApplicationModuleHolder(new GoodApplicationModule());
-        goodAppModule.doHealthCheck(dnpContextNonRx)
+        goodAppModule.onHealthCheck(dnpContextNonRx)
                 .andThen(Completable
                         .fromAction(() -> dnpContextNonRx.log().info("Executed doHealthCheck DnpApplicationModuleHolder")))
                 .test()
@@ -44,7 +44,7 @@ public class DnpApplicationModuleHolderTest {
     @Test
     public void testDoHealthCheckFailed() {
         DnpApplicationModuleHolder badAppModule = new DnpApplicationModuleHolder(new BadApplicationModule());
-        badAppModule.doHealthCheck(dnpContextNonRx)
+        badAppModule.onHealthCheck(dnpContextNonRx)
                 .andThen(Completable
                         .fromAction(() -> {
                             throw new Exception("Healthcheck should have failed");

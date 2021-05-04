@@ -23,6 +23,7 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.ModuleHealthCheckConfig;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.transport.EventClientImplTest;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
@@ -49,6 +50,7 @@ import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
@@ -61,6 +63,7 @@ import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang3.reflect.FieldUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.Before;
@@ -188,6 +191,9 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
         defaultConfig.put("initialOwner", "test");
         defaultConfig.put("initialInternalDataSpace", "test");
         defaultConfig.put("initialOutboundDataSpace", "test");
+        defaultConfig.put("moduleHealthcheck",
+                com.tracelink.dnp.utils.parser.JsonObject.mapFrom(new ModuleHealthCheckConfig().withMilliSecondFrequency(50))
+                .orElse(new com.tracelink.dnp.utils.parser.JsonObject()));
 
         moduleContext = createModuleContext();
 
@@ -210,16 +216,22 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
 
         coreVertx = new io.vertx.reactivex.core.Vertx(vertx);
         TLDBDelegatorsCache.getInstance().init(new io.vertx.reactivex.core.Vertx(vertx));
-        contextLogger = PowerMockito.mock(ContextLogger.class);
+        contextLogger = UnitTestUtils.createUnitTestLogger(getClass());
 
         jsVerticleDelegate = PowerMockito.spy(new DnpApplicationVerticleDelegateJs(parentVerticle));
         jsVerticleDelegate.initialize(moduleContext)
                 .test()
                 .assertNoErrors();
+        // Clearing the ApplicationHealthCheck INSTANCE in case it was already initialized.
+        Try.run(() -> FieldUtils.writeDeclaredStaticField(ApplicationHealthCheck.class, "INSTANCE", null, true));
+        ApplicationHealthCheck.init(vertx, contextLogger, 60000L);
     }
 
     @After
     public void afterEach() {
+        jsVerticleDelegate.onStop()
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS);
         parentVerticle.rxStop()
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS);
@@ -272,10 +284,15 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS);
 
+        TestUtils.sleep(100);
+
         // the jsVerticleDelegate.onStartup has to call the onStartup of each module.
         // module-qe onStartup function invokes context.transport(), so to verify onStartup was called we check
         // the context.
         Mockito.verify(dnpContextJsSpy.get(), Mockito.times(1)).transport();
+
+        // Verify health check has happened at least once
+        Mockito.verify(dnpContextJsSpy.get(), Mockito.atLeastOnce()).solution();
 
         // Test onConfigChange
         Map<String, Object> config = Map.of(

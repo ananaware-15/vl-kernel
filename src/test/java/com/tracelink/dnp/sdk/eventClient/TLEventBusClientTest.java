@@ -46,7 +46,6 @@ import org.apache.curator.test.TestingServer;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mockito;
@@ -161,7 +160,7 @@ public class TLEventBusClientTest {
 
         MPFConfigRetrieverRegistry.getInstance().init(vertx);
         ProducerRegistry.getInstance().init(vertx);
-        ApplicationHealthCheck.init(vertx.getDelegate(), 60000L);
+        ApplicationHealthCheck.init(vertx.getDelegate(), contextLogger, 60000L);
 
         prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);
         when(prefixLookupManager.resolvePrefix(any(), any()))

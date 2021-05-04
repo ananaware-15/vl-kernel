@@ -342,7 +342,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         return CollectionUtils.isEmpty(scannerResults.getMessageHandlers())
                 ? Completable.complete()
                 : messagePipelineManager.start(new MPFContextReqsCarrier(parent.getVaultKeyLoader(),
-                parent.getPrefixLookupManager()))
+                parent.getPrefixLookupManager(), parent.getPolicyVerifier()))
                 .doOnError(err -> defaultLogger.error("Fail to start message pipeline manager", err))
                 .doOnComplete(() -> defaultLogger.info("Successfully start the message pipeline"));
     }

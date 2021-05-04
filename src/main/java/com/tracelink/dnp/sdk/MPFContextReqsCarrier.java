@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk;
 
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 
 /**
@@ -11,16 +12,20 @@ import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 public class MPFContextReqsCarrier {
     private VaultKeyLoader vaultKeyLoader;
     private PrefixLookupManagerVertex prefixLookupManager;
+    private PolicyVerifier policyVerifier;
 
     /**
      * Instantiates a new MPF context carrier.
      *
      * @param vaultKeyLoader The vault key loader
+     * @param policyVerifier policy Verifier instance
      * @param prefixLookupManager prefixLookupManager
      */
-    public MPFContextReqsCarrier(VaultKeyLoader vaultKeyLoader, PrefixLookupManagerVertex prefixLookupManager) {
+    public MPFContextReqsCarrier(VaultKeyLoader vaultKeyLoader, PrefixLookupManagerVertex prefixLookupManager,
+                                 PolicyVerifier policyVerifier) {
         this.vaultKeyLoader = vaultKeyLoader;
         this.prefixLookupManager = prefixLookupManager;
+        this.policyVerifier = policyVerifier;
     }
 
     /**
@@ -47,6 +52,14 @@ public class MPFContextReqsCarrier {
      */
     public PrefixLookupManagerVertex getPrefixLookupManager() {
         return prefixLookupManager;
+    }
+
+    /**
+     * Gets Policy Verifier Instance
+     * @return the prefix lookup Manager instance
+     */
+    public PolicyVerifier getPolicyVerifier() {
+        return policyVerifier;
     }
 
     /**

@@ -1,9 +1,11 @@
 package com.tracelink.dnp.sdk.graal.pool;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.sdk.context.JsTestBase;
+import com.tracelink.dnp.sdk.graal.ESModuleIO;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalContextPool;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
@@ -11,8 +13,8 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import org.graalvm.polyglot.Source;
+import org.graalvm.polyglot.Value;
 import org.junit.Before;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -22,8 +24,8 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
-import java.nio.file.Files;
-import java.nio.file.Paths;
+import java.nio.file.Path;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -52,7 +54,7 @@ public class StandardContextPoolTest extends JsTestBase {
     public void beforeEach() throws Exception {
         super.beforeEach();
 
-        contextLogger = PowerMockito.mock(ContextLogger.class);
+        contextLogger = PowerMockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
         graalEngine = new GraalEngine(vertx, contextLogger);
 
         DefaultMetricRegistry metricRegistry = PowerMockito.mock(DefaultMetricRegistry.class);
@@ -111,7 +113,6 @@ public class StandardContextPoolTest extends JsTestBase {
     }
 
     @Test
-    @Ignore
     public void testReuseContext() throws Throwable {
         GraalContextPool pool = createPool();
 
@@ -125,6 +126,7 @@ public class StandardContextPoolTest extends JsTestBase {
 
         // Return context to pool
         pool.returnContext(context);
+        Thread.sleep(1100);
 
         // Re-borrow context for handler-2
         contextTry = pool.borrowContext();
@@ -137,6 +139,7 @@ public class StandardContextPoolTest extends JsTestBase {
 
         // Return context to pool
         pool.returnContext(context);
+        Thread.sleep(1100);
 
         // Re-borrow context for handler-1 again
         contextTry = pool.borrowContext();
@@ -197,10 +200,11 @@ public class StandardContextPoolTest extends JsTestBase {
     private String executeHandler(GraalContext context, String scriptName) throws Throwable {
         return Try.ofNullable(getSource(scriptName))
                 .map(context::eval)
-                .map(val -> context.getBindings(JsUtils.LANG).getMember("handleEvent"))
+                .map(val -> val.getMember("handleEvent"))
                 .filter(Objects::nonNull)
-                .map(val -> val.execute())
+                .map(Value::execute)
                 .map(val -> val.as(Map.class))
+                .peek(map -> contextLogger.info("Now from {} it's [{}]", scriptName, map.get("now")))
                 .map(map -> map.get("message"))
                 .map(Object::toString)
                 .orElseThrow(ex -> ex);
@@ -208,10 +212,19 @@ public class StandardContextPoolTest extends JsTestBase {
 
     private Source getSource(String scriptName) {
         return sourceMap.computeIfAbsent(scriptName, name -> {
-            String scriptLocation = scriptLocationBase + scriptName;
-            return Try.of(() -> Paths.get(scriptLocation))
-                    .mapTry(Files::readString)
-                    .map(source -> Source.create(JsUtils.LANG, source))
+            Path filePath = Path.of(scriptLocationBase, scriptName).toAbsolutePath().normalize();
+            return Try.success(filePath.toString())
+                    .flatMap(filename -> ESModuleIO.adaptFile(filename, Collections.singletonList("handleEvent")))
+                    .mapTry(pair -> {
+                        String contentType = scriptName.endsWith(".mjs")
+                                ? "application/javascript+module"
+                                : "application/javascript";
+
+                        return Source.newBuilder(JsUtils.LANG, pair.getRight(), pair.getLeft())
+                                .name(pair.getLeft())
+                                .mimeType(contentType)
+                                .build();
+                    })
                     .getOrElseGet(ex -> null);
         });
     }

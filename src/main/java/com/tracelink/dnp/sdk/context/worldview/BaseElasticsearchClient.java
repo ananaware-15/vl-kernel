@@ -531,7 +531,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
     }
 
     private String injectProcessNetworkAccessControl(String schemaId) {
-        return " AND " + schemaId + "." + PROCESS_NETWORK_ID + ":"
+        return " AND " + schemaId.replace(":", "\\:") + "." + PROCESS_NETWORK_ID + ":"
                 + dnpHeaderData.getProcessNetworkId();
     }
 
@@ -541,7 +541,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
 
     private String injectPartnerAccessControl(String schemaId, Set<String> partnerNetworkNodeId) {
-        StringBuilder sb = new StringBuilder(" AND " + schemaId + "." + PARTNER_NETWORK_NODE_ID + ":(");
+        StringBuilder sb = new StringBuilder(" AND " + schemaId.replace(":", "\\:") + "."
+                + PARTNER_NETWORK_NODE_ID + ":(");
         Iterator<String> itr = partnerNetworkNodeId.iterator();
         if (itr.hasNext()) {
             sb.append(itr.next());

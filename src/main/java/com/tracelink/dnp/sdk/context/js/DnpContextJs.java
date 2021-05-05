@@ -85,31 +85,6 @@ public class DnpContextJs implements TLContext {
     /**
      * Initialize the JS DNP Context.
      *
-     * @param context - GraalVM context
-     * @return The current instance, for chaining
-     */
-    public DnpContextJs init(GraalContext context) {
-        try {
-            context.enter();
-
-            context.getBindings(JsUtils.LANG).putMember("log", logger);
-            Source consoleSource = Source.newBuilder(JsUtils.LANG,
-                    loadResource("/js/polyfill/console.js"),
-                    "/js/polyfill/console.js")
-                    .internal(true)
-                    .buildLiteral();
-            context.uncachedEval(consoleSource);
-            this.jsJava.init(context, moduleContext, logger);
-            this.context = context;
-            return this;
-        } finally {
-            context.leave();
-        }
-    }
-
-    /**
-     * Initialize the JS DNP Context.
-     *
      * @param contextRef - Referenced GraalVM context
      * @return The current instance, for chaining
      */

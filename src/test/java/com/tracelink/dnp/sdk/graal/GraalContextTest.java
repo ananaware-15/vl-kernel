@@ -32,6 +32,7 @@ import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -105,6 +106,7 @@ public class GraalContextTest extends JsTestBase {
 
         GenericReferencedObjectPool<GraalContext> pool = PowerMockito.mock(GenericReferencedObjectPool.class);
         PowerMockito.when(pool.borrowObject()).thenReturn(Try.success(refObject));
+        PowerMockito.when(pool.borrowObject(any(ContextLogger.class))).thenReturn(Try.success(refObject));
 
         return pool;
     }

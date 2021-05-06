@@ -124,8 +124,20 @@
 
         <dependency>
             <groupId>com.tracelink</groupId>
+            <artifactId>lib-redis</artifactId>
+            <version>2.7.2</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>ch.qos.logback</groupId>
+                    <artifactId>logback-classic</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+
+        <dependency>
+            <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>1.17.0</version>
+            <version>1.17.1</version>
         </dependency>
 
         <dependency>
@@ -158,18 +170,6 @@
                 <exclusion>
                     <groupId>com.tracelink</groupId>
                     <artifactId>api-dnp-java</artifactId>
-                </exclusion>
-            </exclusions>
-        </dependency>
-
-        <dependency>
-            <groupId>com.tracelink</groupId>
-            <artifactId>lib-redis</artifactId>
-            <version>2.7.0</version>
-            <exclusions>
-                <exclusion>
-                    <groupId>ch.qos.logback</groupId>
-                    <artifactId>logback-classic</artifactId>
                 </exclusion>
             </exclusions>
         </dependency>
@@ -267,7 +267,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-client</artifactId>
-            <version>5.12.4</version>
+            <version>5.12.5</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

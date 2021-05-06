@@ -9,6 +9,7 @@ import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 
 public abstract class BaseWorldviewClient {
 
@@ -63,10 +64,10 @@ public abstract class BaseWorldviewClient {
     protected <T> Maybe<T> wrapInMetricsMaybe(Maybe<T> action, WorldviewMetricsEnum metric) {
         return Maybe.fromCallable(io.micrometer.core.instrument.Timer::start)
                 .flatMap(sample ->
-                        action.doFinally(() -> {
+                        action.doOnEvent((val, ex) -> {
                             sample.stop(worldviewMetricRegistry.getTimer(metric).get());
                             worldviewMetricRegistry.getCounter(metric).get().increment();
-                        }));
+                        })).observeOn(Schedulers.io());
     }
 
     /**
@@ -80,10 +81,10 @@ public abstract class BaseWorldviewClient {
     protected <T> Single<T> wrapInMetricsSingle(Single<T> action, WorldviewMetricsEnum metric) {
         return Single.fromCallable(io.micrometer.core.instrument.Timer::start)
                 .flatMap(sample ->
-                        action.doFinally(() -> {
+                        action.doOnEvent((val, ex) -> {
                             sample.stop(worldviewMetricRegistry.getTimer(metric).get());
                             worldviewMetricRegistry.getCounter(metric).get().increment();
-                        }));
+                        })).observeOn(Schedulers.io());
     }
 
     /**
@@ -96,10 +97,9 @@ public abstract class BaseWorldviewClient {
     protected Completable wrapInMetricsCompletable(Completable action, WorldviewMetricsEnum metric) {
         return Single.fromCallable(io.micrometer.core.instrument.Timer::start)
                 .flatMapCompletable(sample ->
-                        action.doFinally(() -> {
+                        action.doOnEvent(ex -> {
                             sample.stop(worldviewMetricRegistry.getTimer(metric).get());
                             worldviewMetricRegistry.getCounter(metric).get().increment();
-                        }));
+                        })).observeOn(Schedulers.io());
     }
-
 }

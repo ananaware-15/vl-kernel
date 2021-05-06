@@ -116,11 +116,6 @@ public class WvAccessControls {
             return true;
         }
 
-        // TODO: Remove this logic once all the data have been migrated to have ownerId metadata
-        if (isNull(accessControlFields.get(OWNER_ID))) {
-            return true;
-        }
-
         var requestAccessControlBuilder =
                 RequestAccessControl.builder(targetObjectId,
                         dnpHeaderData.getOwnerId(),
@@ -178,10 +173,10 @@ public class WvAccessControls {
 
     private String logObjectContent(ObjectWriter ow, Object object) {
         try {
-            return String.format("S3AccessControl: {}: {}",
+            return String.format("S3AccessControl: %s: %s",
                     object.getClass().getSimpleName(), ow.writeValueAsString(object));
         } catch (JsonProcessingException e) {
-            return String.format("Failed to print {}: {}",
+            return String.format("Failed to print %s: %s",
                     object.getClass().getSimpleName(), e.getMessage());
         }
     }

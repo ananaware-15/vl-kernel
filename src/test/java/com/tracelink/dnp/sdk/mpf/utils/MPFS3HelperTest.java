@@ -18,6 +18,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -36,6 +37,7 @@ import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryEntryInternal;
 import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryInternal;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryInternal;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -70,6 +72,7 @@ import java.util.Map;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl.S3_RETURNED_EMPTY_RESPONSE;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
@@ -112,12 +115,14 @@ public class MPFS3HelperTest {
     public static final String LOCALIZATION_CODE = "localizationCode";
     public static final String OWNER_ID = "ownerId";
     public static final String NETWORK_NODE_ID = "networkNodeId";
+    private static final String PREFIX = "prefix";
     private static String messageProcessingId = "123456789";
     int historySize = 2;
     int stackSize = 2;
 
     private static ModuleContext moduleContext;
     private static Maybe<TLContext> contextMaybe;
+    private static PrefixLookupManagerVertex prefixLookupManager;
     private static ContextLogger contextLogger;
     private static MPFS3HelperImpl mpfs3Helper;
     private static MPFS3HelperImpl spiedMpfs3Helper;
@@ -181,8 +186,12 @@ public class MPFS3HelperTest {
 
         TLAuthzTokenClient mockTokenClient = mock(TLAuthzTokenClient.class);
         when(mockFactory.getTokenClient(any())).thenReturn(Single.just(mockTokenClient));
+        prefixLookupManager = mock(PrefixLookupManagerVertex.class);
+        when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
+                anyString(), anyBoolean())).thenReturn(Single.just(PREFIX));
 
-        contextReqs = new MPFContextReqsCarrier(mock(VaultKeyLoader.class));
+        contextReqs = new MPFContextReqsCarrier(mock(VaultKeyLoader.class), prefixLookupManager,
+                mock(PolicyVerifier.class));
 
         contextMaybe = Maybe.fromSingle(Single.just(contextMock));
 

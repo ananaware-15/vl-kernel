@@ -14,7 +14,7 @@ import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.FileMonitor;
-import com.tracelink.dnp.sdk.graal.GraalContextPool;
+import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
@@ -23,6 +23,7 @@ import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextJs;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
+import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
@@ -59,7 +60,7 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     protected final TLNotificationMessageHandlerRx notificationMessageHandlerRx;
     protected final MessageHandlerType messageHandlerType;
     protected final MessageHandler jsMessageHandlerInfo;
-    protected final Function<String, GraalContextPool> jsContextPoolSupplier;
+    protected final Function<String, GenericReferencedObjectPool<GraalContext>> jsContextPoolSupplier;
     protected final FileMonitor fileMonitor;
 
     DnpBaseMessageProcessor(DnpMessageProcessorBuilder builder) {

@@ -36,6 +36,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.TLAuthzClient;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
@@ -65,7 +66,7 @@ import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLDecidersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
@@ -172,7 +173,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
         TLDBDelegatorsCache.class, ClassLoader.class, TLAuthzTokenFactory.class,
         TLAuthzClient.class, EventUtils.class, DnpContextRxImpl.class, TimerClientRxImpl.class,
         TransportClientRxImpl.class, KafkaProducer.class, KafkaConsumer.class, Producer.class,
-        PrefixLookupRegistry.class, VaultKeyLoader.class,
+        PrefixLookupManagerVertex.class, VaultKeyLoader.class,
         TLDecidersRepo.class, SolutionIdCache.class, SMClientRxFactory.class, JsonSchemaManager.class})
 public class MPFConsumerTest extends MPFTestBaseHelper {
 
@@ -185,7 +186,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
     private static MPFS3HelperImpl mpfs3HelperImpl;
 
     private static ProducerRegistry producerRegistry;
-    private static PrefixLookupManager prefixLookupManager;
+    private static PrefixLookupManagerVertex prefixLookupManager;
     private static TLMessageHandlerRegistry handlerRegistry;
     private static WorldviewClientRxImpl worldviewClientRxImpl;
     private static WorldviewClientRxImpl.WALRxClientBuilder walRxClientBuilder;
@@ -374,12 +375,9 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
 
         s3ClientRx = mock(S3ClientRxImpl.class);
 
-        prefixLookupManager = mock(PrefixLookupManager.class);
+        prefixLookupManager = mock(PrefixLookupManagerVertex.class);
         when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
                 anyString(), anyBoolean())).thenReturn(Single.just(PREFIX));
-
-        mockStatic(PrefixLookupRegistry.class);
-        when(PrefixLookupRegistry.getPrefixLookupManager()).thenReturn(prefixLookupManager);
 
         mpfs3HelperImpl = mock(MPFS3HelperImpl.class);
         MPFKafkaMessageInternal kafkaMessageInternal = createMockDeciderMPFKafkaMessageInternal();
@@ -426,7 +424,8 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         mockStatic(ProducerRegistry.class);
         when(ProducerRegistry.getInstance()).thenReturn(producerRegistry);
 
-        contextReqs = new MPFContextReqsCarrier(mock(VaultKeyLoader.class));
+        contextReqs = new MPFContextReqsCarrier(mock(VaultKeyLoader.class), prefixLookupManager,
+                mock(PolicyVerifier.class));
 
         Set<String> topicsToPoll = new HashSet<>(Collections.singletonList(TOPIC));
         MPFConsumer.MPFConsumerConfig consumerConfig = new MPFConsumer.MPFConsumerConfig()

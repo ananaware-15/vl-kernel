@@ -153,7 +153,8 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
         DnpContextBuilder builder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withVertx(vertx)
                 .withModuleContext(buildModuleContext())
-                .withLogger(contextLogger);
+                .withLogger(contextLogger)
+                .withJsContextPoolSupplier(this::getGraalContextPoolForHandler);
         return new JavaScriptClientRxImpl(builder);
     }
 }

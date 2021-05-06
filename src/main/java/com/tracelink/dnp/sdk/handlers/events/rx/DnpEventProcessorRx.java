@@ -92,6 +92,8 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
                 .withVaultKeyLoader(vaultKeyLoader)
                 .withVertx(vertx)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
+                .withPolicyVerifier(policyVerifier)
+                .withPrefixLookupManager(prefixLookupManagerVertex)
                 .build();
     }
 

@@ -15,6 +15,7 @@ import java.util.Map;
 public class DnpPolicyClientRxImpl implements PolicyClientRx {
     private final DnpOpaInput dnpOpaInput;
     private final SolutionClient solutionClient;
+    private final PolicyVerifier policyVerifier;
 
     /**
      * @param builder           context builder
@@ -28,18 +29,19 @@ public class DnpPolicyClientRxImpl implements PolicyClientRx {
         HeadersInternalRequestHeaderV2 headers = builder.getHeader();
         Map<String, Object> moduleConfig = builder.getModuleContext().getConfigMap();
         this.dnpOpaInput = DnpOpaInput.generate(tokenJson, headers, moduleConfig);
+        this.policyVerifier = builder.getPolicyVerifier();
         this.solutionClient = solutionClient;
     }
 
     @Override
     public Single<Boolean> verify(String policyName) {
-        return PolicyVerifier.getInstance().verify(this.dnpOpaInput, this.solutionClient.id(), policyName);
+        return policyVerifier.verify(this.dnpOpaInput, this.solutionClient.id(), policyName);
     }
 
     @Override
     public Single<Boolean> verify(String policyName, JsonObject jsonObject) {
         DnpOpaInput dnpOpaInputWithData = DnpOpaInput.generate(this.dnpOpaInput, jsonObject);
-        return PolicyVerifier.getInstance().verify(dnpOpaInputWithData, this.solutionClient.id(), policyName);
+        return policyVerifier.verify(dnpOpaInputWithData, this.solutionClient.id(), policyName);
     }
 
     @Override

@@ -46,14 +46,14 @@ public class DnpPolicyClientRxImpl implements PolicyClientRx {
 
     @Override
     public Single<JsonObject> evaluate(String policyName) {
-        return PolicyVerifier.getInstance().evaluate(this.dnpOpaInput, this.solutionClient.id(), policyName)
+        return policyVerifier.evaluate(this.dnpOpaInput, this.solutionClient.id(), policyName)
                 .map(jsonobject -> com.tracelink.dnp.utils.parser.JsonObject.of(jsonobject.getMap()));
     }
 
     @Override
     public Single<JsonObject> evaluate(String policyName, JsonObject data) {
         DnpOpaInput dnpOpaInputWithData = DnpOpaInput.generate(this.dnpOpaInput, data);
-        return PolicyVerifier.getInstance().evaluate(dnpOpaInputWithData, this.solutionClient.id(), policyName)
+        return policyVerifier.evaluate(dnpOpaInputWithData, this.solutionClient.id(), policyName)
                 .map(jsonobject -> com.tracelink.dnp.utils.parser.JsonObject.of(jsonobject.getMap()));
     }
 }

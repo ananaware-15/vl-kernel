@@ -119,7 +119,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>2.28.0-integration-TLNK-26297-policyClient-evaluate-SNAPSHOT</version>
+            <version>2.28.0</version>
         </dependency>
 
         <dependency>

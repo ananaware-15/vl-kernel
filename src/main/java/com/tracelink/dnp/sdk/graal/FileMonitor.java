@@ -85,7 +85,7 @@ public class FileMonitor {
      */
     public void notifyOnUpdate(String filename, UpdateNotificationCallback callback) {
         filename = Path.of(filename).toAbsolutePath().normalize().toString();
-        logger.trace("Adding file '{}' to watch list", filename);
+        logger.info("Adding file '{}' to watch list", filename);
         watchedFiles.put(filename, callback);
     }
 

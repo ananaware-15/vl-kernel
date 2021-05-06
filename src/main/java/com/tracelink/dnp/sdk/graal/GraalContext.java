@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.graal;
 
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Source;

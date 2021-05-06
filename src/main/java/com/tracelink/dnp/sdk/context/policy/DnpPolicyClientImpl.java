@@ -51,20 +51,18 @@ public class DnpPolicyClientImpl implements PolicyClient {
 
     @Override
     public Try<JsonObject> evaluate(String policyName) {
-        return Try.of(() -> policyVerifier.evaluate(this.dnpOpaInput,
-                this.solutionClient.id(),
-                policyName)
-                .map(jsonobject -> com.tracelink.dnp.utils.parser.JsonObject.of(jsonobject.getMap()))
-                .blockingGet());
+        return ScheduledRxUtils.tryFromSingle(policyVerifier.evaluate(dnpOpaInput,
+                solutionClient.id(),
+                policyName))
+                .map(jsonobject -> com.tracelink.dnp.utils.parser.JsonObject.of(jsonobject.getMap()));
     }
 
     @Override
     public Try<JsonObject> evaluate(String policyName, JsonObject data) {
         DnpOpaInput dnpOpaInputWithData = DnpOpaInput.generate(this.dnpOpaInput, data);
-        return Try.of(() -> policyVerifier.evaluate(dnpOpaInputWithData,
-                this.solutionClient.id(),
-                policyName)
-                .map(jsonobject -> com.tracelink.dnp.utils.parser.JsonObject.of(jsonobject.getMap()))
-                .blockingGet());
+        return ScheduledRxUtils.tryFromSingle(policyVerifier.evaluate(dnpOpaInputWithData,
+                solutionClient.id(),
+                policyName))
+                .map(jsonobject -> com.tracelink.dnp.utils.parser.JsonObject.of(jsonobject.getMap()));
     }
 }

@@ -8,7 +8,6 @@ import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
-import org.apache.commons.compress.utils.Lists;
 import org.graalvm.polyglot.TypeLiteral;
 import org.graalvm.polyglot.Value;
 import org.junit.Test;
@@ -42,7 +41,7 @@ public class JsEntityTest extends JsTestBase {
 
     @Test(timeout = TIMEOUT)
     public void asyncExecuteSuccess() {
-        JsEntity jsEntity = createJsEntity("asyncExecute.js", funcName);
+        JsEntity jsEntity = createJsEntity("asyncExecute.js");
         asyncExecuteSuccess(jsEntity, "asyncExec-");
     }
 
@@ -50,7 +49,7 @@ public class JsEntityTest extends JsTestBase {
         String msg = uuid();
         Value event = createEvent(msg);
 
-        jsEntity.asyncExecute(contextPool, dnpContextJs, funcName, event)
+        jsEntity.asyncExecute(getGraalContextPoolForHandler(), dnpContextJs, funcName, event)
                 .doOnSuccess(str -> {
                     assertThat(str, is(not(emptyOrNullString())));
                     Map<String, Object> map =
@@ -63,7 +62,7 @@ public class JsEntityTest extends JsTestBase {
 
     @Test(timeout = TIMEOUT)
     public void asyncExecuteFail() {
-        JsEntity jsEntity = createJsEntity("asyncExecute.js", funcName);
+        JsEntity jsEntity = createJsEntity("asyncExecute.js");
         asyncExecuteFail(jsEntity);
     }
 
@@ -71,7 +70,7 @@ public class JsEntityTest extends JsTestBase {
         String msg = "fail";
         Value event = createEvent(msg);
 
-        jsEntity.asyncExecute(contextPool, dnpContextJs, funcName, event)
+        jsEntity.asyncExecute(getGraalContextPoolForHandler(), dnpContextJs, funcName, event)
                 .doOnError(ex -> {
                     assertThat(ex, is(instanceOf(BadRequestException.class)));
                     assertThat(ex.getMessage(), startsWith("JavaScript error 'Error: fail'"));
@@ -82,7 +81,7 @@ public class JsEntityTest extends JsTestBase {
 
     @Test(timeout = TIMEOUT)
     public void asyncExecuteReject() {
-        JsEntity jsEntity = createJsEntity("asyncExecute.js", funcName);
+        JsEntity jsEntity = createJsEntity("asyncExecute.js");
         asyncExecuteReject(jsEntity);
     }
 
@@ -90,7 +89,7 @@ public class JsEntityTest extends JsTestBase {
         String msg = "reject";
         Value event = createEvent(msg);
 
-        jsEntity.asyncExecute(contextPool, dnpContextJs, funcName, event)
+        jsEntity.asyncExecute(getGraalContextPoolForHandler(), dnpContextJs, funcName, event)
                 .doOnError(ex -> {
                     assertThat(ex, is(instanceOf(BadRequestException.class)));
                     assertThat(ex.getMessage(), startsWith("JavaScript error 'Error: reject'"));
@@ -102,8 +101,8 @@ public class JsEntityTest extends JsTestBase {
     @Test(timeout = TIMEOUT)
     public void loadTest() {
         // This test runs the above tests repeatedly, reusing the same Context over and over
-        JsEntity jsEntity = createJsEntity("execute.js", funcName);
-        JsEntity jsEntityAsync = createJsEntity("asyncExecute.js", funcName);
+        JsEntity jsEntity = createJsEntity("execute.js");
+        JsEntity jsEntityAsync = createJsEntity("asyncExecute.js");
 
         AtomicInteger numExec = new AtomicInteger();
         AtomicInteger numAsyncExec = new AtomicInteger();
@@ -141,7 +140,7 @@ public class JsEntityTest extends JsTestBase {
         assertThat(numExec.get() + numAsyncExec.get(), is(count));
     }
 
-    private JsEntity createJsEntity(String scriptName, String funcName) {
+    private JsEntity createJsEntity(String scriptName) {
         return new JsEntity(scriptLocationBase + scriptName, Collections.singletonList(funcName), moduleContext);
     }
 

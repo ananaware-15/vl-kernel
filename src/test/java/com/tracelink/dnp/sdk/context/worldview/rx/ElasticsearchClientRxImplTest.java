@@ -119,10 +119,10 @@ public class ElasticsearchClientRxImplTest {
     private static org.elasticsearch.client.RestHighLevelClient restHighLevelClient;
     private static io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient restHighLevelClientRx;
     private static ElasticsearchClientRxImpl defaultElasticsearchClientRx;
+    private static ElasticsearchClientRxImpl accessControlDisabledElasticsearchClientRx;
     private static ContextLogger contextLogger;
     private static final Vertx vertx = Vertx.vertx();
     private static SchemaValidator schemaValidator;
-    private static WvAccessControls ownerWvAccessControlsMock;
     private final List<String> defaultData = List.of("/elasticsearch/data/dnpPlayer1.data.json",
             "/elasticsearch/data/dnpPlayer2.data.json",
             "/elasticsearch/data/dnpPlayer3.data.json");
@@ -196,7 +196,7 @@ public class ElasticsearchClientRxImplTest {
         Mockito.when(eventHeaders.ownerId()).thenReturn(defaultOwnerId);
         Mockito.when(eventHeaders.contextualOwner()).thenReturn(defaultContextualOwnerId);
 
-        ownerWvAccessControlsMock = WvAccessControls.create(
+        WvAccessControls ownerWvAccessControlsMock = WvAccessControls.create(
                 WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, null),
                 true,
                 Sets.newHashSet(),
@@ -216,6 +216,22 @@ public class ElasticsearchClientRxImplTest {
                 DnpHeaderDataAdapter.from(eventHeaders),
                 schemaValidator,
                 ownerWvAccessControlsMock,
+                restHighLevelClientRx,
+                restHighLevelClient,
+                worldviewMetricRegistry);
+
+        WvAccessControls disabledWvAccessControlMock = WvAccessControls.create(
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, null),
+                true,
+                Sets.newHashSet(),
+                contextLogger,
+                true
+        );
+
+        accessControlDisabledElasticsearchClientRx = new ElasticsearchClientRxImpl(contextLogger,
+                DnpHeaderDataAdapter.from(eventHeaders),
+                schemaValidator,
+                disabledWvAccessControlMock,
                 restHighLevelClientRx,
                 restHighLevelClient,
                 worldviewMetricRegistry);
@@ -779,7 +795,7 @@ public class ElasticsearchClientRxImplTest {
         ElasticsearchClientRx elasticsearchClientRx = createElasticsearchClient(defaultAppName, defaultDataspace,
                 defaultOwnerId, wvAccessControls, null);
 
-        loadData(elasticsearchClientRx, defaultData);
+        loadData(defaultElasticsearchClientRx, defaultData);
 
         Try<Void> action = Try.run(() -> {
             switch(actionType) {
@@ -796,7 +812,7 @@ public class ElasticsearchClientRxImplTest {
                     break;
             }
         });
-        assertException(action, AccessDeniedException.class, "User doesn't have permission to doc");
+        assertException(action, AccessDeniedException.class, "User doesn't have permission for doc");
         deleteData(defaultElasticsearchClientRx, defaultKeys);
     }
 
@@ -865,7 +881,7 @@ public class ElasticsearchClientRxImplTest {
                     break;
             }
         });
-        assertException(action, AccessDeniedException.class, "User doesn't have permission to doc");
+        assertException(action, AccessDeniedException.class, "User doesn't have permission for doc");
         deleteData(processNetworkId1ElasticsearchClientRx, List.of(compartmentPrefix + "dnpHike_123", compartmentPrefix + "dnpHike_456"));
     }
 
@@ -874,13 +890,13 @@ public class ElasticsearchClientRxImplTest {
         System.out.println("***** " + name.getMethodName() + " *****");
 
         // create data with no processNetworkId
-        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpHike1.data.json"));
+        loadData(accessControlDisabledElasticsearchClientRx, List.of("/elasticsearch/data/dnpHike1.data.json"));
 
         Try<Void> action = Try.run(() -> {
             defaultElasticsearchClientRx.get(ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "dnpHike_123")).blockingGet();
         });
         // access data whose schema contains processNetworkId when there is no processNetworkId in the header failed
-        assertException(action, AccessDeniedException.class, "User doesn't have permission to doc");
+        assertException(action, AccessDeniedException.class, "User doesn't have permission for doc");
 
         WvAccessControls wvAccessControlsMock = WvAccessControls.create(
                 WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, defaultProcessNetworkId),
@@ -930,7 +946,7 @@ public class ElasticsearchClientRxImplTest {
 
     public void testUpdatePartnerNetworkNodeIdWhenEmpty(TLAuthzTokenClient tlAuthzTokenClient) throws InterruptedException {
         // create document with payload that has no partnerNetworkNodeId
-        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpPlayer1.missing_partnerNetworkNodeId.data.json"));
+        loadData(accessControlDisabledElasticsearchClientRx, List.of("/elasticsearch/data/dnpPlayer1.missing_partnerNetworkNodeId.data.json"));
 
         WvAccessControls wvAccessControls = WvAccessControls.create(
                 tlAuthzTokenClient,
@@ -953,13 +969,13 @@ public class ElasticsearchClientRxImplTest {
 
         } else {
             // assert that the data is NOT accessible by the partner
-            assertException(getAction, AccessDeniedException.class, "User doesn't have permission to doc");
+            assertException(getAction, AccessDeniedException.class, "User doesn't have permission for doc");
 
             // update the document with as a partner should throw AccessDeniedException
             Try<Void> updateAction = Try.run(() -> loadData(updateElasticsearchClientRx,
                     List.of("/elasticsearch/data/dnpPlayer1.data.json")));
 
-            assertException(updateAction, AccessDeniedException.class, "User doesn't have permission to doc");
+            assertException(updateAction, AccessDeniedException.class, "User doesn't have permission for doc");
         }
 
         deleteData(defaultElasticsearchClientRx, List.of(compartmentPrefix + "dnpPlayer_00001"));
@@ -1085,6 +1101,24 @@ public class ElasticsearchClientRxImplTest {
     }
 
     @Test
+    public void testIndexDocumentWithNoProcessNetworkMembershipShouldFail() throws Exception {
+        WvAccessControls wvAccessControlsMock1 = WvAccessControls.create(
+                WorldviewClientTestUtil.mockPartnerMemberships(defaultOwnerId, defaultAppName, defaultPartnerNetworkNodeId, null),
+                true,
+                Sets.newHashSet(),
+                contextLogger
+        );
+
+        ElasticsearchClientRx process1ElasticsearchClientRx = createElasticsearchClient(defaultAppName,
+                defaultDataspace, defaultOwnerId, wvAccessControlsMock1, defaultProcessNetworkId);
+
+        var createOperation = Try.of(() -> loadData(process1ElasticsearchClientRx,
+                List.of("/elasticsearch/data/dnpHike1.data.json")));
+
+        assertException(createOperation, AccessDeniedException.class, "User doesn't have permission for doc");
+    }
+
+    @Test
     public void testUpdateExistingDocumentWithIndex() throws Exception {
         System.out.println("***** " + name.getMethodName() + " *****");
         testUpdateDocument(DocWriteRequest.OpType.INDEX);
@@ -1176,7 +1210,7 @@ public class ElasticsearchClientRxImplTest {
                 .update(ESIndexTypeEnum.MUTABLE, updatePayload)
                 .blockingGet());
 
-        assertException(updateOperation, AccessDeniedException.class, "User doesn't have permission to doc");
+        assertException(updateOperation, AccessDeniedException.class, "User doesn't have permission for doc");
         deleteData(processNetworkId1ElasticsearchClientRx, List.of(compartmentPrefix + "dnpHike_123"));
     }
 

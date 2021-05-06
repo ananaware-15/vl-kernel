@@ -5,12 +5,16 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
+import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
+import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -37,7 +41,10 @@ public class DnpContextBuilder {
     private Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
     private Vertx vertx;
     private MPFContext mpfContext;
+    private java.util.function.Function<String, GenericReferencedObjectPool<GraalContext>> jsContextPoolSupplier;
     private RedisClient redisClient;
+    private PrefixLookupManagerVertex prefixLookupManager;
+    private PolicyVerifier policyVerifier;
 
     public enum BuilderType {
         RX,
@@ -105,7 +112,10 @@ public class DnpContextBuilder {
                 .withVertx(getVertx())
                 .withVaultKeyLoader(getVaultKeyLoader())
                 .withMemcachedClientDelegateMap(getMemcachedClientDelegateMap())
-                .withMpfContext(getMpfContext());
+                .withMpfContext(getMpfContext())
+                .withJsContextPoolSupplier(getJsContextPoolSupplier())
+                .withPrefixLookupManager(getPrefixLookupManager())
+                .withPolicyVerifier(getPolicyVerifier());
     }
 
     public JsonObject getConfig() {
@@ -188,8 +198,36 @@ public class DnpContextBuilder {
         return this;
     }
 
+    public DnpContextBuilder withJsContextPoolSupplier(
+            java.util.function.Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
+        this.jsContextPoolSupplier = poolSupplier;
+        return this;
+    }
+
+    public java.util.function.Function<String, GenericReferencedObjectPool<GraalContext>> getJsContextPoolSupplier() {
+        return jsContextPoolSupplier;
+    }
+
     public RedisClient getRedisClient() {
         return redisClient;
+    }
+
+    public PrefixLookupManagerVertex getPrefixLookupManager() {
+        return prefixLookupManager;
+    }
+
+    public DnpContextBuilder withPrefixLookupManager(PrefixLookupManagerVertex prefixLookupManager) {
+        this.prefixLookupManager = prefixLookupManager;
+        return this;
+    }
+
+    public PolicyVerifier getPolicyVerifier() {
+        return policyVerifier;
+    }
+
+    public DnpContextBuilder withPolicyVerifier(PolicyVerifier policyVerifier) {
+        this.policyVerifier = policyVerifier;
+        return this;
     }
 
     /**
@@ -281,6 +319,8 @@ public class DnpContextBuilder {
                 .append(moduleContext, builder.moduleContext)
                 .append(vaultKeyLoader, builder.vaultKeyLoader)
                 .append(vertx, builder.vertx)
+                .append(prefixLookupManager, builder.prefixLookupManager)
+                .append(policyVerifier, builder.policyVerifier)
                 .isEquals();
     }
 
@@ -299,6 +339,8 @@ public class DnpContextBuilder {
                 .append(moduleContext)
                 .append(vaultKeyLoader)
                 .append(vertx)
+                .append(prefixLookupManager)
+                .append(policyVerifier)
                 .toHashCode();
     }
 }

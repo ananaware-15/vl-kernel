@@ -17,7 +17,7 @@ import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.FileMonitor;
-import com.tracelink.dnp.sdk.graal.GraalContextPool;
+import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.handlers.messages.DnpActivityProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.DnpDeciderProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.DnpNotificationProcessor;
@@ -29,6 +29,7 @@ import com.tracelink.dnp.sdk.handlers.messages.rx.DnpActivityProcessorRx;
 import com.tracelink.dnp.sdk.handlers.messages.rx.DnpDeciderProcessorRx;
 import com.tracelink.dnp.sdk.handlers.messages.rx.DnpNotificationProcessorRx;
 import com.tracelink.dnp.sdk.models.js.MessageHandler;
+import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
@@ -58,7 +59,7 @@ public class DnpMessageProcessorBuilder {
     private MessageHandlerType messageHandlerType;
     private ModuleContext moduleContext;
     private MessageHandler jsMessageHandlerInfo;
-    private Function<String, GraalContextPool> jsContextPoolSupplier;
+    private Function<String, GenericReferencedObjectPool<GraalContext>> jsContextPoolSupplier;
     private FileMonitor fileMonitor;
 
     /**
@@ -226,7 +227,8 @@ public class DnpMessageProcessorBuilder {
      * @param poolSupplier - poolSupplier that will be used by the message handler.
      * @return DnpMessageProcessorBuilder
      */
-    public DnpMessageProcessorBuilder withJsContextPoolSupplier(Function<String, GraalContextPool> poolSupplier) {
+    public DnpMessageProcessorBuilder withJsContextPoolSupplier(
+            Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
         this.jsContextPoolSupplier = poolSupplier;
         return this;
     }
@@ -291,7 +293,7 @@ public class DnpMessageProcessorBuilder {
         return jsMessageHandlerInfo;
     }
 
-    public Function<String, GraalContextPool> getJsContextPoolSupplier() {
+    public Function<String, GenericReferencedObjectPool<GraalContext>> getJsContextPoolSupplier() {
         return jsContextPoolSupplier;
     }
 

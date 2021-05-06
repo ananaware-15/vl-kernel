@@ -68,7 +68,7 @@ public class BaseMemcachedClient extends BaseWorldviewClient {
     protected void validateAccessControl(String primaryKey, Map<String, Object> accessControlFields)
             throws Exception {
         if (!wvAccessControls.hasAccess(primaryKey, accessControlFields, dnpHeaderData, false, schemaValidator)) {
-            throw new AccessDeniedException("User doesn't have permission to doc:" + primaryKey);
+            throw new AccessDeniedException("User doesn't have permission for doc:" + primaryKey);
         }
     }
 

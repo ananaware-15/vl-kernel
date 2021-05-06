@@ -23,7 +23,6 @@ import com.tracelink.dnp.sdk.events.client.models.VertxEvent;
 import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.metrics.EventBusMetrics;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
@@ -56,7 +55,7 @@ public class TLEventClient implements Events {
     private Vertx vertx;
 
     //private JaegerTracer tracer;
-    private PrefixLookupManager prefixLookupManager;
+    private PrefixLookupManagerVertex prefixLookupManager;
     //private CircuitBreaker circuitBreaker;
     private EventUtils utils;
     private PropertiesUtils propertiesUtils = new PropertiesUtils();
@@ -67,15 +66,13 @@ public class TLEventClient implements Events {
     /**
      * Constructor for TLEventClient
      * @param builder                 - builder
-     * @param prefixLookupManager   - pass the prefix lookup manager
      * @param header                - The event header
      * @param logger                - the context logger
      */
-    public TLEventClient(DnpContextBuilder builder, PrefixLookupManager prefixLookupManager,
-            HeadersInternalRequestHeaderV2 header, ContextLogger logger) {
+    public TLEventClient(DnpContextBuilder builder, HeadersInternalRequestHeaderV2 header, ContextLogger logger) {
         this.vertx = builder.getVertx();
         //this.tracer = tracer;
-        this.prefixLookupManager = prefixLookupManager;
+        this.prefixLookupManager = builder.getPrefixLookupManager();
         this.header = header;
         this.contextLogger = logger;
         this.utils = new EventUtils(builder, logger);
@@ -317,8 +314,7 @@ public class TLEventClient implements Events {
 
     private Single<HeaderInfo> createHeaderInfo(String topic, String appName) {
         HeadersInternalRequestHeaderV2 eventHeader = utils.createHeaderV2(header, appName, topic);
-        var lookUpMan = (PrefixLookupManagerVertex) PrefixLookupRegistry.getPrefixLookupManager();
-        return lookUpMan.resolvePrefix(eventHeader, contextLogger)
+        return prefixLookupManager.resolvePrefix(eventHeader, contextLogger)
                 .map(pair -> {
                     var hdr = pair.getKey();
                     var prefix = pair.getValue();

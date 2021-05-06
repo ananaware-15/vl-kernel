@@ -116,11 +116,6 @@ public class WvAccessControls {
             return true;
         }
 
-        // TODO: Remove this logic once all the data have been migrated to have ownerId metadata
-        if (isNull(accessControlFields.get(OWNER_ID))) {
-            return true;
-        }
-
         var requestAccessControlBuilder =
                 RequestAccessControl.builder(targetObjectId,
                         dnpHeaderData.getOwnerId(),

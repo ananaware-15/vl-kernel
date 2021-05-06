@@ -46,6 +46,34 @@ public class PolicyClientJs {
     }
 
     /**
+     * Evaluate policy.
+     *
+     * @param policyName - Name of policy to verify
+     * @return A promise of whole evaluation response
+     */
+    @HostAccess.Export
+    public Value evaluate(String policyName) {
+        Single<com.tracelink.dnp.utils.parser.JsonObject> result = delegate.evaluate(policyName);
+        return jsJava.toPromiseJson(result);
+    }
+
+    /**
+     * Evaluate policy.
+     *
+     * @param policyName - Name of policy to verify
+     * @param jsonObject - Additional information
+     * @return A promise of the whole evaluation response
+     */
+    @HostAccess.Export
+    public Value evaluate(String policyName, JsonObject jsonObject) {
+        com.tracelink.dnp.utils.parser.JsonObject tlJsonObject =
+                com.tracelink.dnp.utils.parser.JsonObject.of(jsonObject.getMap());
+
+        Single<com.tracelink.dnp.utils.parser.JsonObject> result = delegate.evaluate(policyName, tlJsonObject);
+        return jsJava.toPromiseJson(result);
+    }
+
+    /**
      * Get the underlying native Java client.
      *
      * @return Java policy client

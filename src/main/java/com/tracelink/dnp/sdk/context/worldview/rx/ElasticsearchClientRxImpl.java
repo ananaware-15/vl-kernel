@@ -12,6 +12,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.ElasticsearchMetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
@@ -179,7 +180,9 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 queryStringSB.append(" AND (").append(queryObject.getQueryStringQuery()).append(")");
             }
 
-            queryStringSB.append(injectAccessControl(queryObject.getSchemaId()));
+            if (!PropertiesUtils.isLocal()) {
+                queryStringSB.append(injectAccessControl(queryObject.getSchemaId()));
+            }
 
             var queryStringBuilder =
                     constructQueryStringParams(

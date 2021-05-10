@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
@@ -63,9 +64,12 @@ import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.powermock.api.mockito.PowerMockito.mock;
+import static org.powermock.api.mockito.PowerMockito.spy;
+import static org.powermock.api.mockito.PowerMockito.when;
 
 @PrepareForTest({DnpContextImpl.class, DnpContextRxImpl.class, BackendRegistries.class, DefaultMetricRegistry.class,
         MPFConfigRetrieverRegistry.class, ProducerRegistry.class, Schedulers.class,
@@ -217,7 +221,9 @@ public class ContextTestHelper {
         mockSecretClientRx();
         mockSolutionClient();
 
-        contextLogger = mock(ContextLogger.class);
+        contextLogger = spy(UnitTestUtils.createUnitTestLogger(this.getClass()));
+        when(contextLogger.createChildLogger()).thenReturn(contextLogger);
+        when(contextLogger.createChildLogger(anyString())).thenReturn(contextLogger);
 
         eventBus = mock(EventBus.class);
         vaultKeyLoader = mock(VaultKeyLoader.class);

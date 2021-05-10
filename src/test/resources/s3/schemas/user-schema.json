@@ -17,6 +17,9 @@
     "data": {
       "type": "object",
       "properties": {
+        "partnerNetworkNodeId": {
+          "type": "string"
+        },
         "firstName": {
           "type": "string"
         },

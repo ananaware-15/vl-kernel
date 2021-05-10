@@ -24,14 +24,15 @@ public class GenericCreateEventHandlerRx extends GenericEventHandlerRx {
     @Override
     public Single<GenericTLObject> processEvent(DnpContextRx context, GenericTLObject event) {
 
-        var wvClient = new WvClientRx(context);
-        return Single.just(Optional.ofNullable(event.get("id")).orElse(uuid()))
-                .map(id -> event.with("id", id)
+        var wvClient = new WvClientRx(context, eventType);
+        String id = Optional.ofNullable(event.get("id")).map(Object::toString).orElse(uuid());
+        return Single.just(event)
+                .map(evt -> evt.with("id", id)
                         .with("objectType", schemaId)
                         .with("schemaId", schemaId)
                         .with("schemaVersion", schemaVersion))
                 .map(Json::encode)
-                .flatMap(wvClient::create)
+                .flatMap(jsonObject -> wvClient.create(id, jsonObject))
                 .map(objectId -> new GenericTLObject().with("id", objectId))
                 .doOnError(ex -> logError(context, ex));
     }

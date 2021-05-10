@@ -23,6 +23,7 @@ public abstract class BaseWorldviewClient {
     public static final String APP_NAME = "appName";
     public static final String DATASPACE = "dataspace";
     public static final String DATA_NODE = "data";
+    public static final String PROPERTIES_NODE = "properties";
 
     protected final DnpHeaderData dnpHeaderData;
     protected final String dataspace;

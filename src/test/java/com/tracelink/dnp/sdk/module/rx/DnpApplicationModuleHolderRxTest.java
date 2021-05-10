@@ -46,7 +46,7 @@ public class DnpApplicationModuleHolderRxTest extends JavaTestBase {
     public void testDoHealthCheckSucceeded() {
         DnpApplicationModuleHolderRx goodAppModule = new DnpApplicationModuleHolderRx(new GoodApplicationModuleRx());
 
-        goodAppModule.doHealthCheck(dnpContext)
+        goodAppModule.onHealthCheck(dnpContext)
                 .andThen(Completable
                         .fromAction(() -> dnpContext.log().info("Executed doHealthCheck DnpApplicationModuleHolderRx")))
                 .test()
@@ -56,7 +56,7 @@ public class DnpApplicationModuleHolderRxTest extends JavaTestBase {
     @Test
     public void testDoHealthCheckFailed() {
         DnpApplicationModuleHolderRx badAppModule = new DnpApplicationModuleHolderRx(new BadApplicationModuleRx());
-        badAppModule.doHealthCheck(dnpContext)
+        badAppModule.onHealthCheck(dnpContext)
                 .andThen(Completable
                         .fromAction(() -> {
                             throw new Exception("Healthcheck should have failed");

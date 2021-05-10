@@ -170,6 +170,88 @@ public class PolicyClientJsTest extends JsTestBase {
                 is(String.format("Got error: %s : %s", BadRequestException.class.getName(), ERR_MSG)));
     }
 
+    @Test(timeout = TIMEOUT)
+    public void testEvaluateEventSuccess() {
+        final String policyName = "my-policy";
+        final JsonObject result = JsonObject.fromJson("{\n"
+            + "\t\"allow\": true,\n"
+            + "\t\"is_user_active\": true\n"
+            + "}").get();
+
+        PowerMockito.when(policyClient.evaluate(anyString())).thenAnswer(inv -> {
+            String policy = inv.getArgument(0);
+            assertThat(policy, is(policyName));
+            return Single.just(result);
+        });
+
+        HelloRequest request = new HelloRequest(policyName);
+        AtomicBoolean complete = new AtomicBoolean(false);
+
+        jsEntity = createEntity(new DnpContextJs(contextSpy, moduleContext), "evaluateEvent");
+        asyncExecute(request)
+            .doOnSuccess(data -> {
+                assertThat(data, is(not(emptyOrNullString())));
+
+                Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+                JsonObject actualResult = JsonObject.mapFrom(response.get("result")).orElse(new JsonObject());
+                assertThat(actualResult, is(result));
+                complete.set(true);
+            })
+            .test()
+            .assertNoErrors();
+        assertThat(complete.get(), is(true));
+
+        ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(contextLogger, Mockito.times(2)).info(msgCaptor.capture());
+        assertThat(msgCaptor.getAllValues().get(0), is("Hello from evaluateEvent: " + policyName));
+        assertThat(msgCaptor.getAllValues().get(1), is("Policy evaluated: " + result.toString()));
+    }
+
+    @Test(timeout = TIMEOUT)
+    public void testEvaluateEventForDataSuccess() {
+        final String policyName = "my-policy";
+        final JsonObject result = JsonObject.fromJson("{\n"
+            + "\t\"allow\": true,\n"
+            + "\t\"is_user_active\": true\n"
+            + "}").get();
+        final HelloRequest request = new HelloRequest(policyName);
+
+        PowerMockito.when(policyClient.evaluate(anyString(), any(JsonObject.class))).thenAnswer(inv -> {
+            String policy = inv.getArgument(0);
+            assertThat(policy, is(policyName));
+
+            JsonObject jsonObject = inv.getArgument(1);
+            assertThat(jsonObject, is(not(nullValue())));
+            assertThat(jsonObject.containsKey("policyInfo"), is(true));
+
+            List<Hello> hellos = jsonObject.listAt("policyInfo", Hello.class);
+            assertThat(hellos, is(not(nullValue())));
+            assertThat(hellos, is(request.getHello()));
+            return Single.just(result);
+        });
+
+        AtomicBoolean complete = new AtomicBoolean(false);
+
+        jsEntity = createEntity(new DnpContextJs(contextSpy, moduleContext), "evaluateEventForData");
+        asyncExecute(request)
+            .doOnSuccess(data -> {
+                assertThat(data, is(not(emptyOrNullString())));
+
+                Map<String, Object> response = Json.decodeValue(data, TypeReferences.MAP_STRING_OBJECT).orElse(Maps.newHashMap());
+                JsonObject actualResult = JsonObject.mapFrom(response.get("result")).orElse(new JsonObject());
+                assertThat(actualResult, is(result));
+                complete.set(true);
+            })
+            .test()
+            .assertNoErrors();
+        assertThat(complete.get(), is(true));
+
+        ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(contextLogger, Mockito.times(2)).info(msgCaptor.capture());
+        assertThat(msgCaptor.getAllValues().get(0), is("Hello from evaluateEventForData: " + policyName));
+        assertThat(msgCaptor.getAllValues().get(1), is("Policy evaluated: " + result.toString()));
+    }
+
     private Single<String> asyncExecute(HelloRequest request) {
         String event = Json.encode(request).orElse("");
         return jsEntity.asyncExecute(event);

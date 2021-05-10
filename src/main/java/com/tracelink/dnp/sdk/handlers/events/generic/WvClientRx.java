@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.handlers.events.generic;
 
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.ComparisonOperator;
@@ -17,16 +16,19 @@ import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
+import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -34,16 +36,13 @@ import java.util.stream.Collectors;
 class WvClientRx {
 
     private static final String SCHEMA_CONNECTOR = "#";
-    private static final String CREATE_OPERATION = "create";
-    private static final String UPDATE_OPERATION = "update";
-    private static final String READ_OPERATION = "read";
-    private static final String DELETE_OPERATION = "delete";
-    private static final String GET_MANY_OPERATION = "getMany";
 
     private final DnpContextRx context;
+    private final EventUtils.DataObjectEventType eventType;
 
-    WvClientRx(DnpContextRx context) {
+    WvClientRx(DnpContextRx context, EventUtils.DataObjectEventType eventType) {
         this.context = context;
+        this.eventType = eventType;
     }
 
     /**
@@ -52,13 +51,12 @@ class WvClientRx {
      * @param jsonObject - Object to write, in JSON format
      * @return Object ID
      */
-    public Single<String> create(String jsonObject) {
-        TLDBClientRx client = context.worldview().tldb();
-        return Single.just(client)
+    public Single<String> create(String id, String jsonObject) {
+        return Single.fromCallable(context.worldview()::tldb)
                 .flatMap(cli -> cli.insertOne(jsonObject, WriteContext.builder().build()))
                 .map(result -> result.documents().get(0))
                 .map(entry -> entry.primaryKey().split(SCHEMA_CONNECTOR)[1])
-                .onErrorResumeNext(ex -> Single.error(handleError(ex, jsonObject, CREATE_OPERATION)));
+                .onErrorResumeNext(ex -> Single.error(handleError(ex, id, jsonObject)));
     }
 
     /**
@@ -67,13 +65,12 @@ class WvClientRx {
      * @param jsonObject - Object to write, in JSON format
      * @return Object ID
      */
-    public Single<String> update(String jsonObject) {
-        TLDBClientRx client = context.worldview().tldb();
-        return Single.just(client)
+    public Single<String> update(String id, String jsonObject) {
+        return Single.fromCallable(context.worldview()::tldb)
                 .flatMap(cli -> cli.saveOne(jsonObject, WriteContext.builder().build()))
                 .map(result -> result.documents().get(0))
                 .map(entry -> entry.primaryKey().split(SCHEMA_CONNECTOR)[1])
-                .onErrorResumeNext(ex -> Single.error(handleError(ex, jsonObject, UPDATE_OPERATION)));
+                .onErrorResumeNext(ex -> Single.error(handleError(ex, id, jsonObject)));
     }
 
     /**
@@ -85,14 +82,13 @@ class WvClientRx {
      */
     public Single<String> read(String id, String schemaId) {
         String primaryKey = schemaId + SCHEMA_CONNECTOR + id;
-        TLDBClientRx client = context.worldview().tldb();
-        return Single.just(client)
+        return Single.fromCallable(context.worldview()::tldb)
                 .flatMap(cli -> cli.getOne(primaryKey, ReadContext.builder().build()))
                 .map(readResult -> readResult.documents().stream().findFirst())
                 .map(Optional::get)
                 .map(ReadResultEntry::payload)
                 .map(Optional::get)
-                .onErrorResumeNext(ex -> Single.error(handleError(ex, id, READ_OPERATION)));
+                .onErrorResumeNext(ex -> Single.error(handleError(ex, id)));
     }
 
     /**
@@ -104,10 +100,9 @@ class WvClientRx {
      */
     public Completable delete(String id, String schemaId) {
         String primaryKey = schemaId + SCHEMA_CONNECTOR + id;
-        TLDBClientRx client = context.worldview().tldb();
-        return Single.just(client)
+        return Single.fromCallable(context.worldview()::tldb)
                 .flatMap(cli -> cli.deleteOne(primaryKey, WriteContext.builder().build()))
-                .onErrorResumeNext(ex -> Single.error(handleError(ex, id, DELETE_OPERATION)))
+                .onErrorResumeNext(ex -> Single.error(handleError(ex, id)))
                 .ignoreElement();
     }
 
@@ -137,21 +132,22 @@ class WvClientRx {
 
     /**
      * Gets many documents from TLDB.
-     * @param ids - The identifiers
+     *
+     * @param ids      - The identifiers
      * @param schemaId - The schema ID
      * @return Get many results
      */
     public Single<ReadResult> getMany(List<String> ids, String schemaId) {
         var primaryKeys = ids.stream().map(id -> schemaId + SCHEMA_CONNECTOR + id).collect(Collectors.toList());
         return context.worldview().tldb().getMany(primaryKeys, ReadContext.builder().build())
-                .onErrorResumeNext(ex -> Single.error(handleError(ex,ids.toString(), GET_MANY_OPERATION)));
+                .onErrorResumeNext(ex -> Single.error(handleError(ex, ids.toString())));
     }
 
     /**
      * Database query all operation.
      *
-     * @param schemaId   - Schema ID
-     * @param constant   - Constant type
+     * @param schemaId - Schema ID
+     * @param constant - Constant type
      * @return Query results
      */
     public Single<ReadResult> queryAll(String schemaId, String constant) {
@@ -208,20 +204,52 @@ class WvClientRx {
         return terms.stream().allMatch(term -> schemaId.equals(term.getSchemaId()));
     }
 
-    private static DnpException handleError(Throwable error, String value, String operation) {
-        if (error instanceof NoSuchElementException || error instanceof NotFoundException) {
-            return new BadRequestException("Failed operation " + operation + "on object [" + value
-                    + "], Error: does not exist");
+    private DnpException handleError(Throwable ex, String value) {
+        return handleError(ex, value, StringUtils.EMPTY);
+    }
+
+    private DnpException handleError(Throwable ex, String value, String data) {
+        String prefix = "Failed " + eventType + " operation on [" + value + "], Error: ";
+
+        DnpException dnpException;
+        if (isNotFound(ex)) {
+            dnpException = getNotFoundException(prefix, ex);
+        } else if (ex instanceof DnpException) {
+            dnpException = getDnpException(prefix, (DnpException) ex);
         } else {
-            if (error.getCause() != null) {
-                if (error.getCause() instanceof NoSuchElementException
-                        || error.getCause() instanceof NotFoundException) {
-                    return new BadRequestException("Failed operation " + operation + "on object [" + value
-                            + "], Error: does not exist");
-                }
-            }
-            return new InternalServerErrorException(
-                    "Failed operation " + operation + " on [" + value + "], Error: " + error.getMessage(), error);
+            dnpException = new InternalServerErrorException(prefix + ex.getMessage(), ex);
         }
+
+        String msg = dnpException.getMessage();
+        if (StringUtils.isNotEmpty(data)) {
+            msg += ", Data: " + data;
+        }
+
+        context.log().error(msg, ex);
+        return dnpException;
+    }
+
+    private static boolean isNotFound(Throwable ex) {
+        return exceptionMatchesNotFound(ex) || exceptionMatchesNotFound(ex.getCause());
+    }
+
+    private static boolean exceptionMatchesNotFound(Throwable ex) {
+        return ex instanceof NoSuchElementException || ex instanceof NotFoundException;
+    }
+
+    private static DnpException getNotFoundException(String prefix, Throwable originalException) {
+        return new BadRequestException(prefix + "Object not found", originalException);
+    }
+
+    private static DnpException getDnpException(String prefix, DnpException ex) {
+        return Try.of(() -> {
+            Map<String, String> errorArgs = ex.getErrorArgs();
+            if (MapUtils.isEmpty(errorArgs)) {
+                var constructor = ex.getClass().getConstructor(String.class, Throwable.class);
+                return constructor.newInstance(prefix + ex.getMessage(), ex.getCause());
+            } else {
+                return ex;
+            }
+        }).orElse(ex);
     }
 }

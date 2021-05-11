@@ -69,9 +69,6 @@ public class JsTestBase extends ContextTestHelper {
     protected static GenericReferencedObjectPool<GraalContext> genericReferencedObjectPool = null;
 
     @Mock
-    protected ContextLogger contextLogger;
-
-    @Mock
     protected static EventBus eventBus;
 
     @Spy
@@ -122,9 +119,6 @@ public class JsTestBase extends ContextTestHelper {
     @Before
     public void beforeEach() throws Exception {
         super.beforeEach();
-
-        var logger = UnitTestUtils.createUnitTestLogger(this.getClass());
-        contextLogger = Mockito.spy(logger);
 
         PrefixLookupManagerVertex prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);
         when(prefixLookupManager.resolvePrefix(any(), any()))

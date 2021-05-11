@@ -73,7 +73,7 @@ public class DnpEventProcessor<T extends TLObject, V extends TLObject>
 
     @Override
     protected String getLoggerName() {
-        return nonNull(handler) ? handler.getClass().getSimpleName() : null;
+        return nonNull(handler) ? handler.getClass().getName() : this.getClass().getName();
     }
 
     @Override

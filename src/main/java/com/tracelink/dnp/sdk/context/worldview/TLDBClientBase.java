@@ -209,6 +209,7 @@ public abstract class TLDBClientBase {
             pipelineRequestContext.setPayloadFromStore(ProcessChainUtils.createEmptyNode());
             pipelineRequestContext.setAction(FactGenerator.Action.CREATE);
             String schemaId = toEffectiveSchemaId(ProcessChainUtils.extractSchemaId(jsonNode).get());
+            pipelineRequestContext.setObjectSchemaName(schemaId);
             if (schemaId == null) {
                 throw new WvDbException(WvDbException.Code.VALIDATION_ERROR,
                         "ProcessorChain: schemaId is missing from data.");
@@ -236,6 +237,7 @@ public abstract class TLDBClientBase {
             pipelineRequestContext.setPayloadFromRequest(payloadNode);
             pipelineRequestContext.setAction(FactGenerator.Action.UPDATE);
             String schemaId = toEffectiveSchemaId(ProcessChainUtils.extractSchemaId(jsonNode).get());
+            pipelineRequestContext.setObjectSchemaName(schemaId);
             if (schemaId == null) {
                 throw new WvDbException(WvDbException.Code.VALIDATION_ERROR,
                         "ProcessorChain: schemaId is missing from data.");
@@ -269,6 +271,7 @@ public abstract class TLDBClientBase {
             pipelineRequestContext.setPayloadFromStore(ProcessChainUtils.createEmptyNode());
             pipelineRequestContext.setPayloadFromRequest(ProcessChainUtils.createEmptyNode());
             pipelineRequestContext.setAction(FactGenerator.Action.DELETE);
+            pipelineRequestContext.setObjectSchemaName(schemaId);
             // setup map for relationship primaryKey -> context
             primaryKeyMap.put(toEffectiveKey(key), pipelineRequestContext);
             // setup map for relationship schemaId -> list of context

@@ -224,6 +224,7 @@ public class TLDBProcessChainRxTest {
         assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(data)),
                 pipelineRequestContext.getPayloadFromRequest());
         assertEquals(pipelineRequestContext.getDataModel(), ProcessChainUtils.convertToJsonNode(dataModel));
+        assertEquals(pipelineRequestContext.getObjectSchemaName(), "wv:dnp-user-schema");
     }
 
     @Test
@@ -260,6 +261,7 @@ public class TLDBProcessChainRxTest {
         assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(data)),
                 pipelineRequestContext1.getPayloadFromRequest());
         assertEquals(pipelineRequestContext1.getDataModel(), ProcessChainUtils.convertToJsonNode(dataModel));
+        assertEquals(pipelineRequestContext1.getObjectSchemaName(), "dnp-user-schema");
 
         assertEquals(businessRuleValidatorManager, pipelineRequestContext2.getBusinessRuleValidatorManager());
         assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext2.getPayloadFromStore());
@@ -267,6 +269,7 @@ public class TLDBProcessChainRxTest {
         assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(data)),
                 pipelineRequestContext2.getPayloadFromRequest());
         assertEquals(pipelineRequestContext2.getDataModel(), ProcessChainUtils.convertToJsonNode(dataModel));
+        assertEquals(pipelineRequestContext2.getObjectSchemaName(), "wv:dnp-user-schema");
     }
 
     @Test
@@ -301,6 +304,7 @@ public class TLDBProcessChainRxTest {
         assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(data)),
                 pipelineRequestContext.getPayloadFromRequest());
         assertEquals(pipelineRequestContext.getDataModel(), ProcessChainUtils.convertToJsonNode(dataModel));
+        assertEquals(pipelineRequestContext.getObjectSchemaName(), "wv:dnp-user-schema");
     }
 
     @Test
@@ -336,6 +340,7 @@ public class TLDBProcessChainRxTest {
         assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(data)),
                 pipelineRequestContext1.getPayloadFromRequest());
         assertEquals(pipelineRequestContext1.getDataModel(), ProcessChainUtils.convertToJsonNode(dataModel));
+        assertEquals(pipelineRequestContext1.getObjectSchemaName(), "dnp-user-schema");
 
         assertEquals(businessRuleValidatorManager, pipelineRequestContext2.getBusinessRuleValidatorManager());
         assertEquals(pipelineRequestContext2.getAction(), FactGenerator.Action.UPDATE);
@@ -344,6 +349,7 @@ public class TLDBProcessChainRxTest {
         assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(data)),
                 pipelineRequestContext2.getPayloadFromRequest());
         assertEquals(pipelineRequestContext2.getDataModel(), ProcessChainUtils.convertToJsonNode(dataModel));
+        assertEquals(pipelineRequestContext2.getObjectSchemaName(), "wv:dnp-user-schema");
     }
 
     @Test
@@ -379,6 +385,7 @@ public class TLDBProcessChainRxTest {
                 pipelineRequestContext.getPayloadFromStore());
         assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext.getPayloadFromRequest());
         assertEquals(pipelineRequestContext.getDataModel(), ProcessChainUtils.convertToJsonNode(dataModel));
+        assertEquals(pipelineRequestContext.getObjectSchemaName(), "wv:dnp-user-schema");
     }
 
     @Test
@@ -420,6 +427,7 @@ public class TLDBProcessChainRxTest {
                 assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(data)),
                         pipelineRequestContext.getPayloadFromRequest());
                 assertEquals(pipelineRequestContext.getDataModel(), ProcessChainUtils.convertToJsonNode(dataModel));
+                assertEquals(pipelineRequestContext.getObjectSchemaName(), "wv:dnp-user-schema");
             } else if (pipelineRequestContext.getAction().equals(FactGenerator.Action.CREATE)) {
                 assertEquals(businessRuleValidatorManager, pipelineRequestContext.getBusinessRuleValidatorManager());
                 assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext.getPayloadFromStore());
@@ -427,12 +435,14 @@ public class TLDBProcessChainRxTest {
                 assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(data2)),
                         pipelineRequestContext.getPayloadFromRequest());
                 assertEquals(pipelineRequestContext.getDataModel(), ProcessChainUtils.convertToJsonNode(dataModel));
+                assertEquals(pipelineRequestContext.getObjectSchemaName(), "dnp-user-schema");
             } else {
                 assertEquals(businessRuleValidatorManager, pipelineRequestContext.getBusinessRuleValidatorManager());
                 assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext.getPayloadFromStore());
                 assertEquals(pipelineRequestContext.getAction(), FactGenerator.Action.DELETE);
                 assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext.getPayloadFromRequest());
                 assertEquals(pipelineRequestContext.getDataModel(), ProcessChainUtils.convertToJsonNode(dataModel));
+                assertEquals(pipelineRequestContext.getObjectSchemaName(), "dnp-user-schema-1");
             }
         }
     }

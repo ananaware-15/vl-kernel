@@ -39,6 +39,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.vertx.reactivex.core.Vertx;
+import io.vertx.reactivex.ext.web.client.WebClient;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.http.HttpHost;
 import org.apache.http.auth.AuthScope;
@@ -85,6 +86,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
 
     private static io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient restHighLevelClientRx;
     private static org.elasticsearch.client.RestHighLevelClient restHighLevelClient;
+    private static WebClient webClient;
     public static final String ELASTICSEARCH_DOCKER_IMAGE = "docker.elastic.co/elasticsearch/elasticsearch:7.4.0";
     public static final String ELASTICSEARCH_USERNAME = "elastic";
     public static final String ELASTICSEARCH_PASSWORD = "changeme";
@@ -136,6 +138,8 @@ public class ElasticsearchClientJsTest extends JsTestBase {
 
         restHighLevelClient = new org.elasticsearch.client.RestHighLevelClient(RestClient.builder(
                 HttpHost.create(container.getHttpHostAddress())));
+
+        webClient = WebClient.create(vertx);
 
         // Create elasticsearch indices
         ClientFactory.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE);
@@ -216,6 +220,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                 wvAccessControlsMock,
                 restHighLevelClientRx,
                 restHighLevelClient,
+                webClient,
                 worldviewMetricRegistry);
 
 

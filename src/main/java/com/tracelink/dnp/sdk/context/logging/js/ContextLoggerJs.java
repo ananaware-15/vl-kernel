@@ -42,6 +42,11 @@ public class ContextLoggerJs implements ContextLogger {
     }
 
     @Override
+    public ContextLogger createChildLogger(String childName) {
+        return null;
+    }
+
+    @Override
     @HostAccess.Export
     public boolean isTraceEnabled() {
         return delegate.isTraceEnabled();

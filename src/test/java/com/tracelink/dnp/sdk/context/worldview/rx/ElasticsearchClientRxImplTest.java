@@ -46,6 +46,8 @@ import io.reactivex.Single;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
+import io.vertx.reactivex.ext.web.client.WebClient;
+import org.apache.commons.lang.StringUtils;
 import org.apache.http.HttpHost;
 import org.apache.http.auth.AuthScope;
 import org.apache.http.auth.UsernamePasswordCredentials;
@@ -65,6 +67,7 @@ import org.elasticsearch.client.indices.GetIndexRequest;
 import org.elasticsearch.index.reindex.BulkByScrollResponse;
 import org.elasticsearch.rest.RestStatus;
 import org.elasticsearch.search.aggregations.metrics.Avg;
+import org.junit.Before;
 import org.junit.Ignore;
 import org.junit.Rule;
 import org.junit.rules.TestName;
@@ -101,7 +104,7 @@ import static org.junit.Assert.*;
 /**
  * Tests for the {@link ElasticsearchClientRxImpl} class
  */
-@Ignore
+//@Ignore
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
@@ -112,16 +115,18 @@ public class ElasticsearchClientRxImplTest {
     @Rule
     public final TestName name = new TestName();
 
-    public static final String ELASTICSEARCH_DOCKER_IMAGE = "docker.elastic.co/elasticsearch/elasticsearch:7.4.0";
+    public static final String ELASTICSEARCH_DOCKER_IMAGE = "docker.elastic.co/elasticsearch/elasticsearch:7.10.0";
     public static final String ELASTICSEARCH_USERNAME = "elastic";
     public static final String ELASTICSEARCH_PASSWORD = "changeme";
 
     private static org.elasticsearch.client.RestHighLevelClient restHighLevelClient;
     private static io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient restHighLevelClientRx;
+    private static WebClient webClient;
     private static ElasticsearchClientRxImpl defaultElasticsearchClientRx;
     private static ElasticsearchClientRxImpl accessControlDisabledElasticsearchClientRx;
     private static ContextLogger contextLogger;
     private static final Vertx vertx = Vertx.vertx();
+    private static ElasticsearchContainer container;
     private static SchemaValidator schemaValidator;
     private final List<String> defaultData = List.of("/elasticsearch/data/dnpPlayer1.data.json",
             "/elasticsearch/data/dnpPlayer2.data.json",
@@ -140,7 +145,6 @@ public class ElasticsearchClientRxImplTest {
     private static final String defaultProcessNetworkId = "processNetworkId1";
 
 
-
     @BeforeClass
     public static void before() throws Exception {
         System.out.println("*************************************************************");
@@ -148,7 +152,7 @@ public class ElasticsearchClientRxImplTest {
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
 
-        ElasticsearchContainer container = new ElasticsearchContainer(ELASTICSEARCH_DOCKER_IMAGE);
+        container = new ElasticsearchContainer(ELASTICSEARCH_DOCKER_IMAGE);
         container.start();
 
         final CredentialsProvider credentialsProvider = new BasicCredentialsProvider();
@@ -157,6 +161,8 @@ public class ElasticsearchClientRxImplTest {
 
         restHighLevelClient = new org.elasticsearch.client.RestHighLevelClient(RestClient.builder(
                 HttpHost.create(container.getHttpHostAddress())));
+
+        webClient = WebClient.create(vertx);
 
         // Create elasticsearch indices
         ClientFactory.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE);
@@ -218,6 +224,7 @@ public class ElasticsearchClientRxImplTest {
                 ownerWvAccessControlsMock,
                 restHighLevelClientRx,
                 restHighLevelClient,
+                webClient,
                 worldviewMetricRegistry);
 
         WvAccessControls disabledWvAccessControlMock = WvAccessControls.create(
@@ -234,6 +241,7 @@ public class ElasticsearchClientRxImplTest {
                 disabledWvAccessControlMock,
                 restHighLevelClientRx,
                 restHighLevelClient,
+                webClient,
                 worldviewMetricRegistry);
 
         PowerMockito.mockStatic(AwsHub.class);
@@ -248,8 +256,16 @@ public class ElasticsearchClientRxImplTest {
         BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(vertx, defaultAppName, contextLogger))
                 .willReturn(testMapping);
         ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, vertx, defaultAppName, contextLogger);
+
+
     }
 
+    @Before
+    public void beforeEach() {
+        PowerMockito.mockStatic(ClientFactory.class);
+        BDDMockito.given(ClientFactory.getElasticsearchEndpoint())
+                .willReturn("http://" + container.getHttpHostAddress());
+    }
 
     @AfterClass
     public static void after() {
@@ -573,6 +589,52 @@ public class ElasticsearchClientRxImplTest {
         SearchResponse searchResponse3 = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject3).blockingGet();
         assertEquals(2, searchResponse3.getHits().getHits().length);
         deleteData(defaultElasticsearchClientRx, defaultKeys);
+    }
+
+    @Test
+    public void testSearchWithSearchAfter() throws InterruptedException {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        loadData(defaultElasticsearchClientRx, defaultData);
+
+        Single<String> getResponse = defaultElasticsearchClientRx.getPIT(ESIndexTypeEnum.MUTABLE, 1);
+        String pitId = getResponse.blockingGet();
+        assertTrue(StringUtils.isNotEmpty(pitId));
+
+        QueryObject queryPageOne = QueryObject.builder(
+                "dnpPlayer",
+                "Hewitt OR Roddick OR Moya")
+                .withSortingQuery("{ \"sort\":[{\"dnpPlayer.age\":\"asc\"}]}")
+                .withPit(pitId, 1)
+                .withResultFrom(0)
+                .withResultSize(1)
+                .build();
+        SearchResponse pageOneResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryPageOne).blockingGet();
+        assertEquals(38, ((HashMap<String, Object>) pageOneResponse.getHits().getHits()[0].getSourceAsMap().get("dnpPlayer")).get("age"));
+        assertEquals(1, pageOneResponse.getHits().getHits().length);
+        assertEquals("3 hits", pageOneResponse.getHits().getTotalHits().toString());
+
+        System.out.println(pageOneResponse.getHits().getHits()[pageOneResponse.getHits().getHits().length-1].getSortValues()[0]);
+        var sortValues = pageOneResponse.getHits().getHits()[pageOneResponse.getHits().getHits().length-1].getSortValues();
+
+        QueryObject queryPageTwo = QueryObject.builder(
+                "dnpPlayer",
+                "Hewitt OR Roddick OR Moya")
+                .withSortingQuery("{\"sort\":[{\"dnpPlayer.age\":\"asc\"}]," +
+                        "\"search_after\": " + Arrays.toString(sortValues) + "," +
+                        "\"track_total_hits\": false}")
+                .withPit(pitId, 1)
+                .withResultFrom(0)
+                .withResultSize(1)
+                .build();
+
+        SearchResponse pageTwoResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryPageTwo).blockingGet();
+        assertEquals(39, ((HashMap<String, Object>) pageTwoResponse.getHits().getHits()[0].getSourceAsMap().get("dnpPlayer")).get("age"));
+        assertEquals(1, pageTwoResponse.getHits().getHits().length);
+        assertEquals("3 hits", pageOneResponse.getHits().getTotalHits().toString());
+
+        Single<Boolean> deleteResponse = defaultElasticsearchClientRx.deletePIT(ESIndexTypeEnum.MUTABLE, pitId);
+        assertTrue(deleteResponse.blockingGet());
     }
 
     @Test
@@ -1343,6 +1405,18 @@ public class ElasticsearchClientRxImplTest {
     }
 
     @Test
+    public void testGetAndDeletePIT() {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        Single<String> getResponse = defaultElasticsearchClientRx.getPIT(ESIndexTypeEnum.MUTABLE, 5);
+        String pitId = getResponse.blockingGet();
+        assertTrue(StringUtils.isNotEmpty(pitId));
+
+        Single<Boolean> deleteResponse = defaultElasticsearchClientRx.deletePIT(ESIndexTypeEnum.MUTABLE, pitId);
+        assertTrue(deleteResponse.blockingGet());
+    }
+
+    @Test
     public void testDeleteByApp() throws InterruptedException {
 
         String appName = "deleteByApp";
@@ -1562,6 +1636,7 @@ public class ElasticsearchClientRxImplTest {
                 wvAccessControls,
                 restHighLevelClientRx,
                 restHighLevelClient,
+                webClient,
                 worldviewMetricRegistry);
 
         return elasticsearchClientRx;

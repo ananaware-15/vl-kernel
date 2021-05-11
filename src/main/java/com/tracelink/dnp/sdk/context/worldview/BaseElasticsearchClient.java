@@ -61,6 +61,9 @@ import java.util.stream.Stream;
 public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
     public static final String DOC_ID_SEPARATOR = "_";
+    protected static final String PIT_POST_PATH = "/%s/_pit?keep_alive=%dm";
+    protected static final String PIT_DELETE_PATH = "/_pit";
+    protected static final String PIT_DELETE_BODY = "{\"id\": \"%s\"}";
 
     protected BaseElasticsearchClient(ContextLogger contextLogger,
                                       DnpHeaderData dnpHeaderData,

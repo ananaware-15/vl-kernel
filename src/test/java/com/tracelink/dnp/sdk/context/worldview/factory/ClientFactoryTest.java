@@ -22,6 +22,7 @@ import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.vertx.reactivex.core.Vertx;
+import io.vertx.reactivex.ext.web.client.WebClient;
 import org.apache.http.HttpHost;
 import org.apache.http.auth.AuthScope;
 import org.apache.http.auth.UsernamePasswordCredentials;
@@ -66,6 +67,7 @@ ElasticsearchUtils.class})
 public class ClientFactoryTest {
 
     private static RestHighLevelClient restHighLevelClient;
+    private static WebClient webClient;
     private static ModuleContext moduleContext;
     private static ContextLogger contextLogger;
     private static ClientFactory clientFactoryMock;
@@ -85,6 +87,7 @@ public class ClientFactoryTest {
 
         restHighLevelClient = new RestHighLevelClient(RestClient.builder(
                 HttpHost.create(container.getHttpHostAddress())));
+        webClient = WebClient.create(vertx);
 
         ClientFactory.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE);
         ClientFactory.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE);
@@ -110,6 +113,7 @@ public class ClientFactoryTest {
                 wvAccessControlsMock,
                 restHighLevelClientRx,
                 restHighLevelClient,
+                webClient,
                 worldviewMetricRegistry);
 
     }

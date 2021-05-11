@@ -10,6 +10,7 @@ import com.tracelink.dnp.sdk.context.worldview.ElasticsearchActionType;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.ElasticsearchMetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.factory.ClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -17,6 +18,12 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
 import io.reactivex.Single;
+import io.vertx.reactivex.core.buffer.Buffer;
+import io.vertx.reactivex.ext.web.client.HttpResponse;
+import io.vertx.reactivex.ext.web.client.WebClient;
+import io.vertx.reactivex.ext.web.codec.BodyCodec;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.reflect.FieldUtils;
 import org.apache.lucene.search.join.ScoreMode;
 import org.elasticsearch.action.DocWriteRequest;
 import org.elasticsearch.action.bulk.BulkRequest;
@@ -50,6 +57,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
     private final RestHighLevelClient restHighLevelClientRx;
     private final org.elasticsearch.client.RestHighLevelClient restHighLevelClient;
+    private final WebClient webClient;
 
     /**
      * Constructor
@@ -60,6 +68,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @param restHighLevelClientRx restHighLevelClientRx used to communicate with ES
      * @param restHighLevelClient non-rx restHighLevelClient used to communicate with ES
      * @param worldviewMetricRegistry worldviewRegistry
+     * @param webClient vertx web client
      */
     public ElasticsearchClientRxImpl(ContextLogger contextLogger,
                                      DnpHeaderData dnpHeaderData,
@@ -67,10 +76,12 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                      WvAccessControls wvAccessControls,
                                      RestHighLevelClient restHighLevelClientRx,
                                      org.elasticsearch.client.RestHighLevelClient restHighLevelClient,
+                                     WebClient webClient,
                                      WorldviewMetricRegistry worldviewMetricRegistry) {
         super(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls, worldviewMetricRegistry);
         this.restHighLevelClientRx = restHighLevelClientRx;
         this.restHighLevelClient = restHighLevelClient;
+        this.webClient = webClient;
     }
 
     /**
@@ -217,13 +228,29 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 parseQuery(searchSourceBuilder, sortingQuery);
             }
 
+            var pitId = queryObject.getPitId();
+            if (pitId != null) {
+                int pitKeepAliveInMinutes = queryObject.getPitKeepAliveInMinutes();
+                String pitQuery = String.format("{\"pit\": {\"id\": \"%s\",\"keep_alive\": \"%dm\"}}",
+                        pitId, pitKeepAliveInMinutes);
+                parseQuery(searchSourceBuilder, pitQuery);
+            }
+
             searchSourceBuilder.fetchSource(new String[]{}, new String[]{APP_NAME, DATASPACE, OWNER_ID,
                     CONTEXTUAL_OWNER_ID});
 
-            var searchRequest = new SearchRequest()
-                    .indices(getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.READ))
-                    .source(searchSourceBuilder);
+            SearchRequest searchRequest;
+            if (pitId != null) {
+                searchRequest = new SearchRequest()
+                        .source(searchSourceBuilder);
+                searchRequest.setCcsMinimizeRoundtrips(false);
+                FieldUtils.writeDeclaredField(searchRequest, "indicesOptions", null, true);
+            } else {
+                searchRequest = new SearchRequest()
+                        .indices(getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.READ))
+                        .source(searchSourceBuilder);
 
+            }
             return searchRequest;
         }).flatMap(searchRequest -> restHighLevelClientRx.rxSearchAsync(searchRequest, RequestOptions.DEFAULT));
 
@@ -331,6 +358,47 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     .forEachOrdered(request::add);
             return request;
         }).flatMap(request -> restHighLevelClientRx.rxBulkAsync(request, RequestOptions.DEFAULT));
+    }
+
+    /**
+     * Get PIT (point in time) to perform pagination in Elasticsearch
+     *
+     * @param indexType elasticsearch indexType
+     * @param timeInMinutes PIT validity length in minutes
+     * @return PIT
+     */
+    public Single<String> getPIT(ESIndexTypeEnum indexType, int timeInMinutes) {
+
+        var action = Single.fromCallable(() -> webClient
+                .postAbs(ClientFactory.getElasticsearchEndpoint()
+                        + String.format(PIT_POST_PATH,
+                        getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.READ),
+                        timeInMinutes))
+                .as(BodyCodec.string()))
+                .flatMap(request -> request.rxSendBuffer(Buffer.buffer(StringUtils.EMPTY)))
+                .map(HttpResponse::body)
+                .map(io.vertx.core.json.JsonObject::new)
+                .map(response -> response.getString("id"));
+        return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.GET_PIT);
+    }
+
+    /**
+     * Delete PIT (point in time) after Elasticsearch pagination done
+     *
+     * @param indexType elasticsearch indexType
+     * @param pitId PIT validity length in minutes
+     * @return boolean whether the deletion successful
+     */
+    public Single<Boolean> deletePIT(ESIndexTypeEnum indexType, String pitId) {
+        var action = Single.fromCallable(() -> webClient
+                .deleteAbs(ClientFactory.getElasticsearchEndpoint() + PIT_DELETE_PATH)
+                .putHeader("content-type", "application/json")
+                .as(BodyCodec.string()))
+                .flatMap(request -> request.rxSendBuffer(Buffer.buffer(String.format(PIT_DELETE_BODY, pitId))))
+                .map(HttpResponse::body)
+                .map(io.vertx.core.json.JsonObject::new)
+                .map(response -> response.getBoolean("succeeded"));
+        return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.DELETE_PIT);
     }
 
     private Map<String, Map<String, Object>> getDocMapWithLookupKey(

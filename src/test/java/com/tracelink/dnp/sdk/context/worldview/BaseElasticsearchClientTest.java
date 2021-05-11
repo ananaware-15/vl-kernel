@@ -29,6 +29,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
+import io.vertx.reactivex.ext.web.client.WebClient;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.http.HttpHost;
 import org.apache.http.auth.AuthScope;
@@ -79,6 +80,7 @@ public class BaseElasticsearchClientTest {
     private static org.elasticsearch.client.RestHighLevelClient restHighLevelClient;
     private static io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient restHighLevelClientRx;
     private static ElasticsearchClientRxImpl defaultElasticsearchClientRx;
+    private static WebClient webClient;
     private static ContextLogger contextLogger;
     private static final Vertx vertx = Vertx.vertx();
     private static SchemaValidator schemaValidator;
@@ -105,6 +107,8 @@ public class BaseElasticsearchClientTest {
 
         restHighLevelClient = new org.elasticsearch.client.RestHighLevelClient(RestClient.builder(
                 HttpHost.create(container.getHttpHostAddress())));
+
+        webClient = WebClient.create(vertx);
 
         // Create elasticsearch indices
         ClientFactory.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE);
@@ -150,6 +154,7 @@ public class BaseElasticsearchClientTest {
                 ownerWvAccessControlsMock,
                 restHighLevelClientRx,
                 restHighLevelClient,
+                webClient,
                 worldviewMetricRegistry);
 
         PowerMockito.mockStatic(AwsHub.class);

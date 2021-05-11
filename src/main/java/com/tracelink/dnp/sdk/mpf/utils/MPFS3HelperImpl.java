@@ -76,7 +76,6 @@ public class MPFS3HelperImpl implements MPFS3Helper {
                                     + String.format(" for s3 object id: %s", s3ObjectId))))
                             .flatMap(responseBytes -> {
                                 String responseString = new String(responseBytes);
-                                // TODO change to debug after testing.
                                 contextLogger.debug("Response string from s3: " + MessageUtils
                                         .censorAuthZToken(responseString));
                                 MessageInternal messageInternal = Json

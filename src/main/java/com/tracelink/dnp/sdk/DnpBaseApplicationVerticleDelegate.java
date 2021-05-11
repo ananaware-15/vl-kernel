@@ -366,8 +366,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         // If no message handlers found by the scan, then no need to start message pipeline manager
         return CollectionUtils.isEmpty(scannerResults.getMessageHandlers())
                 ? Completable.complete()
-                : messagePipelineManager.start(new MPFContextReqsCarrier(parent.getVaultKeyLoader(),
-                parent.getPrefixLookupManager(), parent.getPolicyVerifier()))
+                : messagePipelineManager.start(createContextReqsCarrier())
                 .doOnError(err -> defaultLogger.error("Fail to start message pipeline manager", err))
                 .doOnComplete(() -> defaultLogger.info("Successfully start the message pipeline"));
     }
@@ -433,6 +432,14 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                             eventProcessors.size(), getType());
                     eventProcessors.clear();
                 });
+    }
+
+    private MPFContextReqsCarrier createContextReqsCarrier() {
+        return new MPFContextReqsCarrier(
+                parent.getVaultKeyLoader(),
+                parent.getPrefixLookupManager(),
+                parent.getPolicyVerifier(),
+                parent.getContextPoolConductor()::getPoolForHandler);
     }
 
     private Completable startModule(TLApplicationModuleHolder moduleHolder) {

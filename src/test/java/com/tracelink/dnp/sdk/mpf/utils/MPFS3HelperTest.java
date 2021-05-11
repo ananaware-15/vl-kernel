@@ -262,12 +262,6 @@ public class MPFS3HelperTest {
                 .assertFailure(err -> "No such key".equals(err.getMessage()));
     }
 
-    @Test
-    public void testS3Censor(){
-        String censoredToken = mpfs3Helper.censorAuthZToken("\\\"contextualOwner\\\":\\\"27c47d4d-23bc-4afe-aad5-ee5fa4bd7f11\\\",\\\"authzToken\\\":\\\"eyJhbGciOiJFUzI1NiJ9.eyJVc2VyIjp7ImlkIjoiMGEzMzgzZDAtZjliMC0xMWVhLThlNTYtMDI0MmFjMTEwMDE1IiwiZW1haWwiOiJrY2hpdGFsZSthZG1pbkB0cmFjZWxpbmsuY29tIiwiZ2l2ZW5OYW1lIjoiS2V0YWtpIiwic3VybmFtZSI6IkNoaXRhbGUiLCJhY3RpdmUiOnRydWV9LCJDb21wYW55TWVtYmVyc2hpcHMiOlt7Im5hbWUiOiJQUk9NRVRIRVVTX0FQUExJQ0FUSU9OIiwibmV0d29ya05vZGVJZCI6ImNmN2NjN2Q5LTg1MzgtNGZkOC1iMjg3LTQyYzAxZWZlMGQ0NiJ9XSwiQXBwbGljYXRpb25NZW1iZXJzaGlwcyI6W10sIlByb2Nlc3NOZXR3b3JrTWVtYmVyc2hpcHMiOltdfQ._7xjL1ziyUL_QU3TmTIgMadtVpYaushBH94osHZSi4nsE0OiXM3OrXBJo8TJzoDQ4KB8W9OGnUVOtJt6c2qB1w\\\",\\\"spanId\\\":null,");
-        assertEquals(censoredToken, "\\\"contextualOwner\\\":\\\"27c47d4d-23bc-4afe-aad5-ee5fa4bd7f11\\\",\\\"authzToken\\\":\\\"[CENSORED]\\\",\\\"spanId\\\":null,");
-    }
-
     /**
      * Tests against a real s3 bucket.
      * Need to point to a valid s3 bucket that is accessible and need to comment out before each section.

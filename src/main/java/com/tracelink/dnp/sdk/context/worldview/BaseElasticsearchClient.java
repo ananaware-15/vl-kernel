@@ -174,7 +174,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
             if (docMap.get("id") != null) {
                 docId = generateDocId(docMap.get(SCHEMA_ID).toString(), docMap.get("id").toString());
             }
-            var partnerNetworkNodeId = schema.getDataNode().findValue(PARTNER_NETWORK_NODE_ID) == null ? null :
+            var partnerNetworkNodeId = schema.getDataNode().get(PROPERTIES_NODE)
+                    .get(PARTNER_NETWORK_NODE_ID) == null ? null :
                     Optional.ofNullable(((Map<String, Object>) docMap.get(docMap.get(SCHEMA_ID).toString()))
                             .get(PARTNER_NETWORK_NODE_ID))
                             .map(Object::toString).orElse(null);
@@ -184,7 +185,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                     docMap.get(SCHEMA_ID).toString(),
                     (Integer) docMap.get(SCHEMA_VERSION),
                     partnerNetworkNodeId,
-                    schema.getDataNode().findValue(PROCESS_NETWORK_ID) != null,
+                    schema.getDataNode().get(PROPERTIES_NODE).get(PROCESS_NETWORK_ID) != null,
                     docId);
         } catch (Throwable t) {
             return new ElasticsearchValidationResult(doc, Try.failure(t), null, 0, null, false, null);
@@ -466,7 +467,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 wvAccessControls.isLinkingOn(),
                 wvAccessControls.getLinkingOffObjectTypes());
 
-        if (schemaValidator.getSchema(schemaId).getDataNode().findValue(PROCESS_NETWORK_ID) != null) {
+        if (schemaValidator.getSchema(schemaId).getDataNode().get(PROPERTIES_NODE).get(PROCESS_NETWORK_ID) != null) {
             return injectProcessNetworkMembership(schemaId);
         } else if (isLinkingEnabled) {
             return injectApplicationMembership(schemaId);

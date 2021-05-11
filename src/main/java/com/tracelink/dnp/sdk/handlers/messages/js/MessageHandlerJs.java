@@ -14,10 +14,9 @@ import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.messages.MPFStackEntry;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
-import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.graal.GraalContextPool;
+import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.js.MessageHandler;
@@ -25,16 +24,15 @@ import com.tracelink.dnp.sdk.mpf.message.MPFContextJs;
 import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryImpl;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryImpl;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackImpl;
+import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
-import io.reactivex.Completable;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 
 import java.io.IOException;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 
@@ -42,8 +40,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.PAYLOAD_KEY;
 
 class MessageHandlerJs<T> extends JsEntity {
     private final String name;
-    private final Function<String, GraalContextPool> poolSupplier;
-    private GraalContextPool graalContextPool;
+    private final Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier;
     private final TLMessageHandler annotationInformation;
     private static final String HANDLER_FUNC = "handleMessage";
     private static final List<String> DEFAULT_FUNC_EXPORTS =
@@ -56,23 +53,17 @@ class MessageHandlerJs<T> extends JsEntity {
 
     public MessageHandlerJs(ModuleContext moduleContext,
                             MessageHandler handlerInfo,
-                            Function<String, GraalContextPool> poolSupplier) {
+                            Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
         super(StringUtils.joinWith("/", moduleContext.getDeployedAt(), handlerInfo.getHandler()),
                 DEFAULT_FUNC_EXPORTS, moduleContext);
         this.poolSupplier = poolSupplier;
         this.name = createName(handlerInfo);
-        this.graalContextPool = poolSupplier.apply(createName(handlerInfo));
         this.annotationInformation = handlerInfo.toTlMessageHandler();
-        ModuleConfigMonitor.register(moduleContext, this::onConfigChange);
     }
 
     private static String createName(MessageHandler handlerInfo) {
         String[] parts = handlerInfo.getHandler().split("/");
         return parts[parts.length - 1].replace(".js", "");
-    }
-
-    private Completable onConfigChange(Map<String, Object> configMap) {
-        return Completable.fromAction(() -> graalContextPool = poolSupplier.apply(name));
     }
 
     public Try<TLMessageHandler> getAnnotationInformation() {
@@ -84,12 +75,14 @@ class MessageHandlerJs<T> extends JsEntity {
                                     TLObject tlObject,
                                     Class<? extends T> successReturnClass,
                                     Class<? extends T> errorReturnClass) {
-        return asyncExecute(graalContextPool,
-                dnpContextJs,
-                HANDLER_FUNC,
-                dnpContextJs,
-                mpfContextJs,
-                JsUtils.wrapObjectForJavaScript(((String) ((GenericTLObject) tlObject).get(PAYLOAD_KEY))))
+        return Single.just(name)
+                .map(poolSupplier::apply)
+                .flatMap(pool -> asyncExecute(pool,
+                        dnpContextJs,
+                        HANDLER_FUNC,
+                        dnpContextJs,
+                        mpfContextJs,
+                        JsUtils.wrapObjectForJavaScript(((String) ((GenericTLObject) tlObject).get(PAYLOAD_KEY)))))
                 .flatMap(json -> this.toMessageReturn(json, successReturnClass, errorReturnClass))
                 .onErrorResumeNext(err -> Single.error(new MessageProcessException(err.getMessage(), err)));
     }
@@ -131,8 +124,8 @@ class MessageHandlerJs<T> extends JsEntity {
         public TLObject deserialize(JsonParser parser, DeserializationContext ctxt) throws IOException {
             JsonNode node = parser.readValueAsTree();
             return Objects.isNull(node)
-                   ? new GenericTLObject()
-                   : Json.convertValue(node, GenericTLObject.class).orElseThrow(IOException::new);
+                    ? new GenericTLObject()
+                    : Json.convertValue(node, GenericTLObject.class).orElseThrow(IOException::new);
         }
     }
 

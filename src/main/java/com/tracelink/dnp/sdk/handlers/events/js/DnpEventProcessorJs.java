@@ -12,7 +12,7 @@ import com.tracelink.dnp.sdk.authzclient.opa.PolicyNameNormalizer;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.graal.GraalContextPool;
+import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
@@ -20,12 +20,12 @@ import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.js.EventHandler;
+import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
-import io.reactivex.CompletableSource;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.core.json.jackson.JacksonCodec;
@@ -33,7 +33,6 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.lang.annotation.Annotation;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 
@@ -75,12 +74,6 @@ public class DnpEventProcessorJs
         setupMetrics(className);
     }
 
-    @Override
-    protected Completable onConfigChange(Map<String, Object> configMap) {
-        return super.onConfigChange(configMap)
-                .andThen(Completable.fromAction(handler::reloadGraalContextPool));
-    }
-
     /**
      * Register with the event bus.
      *
@@ -109,7 +102,7 @@ public class DnpEventProcessorJs
 
     @Override
     protected String getLoggerName() {
-        return nonNull(handler) ? handler.getName() : null;
+        return nonNull(handler) ? "js." + handler.getName() : "js";
     }
 
     @Override
@@ -174,27 +167,27 @@ public class DnpEventProcessorJs
     }
 
     private static class JsHandler<T extends TLObject, V extends TLObject> extends JsEntity {
-        private final String name;
-        private final Function<String, GraalContextPool> poolSupplier;
-        private GraalContextPool graalContextPool;
-        private final TLHandler annotationData;
         private static final String HANDLER_FUNC = "handleEvent";
         private static final String PRE_REG_FUNC = "preRegister";
         private static final String PRE_DEST_FUNC = "preDestroy";
         private static final List<String> DEFAULT_FUNC_EXPORTS =
                 Lists.newArrayList(HANDLER_FUNC, PRE_REG_FUNC, PRE_DEST_FUNC);
 
+        private final String name;
+        private final Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier;
+        private final TLHandler annotationData;
+
         /**
          * @param handlerInfo the info of the java script handler.
          */
         public JsHandler(ModuleContext moduleContext,
                          EventHandler handlerInfo,
-                         Function<String, GraalContextPool> poolSupplier) {
+                         Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
             super(StringUtils.joinWith("/", moduleContext.getDeployedAt(), handlerInfo.getHandler()),
                     DEFAULT_FUNC_EXPORTS, moduleContext);
+
             this.name = createName(handlerInfo);
             this.poolSupplier = poolSupplier;
-            this.graalContextPool = poolSupplier.apply(name);
             this.annotationData = new TLHandler() {
                 @Override
                 public Class<? extends Annotation> annotationType() {
@@ -233,10 +226,6 @@ public class DnpEventProcessorJs
             };
         }
 
-        void reloadGraalContextPool() {
-            graalContextPool = poolSupplier.apply(name);
-        }
-
         String getName() {
             return name;
         }
@@ -245,25 +234,31 @@ public class DnpEventProcessorJs
             return Try.success(this.annotationData);
         }
 
-        public CompletableSource preRegister(DnpContextJs dnpContextJs) {
-            return asyncExecute(graalContextPool, dnpContextJs, PRE_REG_FUNC, dnpContextJs)
+        public Completable preRegister(DnpContextJs dnpContextJs) {
+            return Single.just(name)
+                    .map(poolSupplier::apply)
+                    .flatMap(pool -> asyncExecute(pool, dnpContextJs, PRE_REG_FUNC, dnpContextJs))
                     .onErrorResumeNext(this::ignoreUnsupportedOperationException)
                     .ignoreElement();
         }
 
-        public CompletableSource preDestroy(DnpContextJs dnpContextJs) {
-            return asyncExecute(graalContextPool, dnpContextJs, PRE_DEST_FUNC, dnpContextJs)
+        public Completable preDestroy(DnpContextJs dnpContextJs) {
+            return Single.just(name)
+                    .map(poolSupplier::apply)
+                    .flatMap(pool -> asyncExecute(pool, dnpContextJs, PRE_DEST_FUNC, dnpContextJs))
                     .onErrorResumeNext(this::ignoreUnsupportedOperationException)
                     .ignoreElement();
         }
 
         public Single<V> processEvent(DnpContextJs dnpContextJs, T request) {
-            return asyncExecute(graalContextPool,
-                    dnpContextJs,
-                    HANDLER_FUNC,
-                    dnpContextJs,
-                    JsUtils.wrapObjectForJavaScript(request))
-                    .map(val -> JacksonCodec.decodeValue(val, getResponseType()));
+            return Single.just(name)
+                    .map(poolSupplier::apply)
+                    .flatMap(pool -> asyncExecute(pool,
+                            dnpContextJs,
+                            HANDLER_FUNC,
+                            dnpContextJs,
+                            JsUtils.wrapObjectForJavaScript(request))
+                            .map(val -> JacksonCodec.decodeValue(val, getResponseType())));
         }
 
         private Single<String> ignoreUnsupportedOperationException(Throwable throwable) {

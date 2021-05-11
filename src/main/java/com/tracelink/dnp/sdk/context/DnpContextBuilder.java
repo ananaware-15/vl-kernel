@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.context;
 
-import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
@@ -10,9 +9,11 @@ import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
+import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
+import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
@@ -40,6 +41,7 @@ public class DnpContextBuilder {
     private Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
     private Vertx vertx;
     private MPFContext mpfContext;
+    private java.util.function.Function<String, GenericReferencedObjectPool<GraalContext>> jsContextPoolSupplier;
     private RedisClient redisClient;
     private PrefixLookupManagerVertex prefixLookupManager;
     private PolicyVerifier policyVerifier;
@@ -111,6 +113,7 @@ public class DnpContextBuilder {
                 .withVaultKeyLoader(getVaultKeyLoader())
                 .withMemcachedClientDelegateMap(getMemcachedClientDelegateMap())
                 .withMpfContext(getMpfContext())
+                .withJsContextPoolSupplier(getJsContextPoolSupplier())
                 .withPrefixLookupManager(getPrefixLookupManager())
                 .withPolicyVerifier(getPolicyVerifier());
     }
@@ -193,6 +196,16 @@ public class DnpContextBuilder {
     public DnpContextBuilder withMpfContext(MPFContext mpfContext) {
         this.mpfContext = mpfContext;
         return this;
+    }
+
+    public DnpContextBuilder withJsContextPoolSupplier(
+            java.util.function.Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
+        this.jsContextPoolSupplier = poolSupplier;
+        return this;
+    }
+
+    public java.util.function.Function<String, GenericReferencedObjectPool<GraalContext>> getJsContextPoolSupplier() {
+        return jsContextPoolSupplier;
     }
 
     public RedisClient getRedisClient() {

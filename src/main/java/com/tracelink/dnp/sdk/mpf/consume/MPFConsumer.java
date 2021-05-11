@@ -289,7 +289,7 @@ public class MPFConsumer {
         // TODO Change info to debug after wrapping up
         return Try.ofNullable(consumerRecord.value())
                 .map(recordValue -> {
-                    contextLogger.info("message is {}", recordValue);
+                    contextLogger.debug("message is {}", MessageUtils.censorAuthZToken(recordValue));
                     return decodeInputKafkaMessage(recordValue);
                 })
                 .toSingle()

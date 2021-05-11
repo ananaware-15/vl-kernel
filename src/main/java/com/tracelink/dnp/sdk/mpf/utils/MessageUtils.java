@@ -66,6 +66,9 @@ public class MessageUtils {
     public static final String ACTIVITY_MESSAGE_SERVICE_TYPE = "activity";
     public static final String NOTIFICATION_MESSAGE_SERVICE_TYPE = "notification";
 
+    private static final String AUTHZ_TOKEN_REGEX = "\\\\\"authzToken\\\\\":\\\\\"[^\\\\\"]*\\\\\"";
+    private static final String AUTHZ_TOKEN_CENSOR = "\\\\\"authzToken\\\\\":\\\\\"[CENSORED]\\\\\"";
+
     public static Single<String> getPayloadSchemaNameForMessageType(String messageType) {
         return MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever().getConfigForMessageType(messageType)
                 .map(MessageType::getPayloadSchemaName);
@@ -435,5 +438,15 @@ public class MessageUtils {
                         Single.error(new MPFBadRequestException("Payload schema doesn't match configured schema", err))
                 );
 
+    }
+
+    /**
+     * Censors the AuthZ token in a JSON string before we log it.
+     *
+     * @param s3Message Message from S3 to censor
+     * @return S3 message with AuthZ Token censored
+     */
+    public static String censorAuthZToken(String s3Message) {
+        return s3Message.replaceAll(AUTHZ_TOKEN_REGEX, AUTHZ_TOKEN_CENSOR);
     }
 }

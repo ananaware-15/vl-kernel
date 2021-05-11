@@ -40,8 +40,6 @@ public class MPFS3HelperImpl implements MPFS3Helper {
     private final ContextLogger contextLogger;
     private final ModuleContext moduleContext;
     private final Vertx vertx;
-    private static final String AUTHZ_TOKEN_REGEX = "\\\\\"authzToken\\\\\":\\\\\"[^\\\\\"]*\\\\\"";
-    private static final String AUTHZ_TOKEN_CENSOR = "\\\\\"authzToken\\\\\":\\\\\"[CENSORED]\\\\\"";
 
     /**
      * Parameterized Constructor.
@@ -78,22 +76,13 @@ public class MPFS3HelperImpl implements MPFS3Helper {
                             .flatMap(responseBytes -> {
                                 String responseString = new String(responseBytes);
                                 // TODO change to debug after testing.
-                                contextLogger.debug("Response string from s3: " + censorAuthZToken(responseString));
+                                contextLogger.debug("Response string from s3: " + MessageUtils
+                                        .censorAuthZToken(responseString));
                                 MessageInternal messageInternal = Json
                                         .decodeValue(responseString, MessageInternal.class);
                                 return Single.just(messageInternal);
                             });
                 });
-    }
-
-    /**
-     * Censors the AuthZ token in a JSON string before we log it.
-     *
-     * @param s3Message Message from S3 to censor
-     * @return S3 message with AuthZ Token censored
-     */
-    String censorAuthZToken(String s3Message) {
-        return s3Message.replaceAll(AUTHZ_TOKEN_REGEX, AUTHZ_TOKEN_CENSOR);
     }
 
     /**

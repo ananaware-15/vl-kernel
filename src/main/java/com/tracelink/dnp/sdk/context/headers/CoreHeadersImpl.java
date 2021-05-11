@@ -35,6 +35,9 @@ public class CoreHeadersImpl implements CoreHeaders {
         EventHeaderUtils.changeOwnerId = (EventHeaders eventHeaders, String ownerToBe) -> {
             CoreHeadersImpl impl = (CoreHeadersImpl) eventHeaders;
             impl.eventHeaders.getContext().withOwnerId(ownerToBe);
+            // change contextualOwner as well since the prefixLookupManager gets key
+            // by using contextualOwner instead of ownerId
+            impl.eventHeaders.withContextualOwner(ownerToBe);
         };
     }
 

@@ -45,6 +45,7 @@ public class DnpEventProcessorJs
         implements TLEventProcessor {
 
     private final JsHandler<GenericTLObject, GenericTLObject> handler;
+    private final Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier;
 
     /**
      * Construct DnpEventProcessorRx.
@@ -55,7 +56,7 @@ public class DnpEventProcessorJs
         super(builder);
         var handlerInfo = builder.getJsHandlerInfo();
         var moduleContext = builder.getModuleContext();
-        var poolSupplier = builder.getJsContextPoolSupplier();
+        this.poolSupplier = builder.getJsContextPoolSupplier();
 
         this.handler = new JsHandler<>(moduleContext, handlerInfo, poolSupplier) {
         };
@@ -122,6 +123,7 @@ public class DnpEventProcessorJs
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withPrefixLookupManager(prefixLookupManagerVertex)
                 .withPolicyVerifier(policyVerifier)
+                .withJsContextPoolSupplier(poolSupplier)
                 .buildJs();
     }
 

@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
@@ -18,6 +19,7 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
@@ -32,7 +34,9 @@ import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
+import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
+import com.tracelink.dnp.sdk.utils.LocalFileSystem;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.utils.functional.Try;
@@ -46,6 +50,7 @@ import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.Handler;
+import io.vertx.core.file.FileSystem;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
@@ -97,7 +102,8 @@ public class ContextTestHelper {
     protected EventBus eventBus;
 
     @Spy
-    protected Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
+    protected Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap =
+            Maps.newConcurrentMap();
 
     @Mock
     protected VaultKeyLoader vaultKeyLoader;
@@ -113,6 +119,64 @@ public class ContextTestHelper {
 
     @Mock
     protected Timer processEvent;
+
+    @Before
+    public void beforeEach() throws Exception {
+        System.setProperty("local", "true");
+        defaultConfig = new JsonObject();
+        defaultConfig.put("initialOwner", "test");
+        defaultConfig.put("initialInternalDataSpace", "test");
+        defaultConfig.put("initialOutboundDataSpace", "test");
+        moduleContext = buildModuleContext(defaultConfig);
+        vertx = mock(Vertx.class);
+        coreVertx = mock(io.vertx.core.Vertx.class);
+
+        FileSystem fs = new LocalFileSystem();
+
+        io.vertx.core.Vertx delegate = PowerMockito.mock(io.vertx.core.Vertx.class);
+        when(delegate.fileSystem()).thenReturn(fs);
+        when(vertx.getDelegate()).thenReturn(delegate);
+        VertxUtils.getInstance().init(vertx);
+
+        PowerMockito.doAnswer(inv -> {
+            Handler<Void> handler = inv.getArgument(0);
+            handler.handle(null);
+            return null;
+        }).when(vertx).runOnContext(any());
+
+        TestUtils.setupThreading();
+
+        mockAWSClient();
+        mockAWSClientRx();
+
+        mockSecretClientRx();
+        mockSolutionClient();
+
+        contextLogger = spy(UnitTestUtils.createUnitTestLogger(this.getClass()));
+        when(contextLogger.createChildLogger()).thenReturn(contextLogger);
+        when(contextLogger.createChildLogger(anyString())).thenReturn(contextLogger);
+
+        eventBus = mock(EventBus.class);
+        when(eventBus.unregisterCodec(anyString())).thenReturn(eventBus);
+        when(eventBus.registerCodec(any())).thenReturn(eventBus);
+
+        vaultKeyLoader = mock(VaultKeyLoader.class);
+        memcachedClientDelegateMap = Maps.newConcurrentMap();
+        when(vertx.eventBus()).thenReturn(eventBus);
+
+        header = createRequestHeader("foo:foo-bar:v1");
+        handleEventSuccess = PowerMockito.mock(Counter.class);
+        handleEventFailed = PowerMockito.mock(Counter.class);
+        handleEventTimer = PowerMockito.mock(Timer.class);
+        processEvent = PowerMockito.mock(Timer.class);
+
+        metricTestUtils = new MetricTestUtils();
+        metricTestUtils.addCounter(handleEventSuccess, "success");
+        metricTestUtils.addCounter(handleEventFailed, "failed");
+        metricTestUtils.addTimer(handleEventTimer, "handleEvent");
+        metricTestUtils.addTimer(processEvent, "processEvent");
+        MPFTestBaseHelper.initMocks();
+    }
 
     public static void mockAWSClient() {
         mockAWSClient(PowerMockito.mock(S3Client.class),
@@ -202,48 +266,6 @@ public class ContextTestHelper {
                         any(ConfigurationClient.class)));
     }
 
-    @Before
-    public void beforeEach() throws Exception {
-        System.setProperty("local", "true");
-        defaultConfig = new JsonObject();
-        defaultConfig.put("initialOwner", "test");
-        defaultConfig.put("initialInternalDataSpace", "test");
-        defaultConfig.put("initialOutboundDataSpace", "test");
-        moduleContext = buildModuleContext(defaultConfig);
-        vertx = mock(Vertx.class);
-        coreVertx = mock(io.vertx.core.Vertx.class);
-
-        TestUtils.setupThreading();
-
-        mockAWSClient();
-        mockAWSClientRx();
-
-        mockSecretClientRx();
-        mockSolutionClient();
-
-        contextLogger = spy(UnitTestUtils.createUnitTestLogger(this.getClass()));
-        when(contextLogger.createChildLogger()).thenReturn(contextLogger);
-        when(contextLogger.createChildLogger(anyString())).thenReturn(contextLogger);
-
-        eventBus = mock(EventBus.class);
-        vaultKeyLoader = mock(VaultKeyLoader.class);
-        memcachedClientDelegateMap = Maps.newConcurrentMap();
-        PowerMockito.when(vertx.eventBus()).thenReturn(eventBus);
-
-        header = createRequestHeader("foo:foo-bar:v1");
-        handleEventSuccess = PowerMockito.mock(Counter.class);
-        handleEventFailed = PowerMockito.mock(Counter.class);
-        handleEventTimer = PowerMockito.mock(Timer.class);
-        processEvent = PowerMockito.mock(Timer.class);
-
-        metricTestUtils = new MetricTestUtils();
-        metricTestUtils.addCounter(handleEventSuccess, "success");
-        metricTestUtils.addCounter(handleEventFailed, "failed");
-        metricTestUtils.addTimer(handleEventTimer, "handleEvent");
-        metricTestUtils.addTimer(processEvent, "processEvent");
-        MPFTestBaseHelper.initMocks();
-    }
-
     protected TLDBDelegator prepareMockTLDBClient() {
         PowerMockito.mockStatic(EnvironmentUtils.class);
         PowerMockito.when(EnvironmentUtils.isWvEnabled()).thenReturn(true);
@@ -313,7 +335,9 @@ public class ContextTestHelper {
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(vaultKeyLoader)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
-                .withVertx(vertx);
+                .withVertx(vertx)
+                .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
+                .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class));
     }
 
     protected ModuleContext buildModuleContext(JsonObject moduleConfig) {

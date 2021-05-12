@@ -15,7 +15,7 @@ import java.util.List;
 
 public class ProcessChainUtils {
 
-    public static final String DATAMESH_FACT_MESSAGE_TYPE = "datamesh-pipeline-manager:datamesh-fact-messageType";
+    public static final String DATAMESH_FACT_MESSAGE_TYPE = "datamesh-pipeline-manager:datamesh-fact-messageType:v1";
 
     /**
      * extract schemaId from TLDB request payload
@@ -29,6 +29,21 @@ public class ProcessChainUtils {
                 return jsonNode.get(JsonAttributes.SCHEMA_ID).asText();
             }
             return null;
+        });
+    }
+
+    /**
+     * extract schema version from TLDB request payload, if nothing found, then return 0
+     * @param jsonNode jsonNode of TLDB request payload
+     * @return schemaId
+     */
+    public static Try<Integer> extractSchemaVersion(JsonNode jsonNode) {
+        return Try.of(() -> {
+            JsonNode node = jsonNode.get(JsonAttributes.SCHEMA_VERSION);
+            if (node != null) {
+                return jsonNode.get(JsonAttributes.SCHEMA_VERSION).asInt();
+            }
+            return 0;
         });
     }
 

@@ -62,10 +62,10 @@
     "tlqe:dnpHike": {
       "es_type": "object",
       "properties": {
-        "partnerNetworkNodeId": {
+        "fkPartnerNetworkNodeId": {
           "es_type": "text"
         },
-        "processNetworkId": {
+        "fkProcessNetworkId": {
           "es_type": "text"
         },
         "name": {

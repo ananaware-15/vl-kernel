@@ -1132,7 +1132,7 @@ public class ElasticsearchClientRxImplTest {
                 .blockingGet());
 
         assertException(updateOperation, BadRequestException.class,
-                "partnerNetworkNodeId is immutable field and the value of this field has been set");
+                BaseWorldviewClient.PARTNER_NETWORK_NODE_ID + " is immutable field and the value of this field has been set");
         deleteData(defaultElasticsearchClientRx, List.of(compartmentPrefix + "dnpPlayer_00001"));
     }
 

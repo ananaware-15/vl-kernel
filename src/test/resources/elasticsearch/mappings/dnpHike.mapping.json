@@ -52,12 +52,12 @@
     },
     "dnpHike": {
       "properties": {
-        "partnerNetworkNodeId": {
+        "fkPartnerNetworkNodeId": {
           "type": "text",
           "index": true,
           "store": true
         },
-        "processNetworkId": {
+        "fkProcessNetworkId": {
           "type": "text",
           "index": true,
           "store": true

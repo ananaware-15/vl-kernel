@@ -214,7 +214,7 @@ public abstract class TLDBClientBase {
                 throw new WvDbException(WvDbException.Code.VALIDATION_ERROR,
                         "ProcessorChain: schemaId is missing from data.");
             }
-            int schemaVersion = ProcessChainUtils.extractSchemaVersion(jsonNode).get();
+            int schemaVersion = ProcessChainUtils.extractSchemaVersion(jsonNode);
             pipelineRequestContext.setObjectSchemaVersion(schemaVersion);
             pipelineRequestContext.setObjectSchemaName(schemaId);
             setReasonForChange(pipelineRequestContext);
@@ -224,10 +224,7 @@ public abstract class TLDBClientBase {
             Try<String> idTry = ProcessChainUtils.extractId(jsonNode);
             // if id present, then we get primaryKey, and put it into map
             if (idTry.isSuccess()) {
-                String primaryKey = DbUtils.generatePrimaryKey(schemaId, idTry.get());
-                pipelineRequestContext.setObjectId(primaryKey);
-                contextLogger.debug("ProcessorChain InsertProcessor: generated primaryKey: {} "
-                        + "for payload.", primaryKey);
+                pipelineRequestContext.setObjectId(idTry.get());
             }
 
             contextMap.computeIfAbsent(schemaId, k -> new ArrayList<>());
@@ -256,7 +253,7 @@ public abstract class TLDBClientBase {
                 throw new WvDbException(WvDbException.Code.VALIDATION_ERROR,
                         "ProcessorChain: schemaId is missing from data.");
             }
-            int schemaVersion = ProcessChainUtils.extractSchemaVersion(jsonNode).get();
+            int schemaVersion = ProcessChainUtils.extractSchemaVersion(jsonNode);
             pipelineRequestContext.setObjectSchemaVersion(schemaVersion);
             pipelineRequestContext.setObjectSchemaName(schemaId);
             setReasonForChange(pipelineRequestContext);
@@ -268,8 +265,9 @@ public abstract class TLDBClientBase {
             Try<String> idTry = ProcessChainUtils.extractId(jsonNode);
             // if id present, then we get primaryKey, and put it into map
             if (idTry.isSuccess()) {
-                String primaryKey = DbUtils.generatePrimaryKey(schemaId, idTry.get());
-                pipelineRequestContext.setObjectId(primaryKey);
+                String id = idTry.get();
+                String primaryKey = DbUtils.generatePrimaryKey(schemaId, id);
+                pipelineRequestContext.setObjectId(id);
                 contextLogger.debug("ProcessorChain UpdateProcessor: generated primaryKey: {} "
                         + "for payload.", primaryKey);
                 primaryKeyMap.put(primaryKey, pipelineRequestContext);
@@ -285,7 +283,8 @@ public abstract class TLDBClientBase {
         for (String key : keys) {
             tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_DELETE_REQUEST).get().increment();
             // get schemaId from primaryKey
-            String schemaId = toEffectiveSchemaId(key.split("#")[0]);
+            String[] split = key.split("#");
+            String schemaId = toEffectiveSchemaId(split[0]);
             contextLogger.debug("TLDBDelegator DeleteProcessor: extracted schemaId: {}.", schemaId);
             PipelineRequestContext pipelineRequestContext = new PipelineRequestContext();
             // set empty node for now
@@ -295,10 +294,10 @@ public abstract class TLDBClientBase {
             pipelineRequestContext.setObjectSchemaName(schemaId);
             setReasonForChange(pipelineRequestContext);
             setOnBehalfOfApplication(pipelineRequestContext);
-            String effectiveKey = toEffectiveKey(key);
-            pipelineRequestContext.setObjectId(effectiveKey);
+            String id = toEffectiveSchemaId(split[1]);
+            pipelineRequestContext.setObjectId(id);
             // setup map for relationship primaryKey -> context
-            primaryKeyMap.put(effectiveKey, pipelineRequestContext);
+            primaryKeyMap.put(toEffectiveKey(key), pipelineRequestContext);
             // setup map for relationship schemaId -> list of context
             contextMap.computeIfAbsent(schemaId, k -> new ArrayList<>());
             contextMap.get(schemaId).add(pipelineRequestContext);
@@ -343,8 +342,7 @@ public abstract class TLDBClientBase {
                                             pipelineRequestContext.setPayloadFromStore(dataNode);
                                             if (pipelineRequestContext.getAction()
                                                     .equals(FactGenerator.Action.DELETE)) {
-                                                int schemaVersion = ProcessChainUtils.extractSchemaVersion(jsonNode)
-                                                        .get();
+                                                int schemaVersion = ProcessChainUtils.extractSchemaVersion(jsonNode);
                                                 contextLogger.debug("TLDBDelegator DeleteProcessor: "
                                                         + "extracted schemaVersion: {}.", schemaVersion);
                                                 pipelineRequestContext.setObjectSchemaVersion(schemaVersion);
@@ -544,9 +542,8 @@ public abstract class TLDBClientBase {
     protected void setOnBehalfOfApplication(PipelineRequestContext pipelineRequestContext) {
         String contextualOwnerId = getContextualOwnerId();
         String ownerId = getOwnerId();
-        if (contextualOwnerId != null && ownerId != null && !contextualOwnerId.equals(ownerId)) {
-            String appName = getAppName();
-            pipelineRequestContext.setOnBehalfOfApplication(appName);
+        if (!StringUtils.equals(contextualOwnerId, ownerId)) {
+            pipelineRequestContext.setOnBehalfOfApplication(getAppName());
         } else {
             pipelineRequestContext.setOnBehalfOfApplication("");
         }

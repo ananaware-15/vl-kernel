@@ -37,14 +37,14 @@ public class ProcessChainUtils {
      * @param jsonNode jsonNode of TLDB request payload
      * @return schemaId
      */
-    public static Try<Integer> extractSchemaVersion(JsonNode jsonNode) {
+    public static int extractSchemaVersion(JsonNode jsonNode) {
         return Try.of(() -> {
             JsonNode node = jsonNode.get(JsonAttributes.SCHEMA_VERSION);
             if (node != null) {
                 return jsonNode.get(JsonAttributes.SCHEMA_VERSION).asInt();
             }
             return 0;
-        });
+        }).getOrElseGet(ex -> 0);
     }
 
     /**

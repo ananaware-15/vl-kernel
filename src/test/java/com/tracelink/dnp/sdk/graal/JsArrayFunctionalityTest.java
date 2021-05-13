@@ -32,11 +32,11 @@ import static org.junit.Assert.assertTrue;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 @PrepareForTest({DefaultMetricRegistry.class})
-public class JsFunctionalityTest extends JsTestBase {
+public class JsArrayFunctionalityTest extends JsTestBase {
 
-    private static final String scriptLocation = "src/test/resources/js/graal/functionalityTest.js";
+    private static final String scriptLocation = "src/test/resources/js/graal/arrayFunctionalityTest.js";
 
-    public JsFunctionalityTest() {
+    public JsArrayFunctionalityTest() {
         super(scriptLocation);
     }
 

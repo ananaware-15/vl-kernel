@@ -294,8 +294,11 @@ public abstract class TLDBClientBase {
             pipelineRequestContext.setObjectSchemaName(schemaId);
             setReasonForChange(pipelineRequestContext);
             setOnBehalfOfApplication(pipelineRequestContext);
-            String id = toEffectiveSchemaId(split[1]);
-            pipelineRequestContext.setObjectId(id);
+            if (split.length > 1) {
+                pipelineRequestContext.setObjectId(toEffectiveSchemaId(split[1]));
+            } else {
+                contextLogger.error("TLDBDelegator DeleteProcessor: key is invalid {}.", key);
+            }
             // setup map for relationship primaryKey -> context
             primaryKeyMap.put(toEffectiveKey(key), pipelineRequestContext);
             // setup map for relationship schemaId -> list of context
@@ -542,7 +545,7 @@ public abstract class TLDBClientBase {
     protected void setOnBehalfOfApplication(PipelineRequestContext pipelineRequestContext) {
         String contextualOwnerId = getContextualOwnerId();
         String ownerId = getOwnerId();
-        if (!StringUtils.equals(contextualOwnerId, ownerId)) {
+        if (contextualOwnerId != null && ownerId != null && !contextualOwnerId.equals(ownerId)) {
             pipelineRequestContext.setOnBehalfOfApplication(getAppName());
         } else {
             pipelineRequestContext.setOnBehalfOfApplication("");

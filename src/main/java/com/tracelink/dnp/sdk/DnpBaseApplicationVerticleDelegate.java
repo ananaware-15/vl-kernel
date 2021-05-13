@@ -39,6 +39,7 @@ import io.vertx.core.Promise;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -49,7 +50,7 @@ import static com.tracelink.dnp.sdk.utils.AccessControlUtils.initModuleAccessCon
 abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     TLContext startupContext;
     private final TLMessagePipelineManager messagePipelineManager;
-    private ModuleHealthCheck moduleHealthCheck;
+    private List<ModuleHealthCheck> moduleHealthChecks = new ArrayList<ModuleHealthCheck>();
 
     DnpBaseApplicationVerticleDelegate(TLApplicationVerticle parent) {
         super(parent);
@@ -434,6 +435,11 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 });
     }
 
+    @Override
+    List<ModuleHealthCheck> getModuleHealthChecks() {
+        return moduleHealthChecks;
+    }
+
     private MPFContextReqsCarrier createContextReqsCarrier() {
         return new MPFContextReqsCarrier(
                 parent.getVaultKeyLoader(),
@@ -458,15 +464,17 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                     .withMillisecondsFrequency(parent.moduleContext.getModuleHealthcheck().getMilliSecondFrequency())
                     .withCircuitBreakerOptions(circuitBreakerOptions)
                     .withVertx(parent.getVertx());
-            moduleHealthCheck = new ModuleHealthCheck(configs, startupContext, parent.moduleContext, moduleHolder);
+            ModuleHealthCheck moduleHealthCheck =
+                    new ModuleHealthCheck(configs, startupContext, parent.moduleContext, moduleHolder);
             ApplicationHealthCheck.register(moduleHealthCheck);
+            moduleHealthChecks.add(moduleHealthCheck);
         });
     }
 
     private Completable unregisterModuleHealthCheck() {
         return Completable.fromRunnable(() -> {
-            if (Objects.nonNull(moduleHealthCheck)) {
-                ApplicationHealthCheck.unregister(moduleHealthCheck);
+            if (!moduleHealthChecks.isEmpty()) {
+                moduleHealthChecks.forEach(moduleHealthCheck -> ApplicationHealthCheck.unregister(moduleHealthCheck));
             }
         });
     }
@@ -544,51 +552,6 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
      */
     protected boolean transitionMapsEmpty(CommonEventHandlerHelper helper) {
         return helper.getTransitions().isEmpty();
-    }
-
-    private static class ModuleHealthCheck extends HealthCheck<Void> {
-        protected final TLContext context;
-        protected final TLApplicationModuleHolder holder;
-        protected final ModuleContext moduleContext;
-
-        /**
-         * @param configs the configurations for this HealthCheck.
-         */
-        ModuleHealthCheck(HealthCheckConfigs<?> configs,
-                          TLContext context,
-                          ModuleContext moduleContext,
-                          TLApplicationModuleHolder holder) {
-            super(configs);
-            this.context = context;
-            this.moduleContext = moduleContext;
-            this.holder = holder;
-        }
-
-        /**
-         * Gets the health check status.
-         * @return Json Object containing the health check status information.
-         */
-        @Override
-        public io.vertx.core.json.JsonObject getHealthCheckStatus() {
-            io.vertx.core.json.JsonObject healthStatus = super.getHealthCheckStatus();
-
-            healthStatus.put("manifestId", this.moduleContext.getManifestId());
-            healthStatus.put("appversionId", this.moduleContext.getAppversionId());
-            healthStatus.put("appName", this.moduleContext.getAppName());
-            healthStatus.put("applicationId", this.moduleContext.getApplicationId());
-            healthStatus.put("moduleName", this.moduleContext.getModuleName());
-            healthStatus.put("moduleType", this.moduleContext.getModuleType());
-
-            return healthStatus;
-        }
-
-        @Override
-        protected Handler<Promise<Void>> getCheckCommand() {
-            return voidPromise -> holder.onHealthCheck(this.context)
-                    .doOnComplete(voidPromise::complete)
-                    .doOnError(voidPromise::fail)
-                    .subscribe();
-        }
     }
 
 }

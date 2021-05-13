@@ -40,6 +40,7 @@ import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.MessageConsumer;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -260,6 +261,11 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                 })
                 .doOnError(ex -> defaultLogger.error("Failed to unregister Legacy event processors", ex))
                 .onErrorComplete();
+    }
+
+    @Override
+    List<ModuleHealthCheck> getModuleHealthChecks() {
+        return Collections.emptyList();
     }
 
     @Override

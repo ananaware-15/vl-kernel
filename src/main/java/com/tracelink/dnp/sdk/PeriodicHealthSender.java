@@ -1,0 +1,84 @@
+package com.tracelink.dnp.sdk;
+
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.pojos.healthmonitor.modulehealthdatav1.Data;
+import com.tracelink.dnp.pojos.healthmonitor.modulehealthdatav1.HealthMonitorModuleHealthDataV1;
+import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.Completable;
+import io.reactivex.schedulers.Schedulers;
+import io.vertx.core.json.JsonObject;
+import java.util.Collection;
+import java.util.List;
+
+public class PeriodicHealthSender {
+
+    private final List<TLApplicationVerticle.InternalDelegate> delegates;
+    private final ContextLogger logger;
+    private Long timerId;
+
+    /**
+     * Construct DefaultHealthScheduler.
+     *
+     * @param delegates - List of application verticle delegates
+     * @param logger    - Context logger
+     */
+    PeriodicHealthSender(List<TLApplicationVerticle.InternalDelegate> delegates, ContextLogger logger) {
+        this.delegates = delegates;
+        this.logger = logger;
+    }
+
+    /**
+     * @return Completable
+     */
+    public Completable schedulePeriodicHealthCheck() {
+        return findDelegateRx()
+                .map(rxDelegate -> rxDelegate.startupContext)
+                .map(DnpContextRx.class::cast)
+                .map(ctx -> ctx.timer().schedulePeriodicTask(60000, this::publishModuleHealths))
+                .onSuccess(timerId -> this.timerId = timerId)
+                .toMaybe()
+                .ignoreElement();
+    }
+
+
+    private void publishModuleHealths(DnpContextRx context) {
+        delegates.stream()
+                .map(delegate -> delegate.getModuleHealthChecks())
+                .flatMap(Collection::stream)
+                .forEach(moduleHealthCheck -> {
+                    publishModuleHealth(context, moduleHealthCheck).subscribeOn(Schedulers.io()).subscribe();
+                });
+    }
+
+    private Completable publishModuleHealth(DnpContextRx context, ModuleHealthCheck moduleHealthCheck) {
+        JsonObject moduleHealthStatus = moduleHealthCheck.getHealthCheckStatus();
+        System.out.println("Sending periodic health check " + moduleHealthStatus);
+
+        HealthMonitorModuleHealthDataV1 healthMonitorModuleHealthDataV1 = new HealthMonitorModuleHealthDataV1()
+                .withData(new Data()
+                        .withApplicationName(moduleHealthStatus.getString("appName"))
+                        .withApplicationIdentifier(moduleHealthStatus.getString("applicationId"))
+                        .withApplicationVersionIdentifier(moduleHealthStatus.getString("appversionId"))
+                        .withIsHealthy(moduleHealthStatus.getBoolean("isHealthy"))
+                        .withFailureReason(moduleHealthStatus.getString("failureReason"))
+                        .withHealthCheckName(moduleHealthStatus.getString("healthCheckName"))
+                        .withHost(moduleHealthStatus.getString("hostName"))
+                        .withManifestIdentifier(moduleHealthStatus.getString("manifestId"))
+                        .withModuleName(moduleHealthStatus.getString("moduleName"))
+                        .withModuleType(Data.ModuleType.valueOf(moduleHealthStatus.getString("moduleType"))));
+        return context.transport().messages()
+                .publishFact("health-monitor:module-health-notification-messageType:v1",
+                        healthMonitorModuleHealthDataV1);
+    }
+
+    private Try<DnpApplicationVerticleDelegateRx> findDelegateRx() {
+        var optionalDel = delegates.stream()
+                .filter(delegate -> delegate instanceof DnpApplicationVerticleDelegateRx)
+                .findFirst();
+
+        return Try.fromOptional(optionalDel)
+                .map(DnpApplicationVerticleDelegateRx.class::cast);
+    }
+
+}

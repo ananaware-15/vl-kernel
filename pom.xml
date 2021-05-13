@@ -674,6 +674,7 @@
                 <version>3.1.0</version>
                 <configuration>
                     <sourceDirectory>${basedir}</sourceDirectory>
+                    <ownerId>00000000-0000-0000-0000-000000000000</ownerId>
                     <schemas>
                         <param>schemas/types/system:tldbQueryScope:v1</param>
                         <param>schemas/types/environment-manager:runtimeDeploymentDefinition:v1</param>
@@ -701,6 +702,8 @@
                         <param>schemas/types/message-service-manager:timerMessagePayload:v1</param>
                         <param>schemas/events/message-service-manager:cancel-message-timer:v1</param>
                         <param>schemas/events/message-service-manager:cancel-message-timer-response:v1</param>
+
+                        <param>schemas/types/health-monitor:moduleHealthData:v1</param>
                     </schemas>
                 </configuration>
                 <executions>

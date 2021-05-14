@@ -215,6 +215,10 @@ public abstract class TLDBClientBase {
                         "ProcessorChain: schemaId is missing from data.");
             }
             int schemaVersion = ProcessChainUtils.extractSchemaVersion(jsonNode);
+            if (schemaVersion == 0) {
+                throw new WvDbException(WvDbException.Code.VALIDATION_ERROR,
+                        "ProcessorChain: schema version is invalid from data.");
+            }
             pipelineRequestContext.setObjectSchemaVersion(schemaVersion);
             pipelineRequestContext.setObjectSchemaName(schemaId);
             setReasonForChange(pipelineRequestContext);
@@ -254,6 +258,10 @@ public abstract class TLDBClientBase {
                         "ProcessorChain: schemaId is missing from data.");
             }
             int schemaVersion = ProcessChainUtils.extractSchemaVersion(jsonNode);
+            if (schemaVersion == 0) {
+                throw new WvDbException(WvDbException.Code.VALIDATION_ERROR,
+                        "ProcessorChain: schema version is invalid from data.");
+            }
             pipelineRequestContext.setObjectSchemaVersion(schemaVersion);
             pipelineRequestContext.setObjectSchemaName(schemaId);
             setReasonForChange(pipelineRequestContext);
@@ -297,7 +305,7 @@ public abstract class TLDBClientBase {
             if (split.length > 1) {
                 pipelineRequestContext.setObjectId(toEffectiveSchemaId(split[1]));
             } else {
-                contextLogger.error("TLDBDelegator DeleteProcessor: key is invalid {}.", key);
+                contextLogger.warn("TLDBDelegator DeleteProcessor: key is invalid {}.", key);
             }
             // setup map for relationship primaryKey -> context
             primaryKeyMap.put(toEffectiveKey(key), pipelineRequestContext);
@@ -346,6 +354,11 @@ public abstract class TLDBClientBase {
                                             if (pipelineRequestContext.getAction()
                                                     .equals(FactGenerator.Action.DELETE)) {
                                                 int schemaVersion = ProcessChainUtils.extractSchemaVersion(jsonNode);
+                                                if (schemaVersion == 0) {
+                                                    throw new WvDbException(WvDbException.Code.VALIDATION_ERROR,
+                                                            "ProcessorChain: schema version is invalid from "
+                                                                    + "stored data.");
+                                                }
                                                 contextLogger.debug("TLDBDelegator DeleteProcessor: "
                                                         + "extracted schemaVersion: {}.", schemaVersion);
                                                 pipelineRequestContext.setObjectSchemaVersion(schemaVersion);

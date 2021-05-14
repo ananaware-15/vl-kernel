@@ -40,7 +40,7 @@ public class ProcessChainUtils {
     public static int extractSchemaVersion(JsonNode jsonNode) {
         return Try.of(() -> {
             JsonNode node = jsonNode.get(JsonAttributes.SCHEMA_VERSION);
-            if (node != null) {
+            if (node != null && node.isInt()) {
                 return jsonNode.get(JsonAttributes.SCHEMA_VERSION).asInt();
             }
             return 0;

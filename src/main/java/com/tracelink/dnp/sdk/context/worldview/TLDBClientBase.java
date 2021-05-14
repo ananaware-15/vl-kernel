@@ -215,7 +215,7 @@ public abstract class TLDBClientBase {
                         "ProcessorChain: schemaId is missing from data.");
             }
             int schemaVersion = ProcessChainUtils.extractSchemaVersion(jsonNode);
-            if (schemaVersion == 0) {
+            if (schemaVersion == -1) {
                 throw new WvDbException(WvDbException.Code.VALIDATION_ERROR,
                         "ProcessorChain: schema version is invalid from data.");
             }
@@ -258,7 +258,7 @@ public abstract class TLDBClientBase {
                         "ProcessorChain: schemaId is missing from data.");
             }
             int schemaVersion = ProcessChainUtils.extractSchemaVersion(jsonNode);
-            if (schemaVersion == 0) {
+            if (schemaVersion == -1) {
                 throw new WvDbException(WvDbException.Code.VALIDATION_ERROR,
                         "ProcessorChain: schema version is invalid from data.");
             }
@@ -354,7 +354,7 @@ public abstract class TLDBClientBase {
                                             if (pipelineRequestContext.getAction()
                                                     .equals(FactGenerator.Action.DELETE)) {
                                                 int schemaVersion = ProcessChainUtils.extractSchemaVersion(jsonNode);
-                                                if (schemaVersion == 0) {
+                                                if (schemaVersion == -1) {
                                                     throw new WvDbException(WvDbException.Code.VALIDATION_ERROR,
                                                             "ProcessorChain: schema version is invalid from "
                                                                     + "stored data.");

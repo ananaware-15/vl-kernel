@@ -33,7 +33,7 @@ public class ProcessChainUtils {
     }
 
     /**
-     * extract schema version from TLDB request payload, if nothing found, then return 0
+     * extract schema version from TLDB request payload, if nothing found, then return -1
      * @param jsonNode jsonNode of TLDB request payload
      * @return schemaId
      */
@@ -43,8 +43,8 @@ public class ProcessChainUtils {
             if (node != null && node.isInt()) {
                 return jsonNode.get(JsonAttributes.SCHEMA_VERSION).asInt();
             }
-            return 0;
-        }).getOrElseGet(ex -> 0);
+            return -1;
+        }).getOrElseGet(ex -> -1);
     }
 
     /**

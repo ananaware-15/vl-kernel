@@ -184,9 +184,11 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 queryStringSB.append(injectAccessControl(queryObject.getSchemaId()));
             }
 
+            var queryString = queryStringSB.toString();
+            contextLogger.info("Elasticsearch Query string query: " + queryString);
             var queryStringBuilder =
                     constructQueryStringParams(
-                            QueryBuilders.queryStringQuery(queryStringSB.toString()),
+                            QueryBuilders.queryStringQuery(queryString),
                             queryObject);
 
             var boolQueryBuilder = QueryBuilders.boolQuery().must(queryStringBuilder);

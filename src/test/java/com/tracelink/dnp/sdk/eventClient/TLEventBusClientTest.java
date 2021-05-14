@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.eventClient;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.adminutils.test.annotations.HostExport;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
@@ -11,6 +12,7 @@ import com.tracelink.dnp.sdk.annotations.testCases.schema.FooBarSchema;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloResponseSchema;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloSchema;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -19,8 +21,11 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.eventClient.testClasses.BootVerticle;
+import com.tracelink.dnp.sdk.graal.GraalContext;
+import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
+import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.TestInjector;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -42,6 +47,7 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.spi.cluster.ignite.IgniteClusterManager;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
 import org.apache.curator.test.TestingServer;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -61,6 +67,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.security.KeyPair;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -78,7 +85,6 @@ import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.when;
 
 @RunWith(VertxUnitRunner.class)
-// TODO Fix bug https://tracelink.jira.com/browse/TLNK-31413 and remove the ignore flag
 // Changes to the Base Verticle, needs initialization of redisClient to succeed,
 // For unit testing ->
 // The mock redis server does not support hello operation, whereas vertx redis client on initialization sends a hello
@@ -87,6 +93,7 @@ public class TLEventBusClientTest {
 
     private static final List<String> SYSTEM_PROPERTIES =
             Arrays.asList("local", "disableRouting", "skipVaultInit", "debugVaultInst");
+    private static GenericReferencedObjectPool<GraalContext> genericReferencedObjectPool = null;
     private static Vertx vertx;
     private ModuleContext moduleContext;
     private PrefixLookupManagerVertex prefixLookupManager;
@@ -298,8 +305,39 @@ public class TLEventBusClientTest {
                 .withMemcachedClientDelegateMap(Maps.newHashMap())
                 .withPrefixLookupManager(prefixLookupManager)
                 .withConfig(new com.tracelink.dnp.utils.parser.JsonObject())
+                .withJsContextPoolSupplier(this::getGraalContextPoolForHandler)
+                .withPolicyVerifier(mock(PolicyVerifier.class))
                 .buildRx()
                 .map(DnpContextRx.class::cast)
                 .blockingGet();
+    }
+
+    @SuppressWarnings("rawtypes")
+    private void initGraalContextPool(ContextLogger logger) {
+        GenericObjectPoolConfig poolConfig = new GenericObjectPoolConfig();
+        poolConfig.setBlockWhenExhausted(true);
+        poolConfig.setLifo(false);
+        poolConfig.setFairness(true);
+        poolConfig.setMinIdle(0);
+        poolConfig.setMaxIdle(0);
+        poolConfig.setMaxTotal(1000);
+
+        GraalEngine graalEngine = new GraalEngine(vertx, logger, Collections.singletonList(HostExport.class));
+        genericReferencedObjectPool = GenericReferencedObjectPool.<GraalContext>builder()
+                .withName("unit-test")
+                .withType(GraalContext.class)
+                .withLogger(logger)
+                .withObjectSupplier(() -> graalEngine.newContext(null, "."))
+                .withPoolConfig(poolConfig)
+                .build();
+    }
+
+    @SuppressWarnings("unused")
+    private GenericReferencedObjectPool<GraalContext> getGraalContextPoolForHandler(String handlerName) {
+        if (genericReferencedObjectPool == null) {
+            initGraalContextPool(contextLogger);
+        }
+
+        return genericReferencedObjectPool;
     }
 }

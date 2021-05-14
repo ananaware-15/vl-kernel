@@ -32,12 +32,12 @@ import io.vertx.core.json.jackson.JacksonCodec;
 import org.apache.commons.lang3.StringUtils;
 
 import java.lang.annotation.Annotation;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
 
 import static com.tracelink.dnp.sdk.utils.PojoSchemaUtils.pascalCase;
-import static java.util.Objects.nonNull;
 
 @SuppressWarnings("UnstableApiUsage")
 public class DnpEventProcessorJs
@@ -45,6 +45,7 @@ public class DnpEventProcessorJs
         implements TLEventProcessor {
 
     private final JsHandler<GenericTLObject, GenericTLObject> handler;
+    private final Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier;
 
     /**
      * Construct DnpEventProcessorRx.
@@ -55,7 +56,7 @@ public class DnpEventProcessorJs
         super(builder);
         var handlerInfo = builder.getJsHandlerInfo();
         var moduleContext = builder.getModuleContext();
-        var poolSupplier = builder.getJsContextPoolSupplier();
+        this.poolSupplier = builder.getJsContextPoolSupplier();
 
         this.handler = new JsHandler<>(moduleContext, handlerInfo, poolSupplier) {
         };
@@ -102,7 +103,7 @@ public class DnpEventProcessorJs
 
     @Override
     protected String getLoggerName() {
-        return nonNull(handler) ? "js." + handler.getName() : "js";
+        return handler.getLoggerName();
     }
 
     @Override
@@ -122,6 +123,7 @@ public class DnpEventProcessorJs
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withPrefixLookupManager(prefixLookupManagerVertex)
                 .withPolicyVerifier(policyVerifier)
+                .withJsContextPoolSupplier(poolSupplier)
                 .buildJs();
     }
 
@@ -174,6 +176,7 @@ public class DnpEventProcessorJs
                 Lists.newArrayList(HANDLER_FUNC, PRE_REG_FUNC, PRE_DEST_FUNC);
 
         private final String name;
+        private final String loggerName;
         private final Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier;
         private final TLHandler annotationData;
 
@@ -187,6 +190,7 @@ public class DnpEventProcessorJs
                     DEFAULT_FUNC_EXPORTS, moduleContext);
 
             this.name = createName(handlerInfo);
+            this.loggerName = createLoggerName(handlerInfo);
             this.poolSupplier = poolSupplier;
             this.annotationData = new TLHandler() {
                 @Override
@@ -226,8 +230,8 @@ public class DnpEventProcessorJs
             };
         }
 
-        String getName() {
-            return name;
+        String getLoggerName() {
+            return loggerName;
         }
 
         Try<TLHandler> getAnnotationData() {
@@ -280,6 +284,17 @@ public class DnpEventProcessorJs
         private static String createName(EventHandler handlerInfo) {
             String[] parts = handlerInfo.getHandler().split("/");
             return parts[parts.length - 1].replace(".js", "");
+        }
+
+        private static String createLoggerName(EventHandler handlerInfo) {
+            String handler = handlerInfo.getHandler().startsWith("/")
+                    ? handlerInfo.getHandler().substring(1)
+                    : handlerInfo.getHandler();
+
+            List<String> parts = Lists.newArrayList(handler.split("/"));
+            parts.add(0, "js");
+            parts.set(parts.size() - 1, createName(handlerInfo));
+            return String.join(".", parts);
         }
     }
 }

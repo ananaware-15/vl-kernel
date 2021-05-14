@@ -5,6 +5,7 @@ import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
+import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.Utils;
 import io.reactivex.Single;
 import io.reactivex.plugins.RxJavaPlugins;
@@ -37,7 +38,7 @@ public class JsJavaTest extends JsTestBase {
     public void beforeEach() throws Exception {
         super.beforeEach();
 
-        contextRef = borrowContext();
+        contextRef = ContextPoolHelper.borrowContext();
     }
 
     @After

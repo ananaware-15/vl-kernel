@@ -4,6 +4,7 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.models.HelloRequest;
+import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -49,7 +50,7 @@ public class JsEntityTest extends JsTestBase {
         String msg = uuid();
         Value event = createEvent(msg);
 
-        jsEntity.asyncExecute(getGraalContextPoolForHandler(), dnpContextJs, funcName, event)
+        jsEntity.asyncExecute(ContextPoolHelper.getGraalContextPoolForHandler(), dnpContextJs, funcName, event)
                 .doOnSuccess(str -> {
                     assertThat(str, is(not(emptyOrNullString())));
                     Map<String, Object> map =
@@ -70,7 +71,7 @@ public class JsEntityTest extends JsTestBase {
         String msg = "fail";
         Value event = createEvent(msg);
 
-        jsEntity.asyncExecute(getGraalContextPoolForHandler(), dnpContextJs, funcName, event)
+        jsEntity.asyncExecute(ContextPoolHelper.getGraalContextPoolForHandler(), dnpContextJs, funcName, event)
                 .doOnError(ex -> {
                     assertThat(ex, is(instanceOf(BadRequestException.class)));
                     assertThat(ex.getMessage(), startsWith("JavaScript error 'Error: fail'"));
@@ -89,7 +90,7 @@ public class JsEntityTest extends JsTestBase {
         String msg = "reject";
         Value event = createEvent(msg);
 
-        jsEntity.asyncExecute(getGraalContextPoolForHandler(), dnpContextJs, funcName, event)
+        jsEntity.asyncExecute(ContextPoolHelper.getGraalContextPoolForHandler(), dnpContextJs, funcName, event)
                 .doOnError(ex -> {
                     assertThat(ex, is(instanceOf(BadRequestException.class)));
                     assertThat(ex.getMessage(), startsWith("JavaScript error 'Error: reject'"));

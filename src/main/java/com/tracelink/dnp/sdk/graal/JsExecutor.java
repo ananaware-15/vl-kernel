@@ -5,10 +5,10 @@ import com.oracle.truffle.js.runtime.JSErrorType;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.js.JsError;
 import com.tracelink.dnp.sdk.context.js.JsPromiseBase;
+import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -26,10 +26,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -43,41 +41,62 @@ public class JsExecutor {
      * When the execution is done the graal context is returned to the pool.
      * Note that the function must be asynchronous and return a Promise.
      *
-     * @param sourceCode       the javaScript source code to be executed.
-     * @param graalContextPool the GraalContextPool from where a graal context will be borrowed to initialize the
-     *                         dnpContextJs. Once the execution is done the graal context will be returned to the pool.
-     * @param dnpContextJs     the DnpContextJs that will be used to evaluate java script function and its arguments.
-     *                         Before executing the DnpContextJs will be initialized with a graal context
-     *                         from graalContextPool.
-     * @param moduleContext    The module context
-     * @param funcName         the java script function name to be executed.
-     * @param funcArgs         the java script args of the function to be executed.
+     * @param sourceCode   the javaScript source code to be executed.
+     * @param contextPool  the pool from where a graal context will be borrowed to initialize the dnpContextJs.
+     *                     Once the execution is done the graal context will be returned to the pool.
+     * @param dnpContextJs the DnpContextJs that will be used to evaluate java script function and its arguments.
+     *                     Before executing the DnpContextJs will be initialized with a graal context
+     *                     from graalContextPool.
+     * @param funcName     the java script function name to be executed.
+     * @param funcArgs     the java script args of the function to be executed.
      * @return returns a Single with graal Value as a String of the execution result.
      */
     public static Single<String> asyncExecute(Source sourceCode,
-                                              GraalContextPool graalContextPool,
-                                              ModuleContext moduleContext,
+                                              GenericReferencedObjectPool<GraalContext> contextPool,
                                               DnpContextJs dnpContextJs,
                                               String funcName,
                                               Object... funcArgs) {
-        return graalContextPool.borrowContext()
-                .onSuccess(ctx -> dnpContextJs.log().trace("JsExecutor allocated context '{}' from pool {} for {}",
-                        ctx.hashCode(), graalContextPool.getName(), funcName))
-                .onFailure(ex -> graalContextPool.logInfo(dnpContextJs.log()))
-                .toSingle()
-                .map(dnpContextJs::init)
-                .flatMap(jsctx -> asyncExecute(dnpContextJs.log(), sourceCode, jsctx.getContext(), funcName, funcArgs))
-                .doOnEvent((val, ex) -> {
-                    var ctx = dnpContextJs.getContext();
-                    if (Objects.nonNull(ctx)) {
-                        dnpContextJs.log().trace("JsExecutor returning context '{}' to pool {} for {}",
-                                ctx.hashCode(), graalContextPool.getName(), funcName);
-                        graalContextPool.returnContext(ctx);
-                    } else {
-                        dnpContextJs.log().error("JsExecutor cannot return null context to pool {} for {}",
-                                graalContextPool.getName(), funcName);
-                    }
-                });
+        return asyncExecute(sourceCode, contextPool, false, dnpContextJs, funcName, funcArgs);
+    }
+
+    /**
+     * Initializes the DnpContextJs with a graal context from the graalContextPool and then executes a java script
+     * function of the source code of this entity asynchronously.
+     * When the execution is done the graal context is returned to the pool.
+     * Note that the function must be asynchronous and return a Promise.
+     *
+     * @param sourceCode          the javaScript source code to be executed.
+     * @param contextPool         the pool from where a graal context will be borrowed to initialize the dnpContextJs.
+     *                            Once the execution is done the graal context will be returned to the pool.
+     * @param forceReleaseContext forcibly release the graal context once execution completes
+     * @param dnpContextJs        the DnpContextJs that will be used to evaluate java script function and its arguments.
+     *                            Before executing the DnpContextJs will be initialized with a graal context
+     *                            from graalContextPool.
+     * @param funcName            the java script function name to be executed.
+     * @param funcArgs            the java script args of the function to be executed.
+     * @return returns a Single with graal Value as a String of the execution result.
+     */
+    public static Single<String> asyncExecute(Source sourceCode,
+                                              GenericReferencedObjectPool<GraalContext> contextPool,
+                                              boolean forceReleaseContext,
+                                              DnpContextJs dnpContextJs,
+                                              String funcName,
+                                              Object... funcArgs) {
+
+        return contextPool.borrowObject(dnpContextJs.log()).toSingle()
+                .doOnSuccess(dnpContextJs::init)
+                .flatMap(ctxRef -> asyncExecute(dnpContextJs.log(), sourceCode, ctxRef.data(), funcName, funcArgs)
+                        .doOnEvent((val, ex) -> {
+                            if (forceReleaseContext) {
+                                // Loop until the object is fully released
+                                boolean released;
+                                do {
+                                    released = ctxRef.release();
+                                } while (!released);
+                            } else {
+                                ctxRef.release();
+                            }
+                        }));
     }
 
     /**
@@ -85,31 +104,56 @@ public class JsExecutor {
      * When the execution is done the graal context is returned to the pool.
      * Note that the function must be asynchronous and return a Promise.
      *
-     * @param sourceCode       the javaScript source code to be executed.
-     * @param graalContextPool the GraalContextPool from where a graal context will be borrowed to initialize the
-     *                         dnpContextJs. Once the execution is done the graal context will be returned to the pool.
-     * @param logger           Context logger
-     * @param moduleContext    The module context
-     * @param funcName         the java script function name to be executed.
-     * @param funcArgs         the java script args of the function to be executed.
+     * @param sourceCode  the javaScript source code to be executed.
+     * @param contextPool the pool from where a graal context will be borrowed to initialize the dnpContextJs.
+     *                    Once the execution is done the graal context will be returned to the pool.
+     * @param logger      Context logger
+     * @param funcName    the java script function name to be executed.
+     * @param funcArgs    the java script args of the function to be executed.
      * @return returns a Single with graal Value as a String of the execution result.
      */
     public static Single<String> asyncExecute(Source sourceCode,
-                                              GraalContextPool graalContextPool,
+                                              GenericReferencedObjectPool<GraalContext> contextPool,
                                               ContextLogger logger,
-                                              ModuleContext moduleContext,
                                               String funcName,
                                               Object... funcArgs) {
-        final AtomicReference<GraalContext> graalContextHolder = new AtomicReference<>();
-        return graalContextPool.borrowContext()
-                .peek(graalContextHolder::set)
-                .toSingle()
-                .flatMap(graalCtx -> asyncExecute(logger, sourceCode, graalCtx, funcName, funcArgs))
-                .doOnEvent((val, ex) -> {
-                    if (Objects.nonNull(graalContextHolder.get())) {
-                        graalContextPool.returnContext(graalContextHolder.get());
-                    }
-                });
+        return asyncExecute(sourceCode, contextPool, false, logger, funcName, funcArgs);
+    }
+
+    /**
+     * Executes a java script function of the source code asynchronously.
+     * When the execution is done the graal context is returned to the pool.
+     * Note that the function must be asynchronous and return a Promise.
+     *
+     * @param sourceCode          the javaScript source code to be executed.
+     * @param contextPool         the pool from where a graal context will be borrowed to initialize the dnpContextJs.
+     *                            Once the execution is done the graal context will be returned to the pool.
+     * @param forceReleaseContext forcibly release the graal context once execution completes
+     * @param logger              Context logger
+     * @param funcName            the java script function name to be executed.
+     * @param funcArgs            the java script args of the function to be executed.
+     * @return returns a Single with graal Value as a String of the execution result.
+     */
+    public static Single<String> asyncExecute(Source sourceCode,
+                                              GenericReferencedObjectPool<GraalContext> contextPool,
+                                              boolean forceReleaseContext,
+                                              ContextLogger logger,
+                                              String funcName,
+                                              Object... funcArgs) {
+
+        return contextPool.borrowObject(logger).toSingle()
+                .flatMap(ctxRef -> asyncExecute(logger, sourceCode, ctxRef.data(), funcName, funcArgs)
+                        .doOnEvent((val, ex) -> {
+                            if (forceReleaseContext) {
+                                // Loop until the object is fully released
+                                boolean released;
+                                do {
+                                    released = ctxRef.release();
+                                } while (!released);
+                            } else {
+                                ctxRef.release();
+                            }
+                        }));
     }
 
     /**

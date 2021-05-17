@@ -95,23 +95,29 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                                                         TLAppScannerResults scannerResults) {
 
         JsonObject config = JsonObject.of(moduleContext.getConfigMap());
-        String errMsg = "Error While registering {} with {}";
 
         return registerApplicationModules(moduleContext, scannerResults.getAppModules())
-                .doOnError(err -> defaultLogger.error(errMsg, getType(), "modules", err))
+                .doOnError(err -> logRegisterError("modules", err))
                 .doOnComplete(() -> initModuleAccessControlContext(moduleContext, appModuleHolders))
                 .andThen(Maybe.defer(() -> createStartupContext(moduleContext, config)))
                 .doOnSuccess(ctx -> startupContext = ctx)
                 .doOnError(err -> defaultLogger.error("Failed to build startupContext", err))
                 .ignoreElement()
                 .andThen(Completable.defer(() -> registerEventHandlers(config, scannerResults.getEventHandlers())))
-                .doOnError(err -> defaultLogger.error(errMsg, getType(), "event handlers", err))
+                .doOnError(err -> logRegisterError("event handlers", err))
                 .andThen(Completable.defer(() -> registerProxyEventHandlers(config, scannerResults.getProxyHandlers())))
-                .doOnError(err -> defaultLogger.error(errMsg, getType(), "proxy event handlers", err))
+                .doOnError(err -> logRegisterError("proxy event handlers", err))
                 .andThen(Completable.defer(() -> registerMessageHandlers(config, scannerResults.getMessageHandlers())))
-                .doOnError(err -> defaultLogger.error(errMsg, getType(), "message handlers", err))
+                .doOnError(err -> logRegisterError("message handlers", err))
+                .andThen(Completable.defer(() -> registerConditionTransitions(moduleContext, scannerResults)))
+                .doOnError(err -> logRegisterError("condition/transition handlers", err))
                 .andThen(Completable.defer(() -> postRegistration(moduleContext, scannerResults)))
-                .doOnError(err -> defaultLogger.error(errMsg, getType(), "post registration handlers", err));
+                .doOnError(err -> logRegisterError("post registration", err));
+    }
+
+    private void logRegisterError(String msgSuffix, Throwable err) {
+        String msg = String.format("Error while registering %s with %s", getType(), msgSuffix);
+        defaultLogger.error(msg, err);
     }
 
     private Completable registerApplicationModules(ModuleContext moduleContext, List<ScanRecord> scanRecords) {
@@ -237,7 +243,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
      * @param scannerResults - Scan result that carry event handlers, message handlers, and application modules
      * @return Completable
      */
-    protected Completable postRegistration(ModuleContext moduleContext, TLAppScannerResults scannerResults) {
+    protected Completable registerConditionTransitions(ModuleContext moduleContext,
+                                                       TLAppScannerResults scannerResults) {
         JsonObject config = JsonObject.of(moduleContext.getConfigMap());
         return createCommonEventHandlerHelper(moduleContext, scannerResults)
                 .flatMapCompletable(helper -> registerCommonEventHandlers(moduleContext, config, helper));
@@ -343,13 +350,23 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                                getType(), commonHelper.getTransitions().size()));
     }
 
+    /**
+     * Called when all registrations are complete.
+     *
+     * @param moduleContext  - Module context
+     * @param scannerResults - Scan result that carry event handlers, message handlers, and application modules
+     * @return Completable
+     */
+    protected Completable postRegistration(ModuleContext moduleContext, TLAppScannerResults scannerResults) {
+        return Completable.complete();
+    }
+
     @Override
     Completable startMessagePipelineManager(ModuleContext moduleContext, TLAppScannerResults scannerResults) {
         // If no message handlers found by the scan, then no need to start message pipeline manager
         return CollectionUtils.isEmpty(scannerResults.getMessageHandlers())
                 ? Completable.complete()
-                : messagePipelineManager.start(new MPFContextReqsCarrier(parent.getVaultKeyLoader(),
-                parent.getPrefixLookupManager()))
+                : messagePipelineManager.start(createContextReqsCarrier())
                 .doOnError(err -> defaultLogger.error("Fail to start message pipeline manager", err))
                 .doOnComplete(() -> defaultLogger.info("Successfully start the message pipeline"));
     }
@@ -415,6 +432,14 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                             eventProcessors.size(), getType());
                     eventProcessors.clear();
                 });
+    }
+
+    private MPFContextReqsCarrier createContextReqsCarrier() {
+        return new MPFContextReqsCarrier(
+                parent.getVaultKeyLoader(),
+                parent.getPrefixLookupManager(),
+                parent.getPolicyVerifier(),
+                parent.getContextPoolConductor()::getPoolForHandler);
     }
 
     private Completable startModule(TLApplicationModuleHolder moduleHolder) {
@@ -483,6 +508,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .withLicensePlate(defaultLogger.getLicensePlate())
                 .withVaultKeyLoader(parent.vaultKeyLoader)
                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
+                .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
                 .withPolicyVerifier(parent.getPolicyVerifier())
                 .withPrefixLookupManagerVertex(parent.getPrefixLookupManager());
     }

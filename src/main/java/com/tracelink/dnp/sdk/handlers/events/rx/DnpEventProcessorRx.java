@@ -11,16 +11,20 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyNameNormalizer;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
+import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
+
+import java.util.function.Function;
 
 import static java.util.Objects.nonNull;
 
@@ -30,6 +34,7 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
         implements TLEventProcessor {
 
     private final DnpEventHandlerRx<T, V> handler;
+    private final Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier;
 
     /**
      * Construct DnpEventProcessorRx.
@@ -40,6 +45,7 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
         super(builder);
 
         this.handler = builder.getEventHandlerRx();
+        this.poolSupplier = builder.getJsContextPoolSupplier();
         this.requestClass = new TypeReferenceWrapper<>(handler.getRequestType());
         this.responseClass = new TypeReferenceWrapper<>(handler.getResponseType());
 
@@ -74,7 +80,7 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
 
     @Override
     protected String getLoggerName() {
-        return nonNull(handler) ? handler.getClass().getSimpleName() : null;
+        return nonNull(handler) ? handler.getClass().getName() : this.getClass().getName();
     }
 
     @Override
@@ -94,6 +100,7 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withPolicyVerifier(policyVerifier)
                 .withPrefixLookupManager(prefixLookupManagerVertex)
+                .withJsContextPoolSupplier(poolSupplier)
                 .build();
     }
 

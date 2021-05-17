@@ -289,7 +289,7 @@ public class MPFConsumer {
         // TODO Change info to debug after wrapping up
         return Try.ofNullable(consumerRecord.value())
                 .map(recordValue -> {
-                    contextLogger.info("message is {}", recordValue);
+                    contextLogger.debug(() -> "Kafka message is " + MessageUtils.censorAuthZToken(recordValue));
                     return decodeInputKafkaMessage(recordValue);
                 })
                 .toSingle()
@@ -299,7 +299,7 @@ public class MPFConsumer {
                     MessageInternal mpfMessageInternal = messageWrapper.inputMessageInternal;
                     if (mpfMessageInternal.getMpfHeaderInternal().getNeedSkip()) {
                         // skip the record
-                        contextLogger.debug("message being skipped.");
+                        contextLogger.debug("Message being skipped.");
                         return kafkaConsumer.rxCommit();
                     } else {
                         mpfMessageInternal.getMpfHeaderInternal().setConsumedTime(getTimeNow());

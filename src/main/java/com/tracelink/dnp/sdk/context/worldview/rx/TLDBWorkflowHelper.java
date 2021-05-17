@@ -62,6 +62,7 @@ public class TLDBWorkflowHelper {
     private static final String GET_TRANSITION_JS = "workflow-manager:get-transition-actions:v1";
     private static final String INVALID_TRANSITION = "Invalid transition";
     private static final String REDIS_WORKFLOW_VERSION_HASH = "GLOBAL_WORKFLOW_VERSION";
+    private static final int GUID_SIZE = 36;
 
 
     /**
@@ -251,6 +252,8 @@ public class TLDBWorkflowHelper {
 //        return WorkflowUtils.invokeTransitionMessage(info, context)
 //                .andThen(executeTransitionActionJavaScript(condition, context))
 //                .andThen(invokeTransitionHandler(condition, context, result));
+
+        condition.getData().setPayloadRef(result.documents().get(0).payload());
         return invokeTransitionMessage(condition, context)
                 .andThen(executeTransitionActionJavaScript(condition, context))
                 .andThen(invokeTransitionHandler(condition, context, result));
@@ -529,7 +532,7 @@ public class TLDBWorkflowHelper {
                 .withCompanyId(context.headers().event().ownerId())
                 .withObjectType(jsonObject.getString(JsonAttributes.OBJECT_TYPE)));
         String solutionId = context.solution().id();
-        if (StringUtils.isNotEmpty(solutionId) && solutionId.length() == 36) {
+        if (StringUtils.isNotEmpty(solutionId) && solutionId.length() == GUID_SIZE) {
             request.getData().setSolutionId(solutionId);
         }
 
@@ -639,12 +642,16 @@ public class TLDBWorkflowHelper {
             JsonObject newObject, JsonObject existingObject, DnpContextRx context) {
         WorkflowManagerGetTransitionConditionsV1 request = new WorkflowManagerGetTransitionConditionsV1()
                 .withData(new GetTransitionConditionsData()
-                        .withCompanyId(context.headers().event().ownerId())
-                        .withObjectTypeFqn(newObject.getString(JsonAttributes.OBJECT_TYPE))
-                        .withFromState(new TransitionFromStateTypeDefinition()
-                                .withBaseStateName(existingObject.getString(JsonAttributes.WORKFLOW_BASE_STATE)))
-                        .withToState(new TransitionToStateTypeDefinition()
-                                .withBaseStateName(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))));
+                .withCompanyId(context.headers().event().ownerId())
+                .withObjectTypeFqn(newObject.getString(JsonAttributes.OBJECT_TYPE))
+                .withFromState(new TransitionFromStateTypeDefinition()
+                    .withBaseStateName(existingObject.getString(JsonAttributes.WORKFLOW_BASE_STATE)))
+                .withToState(new TransitionToStateTypeDefinition()
+                    .withBaseStateName(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))));
+        String solutionId = context.solution().id();
+        if (StringUtils.isNotEmpty(solutionId) && solutionId.length() == GUID_SIZE) {
+            request.getData().setSolutionId(solutionId);
+        }
         if (StringUtils.isNotBlank(existingObject.getString(JsonAttributes.WORKFLOW_SUB_STATE))) {
             request.getData().getFromState()
                     .setSubStateName(existingObject.getString(JsonAttributes.WORKFLOW_SUB_STATE));
@@ -674,15 +681,18 @@ public class TLDBWorkflowHelper {
             CommonConditionV1 condition, DnpContextRx context) {
         WorkflowManagerGetTransitionActionsV1 request = new WorkflowManagerGetTransitionActionsV1()
                 .withData(new ActionGetTransitionActionsRequestData()
-                        .withCompanyId(context.headers().event().ownerId())
-                        .withObjectTypeFqn(condition.getData().getObjectType())
-                        .withFromState(new com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsv1
-                                .TransitionFromStateTypeDefinition()
-                                .withBaseStateName(condition.getData().getFromState().getBaseState()))
-                        .withToState(
-                                new com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsv1
-                                        .TransitionToStateTypeDefinition()
-                                        .withBaseStateName(condition.getData().getToState().getBaseState())));
+                .withCompanyId(context.headers().event().ownerId())
+                .withObjectTypeFqn(condition.getData().getObjectType())
+                .withFromState(new com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsv1
+                        .TransitionFromStateTypeDefinition()
+                    .withBaseStateName(condition.getData().getFromState().getBaseState()))
+                .withToState(
+                    new com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsv1.TransitionToStateTypeDefinition()
+                    .withBaseStateName(condition.getData().getToState().getBaseState())));
+        String solutionId = context.solution().id();
+        if (StringUtils.isNotEmpty(solutionId) && solutionId.length() == GUID_SIZE) {
+            request.getData().setSolutionId(solutionId);
+        }
         if (StringUtils.isNotBlank(condition.getData().getFromState().getSubState())) {
             request.getData().getFromState()
                     .setSubStateName(condition.getData().getFromState().getSubState());

@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.prefixlookup;
 
 import com.github.fppt.jedismock.RedisServer;
-import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;

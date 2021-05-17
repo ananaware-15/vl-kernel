@@ -73,6 +73,10 @@ public class TLMessagePipelineManager {
      */
     public synchronized Completable start(MPFContextReqsCarrier contextReqs) {
         if (!hasStarted()) {
+            if (!contextReqs.allNotNull()) {
+                contextLogger.warn("Starting pipeline manager with missing items: " + contextReqs.missing());
+            }
+
             this.contextReqs = contextReqs;
             return getMessagePipelineConfigs()
                     .doOnSuccess(messagePipelineList -> contextLogger.debug("messagePipelineList size is {}",

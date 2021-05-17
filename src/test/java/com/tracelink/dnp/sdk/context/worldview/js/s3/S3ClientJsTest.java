@@ -306,7 +306,7 @@ public class S3ClientJsTest extends JsTestBase {
                 .doOnSuccess(resp -> {
                     assertThat(resp, is(not(emptyOrNullString())));
                     var result = respToMap(resp);
-                    assertThat(result.get("bad").toString(), containsString(NotFoundException.class.getName()));
+                    assertThat(result.get("bad").toString(), containsString(NotFoundException.class.getSimpleName()));
                     assertThat(result.get("bad").toString(), containsString("message: \"Not found\""));
                     assertThat(result.get("eTag"), is(putObjectResponse.eTag()));
                     assertThat(result.get("expiration"), is(putObjectResponse.expiration()));
@@ -340,7 +340,7 @@ public class S3ClientJsTest extends JsTestBase {
                 .doOnSuccess(resp -> {
                     assertThat(resp, is(not(emptyOrNullString())));
                     var result = respToMap(resp);
-                    assertThat(result.get("bad").toString(), containsString(NotFoundException.class.getName()));
+                    assertThat(result.get("bad").toString(), containsString(NotFoundException.class.getSimpleName()));
                     assertThat(result.get("bad").toString(), containsString("message: \"Not found\""));
                     assertThat(result.get("eTag"), is(putObjectResponse.eTag()));
                     assertThat(result.get("expiration"), is(putObjectResponse.expiration()));
@@ -372,7 +372,7 @@ public class S3ClientJsTest extends JsTestBase {
                 .doOnSuccess(resp -> {
                     assertThat(resp, is(not(emptyOrNullString())));
                     var result = respToMap(resp);
-                    assertThat(result.get("bad").toString(), containsString(NotFoundException.class.getName()));
+                    assertThat(result.get("bad").toString(), containsString(NotFoundException.class.getSimpleName()));
                     assertThat(result.get("bad").toString(), containsString("message: \"Not found\""));
                     assertThat(result.get("eTag"), is(putObjectResponse.eTag()));
                     assertThat(result.get("expiration"), is(putObjectResponse.expiration()));
@@ -438,7 +438,7 @@ public class S3ClientJsTest extends JsTestBase {
                     assertThat(resp, is(not(emptyOrNullString())));
                     var result = respToMap(resp);
                     assertThat(result.get("good"), is(true));
-                    assertThat(result.get("bad").toString(), containsString(NotFoundException.class.getName()));
+                    assertThat(result.get("bad").toString(), containsString(NotFoundException.class.getSimpleName()));
                     assertThat(result.get("bad").toString(), containsString("message: \"Not found\""));
                 })
                 .test()
@@ -462,7 +462,7 @@ public class S3ClientJsTest extends JsTestBase {
                     assertThat(resp, is(not(emptyOrNullString())));
                     var result = respToMap(resp);
                     assertThat(result.get("good"), is(Lists.newArrayList(eventKey)));
-                    assertThat(result.get("bad").toString(), containsString(NotFoundException.class.getName()));
+                    assertThat(result.get("bad").toString(), containsString(NotFoundException.class.getSimpleName()));
                     assertThat(result.get("bad").toString(), containsString("message: \"Not found\""));
                 })
                 .test()

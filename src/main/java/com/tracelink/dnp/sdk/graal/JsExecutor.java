@@ -10,6 +10,7 @@ import com.tracelink.dnp.sdk.context.js.JsError;
 import com.tracelink.dnp.sdk.context.js.JsPromiseBase;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
+import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
@@ -28,12 +29,8 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 public class JsExecutor {
-
-    private static final ErrorHandlingUtils ERROR_HANDLING_UTILS = new ErrorHandlingUtils();
 
     /**
      * Initializes the DnpContextJs with a graal context from the graalContextPool and then executes a java script
@@ -316,34 +313,15 @@ public class JsExecutor {
                 return arg.asHostObject();
             }
 
-            JsError jsError = null;
-
             // See if it is a JavaScript Error
             if (arg.hasMember("name") && arg.hasMember("message")) {
-                String name = arg.getMember("name").asString();
-                String message = arg.getMember("message").asString();
-                String stack = Try.ofNullable(arg.getMember("stack"))
-                        .mapTry(Value::asString)
-                        .map(st -> st.split("\n"))
-                        .map((Function<String[], List<String>>) Lists::newArrayList)
-                        .map(list -> {
-                            list.remove(0);
-                            list = list.stream().map(String::trim).collect(Collectors.toList());
-                            return String.join("\t", list);
-                        })
-                        .getOrElseGet(th -> "");
-
-                // If "name" is a JSErrorType then this is a JavaScript error
-                jsError = getJsError(name, message, stack).getOrElseGet(th -> null);
-            }
-
-            if (jsError == null) {
-                jsError = Try.of(arg::asString)
+                return JsUtils.jsErrorToException(arg);
+            } else {
+                return Try.of(arg::asString)
                         .map(JsExecutor::genJsError)
-                        .getOrElseGet(ex -> genJsError("JavaScript unknown error"));
+                        .getOrElseGet(ex -> genJsError("JavaScript unknown error"))
+                        .toThrowable();
             }
-
-            return jsError.toThrowable();
         });
     }
 
@@ -355,7 +333,7 @@ public class JsExecutor {
     }
 
     private static Try<JsError> getJsError(String name, String message, String stack) {
-        return ERROR_HANDLING_UTILS.mapException(name, message)
+        return ErrorHandlingUtils.mapException(name, message)
                 .map(JsError::new)
                 .recoverWith(ex -> Try.of(() -> JSErrorType.valueOf(name))
                         .map(err -> "JavaScript error '" + name + ": " + message + "' " + stack)

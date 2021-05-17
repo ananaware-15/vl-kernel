@@ -349,26 +349,7 @@ public class GraalEngine {
                         Value.class,
                         Throwable.class,
                         v -> isScriptObject(v) && Context.getCurrent().eval(error).isMetaInstance(v),
-                        v -> {
-                            // an error has 2 fields: name + message
-                            final String nameField = v.getMember("name").asString();
-                            final String messageField = v.getMember("message").asString();
-                            // empty message fields usually it JS prints the name field
-                            final Throwable t = new Throwable("".equals(messageField) ? nameField : messageField);
-                            // the stacktrace for JS is a single string and we need to parse it back to a Java
-                            // friendly way
-                            if (v.hasMember("stack")) {
-                                String stack = v.getMember("stack").asString();
-                                String[] sel = stack.split("\n");
-                                StackTraceElement[] elements = new StackTraceElement[sel.length - 1];
-                                for (int i = 1; i < sel.length; i++) {
-                                    elements[i - 1] = parseStrackTraceElement(sel[i]);
-                                }
-                                t.setStackTrace(elements);
-                            }
-
-                            return t;
-                        });
+                        JsUtils::jsErrorToException);
 
         ListUtils.emptyIfNull(allowAccess).forEach(clazz ->
                 hostAccessBuilder.allowAccessAnnotatedBy(clazz).allowImplementationsAnnotatedBy(clazz));
@@ -567,29 +548,6 @@ public class GraalEngine {
                         && !value.isHostObject()
                         // meta
                         && !value.isMetaObject();
-    }
-
-    private static final Pattern STACKTRACE = Pattern.compile("at (<.+?> )?\\(?(.+?):(\\d+)(:\\d+)?\\)?");
-
-    private static StackTraceElement parseStrackTraceElement(String element) {
-        String methodName = null;
-        String filename = "";
-        int lineNumber = 0;
-
-        if (element != null) {
-            final Matcher matcher = STACKTRACE.matcher(element);
-            if (matcher.find()) {
-                methodName = matcher.group(1);
-                filename = matcher.group(2);
-                try {
-                    lineNumber = Integer.parseInt(matcher.group(3));
-                } catch (NumberFormatException e) {
-                    // we couldn't parse it...
-                    lineNumber = -1;
-                }
-            }
-        }
-        return new StackTraceElement("<async>", methodName == null ? "<error>" : methodName, filename, lineNumber);
     }
 
     private boolean allowedFilter(List<Pattern> allowed, String test) {

@@ -62,6 +62,7 @@ public class TLDBWorkflowHelper {
     private static final String GET_TRANSITION_JS = "workflow-manager:get-transition-actions:v1";
     private static final String INVALID_TRANSITION = "Invalid transition";
     private static final String REDIS_WORKFLOW_VERSION_HASH = "GLOBAL_WORKFLOW_VERSION";
+    private static final int GUID_SIZE = 36;
 
 
     /**
@@ -523,7 +524,7 @@ public class TLDBWorkflowHelper {
                 .withCompanyId(context.headers().event().ownerId())
                 .withObjectType(jsonObject.getString(JsonAttributes.OBJECT_TYPE)));
         String solutionId = context.solution().id();
-        if (StringUtils.isNotEmpty(solutionId) && solutionId.length() == 36) {
+        if (StringUtils.isNotEmpty(solutionId) && solutionId.length() == GUID_SIZE) {
             request.getData().setSolutionId(solutionId);
         }
 
@@ -639,6 +640,10 @@ public class TLDBWorkflowHelper {
                     .withBaseStateName(existingObject.getString(JsonAttributes.WORKFLOW_BASE_STATE)))
                 .withToState(new TransitionToStateTypeDefinition()
                     .withBaseStateName(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))));
+        String solutionId = context.solution().id();
+        if (StringUtils.isNotEmpty(solutionId) && solutionId.length() == GUID_SIZE) {
+            request.getData().setSolutionId(solutionId);
+        }
         if (StringUtils.isNotBlank(existingObject.getString(JsonAttributes.WORKFLOW_SUB_STATE))) {
             request.getData().getFromState()
                 .setSubStateName(existingObject.getString(JsonAttributes.WORKFLOW_SUB_STATE));
@@ -676,6 +681,10 @@ public class TLDBWorkflowHelper {
                 .withToState(
                     new com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsv1.TransitionToStateTypeDefinition()
                     .withBaseStateName(condition.getData().getToState().getBaseState())));
+        String solutionId = context.solution().id();
+        if (StringUtils.isNotEmpty(solutionId) && solutionId.length() == GUID_SIZE) {
+            request.getData().setSolutionId(solutionId);
+        }
         if (StringUtils.isNotBlank(condition.getData().getFromState().getSubState())) {
             request.getData().getFromState()
                 .setSubStateName(condition.getData().getFromState().getSubState());

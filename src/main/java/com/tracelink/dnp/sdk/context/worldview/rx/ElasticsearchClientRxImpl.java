@@ -185,7 +185,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             }
 
             var queryString = queryStringSB.toString();
-            contextLogger.info("Elasticsearch Query string query: " + queryString);
+            contextLogger.debug("Elasticsearch Query string query: " + queryString);
             var queryStringBuilder =
                     constructQueryStringParams(
                             QueryBuilders.queryStringQuery(queryString),

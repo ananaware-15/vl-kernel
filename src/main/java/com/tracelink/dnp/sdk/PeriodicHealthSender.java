@@ -66,7 +66,8 @@ public class PeriodicHealthSender {
                         .withHost(moduleHealthStatus.getString("hostName"))
                         .withManifestIdentifier(moduleHealthStatus.getString("manifestId"))
                         .withModuleName(moduleHealthStatus.getString("moduleName"))
-                        .withModuleType(Data.ModuleType.valueOf(moduleHealthStatus.getString("moduleType"))));
+                        .withModuleType(Data.ModuleType.valueOf(moduleHealthStatus.getString("moduleType")))
+                        .withHost(moduleHealthStatus.getString("hostName")));
         return context.transport().messages()
                 .publishFact("health-monitor:module-health-notification-messageType:v1",
                         healthMonitorModuleHealthDataV1);

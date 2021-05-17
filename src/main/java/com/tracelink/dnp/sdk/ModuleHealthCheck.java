@@ -4,8 +4,11 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.health.check.HealthCheck;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
+import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.Handler;
 import io.vertx.core.Promise;
+
+import java.net.InetAddress;
 
 class ModuleHealthCheck extends HealthCheck<Void> {
     protected final TLContext context;
@@ -39,6 +42,7 @@ class ModuleHealthCheck extends HealthCheck<Void> {
         healthStatus.put("applicationId", this.moduleContext.getApplicationId());
         healthStatus.put("moduleName", this.moduleContext.getModuleName());
         healthStatus.put("moduleType", this.moduleContext.getModuleType());
+        healthStatus.put("hostName", Try.of(InetAddress::getLocalHost).map(InetAddress::getHostName).orElse(""));
 
         return healthStatus;
     }

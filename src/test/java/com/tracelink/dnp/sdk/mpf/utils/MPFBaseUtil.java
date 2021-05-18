@@ -64,6 +64,7 @@ public class MPFBaseUtil {
     public static final String LICENSE_PLATE = "licensePlate";
     public static final String LOCALIZATION_CODE = "localizationCode";
     public static final String OWNER_ID = "ownerId";
+    public static final String CONTEXTUAL_OWNER_ID = "contextualOwnerId";
     public static final String NETWORK_NODE_ID = "networkNodeId";
     public static final String AUTHZ_TOKEN = "authzToken";
     public static final String PUBLISHER = "publisher";
@@ -248,6 +249,7 @@ public class MPFBaseUtil {
         headersInternalRequestHeaderV2.setCorrelationId(CORRELATION_ID);
         headersInternalRequestHeaderV2.setFromMethod(FROM_METHOD);
         headersInternalRequestHeaderV2.setIsMock(IS_MOCK);
+        headersInternalRequestHeaderV2.setContextualOwner(CONTEXTUAL_OWNER_ID);
         return headersInternalRequestHeaderV2;
     }
 
@@ -348,6 +350,7 @@ public class MPFBaseUtil {
         dnpMessageHeaderInternal.setLocalizationCode(LOCALIZATION_CODE);
         dnpMessageHeaderInternal.setOwnerId(OWNER_ID);
         dnpMessageHeaderInternal.setNetworkNodeId(NETWORK_NODE_ID);
+        dnpMessageHeaderInternal.setContextualOwner(CONTEXTUAL_OWNER_ID);
         return dnpMessageHeaderInternal;
     }
 

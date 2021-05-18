@@ -68,11 +68,11 @@ public class TLAppScannerResults {
     public String toString() {
         StringBuilder sb = new StringBuilder();
         sb.append("ANNOTATION SCANNING RESULTS: \n")
-                .append("  EVENT HANDLERS FOUND: [").append(eventHandlers.size()).append("]\n")
-                .append("  PROXY HANDLERS FOUND: [").append(proxyHandlers.size()).append("]\n")
-                .append("  MESSAGE HANDLERS FOUND: [").append(messageHandlers.size()).append("]\n")
-                .append("  CONDITION HANDLERS FOUND: [").append(conditionHandlers.size()).append("]\n")
-                .append("  TRANSITION HANDLERS FOUND: [").append(transitionHandlers.size()).append("]\n");
+                .append("  EVENT HANDLERS FOUND: ").append(eventHandlers.toString()).append("\n")
+                .append("  PROXY HANDLERS FOUND: ").append(proxyHandlers.toString()).append("\n")
+                .append("  MESSAGE HANDLERS FOUND: ").append(messageHandlers.toString()).append("\n")
+                .append("  CONDITION HANDLERS FOUND: ").append(conditionHandlers.toString()).append("\n")
+                .append("  TRANSITION HANDLERS FOUND: ").append(transitionHandlers.toString()).append("\n");
         return sb.toString();
     }
 }

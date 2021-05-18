@@ -174,8 +174,9 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
             if (docMap.get("id") != null) {
                 docId = generateDocId(docMap.get(SCHEMA_ID).toString(), docMap.get("id").toString());
             }
-            var partnerNetworkNodeId = schema.getDataNode().get(PROPERTIES_NODE) != null
-                    && schema.getDataNode().get(PROPERTIES_NODE).get(PARTNER_NETWORK_NODE_ID) == null ? null :
+            var partnerNetworkNodeId = schema.getDataNode().get(PROPERTIES_NODE) == null
+                    || (schema.getDataNode().get(PROPERTIES_NODE) != null
+                    && schema.getDataNode().get(PROPERTIES_NODE).get(PARTNER_NETWORK_NODE_ID) == null) ? null :
                     Optional.ofNullable(((Map<String, Object>) docMap.get(docMap.get(SCHEMA_ID).toString()))
                             .get(PARTNER_NETWORK_NODE_ID))
                             .map(Object::toString).orElse(null);

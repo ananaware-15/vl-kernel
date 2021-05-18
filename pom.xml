@@ -10,6 +10,7 @@
 
     <properties>
         <checkstyle.puppycrawl.version>6.18</checkstyle.puppycrawl.version>
+        <skipTests>true</skipTests>
         <checkstyle.maven.version>3.0.0</checkstyle.maven.version>
         <tracelink.coverage>0.20</tracelink.coverage>
         <vertx.version>4.0.3</vertx.version>
@@ -59,6 +60,11 @@
     </dependencyManagement>
 
     <dependencies>
+        <dependency>
+            <groupId>com.tracelink</groupId>
+            <artifactId>api-dnp-java</artifactId>
+            <version>2.29.0</version>
+        </dependency>
 
         <dependency>
             <groupId>org.graalvm.sdk</groupId>
@@ -99,7 +105,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.18.0</version>
+            <version>1.19.0-integration-TLNK-33432-offload-io-thread-plattest03-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>
@@ -114,12 +120,6 @@
                     <groupId>jackson-dataformat-yaml</groupId>
                 </exclusion>
             </exclusions>
-        </dependency>
-
-        <dependency>
-            <groupId>com.tracelink</groupId>
-            <artifactId>api-dnp-java</artifactId>
-            <version>2.29.0</version>
         </dependency>
 
         <dependency>

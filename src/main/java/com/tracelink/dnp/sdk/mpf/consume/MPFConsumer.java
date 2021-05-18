@@ -564,7 +564,7 @@ public class MPFConsumer {
                                                String messageServiceName, MPFHeaderInternal mpfHeader) {
         String messageType = mpfHeader.getInputMessageType();
         String appName = moduleContext.getAppName();
-        String owner = dnpMessageHeaderInternal.getOwnerId();
+        String owner = dnpMessageHeaderInternal.getContextualOwner();
         boolean isDecider = DeciderMessageUtils.isDeciderMessageClass(mpfHeader.getMessageClass());
 
         return prefixLookupManager.getMsgHandlerPrefix(appName, owner, messageServiceName, messageType, isDecider)

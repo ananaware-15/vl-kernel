@@ -76,6 +76,6 @@ class JavaAnnotationScanner implements DnpScanner {
     }
 
     private List<ScanRecord> toScanRecords(List<Class<?>> classes) {
-        return classes.stream().distinct().map(JavaClassScanRecord::new).collect(Collectors.toList());
+        return classes.stream().map(JavaClassScanRecord::new).collect(Collectors.toList());
     }
 }

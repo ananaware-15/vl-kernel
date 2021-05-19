@@ -500,14 +500,14 @@ public class ElasticsearchClientRxImplTest {
         loadData(process2ElasticsearchClientRx, List.of("/elasticsearch/data/dnpHike2.data.json"));
 
         QueryObject queryObject = QueryObject.builder(
-                "dnpHike",
+                "tlqe:dnpHike",
                 "Preikestolen OR (Cinque Terre)")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
         SearchResponse searchResponse = process1ElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
         assertEquals(1, searchResponse.getHits().getTotalHits().value);
-        deleteData(process1ElasticsearchClientRx, List.of(compartmentPrefix + "dnpHike_123"));
-        deleteData(process2ElasticsearchClientRx, List.of(compartmentPrefix + "dnpHike_456"));
+        deleteData(process1ElasticsearchClientRx, List.of(compartmentPrefix + "tlqe:dnpHike_123"));
+        deleteData(process2ElasticsearchClientRx, List.of(compartmentPrefix + "tlqe:dnpHike_456"));
     }
 
     @Test
@@ -869,10 +869,10 @@ public class ElasticsearchClientRxImplTest {
         Try<Void> action = Try.run(() -> {
             switch(actionType) {
                 case DELETE:
-                    processNetworkId2ElasticsearchClientRx.delete(ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "dnpHike_123")).blockingGet();
+                    processNetworkId2ElasticsearchClientRx.delete(ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "tlqe:dnpHike_123")).blockingGet();
                     break;
                 case GET:
-                    processNetworkId2ElasticsearchClientRx.get(ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "dnpHike_456")).blockingGet();
+                    processNetworkId2ElasticsearchClientRx.get(ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "tlqe:dnpHike_456")).blockingGet();
                     break;
                 case UPDATE:
                     String payloadToBeUpdated = ResourceUtils.loadResource("/elasticsearch/data/dnpHike1.data.json");
@@ -882,7 +882,7 @@ public class ElasticsearchClientRxImplTest {
             }
         });
         assertException(action, AccessDeniedException.class, "User doesn't have permission for doc");
-        deleteData(processNetworkId1ElasticsearchClientRx, List.of(compartmentPrefix + "dnpHike_123", compartmentPrefix + "dnpHike_456"));
+        deleteData(processNetworkId1ElasticsearchClientRx, List.of(compartmentPrefix + "tlqe:dnpHike_123", compartmentPrefix + "tlqe:dnpHike_456"));
     }
 
     @Test
@@ -893,7 +893,7 @@ public class ElasticsearchClientRxImplTest {
         loadData(accessControlDisabledElasticsearchClientRx, List.of("/elasticsearch/data/dnpHike1.data.json"));
 
         Try<Void> action = Try.run(() -> {
-            defaultElasticsearchClientRx.get(ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "dnpHike_123")).blockingGet();
+            defaultElasticsearchClientRx.get(ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "tlqe:dnpHike_123")).blockingGet();
         });
         // access data whose schema contains processNetworkId when there is no processNetworkId in the header failed
         assertException(action, AccessDeniedException.class, "User doesn't have permission for doc");
@@ -921,12 +921,12 @@ public class ElasticsearchClientRxImplTest {
 
         // assert that the data is accessible and the processNetworkId is set
         MultiGetResponse afterUpdateGetResponse = processNetworkId1ElasticsearchClientRx.get(
-                ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "dnpHike_123")).blockingGet();
+                ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "tlqe:dnpHike_123")).blockingGet();
         assertEquals(true, afterUpdateGetResponse.getResponses()[0].getResponse().isExists());
         Map<String, String> dataMap = (Map<String, String>) afterUpdateGetResponse.getResponses()[0].getResponse()
-                .getSourceAsMap().get("dnpHike");
+                .getSourceAsMap().get("tlqe:dnpHike");
         assertEquals(dataMap.get(BaseWorldviewClient.PROCESS_NETWORK_ID), defaultProcessNetworkId);
-        deleteData(processNetworkId1ElasticsearchClientRx, List.of(compartmentPrefix + "dnpHike_123"));
+        deleteData(processNetworkId1ElasticsearchClientRx, List.of(compartmentPrefix + "tlqe:dnpHike_123"));
 
     }
 
@@ -1211,7 +1211,7 @@ public class ElasticsearchClientRxImplTest {
                 .blockingGet());
 
         assertException(updateOperation, AccessDeniedException.class, "User doesn't have permission for doc");
-        deleteData(processNetworkId1ElasticsearchClientRx, List.of(compartmentPrefix + "dnpHike_123"));
+        deleteData(processNetworkId1ElasticsearchClientRx, List.of(compartmentPrefix + "tlqe:dnpHike_123"));
     }
 
 
@@ -1366,17 +1366,17 @@ public class ElasticsearchClientRxImplTest {
 
         MultiGetResponse getResponse = elasticsearchClientRx
                 .get(ESIndexTypeEnum.MUTABLE,
-                        List.of(compartmentPrefix + "dnpHike_123", compartmentPrefix + "dnpHike_456")).blockingGet();
+                        List.of(compartmentPrefix + "tlqe:dnpHike_123", compartmentPrefix + "tlqe:dnpHike_456")).blockingGet();
         Assert.assertEquals(2, getResponse.getResponses().length);
         Arrays.stream(getResponse.getResponses())
-                .filter(resp -> resp.getId().equals("dnpHike_123"))
+                .filter(resp -> resp.getId().equals("tlqe:dnpHike_123"))
                 .forEach(existedDoc -> Assert.assertTrue(existedDoc.getResponse().isExists()));
         Arrays.stream(getResponse.getResponses())
-                .filter(resp -> resp.getId().equals("dnpHike_456"))
+                .filter(resp -> resp.getId().equals("tlqe:dnpHike_456"))
                 .forEach(existedDoc -> Assert.assertTrue(existedDoc.getResponse().isExists()));
 
         QueryObject queryObject = QueryObject.builder(
-                "dnpHike", "appName:deleteByApp").build();
+                "tlqe:dnpHike", "appName:deleteByApp").build();
         SearchResponse searchResponse = elasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
         Assert.assertEquals(2, searchResponse.getHits().getTotalHits().value);
 
@@ -1407,17 +1407,17 @@ public class ElasticsearchClientRxImplTest {
                 "/elasticsearch/data/dnpHike2.data.json" ));
 
         MultiGetResponse getResponse = elasticsearchClientRx
-                .get(ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "dnpHike_123", compartmentPrefix + "dnpHike_456")).blockingGet();
+                .get(ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "tlqe:dnpHike_123", compartmentPrefix + "tlqe:dnpHike_456")).blockingGet();
         Assert.assertEquals(2, getResponse.getResponses().length);
         Arrays.stream(getResponse.getResponses())
-                .filter(resp -> resp.getId().equals("dnpHike_123"))
+                .filter(resp -> resp.getId().equals("tlqe:dnpHike_123"))
                 .forEach(existedDoc -> Assert.assertTrue(existedDoc.getResponse().isExists()));
         Arrays.stream(getResponse.getResponses())
-                .filter(resp -> resp.getId().equals("dnpHike_456"))
+                .filter(resp -> resp.getId().equals("tlqe:dnpHike_456"))
                 .forEach(existedDoc -> Assert.assertTrue(existedDoc.getResponse().isExists()));
 
         QueryObject queryObject = QueryObject.builder(
-                "dnpHike", "dataspace:deleteByDataspace").build();
+                "tlqe:dnpHike", "dataspace:deleteByDataspace").build();
         SearchResponse searchResponse = elasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
         Assert.assertEquals(2, searchResponse.getHits().getTotalHits().value);
 

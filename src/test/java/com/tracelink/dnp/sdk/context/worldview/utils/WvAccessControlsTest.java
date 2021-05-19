@@ -100,7 +100,7 @@ public class WvAccessControlsTest {
         accessControlField.put(OWNER_ID, ownerId);
         accessControlField.put(OBJECT_TYPE, objectType);
         accessControlField.put(PROCESS_NETWORK_ID, authorizedProcessNetworkId);
-        accessControlField.put(SCHEMA_ID, "dnpHike");
+        accessControlField.put(SCHEMA_ID, "tlqe:dnpHike");
         accessControlField.put(SCHEMA_VERSION, 1);
 
         WvAccessControls wvAccessControls = WvAccessControls
@@ -132,7 +132,7 @@ public class WvAccessControlsTest {
         accessControlField.put(OWNER_ID, ownerId);
         accessControlField.put(OBJECT_TYPE, objectType);
         accessControlField.put(PROCESS_NETWORK_ID, authorizedProcessNetworkId);
-        accessControlField.put(SCHEMA_ID, "dnpHike");
+        accessControlField.put(SCHEMA_ID, "tlqe:dnpHike");
         accessControlField.put(SCHEMA_VERSION, 1);
 
         WvAccessControls wvAccessControls = WvAccessControls
@@ -174,7 +174,7 @@ public class WvAccessControlsTest {
         accessControlField.put(OBJECT_TYPE, objectType);
         accessControlField.put(PARTNER_NETWORK_NODE_ID, partnerId);
         accessControlField.put(PROCESS_NETWORK_ID, StringUtils.EMPTY);
-        accessControlField.put(SCHEMA_ID, "dnpHike");
+        accessControlField.put(SCHEMA_ID, "tlqe:dnpHike");
         accessControlField.put(SCHEMA_VERSION, 1);
         accessControlField.put(PARTNER_NETWORK_NODE_ID, partnerId);
 
@@ -304,7 +304,7 @@ public class WvAccessControlsTest {
         accessControlField.put(OBJECT_TYPE, objectType);
         accessControlField.put(PARTNER_NETWORK_NODE_ID, partnerId);
         accessControlField.put(PROCESS_NETWORK_ID, recordProcessNetworkId);
-        accessControlField.put(SCHEMA_ID, "dnpHike");
+        accessControlField.put(SCHEMA_ID, "tlqe:dnpHike");
         accessControlField.put(SCHEMA_VERSION, 1);
 
         WvAccessControls wvAccessControls = WvAccessControls

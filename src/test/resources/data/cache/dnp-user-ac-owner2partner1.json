@@ -5,7 +5,7 @@
   "id":"00003",
   "ownerId": "owner1",
   "data": {
-    "partnerNodeId": "owner2",
+    "fkPartnerNetworkNodeId": "owner2",
     "username": "Jay",
     "age": 29,
     "high-school": "no3",

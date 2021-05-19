@@ -45,7 +45,7 @@
     "data": {
       "type": "object",
       "properties": {
-        "partnerNetworkNodeId": {
+        "fkPartnerNetworkNodeId": {
           "type": "string"
         },
         "username": {

@@ -23,7 +23,7 @@
       },
       "safetyMeasures": "false"
     },
-    "partnerNetworkNodeId": "partnerNetworkNodeId1",
-    "processNetworkId": "processNetworkId1"
+    "fkPartnerNetworkNodeId": "partnerNetworkNodeId1",
+    "fkProcessNetworkId": "processNetworkId1"
   }
 }

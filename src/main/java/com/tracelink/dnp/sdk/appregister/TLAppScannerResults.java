@@ -66,13 +66,16 @@ public class TLAppScannerResults {
 
     @Override
     public String toString() {
-        StringBuilder sb = new StringBuilder();
-        sb.append("ANNOTATION SCANNING RESULTS: \n")
-                .append("  EVENT HANDLERS FOUND: ").append(eventHandlers.toString()).append("\n")
-                .append("  PROXY HANDLERS FOUND: ").append(proxyHandlers.toString()).append("\n")
-                .append("  MESSAGE HANDLERS FOUND: ").append(messageHandlers.toString()).append("\n")
-                .append("  CONDITION HANDLERS FOUND: ").append(conditionHandlers.toString()).append("\n")
-                .append("  TRANSITION HANDLERS FOUND: ").append(transitionHandlers.toString()).append("\n");
+        StringBuilder sb = new StringBuilder().append("ANNOTATION SCANNING RESULTS: \n");
+        appendRecords(sb, "  EVENT HANDLERS FOUND: ", eventHandlers);
+        appendRecords(sb, "  PROXY HANDLERS FOUND: ", proxyHandlers);
+        appendRecords(sb, "  MESSAGE HANDLERS FOUND: ", messageHandlers);
+        appendRecords(sb, "  CONDITION HANDLERS FOUND: ", conditionHandlers);
+        appendRecords(sb, "  TRANSITION HANDLERS FOUND: ", transitionHandlers);
         return sb.toString();
+    }
+
+    private void appendRecords(StringBuilder sb, String prefix, List<ScanRecord> records) {
+        sb.append(prefix).append("(").append(records.size()).append(") ").append(records).append("\n");
     }
 }

@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.appregister;
 
 import com.tracelink.dnp.sdk.models.js.EventHandler;
+import com.tracelink.dnp.utils.parser.Json;
 
 public class JsEventScanRecord implements JsScanRecord {
 
@@ -12,5 +13,10 @@ public class JsEventScanRecord implements JsScanRecord {
 
     public EventHandler getEventHandlerInfo() {
         return eventHandlerInfo;
+    }
+
+    @Override
+    public String toString() {
+        return Json.encode(this).orElse("{}");
     }
 }

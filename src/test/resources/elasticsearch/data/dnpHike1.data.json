@@ -1,10 +1,10 @@
 {
   "id": "123",
-  "schemaId": "dnpHike",
+  "schemaId": "tlqe:dnpHike",
   "schemaVersion": 1,
   "dataVersion": 0,
-  "objectType": "dnpHike",
-  "dnpHike": {
+  "objectType": "tlqe:dnpHike",
+  "tlqe:dnpHike": {
     "name": {
       "local": "Preikestolen",
       "translations":[

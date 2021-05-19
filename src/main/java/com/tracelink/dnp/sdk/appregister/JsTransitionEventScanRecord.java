@@ -16,6 +16,6 @@ public class JsTransitionEventScanRecord implements JsScanRecord {
 
     @Override
     public String toString() {
-        return Json.encode(this).orElse("{}");
+        return Json.encode(transitionEventHandlerInfo).orElse("{}");
     }
 }

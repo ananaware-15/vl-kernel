@@ -4,7 +4,6 @@ import com.tracelink.dnp.sdk.models.js.ModuleInformation;
 import com.tracelink.dnp.utils.parser.Json;
 
 public class JsModuleScanRecord implements JsScanRecord {
-
     private final ModuleInformation moduleAnnotation;
 
     JsModuleScanRecord(ModuleInformation moduleAnnotation) {
@@ -17,6 +16,6 @@ public class JsModuleScanRecord implements JsScanRecord {
 
     @Override
     public String toString() {
-        return Json.encode(this).orElse("{}");
+        return Json.encode(moduleAnnotation).orElse("{}");
     }
 }

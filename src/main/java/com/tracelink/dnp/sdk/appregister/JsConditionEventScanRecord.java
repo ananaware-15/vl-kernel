@@ -16,6 +16,6 @@ public class JsConditionEventScanRecord implements JsScanRecord {
 
     @Override
     public String toString() {
-        return Json.encode(this).orElse("{}");
+        return Json.encode(conditionEventHandlerInfo).orElse("{}");
     }
 }

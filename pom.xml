@@ -99,7 +99,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.19.0-integration-TLNK-32480-workflow-processing-refacto-plattest03-SNAPSHOT</version>
+            <version>1.19.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>

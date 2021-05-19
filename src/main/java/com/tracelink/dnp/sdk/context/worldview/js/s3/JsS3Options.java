@@ -6,6 +6,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsProperty;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import io.vertx.core.json.JsonObject;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -13,6 +14,8 @@ public class JsS3Options {
     private Map<String, String> metadataForUnmodeledObject;
     private int maxKeysToList;
     private String customFilenameForDownload;
+    private String versionId;
+    private List<String> versionIds;
 
     /**
      * @param json the jason  to be converted.
@@ -58,6 +61,32 @@ public class JsS3Options {
 
     public JsS3Options withCustomFilenameForDownload(String customFilenameForDownload) {
         this.customFilenameForDownload = customFilenameForDownload;
+        return this;
+    }
+
+    @JsProperty(type = String.class,
+            name = "versionId",
+            description = "versionId of an object to be passed when dealing with versioned objects.")
+    @JsonProperty("versionId")
+    public String getVersionId() {
+        return versionId;
+    }
+
+    public JsS3Options withVersionId(String versionId) {
+        this.versionId = versionId;
+        return this;
+    }
+
+    @JsProperty(type = GenericTLObject.class,
+            name = "versionIds",
+            description = "versionIds of objects to be passed when dealing with versioned objects.")
+    @JsonProperty("versionId")
+    public List<String> getVersionIds() {
+        return versionIds;
+    }
+
+    public JsS3Options withVersionIds(List<String> versionIds) {
+        this.versionIds = versionIds;
         return this;
     }
 }

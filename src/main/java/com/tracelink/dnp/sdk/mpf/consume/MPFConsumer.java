@@ -134,6 +134,7 @@ public class MPFConsumer {
                     .withGroupId(config.getConsumerGroupName())
                     .withIsLocal(PropertiesUtils.isLocal())
                     .withIsolationLevel(TLKafkaConsumerConfig.TLKafkaConsumerIsolationLevel.READ_COMMITTED)
+                    .withMaxPollIntervalMs(config.maxMessageProcessingTimeInMins * 60 * 1000)
                     .build();
 
             Map<String, String> consumerConfigs = kafkaConsumerConfig.toMap();

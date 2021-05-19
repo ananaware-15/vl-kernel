@@ -3,7 +3,6 @@ package com.tracelink.dnp.sdk.events.client;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.Context;
 import com.tracelink.dnp.api.context.Events;
-import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;

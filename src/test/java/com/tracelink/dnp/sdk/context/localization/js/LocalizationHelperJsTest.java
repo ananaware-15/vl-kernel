@@ -2,14 +2,17 @@ package com.tracelink.dnp.sdk.context.localization.js;
 
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
+import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.JsUtils;
-import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import org.junit.Before;
@@ -18,6 +21,7 @@ import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
+import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
@@ -160,6 +164,10 @@ public class LocalizationHelperJsTest extends JsTestBase {
                 .withModuleContext(moduleContext)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withVertx(vertx)
+                .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
+                .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class))
+                .withPrefixLookupManager(PowerMockito.mock(PrefixLookupManagerVertex.class))
+                .withVaultKeyLoader(PowerMockito.mock(VaultKeyLoader.class))
                 .buildRx()
                 .blockingGet();
         dnpContextJs = new DnpContextJs(dnpContext, moduleContext);

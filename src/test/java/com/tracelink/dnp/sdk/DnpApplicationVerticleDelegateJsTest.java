@@ -17,6 +17,7 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.appregister.TLAppScanner;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
@@ -45,6 +46,7 @@ import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
+import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.JsUtils;
@@ -210,9 +212,15 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
         PowerMockito.when(conductor.onConfigChange(any())).thenReturn(Completable.complete());
         PowerMockito.when(conductor.getPoolForHandler(anyString())).thenAnswer(inv -> {
             String handler = inv.getArgument(0);
-            return getGraalContextPoolForHandler(handler);
+            return ContextPoolHelper.getGraalContextPoolForHandler(handler);
         });
         Whitebox.setInternalState(parentVerticle, conductor, TLApplicationVerticle.class);
+
+        PolicyVerifier policyVerifier = PowerMockito.mock(PolicyVerifier.class);
+        Whitebox.setInternalState(parentVerticle, policyVerifier, TLApplicationVerticle.class);
+
+        PrefixLookupManagerVertex prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);
+        Whitebox.setInternalState(parentVerticle, prefixLookupManager, TLBaseVerticle.class);
 
         coreVertx = new io.vertx.reactivex.core.Vertx(vertx);
         TLDBDelegatorsCache.getInstance().init(new io.vertx.reactivex.core.Vertx(vertx));
@@ -699,8 +707,9 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
                 .withLogger(contextLogger)
                 .withConfig(defaultConfig)
                 .withVertx(jsVerticleDelegate.getVertex())
-                .withJsContextPoolSupplier(this::getGraalContextPoolForHandler)
-                .withPrefixLookupManager(prefixLookupManager);
+                .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
+                .withPrefixLookupManager(prefixLookupManager)
+                .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class));
 
         return EventClientImplTest.createClient(contextBuilder);
     }

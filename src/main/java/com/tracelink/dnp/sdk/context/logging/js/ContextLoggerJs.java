@@ -3,6 +3,8 @@ package com.tracelink.dnp.sdk.context.logging.js;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import org.graalvm.polyglot.HostAccess;
 
+import java.util.function.Supplier;
+
 public class ContextLoggerJs implements ContextLogger {
 
     private final ContextLogger delegate;
@@ -48,6 +50,12 @@ public class ContextLoggerJs implements ContextLogger {
 
     @Override
     @HostAccess.Export
+    public ContextLogger createChildLogger(String childName) {
+        return new ContextLoggerJs(delegate.createChildLogger(childName));
+    }
+
+    @Override
+    @HostAccess.Export
     public boolean isTraceEnabled() {
         return delegate.isTraceEnabled();
     }
@@ -80,6 +88,18 @@ public class ContextLoggerJs implements ContextLogger {
     @HostAccess.Export
     public void trace(String msg, Throwable throwable) {
         delegate.trace(msg, throwable);
+    }
+
+    @Override
+    @HostAccess.Export
+    public void trace(Supplier<String> msgSupplier) {
+        delegate.trace(msgSupplier);
+    }
+
+    @Override
+    @HostAccess.Export
+    public void trace(Supplier<String> msgSupplier, Throwable throwable) {
+        delegate.trace(msgSupplier, throwable);
     }
 
     @Override
@@ -120,6 +140,18 @@ public class ContextLoggerJs implements ContextLogger {
 
     @Override
     @HostAccess.Export
+    public void debug(Supplier<String> msgSupplier) {
+        delegate.debug(msgSupplier);
+    }
+
+    @Override
+    @HostAccess.Export
+    public void debug(Supplier<String> msgSupplier, Throwable throwable) {
+        delegate.debug(msgSupplier, throwable);
+    }
+
+    @Override
+    @HostAccess.Export
     public boolean isInfoEnabled() {
         return delegate.isInfoEnabled();
     }
@@ -156,6 +188,18 @@ public class ContextLoggerJs implements ContextLogger {
 
     @Override
     @HostAccess.Export
+    public void info(Supplier<String> msgSupplier) {
+        delegate.info(msgSupplier);
+    }
+
+    @Override
+    @HostAccess.Export
+    public void info(Supplier<String> msgSupplier, Throwable throwable) {
+        delegate.info(msgSupplier, throwable);
+    }
+
+    @Override
+    @HostAccess.Export
     public boolean isWarnEnabled() {
         return delegate.isWarnEnabled();
     }
@@ -188,6 +232,18 @@ public class ContextLoggerJs implements ContextLogger {
     @HostAccess.Export
     public void warn(String msg, Throwable throwable) {
         delegate.warn(msg, throwable);
+    }
+
+    @Override
+    @HostAccess.Export
+    public void warn(Supplier<String> msgSupplier) {
+        delegate.warn(msgSupplier);
+    }
+
+    @Override
+    @HostAccess.Export
+    public void warn(Supplier<String> msgSupplier, Throwable throwable) {
+        delegate.warn(msgSupplier, throwable);
     }
 
     @Override

@@ -6,6 +6,7 @@ import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -20,6 +21,7 @@ import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
+import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -124,6 +126,7 @@ public class DefaultEventHandlerRegistrantTest extends JsTestBase {
         Whitebox.setInternalState(vertical, "baseLogger", logger);
         Whitebox.setInternalState(vertical, "moduleContext", moduleContext);
         Whitebox.setInternalState(vertical, "vaultKeyLoader", PowerMockito.mock(VaultKeyLoader.class));
+        Whitebox.setInternalState(vertical, "policyVerifier", PowerMockito.mock(PolicyVerifier.class));
         Whitebox.setInternalState(vertical, "pipelineManagerRegistry", new MPFMessagePipelineManagerRegistry());
         Whitebox.setInternalState(vertical, "messageHandlerRegistry", new TLMessageHandlerRegistry());
 
@@ -131,7 +134,7 @@ public class DefaultEventHandlerRegistrantTest extends JsTestBase {
         PowerMockito.when(conductor.onConfigChange(any())).thenReturn(Completable.complete());
         PowerMockito.when(conductor.getPoolForHandler(anyString())).thenAnswer(inv -> {
             String handler = inv.getArgument(0);
-            return getGraalContextPoolForHandler(handler);
+            return ContextPoolHelper.getGraalContextPoolForHandler(handler);
         });
         Whitebox.setInternalState(vertical, conductor, TLApplicationVerticle.class);
 

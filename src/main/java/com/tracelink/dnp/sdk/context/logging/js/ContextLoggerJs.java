@@ -44,11 +44,6 @@ public class ContextLoggerJs implements ContextLogger {
     }
 
     @Override
-    public ContextLogger createChildLogger(String childName) {
-        return null;
-    }
-
-    @Override
     @HostAccess.Export
     public ContextLogger createChildLogger(String childName) {
         return new ContextLoggerJs(delegate.createChildLogger(childName));

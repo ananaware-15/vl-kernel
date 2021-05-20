@@ -1,5 +1,8 @@
 package com.tracelink.dnp.sdk.models.js;
 
+import org.apache.commons.lang3.builder.EqualsBuilder;
+import org.apache.commons.lang3.builder.HashCodeBuilder;
+
 public class EventHandler {
     private String input;
     private String output;
@@ -39,5 +42,34 @@ public class EventHandler {
 
     public void setEnforcementPoints(String[] enforcementPoints) {
         this.enforcementPoints = enforcementPoints;
+    }
+
+    @Override
+    public boolean equals(Object obj) {
+        if (this == obj) {
+            return true;
+        }
+
+        if (!(obj instanceof EventHandler)) {
+            return false;
+        }
+
+        EventHandler that = (EventHandler) obj;
+        return new EqualsBuilder()
+                .append(input, that.input)
+                .append(output, that.output)
+                .append(handler, that.handler)
+                .append(enforcementPoints, that.enforcementPoints)
+                .isEquals();
+    }
+
+    @Override
+    public int hashCode() {
+        return new HashCodeBuilder(17, 37)
+                .append(input)
+                .append(output)
+                .append(handler)
+                .append(enforcementPoints)
+                .toHashCode();
     }
 }

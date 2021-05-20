@@ -43,7 +43,7 @@ public class DnpOpaInput {
     /**
      * @return true if the owner of the app is Prometheus
      */
-    public boolean appOwnedByPrometheus() {
+    public boolean isAppOwnedByPrometheus() {
         return GlobalConstants.PROMETHEUS_OWNER_ID.equals(ownerId);
     }
 
@@ -53,7 +53,7 @@ public class DnpOpaInput {
     public boolean userBelongsToPrometheusCompany() {
         return Optional.ofNullable(authorizationSection.getJsonObject("principal"))
                 .map(principal -> principal.getJsonArray("CompanyMemberships"))
-                .filter(companies -> !(companies.size() != 1))
+                .filter(companies -> companies.size() == 1)
                 .map(companies -> companies.getJsonObject(0))
                 .map(company -> company.getString("networkNodeId"))
                 .map(networkNodeId -> GlobalConstants.PROMETHEUS_OWNER_ID.equals(networkNodeId))

@@ -200,6 +200,7 @@ public class ESModuleIO {
 //    private final FileSystem fs;
     private final String rootDirectory;
     private String workingDirectory;
+    private String additionalModuleLoadDirectory;
 
     /**
      * Construct ESModuleIO.
@@ -221,10 +222,15 @@ public class ESModuleIO {
 //        this.fs = fileSystem;
         this.rootDirectory = rootDirectory;
         this.workingDirectory = rootDirectory;
+        this.additionalModuleLoadDirectory = rootDirectory;
     }
 
     public void setCwd(String workingDirectory) {
         this.workingDirectory = workingDirectory;
+    }
+
+    public void setAdditionalModuleLoadDirectory(String additionalModuleLoadDirectory) {
+        this.additionalModuleLoadDirectory = additionalModuleLoadDirectory;
     }
 
     @HostAccess.Export
@@ -235,6 +241,11 @@ public class ESModuleIO {
     @HostAccess.Export
     public String getRootDirectory() {
         return rootDirectory;
+    }
+
+    @HostAccess.Export
+    public String getAdditionalModuleLoadDirectory() {
+        return additionalModuleLoadDirectory;
     }
 
     @HostAccess.Export

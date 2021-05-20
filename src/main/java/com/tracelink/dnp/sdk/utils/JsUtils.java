@@ -187,9 +187,9 @@ public class JsUtils {
     }
 
     private static final Pattern STACKTRACE_METHOD =
-            Pattern.compile("\\s*at (.+) \\(([\\/\\w\\-\\.]+):(\\d+):(\\d+)\\)");
+            Pattern.compile("\\s*at (.+) \\(([\\/\\w\\-\\.\\$]+):(\\d+):(\\d+)\\)");
     private static final Pattern STACKTRACE_NO_METHOD =
-            Pattern.compile("\\s*at ([\\/\\w\\-\\.]+):(\\d+):(\\d+)");
+            Pattern.compile("\\s*at ([\\/\\w\\-\\.\\$]+):(\\d+):(\\d+)");
 
     private static StackTraceElement parseStrackTraceElement(String element) {
         String methodName = "<lambda>";

@@ -34,6 +34,7 @@ public class JsError {
         this.message = ex.getMessage();
         this.stack = name + ": " + message + "\n" + Arrays.stream(ex.getStackTrace())
                 .filter(element -> !"java.base".equals(element.getModuleName()))
+                .filter(element -> !element.getClassName().startsWith("io.reactivex"))
                 .limit(10)
                 .map(element -> String.format("    at %s (%s:%d:0)",
                         element.getMethodName(), element.getClassName(), element.getLineNumber()))

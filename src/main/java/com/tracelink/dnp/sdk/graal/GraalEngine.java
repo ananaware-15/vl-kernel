@@ -417,7 +417,9 @@ public class GraalEngine {
 
         // Set any custom options
         Optional.ofNullable(buildOptions)
-                .ifPresent(bo -> bo.forEach(builder::option));
+                .ifPresent(bo -> bo.entrySet().stream()
+                        .filter(es -> !es.getKey().startsWith("_"))
+                        .forEach(es -> builder.option(es.getKey(), es.getValue())));
 
         Context context = builder.build();
 
@@ -450,6 +452,10 @@ public class GraalEngine {
         Path rootDirectory = Path.of(deployedAt).toAbsolutePath().normalize();
         loggerJs.trace("Setting root directory to {}", rootDirectory);
         var io = new ESModuleIO(vertx, rootDirectory.toString());
+
+        Optional.ofNullable(buildOptions)
+                .map(bo -> bo.get("_additionalModuleLoadDirectory"))
+                .ifPresent(io::setAdditionalModuleLoadDirectory);
 
         // Override the default load function to allow proper mapping of file for debugging
         bindings.putMember("load", new GraalFunction<Object, Value>() {

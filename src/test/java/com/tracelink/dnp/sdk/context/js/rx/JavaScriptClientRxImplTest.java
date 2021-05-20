@@ -54,7 +54,7 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
         Single<String> execute = execute(msg, handler, null);
         execute.test()
                 .assertError(throwable -> throwable instanceof BadRequestException)
-                .assertError(throwable -> throwable.getMessage().startsWith("JavaScript error 'Error: fail'"));
+                .assertError(throwable -> throwable.getMessage().equals(msg));
     }
 
     @Test(timeout = TIMEOUT)
@@ -74,7 +74,7 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
         Single<String> execute = execute(msg, handlerWithContext, dnpContext);
         execute.test()
                 .assertError(throwable -> throwable instanceof BadRequestException)
-                .assertError(throwable -> throwable.getMessage().startsWith("JavaScript error 'Error: fail'"));
+                .assertError(throwable -> throwable.getMessage().equals(msg));
     }
 
     @Test(timeout = TIMEOUT)

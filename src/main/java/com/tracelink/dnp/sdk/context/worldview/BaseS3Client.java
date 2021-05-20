@@ -1188,15 +1188,16 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         String reasonForChange = "";
         int schemaVersion = 0;
 
-        JsonNode objectFromRequestJson = Objects.nonNull(objectFromRequest) ?
-                ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromRequest) :
-                ProcessChainUtils.createEmptyNode();
+        JsonNode objectFromRequestJson = Objects.nonNull(objectFromRequest)
+                ? ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromRequest)
+                : ProcessChainUtils.createEmptyNode();
 
-        JsonNode objectFromStoreJson = Objects.nonNull(objectFromStore) ?
-                ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromStore) :
-                ProcessChainUtils.createEmptyNode();
+        JsonNode objectFromStoreJson = Objects.nonNull(objectFromStore)
+                ? ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromStore)
+                : ProcessChainUtils.createEmptyNode();
 
-        JsonNode payloadFromRequestJson, payloadFromStoreJson;
+        JsonNode payloadFromRequestJson;
+        JsonNode payloadFromStoreJson;
 
         if (action == FactGenerator.Action.DELETE) {
             if (objectFromStore == null) {
@@ -1222,9 +1223,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             schemaId = getSchemaIdFromJsonObject(objectFromRequest);
             schemaVersion = getSchemaVersionFromJsonObject(objectFromRequest);
             payloadFromRequestJson = objectFromRequestJson.get(DATA_NODE);
-            payloadFromStoreJson = objectFromStoreJson.has(DATA_NODE) ?
-                    objectFromStoreJson.get(DATA_NODE) :
-                    ProcessChainUtils.createEmptyNode();
+            payloadFromStoreJson = objectFromStoreJson.has(DATA_NODE)
+                    ? objectFromStoreJson.get(DATA_NODE)
+                    : ProcessChainUtils.createEmptyNode();
         }
 
         PipelineRequestContext context = PipelineRequestContext.builder()

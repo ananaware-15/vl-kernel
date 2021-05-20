@@ -6,6 +6,10 @@ handlersInformation:
       messageService: 'applicationId:name:messagePipelineId:messageServiceType'
       handler: /handler/messageHandler.js
       handlerType: 'notification'
+    - messageType: 'applicationId:objectTypeId:logicalMessageTopicId:name'
+      messageService: 'applicationId:name:messagePipelineId:messageServiceType'
+      handler: /handler/messageHandler.js
+      handlerType: 'notification'
 
   conditionEventHandlers:
 

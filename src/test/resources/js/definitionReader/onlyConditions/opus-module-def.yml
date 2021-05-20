@@ -8,6 +8,10 @@ handlersInformation:
       toState: "Original"
       objectType: "test-workflow:testDocument:v1"
       defaultSubscription: true
+    - fromState: "Begin"
+      toState: "Original"
+      objectType: "test-workflow:testDocument:v1"
+      defaultSubscription: true
 
   transitionEventHandlers:
 

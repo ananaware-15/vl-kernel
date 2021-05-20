@@ -2,14 +2,18 @@ package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
+import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
+import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.generic.DnpEventProcessorGeneric;
 import com.tracelink.dnp.sdk.handlers.events.generic.GenericEventHandlerRx;
@@ -17,10 +21,12 @@ import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
+import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.Context;
@@ -51,13 +57,14 @@ import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({BackendRegistries.class, DnpContextRxImpl.class, SMClientRxFactory.class, Schedulers.class,
                  SolutionIdCache.class, AwsHub.class})
-public class DefaultEventHandlerRegistrantTest {
+public class DefaultEventHandlerRegistrantTest extends JsTestBase {
 
     @Mock
     private ContextLogger logger;
@@ -82,19 +89,23 @@ public class DefaultEventHandlerRegistrantTest {
     }
 
     @Before
-    public void beforeEach() {
+    public void beforeEach() throws Exception {
+        super.beforeEach();
+
         AwsHub mockAwsHub = Mockito.mock(AwsHub.class);
         PowerMockito.mockStatic(AwsHub.class);
         PowerMockito.when(AwsHub.getInstance(any(),any(),any())).thenReturn(mockAwsHub);
 
         MeterRegistry registry = PowerMockito.mock(MeterRegistry.class);
+        MeterRegistry.More more = PowerMockito.mock(MeterRegistry.More.class);
+        PowerMockito.when(registry.more()).thenReturn(more);
         PowerMockito.mockStatic(BackendRegistries.class);
         PowerMockito.when(BackendRegistries.getDefaultNow()).thenReturn(registry);
 
         ContextTestHelper.mockAWSClientRx();
         ContextTestHelper.mockSecretClientRx();
 
-        logger = PowerMockito.mock(ContextLogger.class);
+        logger = UnitTestUtils.createUnitTestLogger(getClass());
         moduleContext = ModuleContext.builder()
                 .withDeployedAt(".")
                 .withConfigMap(Maps.newHashMap())
@@ -115,8 +126,18 @@ public class DefaultEventHandlerRegistrantTest {
         Whitebox.setInternalState(vertical, "baseLogger", logger);
         Whitebox.setInternalState(vertical, "moduleContext", moduleContext);
         Whitebox.setInternalState(vertical, "vaultKeyLoader", PowerMockito.mock(VaultKeyLoader.class));
+        Whitebox.setInternalState(vertical, "policyVerifier", PowerMockito.mock(PolicyVerifier.class));
         Whitebox.setInternalState(vertical, "pipelineManagerRegistry", new MPFMessagePipelineManagerRegistry());
         Whitebox.setInternalState(vertical, "messageHandlerRegistry", new TLMessageHandlerRegistry());
+
+        ContextPoolConductor conductor = PowerMockito.mock(ContextPoolConductor.class);
+        PowerMockito.when(conductor.onConfigChange(any())).thenReturn(Completable.complete());
+        PowerMockito.when(conductor.getPoolForHandler(anyString())).thenAnswer(inv -> {
+            String handler = inv.getArgument(0);
+            return ContextPoolHelper.getGraalContextPoolForHandler(handler);
+        });
+        Whitebox.setInternalState(vertical, conductor, TLApplicationVerticle.class);
+
         setupThreading();
 
         // Setup DnpAppVert with one data object
@@ -184,18 +205,9 @@ public class DefaultEventHandlerRegistrantTest {
         int genericHandlerForOneProcessor = 1;
 
         // Get generic handler count. Add new generic handler types here
-        int genericCreateHandlersCount = genericHandlerForOneProcessor;
-        int genericReadHandlersCount = genericHandlerForOneProcessor;
-        int genericUpdateHandlersCount = genericHandlerForOneProcessor;
-        int genericDeleteHandlersCount = genericHandlerForOneProcessor;
-        int genericQueryHandlersCount = genericHandlerForOneProcessor;
-        int genericBrowseHandlersCount = genericHandlerForOneProcessor;
-        int genericIdentityHandlersCount = genericHandlerForTwoProcessors;
-        int genericBulkReadHandlersCount = genericHandlerForTwoProcessors;
-
-        int genericHandlersTotal = genericCreateHandlersCount + genericReadHandlersCount + genericUpdateHandlersCount
-                + genericDeleteHandlersCount + genericQueryHandlersCount + genericBrowseHandlersCount
-                + genericIdentityHandlersCount + genericBulkReadHandlersCount;
+        int genericHandlersTotal = genericHandlerForOneProcessor + genericHandlerForOneProcessor
+                + genericHandlerForOneProcessor + genericHandlerForOneProcessor + genericHandlerForOneProcessor
+                + genericHandlerForOneProcessor + genericHandlerForTwoProcessors + genericHandlerForTwoProcessors;
 
         // Make sure the missing events generate generic handlers.
         List<TLEventProcessor> eventProcessors = Whitebox.getInternalState(delegateRx, "eventProcessors");

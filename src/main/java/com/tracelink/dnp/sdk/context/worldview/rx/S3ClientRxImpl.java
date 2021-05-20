@@ -888,7 +888,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     Schema schema = schemaValidator.getSchema(schemaId, schemaVersion);
                     contextLogger.debug("s3AccessControl: schemaId: {}, schemaVersion: {}", schemaId, schemaVersion);
                     if (Objects.nonNull(schema) && Objects.nonNull(schema.getDataNode())
-                            && schema.getDataNode().findValue(PROCESS_NETWORK_ID) != null) {
+                            && schema.getDataNode().get(PROPERTIES_NODE) != null
+                            && schema.getDataNode().get(PROPERTIES_NODE).get(PROCESS_NETWORK_ID) != null) {
                         contextLogger.info("ProcessNetworkId is found in schema");
                         processNetworkIdExistsInSchema.set(true);
                     }
@@ -923,6 +924,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         JsonObject dataNodeWithProcessNetworkId = jsonObject.getJsonObject(JsonAttributes.DATA);
                         dataNodeWithProcessNetworkId.put(PROCESS_NETWORK_ID, processNetworkId);
                         jsonObject.put(JsonAttributes.DATA, dataNodeWithProcessNetworkId);
+                    }
+
+                    if (!hasAccess(keyRelative, metadata)) {
+                        throw accessDeniedException();
                     }
                     return convertMetadataKeysToSnakeCase(metadata);
                 })

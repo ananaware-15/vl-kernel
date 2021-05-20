@@ -82,6 +82,8 @@ public class MPFConsumer {
     private Observable<KafkaConsumerRecord> consumerRecordObservable;
     private final String errorMessageType;
     private final MPFContextReqsCarrier contextReqs;
+    private static final int MAX_PROCESSING_TIME_DEFAULT = 1;
+    private static final int MS_PER_MIN = 60 * 1000;
 
     /**
      * Constructor for MPFConsumer
@@ -134,6 +136,11 @@ public class MPFConsumer {
                     .withGroupId(config.getConsumerGroupName())
                     .withIsLocal(PropertiesUtils.isLocal())
                     .withIsolationLevel(TLKafkaConsumerConfig.TLKafkaConsumerIsolationLevel.READ_COMMITTED)
+                    .withMaxPollIntervalMs(
+                            (config.maxMessageProcessingTimeInMins > 0
+                                    ? config.maxMessageProcessingTimeInMins
+                                    : MAX_PROCESSING_TIME_DEFAULT)
+                                    * MS_PER_MIN)
                     .build();
 
             Map<String, String> consumerConfigs = kafkaConsumerConfig.toMap();
@@ -564,7 +571,7 @@ public class MPFConsumer {
                                                String messageServiceName, MPFHeaderInternal mpfHeader) {
         String messageType = mpfHeader.getInputMessageType();
         String appName = moduleContext.getAppName();
-        String owner = dnpMessageHeaderInternal.getOwnerId();
+        String owner = dnpMessageHeaderInternal.getContextualOwner();
         boolean isDecider = DeciderMessageUtils.isDeciderMessageClass(mpfHeader.getMessageClass());
 
         return prefixLookupManager.getMsgHandlerPrefix(appName, owner, messageServiceName, messageType, isDecider)

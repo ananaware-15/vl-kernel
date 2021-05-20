@@ -6,6 +6,7 @@ import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import org.apache.commons.lang3.StringUtils;
 
@@ -44,6 +45,16 @@ public class DnpOpaInput {
      */
     public boolean hasPrometheusAsOwner() {
         return GlobalConstants.PROMETHEUS_OWNER_ID.equals(ownerId);
+    }
+
+    /**
+     * @return true if the company of this user is Prometheus
+     */
+    public boolean userBelongsToPrometheusCompany() {
+        JsonObject principal = authorizationSection.getJsonObject("principal");
+        JsonArray companies = principal.getJsonArray("CompanyMemberships");
+        JsonObject company = companies.getJsonObject(0);
+        return company.getString("networkNodeId").equals(GlobalConstants.PROMETHEUS_OWNER_ID);
     }
 
     /**

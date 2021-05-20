@@ -84,8 +84,8 @@ public class PolicyVerifier {
         @Override
         public Single<List<JsonObject>> evaluate(DnpOpaInput opaInputJson,
                                                  String solutionId, List<String> policyNames) {
-            if (opaInputJson.hasPrometheusAsOwner()) {
-                if (StringUtils.isEmpty(solutionId)) {
+            if (opaInputJson.hasPrometheusAsOwner() || opaInputJson.userBelongsToPrometheusCompany()) {
+                if (StringUtils.isEmpty(solutionId) || opaInputJson.userBelongsToPrometheusCompany()) {
                     logger.warn("The app doesn't have a solution id yet");
                     return Single.just(bootstrapAllowResult);
                 }

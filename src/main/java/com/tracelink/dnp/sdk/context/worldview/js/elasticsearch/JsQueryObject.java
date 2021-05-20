@@ -10,10 +10,8 @@ import com.tracelink.dnp.sdk.models.GenericTLObject;
 import io.vertx.core.json.JsonObject;
 import org.elasticsearch.common.unit.Fuzziness;
 
-import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Objects;
 import java.util.stream.Collectors;
 
 public class JsQueryObject {
@@ -22,6 +20,8 @@ public class JsQueryObject {
     private Map<String, String> nestedQueries = new HashMap<>();
     private String aggregationQuery;
     private String sortingQuery;
+    private JsPit jsPit;
+    private Object[] searchAfter;
     private int resultFrom;
     private int resultSize;
     private Map<QueryStringParamKey, Object> queryStringParams = new HashMap<>();
@@ -116,6 +116,15 @@ public class JsQueryObject {
         if (json.getInteger("resultSize") != null) {
             builder.withResultSize(json.getInteger("resultSize"));
         }
+        if (json.getJsonArray("searchAfter") != null) {
+            builder.withSearchAfter(json.getJsonArray("searchAfter").getList().toArray());
+        }
+        if (json.getJsonObject("pit") != null && json.getJsonObject("pit").getString("id") != null
+                && json.getJsonObject("pit").getInteger("keepAliveInMinutes") != null) {
+            builder.withPit(json.getJsonObject("pit").getString("id"),
+                    json.getJsonObject("pit").getInteger("keepAliveInMinutes"));
+        }
+
         return builder.build();
     }
 
@@ -189,6 +198,31 @@ public class JsQueryObject {
 
     public JsQueryObject withSortingQuery(String sortingQuery) {
         this.sortingQuery = sortingQuery;
+        return this;
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_DEFAULT)
+    @JsonProperty("pit")
+    public JsPit getPit() {
+        return jsPit;
+    }
+
+    public JsQueryObject withPit(JsPit jsPit) {
+        this.jsPit = jsPit;
+        return this;
+    }
+
+    @JsProperty(type = GenericTLObject.class,
+            name = "searchAfter",
+            description = "search after parameters")
+    @JsonInclude(JsonInclude.Include.NON_DEFAULT)
+    @JsonProperty("searchAfter")
+    public Object[] getSearchAfter() {
+        return searchAfter;
+    }
+
+    public JsQueryObject withSearchAfter(Object[] searchAfter) {
+        this.searchAfter = searchAfter;
         return this;
     }
 

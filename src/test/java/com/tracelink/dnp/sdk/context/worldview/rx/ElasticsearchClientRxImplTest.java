@@ -104,7 +104,7 @@ import static org.junit.Assert.*;
 /**
  * Tests for the {@link ElasticsearchClientRxImpl} class
  */
-//@Ignore
+@Ignore
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
@@ -620,10 +620,9 @@ public class ElasticsearchClientRxImplTest {
         QueryObject queryPageTwo = QueryObject.builder(
                 "dnpPlayer",
                 "Hewitt OR Roddick OR Moya")
-                .withSortingQuery("{\"sort\":[{\"dnpPlayer.age\":\"asc\"}]," +
-                        "\"search_after\": " + Arrays.toString(sortValues) + "," +
-                        "\"track_total_hits\": false}")
+                .withSortingQuery("{\"sort\":[{\"dnpPlayer.age\":\"asc\"}]}")
                 .withPit(pitId, 1)
+                .withSearchAfter(sortValues)
                 .withResultFrom(0)
                 .withResultSize(1)
                 .build();

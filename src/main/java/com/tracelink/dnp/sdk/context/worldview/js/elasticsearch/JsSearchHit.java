@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.js.elasticsearch;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import org.elasticsearch.search.SearchHit;
 
@@ -11,6 +12,7 @@ public class JsSearchHit {
     private Map<String, Object> sourceAsMap = new HashMap<>();
     private String sourceAsString;
     private String id;
+    private Object[] sortValues;
 
     /**
      * Build a new JsSearchHit from an Elasticsearch response.
@@ -22,7 +24,8 @@ public class JsSearchHit {
         return new JsSearchHit()
                 .withSourceAsMap(searchHit.getSourceAsMap())
                 .withSourceAsString(searchHit.getSourceAsString())
-                .withId(searchHit.getId());
+                .withId(searchHit.getId())
+                .withSortValues(searchHit.getSortValues());
     }
 
     @JsonProperty("sourceAsMap")
@@ -64,6 +67,21 @@ public class JsSearchHit {
 
     public JsSearchHit withId(String id) {
         this.id = id;
+        return this;
+    }
+
+    @JsonProperty("sortValues")
+    @JsonInclude(JsonInclude.Include.NON_DEFAULT)
+    public Object[] getSortValues() {
+        return sortValues;
+    }
+
+    public void setSortValues(Object[] sortValues) {
+        this.sortValues = sortValues;
+    }
+
+    public JsSearchHit withSortValues(Object[] sortValues) {
+        this.sortValues = sortValues;
         return this;
     }
 }

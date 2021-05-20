@@ -238,6 +238,11 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 parseQuery(searchSourceBuilder, pitQuery);
             }
 
+            var searchAfter = queryObject.getSearchAfter();
+            if (searchAfter != null) {
+                searchSourceBuilder.searchAfter(searchAfter);
+            }
+
             searchSourceBuilder.fetchSource(new String[]{}, new String[]{APP_NAME, DATASPACE, OWNER_ID,
                     CONTEXTUAL_OWNER_ID});
 

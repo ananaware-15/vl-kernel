@@ -11,4 +11,9 @@ public class JavaClassScanRecord implements ScanRecord {
     public Class<?> getAnnotatedClass() {
         return annotatedClass;
     }
+
+    @Override
+    public String toString() {
+        return annotatedClass.getName();
+    }
 }

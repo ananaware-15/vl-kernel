@@ -66,8 +66,8 @@ public class MessageUtils {
     public static final String ACTIVITY_MESSAGE_SERVICE_TYPE = "activity";
     public static final String NOTIFICATION_MESSAGE_SERVICE_TYPE = "notification";
 
-    private static final String AUTHZ_TOKEN_REGEX = "\\\\\"authzToken\\\\\":\\\\\"[^\\\\\"]*\\\\\"";
-    private static final String AUTHZ_TOKEN_CENSOR = "\\\\\"authzToken\\\\\":\\\\\"[CENSORED]\\\\\"";
+    private static final String AUTHZ_TOKEN_REGEX = "\"authzToken\":\"[^\"]*\"";
+    private static final String AUTHZ_TOKEN_CENSOR = "\"authzToken\":\"[CENSORED]\"";
 
     public static Single<String> getPayloadSchemaNameForMessageType(String messageType) {
         return MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever().getConfigForMessageType(messageType)

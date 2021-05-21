@@ -7,6 +7,7 @@ import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.Handler;
 import io.vertx.core.Promise;
+import io.vertx.core.json.JsonObject;
 
 import java.net.InetAddress;
 
@@ -33,8 +34,8 @@ class ModuleHealthCheck extends HealthCheck<Void> {
      * @return Json Object containing the health check status information.
      */
     @Override
-    public io.vertx.core.json.JsonObject getHealthCheckStatus() {
-        io.vertx.core.json.JsonObject healthStatus = super.getHealthCheckStatus();
+    public JsonObject getHealthCheckStatus() {
+        JsonObject healthStatus = super.getHealthCheckStatus();
 
         healthStatus.put("manifestId", this.moduleContext.getManifestId());
         healthStatus.put("appversionId", this.moduleContext.getAppversionId());

@@ -476,6 +476,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
             if (!moduleHealthChecks.isEmpty()) {
                 moduleHealthChecks.forEach(moduleHealthCheck -> ApplicationHealthCheck.unregister(moduleHealthCheck));
             }
+            moduleHealthChecks.clear();
         });
     }
 

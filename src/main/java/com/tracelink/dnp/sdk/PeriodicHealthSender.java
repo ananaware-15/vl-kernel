@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.pojos.healthmonitor.modulehealthdatav1.Data;
 import com.tracelink.dnp.pojos.healthmonitor.modulehealthdatav1.HealthMonitorModuleHealthDataV1;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
@@ -35,7 +36,7 @@ public class PeriodicHealthSender {
         return findDelegateRx()
                 .map(rxDelegate -> rxDelegate.startupContext)
                 .map(DnpContextRx.class::cast)
-                .map(ctx -> ctx.timer().schedulePeriodicTask(60000, this::publishModuleHealths))
+                .map(ctx -> ctx.timer().schedulePeriodicTask(EnvironmentUtils.getPublishHealthTimerDelay(), this::publishModuleHealths))
                 .onSuccess(timerId -> this.timerId = timerId)
                 .toMaybe()
                 .ignoreElement();
@@ -53,7 +54,7 @@ public class PeriodicHealthSender {
 
     private Completable publishModuleHealth(DnpContextRx context, ModuleHealthCheck moduleHealthCheck) {
         JsonObject moduleHealthStatus = moduleHealthCheck.getHealthCheckStatus();
-        System.out.println("Sending periodic health check " + moduleHealthStatus);
+        logger.info("Sending periodic health check " + moduleHealthStatus);
 
         HealthMonitorModuleHealthDataV1 healthMonitorModuleHealthDataV1 = new HealthMonitorModuleHealthDataV1()
                 .withData(new Data()

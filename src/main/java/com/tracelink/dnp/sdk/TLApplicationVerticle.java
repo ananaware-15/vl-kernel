@@ -347,9 +347,12 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     private Completable sendHealthCheckPeriodically() {
-        PeriodicHealthSender periodicHealthSender =
+        if(EnvironmentUtils.isPublishHealthEnabled()) {
+            PeriodicHealthSender periodicHealthSender =
                 new PeriodicHealthSender(internalDelegates,baseLogger);
-        return periodicHealthSender.schedulePeriodicHealthCheck();
+            periodicHealthSender.schedulePeriodicHealthCheck();
+        }
+        return Completable.complete();
     }
 
     abstract static class InternalDelegate {

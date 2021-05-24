@@ -10,7 +10,6 @@
 
     <properties>
         <checkstyle.puppycrawl.version>6.18</checkstyle.puppycrawl.version>
-        <skipTests>true</skipTests>
         <checkstyle.maven.version>3.0.0</checkstyle.maven.version>
         <tracelink.coverage>0.20</tracelink.coverage>
         <vertx.version>4.0.3</vertx.version>
@@ -105,7 +104,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.19.0-integration-TLNK-33432-offload-io-thread-plattest03-SNAPSHOT</version>
+            <version>1.20.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>

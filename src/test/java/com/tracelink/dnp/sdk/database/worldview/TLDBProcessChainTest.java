@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.database.worldview;
 
 import com.arangodb.velocypack.VPackSlice;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
@@ -226,6 +227,8 @@ public class TLDBProcessChainTest {
         assertEquals(pipelineRequestContext.getObjectId(), "xxx1");
         assertEquals(pipelineRequestContext.getReasonForChange(), "");
         assertEquals(pipelineRequestContext.getOnBehalfOfApplication(), "");
+        assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext.getObjectFromStore());
+        assertEquals(ProcessChainUtils.convertToJsonNode(data), pipelineRequestContext.getObjectFromRequest());
     }
 
     @Test
@@ -266,6 +269,8 @@ public class TLDBProcessChainTest {
         assertEquals(pipelineRequestContext1.getObjectId(), "xxx1");
         assertEquals(pipelineRequestContext1.getReasonForChange(), "");
         assertEquals(pipelineRequestContext1.getOnBehalfOfApplication(), APP_NAME);
+        assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext1.getObjectFromStore());
+        assertEquals(ProcessChainUtils.convertToJsonNode(data2), pipelineRequestContext1.getObjectFromRequest());
 
         assertEquals(businessRuleValidatorManager, pipelineRequestContext2.getBusinessRuleValidatorManager());
         assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext2.getPayloadFromStore());
@@ -277,6 +282,8 @@ public class TLDBProcessChainTest {
         assertEquals(pipelineRequestContext2.getObjectId(), "xxx1");
         assertEquals(pipelineRequestContext2.getReasonForChange(), "");
         assertEquals(pipelineRequestContext2.getOnBehalfOfApplication(), APP_NAME);
+        assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext2.getObjectFromStore());
+        assertEquals(ProcessChainUtils.convertToJsonNode(data), pipelineRequestContext2.getObjectFromRequest());
     }
 
     @Test
@@ -297,6 +304,8 @@ public class TLDBProcessChainTest {
 
         String response = ResourceUtils.loadResource("data/tldb/response/responseFromTLDB.json");
         mockGetFromTLDB(List.of(response));
+        JsonNode jsonNode = ProcessChainUtils.convertToJsonNode(response);
+        JsonNode dataNode = ProcessChainUtils.convertToJsonNode(jsonNode.get("docSlice").get("data").asText());
 
         String data = ResourceUtils.loadResource("data/tldb/dnp-user-v1.json");
         WriteResult writeResult = client.saveOne(data, mockWriteContext()).get();
@@ -317,6 +326,8 @@ public class TLDBProcessChainTest {
         assertEquals(pipelineRequestContext.getObjectId(), "xxx1");
         assertEquals(pipelineRequestContext.getReasonForChange(), "");
         assertEquals(pipelineRequestContext.getOnBehalfOfApplication(), "");
+        assertEquals(dataNode, pipelineRequestContext.getObjectFromStore());
+        assertEquals(ProcessChainUtils.convertToJsonNode(data), pipelineRequestContext.getObjectFromRequest());
     }
 
     @Test
@@ -337,6 +348,8 @@ public class TLDBProcessChainTest {
 
         String response = ResourceUtils.loadResource("data/tldb/response/responseFromTLDB.json");
         mockGetFromTLDB(List.of(response));
+        JsonNode jsonNode = ProcessChainUtils.convertToJsonNode(response);
+        JsonNode dataNode = ProcessChainUtils.convertToJsonNode(jsonNode.get("docSlice").get("data").asText());
 
         String data = ResourceUtils.loadResource("data/tldb/dnp-user-v1.json");
         String data2 = data.replaceFirst("wv:dnp-user-schema", "dnp-user-schema");
@@ -359,6 +372,8 @@ public class TLDBProcessChainTest {
         assertEquals(pipelineRequestContext1.getObjectId(), "xxx1");
         assertEquals(pipelineRequestContext1.getReasonForChange(), "");
         assertEquals(pipelineRequestContext1.getOnBehalfOfApplication(), APP_NAME);
+        assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext1.getPayloadFromStore());
+        assertEquals(ProcessChainUtils.convertToJsonNode(data2), pipelineRequestContext1.getObjectFromRequest());
 
         assertEquals(businessRuleValidatorManager, pipelineRequestContext2.getBusinessRuleValidatorManager());
         assertEquals(ProcessChainUtils.getDataNode(ProcessChainUtils.convertToJsonNode(response)),
@@ -371,6 +386,8 @@ public class TLDBProcessChainTest {
         assertEquals(pipelineRequestContext2.getObjectId(), "xxx1");
         assertEquals(pipelineRequestContext2.getReasonForChange(), "");
         assertEquals(pipelineRequestContext2.getOnBehalfOfApplication(), APP_NAME);
+        assertEquals(dataNode, pipelineRequestContext2.getObjectFromStore());
+        assertEquals(ProcessChainUtils.convertToJsonNode(data), pipelineRequestContext2.getObjectFromRequest());
     }
 
     @Test
@@ -391,6 +408,8 @@ public class TLDBProcessChainTest {
 
         String response = ResourceUtils.loadResource("data/tldb/response/responseFromTLDB.json");
         mockGetFromTLDB(List.of(response));
+        JsonNode jsonNode = ProcessChainUtils.convertToJsonNode(response);
+        JsonNode dataNode = ProcessChainUtils.convertToJsonNode(jsonNode.get("docSlice").get("data").asText());
 
         String primaryKey1 = TLDBTestUtils.DNP_USER_SCHEMA_ID + "#xxx1";
         String primaryKey2 = "dnp-user-schema#xxx1";
@@ -412,6 +431,8 @@ public class TLDBProcessChainTest {
         assertEquals(pipelineRequestContext.getObjectId(), "xxx1");
         assertEquals(pipelineRequestContext.getReasonForChange(), "");
         assertEquals(pipelineRequestContext.getOnBehalfOfApplication(), APP_NAME);
+        assertEquals(dataNode, pipelineRequestContext.getObjectFromStore());
+        assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext.getObjectFromRequest());
     }
 
     @Test
@@ -433,6 +454,8 @@ public class TLDBProcessChainTest {
 
         String response = ResourceUtils.loadResource("data/tldb/response/responseFromTLDB.json");
         mockGetFromTLDB(List.of(response));
+        JsonNode jsonNode = ProcessChainUtils.convertToJsonNode(response);
+        JsonNode dataNode = ProcessChainUtils.convertToJsonNode(jsonNode.get("docSlice").get("data").asText());
 
         String data = ResourceUtils.loadResource("data/tldb/dnp-user-v1.json");
         String data2 = data.replaceFirst("wv:dnp-user-schema", "dnp-user-schema");
@@ -460,6 +483,8 @@ public class TLDBProcessChainTest {
                 assertEquals(pipelineRequestContext.getObjectId(), "xxx1");
                 assertEquals(pipelineRequestContext.getReasonForChange(), "");
                 assertEquals(pipelineRequestContext.getOnBehalfOfApplication(), APP_NAME);
+                assertEquals(dataNode, pipelineRequestContext.getObjectFromStore());
+                assertEquals(ProcessChainUtils.convertToJsonNode(data), pipelineRequestContext.getObjectFromRequest());
             } else if (pipelineRequestContext.getAction().equals(FactGenerator.Action.CREATE)) {
                 assertEquals(businessRuleValidatorManager, pipelineRequestContext.getBusinessRuleValidatorManager());
                 assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext.getPayloadFromStore());
@@ -472,6 +497,8 @@ public class TLDBProcessChainTest {
                 assertEquals(pipelineRequestContext.getObjectId(), "xxx1");
                 assertEquals(pipelineRequestContext.getReasonForChange(), "");
                 assertEquals(pipelineRequestContext.getOnBehalfOfApplication(), APP_NAME);
+                assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext.getObjectFromStore());
+                assertEquals(ProcessChainUtils.convertToJsonNode(data2), pipelineRequestContext.getObjectFromRequest());
             } else {
                 assertEquals(businessRuleValidatorManager, pipelineRequestContext.getBusinessRuleValidatorManager());
                 assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext.getPayloadFromStore());
@@ -483,6 +510,8 @@ public class TLDBProcessChainTest {
                 assertEquals(pipelineRequestContext.getObjectId(), "xxx1");
                 assertEquals(pipelineRequestContext.getReasonForChange(), "");
                 assertEquals(pipelineRequestContext.getOnBehalfOfApplication(), APP_NAME);
+                assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext.getObjectFromRequest());
+                assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext.getObjectFromStore());
             }
         }
     }

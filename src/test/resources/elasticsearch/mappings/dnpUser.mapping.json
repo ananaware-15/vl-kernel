@@ -1,32 +1,32 @@
 {
   "properties": {
     "appName": {
-      "type": "text",
+      "type": "keyword",
       "index": true,
       "store": true
     },
     "dataspace": {
-      "type": "text",
+      "type": "keyword",
       "index": true,
       "store": true
     },
     "ownerId": {
-      "type": "text",
+      "type": "keyword",
       "index": true,
       "store": true
     },
     "contextualOwnerId": {
-      "type": "text",
+      "type": "keyword",
       "index": true,
       "store": true
     },
     "schemaId": {
-      "type": "text",
+      "type": "keyword",
       "index": true,
       "store": true
     },
     "id": {
-      "type": "text",
+      "type": "keyword",
       "index": false,
       "store": false
     },
@@ -36,7 +36,7 @@
       "store": false
     },
     "objectType": {
-      "type": "text",
+      "type": "keyword",
       "index": true,
       "store": true
     },
@@ -52,7 +52,7 @@
     },
     "dnpUser": {
       "properties": {
-        "partnerNetworkNodeId": {
+        "fkPartnerNetworkNodeId": {
           "type": "text",
           "index": true,
           "store": true

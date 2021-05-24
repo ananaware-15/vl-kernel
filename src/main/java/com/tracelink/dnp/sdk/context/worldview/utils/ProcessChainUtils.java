@@ -2,9 +2,11 @@ package com.tracelink.dnp.sdk.context.worldview.utils;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.common.util.Guid;
 import com.tracelink.wv.common.util.json.JsonAttributes;
 import com.tracelink.wv.utils.pipeline.businessRule.BusinessRuleValidatorManager;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
@@ -22,14 +24,14 @@ public class ProcessChainUtils {
      * @param jsonNode jsonNode of TLDB request payload
      * @return schemaId
      */
-    public static Try<String> extractSchemaId(JsonNode jsonNode) {
+    public static String extractSchemaId(JsonNode jsonNode) {
         return Try.of(() -> {
             JsonNode node = jsonNode.get(JsonAttributes.SCHEMA_ID);
             if (node != null) {
                 return jsonNode.get(JsonAttributes.SCHEMA_ID).asText();
             }
             return null;
-        });
+        }).getOrElseGet(ex -> null);
     }
 
     /**
@@ -52,14 +54,18 @@ public class ProcessChainUtils {
      * @param jsonNode jsonNode of TLDB request payload
      * @return id
      */
-    public static Try<String> extractId(JsonNode jsonNode) {
+    public static String extractId(JsonNode jsonNode) {
         return Try.of(() -> {
             JsonNode idNode = jsonNode.get(JsonAttributes.ID);
             if (idNode != null) {
                 return jsonNode.get(JsonAttributes.ID).asText();
+            } else {
+                String id = Guid.type1();
+                ObjectNode objectNode = (ObjectNode) jsonNode;
+                objectNode.put(JsonAttributes.ID, id);
+                return id;
             }
-            return null;
-        });
+        }).getOrElseGet(ex -> null);
     }
 
     /**

@@ -46,6 +46,6 @@
       {"name": "ice skating", "location": "rink", "tag": "ice skating"},
       {"name": "tennis", "location": "court", "tag": "tennis"}
     ],
-    "partnerNetworkNodeId": "partnerNetworkNodeId1"
+    "fkPartnerNetworkNodeId": "partnerNetworkNodeId1"
   }
 }

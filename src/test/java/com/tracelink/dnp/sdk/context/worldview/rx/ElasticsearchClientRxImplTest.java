@@ -64,6 +64,7 @@ import org.elasticsearch.client.RestClient;
 import org.elasticsearch.client.indices.GetIndexRequest;
 import org.elasticsearch.index.reindex.BulkByScrollResponse;
 import org.elasticsearch.rest.RestStatus;
+import org.elasticsearch.search.aggregations.bucket.terms.Terms;
 import org.elasticsearch.search.aggregations.metrics.Avg;
 import org.junit.Ignore;
 import org.junit.Rule;
@@ -134,7 +135,7 @@ public class ElasticsearchClientRxImplTest {
 
     private static final String defaultAppName = "ESClientAppRx-Tester";
     private static final String defaultDataspace = "default";
-    private static final String defaultOwnerId = "prometheus";
+    private static final String defaultOwnerId = "00000000-0000-0000-0000-000000000000";
     private static final String defaultContextualOwnerId = "contextualOwnerId";
     private static final String defaultPartnerNetworkNodeId = "partnerNetworkNodeId1";
     private static final String defaultProcessNetworkId = "processNetworkId1";
@@ -500,14 +501,14 @@ public class ElasticsearchClientRxImplTest {
         loadData(process2ElasticsearchClientRx, List.of("/elasticsearch/data/dnpHike2.data.json"));
 
         QueryObject queryObject = QueryObject.builder(
-                "dnpHike",
+                "tlqe:dnpHike",
                 "Preikestolen OR (Cinque Terre)")
                 .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
                 .build();
         SearchResponse searchResponse = process1ElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
         assertEquals(1, searchResponse.getHits().getTotalHits().value);
-        deleteData(process1ElasticsearchClientRx, List.of(compartmentPrefix + "dnpHike_123"));
-        deleteData(process2ElasticsearchClientRx, List.of(compartmentPrefix + "dnpHike_456"));
+        deleteData(process1ElasticsearchClientRx, List.of(compartmentPrefix + "tlqe:dnpHike_123"));
+        deleteData(process2ElasticsearchClientRx, List.of(compartmentPrefix + "tlqe:dnpHike_456"));
     }
 
     @Test
@@ -516,7 +517,7 @@ public class ElasticsearchClientRxImplTest {
 
         loadData(defaultElasticsearchClientRx, defaultData);
 
-        String nonMatchingOwnerId = "owner2";
+        String nonMatchingOwnerId = "00000000";
         WvAccessControls owner2WvAccessControls = WvAccessControls.create(
                 WorldviewClientTestUtil.mockOwnerMemberships(nonMatchingOwnerId, defaultAppName, null),
                 true,
@@ -576,7 +577,26 @@ public class ElasticsearchClientRxImplTest {
     }
 
     @Test
-    public void testSearchWithAggregation() throws InterruptedException {
+    public void testSearchWithTermsAggregationOnKeyword() throws InterruptedException {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        loadData(defaultElasticsearchClientRx, defaultData);
+        QueryObject queryObject = QueryObject.builder(
+                "dnpPlayer",
+                "Hewitt OR Somerville")
+                .withAggregationQuery("{\"aggs\":{\"country\":{\"terms\":{\"field\":\"dnpPlayer.address.country.keyword\",\"size\": 3}}}}")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .withResultFrom(0)
+                .withResultSize(0)
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
+        assertEquals(2, searchResponse.getHits().getTotalHits().value);
+        Terms agg = searchResponse.getAggregations().get("country");
+        assertEquals(2, agg.getBucketByKey("US").getDocCount());
+        deleteData(defaultElasticsearchClientRx, defaultKeys);
+    }
+
+    @Test
+    public void testSearchWithMetricAggregation() throws InterruptedException {
         System.out.println("***** " + name.getMethodName() + " *****");
         loadData(defaultElasticsearchClientRx, defaultData);
         QueryObject queryObject = QueryObject.builder(
@@ -869,10 +889,10 @@ public class ElasticsearchClientRxImplTest {
         Try<Void> action = Try.run(() -> {
             switch(actionType) {
                 case DELETE:
-                    processNetworkId2ElasticsearchClientRx.delete(ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "dnpHike_123")).blockingGet();
+                    processNetworkId2ElasticsearchClientRx.delete(ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "tlqe:dnpHike_123")).blockingGet();
                     break;
                 case GET:
-                    processNetworkId2ElasticsearchClientRx.get(ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "dnpHike_456")).blockingGet();
+                    processNetworkId2ElasticsearchClientRx.get(ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "tlqe:dnpHike_456")).blockingGet();
                     break;
                 case UPDATE:
                     String payloadToBeUpdated = ResourceUtils.loadResource("/elasticsearch/data/dnpHike1.data.json");
@@ -882,7 +902,7 @@ public class ElasticsearchClientRxImplTest {
             }
         });
         assertException(action, AccessDeniedException.class, "User doesn't have permission for doc");
-        deleteData(processNetworkId1ElasticsearchClientRx, List.of(compartmentPrefix + "dnpHike_123", compartmentPrefix + "dnpHike_456"));
+        deleteData(processNetworkId1ElasticsearchClientRx, List.of(compartmentPrefix + "tlqe:dnpHike_123", compartmentPrefix + "tlqe:dnpHike_456"));
     }
 
     @Test
@@ -893,7 +913,7 @@ public class ElasticsearchClientRxImplTest {
         loadData(accessControlDisabledElasticsearchClientRx, List.of("/elasticsearch/data/dnpHike1.data.json"));
 
         Try<Void> action = Try.run(() -> {
-            defaultElasticsearchClientRx.get(ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "dnpHike_123")).blockingGet();
+            defaultElasticsearchClientRx.get(ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "tlqe:dnpHike_123")).blockingGet();
         });
         // access data whose schema contains processNetworkId when there is no processNetworkId in the header failed
         assertException(action, AccessDeniedException.class, "User doesn't have permission for doc");
@@ -921,12 +941,12 @@ public class ElasticsearchClientRxImplTest {
 
         // assert that the data is accessible and the processNetworkId is set
         MultiGetResponse afterUpdateGetResponse = processNetworkId1ElasticsearchClientRx.get(
-                ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "dnpHike_123")).blockingGet();
+                ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "tlqe:dnpHike_123")).blockingGet();
         assertEquals(true, afterUpdateGetResponse.getResponses()[0].getResponse().isExists());
         Map<String, String> dataMap = (Map<String, String>) afterUpdateGetResponse.getResponses()[0].getResponse()
-                .getSourceAsMap().get("dnpHike");
+                .getSourceAsMap().get("tlqe:dnpHike");
         assertEquals(dataMap.get(BaseWorldviewClient.PROCESS_NETWORK_ID), defaultProcessNetworkId);
-        deleteData(processNetworkId1ElasticsearchClientRx, List.of(compartmentPrefix + "dnpHike_123"));
+        deleteData(processNetworkId1ElasticsearchClientRx, List.of(compartmentPrefix + "tlqe:dnpHike_123"));
 
     }
 
@@ -1166,7 +1186,7 @@ public class ElasticsearchClientRxImplTest {
                 .blockingGet());
 
         assertException(updateOperation, BadRequestException.class,
-                "partnerNetworkNodeId is immutable field and the value of this field has been set");
+                BaseWorldviewClient.PARTNER_NETWORK_NODE_ID + " is immutable field and the value of this field has been set");
         deleteData(defaultElasticsearchClientRx, List.of(compartmentPrefix + "dnpPlayer_00001"));
     }
 
@@ -1211,7 +1231,7 @@ public class ElasticsearchClientRxImplTest {
                 .blockingGet());
 
         assertException(updateOperation, AccessDeniedException.class, "User doesn't have permission for doc");
-        deleteData(processNetworkId1ElasticsearchClientRx, List.of(compartmentPrefix + "dnpHike_123"));
+        deleteData(processNetworkId1ElasticsearchClientRx, List.of(compartmentPrefix + "tlqe:dnpHike_123"));
     }
 
 
@@ -1356,7 +1376,7 @@ public class ElasticsearchClientRxImplTest {
 
         ElasticsearchClientRxImpl elasticsearchClientRx = createElasticsearchClient(appName,
                 "deleteByApp",
-                "prometheus",
+                defaultOwnerId,
                 ownerWvAccessControlsMock,
                 defaultProcessNetworkId
                 );
@@ -1366,17 +1386,17 @@ public class ElasticsearchClientRxImplTest {
 
         MultiGetResponse getResponse = elasticsearchClientRx
                 .get(ESIndexTypeEnum.MUTABLE,
-                        List.of(compartmentPrefix + "dnpHike_123", compartmentPrefix + "dnpHike_456")).blockingGet();
+                        List.of(compartmentPrefix + "tlqe:dnpHike_123", compartmentPrefix + "tlqe:dnpHike_456")).blockingGet();
         Assert.assertEquals(2, getResponse.getResponses().length);
         Arrays.stream(getResponse.getResponses())
-                .filter(resp -> resp.getId().equals("dnpHike_123"))
+                .filter(resp -> resp.getId().equals("tlqe:dnpHike_123"))
                 .forEach(existedDoc -> Assert.assertTrue(existedDoc.getResponse().isExists()));
         Arrays.stream(getResponse.getResponses())
-                .filter(resp -> resp.getId().equals("dnpHike_456"))
+                .filter(resp -> resp.getId().equals("tlqe:dnpHike_456"))
                 .forEach(existedDoc -> Assert.assertTrue(existedDoc.getResponse().isExists()));
 
         QueryObject queryObject = QueryObject.builder(
-                "dnpHike", "appName:deleteByApp").build();
+                "tlqe:dnpHike", "appName:deleteByApp").build();
         SearchResponse searchResponse = elasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
         Assert.assertEquals(2, searchResponse.getHits().getTotalHits().value);
 
@@ -1398,7 +1418,7 @@ public class ElasticsearchClientRxImplTest {
 
         ElasticsearchClientRxImpl elasticsearchClientRx = createElasticsearchClient(appName,
                 "deleteByDataspace",
-                "prometheus",
+                defaultOwnerId,
                 ownerWvAccessControlsMock,
                 defaultProcessNetworkId
         );
@@ -1407,17 +1427,17 @@ public class ElasticsearchClientRxImplTest {
                 "/elasticsearch/data/dnpHike2.data.json" ));
 
         MultiGetResponse getResponse = elasticsearchClientRx
-                .get(ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "dnpHike_123", compartmentPrefix + "dnpHike_456")).blockingGet();
+                .get(ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "tlqe:dnpHike_123", compartmentPrefix + "tlqe:dnpHike_456")).blockingGet();
         Assert.assertEquals(2, getResponse.getResponses().length);
         Arrays.stream(getResponse.getResponses())
-                .filter(resp -> resp.getId().equals("dnpHike_123"))
+                .filter(resp -> resp.getId().equals("tlqe:dnpHike_123"))
                 .forEach(existedDoc -> Assert.assertTrue(existedDoc.getResponse().isExists()));
         Arrays.stream(getResponse.getResponses())
-                .filter(resp -> resp.getId().equals("dnpHike_456"))
+                .filter(resp -> resp.getId().equals("tlqe:dnpHike_456"))
                 .forEach(existedDoc -> Assert.assertTrue(existedDoc.getResponse().isExists()));
 
         QueryObject queryObject = QueryObject.builder(
-                "dnpHike", "dataspace:deleteByDataspace").build();
+                "tlqe:dnpHike", "dataspace:deleteByDataspace").build();
         SearchResponse searchResponse = elasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
         Assert.assertEquals(2, searchResponse.getHits().getTotalHits().value);
 

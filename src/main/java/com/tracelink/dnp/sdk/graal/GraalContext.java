@@ -29,24 +29,9 @@ public class GraalContext {
      * @return The evaluation result
      */
     public Value eval(Source source) {
-
-        return cachedSource.computeIfAbsent(source.hashCode(), hash -> {
-            String cwd = moduleIO.getCwd();
-            try {
-                Path dir = Path.of(source.getName()).toAbsolutePath().normalize().getParent();
-                moduleIO.setCwd(dir.toString());
-                var bindings = context.getBindings(JsUtils.LANG);
-                if (source.getName().equals(JsUtils.CODE_NAME)) {
-                    var loader = bindings.getMember("runtime").getMember("_loadScript");
-                    return loader.execute(source.getName(), source.getCharacters());
-                } else {
-                    var loader = bindings.getMember("runtime").getMember("_loadMain");
-                    return loader.execute("file://" + source.getName(), source.getCharacters());
-                }
-            } finally {
-                moduleIO.setCwd(cwd);
-            }
-        });
+        return source.getName().equals(JsUtils.CODE_NAME)
+                ? evalSource(source)
+                : cachedSource.computeIfAbsent(source.hashCode(), hash -> evalSource(source));
     }
 
     public Value uncachedEval(Source source) {
@@ -84,5 +69,23 @@ public class GraalContext {
     public void close() {
         context.close();
         cachedSource.clear();
+    }
+
+    private Value evalSource(Source source) {
+        String cwd = moduleIO.getCwd();
+        try {
+            Path dir = Path.of(source.getName()).toAbsolutePath().normalize().getParent();
+            moduleIO.setCwd(dir.toString());
+            var bindings = context.getBindings(JsUtils.LANG);
+            if (source.getName().equals(JsUtils.CODE_NAME)) {
+                var loader = bindings.getMember("runtime").getMember("_loadScript");
+                return loader.execute(source.getName(), source.getCharacters());
+            } else {
+                var loader = bindings.getMember("runtime").getMember("_loadMain");
+                return loader.execute("file://" + source.getName(), source.getCharacters());
+            }
+        } finally {
+            moduleIO.setCwd(cwd);
+        }
     }
 }

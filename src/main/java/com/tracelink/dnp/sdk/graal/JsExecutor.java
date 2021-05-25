@@ -1,7 +1,5 @@
 package com.tracelink.dnp.sdk.graal;
 
-import com.google.common.collect.Lists;
-import com.oracle.truffle.js.runtime.JSErrorType;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
@@ -9,31 +7,24 @@ import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.js.JsError;
 import com.tracelink.dnp.sdk.context.js.JsPromiseBase;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
-import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
+import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import hu.akarnokd.rxjava2.interop.SingleInterop;
 import io.reactivex.Single;
-import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.graalvm.polyglot.PolyglotException;
 import org.graalvm.polyglot.Source;
 import org.graalvm.polyglot.Value;
 import org.graalvm.polyglot.proxy.ProxyExecutable;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 public class JsExecutor {
-
-    private static final ErrorHandlingUtils ERROR_HANDLING_UTILS = new ErrorHandlingUtils();
 
     /**
      * Initializes the DnpContextJs with a graal context from the graalContextPool and then executes a java script
@@ -231,31 +222,13 @@ public class JsExecutor {
                 onResolve.execute(value);
             }
         }).recoverWith(ex -> {
-            Throwable throwable = ex;
-            if (ex instanceof PolyglotException) {
-                // If this is a JavaScript Error the exception message will be "ErrorName: Message"
-                List<String> exParts = Try.ofNullable(ex.getMessage())
-                        .filter(msg -> msg.contains(":"))
-                        .map(msg -> {
-                            int idx = msg.indexOf(":");
-                            String name = msg.substring(0, idx).trim();
-                            String message = msg.substring(idx + 1).trim();
-                            return Lists.newArrayList(name, message);
-                        })
-                        .getOrElseGet(ex1 -> new ArrayList<>());
-
-                if (CollectionUtils.isNotEmpty(exParts)) {
-                    Try.ofNullable(ex.getStackTrace())
-                            .filter(trace -> trace.length > 0)
-                            .map(trace -> trace[0])
-                            .map(StackTraceElement::toString)
-                            .onSuccess(str -> exParts.add("at " + str));
-
-                    throwable = getJsError(exParts)
-                            .map(JsError::toThrowable)
-                            .getOrElseGet(ex1 -> ex);
-                }
-            }
+            Throwable throwable = Try.of(() -> ex)
+                    .filter(th -> th instanceof PolyglotException)
+                    .map(PolyglotException.class::cast)
+                    .filter(PolyglotException::isGuestException)
+                    .map(PolyglotException::getGuestObject)
+                    .flatMap(JsExecutor::getException)
+                    .getOrElseGet(ign -> ex);
 
             return Try.failure(throwable);
         }).andFinally(context::leave);
@@ -316,50 +289,16 @@ public class JsExecutor {
                 return arg.asHostObject();
             }
 
-            JsError jsError = null;
-
             // See if it is a JavaScript Error
             if (arg.hasMember("name") && arg.hasMember("message")) {
-                String name = arg.getMember("name").asString();
-                String message = arg.getMember("message").asString();
-                String stack = Try.ofNullable(arg.getMember("stack"))
-                        .mapTry(Value::asString)
-                        .map(st -> st.split("\n"))
-                        .map((Function<String[], List<String>>) Lists::newArrayList)
-                        .map(list -> {
-                            list.remove(0);
-                            list = list.stream().map(String::trim).collect(Collectors.toList());
-                            return String.join("\t", list);
-                        })
-                        .getOrElseGet(th -> "");
-
-                // If "name" is a JSErrorType then this is a JavaScript error
-                jsError = getJsError(name, message, stack).getOrElseGet(th -> null);
-            }
-
-            if (jsError == null) {
-                jsError = Try.of(arg::asString)
+                return JsUtils.jsErrorToException(arg);
+            } else {
+                return Try.of(arg::asString)
                         .map(JsExecutor::genJsError)
-                        .getOrElseGet(ex -> genJsError("JavaScript unknown error"));
+                        .getOrElseGet(ex -> genJsError("JavaScript unknown error"))
+                        .toThrowable();
             }
-
-            return jsError.toThrowable();
         });
-    }
-
-    private static Try<JsError> getJsError(List<String> parts) {
-        String name = parts.get(0);
-        String message = (parts.size() > 1) ? parts.get(1) : "";
-        String stack = (parts.size() > 2) ? parts.get(2) : "";
-        return getJsError(name, message, stack);
-    }
-
-    private static Try<JsError> getJsError(String name, String message, String stack) {
-        return ERROR_HANDLING_UTILS.mapException(name, message)
-                .map(JsError::new)
-                .recoverWith(ex -> Try.of(() -> JSErrorType.valueOf(name))
-                        .map(err -> "JavaScript error '" + name + ": " + message + "' " + stack)
-                        .map(JsExecutor::genJsError));
     }
 
     private static JsError genJsError(String msg) {

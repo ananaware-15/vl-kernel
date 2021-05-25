@@ -19,6 +19,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxBuilder;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -64,8 +65,6 @@ public class MPFS3HelperImpl implements MPFS3Helper {
      */
     public Single<MessageInternal> getMPFMessageFromS3(MPFKafkaMessageInternal mpfKafkaMessageInternal,
                                                        MPFContextReqsCarrier contextReqs) {
-        mpfKafkaMessageInternal.getDnpMessageHeaderInternal().setAppName(MPF_SYSTEM_NAME);
-
         return createS3ClientBuilder(mpfKafkaMessageInternal, contextReqs)
                 .flatMap(builder -> Single.just(new S3ClientRxFactory(builder).createClient()))
                 .flatMap(s3Client -> {
@@ -104,8 +103,8 @@ public class MPFS3HelperImpl implements MPFS3Helper {
                         .withPolicyVerifier(contextReqs.getPolicyVerifier()))
                 .flatMap(tokenClient -> Single.just(new S3ClientRxBuilder().withVertx(vertx)
                                 .withModuleContext(moduleContext)
-                                .withDnpHeaderData(DnpHeaderDataAdapter
-                                        .from(mpfKafkaMessageInternal.getDnpMessageHeaderInternal()))
+                                .withDnpHeaderData(DnpHeaderDataAdapter.from(getMessageHeaderInternalForS3Client(
+                                        mpfKafkaMessageInternal.getDnpMessageHeaderInternal())))
                                 .withContextLogger(contextLogger)
                                 // TODO(TLNK-22453): create a policyClient once MPF Authz support is available
                                 .withPolicyClientRx(getPolicyClient())
@@ -128,12 +127,11 @@ public class MPFS3HelperImpl implements MPFS3Helper {
      * @return a Single containing the put object response as a string
      */
     public Single<MPFKafkaMessageInternal> saveMPFMessageToS3(MessageInternal messageInternal) {
-        messageInternal.getDnpMessageHeaderInternal().setAppName(MPF_SYSTEM_NAME);
-
-        S3ClientRxBuilder bldr = new S3ClientRxBuilder();
-        bldr.withVertx(vertx)
+        S3ClientRxBuilder bldr = new S3ClientRxBuilder()
+                .withVertx(vertx)
                 .withModuleContext(moduleContext)
-                .withDnpHeaderData(DnpHeaderDataAdapter.from(messageInternal.getDnpMessageHeaderInternal()))
+                .withDnpHeaderData(DnpHeaderDataAdapter.from(getMessageHeaderInternalForS3Client(
+                        messageInternal.getDnpMessageHeaderInternal())))
                 .withContextLogger(contextLogger)
                 // TODO (TLNK-22453): create a policyClient and a tokenClient once MPF Authz support is available
                 .withPolicyClientRx(getPolicyClient())
@@ -150,6 +148,19 @@ public class MPFS3HelperImpl implements MPFS3Helper {
                 .putUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, kafkaMessageInternal.getS3ObjectId(),
                         Json.encode(messageInternal).getBytes())
                 .flatMap(putObjectResponse -> Single.fromCallable(() -> kafkaMessageInternal));
+    }
+
+    /**
+     * Creates a copy of the DNPMessageHeaderInternal with the MPF_SYSTEM_NAME,
+     * to be used for storing/retrieving messages from S3.
+     * Does not affect the original object, to maintain the correct app name on the message itself.
+     *
+     * @param messageHeaderInternal Header to copy and update.
+     * @return Copy of header with "mpf-system" app name.
+     */
+    private DNPMessageHeaderInternal getMessageHeaderInternalForS3Client(
+            DNPMessageHeaderInternal messageHeaderInternal) {
+        return messageHeaderInternal.clone().withPublishingAppName(MPF_SYSTEM_NAME);
     }
 
     /**

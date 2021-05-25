@@ -452,7 +452,7 @@ public class MPFS3HelperTest {
     private DNPMessageHeaderInternal createMockDNPMessageHeaderInternal() {
         DNPMessageHeaderInternal dnpMessageHeaderInternal = new DNPMessageHeaderInternal();
         dnpMessageHeaderInternal.setDataSpace(DATASPACE);
-        dnpMessageHeaderInternal.setAppName(APP_NAME);
+        dnpMessageHeaderInternal.setPublishingAppName(APP_NAME);
         dnpMessageHeaderInternal.setLicensePlate(LICENSE_PLATE);
         dnpMessageHeaderInternal.setLocalizationCode(LOCALIZATION_CODE);
         dnpMessageHeaderInternal.setOwnerId(OWNER_ID);

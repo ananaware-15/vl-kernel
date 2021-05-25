@@ -90,9 +90,6 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         JsonObject config = JsonObject.of(moduleContext.getConfigMap());
         String errMsg = "Error While registering {} with {}";
 
-        defaultLogger.info("Registering handlers and app modules using {} processors",
-                Runtime.getRuntime().availableProcessors());
-
         return registerApplicationModules(moduleContext, scannerResults.getAppModules())
                 .doOnError(err -> defaultLogger.error(errMsg, getType(), "modules", err))
                 .doOnComplete(() -> initModuleAccessControlContext(moduleContext, appModuleHolders))
@@ -134,14 +131,17 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .runOn(Schedulers.io())
                 .flatMap(record -> createEventProcessor(record, config)
                         .doOnSuccess(eventProcessors::add)
+                        .doOnSuccess(proc -> defaultLogger.debug("Created {} event handler [{}]",
+                                getType(), proc.getInput()))
                         .doOnError(ex -> defaultLogger.error("Failed to create " + getType()
                                 + " event handler", ex))
-                        .toFlowable())
-                .flatMap(processor -> processor.register(startupContext)
-                        .doOnComplete(() -> defaultLogger.info("Registered {} event handler [{}]",
-                                getType(), processor.getInput()))
-                        .doOnError(ex -> defaultLogger.error("Failed to register " + getType()
-                                + " event handler [" + processor.getInput() + "]", ex))
+                        .flatMapCompletable(proc -> proc.register(startupContext)
+                                .doOnComplete(() -> defaultLogger.info("Registered {} event handler [{}]",
+                                        getType(), proc.getInput()))
+                                .doOnError(ex -> defaultLogger.error("Failed to register " + getType()
+                                        + " event handler [" + proc.getInput() + "]", ex))
+                                // Ignore error if handler fails to register
+                                .onErrorComplete())
                         .toFlowable())
                 .sequential()
                 .doOnComplete(() -> defaultLogger.info("Total {} Event Handlers registered: {}",
@@ -207,15 +207,17 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .runOn(Schedulers.io())
                 .flatMap(record -> createMessageProcessor(record, config)
                         .doOnSuccess(messageProcessors::add)
+                        .doOnSuccess(proc -> defaultLogger.debug("Created {} message handler [{}]",
+                                getType(), proc.getName()))
                         .doOnError(ex -> defaultLogger.error("Failed to create " + getType()
                                 + " message handler", ex))
-                        .toFlowable())
-                .flatMap(processor -> processor.register(startupContext, parent.getMessageHandlerRegistry())
-                        .doOnComplete(() -> defaultLogger.info("Registered {} message handler [{}]",
-                                getType(), processor.getName()))
-                        .doOnError(ex -> defaultLogger.error("Failed to register " + getType()
-                                + " message handler [" + processor.getName() + "]", ex))
-                        // Ignore error if message handler fails to register
+                        .flatMapCompletable(proc -> proc.register(startupContext, parent.getMessageHandlerRegistry())
+                                .doOnComplete(() -> defaultLogger.info("Registered {} message handler [{}]",
+                                        getType(), proc.getName()))
+                                .doOnError(ex -> defaultLogger.error("Failed to register " + getType()
+                                        + " message handler [" + proc.getName() + "]", ex))
+                                // Ignore error if handler fails to register
+                                .onErrorComplete())
                         .toFlowable())
                 .sequential()
                 .doOnComplete(() -> defaultLogger.info("Total {} Message Handlers registered: {}",

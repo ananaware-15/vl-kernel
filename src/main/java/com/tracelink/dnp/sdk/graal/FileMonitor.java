@@ -58,6 +58,15 @@ public class FileMonitor {
     }
 
     /**
+     * Get the directory that is being monitored.
+     *
+     * @return Root directory
+     */
+    public String getRootDirectory() {
+        return fileAlterationObserver.getDirectory().toString();
+    }
+
+    /**
      * Shutdown the FileMonitor.
      */
     public void shutdown() {
@@ -90,9 +99,9 @@ public class FileMonitor {
     }
 
     private void poll() {
-        Completable.fromRunnable(fileAlterationObserver::checkAndNotify)
-            .subscribeOn(Schedulers.io())
-            .subscribe();
+        Completable.defer(() -> Completable.fromAction(fileAlterationObserver::checkAndNotify))
+                .subscribeOn(Schedulers.io())
+                .subscribe();
     }
 
     /**

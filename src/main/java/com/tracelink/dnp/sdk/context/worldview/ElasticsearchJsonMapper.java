@@ -26,6 +26,6 @@ public class ElasticsearchJsonMapper {
 
     abstract static class BucketMixIn {
         @JsonIgnore
-        abstract public Number getKeyAsNumber();
+        public abstract Number getKeyAsNumber();
     }
 }

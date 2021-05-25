@@ -108,7 +108,7 @@ public class JsJava {
      */
     public <T> Value toPromiseElasticsearchSearchResultJson(Single<T> result) {
         Single<String> encodedResult = result.flatMap(r -> ElasticsearchJsonMapper.encode(r).toSingle());
-        JsPromiseJson executor = new JsPromiseJson(encodedResult, logger);
+        JsPromiseJson executor = new JsPromiseJson(encodedResult, context, logger);
         return this.createPromise(executor);
     }
 

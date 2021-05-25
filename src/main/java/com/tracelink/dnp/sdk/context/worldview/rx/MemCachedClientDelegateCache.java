@@ -1,5 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.reactivex.Single;
@@ -32,6 +34,7 @@ public class MemCachedClientDelegateCache {
                     MemcachedClientDelegate.builder()
                         .withWvCacheConfigurationSettings(wvCacheConfigurationSettings)
                         .withVertx(vertx)
+                        .withMetricClient(DefaultMetricRegistry.instance())
                         .build());
             return memcachedClientDelegateMap.get(wvCacheConfigurationSettings);
         }).subscribeOn(Schedulers.io());

@@ -7,7 +7,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import org.elasticsearch.search.aggregations.bucket.terms.ParsedStringTerms;
 
 public class ElasticsearchJsonMapper {
-    public static final ObjectMapper IMPL = createObjectMapper();
+    private static final ObjectMapper IMPL = createObjectMapper();
 
     private static ObjectMapper createObjectMapper() {
         var objectMapper = new ObjectMapper();

@@ -102,16 +102,13 @@ public class FileMonitor {
 
     private void poll() {
         if (polling.compareAndSet(false, true)) {
-            logger.debug("FileMonitor polling for changes [{}]", getRootDirectory());
+            logger.trace("FileMonitor polling for changes [{}]", getRootDirectory());
             Completable.defer(() -> Completable.fromAction(fileAlterationObserver::checkAndNotify))
+                    .doOnComplete(() -> logger.trace("FileMonitor polling complete [{}]", getRootDirectory()))
+                    .doOnError(ex ->
+                            logger.error("FileMonitor failed to poll for changes [" + getRootDirectory() + "]", ex))
                     .subscribeOn(Schedulers.io())
-                    .subscribe(() -> {
-                        logger.debug("FileMonitor polling complete [{}]", getRootDirectory());
-                        polling.set(false);
-                    }, ex -> {
-                        logger.error("FileMonitor failed to poll for changes [" + getRootDirectory() + "]", ex);
-                        polling.set(false);
-                    });
+                    .subscribe(() -> polling.set(false), ex -> polling.set(false));
         } else {
             logger.warn("FileMonitor already polling [{}]", getRootDirectory());
         }

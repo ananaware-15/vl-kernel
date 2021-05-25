@@ -90,6 +90,9 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         JsonObject config = JsonObject.of(moduleContext.getConfigMap());
         String errMsg = "Error While registering {} with {}";
 
+        defaultLogger.info("Registering handlers and app modules using {} processors",
+                Runtime.getRuntime().availableProcessors());
+
         return registerApplicationModules(moduleContext, scannerResults.getAppModules())
                 .doOnError(err -> defaultLogger.error(errMsg, getType(), "modules", err))
                 .doOnComplete(() -> initModuleAccessControlContext(moduleContext, appModuleHolders))
@@ -127,7 +130,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     private Completable registerEventHandlers(JsonObject config, List<ScanRecord> scanRecords) {
         TitleBanner.logSection(defaultLogger, "REGISTER EVENT HANDLERS");
         return Flowable.fromIterable(scanRecords)
-                .parallel()
+                .parallel(4)
                 .runOn(Schedulers.io())
                 .flatMap(record -> createEventProcessor(record, config)
                         .doOnSuccess(eventProcessors::add)
@@ -200,7 +203,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     private Completable registerMessageHandlers(JsonObject config, List<ScanRecord> scanRecords) {
         TitleBanner.logSection(defaultLogger, "REGISTER MESSAGE HANDLERS");
         return Flowable.fromIterable(scanRecords)
-                .parallel()
+                .parallel(4)
                 .runOn(Schedulers.io())
                 .flatMap(record -> createMessageProcessor(record, config)
                         .doOnSuccess(messageProcessors::add)

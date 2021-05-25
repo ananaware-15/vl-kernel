@@ -78,6 +78,14 @@ public class PropertiesUtils {
     }
 
     /**
+     * Check if publish health should be enabled
+     * @return publishHealthEnabled
+     */
+    public static boolean isPublishHealthEnabled() {
+        return isLocal() && getBooleanProperty("publishHealthEnabled", "false");
+    }
+
+    /**
      * Check if enableSecretClient is provided
      * @return enableSecretClient
      */

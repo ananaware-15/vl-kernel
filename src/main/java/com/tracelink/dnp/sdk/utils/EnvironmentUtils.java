@@ -10,10 +10,7 @@ public class EnvironmentUtils {
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("MESSAGE_RETRIES", 5);
     private static final int EVENT_PROCESSOR_BUFFER_SIZE =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("EVENT_PROCESSOR_BUFFER_SIZE", 256);
-    private static final boolean PUBLISH_HEALTH_ENABLED =
-            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("PUBLISH_HEALTH_ENABLED", false);
-    private static final int PUBLISH_HEALTH_TIMER_DELAY =
-            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("PUBLISH_HEALTH_TIMER_DELAY", 60000);
+
     /**
      * Get the current namespace (aka environment).
      *
@@ -58,24 +55,6 @@ public class EnvironmentUtils {
      */
     public static int getEventProcessorBufferSize() {
         return EVENT_PROCESSOR_BUFFER_SIZE;
-    }
-
-    /**
-     * Determines if the module needs to publish the health metrics.
-     *
-     * @return true if the app is publishing its health status over the MPF topic. False otherwise.
-     */
-    public static boolean isPublishHealthEnabled() {
-        return PUBLISH_HEALTH_ENABLED;
-    }
-
-    /**
-     * Gets the timer delay for publishing health status for module.
-     *
-     * @return Timer delay for publish health periodic scheduler.
-     */
-    public static int getPublishHealthTimerDelay() {
-        return PUBLISH_HEALTH_TIMER_DELAY;
     }
 
     /**

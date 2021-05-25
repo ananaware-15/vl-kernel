@@ -347,7 +347,7 @@ public class ErrorHandlingUtils {
      * @param msg       - Exception message
      * @return DnpException for exception name; Try.Failure if exception name is not found
      */
-    public Try<DnpException> mapException(String exception, String msg) {
+    public static Try<DnpException> mapException(String exception, String msg) {
         return mapException("com.tracelink.dnp.api.exceptions.", exception, msg)
                 .recoverWith(ex -> mapException("com.tracelink.dnp.sdk.exceptions.", exception, msg));
     }
@@ -360,7 +360,7 @@ public class ErrorHandlingUtils {
      * @param msg         - Exception message
      * @return DnpException for exception name; Try.Failure if exception name is not found
      */
-    private Try<DnpException> mapException(String packageName, String exception, String msg) {
+    private static Try<DnpException> mapException(String packageName, String exception, String msg) {
         return Try.of(() -> Class.forName(packageName + exception))
                 .mapTry(cls -> cls.getConstructor(String.class))
                 .mapTry(con -> (DnpException) con.newInstance(msg));

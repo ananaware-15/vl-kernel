@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.localization.js;
 
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
@@ -96,11 +97,11 @@ public class LocalizationHelperJsTest extends JsTestBase {
         setup("fr");
         jsEntity.asyncExecute(createEvent(false))
                 .doOnError(ex -> {
-                    assertThat(ex, is(instanceOf(IllegalArgumentException.class)));
+                    assertThat(ex, is(instanceOf(BadRequestException.class)));
                     assertThat(ex.getMessage(), is("Language 'fr' not configured and no default set"));
                 })
                 .test()
-                .assertError(IllegalArgumentException.class);
+                .assertError(BadRequestException.class);
     }
 
     @Test
@@ -108,11 +109,11 @@ public class LocalizationHelperJsTest extends JsTestBase {
         setup("es");
         jsEntity.asyncExecute(createEvent())
                 .doOnError(ex -> {
-                    assertThat(ex, is(instanceOf(IllegalArgumentException.class)));
+                    assertThat(ex, is(instanceOf(BadRequestException.class)));
                     assertThat(ex.getMessage(), containsString("File not found"));
                 })
                 .test()
-                .assertError(IllegalArgumentException.class);
+                .assertError(BadRequestException.class);
 
         ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
         Mockito.verify(contextLogger).info(msgCaptor.capture());
@@ -124,11 +125,11 @@ public class LocalizationHelperJsTest extends JsTestBase {
         setup("it");
         jsEntity.asyncExecute(createEvent())
                 .doOnError(ex -> {
-                    assertThat(ex, is(instanceOf(IllegalArgumentException.class)));
+                    assertThat(ex, is(instanceOf(BadRequestException.class)));
                     assertThat(ex.getMessage(), containsString("Unable to load"));
                 })
                 .test()
-                .assertError(IllegalArgumentException.class);
+                .assertError(BadRequestException.class);
 
         ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
         Mockito.verify(contextLogger).info(msgCaptor.capture());

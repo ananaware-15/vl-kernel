@@ -66,7 +66,7 @@ public class JsJava {
      */
     public Value toPromiseArrayBuffer(Single<ByteBuffer> result) {
         Single<Value> encodedResult = result.map(this::toArrayBuffer);
-        JsPromiseValue executor = new JsPromiseValue(encodedResult, logger);
+        JsPromiseValue executor = new JsPromiseValue(encodedResult, context, logger);
         return this.createPromise(executor);
     }
 
@@ -79,7 +79,7 @@ public class JsJava {
      */
     public <T> Value toPromiseList(Single<List<T>> result) {
         Single<Value> encodedResult = result.map(Value::asValue);
-        JsPromiseValue executor = new JsPromiseValue(encodedResult, logger);
+        JsPromiseValue executor = new JsPromiseValue(encodedResult, context, logger);
         return this.createPromise(executor);
     }
 
@@ -92,7 +92,7 @@ public class JsJava {
      */
     public <T> Value toPromiseJson(Single<T> result) {
         Single<String> encodedResult = result.flatMap(r -> Json.encode(r).toSingle());
-        JsPromiseJson executor = new JsPromiseJson(encodedResult, logger);
+        JsPromiseJson executor = new JsPromiseJson(encodedResult, context, logger);
         return this.createPromise(executor);
     }
 
@@ -103,7 +103,7 @@ public class JsJava {
      * @return Encoded javascript promise
      */
     public Value toPromiseJsonFromString(Single<String> result) {
-        JsPromise executor = new JsPromiseJson(result, logger);
+        JsPromise executor = new JsPromiseJson(result, context, logger);
         return this.createPromise((executor));
     }
 
@@ -114,7 +114,7 @@ public class JsJava {
      * @return Encoded javascript promise
      */
     public Value toPromiseString(Single<String> result) {
-        JsPromiseString executor = new JsPromiseString(result, logger);
+        JsPromiseString executor = new JsPromiseString(result, context, logger);
         return this.createPromise(executor);
     }
 
@@ -125,7 +125,7 @@ public class JsJava {
      * @return Encoded javascript promise
      */
     public Value toPromiseBoolean(Single<Boolean> result) {
-        JsPromiseBoolean executor = new JsPromiseBoolean(result, logger);
+        JsPromiseBoolean executor = new JsPromiseBoolean(result, context, logger);
         return this.createPromise(executor);
     }
 

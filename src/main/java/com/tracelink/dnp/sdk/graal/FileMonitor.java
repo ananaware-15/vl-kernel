@@ -105,7 +105,10 @@ public class FileMonitor {
             logger.debug("FileMonitor polling for changes [{}]", getRootDirectory());
             Completable.defer(() -> Completable.fromAction(fileAlterationObserver::checkAndNotify))
                     .subscribeOn(Schedulers.io())
-                    .subscribe(() -> polling.set(false), ex -> {
+                    .subscribe(() -> {
+                        logger.debug("FileMonitor polling complete [{}]", getRootDirectory());
+                        polling.set(false);
+                    }, ex -> {
                         logger.error("FileMonitor failed to poll for changes [" + getRootDirectory() + "]", ex);
                         polling.set(false);
                     });

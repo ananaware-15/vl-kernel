@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2020. TraceLink Inc.
+ * Copyright (C) 2021. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -116,21 +116,26 @@ public class MessageUtilsTest {
         var contextImpl = MessageUtils.buildMpfContext(getMessage());
         assertNotNull(contextImpl);
         assertEquals(MESSAGE_TYPE_2, contextImpl.inputMessageType());
+        assertEquals("test-app", contextImpl.publishingAppName());
         assertEquals(MPF_ID_1, contextImpl.messageProcessingId());
+
         assertEquals(1, contextImpl.mpfHistory().history().size());
         var historyEntry = contextImpl.mpfHistory().history().get(0);
         assertEquals(CONSUMED_TIME, historyEntry.consumedTime());
         assertEquals(PUBLISH_TIME, historyEntry.publishTime());
         assertEquals(PROCESS_TIME, historyEntry.processTime());
         assertEquals(SEQUENCE_NUMBER, historyEntry.sequenceNumber());
+
         var historyHeader = historyEntry.mpfHeader();
         assertEquals(MESSAGE_SERVICE, historyHeader.destinationMessageService());
         assertEquals(MESSAGE_TYPE_1, historyHeader.inputMessageType());
         assertEquals(REQUEST, historyHeader.messageClass());
         assertFalse(contextImpl.mpfStack().isEmpty());
+
         var stackEntry = contextImpl.mpfStack().peek();
         verifyStackEntry(stackEntry);
         assertFalse(contextImpl.mpfStack().isEmpty());
+
         stackEntry = contextImpl.mpfStack().pop();
         verifyStackEntry(stackEntry);
         assertTrue(contextImpl.mpfStack().isEmpty());
@@ -323,6 +328,12 @@ public class MessageUtilsTest {
         return header;
     }
 
+    private DNPMessageHeaderInternal getMessageHeader() {
+        DNPMessageHeaderInternal messageHeader = new DNPMessageHeaderInternal();
+        messageHeader.setPublishingAppName("test-app");
+        return messageHeader;
+    }
+
     private MPFContextInternal getContext() {
         var context = new MPFContextInternal();
         context.setMessageProcessingId(MPF_ID_1);
@@ -334,9 +345,12 @@ public class MessageUtilsTest {
     private MessageInternal getMessage() {
         var msg = new MessageInternal();
         msg.setMpfContextInternal(getContext());
+
         var header = getHeader();
         header.setInputMessageType(MESSAGE_TYPE_2);
         msg.setMpfHeaderInternal(header);
+
+        msg.setDnpMessageHeaderInternal(getMessageHeader());
         return msg;
     }
 }

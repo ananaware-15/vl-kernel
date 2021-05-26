@@ -207,7 +207,7 @@ public class MessageUtils {
         dnpMessageHeaderInternal.setLocalizationCode(headerV2.getLocalizationCode());
         dnpMessageHeaderInternal.setOwnerId(contextV2.getOwnerId());
         dnpMessageHeaderInternal.setNetworkNodeId(StringUtils.EMPTY);
-        dnpMessageHeaderInternal.setAppName(contextV2.getAppName());
+        dnpMessageHeaderInternal.setPublishingAppName(contextV2.getAppName());
         dnpMessageHeaderInternal.setDataSpace(headerV2.getDataspace());
         dnpMessageHeaderInternal.setProcessNetworkId(headerV2.getProcessNetworkId());
         dnpMessageHeaderInternal.setPartnerNetworkNodeId(headerV2.getPartnerNetworkNodeId());
@@ -251,6 +251,7 @@ public class MessageUtils {
         return MPFContextImpl.builder()
                 .withInputMessageType(messageInternal.getMpfHeaderInternal().getInputMessageType())
                 .withMessageProcessingId(messageInternal.getMpfContextInternal().getMessageProcessingId())
+                .withPublishingAppName(messageInternal.getDnpMessageHeaderInternal().getPublishingAppName())
                 .withMpfHistory(MessageUtils.buildMpfHistoryFromInternal(messageInternal.getMpfContextInternal()
                         .getMpfHistoryInternal()))
                 .withMpfStack(buildMpfStack(messageInternal.getMpfContextInternal().getMpfStackInternal()))

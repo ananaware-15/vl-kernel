@@ -8,6 +8,8 @@
 
 package com.tracelink.dnp.sdk.mpf.message;
 
+import com.tracelink.dnp.utils.parser.Json;
+
 import java.util.Map;
 
 /**
@@ -19,7 +21,7 @@ public class DNPMessageHeaderInternal {
     private String localizationCode;
     private String ownerId;
     private String networkNodeId;
-    private String appName;
+    private String publishingAppName;
     private String dataSpace;
     private String processNetworkId;
     private String partnerNetworkNodeId;
@@ -62,12 +64,17 @@ public class DNPMessageHeaderInternal {
         this.networkNodeId = networkNodeId;
     }
 
-    public String getAppName() {
-        return appName;
+    public String getPublishingAppName() {
+        return publishingAppName;
     }
 
-    public void setAppName(String appName) {
-        this.appName = appName;
+    public void setPublishingAppName(String publishingAppName) {
+        this.publishingAppName = publishingAppName;
+    }
+
+    public DNPMessageHeaderInternal withPublishingAppName(String publishingAppName) {
+        this.publishingAppName = publishingAppName;
+        return this;
     }
 
     public String getDataSpace() {
@@ -154,7 +161,7 @@ public class DNPMessageHeaderInternal {
                 + ", localizationCode='" + localizationCode + '\''
                 + ", ownerId='" + ownerId + '\''
                 + ", networkNodeId='" + networkNodeId + '\''
-                + ", appName='" + appName + '\''
+                + ", appName='" + publishingAppName + '\''
                 + ", dataSpace='" + dataSpace + '\''
                 + ", processNetworkId='" + processNetworkId + '\''
                 + ", partnerNetworkNodeId='" + partnerNetworkNodeId + '\''
@@ -163,5 +170,15 @@ public class DNPMessageHeaderInternal {
                 + ", spanId='" + spanId + '\''
                 + ", traceId='" + traceId + '\''
                 + '}';
+    }
+
+    /**
+     * The clone method to create a new instance of MessageInternal that has the same content
+     * @return  - a new instance that has the same content for this MessageInternal instance
+     */
+    public DNPMessageHeaderInternal clone() {
+        return Json.encode(this)
+                .flatMap(jsonStr -> Json.decodeValue(jsonStr, DNPMessageHeaderInternal.class))
+                .orElseThrow(err -> new IllegalStateException("fail to clone MessageInternal", err));
     }
 }

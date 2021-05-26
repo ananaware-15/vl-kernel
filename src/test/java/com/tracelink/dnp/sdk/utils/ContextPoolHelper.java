@@ -15,7 +15,9 @@ import io.vertx.reactivex.core.eventbus.EventBus;
 import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
 import org.powermock.api.mockito.PowerMockito;
 
+import java.nio.file.Path;
 import java.util.Collections;
+import java.util.Map;
 
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
@@ -60,12 +62,16 @@ public class ContextPoolHelper {
         poolConfig.setMaxIdle(0);
         poolConfig.setMaxTotal(1000);
 
+        Map<String, String> buildOptions =
+                Map.of("_additionalModuleLoadDirectory",
+                        Path.of(".", "src/test/resources").toAbsolutePath().normalize().toString());
+
         GraalEngine graalEngine = new GraalEngine(vertx, logger, Collections.singletonList(HostExport.class));
         genericReferencedObjectPool = GenericReferencedObjectPool.<GraalContext>builder()
                 .withName("unit-test")
                 .withType(GraalContext.class)
                 .withLogger(logger)
-                .withObjectSupplier(() -> graalEngine.newContext(null, "."))
+                .withObjectSupplier(() -> graalEngine.newContext(buildOptions, "."))
                 .withPoolConfig(poolConfig)
                 .build();
     }

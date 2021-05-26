@@ -167,7 +167,7 @@ public class PolicyClientJsTest extends JsTestBase {
         Mockito.verify(contextLogger, Mockito.times(2)).info(msgCaptor.capture());
         assertThat(msgCaptor.getAllValues().get(0), is("Hello from handleEvent: " + policyName));
         assertThat(msgCaptor.getAllValues().get(1),
-                is(String.format("Got error: %s : %s", BadRequestException.class.getName(), ERR_MSG)));
+                is(String.format("Got error: %s : %s", BadRequestException.class.getSimpleName(), ERR_MSG)));
     }
 
     @Test(timeout = TIMEOUT)

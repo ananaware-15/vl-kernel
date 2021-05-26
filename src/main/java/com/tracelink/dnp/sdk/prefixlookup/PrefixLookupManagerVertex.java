@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.prefixlookup;
 
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.adminutils.PrefixLookup;
-import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -24,9 +23,7 @@ import java.util.List;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PROMETHEUS_OWNER_ID;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
-/*
 
- */
 /**
  * The PrefixLookupManager implementation class based on vertx
  */
@@ -212,9 +209,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
         }
 
         String key = StringUtils.joinWith(COLON_DELIMITER, appName, owner, messageService, messageType);
-        return PropertiesUtils.disableRouting()
-                ? Single.just("")
-                : getMsgHandlerPrefix(key)
+        return getMsgHandlerPrefix(key)
                 .onErrorResumeNext(err -> {
                     if (!isDecider) {
                         contextLogger.warn("Could not find a prefix for owner {}", owner);

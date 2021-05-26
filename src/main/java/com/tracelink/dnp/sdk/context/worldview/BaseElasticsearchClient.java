@@ -174,7 +174,9 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
             if (docMap.get("id") != null) {
                 docId = generateDocId(docMap.get(SCHEMA_ID).toString(), docMap.get("id").toString());
             }
-            var partnerNetworkNodeId = schema.getDataNode().findValue(PARTNER_NETWORK_NODE_ID) == null ? null :
+            var partnerNetworkNodeId = schema.getDataNode().get(PROPERTIES_NODE) == null
+                    || (schema.getDataNode().get(PROPERTIES_NODE) != null
+                    && schema.getDataNode().get(PROPERTIES_NODE).get(PARTNER_NETWORK_NODE_ID) == null) ? null :
                     Optional.ofNullable(((Map<String, Object>) docMap.get(docMap.get(SCHEMA_ID).toString()))
                             .get(PARTNER_NETWORK_NODE_ID))
                             .map(Object::toString).orElse(null);
@@ -184,7 +186,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                     docMap.get(SCHEMA_ID).toString(),
                     (Integer) docMap.get(SCHEMA_VERSION),
                     partnerNetworkNodeId,
-                    schema.getDataNode().findValue(PROCESS_NETWORK_ID) != null,
+                    schema.getDataNode().get(PROPERTIES_NODE) != null
+                            && schema.getDataNode().get(PROPERTIES_NODE).get(PROCESS_NETWORK_ID) != null,
                     docId);
         } catch (Throwable t) {
             return new ElasticsearchValidationResult(doc, Try.failure(t), null, 0, null, false, null);
@@ -466,7 +469,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 wvAccessControls.isLinkingOn(),
                 wvAccessControls.getLinkingOffObjectTypes());
 
-        if (schemaValidator.getSchema(schemaId).getDataNode().findValue(PROCESS_NETWORK_ID) != null) {
+        if (schemaValidator.getSchema(schemaId).getDataNode().get(PROPERTIES_NODE).get(PROCESS_NETWORK_ID) != null) {
             return injectProcessNetworkMembership(schemaId);
         } else if (isLinkingEnabled) {
             return injectApplicationMembership(schemaId);
@@ -531,25 +534,26 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
     }
 
     private String injectProcessNetworkAccessControl(String schemaId) {
-        return " AND " + schemaId + "." + PROCESS_NETWORK_ID + ":"
-                + dnpHeaderData.getProcessNetworkId();
+        return " AND " + schemaId.replace(":", "\\:") + "." + PROCESS_NETWORK_ID + ":\""
+                + dnpHeaderData.getProcessNetworkId() + "\"";
     }
 
     private String injectOwnerAccessControl() {
-        return " AND " + OWNER_ID + ":" + ownerId;
+        return " AND " + OWNER_ID + ":\"" + ownerId + "\"";
     }
 
 
     private String injectPartnerAccessControl(String schemaId, Set<String> partnerNetworkNodeId) {
-        StringBuilder sb = new StringBuilder(" AND " + schemaId + "." + PARTNER_NETWORK_NODE_ID + ":(");
+        StringBuilder sb = new StringBuilder(" AND " + schemaId.replace(":", "\\:") + "."
+                + PARTNER_NETWORK_NODE_ID + ":(\"");
         Iterator<String> itr = partnerNetworkNodeId.iterator();
         if (itr.hasNext()) {
             sb.append(itr.next());
         }
         while (itr.hasNext()) {
-            sb.append(" ").append(itr.next());
+            sb.append("\" \"").append(itr.next());
         }
-        sb.append(")");
+        sb.append("\")");
         return sb.toString();
     }
 

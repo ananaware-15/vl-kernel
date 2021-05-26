@@ -275,7 +275,9 @@ public class EventClientBase {
                 msg += " to [" + appName + "]";
             }
 
-            return new InternalServerErrorException(msg, ex);
+            return (ex instanceof KeyNotFoundException)
+                    ? new NotFoundException(msg, ex)
+                    : new InternalServerErrorException(msg, ex);
         }
     }
 

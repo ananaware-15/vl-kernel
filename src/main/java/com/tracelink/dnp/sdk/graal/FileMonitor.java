@@ -14,6 +14,7 @@ import org.apache.commons.lang3.StringUtils;
 import java.io.File;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class FileMonitor {
 
@@ -28,6 +29,7 @@ public class FileMonitor {
     private final FileMonitorListener fileMonitorListener;
     private final FileAlterationObserver fileAlterationObserver;
     private final long taskId;
+    private final AtomicBoolean polling = new AtomicBoolean(false);
 
     /**
      * Construct a FileMonitor.
@@ -47,7 +49,7 @@ public class FileMonitor {
         fileAlterationObserver.addListener(fileMonitorListener);
 
         // Setup periodic polling
-        taskId = vertx.setPeriodic(2000L, (id) -> poll());
+        taskId = vertx.setPeriodic(5000L, (id) -> poll());
 
         // Poll once to get a baseline
         poll();
@@ -55,6 +57,15 @@ public class FileMonitor {
 
     public static Builder builder() {
         return new Builder();
+    }
+
+    /**
+     * Get the directory that is being monitored.
+     *
+     * @return Root directory
+     */
+    public String getRootDirectory() {
+        return fileAlterationObserver.getDirectory().toString();
     }
 
     /**
@@ -85,14 +96,22 @@ public class FileMonitor {
      */
     public void notifyOnUpdate(String filename, UpdateNotificationCallback callback) {
         filename = Path.of(filename).toAbsolutePath().normalize().toString();
-        logger.trace("Adding file '{}' to watch list", filename);
+        logger.info("Adding file '{}' to watch list", filename);
         watchedFiles.put(filename, callback);
     }
 
     private void poll() {
-        Completable.fromRunnable(fileAlterationObserver::checkAndNotify)
-            .subscribeOn(Schedulers.io())
-            .subscribe();
+        if (polling.compareAndSet(false, true)) {
+            logger.trace("FileMonitor polling for changes [{}]", getRootDirectory());
+            Completable.defer(() -> Completable.fromAction(fileAlterationObserver::checkAndNotify))
+                    .doOnComplete(() -> logger.trace("FileMonitor polling complete [{}]", getRootDirectory()))
+                    .doOnError(ex ->
+                            logger.error("FileMonitor failed to poll for changes [" + getRootDirectory() + "]", ex))
+                    .subscribeOn(Schedulers.io())
+                    .subscribe(() -> polling.set(false), ex -> polling.set(false));
+        } else {
+            logger.warn("FileMonitor already polling [{}]", getRootDirectory());
+        }
     }
 
     /**

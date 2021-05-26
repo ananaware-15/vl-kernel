@@ -365,7 +365,12 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                         initialSettings = settings;
                         return this;
                     })
+                    .flatMapSingle(ign -> onInitialize().toSingleDefault(this))
                     .doOnError(ex -> defaultLogger.error("Error While generating initial settings for module", ex));
+        }
+
+        protected Completable onInitialize() {
+            return Completable.complete();
         }
 
         protected Completable onConfigChange(Map<String, Object> configMap) {

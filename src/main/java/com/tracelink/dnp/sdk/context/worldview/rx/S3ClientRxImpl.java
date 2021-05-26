@@ -53,6 +53,8 @@ import software.amazon.awssdk.services.s3.model.CreateMultipartUploadRequest;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.DeleteObjectResponse;
+import software.amazon.awssdk.services.s3.model.ListObjectVersionsRequest;
+import software.amazon.awssdk.services.s3.model.ListObjectVersionsResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
@@ -246,6 +248,29 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 continuationToken).toMaybe();
 
         return wrapInMetricsMaybe(action, S3MetricsEnum.LIST_NEXT_BATCH_OF_OBJECTS);
+    }
+
+    @Override
+    public Maybe<ListObjectVersionsResponse> listObjectVersions(
+            S3TypeEnum s3TypeEnum,
+            String keyRelative,
+            S3Options s3Options) {
+
+        contextLogger.debug("Invoked listObjectVersions on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
+                s3TypeEnum, keyRelative);
+
+        // check if the s3TypeEnum supports versioning
+        if (!S3_ENUM_TYPES_WITH_VERSIONING.contains(s3TypeEnum)) {
+            return Maybe.error(new BadRequestException("The provided s3Type does not support object versioning"));
+        }
+
+        // handle empty key relative
+        if (StringUtils.isEmpty(keyRelative)) {
+            return Maybe.error(emptyKeyRelativeException());
+        }
+
+        Maybe<ListObjectVersionsResponse> action = listObjectVersionsInternal(s3TypeEnum, keyRelative, s3Options);
+        return wrapInMetricsMaybe(action, S3MetricsEnum.LIST_OBJECT_VERSIONS);
     }
 
     /**

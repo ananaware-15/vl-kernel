@@ -16,6 +16,7 @@ public class JsS3Options {
     private String customFilenameForDownload;
     private String versionId;
     private List<String> versionIds;
+    private String versionIdMarker;
 
     /**
      * @param json the jason  to be converted.
@@ -87,6 +88,19 @@ public class JsS3Options {
 
     public JsS3Options withVersionIds(List<String> versionIds) {
         this.versionIds = versionIds;
+        return this;
+    }
+
+    @JsProperty(type = String.class,
+            name = "versionIdMarker",
+            description = "the versionId to start listing from in listObjectVersions API.")
+    @JsonProperty("versionIdMarker")
+    public String getVersionIdMarker() {
+        return versionIdMarker;
+    }
+
+    public JsS3Options withVersionIdMarker(String versionIdMarker) {
+        this.versionIdMarker = versionIdMarker;
         return this;
     }
 }

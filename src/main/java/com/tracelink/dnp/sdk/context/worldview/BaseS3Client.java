@@ -32,6 +32,7 @@ import com.tracelink.dnp.sdk.models.s3.S3BucketConfiguration;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.sdk.models.s3.StaticS3;
 import com.tracelink.dnp.sdk.models.s3.TransferS3;
+import com.tracelink.dnp.sdk.models.s3.VersionedS3;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.CaseUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
@@ -70,6 +71,8 @@ import software.amazon.awssdk.services.s3.model.GetObjectTaggingRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectTaggingResponse;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
+import software.amazon.awssdk.services.s3.model.ListObjectVersionsRequest;
+import software.amazon.awssdk.services.s3.model.ListObjectVersionsResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
@@ -139,7 +142,11 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             StaticS3.class,
             EphemeralS3.class,
             TransferS3.class,
-            QuarantineS3.class);
+            QuarantineS3.class,
+            VersionedS3.class);
+
+    // type of buckets that supports versioning
+    protected static final List<S3TypeEnum> S3_ENUM_TYPES_WITH_VERSIONING = Lists.newArrayList(S3TypeEnum.VERSIONED);
 
     protected BaseS3Client(Vertx vertx,
                            DnpHeaderData dnpHeaderData,
@@ -710,7 +717,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             GetObjectRequest request = GetObjectRequest.builder()
                     .bucket(bucket)
                     .key(fullKey)
-                    .range("bytes=-1")
+//                    .range("bytes=-1")
                     .build();
 
             return ScheduledRxUtils
@@ -742,7 +749,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             GetObjectRequest request = GetObjectRequest.builder()
                     .bucket(bucket)
                     .key(fullKey)
-                    .range("bytes=-1")
+//                    .range("bytes=-1")
                     .build();
 
             return ScheduledRxUtils
@@ -896,6 +903,30 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             .build();
                 }));
 
+    }
+
+    /**
+     * Internal method to list object versions
+     *
+     * @param s3TypeEnum  s3TypeEnum
+     * @param keyRelative keyRelative
+     * @param s3Options   s3Options
+     * @return Maybe<ListObjectVersionsResponse>
+     */
+    protected Maybe<ListObjectVersionsResponse> listObjectVersionsInternal(
+            S3TypeEnum s3TypeEnum,
+            String keyRelative,
+            S3Options s3Options) {
+
+        ListObjectVersionsRequest.Builder builder = ListObjectVersionsRequest.builder()
+                .bucket(getBucketByType(s3TypeEnum))
+                .prefix(generateKey(s3TypeEnum, keyRelative));
+
+        if (Objects.nonNull(s3Options) && Objects.nonNull(s3Options.getVersionIdMarker())) {
+            builder.versionIdMarker(s3Options.getVersionIdMarker());
+        }
+
+        return ScheduledRxUtils.maybeFromFuture(s3AsyncClient.listObjectVersions(builder.build()));
     }
 
     /**
@@ -1263,7 +1294,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @throws WvClientException in case of event or solution client is null
      */
     protected Single<TLCustomizationCache.Customization>
-            getLatestCustomizationFromCache(String solutionId, String schemaId, EventClientRx eventClientRx)
+    getLatestCustomizationFromCache(String solutionId, String schemaId, EventClientRx eventClientRx)
             throws WvClientException {
         if (eventClientRx == null) {
             throw new WvClientException("EventClientRx passed to S3ClientRx is null");
@@ -1290,7 +1321,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @throws WvClientException in case of redis client is null
      */
     protected Single<TLCustomizationCache.Customization>
-            getLatestCustomizationFromRedis(String solutionId, String schemaId)
+    getLatestCustomizationFromRedis(String solutionId, String schemaId)
             throws WvClientException {
         if (redisClient == null) {
             throw new WvClientException("RedisClient passed to S3ClientRx is null");

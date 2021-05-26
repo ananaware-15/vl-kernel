@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.appregister;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.models.js.HandlersInformation;
 import com.tracelink.dnp.sdk.models.js.OpusModuleDefinition;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -12,8 +13,6 @@ import org.apache.commons.collections4.CollectionUtils;
 import java.io.FileNotFoundException;
 import java.util.Collections;
 import java.util.List;
-import java.util.Objects;
-import java.util.concurrent.Callable;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.OPUS_MODULE_DEF_YML;
@@ -36,7 +35,7 @@ class JsDefinitionReader implements DnpScanner {
     @Override
     public Single<List<ScanRecord>> findApplicationModules() {
         return Try.ofNullable(moduleDefinition)
-                .flatMap(moduleInfo -> mapNullable(moduleInfo::getModuleInformation))
+                .mapNullable(OpusModuleDefinition::getModuleInformation)
                 .map(modData -> (ScanRecord) new JsModuleScanRecord(modData))
                 .map(Collections::singletonList)
                 .recover(ex -> Collections.emptyList())
@@ -46,8 +45,8 @@ class JsDefinitionReader implements DnpScanner {
     @Override
     public Single<List<ScanRecord>> findEventHandlers() {
         return Try.ofNullable(moduleDefinition)
-                .flatMap(moduleInfo -> mapNullable(moduleInfo::getHandlersInformation))
-                .flatMap(handlers -> mapNullable(handlers::getEventHandlers))
+                .mapNullable(OpusModuleDefinition::getHandlersInformation)
+                .mapNullable(HandlersInformation::getEventHandlers)
                 .filter(CollectionUtils::isNotEmpty)
                 .map(infos -> infos.stream()
                         .distinct()
@@ -60,8 +59,8 @@ class JsDefinitionReader implements DnpScanner {
     @Override
     public Single<List<ScanRecord>> findMessageHandlers() {
         return Try.ofNullable(moduleDefinition)
-                .flatMap(moduleInfo -> mapNullable(moduleInfo::getHandlersInformation))
-                .flatMap(handlers -> mapNullable(handlers::getMessageHandlers))
+                .mapNullable(OpusModuleDefinition::getHandlersInformation)
+                .mapNullable(HandlersInformation::getMessageHandlers)
                 .filter(CollectionUtils::isNotEmpty)
                 .map(infos -> infos.stream()
                         .distinct()
@@ -74,8 +73,8 @@ class JsDefinitionReader implements DnpScanner {
     @Override
     public Single<List<ScanRecord>> findConditionHandlers() {
         return Try.ofNullable(moduleDefinition)
-                .flatMap(moduleInfo -> mapNullable(moduleInfo::getHandlersInformation))
-                .flatMap(handlers -> mapNullable(handlers::getConditionEventHandlers))
+                .mapNullable(OpusModuleDefinition::getHandlersInformation)
+                .mapNullable(HandlersInformation::getConditionEventHandlers)
                 .filter(CollectionUtils::isNotEmpty)
                 .map(infos -> infos.stream()
                         .distinct()
@@ -88,8 +87,8 @@ class JsDefinitionReader implements DnpScanner {
     @Override
     public Single<List<ScanRecord>> findTransitionHandlers() {
         return Try.ofNullable(moduleDefinition)
-                .flatMap(moduleInfo -> mapNullable(moduleInfo::getHandlersInformation))
-                .flatMap(handlers -> mapNullable(handlers::getTransitionEventHandlers))
+                .mapNullable(OpusModuleDefinition::getHandlersInformation)
+                .mapNullable(HandlersInformation::getTransitionEventHandlers)
                 .filter(CollectionUtils::isNotEmpty)
                 .map(infos -> infos.stream()
                         .distinct()
@@ -97,10 +96,6 @@ class JsDefinitionReader implements DnpScanner {
                         .collect(Collectors.toList()))
                 .recover(ex -> Collections.emptyList())
                 .toSingle();
-    }
-
-    private <T> Try<T> mapNullable(Callable<T> callable) {
-        return Try.of(callable::call).filter(Objects::nonNull);
     }
 
     private Try<OpusModuleDefinition> loadModuleDefinition(String deployedAt, ContextLogger logger) {

@@ -28,10 +28,10 @@ import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsv1.ActionGetT
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsv1.WorkflowManagerGetTransitionActionsV1;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1.CodeSnippetTypeDefinition;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1.WorkflowManagerGetTransitionConditionsResponseV1;
-import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv1.GetTransitionConditionsData;
-import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv1.TransitionFromStateTypeDefinition;
-import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv1.TransitionToStateTypeDefinition;
-import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv1.WorkflowManagerGetTransitionConditionsV1;
+import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.GetTransitionConditionsData;
+import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.TransitionFromStateTypeDefinition;
+import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.TransitionToStateTypeDefinition;
+import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.WorkflowManagerGetTransitionConditionsV2;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.redisclient.exception.KeyNotFoundException;
@@ -59,7 +59,7 @@ public class TLDBWorkflowHelper {
     private static final String WORKFLOW_MANAGER_APP_NAME = "workflow-manager";
     private static final String GET_NEXT_STATE = "workflow-manager:get-next-workflow-state-transitions:v2";
     private static final String NO_WORKFLOW_VERSION_FOUND_IN_CACHE = "No Workflow Version found in cache";
-    private static final String GET_CONDITION_JS = "workflow-manager:get-transition-conditions:v1";
+    private static final String GET_CONDITION_JS = "workflow-manager:get-transition-conditions:v2";
     private static final String GET_TRANSITION_JS = "workflow-manager:get-transition-actions:v1";
     private static final String INVALID_TRANSITION = "Invalid transition";
     private static final String REDIS_WORKFLOW_VERSION_HASH = "GLOBAL_WORKFLOW_VERSION";
@@ -605,9 +605,8 @@ public class TLDBWorkflowHelper {
      */
     private static Single<WorkflowManagerGetTransitionConditionsResponseV1> getConditionJavascriptSnippet(
             JsonObject newObject, JsonObject existingObject, DnpContextRx context) {
-        WorkflowManagerGetTransitionConditionsV1 request = new WorkflowManagerGetTransitionConditionsV1()
+        WorkflowManagerGetTransitionConditionsV2 request = new WorkflowManagerGetTransitionConditionsV2()
                 .withData(new GetTransitionConditionsData()
-                .withCompanyId(context.headers().event().ownerId())
                 .withObjectTypeFqn(newObject.getString(JsonAttributes.OBJECT_TYPE))
                 .withFromState(new TransitionFromStateTypeDefinition()
                     .withBaseStateName(existingObject.getString(JsonAttributes.WORKFLOW_BASE_STATE)))

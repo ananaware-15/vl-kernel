@@ -6,13 +6,15 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
+import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
@@ -86,7 +88,7 @@ public class JavaTestBase extends ContextTestHelper {
                     return Single.just(Pair.of(hdr, appName + ":"));
                 });
 
-        PrefixLookupRegistry.setPrefixLookupManager(prefixLookupManager);
+
 
         TLDBDelegatorsCache.getInstance().init(vertx);
 
@@ -119,8 +121,12 @@ public class JavaTestBase extends ContextTestHelper {
                 .withHeader(header)
                 .withLogger(contextLogger)
                 .withModuleContext(moduleContext)
+                .withPrefixLookupManager(prefixLookupManager)
                 .withVertx(vertx)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
+                .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
+                .withVaultKeyLoader(mock(VaultKeyLoader.class))
+                .withPolicyVerifier(mock(PolicyVerifier.class))
                 .buildRx()
                 .blockingGet();
     }

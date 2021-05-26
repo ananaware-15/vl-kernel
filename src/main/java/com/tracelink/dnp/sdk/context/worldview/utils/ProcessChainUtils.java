@@ -2,8 +2,11 @@ package com.tracelink.dnp.sdk.context.worldview.utils;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.common.util.Guid;
 import com.tracelink.wv.common.util.json.JsonAttributes;
 import com.tracelink.wv.utils.pipeline.businessRule.BusinessRuleValidatorManager;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
@@ -14,21 +17,36 @@ import java.util.List;
 
 public class ProcessChainUtils {
 
-    public static final String DATAMESH_FACT_MESSAGE_TYPE = "datamesh-pipeline-manager:datamesh-fact-messageType";
+    public static final String DATAMESH_FACT_MESSAGE_TYPE = "datamesh-pipeline-manager:datamesh-fact-messageType:v1";
 
     /**
      * extract schemaId from TLDB request payload
      * @param jsonNode jsonNode of TLDB request payload
      * @return schemaId
      */
-    public static Try<String> extractSchemaId(JsonNode jsonNode) {
+    public static String extractSchemaId(JsonNode jsonNode) {
         return Try.of(() -> {
             JsonNode node = jsonNode.get(JsonAttributes.SCHEMA_ID);
             if (node != null) {
                 return jsonNode.get(JsonAttributes.SCHEMA_ID).asText();
             }
             return null;
-        });
+        }).getOrElseGet(ex -> null);
+    }
+
+    /**
+     * extract schema version from TLDB request payload, if nothing found, then return -1
+     * @param jsonNode jsonNode of TLDB request payload
+     * @return schemaId
+     */
+    public static int extractSchemaVersion(JsonNode jsonNode) {
+        return Try.of(() -> {
+            JsonNode node = jsonNode.get(JsonAttributes.SCHEMA_VERSION);
+            if (node != null && node.isInt()) {
+                return jsonNode.get(JsonAttributes.SCHEMA_VERSION).asInt();
+            }
+            return -1;
+        }).getOrElseGet(ex -> -1);
     }
 
     /**
@@ -36,14 +54,18 @@ public class ProcessChainUtils {
      * @param jsonNode jsonNode of TLDB request payload
      * @return id
      */
-    public static Try<String> extractId(JsonNode jsonNode) {
+    public static String extractId(JsonNode jsonNode) {
         return Try.of(() -> {
             JsonNode idNode = jsonNode.get(JsonAttributes.ID);
             if (idNode != null) {
                 return jsonNode.get(JsonAttributes.ID).asText();
+            } else {
+                String id = Guid.type1();
+                ObjectNode objectNode = (ObjectNode) jsonNode;
+                objectNode.put(JsonAttributes.ID, id);
+                return id;
             }
-            return null;
-        });
+        }).getOrElseGet(ex -> null);
     }
 
     /**
@@ -100,6 +122,17 @@ public class ProcessChainUtils {
             jsonNodes.add(JsonUtils.fromString(jsonString));
         }
         return jsonNodes;
+    }
+
+    /**
+     * convert jsonObject to jsonNode
+     *
+     * @param jsonObject jsonObject
+     * @return JsonNode
+     * @throws Exception if unable to convert
+     */
+    public static JsonNode convertToJsonNodeFromJsonObject(JsonObject jsonObject) throws Exception {
+        return convertToJsonNode(jsonObject == null ? "{}" : jsonObject.toString());
     }
 
     /**

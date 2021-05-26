@@ -7,6 +7,7 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.models.HelloRequest;
+import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -53,7 +54,7 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
         Single<String> execute = execute(msg, handler, null);
         execute.test()
                 .assertError(throwable -> throwable instanceof BadRequestException)
-                .assertError(throwable -> throwable.getMessage().startsWith("JavaScript error 'Error: fail'"));
+                .assertError(throwable -> throwable.getMessage().equals(msg));
     }
 
     @Test(timeout = TIMEOUT)
@@ -73,7 +74,7 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
         Single<String> execute = execute(msg, handlerWithContext, dnpContext);
         execute.test()
                 .assertError(throwable -> throwable instanceof BadRequestException)
-                .assertError(throwable -> throwable.getMessage().startsWith("JavaScript error 'Error: fail'"));
+                .assertError(throwable -> throwable.getMessage().equals(msg));
     }
 
     @Test(timeout = TIMEOUT)
@@ -153,7 +154,8 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
         DnpContextBuilder builder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withVertx(vertx)
                 .withModuleContext(buildModuleContext())
-                .withLogger(contextLogger);
+                .withLogger(contextLogger)
+                .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler);
         return new JavaScriptClientRxImpl(builder);
     }
 }

@@ -49,6 +49,7 @@ class JsDefinitionReader implements DnpScanner {
                 .flatMap(handlers -> Maybe.fromCallable(handlers::getEventHandlers))
                 .filter(CollectionUtils::isNotEmpty)
                 .map(infos -> infos.stream()
+                        .distinct()
                         .map(info -> (ScanRecord) new JsEventScanRecord(info))
                         .collect(Collectors.toList()))
                 .switchIfEmpty(Single.just(Collections.emptyList()));
@@ -61,6 +62,7 @@ class JsDefinitionReader implements DnpScanner {
                 .flatMap(handlers -> Maybe.fromCallable(handlers::getMessageHandlers))
                 .filter(CollectionUtils::isNotEmpty)
                 .map(infos -> infos.stream()
+                        .distinct()
                         .map(info -> (ScanRecord) new JsMessageScanRecord(info))
                         .collect(Collectors.toList()))
                 .switchIfEmpty(Single.just(Collections.emptyList()));
@@ -73,6 +75,7 @@ class JsDefinitionReader implements DnpScanner {
                 .flatMap(handlers -> Maybe.fromCallable(handlers::getConditionEventHandlers))
                 .filter(CollectionUtils::isNotEmpty)
                 .map(infos -> infos.stream()
+                        .distinct()
                         .map(info -> (ScanRecord) new JsConditionEventScanRecord(info))
                         .collect(Collectors.toList()))
                 .switchIfEmpty(Single.just(Collections.emptyList()));
@@ -85,6 +88,7 @@ class JsDefinitionReader implements DnpScanner {
                 .flatMap(handlers -> Maybe.fromCallable(handlers::getTransitionEventHandlers))
                 .filter(CollectionUtils::isNotEmpty)
                 .map(infos -> infos.stream()
+                        .distinct()
                         .map(info -> (ScanRecord) new JsTransitionEventScanRecord(info))
                         .collect(Collectors.toList()))
                 .switchIfEmpty(Single.just(Collections.emptyList()));

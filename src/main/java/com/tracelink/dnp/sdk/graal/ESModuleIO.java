@@ -16,15 +16,11 @@
 
 package com.tracelink.dnp.sdk.graal;
 
-import com.google.common.io.CharSource;
-import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.utils.CaseUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.Handler;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.file.FileSystem;
 import org.apache.commons.io.FileUtils;
-import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.graalvm.polyglot.HostAccess;
@@ -204,6 +200,7 @@ public class ESModuleIO {
 //    private final FileSystem fs;
     private final String rootDirectory;
     private String workingDirectory;
+    private String additionalModuleLoadDirectory;
 
     /**
      * Construct ESModuleIO.
@@ -225,10 +222,15 @@ public class ESModuleIO {
 //        this.fs = fileSystem;
         this.rootDirectory = rootDirectory;
         this.workingDirectory = rootDirectory;
+        this.additionalModuleLoadDirectory = rootDirectory;
     }
 
     public void setCwd(String workingDirectory) {
         this.workingDirectory = workingDirectory;
+    }
+
+    public void setAdditionalModuleLoadDirectory(String additionalModuleLoadDirectory) {
+        this.additionalModuleLoadDirectory = additionalModuleLoadDirectory;
     }
 
     @HostAccess.Export
@@ -239,6 +241,11 @@ public class ESModuleIO {
     @HostAccess.Export
     public String getRootDirectory() {
         return rootDirectory;
+    }
+
+    @HostAccess.Export
+    public String getAdditionalModuleLoadDirectory() {
+        return additionalModuleLoadDirectory;
     }
 
     @HostAccess.Export

@@ -2,21 +2,17 @@ package com.tracelink.dnp.sdk.prefixlookup;
 
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.adminutils.PrefixLookup;
-import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.redisclient.api.TLRedisClient;
 import com.tracelink.redisclient.exception.KeyNotFoundException;
 import com.tracelink.redisclient.exception.TLRedisClientException;
 import com.tracelink.redisclient.impl.TLRedisClientVertxImpl;
-
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
-
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
@@ -31,7 +27,7 @@ import static org.apache.commons.lang3.StringUtils.isEmpty;
 /**
  * The PrefixLookupManager implementation class based on vertx
  */
-public class PrefixLookupManagerVertex implements PrefixLookupManager, PrefixLookup {
+public class PrefixLookupManagerVertex implements PrefixLookup {
 
     private static final String REDIS_ROUTERING_HASH = "GLOBAL_ROUTERING_TABLE";
     private static final String REDIS_MESSAGE_ROUTERING_HASH = "GLOBAL_MESSAGE_ROUTING_TABLE";
@@ -60,7 +56,7 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager, PrefixLoo
      *
      * @return - PrefixLookupManager
      */
-    public Single<PrefixLookupManager> initializeRedisClient() {
+    public Single<PrefixLookupManagerVertex> initializeRedisClient() {
         contextLogger.info("Creating redis client for " + redisServerAddr + ":" + redisServerPort);
         return TLRedisClientVertxImpl
                 .builder(vertx)
@@ -98,7 +94,6 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager, PrefixLoo
      * @param eventName - the event name or for transition and condition events fromState:toState:objectType
      * @return the prefix value based on application name, owner and event name
      */
-    @Override
     public Single<String> getPrefix(String appName, String owner, String eventName) {
         if (!initialized) {
             return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
@@ -207,7 +202,6 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager, PrefixLoo
      * @param isDecider      - Whether is a decider or not
      * @return the prefix for message handler
      */
-    @Override
     public Single<String> getMsgHandlerPrefix(String appName, String owner, String messageService,
                                               String messageType, boolean isDecider) {
         if (!initialized) {

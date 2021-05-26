@@ -8,7 +8,6 @@
 
 package com.tracelink.dnp.sdk.mpf.consume;
 
-import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
@@ -31,7 +30,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -42,6 +41,7 @@ import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
@@ -69,7 +69,7 @@ public class MPFConsumer {
     private final ModuleContext moduleContext;
     private final ContextLogger contextLogger;
     private final MPFConsumerConfig config;
-    private final PrefixLookupManager prefixLookupManager;
+    private final PrefixLookupManagerVertex prefixLookupManager;
     private final MPFConfigRetriever mpfConfigRetriever;
     private final TLMessageHandlerRegistry messageHandlerRegistry;
     private KafkaConsumer kafkaConsumer;
@@ -82,6 +82,8 @@ public class MPFConsumer {
     private Observable<KafkaConsumerRecord> consumerRecordObservable;
     private final String errorMessageType;
     private final MPFContextReqsCarrier contextReqs;
+    private static final int MAX_PROCESSING_TIME_DEFAULT = 1;
+    private static final int MS_PER_MIN = 60 * 1000;
 
     /**
      * Constructor for MPFConsumer
@@ -94,13 +96,14 @@ public class MPFConsumer {
      * @param contextReqs            Required objects to create a context
      */
     public MPFConsumer(Vertx vertx, ModuleContext moduleContext, TLMessageHandlerRegistry messageHandlerRegistry,
-                       ContextLogger contextLogger, MPFConsumerConfig config, MPFContextReqsCarrier contextReqs) {
+                       ContextLogger contextLogger, MPFConsumerConfig config,
+                       MPFContextReqsCarrier contextReqs) {
         this.vertx = vertx;
         this.moduleContext = moduleContext;
         this.messageHandlerRegistry = messageHandlerRegistry;
         this.contextLogger = contextLogger;
         this.config = config;
-        this.prefixLookupManager = PrefixLookupRegistry.getPrefixLookupManager();
+        this.prefixLookupManager = contextReqs.getPrefixLookupManager();
         this.mpfConfigRetriever = MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever();
         this.mpfs3Helper = new MPFS3HelperImpl(contextLogger, moduleContext, vertx);
         this.errorMessageType = MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName());
@@ -133,6 +136,11 @@ public class MPFConsumer {
                     .withGroupId(config.getConsumerGroupName())
                     .withIsLocal(PropertiesUtils.isLocal())
                     .withIsolationLevel(TLKafkaConsumerConfig.TLKafkaConsumerIsolationLevel.READ_COMMITTED)
+                    .withMaxPollIntervalMs(
+                            (config.maxMessageProcessingTimeInMins > 0
+                                    ? config.maxMessageProcessingTimeInMins
+                                    : MAX_PROCESSING_TIME_DEFAULT)
+                                    * MS_PER_MIN)
                     .build();
 
             Map<String, String> consumerConfigs = kafkaConsumerConfig.toMap();
@@ -288,7 +296,7 @@ public class MPFConsumer {
         // TODO Change info to debug after wrapping up
         return Try.ofNullable(consumerRecord.value())
                 .map(recordValue -> {
-                    contextLogger.info("message is {}", recordValue);
+                    contextLogger.debug(() -> "Kafka message is " + MessageUtils.censorAuthZToken(recordValue));
                     return decodeInputKafkaMessage(recordValue);
                 })
                 .toSingle()
@@ -298,7 +306,7 @@ public class MPFConsumer {
                     MessageInternal mpfMessageInternal = messageWrapper.inputMessageInternal;
                     if (mpfMessageInternal.getMpfHeaderInternal().getNeedSkip()) {
                         // skip the record
-                        contextLogger.debug("message being skipped.");
+                        contextLogger.debug("Message being skipped.");
                         return kafkaConsumer.rxCommit();
                     } else {
                         mpfMessageInternal.getMpfHeaderInternal().setConsumedTime(getTimeNow());
@@ -311,7 +319,8 @@ public class MPFConsumer {
                     // TODO For notification handlers, only retry those failed ones
                     contextLogger.error("Something wrong, committing the message with exception.", err);
                     return kafkaConsumer.rxCommit();
-                });
+                })
+                .observeOn(Schedulers.io());
     }
 
     private MessageWrapper checkIfNeedToBeSkipped(MessageWrapper messageWrapper) {
@@ -562,7 +571,7 @@ public class MPFConsumer {
                                                String messageServiceName, MPFHeaderInternal mpfHeader) {
         String messageType = mpfHeader.getInputMessageType();
         String appName = moduleContext.getAppName();
-        String owner = dnpMessageHeaderInternal.getOwnerId();
+        String owner = dnpMessageHeaderInternal.getContextualOwner();
         boolean isDecider = DeciderMessageUtils.isDeciderMessageClass(mpfHeader.getMessageClass());
 
         return PropertiesUtils.disableRouting()

@@ -9,6 +9,8 @@ import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
@@ -25,6 +27,8 @@ import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
+import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.dnp.utils.parser.TypeReferences;
@@ -88,7 +92,7 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** Begin Test %s", DnpEventProcessorTest.class));
+        System.out.println("**** Begin Test %s" + DnpEventProcessorTest.class);
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
@@ -96,7 +100,7 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** End Test %s", DnpEventProcessorTest.class));
+        System.out.println("**** End Test %s" + DnpEventProcessorTest.class);
         System.out.println("*************************************************************");
     }
 
@@ -211,6 +215,10 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
+                .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
+                .withPrefixLookupManager(PowerMockito.mock(PrefixLookupManagerVertex.class))
+                .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class))
+                .withVaultKeyLoader(PowerMockito.mock(VaultKeyLoader.class))
                 .buildNonRx()
                 .map(DnpContext.class::cast)
                 .blockingGet();
@@ -292,6 +300,10 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
+                .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
+                .withPrefixLookupManager(PowerMockito.mock(PrefixLookupManagerVertex.class))
+                .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class))
+                .withVaultKeyLoader(PowerMockito.mock(VaultKeyLoader.class))
                 .buildNonRx()
                 .map(DnpContext.class::cast)
                 .blockingGet();
@@ -341,6 +353,10 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
+                .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
+                .withPrefixLookupManager(PowerMockito.mock(PrefixLookupManagerVertex.class))
+                .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class))
+                .withVaultKeyLoader(PowerMockito.mock(VaultKeyLoader.class))
                 .buildNonRx()
                 .map(DnpContext.class::cast)
                 .blockingGet();
@@ -491,6 +507,10 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
                 .withVaultKeyLoader(vaultKeyLoader)
                 .withVertx(vertx)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
+                .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
+                .withPrefixLookupManager(PowerMockito.mock(PrefixLookupManagerVertex.class))
+                .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class))
+                .withVaultKeyLoader(PowerMockito.mock(VaultKeyLoader.class))
                 .buildNonRx()
                 .map(DnpContext.class::cast)
                 .blockingGet();

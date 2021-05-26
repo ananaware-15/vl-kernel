@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2020. TraceLink Inc.
+ * Copyright (C) 2021. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -116,21 +116,26 @@ public class MessageUtilsTest {
         var contextImpl = MessageUtils.buildMpfContext(getMessage());
         assertNotNull(contextImpl);
         assertEquals(MESSAGE_TYPE_2, contextImpl.inputMessageType());
+        assertEquals("test-app", contextImpl.publishingAppName());
         assertEquals(MPF_ID_1, contextImpl.messageProcessingId());
+
         assertEquals(1, contextImpl.mpfHistory().history().size());
         var historyEntry = contextImpl.mpfHistory().history().get(0);
         assertEquals(CONSUMED_TIME, historyEntry.consumedTime());
         assertEquals(PUBLISH_TIME, historyEntry.publishTime());
         assertEquals(PROCESS_TIME, historyEntry.processTime());
         assertEquals(SEQUENCE_NUMBER, historyEntry.sequenceNumber());
+
         var historyHeader = historyEntry.mpfHeader();
         assertEquals(MESSAGE_SERVICE, historyHeader.destinationMessageService());
         assertEquals(MESSAGE_TYPE_1, historyHeader.inputMessageType());
         assertEquals(REQUEST, historyHeader.messageClass());
         assertFalse(contextImpl.mpfStack().isEmpty());
+
         var stackEntry = contextImpl.mpfStack().peek();
         verifyStackEntry(stackEntry);
         assertFalse(contextImpl.mpfStack().isEmpty());
+
         stackEntry = contextImpl.mpfStack().pop();
         verifyStackEntry(stackEntry);
         assertTrue(contextImpl.mpfStack().isEmpty());
@@ -264,6 +269,12 @@ public class MessageUtilsTest {
         assertEquals("localeOVERWRITE" ,headers.getLocalizationCode());
     }
 
+    @Test
+    public void testS3Censor(){
+        String censoredToken = MessageUtils.censorAuthZToken("\"contextualOwner\":\"27c47d4d-23bc-4afe-aad5-ee5fa4bd7f11\",\"authzToken\":\"eyJhbGciOiJFUzI1NiJ9.eyJVc2VyIjp7ImlkIjoiMGEzMzgzZDAtZjliMC0xMWVhLThlNTYtMDI0MmFjMTEwMDE1IiwiZW1haWwiOiJrY2hpdGFsZSthZG1pbkB0cmFjZWxpbmsuY29tIiwiZ2l2ZW5OYW1lIjoiS2V0YWtpIiwic3VybmFtZSI6IkNoaXRhbGUiLCJhY3RpdmUiOnRydWV9LCJDb21wYW55TWVtYmVyc2hpcHMiOlt7Im5hbWUiOiJQUk9NRVRIRVVTX0FQUExJQ0FUSU9OIiwibmV0d29ya05vZGVJZCI6ImNmN2NjN2Q5LTg1MzgtNGZkOC1iMjg3LTQyYzAxZWZlMGQ0NiJ9XSwiQXBwbGljYXRpb25NZW1iZXJzaGlwcyI6W10sIlByb2Nlc3NOZXR3b3JrTWVtYmVyc2hpcHMiOltdfQ._7xjL1ziyUL_QU3TmTIgMadtVpYaushBH94osHZSi4nsE0OiXM3OrXBJo8TJzoDQ4KB8W9OGnUVOtJt6c2qB1w\",\"spanId\":null,");
+        assertEquals(censoredToken, "\"contextualOwner\":\"27c47d4d-23bc-4afe-aad5-ee5fa4bd7f11\",\"authzToken\":\"[CENSORED]\",\"spanId\":null,");
+    }
+
     private void verifyStackEntry(MPFStackEntry stackEntry) {
         assertEquals(MESSAGE_TYPE_1, stackEntry.inputMessgeType());
         assertEquals(MESSAGE_SERVICE, stackEntry.returnMessageService());
@@ -317,6 +328,12 @@ public class MessageUtilsTest {
         return header;
     }
 
+    private DNPMessageHeaderInternal getMessageHeader() {
+        DNPMessageHeaderInternal messageHeader = new DNPMessageHeaderInternal();
+        messageHeader.setPublishingAppName("test-app");
+        return messageHeader;
+    }
+
     private MPFContextInternal getContext() {
         var context = new MPFContextInternal();
         context.setMessageProcessingId(MPF_ID_1);
@@ -328,9 +345,12 @@ public class MessageUtilsTest {
     private MessageInternal getMessage() {
         var msg = new MessageInternal();
         msg.setMpfContextInternal(getContext());
+
         var header = getHeader();
         header.setInputMessageType(MESSAGE_TYPE_2);
         msg.setMpfHeaderInternal(header);
+
+        msg.setDnpMessageHeaderInternal(getMessageHeader());
         return msg;
     }
 }

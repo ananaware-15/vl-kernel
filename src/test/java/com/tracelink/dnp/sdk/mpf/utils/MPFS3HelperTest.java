@@ -18,6 +18,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -36,6 +37,8 @@ import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryEntryInternal;
 import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryInternal;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryInternal;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
+import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -69,7 +72,9 @@ import java.util.List;
 import java.util.Map;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl.S3_RETURNED_EMPTY_RESPONSE;
+import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
@@ -112,12 +117,14 @@ public class MPFS3HelperTest {
     public static final String LOCALIZATION_CODE = "localizationCode";
     public static final String OWNER_ID = "ownerId";
     public static final String NETWORK_NODE_ID = "networkNodeId";
+    private static final String PREFIX = "prefix";
     private static String messageProcessingId = "123456789";
     int historySize = 2;
     int stackSize = 2;
 
     private static ModuleContext moduleContext;
     private static Maybe<TLContext> contextMaybe;
+    private static PrefixLookupManagerVertex prefixLookupManager;
     private static ContextLogger contextLogger;
     private static MPFS3HelperImpl mpfs3Helper;
     private static MPFS3HelperImpl spiedMpfs3Helper;
@@ -181,8 +188,12 @@ public class MPFS3HelperTest {
 
         TLAuthzTokenClient mockTokenClient = mock(TLAuthzTokenClient.class);
         when(mockFactory.getTokenClient(any())).thenReturn(Single.just(mockTokenClient));
+        prefixLookupManager = mock(PrefixLookupManagerVertex.class);
+        when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
+                anyString(), anyBoolean())).thenReturn(Single.just(PREFIX));
 
-        contextReqs = new MPFContextReqsCarrier(mock(VaultKeyLoader.class));
+        contextReqs = new MPFContextReqsCarrier(mock(VaultKeyLoader.class), prefixLookupManager,
+                mock(PolicyVerifier.class), ContextPoolHelper::getGraalContextPoolForHandler);
 
         contextMaybe = Maybe.fromSingle(Single.just(contextMock));
 
@@ -441,7 +452,7 @@ public class MPFS3HelperTest {
     private DNPMessageHeaderInternal createMockDNPMessageHeaderInternal() {
         DNPMessageHeaderInternal dnpMessageHeaderInternal = new DNPMessageHeaderInternal();
         dnpMessageHeaderInternal.setDataSpace(DATASPACE);
-        dnpMessageHeaderInternal.setAppName(APP_NAME);
+        dnpMessageHeaderInternal.setPublishingAppName(APP_NAME);
         dnpMessageHeaderInternal.setLicensePlate(LICENSE_PLATE);
         dnpMessageHeaderInternal.setLocalizationCode(LOCALIZATION_CODE);
         dnpMessageHeaderInternal.setOwnerId(OWNER_ID);
@@ -514,7 +525,7 @@ public class MPFS3HelperTest {
             + "\t\t\"localizationCode\": \"localizationCode\",\n"
             + "\t\t\"ownerId\": \"ownerId\",\n"
             + "\t\t\"networkNodeId\": \"networkNodeId\",\n"
-            + "\t\t\"appName\": \"app-name\",\n"
+            + "\t\t\"publishingAppName\": \"app-name\",\n"
             + "\t\t\"dataSpace\": \"dataspace\"\n"
             + "\t},\n"
             + "\t\"payload\": \"{\\n  \\\"$schema\\\" : \\\"http://json-schema.org/draft-04/schema#\\\",\\n  \\\"title\\\" : \\\"analytics:browse-analyticsTransactionIdentifierType-response:v1\\\",\\n  \\\"type\\\" : \\\"object\\\",\\n  \\\"javaInterfaces\\\" : [ \\\"com.tracelink.dnp.api.TLObject\\\" ],\\n  \\\"properties\\\" : {\\n    \\\"result\\\" : {\\n      \\\"title\\\" : \\\"Result\\\",\\n      \\\"description\\\" : \\\"String result\\\",\\n      \\\"type\\\" : \\\"string\\\"\\n    }\\n  },\\n  \\\"required\\\" : [ \\\"result\\\" ]\\n}\"\n"

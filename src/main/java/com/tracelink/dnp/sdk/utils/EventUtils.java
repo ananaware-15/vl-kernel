@@ -32,7 +32,6 @@ import com.tracelink.dnp.sdk.events.client.TLEventClient;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -371,7 +370,7 @@ public class EventUtils {
                                                WorldviewClientsCache wvClients, ContextLogger contextLogger) {
         var builder = DefaultClients.builder();
         Try.of(() ->
-                new TLEventClient(this.builder, PrefixLookupRegistry.getPrefixLookupManager(), headers, contextLogger))
+                new TLEventClient(this.builder, headers, contextLogger))
                 .onSuccess(builder::withEvents);
 
         TLAwsRegistry.getClient(contextLogger, this.builder.getModuleContext())
@@ -430,8 +429,7 @@ public class EventUtils {
     public Maybe<DefaultClients> createClients(HeadersInternalRequestHeaderV2 headers, Database wvDatabase,
                                                ContextLogger contextLogger) {
         var builder = DefaultClients.builder();
-        Try.of(() -> new TLEventClient(this.builder, PrefixLookupRegistry.getPrefixLookupManager(),
-                headers, contextLogger))
+        Try.of(() -> new TLEventClient(this.builder, headers, contextLogger))
                 .onSuccess(builder::withEvents);
 
         TLAwsRegistry.getClient(contextLogger, this.builder.getModuleContext())
@@ -457,7 +455,7 @@ public class EventUtils {
     public Maybe<DefaultClients> createClients(HeadersInternalRequestHeaderV2 headers, ContextLogger contextLogger) {
         var builder = DefaultClients.builder();
         Try.of(() ->
-                new TLEventClient(this.builder, PrefixLookupRegistry.getPrefixLookupManager(), headers, contextLogger))
+                new TLEventClient(this.builder, headers, contextLogger))
                 .onSuccess(builder::withEvents);
 
         TLAwsRegistry.getClient(contextLogger, this.builder.getModuleContext())

@@ -40,6 +40,11 @@ public class ApplicationModuleData extends JavaApplicationModuleHolder {
     }
 
     @Override
+    public Completable onHealthCheck(TLContext context) {
+        return Completable.complete();
+    }
+
+    @Override
     public Completable onFinish(TLContext context) {
         return Completable.error(new NotImplementedException("Not used by legacy code path"));
     }

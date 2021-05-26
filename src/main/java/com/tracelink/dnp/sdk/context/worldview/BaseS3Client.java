@@ -34,7 +34,7 @@ import com.tracelink.dnp.sdk.models.s3.StaticS3;
 import com.tracelink.dnp.sdk.models.s3.TransferS3;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.CaseUtils;
-import com.tracelink.dnp.sdk.utils.ProcessChainUtils;
+import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -748,6 +748,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             return ScheduledRxUtils
                     .singleFromFuture(s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))
                     .map(response -> response.response().metadata())
+                    .doOnSuccess(metadata -> contextLogger.debug("S3AccessControl: Original metadata: "
+                            + JsonObject.mapFrom(metadata).toString()))
                     .map(this::convertMetadataKeysToCamelCase)
                     .map(this::removeSchemaPrefixFromMetadata)
                     .onErrorResumeNext(e -> {
@@ -1185,29 +1187,45 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 : "";
         String reasonForChange = "";
         int schemaVersion = 0;
-        JsonNode payloadFromRequest = null;
-        JsonNode payloadFromStore = null;
+
+        JsonNode objectFromRequestJson = Objects.nonNull(objectFromRequest)
+                ? ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromRequest)
+                : ProcessChainUtils.createEmptyNode();
+
+        JsonNode objectFromStoreJson = Objects.nonNull(objectFromStore)
+                ? ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromStore)
+                : ProcessChainUtils.createEmptyNode();
+
+        JsonNode payloadFromRequestJson;
+        JsonNode payloadFromStoreJson;
 
         if (action == FactGenerator.Action.DELETE) {
             if (objectFromStore == null) {
-                contextLogger.debug("ProcessPipelineRequest: Object from store is null");
-                throw new BadRequestException("ProcessPipelineRequest: Object from store is null");
+                String message = "ProcessPipelineRequest: Object from store is null for action: " + action.toString();
+                contextLogger.error(message);
+                throw new BadRequestException(message);
             }
             schemaId = getSchemaIdFromJsonObject(objectFromStore);
             schemaVersion = getSchemaVersionFromJsonObject(objectFromStore);
-            payloadFromRequest = ProcessChainUtils.createEmptyNode();
-            payloadFromStore = ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromStore)
-                    .get(JsonAttributes.DATA);
+            payloadFromRequestJson = ProcessChainUtils.createEmptyNode();
+            payloadFromStoreJson = objectFromStoreJson.get(DATA_NODE);
         } else {
+            if (action == FactGenerator.Action.UPDATE && objectFromStore == null) {
+                String message = "ProcessPipelineRequest: Object from store is null for action: " + action.toString();
+                contextLogger.error(message);
+                throw new BadRequestException(message);
+            }
             if (objectFromRequest == null) {
-                contextLogger.debug("ProcessPipelineRequest: Object from request is null");
-                throw new BadRequestException("ProcessPipelineRequest: Object from request is null");
+                String message = "ProcessPipelineRequest: Object from request is null for action: " + action.toString();
+                contextLogger.error(message);
+                throw new BadRequestException(message);
             }
             schemaId = getSchemaIdFromJsonObject(objectFromRequest);
             schemaVersion = getSchemaVersionFromJsonObject(objectFromRequest);
-            payloadFromRequest = ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromRequest)
-                    .get(JsonAttributes.DATA);
-            payloadFromStore = ProcessChainUtils.createEmptyNode();
+            payloadFromRequestJson = objectFromRequestJson.get(DATA_NODE);
+            payloadFromStoreJson = objectFromStoreJson.has(DATA_NODE)
+                    ? objectFromStoreJson.get(DATA_NODE)
+                    : ProcessChainUtils.createEmptyNode();
         }
 
         PipelineRequestContext context = PipelineRequestContext.builder()
@@ -1217,8 +1235,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .setObjectSchemaName(schemaId)
                 .setObjectSchemaVersion(schemaVersion)
                 .setOnBehalfOfApplication(onBehalfOfApplication)
-                .setPayloadFromRequest(payloadFromRequest)
-                .setPayloadFromStore(payloadFromStore)
+                .setObjectFromRequest(objectFromRequestJson)
+                .setObjectFromStore(objectFromStoreJson)
+                .setPayloadFromRequest(payloadFromRequestJson)
+                .setPayloadFromStore(payloadFromStoreJson)
                 .setAction(action)
                 .setReasonForChange(reasonForChange)
                 .build();

@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.prefixlookup;
 
 import com.github.fppt.jedismock.RedisServer;
-import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
@@ -36,13 +35,15 @@ import static org.mockito.Mockito.mock;
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 @Ignore
 // TODO Fix bug https://tracelink.jira.com/browse/TLNK-31413 and remove the ignore flag
+// The mock redis server does not support hello operation, whereas vertx redis client on initialization sends a hello
+// causing unsupported operation, we might have to look for another mock redis server
 public class PrefixLookupManagerVertexTest {
     private static final String SERVERADDR = "localhost";
     private static final int PORT = 8899;
     private static final String REDIS_ROUTERING_HASH = "GLOBAL_ROUTERING_TABLE";
     private static final String REDIS_MESSAGE_ROUTERING_HASH = "GLOBAL_MESSAGE_ROUTING_TABLE";
     private static final String KEY_NOT_FOUND_ERROR = "Key not found";
-    private static PrefixLookupManager prefixLookupManager;
+    private static PrefixLookupManagerVertex prefixLookupManager;
     private static Vertx vertx;
 
     @Mock

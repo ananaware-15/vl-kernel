@@ -12,6 +12,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.ElasticsearchMetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
@@ -179,11 +180,15 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 queryStringSB.append(" AND (").append(queryObject.getQueryStringQuery()).append(")");
             }
 
-            queryStringSB.append(injectAccessControl(queryObject.getSchemaId()));
+            if (!PropertiesUtils.isLocal()) {
+                queryStringSB.append(injectAccessControl(queryObject.getSchemaId()));
+            }
 
+            var queryString = queryStringSB.toString();
+            contextLogger.debug("Elasticsearch Query string query: " + queryString);
             var queryStringBuilder =
                     constructQueryStringParams(
-                            QueryBuilders.queryStringQuery(queryStringSB.toString()),
+                            QueryBuilders.queryStringQuery(queryString),
                             queryObject);
 
             var boolQueryBuilder = QueryBuilders.boolQuery().must(queryStringBuilder);
@@ -275,26 +280,30 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             var idToIndexMap = indexedDocMap.entrySet().stream()
                     .collect(Collectors.toMap(Map.Entry::getKey, item -> item.getValue().getLeft()));
 
-            var accessControlCheckResult = getAccessControlValidationResult(idToContentMap, docsWithId);
-            var accessControlFailures = accessControlCheckResult.getOrDefault(Boolean.FALSE,
+            var createAccessControlCheckResult = getCreateAccessControlValidationResult(successes, idToIndexMap);
+            var createAccessControlFailures = createAccessControlCheckResult.getOrDefault(Boolean.FALSE,
                     Collections.emptyList());
-            var accessControlSuccess = accessControlCheckResult.getOrDefault(
+
+            var updateAccessControlCheckResult = getUpdateAccessControlValidationResult(idToContentMap, docsWithId);
+            var updateAccessControlFailures = updateAccessControlCheckResult.getOrDefault(Boolean.FALSE,
+                    Collections.emptyList());
+            var updateAccessControlSuccess = updateAccessControlCheckResult.getOrDefault(
                     Boolean.TRUE, Collections.emptyList());
+
             var validateContentResult = getContentValidationResult(
                     idToContentMap,
-                    getDocMapWithLookupKey(accessControlSuccess));
-
+                    getDocMapWithLookupKey(updateAccessControlSuccess));
             var contentValidationFailures = validateContentResult.getOrDefault(Boolean.FALSE,
-                    Collections.emptyList());
-            var contentValidationSuccesses = validateContentResult.getOrDefault(Boolean.TRUE,
                     Collections.emptyList());
 
             List<ElasticsearchValidationResult> schemaValidationFailures =
                     toJson.getOrDefault(Boolean.FALSE, Collections.emptyList());
 
-            List<ElasticsearchValidationResult> failures = Stream.concat(
-                    Stream.concat(schemaValidationFailures.stream(), contentValidationFailures.stream()),
-                    accessControlFailures.stream())
+            List<ElasticsearchValidationResult> failures = Stream.concat(Stream.concat(Stream.concat(
+                    schemaValidationFailures.stream(),
+                    contentValidationFailures.stream()),
+                    updateAccessControlFailures.stream()),
+                    createAccessControlFailures.stream())
                     .collect(Collectors.toList());
 
             handleValidationFailures(failures);
@@ -310,6 +319,9 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 docMap.put(OWNER_ID, dnpHeaderData.getOwnerId());
                 docMap.put(CONTEXTUAL_OWNER_ID, dnpHeaderData.getContextualOwner());
                 String targetIndex = getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.WRITE);
+
+                // For an existing data, instead of the write alias we need to know which index the they're from
+                // and write it back to the original location
                 if (s.getDocId() != null && idToIndexMap.get(s.getDocId()) != null) {
                     targetIndex = idToIndexMap.get(s.getDocId());
                 }

@@ -16,6 +16,7 @@ import java.util.Map;
 public class DnpPolicyClientImpl implements PolicyClient {
     private final DnpOpaInput dnpOpaInput;
     private final SolutionClient solutionClient;
+    private PolicyVerifier policyVerifier;
 
     /**
      * @param builder        context builder
@@ -28,14 +29,14 @@ public class DnpPolicyClientImpl implements PolicyClient {
         JsonObject tokenJson = tokenClient.getAuthzClaims();
         HeadersInternalRequestHeaderV2 headers = builder.getHeader();
         Map<String, Object> moduleConfig = builder.getModuleContext().getConfigMap();
+        this.policyVerifier = builder.getPolicyVerifier();
         this.dnpOpaInput = DnpOpaInput.generate(tokenJson, headers, moduleConfig);
         this.solutionClient = solutionClient;
     }
 
     @Override
     public Try<Boolean> verify(String policyName) {
-        PolicyVerifier verifier = PolicyVerifier.getInstance();
-        return ScheduledRxUtils.tryFromSingle(verifier.verify(dnpOpaInput,
+        return ScheduledRxUtils.tryFromSingle(policyVerifier.verify(dnpOpaInput,
                 solutionClient.id(),
                 policyName));
     }
@@ -43,9 +44,25 @@ public class DnpPolicyClientImpl implements PolicyClient {
     @Override
     public Try<Boolean> verify(String policyName, JsonObject jsonObject) {
         DnpOpaInput dnpOpaInputWithData = DnpOpaInput.generate(this.dnpOpaInput, jsonObject);
-        PolicyVerifier verifier = PolicyVerifier.getInstance();
-        return ScheduledRxUtils.tryFromSingle(verifier.verify(dnpOpaInputWithData,
+        return ScheduledRxUtils.tryFromSingle(policyVerifier.verify(dnpOpaInputWithData,
                 solutionClient.id(),
                 policyName));
+    }
+
+    @Override
+    public Try<JsonObject> evaluate(String policyName) {
+        return ScheduledRxUtils.tryFromSingle(policyVerifier.evaluate(dnpOpaInput,
+                solutionClient.id(),
+                policyName))
+                .map(jsonobject -> JsonObject.of(jsonobject.getMap()));
+    }
+
+    @Override
+    public Try<JsonObject> evaluate(String policyName, JsonObject data) {
+        DnpOpaInput dnpOpaInputWithData = DnpOpaInput.generate(this.dnpOpaInput, data);
+        return ScheduledRxUtils.tryFromSingle(policyVerifier.evaluate(dnpOpaInputWithData,
+                solutionClient.id(),
+                policyName))
+                .map(jsonobject -> JsonObject.of(jsonobject.getMap()));
     }
 }

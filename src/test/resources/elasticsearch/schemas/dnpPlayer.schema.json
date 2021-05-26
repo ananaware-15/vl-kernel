@@ -15,20 +15,26 @@
   ],
   "additionalProperties": false,
   "properties": {
+    "id": {
+      "es_type": "keyword"
+    },
     "ownerId": {
-      "es_type": "text"
+      "es_type": "keyword"
     },
     "contextualOwnerId": {
-      "es_type": "text"
+      "es_type": "keyword"
     },
-    "id": {
-      "es_type": "text"
+    "dataspace": {
+      "es_type": "keyword"
+    },
+    "appName": {
+      "es_type": "keyword"
     },
     "schemaId": {
-      "es_type": "text"
+      "es_type": "keyword"
     },
     "objectType": {
-      "es_type": "text"
+      "es_type": "keyword"
     },
     "schemaVersion": {
       "es_type": "integer"
@@ -54,7 +60,7 @@
     "dnpPlayer": {
       "es_type": "object",
       "properties": {
-        "partnerNetworkNodeId": {
+        "fkPartnerNetworkNodeId": {
           "es_type": "text"
         },
         "firstName": {
@@ -190,11 +196,11 @@
       ]
     },
     {
-      "indexName": "index-normal-partnerNetworkNodeId",
+      "indexName": "index-normal-fkPartnerNetworkNodeId",
       "category": "ELASTICSEARCH_NORMAL",
       "dataType": "string",
       "fields": [
-        "/dnpPlayer/partnerNetworkNodeId"
+        "/dnpPlayer/fkPartnerNetworkNodeId"
       ]
     }
   ]

@@ -33,6 +33,15 @@ public class PropertiesUtils {
     }
 
     /**
+     * Gets the config value that determines if the message handlers should be disabled or not when running locally.
+     *
+     * @return disableLocalMessageHandlers
+     */
+    public static boolean disableLocalMessageHandlers() {
+        return isLocal() && getBooleanProperty("disableLocalMessageHandlers", "false");
+    }
+
+    /**
      * Check if local metrics are enabled (must be local)
      *
      * @return true if isLocal and localMetricsEnabled is true

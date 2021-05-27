@@ -24,6 +24,7 @@ import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.utils.CommonEventHandlerHelper;
+import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -365,10 +366,11 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     Completable startMessagePipelineManager(ModuleContext moduleContext, TLAppScannerResults scannerResults) {
         // If no message handlers found by the scan, then no need to start message pipeline manager
         return CollectionUtils.isEmpty(scannerResults.getMessageHandlers())
-                ? Completable.complete()
-                : messagePipelineManager.start(createContextReqsCarrier())
-                .doOnError(err -> defaultLogger.error("Fail to start message pipeline manager", err))
-                .doOnComplete(() -> defaultLogger.info("Successfully start the message pipeline"));
+                       || PropertiesUtils.disableLocalMessageHandlers()
+               ? Completable.complete()
+               : messagePipelineManager.start(createContextReqsCarrier())
+                       .doOnError(err -> defaultLogger.error("Fail to start message pipeline manager", err))
+                       .doOnComplete(() -> defaultLogger.info("Successfully start the message pipeline"));
     }
 
     @Override

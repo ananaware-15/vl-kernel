@@ -40,13 +40,22 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
 
     DnpApplicationVerticleDelegateJs(TLApplicationVerticle parent) {
         super(parent);
+    }
 
+    @Override
+    protected Completable onInitialize() {
+        return super.onInitialize()
+                .andThen(Completable.fromAction(this::createFileMonitor));
+    }
+
+    private void createFileMonitor() {
         FileMonitor.builder()
                 .withVertx(parent.getVertx())
                 .withRootDirectory(parent.moduleContext.getDeployedAt())
                 .withLogger(defaultLogger)
                 .build()
                 .onSuccess(fm -> fileMonitor = fm)
+                .onSuccess(fm -> defaultLogger.info("Created FileMonitor for " + fm.getRootDirectory()))
                 .onFailure(ex -> defaultLogger.error("Failed to create FileMonitor for "
                         + parent.moduleContext.getDeployedAt(), ex));
     }

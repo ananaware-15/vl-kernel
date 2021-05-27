@@ -98,6 +98,12 @@
 
         <dependency>
             <groupId>com.tracelink</groupId>
+            <artifactId>api-dnp-java</artifactId>
+            <version>2.30.0</version>
+        </dependency>
+
+        <dependency>
+            <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
             <version>1.20.0</version>
             <exclusions>
@@ -114,12 +120,6 @@
                     <groupId>jackson-dataformat-yaml</groupId>
                 </exclusion>
             </exclusions>
-        </dependency>
-
-        <dependency>
-            <groupId>com.tracelink</groupId>
-            <artifactId>api-dnp-java</artifactId>
-            <version>2.30.0</version>
         </dependency>
 
         <dependency>

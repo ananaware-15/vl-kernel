@@ -273,9 +273,11 @@ public class TLDBWorkflowHelper {
                         .withObjectType(condition.getData().getObjectType())
                         .withPayloadRef(condition.getData().getPayloadRef())
                         .withFromState(new com.tracelink.dnp.pojos.common.transitionv1.WorkflowState()
-                                .withBaseState(condition.getData().getFromState().getBaseState()))
+                                .withBaseState(condition.getData().getFromState().getBaseState())
+                                .withSubState(condition.getData().getFromState().getSubState()))
                         .withToState(new com.tracelink.dnp.pojos.common.transitionv1.WorkflowState()
-                                .withBaseState(condition.getData().getToState().getBaseState())));
+                                .withBaseState(condition.getData().getToState().getBaseState())
+                                .withSubState(condition.getData().getToState().getSubState())));
         if (StringUtils.isNotBlank(condition.getData().getFromState().getSubState())) {
             transition.getData().getFromState()
                     .setSubState(condition.getData().getFromState().getSubState());
@@ -578,12 +580,14 @@ public class TLDBWorkflowHelper {
         CommonTransitionV1 transition = new CommonTransitionV1()
                 .withId(condition.getId())
                 .withData(new com.tracelink.dnp.pojos.common.transitionv1.Data()
-                        .withObjectType(condition.getData().getObjectType())
-                        .withPayloadRef(condition.getData().getPayloadRef())
-                        .withFromState(new com.tracelink.dnp.pojos.common.transitionv1.WorkflowState()
-                                .withBaseState(condition.getData().getFromState().getBaseState()))
-                        .withToState(new com.tracelink.dnp.pojos.common.transitionv1.WorkflowState()
-                                .withBaseState(condition.getData().getToState().getBaseState())));
+                    .withObjectType(condition.getData().getObjectType())
+                    .withPayloadRef(condition.getData().getPayloadRef())
+                    .withFromState(new com.tracelink.dnp.pojos.common.transitionv1.WorkflowState()
+                            .withBaseState(condition.getData().getFromState().getBaseState())
+                            .withSubState(condition.getData().getFromState().getSubState()))
+                    .withToState(new com.tracelink.dnp.pojos.common.transitionv1.WorkflowState()
+                            .withBaseState(condition.getData().getToState().getBaseState())
+                            .withSubState(condition.getData().getToState().getSubState())));
 
         return isSubStateChanged(condition.getData().getFromState().getSubState(),
                 condition.getData().getToState().getSubState())

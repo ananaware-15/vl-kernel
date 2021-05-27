@@ -637,7 +637,14 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                                    List<String> queryScopeStrings) {
         QueryWithScope queryWithScopeAc = queryWithScope;
         if (db instanceof TLDatabaseRxImpl) {
-            queryWithScopeAc = (QueryWithScope) ((TLDatabaseRxImpl) db).queryWithAc(queryWithScope, readContext).get();
+            com.tracelink.wv.common.model.query.Query query = ((TLDatabaseRxImpl) db)
+                    .queryWithAc(queryWithScope, readContext)
+                    .get();
+            // above always returns instance of parent type (Query) when AC is on,
+            // despite passing instance of child type (QueryWithScope). See TLNK-33872.
+            // So below we create instance of child type and populate it with scopes.
+            queryWithScopeAc = new QueryWithScope(query);
+            queryWithScopeAc.setIndexScopes(queryWithScope.getIndexScopes());
         }
         QueryCacheRequest queryCacheRequest = new QueryCacheRequest();
         queryCacheRequest.setQuery(queryWithScopeAc.toJson());

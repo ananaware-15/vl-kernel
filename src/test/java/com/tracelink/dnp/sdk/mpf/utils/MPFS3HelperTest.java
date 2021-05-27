@@ -49,6 +49,8 @@ import io.reactivex.Single;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
+
+import org.apache.commons.lang3.tuple.Pair;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -189,7 +191,8 @@ public class MPFS3HelperTest {
         when(mockFactory.getTokenClient(any())).thenReturn(Single.just(mockTokenClient));
         prefixLookupManager = mock(PrefixLookupManagerVertex.class);
         when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
-                anyString(), anyBoolean())).thenReturn(Single.just(PREFIX));
+                anyString(), anyBoolean(), any(DNPMessageHeaderInternal.class))).thenReturn(
+                Single.just(Pair.of(new DNPMessageHeaderInternal(), PREFIX)));
 
         contextReqs = new MPFContextReqsCarrier(mock(VaultKeyLoader.class), prefixLookupManager,
                 mock(PolicyVerifier.class));

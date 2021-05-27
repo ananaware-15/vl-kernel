@@ -914,7 +914,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @param s3TypeEnum  s3TypeEnum
      * @param keyRelative keyRelative
      * @param s3Options   s3Options
-     * @return Maybe<ListObjectVersionsResponse>
+     * @return {@code Maybe<ListObjectVersionsResponse>}
      */
     protected Maybe<ListObjectVersionsResponse> listObjectVersionsInternal(
             S3TypeEnum s3TypeEnum,
@@ -1315,7 +1315,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @throws WvClientException in case of event or solution client is null
      */
     protected Single<TLCustomizationCache.Customization>
-    getLatestCustomizationFromCache(String solutionId, String schemaId, EventClientRx eventClientRx)
+            getLatestCustomizationFromCache(String solutionId, String schemaId, EventClientRx eventClientRx)
             throws WvClientException {
         if (eventClientRx == null) {
             throw new WvClientException("EventClientRx passed to S3ClientRx is null");
@@ -1342,7 +1342,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @throws WvClientException in case of redis client is null
      */
     protected Single<TLCustomizationCache.Customization>
-    getLatestCustomizationFromRedis(String solutionId, String schemaId)
+            getLatestCustomizationFromRedis(String solutionId, String schemaId)
             throws WvClientException {
         if (redisClient == null) {
             throw new WvClientException("RedisClient passed to S3ClientRx is null");

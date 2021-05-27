@@ -17,6 +17,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import java.util.Arrays;
 import java.util.List;
 
+import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.fail;
@@ -268,7 +269,16 @@ public class ContextLoggerJsTest extends JsTestBase {
             exCaptor = ArgumentCaptor.forClass(Throwable.class);
             Mockito.verify(contextLogger).warn(msgCaptor.capture(), exCaptor.capture());
             assertThat(msgCaptor.getValue(), is("Hello warn exception"));
-            assertThat(exCaptor.getValue().getMessage(), is("Bad things for warn"));
+
+            Throwable ex = exCaptor.getValue();
+            assertThat(ex.getMessage(), is("Bad things for warn"));
+
+            var stack = ex.getStackTrace();
+            assertThat(stack.length, is(3));
+            for (StackTraceElement stackTraceElement : stack) {
+                assertThat(stackTraceElement.getClassName(), is("contextLogTest"));
+                assertThat(stackTraceElement.getFileName(), endsWith(scriptLocation));
+            }
         }
     }
 

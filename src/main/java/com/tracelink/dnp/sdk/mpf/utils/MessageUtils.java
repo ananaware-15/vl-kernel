@@ -66,8 +66,8 @@ public class MessageUtils {
     public static final String ACTIVITY_MESSAGE_SERVICE_TYPE = "activity";
     public static final String NOTIFICATION_MESSAGE_SERVICE_TYPE = "notification";
 
-    private static final String AUTHZ_TOKEN_REGEX = "\\\\\"authzToken\\\\\":\\\\\"[^\\\\\"]*\\\\\"";
-    private static final String AUTHZ_TOKEN_CENSOR = "\\\\\"authzToken\\\\\":\\\\\"[CENSORED]\\\\\"";
+    private static final String AUTHZ_TOKEN_REGEX = "\"authzToken\":\"[^\"]*\"";
+    private static final String AUTHZ_TOKEN_CENSOR = "\"authzToken\":\"[CENSORED]\"";
 
     public static Single<String> getPayloadSchemaNameForMessageType(String messageType) {
         return MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever().getConfigForMessageType(messageType)
@@ -207,7 +207,7 @@ public class MessageUtils {
         dnpMessageHeaderInternal.setLocalizationCode(headerV2.getLocalizationCode());
         dnpMessageHeaderInternal.setOwnerId(contextV2.getOwnerId());
         dnpMessageHeaderInternal.setNetworkNodeId(StringUtils.EMPTY);
-        dnpMessageHeaderInternal.setAppName(contextV2.getAppName());
+        dnpMessageHeaderInternal.setPublishingAppName(contextV2.getAppName());
         dnpMessageHeaderInternal.setDataSpace(headerV2.getDataspace());
         dnpMessageHeaderInternal.setProcessNetworkId(headerV2.getProcessNetworkId());
         dnpMessageHeaderInternal.setPartnerNetworkNodeId(headerV2.getPartnerNetworkNodeId());
@@ -251,6 +251,7 @@ public class MessageUtils {
         return MPFContextImpl.builder()
                 .withInputMessageType(messageInternal.getMpfHeaderInternal().getInputMessageType())
                 .withMessageProcessingId(messageInternal.getMpfContextInternal().getMessageProcessingId())
+                .withPublishingAppName(messageInternal.getDnpMessageHeaderInternal().getPublishingAppName())
                 .withMpfHistory(MessageUtils.buildMpfHistoryFromInternal(messageInternal.getMpfContextInternal()
                         .getMpfHistoryInternal()))
                 .withMpfStack(buildMpfStack(messageInternal.getMpfContextInternal().getMpfStackInternal()))

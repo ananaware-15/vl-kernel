@@ -348,6 +348,78 @@ public class TLDBWithCachingTest implements QueryBuilder {
 
     }
 
+    public void testConcurrency() throws InterruptedException {
+        System.out.println("Running testConcurrency");
+        String hike = ResourceUtils.loadResource("data/cache/tldbHike.json");
+
+        JsonObject userJsonObject = JsonObject.fromJson(hike).get();
+
+        int numThreads = 1;
+        int numIterations = 1;
+
+        Integer startingAge = userJsonObject.getInteger("qeDoubleAttribute");
+        System.out.println("starting age " + startingAge);
+        Queue<String> readCallResults = new ConcurrentLinkedQueue<String>();
+
+        ExecutorService executor = Executors.newFixedThreadPool(numThreads);
+        String NULL_RESULT_MARKER = "*** NULL  document returned ***";
+
+        for(int i=0; i<numThreads; i++){
+            executor.execute(() -> {
+                for(int j=0; j<numIterations; j++) {
+                    String pk;
+                    ReadResultEntry rre = readRecord("tlqe-tldbtestapp:tldbHike#c11");
+
+                    if (rre == null) {
+                        readCallResults.add("*** NULL  document returned ***");
+                        System.out.println(Thread.currentThread().getName() + " *** NULL  document returned ***");
+                    } else {
+                        JsonObject userObj = JsonObject.fromJson(rre.payload().get()).get();
+                        Integer age = userObj.at("data.qeDoubleAttribute", Integer.class);
+                        readCallResults.add(Thread.currentThread().getName() + " got " + age.toString());
+                        System.out.println(Thread.currentThread().getName() + " read dblAttrib " + age);
+                        Integer newAge = Integer.valueOf(age.intValue()+1);
+                        userObj.getJsonObject("data").put("qeDoubleAttribute", newAge);
+                        pk = userObj.getString("primaryKey");
+                        try {
+                            pk = updateRecord(userObj.toString());
+                        } catch (OptimisticLockingException e) {
+                            System.out.println("*** caught ole ***");
+                            System.out.println(userObj.toString());
+                            System.out.println("*** end payload ***");
+                            rre = readRecord("tlqe-tldbtestapp:tldbHike#c11");
+                            try {
+                                userObj = JsonObject.fromJson(rre.payload().get()).get();
+                                pk = updateRecord(userObj.toString());
+                                System.out.println("*** successful on 2nd attempt ***");
+                                System.out.println(userObj.toString());
+                                System.out.println("*** end payload 2nd attempt ***");
+                            } catch (OptimisticLockingException e2) {
+                                System.out.println("*** caught ole on 2nd attempt ***");
+                                System.out.println(userObj.toString());
+                                System.out.println("*** end payload 2nd attempt ***");
+                            }
+                        }
+                        readCallResults.add(Thread.currentThread().getName() + " SET " + newAge);
+                        System.out.println(Thread.currentThread().getName() + " updated pk " + pk);
+                    }
+                }
+            });
+        }
+        executor.shutdown();
+        executor.awaitTermination(2, TimeUnit.MINUTES);
+
+        System.out.println("*** Collection of read responses ***");
+        readCallResults.stream().forEachOrdered(System.out::println);
+
+        long readCounts = readCallResults.stream().filter(s -> s.contains(" got ")).count();
+        Assert.assertEquals(numThreads * numIterations, readCounts);
+
+        System.out.println(String.format("expected %d read responses, got %d", numThreads*numIterations, readCounts));
+
+        Assert.assertFalse(readCallResults.stream().anyMatch(s -> s.equals(NULL_RESULT_MARKER)));
+    }
+
     @Test
     public void testConcurrentReadsAndWrites() throws InterruptedException {
         System.out.println("Running testConcurrentReadsAndWrites");

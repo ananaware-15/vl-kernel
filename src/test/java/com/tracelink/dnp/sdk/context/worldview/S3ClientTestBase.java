@@ -10,9 +10,11 @@ import com.tracelink.dnp.utils.ResourceUtils;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
+import org.junit.Assert;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.ClassRule;
+import org.junit.Ignore;
 import org.junit.Rule;
 import org.junit.rules.TestName;
 import org.junit.runner.RunWith;
@@ -138,15 +140,18 @@ public class S3ClientTestBase {
         awsAsyncS3Client.createBucket((b) -> b.bucket("devkubvir-devtest03-dnp-quarantine"));
         awsAsyncS3Client.createBucket((b) -> b.bucket("devkubvir-devtest03-dnp-versioned"));
 
+        // enable versioning for "devkubvir-devtest03-dnp-versioned" bucket
         awsAsyncS3Client.putBucketVersioning(builder -> builder.bucket("devkubvir-devtest03-dnp-versioned")
                 .versioningConfiguration(config -> {
                     config.status(BucketVersioningStatus.ENABLED);
-                })).get();
+                }));
 
         awsAsyncS3Client.getBucketVersioning(builder -> builder.bucket("devkubvir-devtest03-dnp-versioned"))
                 .whenComplete((getBucketVersioningResponse, throwable) -> {
-                    System.out.println(getBucketVersioningResponse);
-                }).get();
+                    Assert.assertNotNull(getBucketVersioningResponse);
+                    Assert.assertNotNull(getBucketVersioningResponse.status());
+                    Assert.assertEquals(BucketVersioningStatus.ENABLED, getBucketVersioningResponse.status());
+                });
 
         //load the s3 config
         String s3config = ResourceUtils.loadResource("/unittest-s3-config.json");

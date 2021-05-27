@@ -40,6 +40,12 @@ public class MessageHeadersImpl extends CoreHeadersImpl implements MessageHeader
         return fromMPFContext(MPFContext::inputMessageType);
     }
 
+    @Override
+    @HostAccess.Export
+    public String publishingAppName() {
+        return fromMPFContext(MPFContext::publishingAppName);
+    }
+
     private String fromMPFContext(Function<MPFContext, String> func) {
         return Optional.ofNullable(mpfContext).map(func).orElse(StringUtils.EMPTY);
     }

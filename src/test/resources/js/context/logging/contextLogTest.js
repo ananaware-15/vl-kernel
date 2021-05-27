@@ -45,7 +45,11 @@ function testWarn(context) {
     context.log().warn('Hello warn format', 'warn');
     context.log().warn('Hello warn double format', 'warn1', 'warn2');
     context.log().warn('Hello warn variable format', 'warn1', 'warn2', 'warn3');
-    context.log().warn('Hello warn exception', new Error('Bad things for warn'));
+    try {
+        doWork('warn');
+    } catch (err) {
+        context.log().warn('Hello warn exception', err);
+    }
     context.log().warn(() => 'Hello warn supplier');
     console.warn('Console warn');
 
@@ -59,11 +63,23 @@ function testError(context) {
     context.log().error('Hello error format', 'error');
     context.log().error('Hello error double format', 'error1', 'error2');
     context.log().error('Hello error variable format', 'error1', 'error2', 'error3');
-    context.log().error('Hello error exception', new Error('Bad things for error'));
+    try {
+        doWork('error');
+    } catch (err) {
+        context.log().error('Hello error exception', err);
+    }
     console.error('Console error');
     console.error(new Error('Console error exception'));
 
     return {
         'enabled': context.log().isErrorEnabled()
     }
+}
+
+function doWork(test) {
+    doMoreWork(test);
+}
+
+function doMoreWork(test) {
+    throw new Error('Bad things for ' + test);
 }

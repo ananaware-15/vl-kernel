@@ -16,22 +16,25 @@
   "additionalProperties": false,
   "properties": {
     "id": {
-      "es_type": "text"
+      "es_type": "keyword"
     },
     "ownerId": {
-      "es_type": "text"
-    },
-    "dataspace": {
-      "es_type": "text"
-    },
-    "appName": {
-      "es_type": "text"
+      "es_type": "keyword"
     },
     "schemaId": {
-      "es_type": "text"
+      "es_type": "keyword"
+    },
+    "contextualOwnerId": {
+      "es_type": "keyword"
+    },
+    "dataspace": {
+      "es_type": "keyword"
+    },
+    "appName": {
+      "es_type": "keyword"
     },
     "objectType": {
-      "es_type": "text"
+      "es_type": "keyword"
     },
     "schemaVersion": {
       "es_type": "integer"

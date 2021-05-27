@@ -5,8 +5,8 @@
   "id":"00004",
   "ownerId": "owner1",
   "data": {
-    "partnerNetworkNodeId": "partner2",
-    "processNetworkId": "processNetworkId1",
+    "fkPartnerNetworkNodeId": "partner2",
+    "fkProcessNetworkId": "processNetworkId1",
     "username": "Jay",
     "age": 29,
     "high-school": "no3",

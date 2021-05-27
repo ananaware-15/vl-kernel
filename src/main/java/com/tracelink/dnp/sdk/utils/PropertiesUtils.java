@@ -69,9 +69,9 @@ public class PropertiesUtils {
     }
 
     /**
-     * Check if enableSecretClient is provided
+     * Get the configured local solution id or "localId" by default.
      *
-     * @return enableSecretClient
+     * @return the configured local solution id.
      */
     public static String getLocalSolutionId() {
         return System.getProperty("localSolutionId", "localId");

@@ -293,12 +293,13 @@ public class S3ClientJsTest extends JsTestBase {
 
     @Test
     public void updateModeledObjectTest() {
+        String errorText = "Not found";
         PutObjectResponse putObjectResponse = createPutObjectResponse();
         PowerMockito.when(s3Client.updateModeledObject(any(), anyString(), any(), any())).thenAnswer(inv -> {
             String key = inv.getArgument(1);
             return key.equals(eventKey)
                     ? Single.just(putObjectResponse)
-                    : Single.error(new NotFoundException("Not found"));
+                    : Single.error(new NotFoundException(errorText));
         });
 
         String event = createEventWithData("updateModeledObject", myTestData);
@@ -306,8 +307,8 @@ public class S3ClientJsTest extends JsTestBase {
                 .doOnSuccess(resp -> {
                     assertThat(resp, is(not(emptyOrNullString())));
                     var result = respToMap(resp);
-                    assertThat(result.get("bad").toString(), containsString(NotFoundException.class.getName()));
-                    assertThat(result.get("bad").toString(), containsString("message: \"Not found\""));
+                    assertThat(result.get("bad").toString(), containsString(NotFoundException.class.getSimpleName()));
+                    assertThat(result.get("bad").toString(), containsString(errorText));
                     assertThat(result.get("eTag"), is(putObjectResponse.eTag()));
                     assertThat(result.get("expiration"), is(putObjectResponse.expiration()));
                     assertThat(result.get("versionId"), is(putObjectResponse.versionId()));
@@ -322,12 +323,13 @@ public class S3ClientJsTest extends JsTestBase {
 
     @Test
     public void updateUnmodeledObjectAsBytesTest() {
+        String errorText = "Not found";
         PutObjectResponse putObjectResponse = createPutObjectResponse();
         PowerMockito.when(s3Client.updateUnmodeledObjectAsBytes(any(), anyString(), any(), any())).thenAnswer(inv -> {
             String key = inv.getArgument(1);
             return key.equals(eventKey)
                     ? Single.just(putObjectResponse)
-                    : Single.error(new NotFoundException("Not found"));
+                    : Single.error(new NotFoundException(errorText));
         });
 
         JsS3Options s3Options = createS3Options();
@@ -340,8 +342,8 @@ public class S3ClientJsTest extends JsTestBase {
                 .doOnSuccess(resp -> {
                     assertThat(resp, is(not(emptyOrNullString())));
                     var result = respToMap(resp);
-                    assertThat(result.get("bad").toString(), containsString(NotFoundException.class.getName()));
-                    assertThat(result.get("bad").toString(), containsString("message: \"Not found\""));
+                    assertThat(result.get("bad").toString(), containsString(NotFoundException.class.getSimpleName()));
+                    assertThat(result.get("bad").toString(), containsString(errorText));
                     assertThat(result.get("eTag"), is(putObjectResponse.eTag()));
                     assertThat(result.get("expiration"), is(putObjectResponse.expiration()));
                     assertThat(result.get("versionId"), is(putObjectResponse.versionId()));
@@ -359,12 +361,13 @@ public class S3ClientJsTest extends JsTestBase {
 
     @Test
     public void updateStringTest() {
+        String errorText = "Not found";
         PutObjectResponse putObjectResponse = createPutObjectResponse();
         PowerMockito.when(s3Client.updateUnmodeledObjectAsBytes(any(), anyString(), any(), any())).thenAnswer(inv -> {
             String key = inv.getArgument(1);
             return key.equals(eventKey)
                     ? Single.just(putObjectResponse)
-                    : Single.error(new NotFoundException("Not found"));
+                    : Single.error(new NotFoundException(errorText));
         });
 
         String event = createEventWithData("updateString", myTestData.toString());
@@ -372,8 +375,8 @@ public class S3ClientJsTest extends JsTestBase {
                 .doOnSuccess(resp -> {
                     assertThat(resp, is(not(emptyOrNullString())));
                     var result = respToMap(resp);
-                    assertThat(result.get("bad").toString(), containsString(NotFoundException.class.getName()));
-                    assertThat(result.get("bad").toString(), containsString("message: \"Not found\""));
+                    assertThat(result.get("bad").toString(), containsString(NotFoundException.class.getSimpleName()));
+                    assertThat(result.get("bad").toString(), containsString(errorText));
                     assertThat(result.get("eTag"), is(putObjectResponse.eTag()));
                     assertThat(result.get("expiration"), is(putObjectResponse.expiration()));
                     assertThat(result.get("versionId"), is(putObjectResponse.versionId()));
@@ -427,9 +430,10 @@ public class S3ClientJsTest extends JsTestBase {
 
     @Test
     public void deleteObjectTest() {
+        String errorText = "Not found";
         PowerMockito.when(s3Client.deleteObject(any(), anyString())).thenAnswer(inv -> {
             String key = inv.getArgument(1);
-            return key.equals(eventKey) ? Single.just(true) : Single.error(new NotFoundException("Not found"));
+            return key.equals(eventKey) ? Single.just(true) : Single.error(new NotFoundException(errorText));
         });
 
         String event = createEventWithData("deleteObject", myTestData.toString());
@@ -438,8 +442,8 @@ public class S3ClientJsTest extends JsTestBase {
                     assertThat(resp, is(not(emptyOrNullString())));
                     var result = respToMap(resp);
                     assertThat(result.get("good"), is(true));
-                    assertThat(result.get("bad").toString(), containsString(NotFoundException.class.getName()));
-                    assertThat(result.get("bad").toString(), containsString("message: \"Not found\""));
+                    assertThat(result.get("bad").toString(), containsString(NotFoundException.class.getSimpleName()));
+                    assertThat(result.get("bad").toString(), containsString(errorText));
                 })
                 .test()
                 .assertNoErrors();
@@ -447,10 +451,11 @@ public class S3ClientJsTest extends JsTestBase {
 
     @Test
     public void deleteObjectsTest() {
+        String errorText = "Not found";
         PowerMockito.when(s3Client.deleteObjects(any(), anyList())).thenAnswer(inv -> {
             Object arg2 = inv.getArgument(1);
             String key = (String) ((List) arg2).get(0);
-            return key.equals(eventKey) ? Single.just(Lists.newArrayList(eventKey)) : Single.error(new NotFoundException("Not found"));
+            return key.equals(eventKey) ? Single.just(Lists.newArrayList(eventKey)) : Single.error(new NotFoundException(errorText));
         });
 
         String event = createEvent(List.of(
@@ -462,8 +467,8 @@ public class S3ClientJsTest extends JsTestBase {
                     assertThat(resp, is(not(emptyOrNullString())));
                     var result = respToMap(resp);
                     assertThat(result.get("good"), is(Lists.newArrayList(eventKey)));
-                    assertThat(result.get("bad").toString(), containsString(NotFoundException.class.getName()));
-                    assertThat(result.get("bad").toString(), containsString("message: \"Not found\""));
+                    assertThat(result.get("bad").toString(), containsString(NotFoundException.class.getSimpleName()));
+                    assertThat(result.get("bad").toString(), containsString(errorText));
                 })
                 .test()
                 .assertNoErrors();
@@ -471,13 +476,14 @@ public class S3ClientJsTest extends JsTestBase {
 
     @Test
     public void getPresignedTest() {
+        String errorText = "Not found";
         String presignedUrl = "https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com/dynamic/default/s3ClientAppRx-Tester/test-json-object?response-content-disposition=attachment%3B%20filename%3Dhello_world.txt&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20201106T170647Z&X-Amz-SignedHeaders=host&X-Amz-Expires=600&X-Amz-Credential=AKIA3NHCGESS7PZXS6WR%2F20201106%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Signature=3705c0ed13ea44de40a05ae4e81ebd8d2e5c2288e06749ec899749b2dc1bc9d2";
         byte[] bytes = myTestData.toString().getBytes(StandardCharsets.UTF_8);
 
         PowerMockito.when(s3Client.getPresignedUrl(any(), anyString(), anyInt(), any())).thenReturn(Single.just(presignedUrl));
         PowerMockito.when(s3Client.getPresignedObjectBytes(anyString())).thenAnswer(inv -> {
             String url = inv.getArgument(0);
-            return url.equals(presignedUrl) ? Single.just(bytes) : Single.error(new NotFoundException("Not Found"));
+            return url.equals(presignedUrl) ? Single.just(bytes) : Single.error(new NotFoundException(errorText));
         });
 
         JsS3Options s3Options = createS3Options().withCustomFilenameForDownload("hello.txt");

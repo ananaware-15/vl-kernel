@@ -264,7 +264,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         Maybe<JsonObject> action = getObjectMetadata(s3TypeEnum, keyRelative)
                 .filter(metadata -> hasAccess(keyRelative, metadata))
                 .switchIfEmpty(Maybe.empty())
-                .flatMap(metadata -> getModeledObjectInternal(s3TypeEnum, keyRelative))
+                .flatMap(metadata -> getModeledObjectInternal(s3TypeEnum, keyRelative).toMaybe())
                 .onErrorResumeNext(ex -> {
                     contextLogger.debug(String.format("Error when getting ModeledObject for key relative %s",
                             keyRelative), ex);
@@ -401,7 +401,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     if (exists) {
                         throw keyAlreadyExistsException(keyRelative);
                     }
-                    return putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject, false);
+                    return putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject, false, null);
                 })
                 .onErrorResumeNext(e -> {
                     contextLogger.error("Error in putModeledObject: {}", e.getMessage(), e);
@@ -477,8 +477,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
                     isValidSchemaIdAndVersionForUpdate(schemaId, schemaVersion, metadata);
                     return metadata;
-                }).flatMap(metadata -> {
-                    return putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject, true);
+                })
+                .flatMap(metadata -> getModeledObjectInternal(s3TypeEnum, keyRelative))
+                .flatMap(objectFromStore -> {
+                    return putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject, true, objectFromStore);
                 })
                 .onErrorResumeNext(e -> {
                     if (e instanceof NoSuchKeyException || e.getMessage().contains("NoSuchKeyException")) {
@@ -837,15 +839,15 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * @param keyRelative keyRelative
      * @return JsonObject
      */
-    private Maybe<JsonObject> getModeledObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
-        return getObjectInternal(s3TypeEnum, keyRelative).toMaybe()
-                .flatMap(getObjectResponse -> {
+    private Single<JsonObject> getModeledObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
+        return getObjectInternal(s3TypeEnum, keyRelative)
+                .map(getObjectResponse -> {
                     // access control
                     Map<String, String> metadata = getObjectResponse.response().metadata();
                     // construct and return the json object (with metadata and data)
                     JsonObject jsonObject = constructJsonObjectInternal(convertMetadataKeysToCamelCase(metadata),
                             getObjectResponse.asUtf8String());
-                    return Maybe.just(jsonObject);
+                    return jsonObject;
                 });
     }
 
@@ -862,7 +864,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             S3TypeEnum s3TypeEnum,
             String keyRelative,
             JsonObject jsonObject,
-            boolean update) throws WvClientException, BadRequestException {
+            boolean update,
+            JsonObject objectFromStore) throws WvClientException, BadRequestException {
 
         String fullKey = generateKey(s3TypeEnum, keyRelative);
         String schemaId = getSchemaIdFromJsonObject(jsonObject);
@@ -871,7 +874,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         AtomicReference<String> solutionId = new AtomicReference<>(null);
         AtomicReference<TLCustomizationCache.Customization> customization =
                 new AtomicReference<>(null);
-        AtomicReference<JsonObject> objectFromStore = new AtomicReference<>(null);
 
         // fetch schemas, models and business rules from MDM
         return getLatestCustomizationFromRedis(getSolutionId(), schemaId)
@@ -888,6 +890,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     Schema schema = schemaValidator.getSchema(schemaId, schemaVersion);
                     contextLogger.debug("s3AccessControl: schemaId: {}, schemaVersion: {}", schemaId, schemaVersion);
                     if (Objects.nonNull(schema) && Objects.nonNull(schema.getDataNode())
+                            && schema.getDataNode().get(PROPERTIES_NODE) != null
                             && schema.getDataNode().get(PROPERTIES_NODE).get(PROCESS_NETWORK_ID) != null) {
                         contextLogger.info("ProcessNetworkId is found in schema");
                         processNetworkIdExistsInSchema.set(true);
@@ -940,46 +943,39 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     // if an update operation check for PARTNER_NODE_ID & PROCESS_NETWORK_ID immutability
                     if (update) {
                         action = FactGenerator.Action.UPDATE;
-                        getModeledObjectInternal(s3TypeEnum, keyRelative)
-                                .map(objFromStore -> {
-                                    objectFromStore.set(objFromStore);
-                                    // throw an exception if the request has a different PARTNER_NODE_ID
-                                    String partnerNodeIdInRequest = jsonObject.getJsonObject("data")
-                                            .getString(PARTNER_NETWORK_NODE_ID);
-                                    String partnerNodeIdInObject = objFromStore
-                                            .getString(PARTNER_NETWORK_NODE_ID);
-                                    if (StringUtils.isNotEmpty(partnerNodeIdInRequest)
-                                            && StringUtils.isNotEmpty(partnerNodeIdInObject)
-                                            && !partnerNodeIdInRequest.equals(partnerNodeIdInObject)) {
-                                        return Single.error(new BadRequestException(PARTNER_NETWORK_NODE_ID
-                                                + " is immutable field and the value of this field has been set"
-                                                + " and cannot be updated"));
-                                    }
-                                    // throw an exception if the request has a different PROCESS_NETWORK_ID
-                                    String processNetworkIdInRequest = jsonObject
-                                            .getString(PROCESS_NETWORK_ID);
-                                    String processNetworkIdInObject = objFromStore
-                                            .getString(PROCESS_NETWORK_ID);
-                                    if (StringUtils.isNotEmpty(processNetworkIdInRequest)
-                                            && StringUtils.isNotEmpty(processNetworkIdInObject)
-                                            && !processNetworkIdInRequest.equals(processNetworkIdInObject)) {
-                                        return Single.error(new BadRequestException(PROCESS_NETWORK_ID
-                                                + " is immutable field and the value of this field has been set"
-                                                + " and cannot be updated"));
-                                    }
-                                    return objFromStore;
-                                });
+                        // throw an exception if the request has a different PARTNER_NODE_ID
+                        String partnerNodeIdInRequest = jsonObject.getJsonObject("data")
+                                .getString(PARTNER_NETWORK_NODE_ID);
+                        String partnerNodeIdInObject = objectFromStore
+                                .getString(PARTNER_NETWORK_NODE_ID);
+                        if (StringUtils.isNotEmpty(partnerNodeIdInRequest)
+                                && StringUtils.isNotEmpty(partnerNodeIdInObject)
+                                && !partnerNodeIdInRequest.equals(partnerNodeIdInObject)) {
+                            return Single.error(new BadRequestException(PARTNER_NETWORK_NODE_ID
+                                    + " is immutable field and the value of this field has been set"
+                                    + " and cannot be updated"));
+                        }
+                        // throw an exception if the request has a different PROCESS_NETWORK_ID
+                        String processNetworkIdInRequest = jsonObject
+                                .getString(PROCESS_NETWORK_ID);
+                        String processNetworkIdInObject = objectFromStore
+                                .getString(PROCESS_NETWORK_ID);
+                        if (StringUtils.isNotEmpty(processNetworkIdInRequest)
+                                && StringUtils.isNotEmpty(processNetworkIdInObject)
+                                && !processNetworkIdInRequest.equals(processNetworkIdInObject)) {
+                            return Single.error(new BadRequestException(PROCESS_NETWORK_ID
+                                    + " is immutable field and the value of this field has been set"
+                                    + " and cannot be updated"));
+                        }
                     }
                     // check if delta calculation is needed
                     if (isDeltaCalculationNeeded) {
                         // process the pipeline request -> perform business rule validation and fact generation
-                        return processPipelineRequest(fullKey, jsonObject, objectFromStore.get(), action,
+                        return processPipelineRequest(fullKey, jsonObject, objectFromStore, action,
                                 customization.get())
                                 .flatMap(contextPack -> {
-                                    var factMessage =
-                                            contextPack.getPipelineRequestContextList().stream().findFirst()
-                                                    .map(PipelineRequestContext::getDataMeshFactMessage)
-                                                    .orElse(null);
+                                    var factMessage = contextPack.getPipelineRequestContextList().stream().findFirst()
+                                            .map(PipelineRequestContext::getDataMeshFactMessage).orElse(null);
                                     if (isFactGenerationDisabled() || factMessage == null) {
                                         contextLogger.info("Fact generation is disabled or fact message is null");
                                         return putObjectInternal(s3TypeEnum, keyRelative, bytes,
@@ -1097,7 +1093,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         AtomicReference<TLCustomizationCache.Customization> customization =
                 new AtomicReference<>(null);
 
-        return getModeledObjectInternal(s3TypeEnum, keyRelative).toSingle().flatMap(objectFromS3 -> {
+        return getModeledObjectInternal(s3TypeEnum, keyRelative).flatMap(objectFromS3 -> {
             objectFromStore.set(objectFromS3);
             String schemaId = getSchemaIdFromJsonObject(objectFromStore.get());
             // fetch schemas, models and business rules from MDM

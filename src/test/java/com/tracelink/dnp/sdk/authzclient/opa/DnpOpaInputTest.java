@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.authzclient.opa;
 
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.Test;
@@ -71,17 +72,62 @@ public class DnpOpaInputTest {
                     "}";
 
     @Test
-    public void hasPrometheusAsOwner() {
+    public void appOwnedByPrometheus() {
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2();
         headers.withFromMethod("olymtest03:eventgateway:events:v1");
         headers.withContextualOwner("55555efa-80c0-11ea-90af-0242ac110018");
         DnpOpaInput input = DnpOpaInput.generate(JsonObject.fromJson(authzToken).get(), headers, Map.of());
-        assertFalse(input.hasPrometheusAsOwner());
+        assertFalse(input.isAppOwnedByPrometheus());
 
         JsonObject tokenWithPrometheusOwner = JsonObject.fromJson(authzToken).get();
         headers.getContext().withOwnerId("00000000-0000-0000-0000-000000000000");
         DnpOpaInput input2 = DnpOpaInput.generate(tokenWithPrometheusOwner, headers, Map.of());
-        assertTrue(input2.hasPrometheusAsOwner());
+        assertTrue(input2.isAppOwnedByPrometheus());
+    }
+
+    @Test
+    public void userBelongsToPrometheusCompany(){
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2();
+        headers.withFromMethod("olymtest03:eventgateway:events:v1");
+        headers.withContextualOwner("55555efa-80c0-11ea-90af-0242ac110018");
+        JsonObject authzTokenJson1 = new JsonObject();
+        JsonArray companies1 = new JsonArray();
+        JsonObject company1 = new JsonObject();
+        company1.put("name","PROMETHEUS_APPLICATION");
+        company1.put("networkNodeId","00000000-0000-0000-0000-000000000000");
+        companies1.add(company1);
+        authzTokenJson1.put("CompanyMemberships",companies1);
+        DnpOpaInput input = DnpOpaInput.generate(authzTokenJson1, headers, Map.of());
+        assertTrue(input.userBelongsToPrometheusCompany());
+
+
+        JsonObject authzTokenJson2 = new JsonObject();
+        JsonArray companies2 = new JsonArray();
+        JsonObject company2 = new JsonObject();
+        company2.put("name","NON_PROMETHEUS_APPLICATION");
+        company2.put("networkNodeId","00000000-0000-0000-0000-000000000001");
+        companies2.add(company2);
+        authzTokenJson2.put("CompanyMemberships",companies2);
+        DnpOpaInput input2 = DnpOpaInput.generate(authzTokenJson2, headers, Map.of());
+        assertFalse(input2.userBelongsToPrometheusCompany());
+
+        JsonObject authzTokenJson3 = new JsonObject();
+        DnpOpaInput input3 = DnpOpaInput.generate(authzTokenJson3, headers, Map.of());
+        assertFalse(input3.userBelongsToPrometheusCompany());
+
+        JsonObject authzTokenJson4 = new JsonObject();
+        JsonArray companies4 = new JsonArray();
+        authzTokenJson4.put("CompanyMemberships",companies4);
+        DnpOpaInput input4 = DnpOpaInput.generate(authzTokenJson4, headers, Map.of());
+        assertFalse(input4.userBelongsToPrometheusCompany());
+
+        JsonObject authzTokenJson5 = new JsonObject();
+        JsonArray companies5 = new JsonArray();
+        JsonObject company5 = new JsonObject();
+        companies5.add(company5);
+        authzTokenJson5.put("CompanyMemberships",companies5);
+        DnpOpaInput input5 = DnpOpaInput.generate(authzTokenJson5, headers, Map.of());
+        assertFalse(input5.userBelongsToPrometheusCompany());
     }
 
     @Test

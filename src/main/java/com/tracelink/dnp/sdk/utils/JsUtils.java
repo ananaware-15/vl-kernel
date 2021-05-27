@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.utils;
 
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.models.js.OpusModuleDefinition;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -17,10 +18,13 @@ import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import java.io.File;
 import java.nio.charset.Charset;
 import java.util.AbstractMap;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.graal.ESModuleIO.adaptSource;
@@ -119,6 +123,44 @@ public class JsUtils {
                 .buildLiteral();
     }
 
+    /**
+     * Convert a JavaScript Error into a Java Throwable.
+     *
+     * @param value - Value from JavaScript
+     * @return Throwable
+     */
+    public static Throwable jsErrorToException(Value value) {
+        String name = value.getMember("name").asString();
+        String message = value.getMember("message").asString();
+        Throwable throwable = ErrorHandlingUtils.mapException(name, message)
+                .orElse(new BadRequestException(StringUtils.defaultIfEmpty(message, name)));
+
+        // May also have a stack trace - if so add it to the Java Throwable
+        String stack = Try.ofNullable(value.getMember("stack"))
+                .map(Value::asString)
+                .orElse("");
+
+        addJsStackToThrowable(stack, throwable);
+        return throwable;
+    }
+
+    /**
+     * Add the JavaScript stack trace to the Throwable.
+     *
+     * @param stack     - JavaScript Error stack
+     * @param throwable - Throwable to update
+     */
+    public static void addJsStackToThrowable(String stack, Throwable throwable) {
+        Try.ofNullable(stack)
+                .filter(StringUtils::isNotEmpty)
+                .map(stk -> stk.split("\n"))
+                .map(stk -> Arrays.stream(stk)
+                        .skip(1)
+                        .map(JsUtils::parseStrackTraceElement)
+                        .collect(Collectors.toList()))
+                .onSuccess(elems -> throwable.setStackTrace(elems.toArray(new StackTraceElement[0])));
+    }
+
     @SuppressWarnings("unchecked")
     private static Object wrapObject(Object object) {
         if (object instanceof Map) {
@@ -142,5 +184,47 @@ public class JsUtils {
         } else {
             return object;
         }
+    }
+
+    private static final Pattern STACKTRACE_METHOD =
+            Pattern.compile("\\s*at (.+) \\(([\\/\\w\\-\\.\\$]+):(\\d+):(\\d+)\\)");
+    private static final Pattern STACKTRACE_NO_METHOD =
+            Pattern.compile("\\s*at ([\\/\\w\\-\\.\\$]+):(\\d+):(\\d+)");
+
+    private static StackTraceElement parseStrackTraceElement(String element) {
+        String methodName = "<lambda>";
+        String filename = "";
+        int lineNumber = 0;
+
+        Matcher matcher = STACKTRACE_METHOD.matcher(element);
+        if (matcher.find()) {
+            methodName = matcher.group(1);
+            filename = matcher.group(2);
+            try {
+                lineNumber = Integer.parseInt(matcher.group(3));
+            } catch (NumberFormatException e) {
+                // we couldn't parse it...
+                lineNumber = -1;
+            }
+        } else {
+            matcher = STACKTRACE_NO_METHOD.matcher(element);
+            if (matcher.find()) {
+                filename = matcher.group(1);
+                try {
+                    lineNumber = Integer.parseInt(matcher.group(2));
+                } catch (NumberFormatException e) {
+                    // we couldn't parse it...
+                    lineNumber = -1;
+                }
+            }
+        }
+
+        String[] parts = filename.split("/");
+        String className = parts[parts.length - 1];
+        if (className.endsWith(".js")) {
+            className = className.substring(0, className.length() - 3);
+        }
+
+        return new StackTraceElement(StringUtils.defaultIfEmpty(className, "<js>"), methodName, filename, lineNumber);
     }
 }

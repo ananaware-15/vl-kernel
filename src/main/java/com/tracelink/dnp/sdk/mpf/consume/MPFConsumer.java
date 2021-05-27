@@ -82,6 +82,8 @@ public class MPFConsumer {
     private Observable<KafkaConsumerRecord> consumerRecordObservable;
     private final String errorMessageType;
     private final MPFContextReqsCarrier contextReqs;
+    private static final int MAX_PROCESSING_TIME_DEFAULT = 1;
+    private static final int MS_PER_MIN = 60 * 1000;
 
     /**
      * Constructor for MPFConsumer
@@ -134,6 +136,11 @@ public class MPFConsumer {
                     .withGroupId(config.getConsumerGroupName())
                     .withIsLocal(PropertiesUtils.isLocal())
                     .withIsolationLevel(TLKafkaConsumerConfig.TLKafkaConsumerIsolationLevel.READ_COMMITTED)
+                    .withMaxPollIntervalMs(
+                            (config.maxMessageProcessingTimeInMins > 0
+                                    ? config.maxMessageProcessingTimeInMins
+                                    : MAX_PROCESSING_TIME_DEFAULT)
+                                    * MS_PER_MIN)
                     .build();
 
             Map<String, String> consumerConfigs = kafkaConsumerConfig.toMap();
@@ -564,10 +571,12 @@ public class MPFConsumer {
                                                String messageServiceName, MPFHeaderInternal mpfHeader) {
         String messageType = mpfHeader.getInputMessageType();
         String appName = moduleContext.getAppName();
-        String owner = dnpMessageHeaderInternal.getOwnerId();
+        String owner = dnpMessageHeaderInternal.getContextualOwner();
         boolean isDecider = DeciderMessageUtils.isDeciderMessageClass(mpfHeader.getMessageClass());
 
-        return prefixLookupManager.getMsgHandlerPrefix(appName, owner, messageServiceName, messageType, isDecider)
+        return PropertiesUtils.disableRouting()
+                ? Single.just(StringUtils.joinWith(":", messageServiceName, messageType))
+                : prefixLookupManager.getMsgHandlerPrefix(appName, owner, messageServiceName, messageType, isDecider)
                 .onErrorResumeNext(err -> {
                     // If the owner is already "00000000-0000-0000-0000-000000000000", stop for the further lookup
                     if (owner.equalsIgnoreCase(GlobalConstants.PROMETHEUS_OWNER_ID)) {
@@ -622,7 +631,9 @@ public class MPFConsumer {
      */
     Single<Pair<MessageInternal, TLMessageProcessor>> updateOwnerId(MessageInternal message,
                                                                     TLMessageProcessor processor) {
-        return prefixLookupManager.getMsgHandlerPrefix(
+        return PropertiesUtils.disableRouting()
+                ? Single.just(Pair.of(message, processor))
+                : prefixLookupManager.getMsgHandlerPrefix(
                 moduleContext.getAppName(),
                 message.getDnpMessageHeaderInternal().getOwnerId(),
                 ((DnpBaseMessageProcessor) processor).getMessageService(),

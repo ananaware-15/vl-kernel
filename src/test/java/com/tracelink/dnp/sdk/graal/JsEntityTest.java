@@ -9,7 +9,6 @@ import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
-import org.graalvm.polyglot.TypeLiteral;
 import org.graalvm.polyglot.Value;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -29,7 +28,6 @@ import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
-import static org.hamcrest.Matchers.startsWith;
 import static org.junit.Assert.assertThat;
 
 @RunWith(PowerMockRunner.class)
@@ -74,7 +72,7 @@ public class JsEntityTest extends JsTestBase {
         jsEntity.asyncExecute(ContextPoolHelper.getGraalContextPoolForHandler(), dnpContextJs, funcName, event)
                 .doOnError(ex -> {
                     assertThat(ex, is(instanceOf(BadRequestException.class)));
-                    assertThat(ex.getMessage(), startsWith("JavaScript error 'Error: fail'"));
+                    assertThat(ex.getMessage(), is(msg));
                 })
                 .test()
                 .assertError(BadRequestException.class);
@@ -93,7 +91,7 @@ public class JsEntityTest extends JsTestBase {
         jsEntity.asyncExecute(ContextPoolHelper.getGraalContextPoolForHandler(), dnpContextJs, funcName, event)
                 .doOnError(ex -> {
                     assertThat(ex, is(instanceOf(BadRequestException.class)));
-                    assertThat(ex.getMessage(), startsWith("JavaScript error 'Error: reject'"));
+                    assertThat(ex.getMessage(), is(msg));
                 })
                 .test()
                 .assertError(BadRequestException.class);
@@ -151,8 +149,5 @@ public class JsEntityTest extends JsTestBase {
                 .flatMap(Json::encode)
                 .map(JsUtils::wrapObjectForJavaScript)
                 .getOrElseGet(ex -> Value.asValue(message));
-    }
-
-    public static class MapType extends TypeLiteral<Map<String, Object>> {
     }
 }

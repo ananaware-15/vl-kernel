@@ -1,6 +1,10 @@
 package com.tracelink.dnp.sdk.utils;
 
+import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.sdk.context.js.JsError;
+import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.models.js.OpusModuleDefinition;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -13,7 +17,6 @@ import org.graalvm.polyglot.Source;
 import org.graalvm.polyglot.Value;
 import org.graalvm.polyglot.proxy.ProxyArray;
 import org.graalvm.polyglot.proxy.ProxyObject;
-import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 
 import java.io.File;
 import java.nio.charset.Charset;
@@ -35,6 +38,28 @@ public class JsUtils {
     public static final String LANG = "js";
     public static final String CODE_NAME = "TL_JS_SOURCE_CODE";
     public static String JS_DIRECTORY = EnvironmentUtils.getValue("JS_DIRECTORY", "./build/output/js");
+
+    // Source code template for creating an Error using the Tracelink common library errors
+    private static final String SOURCE_TEMPLATE = ""
+            + "const Errors = require('@tracelink/lib-commons/errors');\n"
+            + "\n"
+            + "function createError() {\n"
+            + "    let err;\n"
+            + "    try {\n"
+            + "        err = new Errors.#NAME#(`#MESSAGE#`);\n"
+            + "    } catch {\n"
+            + "        err = new Error(`#MESSAGE#`);\n"
+            + "    }\n"
+            + "    err.stack = `#STACK#`;\n"
+            + "    return err;\n"
+            + "}";
+
+    // Source template for creating a generic JavaScript Error
+    private static final String ERROR_TEMPLATE = ""
+            + "let err;\n"
+            + "err = new Error(`#MESSAGE#`);\n"
+            + "err.stack = `#STACK#`;\n"
+            + "err;";
 
     /**
      * Wrap a native Java object for access in JavaScript.
@@ -120,6 +145,7 @@ public class JsUtils {
         var code = adaptSource(sourceCode, Collections.singletonList(funcName)).orElse("");
         return Source.newBuilder(JsUtils.LANG, code, CODE_NAME)
                 .cached(false)
+                .internal(true)
                 .buildLiteral();
     }
 
@@ -159,6 +185,46 @@ public class JsUtils {
                         .map(JsUtils::parseStrackTraceElement)
                         .collect(Collectors.toList()))
                 .onSuccess(elems -> throwable.setStackTrace(elems.toArray(new StackTraceElement[0])));
+    }
+
+    /**
+     * Convert a Java Exception into a JavaScript Error.
+     *
+     * @param context - Graal context
+     * @param logger  - Logger
+     * @param ex      - Exception to map
+     * @return Graal {@code Value} that is the Error
+     */
+    public static Value javaExceptionToError(GraalContext context,
+                                             ContextLogger logger,
+                                             Throwable ex) {
+        logger.error("JsJava: Java call failed", ex);
+        JsError jsError = new JsError(ex);
+        Value value;
+
+        try {
+            String sourceCode = SOURCE_TEMPLATE
+                    .replaceAll("#NAME#", jsError.getName().replace("Exception", "Error"))
+                    .replaceAll("#MESSAGE#", jsError.getMessage())
+                    .replace("#STACK#", jsError.getStack());
+
+            Source source = toUncachedSource(sourceCode, "createError");
+            Value mainFile = context.eval(source);
+            value = mainFile.getMember("createError").execute();
+        } catch (Exception exception) {
+            logger.warn("Failed to create detailed JS Error", exception);
+
+            // Most likely failed because '@tracelink/lib-commons/errors' was not found,
+            // so instead create a generic Error
+            String errSource = ERROR_TEMPLATE
+                    .replace("#NAME#", jsError.getName().replace("Exception", "Error"))
+                    .replaceAll("#MESSAGE#", jsError.getMessage())
+                    .replace("#STACK#", jsError.getStack());
+
+            value = context.getContext().eval(JsUtils.LANG, errSource);
+        }
+
+        return value;
     }
 
     @SuppressWarnings("unchecked")

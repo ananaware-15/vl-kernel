@@ -270,10 +270,14 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         }
 
         // default values
+        String keyMarker = null;
         String versionIdMarker = null;
         int maxKeysToList = 1000;
 
         if (Objects.nonNull(s3Options)) {
+            if (Objects.nonNull(s3Options.getKeyMarker())) {
+                keyMarker = s3Options.getKeyMarker();
+            }
             if (Objects.nonNull(s3Options.getVersionIdMarker())) {
                 versionIdMarker = s3Options.getVersionIdMarker();
             }
@@ -283,8 +287,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             }
         }
 
-        Maybe<ListObjectVersionsResponse> action = listObjectVersionsInternal(s3TypeEnum, keyRelative, versionIdMarker,
-                maxKeysToList);
+        Maybe<ListObjectVersionsResponse> action = listObjectVersionsInternal(s3TypeEnum, keyRelative,
+                keyMarker, versionIdMarker, maxKeysToList);
         return wrapInMetricsMaybe(action, S3MetricsEnum.LIST_OBJECT_VERSIONS);
     }
 

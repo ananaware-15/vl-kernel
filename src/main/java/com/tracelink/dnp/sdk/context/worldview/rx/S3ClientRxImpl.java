@@ -269,7 +269,22 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             return Maybe.error(emptyKeyRelativeException());
         }
 
-        Maybe<ListObjectVersionsResponse> action = listObjectVersionsInternal(s3TypeEnum, keyRelative, s3Options);
+        // default values
+        String versionIdMarker = null;
+        int maxKeysToList = 1000;
+
+        if (Objects.nonNull(s3Options)) {
+            if (Objects.nonNull(s3Options.getVersionIdMarker())) {
+                versionIdMarker = s3Options.getVersionIdMarker();
+            }
+            int maxKeys = s3Options.getMaxKeysToList();
+            if (maxKeys > 0 && maxKeys <= 1000) {
+                maxKeysToList = maxKeys;
+            }
+        }
+
+        Maybe<ListObjectVersionsResponse> action = listObjectVersionsInternal(s3TypeEnum, keyRelative, versionIdMarker,
+                maxKeysToList);
         return wrapInMetricsMaybe(action, S3MetricsEnum.LIST_OBJECT_VERSIONS);
     }
 

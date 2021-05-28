@@ -635,6 +635,71 @@ public class S3ClientJs {
     }
 
     /**
+     * Used to fetch versions and delete markers associated with the object.
+     *
+     * @param s3Type            - S3 compartment type
+     * @param keyRelative       - Message specific suffix string to be appended to keyPrefix
+     * @return An object containing the information returned by Amazon S3
+     */
+    @JsFunction(description = "Returns versions and delete markers associated with the object",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "s3Type",
+                            description = "S3 compartment type"),
+                    @JsParameter(type = String.class,
+                            name = "keyRelative",
+                            description = "Message specific suffix string to be appended to keyPrefix"),
+                    @JsParameter(type = String.class,
+                            name = "continuationToken",
+                            description = "The AWS S3 metadata field representing the next page of results")
+            },
+            returnType = @JsReturnType(type = JsListObjectsResponse.class,
+                    description = "An object containing the information returned by Amazon S3"))
+    @HostAccess.Export
+    public Value listObjectVersions(String s3Type, String keyRelative) {
+        return listObjectVersions(s3Type, keyRelative, null);
+    }
+
+    /**
+     * Used to fetch versions and delete markers associated with the object.
+     *
+     * @param s3Type            - S3 compartment type
+     * @param keyRelative       - Message specific suffix string to be appended to keyPrefix
+     * @param s3Options         - Specific S3Options about the object
+     * @return An object containing the information returned by Amazon S3
+     */
+    @JsFunction(description = "Returns versions and delete markers associated with the object",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "s3Type",
+                            description = "S3 compartment type"),
+                    @JsParameter(type = String.class,
+                            name = "keyRelative",
+                            description = "Message specific suffix string to be appended to keyPrefix"),
+                    @JsParameter(type = String.class,
+                            name = "continuationToken",
+                            description = "The AWS S3 metadata field representing the next page of results"),
+                    @JsParameter(type = JsS3Options.class,
+                            name = "jsS3Options",
+                            description = "Specific S3Options about the object to be uploaded")
+            },
+            returnType = @JsReturnType(type = JsListObjectsResponse.class,
+                    description = "An object containing the information returned by Amazon S3"))
+    @HostAccess.Export
+    public Value listObjectVersions(String s3Type,
+                                        String keyRelative,
+                                        JsonObject s3Options) {
+        S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
+        var result = delegate.listObjectVersions(s3TypeEnum,
+                keyRelative,
+                JsS3Options.toS3Options(s3Options))
+                .map(JsListObjectVersionsResponse::fromAwsResponse)
+                .defaultIfEmpty(new JsListObjectVersionsResponse())
+                .flatMapSingle(resp -> Single.fromCallable(() -> resp));
+        return jsJava.toPromiseJson(result);
+    }
+
+    /**
      * Delete an object from S3.
      *
      * @param s3Type      - S3 compartment type

@@ -16,6 +16,7 @@ public class JsS3Options {
     private String customFilenameForDownload;
     private String versionId;
     private List<String> versionIds;
+    private String keyMarker;
     private String versionIdMarker;
 
     /**
@@ -81,13 +82,26 @@ public class JsS3Options {
     @JsProperty(type = GenericTLObject.class,
             name = "versionIds",
             description = "versionIds of objects to be passed when dealing with versioned objects.")
-    @JsonProperty("versionId")
+    @JsonProperty("versionIds")
     public List<String> getVersionIds() {
         return versionIds;
     }
 
     public JsS3Options withVersionIds(List<String> versionIds) {
         this.versionIds = versionIds;
+        return this;
+    }
+
+    @JsProperty(type = String.class,
+            name = "keyMarker",
+            description = "the keyRelative to start listing from in listObjectVersions API.")
+    @JsonProperty("keyMarker")
+    public String getKeyMarker() {
+        return keyMarker;
+    }
+
+    public JsS3Options withKeyMarker(String keyMarker) {
+        this.keyMarker = keyMarker;
         return this;
     }
 

@@ -36,7 +36,9 @@ import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CompletedPart;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.services.s3.model.ListObjectVersionsResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
+import software.amazon.awssdk.services.s3.model.ObjectVersion;
 import software.amazon.awssdk.services.s3.model.Owner;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.RequestCharged;
@@ -58,6 +60,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
@@ -103,7 +106,7 @@ public class S3ClientJsTest extends JsTestBase {
     public void doesObjectExistTest() {
         PowerMockito.when(s3Client.doesObjectExist(any(), anyString())).thenReturn(Single.just(true));
 
-        String event = createEventWithData("doesObjectExist", myTestData);
+        String event = createEvent("doesObjectExist");
         jsEntity.asyncExecute(event)
                 .doOnSuccess(resp -> {
                     assertThat(resp, is(not(emptyOrNullString())));
@@ -421,8 +424,35 @@ public class S3ClientJsTest extends JsTestBase {
 
                     var initial = respToMap(result.get("initial").toString());
                     var next = respToMap(result.get("next").toString());
-                    compare(initial, response1);
-                    compare(next, response2);
+                    compareListObjectsV2Response(initial, response1);
+                    compareListObjectsV2Response(next, response2);
+                })
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void listObjectVersionsTest() {
+        ListObjectVersionsResponse response = createListObjectVersionsResponse();
+        PowerMockito.when(s3Client.listObjectVersions(any(), anyString(), any())).thenAnswer(inv -> {
+            String key = inv.getArgument(1);
+            return key.equals(eventKey)
+                    ? Maybe.just(response)
+                    : Maybe.empty();
+        });
+
+        JsS3Options s3Options = createS3Options();
+
+        String event = createEvent("listObjectVersions",
+                Pair.of("s3Options", s3Options));
+        jsEntity.asyncExecute(event)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    assertThat(result.get("good"), is(not(nullValue())));
+                    assertThat(result.get("good").toString(), is(not(emptyOrNullString())));
+                    var good = respToMap(result.get("good").toString());
+                    compareListObjectVersionsResponse(good, response);
                 })
                 .test()
                 .assertNoErrors();
@@ -811,6 +841,35 @@ public class S3ClientJsTest extends JsTestBase {
                 .build();
     }
 
+    private ListObjectVersionsResponse createListObjectVersionsResponse() {
+        List<ObjectVersion> versions = IntStream.range(0, 3)
+                .mapToObj(i -> ObjectVersion.builder()
+                        .isLatest(true)
+                        .versionId(uuid())
+                        .key("key-" + i)
+                        .lastModified(Instant.now())
+                        .eTag("tag-" + i)
+                        .size(50L)
+                        .storageClass("storageClass")
+                        .owner(Owner.builder().id(uuid()).displayName("Me-" + i).build())
+                        .build())
+                .collect(Collectors.toList());
+
+        return ListObjectVersionsResponse.builder()
+                .isTruncated(true)
+                .versions(versions)
+                .maxKeys(100)
+                .delimiter("/")
+                .name("my-stuff")
+                .commonPrefixes(CommonPrefix.builder().prefix("commonPrefix").build())
+                .encodingType("application/json")
+                .versionIdMarker(uuid())
+                .keyMarker(uuid())
+                .nextKeyMarker(uuid())
+                .nextVersionIdMarker(uuid())
+                .build();
+    }
+
     private CreateMultipartUploadResponse createMultipartUploadResponse() {
         return CreateMultipartUploadResponse.builder()
                 .abortDate(Instant.now())
@@ -829,10 +888,14 @@ public class S3ClientJsTest extends JsTestBase {
         return new JsS3Options()
                 .withMaxKeysToList(10)
                 .withMetadataForUnmodeledObject(Map.of("f1", "v1"))
-                .withCustomFilenameForDownload("test-file-name");
+                .withCustomFilenameForDownload("test-file-name")
+                .withVersionId("versionId")
+                .withVersionIds(List.of("versionId"))
+                .withKeyMarker("keyMarker")
+                .withVersionIdMarker("versionIdMarker");
     }
 
-    private void compare(Map<String, Object> map, ListObjectsV2Response response) {
+    private void compareListObjectsV2Response(Map<String, Object> map, ListObjectsV2Response response) {
         assertThat(map.get("isTruncated"), is(response.isTruncated()));
         assertThat(map.get("name"), is(response.name()));
         assertThat(map.get("prefix"), is(response.prefix()));
@@ -858,7 +921,45 @@ public class S3ClientJsTest extends JsTestBase {
                 .map(Try::get)
                 .collect(Collectors.toList());
         assertThat(map.get("contents"), is(contents));
+    }
 
+    private void compareListObjectVersionsResponse(Map<String, Object> map, ListObjectVersionsResponse response) {
+        assertThat(map.get("isTruncated"), is(response.isTruncated()));
+        assertThat(map.get("name"), is(response.name()));
+        assertThat(map.get("prefix"), is(response.prefix()));
+        assertThat(map.get("delimiter"), is(response.delimiter()));
+        assertThat(map.get("maxKeys"), is(response.maxKeys()));
+        assertThat(map.get("encodingType"), is(response.encodingTypeAsString()));
+        assertThat(map.get("keyMarker"), is(response.keyMarker()));
+        assertThat(map.get("nextKeyMarker"), is(response.nextKeyMarker()));
+        assertThat(map.get("versionIdMarker"), is(response.versionIdMarker()));
+        assertThat(map.get("nextVersionIdMarker"), is(response.nextVersionIdMarker()));
+
+        List<String> commonPrefixes = response.commonPrefixes().stream()
+                .map(CommonPrefix::prefix).collect(Collectors.toList());
+        assertThat(map.get("commonPrefixes"), is(commonPrefixes));
+
+        List<Map<String, Object>> versions = response.versions().stream()
+                .map(JsObjectVersion::fromAwsResponse)
+                .map(Json::encode)
+                .filter(Try::isSuccess)
+                .map(Try::get)
+                .map(json -> Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT))
+                .filter(Try::isSuccess)
+                .map(Try::get)
+                .collect(Collectors.toList());
+        assertThat(map.get("versions"), is(versions));
+
+        List<Map<String, Object>> deleteMarkers = response.deleteMarkers().stream()
+                .map(JsDeleteMarkerEntry::fromAwsResponse)
+                .map(Json::encode)
+                .filter(Try::isSuccess)
+                .map(Try::get)
+                .map(json -> Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT))
+                .filter(Try::isSuccess)
+                .map(Try::get)
+                .collect(Collectors.toList());
+        assertThat(map.get("deleteMarkers"), is(deleteMarkers));
     }
 
     private Map<String, Object> respToMap(String resp) {

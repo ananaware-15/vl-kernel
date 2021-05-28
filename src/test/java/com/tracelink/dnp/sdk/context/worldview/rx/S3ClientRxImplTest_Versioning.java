@@ -293,66 +293,59 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                 .test().awaitCount(1);
     }
 
-//    @Test
-//    public void testPutAndUpdateModeledObjectAndListObjectVersionsWithVersionIdMarker() throws Exception {
-//
-//        // mock metadata for a modeled object
-//        mockMetadataForAModeledObject();
-//
-//        // add a test modeled json object
-//        String testKey = "testPutAndUpdateModeledObjectAndListObjectVersionsWithVersionIdMarker";
-//        JsonObject jsonObject1 = getTestModeledObject();
-//        JsonObject jsonObject2 = getTestModeledObject2();
-//
-//        List<String> versionIds = new ArrayList<>();
-//
-//        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObject1, S3Options.builder().build())
-//                .map(putObjectResponse -> {
-//                    // v1 of the object is created
-//                    Assert.assertNotNull(putObjectResponse);
-//                    Assert.assertNotNull(putObjectResponse.versionId());
-//                    versionIds.add(putObjectResponse.versionId());
-//                    return s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObject2).blockingGet();
-//                })
-//                .map(updateObjectResponse1 -> {
-//                    // v2 of the object is created
-//                    Assert.assertNotNull(updateObjectResponse1);
-//                    Assert.assertNotNull(updateObjectResponse1.versionId());
-//                    versionIds.add(updateObjectResponse1.versionId());
-//                    return s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObject1).blockingGet();
-//                })
-//                .map(updateObjectResponse2 -> {
-//                    // v3 of the object is created
-//                    Assert.assertNotNull(updateObjectResponse2);
-//                    Assert.assertNotNull(updateObjectResponse2.versionId());
-//                    versionIds.add(updateObjectResponse2.versionId());
-//                    return s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObject2).blockingGet();
-//                })
-//                .map(updateObjectResponse3 -> {
-//                    // v4 of the object is created
-//                    Assert.assertNotNull(updateObjectResponse3);
-//                    Assert.assertNotNull(updateObjectResponse3.versionId());
-//                    versionIds.add(updateObjectResponse3.versionId());
-//                    // now list versions starting from v2 onwards
-//                    S3Options s3Options = S3Options.builder().withVersionIdMarker(versionIds.get(2)).build();
-//                    return s3ClientRxUnderTest.listObjectVersions(S3TypeEnum.VERSIONED, testKey, s3Options);
-//                })
-//                .map(listObjectVersionsResponseMaybe -> {
-//                    Assert.assertFalse(listObjectVersionsResponseMaybe.isEmpty().blockingGet());
-//                    return listObjectVersionsResponseMaybe.blockingGet();
-//                })
-//                .map(listObjectVersionsResponse -> {
-//                    Assert.assertNotNull(listObjectVersionsResponse);
-//                    Assert.assertNotNull(listObjectVersionsResponse.versions());
-//                    // expecting only 2 versionIds instead 4 as we've asked the API to list the versions from v2 onwards
-//                    Assert.assertEquals(2, listObjectVersionsResponse.versions().size());
-//                    return listObjectVersionsResponse;
-//                })
-//                .doOnError(throwable -> {
-//                    Assert.fail("Should not have failed");
-//                })
-//                .test().awaitCount(1);
-//    }
+    @Test
+    public void testPutAndUpdateModeledObjectAndListObjectVersionsWithVersionIdMarker() throws Exception {
+
+        // mock metadata for a modeled object
+        mockMetadataForAModeledObject();
+
+        // add a test modeled json object
+        String testKeyPrefix = "testPutAndUpdateModeledObjectAndListObjectVersionsWithVersionIdMarker";
+        JsonObject jsonObject1 = getTestModeledObject();
+        JsonObject jsonObject2 = getTestModeledObject2();
+
+        List<String> versionIds = new ArrayList<>();
+
+        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.VERSIONED, testKeyPrefix + "/1", jsonObject1, S3Options.builder().build())
+                .map(putObjectResponse -> {
+                    Assert.assertNotNull(putObjectResponse);
+                    Assert.assertNotNull(putObjectResponse.versionId());
+                    versionIds.add(putObjectResponse.versionId());
+                    return s3ClientRxUnderTest.putModeledObject(S3TypeEnum.VERSIONED, testKeyPrefix + "/2", jsonObject1).blockingGet();
+                })
+                .map(updateObjectResponse1 -> {
+                    Assert.assertNotNull(updateObjectResponse1);
+                    Assert.assertNotNull(updateObjectResponse1.versionId());
+                    versionIds.add(updateObjectResponse1.versionId());
+                    return s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.VERSIONED, testKeyPrefix + "/1", jsonObject2).blockingGet();
+                })
+                .map(updateObjectResponse2 -> {
+                    Assert.assertNotNull(updateObjectResponse2);
+                    Assert.assertNotNull(updateObjectResponse2.versionId());
+                    versionIds.add(updateObjectResponse2.versionId());
+                    return s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.VERSIONED, testKeyPrefix + "/2", jsonObject2).blockingGet();
+                })
+                .map(updateObjectResponse3 -> {
+                    Assert.assertNotNull(updateObjectResponse3);
+                    Assert.assertNotNull(updateObjectResponse3.versionId());
+                    versionIds.add(updateObjectResponse3.versionId());
+                    return s3ClientRxUnderTest.listObjectVersions(S3TypeEnum.VERSIONED, testKeyPrefix);
+                })
+                .map(listObjectVersionsResponseMaybe -> {
+                    Assert.assertFalse(listObjectVersionsResponseMaybe.isEmpty().blockingGet());
+                    return listObjectVersionsResponseMaybe.blockingGet();
+                })
+                .map(listObjectVersionsResponse -> {
+                    Assert.assertNotNull(listObjectVersionsResponse);
+                    Assert.assertNotNull(listObjectVersionsResponse.versions());
+                    Assert.assertEquals(4, listObjectVersionsResponse.versions().size());
+                    return listObjectVersionsResponse;
+                })
+                .doOnError(throwable -> {
+                    Assert.fail("Should not have failed");
+                })
+                .test().awaitCount(1);
+    }
 
     // helpers
     public static JsonObject getTestModeledObject() {

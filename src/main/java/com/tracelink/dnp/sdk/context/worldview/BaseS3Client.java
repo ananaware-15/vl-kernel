@@ -913,20 +913,24 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      *
      * @param s3TypeEnum  s3TypeEnum
      * @param keyRelative keyRelative
-     * @param s3Options   s3Options
+     * @param versionIdMarker   versionIdMarker
+     * @param maxKeys   maxKeys
      * @return {@code Maybe<ListObjectVersionsResponse>}
      */
     protected Maybe<ListObjectVersionsResponse> listObjectVersionsInternal(
             S3TypeEnum s3TypeEnum,
             String keyRelative,
-            S3Options s3Options) {
+            String versionIdMarker,
+            int maxKeys) {
 
         ListObjectVersionsRequest.Builder builder = ListObjectVersionsRequest.builder()
                 .bucket(getBucketByType(s3TypeEnum))
-                .prefix(generateKey(s3TypeEnum, keyRelative));
+                .prefix(generateKey(s3TypeEnum, keyRelative))
+                .delimiter(null)
+                .maxKeys(maxKeys);
 
-        if (Objects.nonNull(s3Options) && Objects.nonNull(s3Options.getVersionIdMarker())) {
-            builder.versionIdMarker(s3Options.getVersionIdMarker());
+        if (Objects.nonNull(versionIdMarker)) {
+            builder.versionIdMarker(versionIdMarker);
         }
 
         return ScheduledRxUtils.maybeFromFuture(s3AsyncClient.listObjectVersions(builder.build()));
@@ -1315,7 +1319,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @throws WvClientException in case of event or solution client is null
      */
     protected Single<TLCustomizationCache.Customization>
-            getLatestCustomizationFromCache(String solutionId, String schemaId, EventClientRx eventClientRx)
+    getLatestCustomizationFromCache(String solutionId, String schemaId, EventClientRx eventClientRx)
             throws WvClientException {
         if (eventClientRx == null) {
             throw new WvClientException("EventClientRx passed to S3ClientRx is null");
@@ -1342,7 +1346,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @throws WvClientException in case of redis client is null
      */
     protected Single<TLCustomizationCache.Customization>
-            getLatestCustomizationFromRedis(String solutionId, String schemaId)
+    getLatestCustomizationFromRedis(String solutionId, String schemaId)
             throws WvClientException {
         if (redisClient == null) {
             throw new WvClientException("RedisClient passed to S3ClientRx is null");

@@ -44,6 +44,9 @@ async function handleEvent(context, event) {
         case 'list':
             return await list(s3, event);
 
+        case 'listObjectVersions':
+            return await listObjectVersions(s3, event);
+
         case 'deleteObject':
             return await deleteObject(s3, event);
 
@@ -234,6 +237,14 @@ async function list(s3, event) {
         'next': JSON.stringify(next),
         'initial.contents[0].ownerId': initial.contents[0].ownerId,
         'next.contents[0].ownerId': next.contents[0].ownerId
+    };
+}
+
+async function listObjectVersions(s3, event) {
+    let initial = await s3.listObjectVersions(event.s3Type, event.key, event.s3Options);
+
+    return {
+        'good': JSON.stringify(initial)
     };
 }
 

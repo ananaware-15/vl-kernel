@@ -17,28 +17,6 @@ public abstract class JsPromiseBase<T> implements JsPromise {
     private final GraalContext context;
     private final ContextLogger logger;
 
-    // Source code template for creating an Error using the Tracelink common library errors
-    private static final String SOURCE_TEMPLATE = ""
-            + "const Errors = require('@tracelink/lib-commons/errors');\n"
-            + "\n"
-            + "function createError() {\n"
-            + "    let err;\n"
-            + "    try {\n"
-            + "        err = new Errors.#NAME#(`#MESSAGE#`);\n"
-            + "    } catch {\n"
-            + "        err = new Error(`#MESSAGE#`);\n"
-            + "    }\n"
-            + "    err.stack = `#STACK#`;\n"
-            + "    return err;\n"
-            + "}";
-
-    // Source template for creating a generic JavaScript Error
-    private static final String ERROR_TEMPLATE = ""
-            + "let err;\n"
-            + "err = new Error(`#MESSAGE#`);\n"
-            + "err.stack = `#STACK#`;\n"
-            + "err;";
-
     /**
      * Construct JsPromiseBase.
      *
@@ -73,32 +51,6 @@ public abstract class JsPromiseBase<T> implements JsPromise {
     }
 
     private Value exToValue(Throwable ex) {
-        logger.error("JsJava: Java call failed", ex);
-        JsError jsError = new JsError(ex);
-        Value value;
-
-        try {
-            String sourceCode = SOURCE_TEMPLATE
-                    .replaceAll("#NAME#", jsError.getName().replace("Exception", "Error"))
-                    .replaceAll("#MESSAGE#", jsError.getMessage())
-                    .replace("#STACK#", jsError.getStack());
-
-            Source source = JsUtils.toUncachedSource(sourceCode, "createError");
-            Value mainFile = context.eval(source);
-            value = mainFile.getMember("createError").execute();
-        } catch (Exception exception) {
-            logger.warn("Failed to create detailed JS Error", exception);
-
-            // Most likely failed because '@tracelink/lib-commons/errors' was not found,
-            // so instead create a generic Error
-            String errSource = ERROR_TEMPLATE
-                    .replace("#NAME#", jsError.getName().replace("Exception", "Error"))
-                    .replaceAll("#MESSAGE#", jsError.getMessage())
-                    .replace("#STACK#", jsError.getStack());
-
-            value = context.getContext().eval(JsUtils.LANG, errSource);
-        }
-
-        return value;
+        return JsUtils.javaExceptionToError(context, logger, ex);
     }
 }

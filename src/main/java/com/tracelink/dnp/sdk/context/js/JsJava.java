@@ -163,7 +163,7 @@ public class JsJava {
      * @return Encoded javascript promise
      */
     public Value toCompletable(Completable result) {
-        JsPromise executor = new JsCompletable(result, logger);
+        JsPromise executor = new JsCompletable(result, context, logger);
         return this.createPromise((executor));
     }
 }

@@ -156,11 +156,11 @@ public class ContextPoolConductor {
         }
 
         if (poolsConfig.isReqDebugPool()) {
-            debugPool = createBottomlessPool(name + "_debug", poolsConfig.contextOptions.getInspectOptions());
+            debugPool = createDebugPool(name + "_debug", poolsConfig.contextOptions.getInspectOptions());
         }
 
         if (bottomlessPool == null) {
-            bottomlessPool = createBottomlessPool(name + "_bottomless", null);
+            bottomlessPool = createBottomlessPool(name + "_bottomless");
         }
     }
 
@@ -183,8 +183,7 @@ public class ContextPoolConductor {
     }
 
     @SuppressWarnings("rawtypes")
-    private GenericReferencedObjectPool<GraalContext> createBottomlessPool(String name,
-                                                                           Map<String, String> debugOptions) {
+    private GenericReferencedObjectPool<GraalContext> createBottomlessPool(String name) {
 
         GenericObjectPoolConfig poolConfig = new GenericObjectPoolConfig();
         poolConfig.setBlockWhenExhausted(true);
@@ -193,6 +192,21 @@ public class ContextPoolConductor {
         poolConfig.setMinIdle(0);
         poolConfig.setMaxIdle(0);
         poolConfig.setMaxTotal(2000);
+
+        return createPool(name, poolConfig, null);
+    }
+
+    @SuppressWarnings("rawtypes")
+    private GenericReferencedObjectPool<GraalContext> createDebugPool(String name,
+                                                                      Map<String, String> debugOptions) {
+
+        GenericObjectPoolConfig poolConfig = new GenericObjectPoolConfig();
+        poolConfig.setBlockWhenExhausted(true);
+        poolConfig.setLifo(false);
+        poolConfig.setFairness(true);
+        poolConfig.setMinIdle(0);
+        poolConfig.setMaxIdle(1);
+        poolConfig.setMaxTotal(1);
 
         return createPool(name, poolConfig, debugOptions);
     }

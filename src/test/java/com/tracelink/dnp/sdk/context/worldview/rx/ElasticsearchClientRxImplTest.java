@@ -66,6 +66,7 @@ import org.elasticsearch.client.RestClient;
 import org.elasticsearch.client.indices.GetIndexRequest;
 import org.elasticsearch.index.reindex.BulkByScrollResponse;
 import org.elasticsearch.rest.RestStatus;
+import org.elasticsearch.search.aggregations.bucket.terms.Terms;
 import org.elasticsearch.search.aggregations.metrics.Avg;
 import org.junit.Before;
 import org.junit.Ignore;
@@ -139,7 +140,7 @@ public class ElasticsearchClientRxImplTest {
 
     private static final String defaultAppName = "ESClientAppRx-Tester";
     private static final String defaultDataspace = "default";
-    private static final String defaultOwnerId = "prometheus";
+    private static final String defaultOwnerId = "00000000-0000-0000-0000-000000000000";
     private static final String defaultContextualOwnerId = "contextualOwnerId";
     private static final String defaultPartnerNetworkNodeId = "partnerNetworkNodeId1";
     private static final String defaultProcessNetworkId = "processNetworkId1";
@@ -256,8 +257,6 @@ public class ElasticsearchClientRxImplTest {
         BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(vertx, defaultAppName, contextLogger))
                 .willReturn(testMapping);
         ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, vertx, defaultAppName, contextLogger);
-
-
     }
 
     @Before
@@ -532,7 +531,7 @@ public class ElasticsearchClientRxImplTest {
 
         loadData(defaultElasticsearchClientRx, defaultData);
 
-        String nonMatchingOwnerId = "owner2";
+        String nonMatchingOwnerId = "00000000";
         WvAccessControls owner2WvAccessControls = WvAccessControls.create(
                 WorldviewClientTestUtil.mockOwnerMemberships(nonMatchingOwnerId, defaultAppName, null),
                 true,
@@ -637,7 +636,26 @@ public class ElasticsearchClientRxImplTest {
     }
 
     @Test
-    public void testSearchWithAggregation() throws InterruptedException {
+    public void testSearchWithTermsAggregationOnKeyword() throws InterruptedException {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        loadData(defaultElasticsearchClientRx, defaultData);
+        QueryObject queryObject = QueryObject.builder(
+                "dnpPlayer",
+                "Hewitt OR Somerville")
+                .withAggregationQuery("{\"aggs\":{\"country\":{\"terms\":{\"field\":\"dnpPlayer.address.country.keyword\",\"size\": 3}}}}")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .withResultFrom(0)
+                .withResultSize(0)
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject).blockingGet();
+        assertEquals(2, searchResponse.getHits().getTotalHits().value);
+        Terms agg = searchResponse.getAggregations().get("country");
+        assertEquals(2, agg.getBucketByKey("US").getDocCount());
+        deleteData(defaultElasticsearchClientRx, defaultKeys);
+    }
+
+    @Test
+    public void testSearchWithMetricAggregation() throws InterruptedException {
         System.out.println("***** " + name.getMethodName() + " *****");
         loadData(defaultElasticsearchClientRx, defaultData);
         QueryObject queryObject = QueryObject.builder(
@@ -1227,7 +1245,7 @@ public class ElasticsearchClientRxImplTest {
                 .blockingGet());
 
         assertException(updateOperation, BadRequestException.class,
-                "partnerNetworkNodeId is immutable field and the value of this field has been set");
+                BaseWorldviewClient.PARTNER_NETWORK_NODE_ID + " is immutable field and the value of this field has been set");
         deleteData(defaultElasticsearchClientRx, List.of(compartmentPrefix + "dnpPlayer_00001"));
     }
 
@@ -1429,7 +1447,7 @@ public class ElasticsearchClientRxImplTest {
 
         ElasticsearchClientRxImpl elasticsearchClientRx = createElasticsearchClient(appName,
                 "deleteByApp",
-                "prometheus",
+                defaultOwnerId,
                 ownerWvAccessControlsMock,
                 defaultProcessNetworkId
                 );
@@ -1471,7 +1489,7 @@ public class ElasticsearchClientRxImplTest {
 
         ElasticsearchClientRxImpl elasticsearchClientRx = createElasticsearchClient(appName,
                 "deleteByDataspace",
-                "prometheus",
+                defaultOwnerId,
                 ownerWvAccessControlsMock,
                 defaultProcessNetworkId
         );

@@ -70,7 +70,7 @@ public class ContextPoolConductorTest {
         assertThat(debugPool, is(nullValue()));
 
         // Verify bottomless pool was created with correct values
-        verifyPool(bottomlessPool, "_bottomless");
+        verifyBottomlessPool(bottomlessPool);
 
         // Verify hot reload is turned off
         boolean enableHotReload = Whitebox.getInternalState(conductor, "enableHotReload");
@@ -96,8 +96,8 @@ public class ContextPoolConductorTest {
         assertThat(debugPool, is(nullValue()));
 
         // Verify pools were created with correct values
-        verifyPool(standardPool, jsPoolOptions);
-        verifyPool(bottomlessPool, "_bottomless");
+        verifyStandardPool(standardPool, jsPoolOptions);
+        verifyBottomlessPool(bottomlessPool);
 
         // Verify hot reload is turned on
         boolean enableHotReload = Whitebox.getInternalState(conductor, "enableHotReload");
@@ -120,9 +120,9 @@ public class ContextPoolConductorTest {
         assertThat(debugPool, is(notNullValue()));
 
         // Verify pools were created with correct values
-        verifyPool(standardPool, jsPoolOptions);
-        verifyPool(bottomlessPool, "_bottomless");
-        verifyPool(debugPool, "_debug");
+        verifyStandardPool(standardPool, jsPoolOptions);
+        verifyBottomlessPool(bottomlessPool);
+        verifyDebugPool(debugPool);
 
         // Verify hot reload is turned off
         boolean enableHotReload = Whitebox.getInternalState(conductor, "enableHotReload");
@@ -196,11 +196,11 @@ public class ContextPoolConductorTest {
     }
 
     /**
-     * Verify bottomless and debug pools.
+     * Verify bottomless pool.
      */
-    private void verifyPool(GenericReferencedObjectPool<GraalContext> pool, String suffix) {
+    private void verifyBottomlessPool(GenericReferencedObjectPool<GraalContext> pool) {
         String name = Whitebox.getInternalState(pool, "name");
-        assertThat(name, endsWith(suffix));
+        assertThat(name, endsWith("_bottomless"));
 
         var objectPool = getObjectPool(pool);
 
@@ -211,9 +211,24 @@ public class ContextPoolConductorTest {
     }
 
     /**
+     * Verify debug pool.
+     */
+    private void verifyDebugPool(GenericReferencedObjectPool<GraalContext> pool) {
+        String name = Whitebox.getInternalState(pool, "name");
+        assertThat(name, endsWith("_debug"));
+
+        var objectPool = getObjectPool(pool);
+
+        assertThat(objectPool, is(notNullValue()));
+        assertThat(objectPool.getMinIdle(), is(0));
+        assertThat(objectPool.getMaxIdle(), is(1));
+        assertThat(objectPool.getMaxTotal(), is(1));
+    }
+
+    /**
      * Verify standard pool.
      */
-    private void verifyPool(GenericReferencedObjectPool<GraalContext> pool, JsPoolOptions jsPoolOptions) {
+    private void verifyStandardPool(GenericReferencedObjectPool<GraalContext> pool, JsPoolOptions jsPoolOptions) {
         String name = Whitebox.getInternalState(pool, "name");
         assertThat(name, endsWith("_standard"));
 

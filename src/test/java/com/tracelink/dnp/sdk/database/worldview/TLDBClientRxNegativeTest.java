@@ -26,7 +26,7 @@ import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsv1.WorkflowMa
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1.CodeSnippetTypeDefinition;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1.GetTransitionConditionsResponseData;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1.WorkflowManagerGetTransitionConditionsResponseV1;
-import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv1.WorkflowManagerGetTransitionConditionsV1;
+import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.WorkflowManagerGetTransitionConditionsV2;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBProcessorChainRxBase;
@@ -185,7 +185,7 @@ public class TLDBClientRxNegativeTest {
                 .send(anyString(), anyString(), any(), eq(WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class)))
                 .thenReturn(Single.just(response));
         when(dnpContext.transport().events().send(anyString(), anyString(),
-            any(WorkflowManagerGetTransitionConditionsV1.class),
+            any(WorkflowManagerGetTransitionConditionsV2.class),
             eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
         when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(
                 true));
@@ -205,7 +205,7 @@ public class TLDBClientRxNegativeTest {
                 .thenReturn(Single.error(
                         new InternalServerErrorException(TLDatabaseRxNegativeTestImp.WORKFLOW_MANAGER_ERROR)));
         when(dnpContext.transport().events().send(anyString(), anyString(),
-            any(WorkflowManagerGetTransitionConditionsV1.class),
+            any(WorkflowManagerGetTransitionConditionsV2.class),
             eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
         when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(
                 true));
@@ -243,7 +243,7 @@ public class TLDBClientRxNegativeTest {
                 .send(anyString(), anyString(), any(), eq(WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class)))
                 .thenReturn(Single.just(response));
         when(dnpContext.transport().events().send(anyString(), anyString(),
-            any(WorkflowManagerGetTransitionConditionsV1.class),
+            any(WorkflowManagerGetTransitionConditionsV2.class),
             eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
         when(dnpContext.transport().events().send(anyString(), anyString(),
             any(WorkflowManagerGetTransitionActionsV1.class),
@@ -276,7 +276,7 @@ public class TLDBClientRxNegativeTest {
                 .send(anyString(), anyString(), any(), eq(WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class)))
                 .thenReturn(Single.just(response));
         when(dnpContext.transport().events().send(anyString(), anyString(),
-            any(WorkflowManagerGetTransitionConditionsV1.class),
+            any(WorkflowManagerGetTransitionConditionsV2.class),
             eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
         when(dnpContext.transport().events().send(anyString(), anyString(),
             any(WorkflowManagerGetTransitionActionsV1.class),
@@ -309,7 +309,7 @@ public class TLDBClientRxNegativeTest {
                 .send(anyString(), anyString(), any(), eq(WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class)))
                 .thenReturn(Single.just(response));
         when(dnpContext.transport().events().send(anyString(), anyString(),
-            any(WorkflowManagerGetTransitionConditionsV1.class),
+            any(WorkflowManagerGetTransitionConditionsV2.class),
             eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
         when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(
                 true));
@@ -341,7 +341,7 @@ public class TLDBClientRxNegativeTest {
                 .thenReturn(Single.just(response));
         when(dnpContext.transport().events().sendCondition(any())).thenReturn(Single.just(response2));
         when(dnpContext.transport().events().send(anyString(), anyString(),
-            any(WorkflowManagerGetTransitionConditionsV1.class),
+            any(WorkflowManagerGetTransitionConditionsV2.class),
             eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
         when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(
                 true));
@@ -374,7 +374,7 @@ public class TLDBClientRxNegativeTest {
                 .thenReturn(Single.just(response));
         when(dnpContext.transport().events().sendCondition(any())).thenReturn(Single.just(response2));
         when(dnpContext.transport().events().send(anyString(), anyString(),
-            any(WorkflowManagerGetTransitionConditionsV1.class),
+            any(WorkflowManagerGetTransitionConditionsV2.class),
             eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
         when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(
                 false));
@@ -414,7 +414,7 @@ public class TLDBClientRxNegativeTest {
         when(dnpContext.transport().events().sendTransition(any())).thenReturn(Single.just(response2));
         when(dnpContext.transport().messages().publishFact(anyString(), any())).thenReturn(Completable.complete());
         when(dnpContext.transport().events().send(anyString(), anyString(),
-            any(WorkflowManagerGetTransitionConditionsV1.class),
+            any(WorkflowManagerGetTransitionConditionsV2.class),
             eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
         when(dnpContext.transport().events().send(anyString(), anyString(),
             any(WorkflowManagerGetTransitionActionsV1.class),

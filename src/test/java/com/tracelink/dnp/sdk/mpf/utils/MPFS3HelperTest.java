@@ -50,6 +50,8 @@ import io.reactivex.Single;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
+
+import org.apache.commons.lang3.tuple.Pair;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -190,7 +192,8 @@ public class MPFS3HelperTest {
         when(mockFactory.getTokenClient(any())).thenReturn(Single.just(mockTokenClient));
         prefixLookupManager = mock(PrefixLookupManagerVertex.class);
         when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
-                anyString(), anyBoolean())).thenReturn(Single.just(PREFIX));
+                anyString(), anyBoolean(), any(DNPMessageHeaderInternal.class))).thenReturn(
+                Single.just(Pair.of(new DNPMessageHeaderInternal(), PREFIX)));
 
         contextReqs = new MPFContextReqsCarrier(mock(VaultKeyLoader.class), prefixLookupManager,
                 mock(PolicyVerifier.class), ContextPoolHelper::getGraalContextPoolForHandler);
@@ -452,7 +455,7 @@ public class MPFS3HelperTest {
     private DNPMessageHeaderInternal createMockDNPMessageHeaderInternal() {
         DNPMessageHeaderInternal dnpMessageHeaderInternal = new DNPMessageHeaderInternal();
         dnpMessageHeaderInternal.setDataSpace(DATASPACE);
-        dnpMessageHeaderInternal.setAppName(APP_NAME);
+        dnpMessageHeaderInternal.setPublishingAppName(APP_NAME);
         dnpMessageHeaderInternal.setLicensePlate(LICENSE_PLATE);
         dnpMessageHeaderInternal.setLocalizationCode(LOCALIZATION_CODE);
         dnpMessageHeaderInternal.setOwnerId(OWNER_ID);
@@ -525,7 +528,7 @@ public class MPFS3HelperTest {
             + "\t\t\"localizationCode\": \"localizationCode\",\n"
             + "\t\t\"ownerId\": \"ownerId\",\n"
             + "\t\t\"networkNodeId\": \"networkNodeId\",\n"
-            + "\t\t\"appName\": \"app-name\",\n"
+            + "\t\t\"publishingAppName\": \"app-name\",\n"
             + "\t\t\"dataSpace\": \"dataspace\"\n"
             + "\t},\n"
             + "\t\"payload\": \"{\\n  \\\"$schema\\\" : \\\"http://json-schema.org/draft-04/schema#\\\",\\n  \\\"title\\\" : \\\"analytics:browse-analyticsTransactionIdentifierType-response:v1\\\",\\n  \\\"type\\\" : \\\"object\\\",\\n  \\\"javaInterfaces\\\" : [ \\\"com.tracelink.dnp.api.TLObject\\\" ],\\n  \\\"properties\\\" : {\\n    \\\"result\\\" : {\\n      \\\"title\\\" : \\\"Result\\\",\\n      \\\"description\\\" : \\\"String result\\\",\\n      \\\"type\\\" : \\\"string\\\"\\n    }\\n  },\\n  \\\"required\\\" : [ \\\"result\\\" ]\\n}\"\n"

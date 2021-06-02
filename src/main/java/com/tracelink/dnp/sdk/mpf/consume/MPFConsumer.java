@@ -57,6 +57,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
+import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 
@@ -82,6 +83,8 @@ public class MPFConsumer {
     private Observable<KafkaConsumerRecord> consumerRecordObservable;
     private final String errorMessageType;
     private final MPFContextReqsCarrier contextReqs;
+    private static final int MAX_PROCESSING_TIME_DEFAULT = 1;
+    private static final int MS_PER_MIN = 60 * 1000;
 
     /**
      * Constructor for MPFConsumer
@@ -134,6 +137,11 @@ public class MPFConsumer {
                     .withGroupId(config.getConsumerGroupName())
                     .withIsLocal(PropertiesUtils.isLocal())
                     .withIsolationLevel(TLKafkaConsumerConfig.TLKafkaConsumerIsolationLevel.READ_COMMITTED)
+                    .withMaxPollIntervalMs(
+                            (config.maxMessageProcessingTimeInMins > 0
+                                    ? config.maxMessageProcessingTimeInMins
+                                    : MAX_PROCESSING_TIME_DEFAULT)
+                                    * MS_PER_MIN)
                     .build();
 
             Map<String, String> consumerConfigs = kafkaConsumerConfig.toMap();
@@ -484,10 +492,11 @@ public class MPFConsumer {
 
     private Single<List<MPFMessageController>> buildMPFMessageControllers(MessageInternal messageInternal) {
         return getMessageProcessors(messageInternal)
-                .flatMapObservable(Observable::fromIterable)
-                .flatMapSingle(messageProcessor -> updateOwnerId(messageInternal.clone(), messageProcessor))
-                .flatMapSingle(pair -> buildMPFMessageController(pair.getLeft(), pair.getRight()))
-                .toList();
+                .flatMap(processors -> Observable.fromIterable(processors.getRight())
+                        .flatMapSingle(messageProcessor -> buildMPFMessageController(processors.getLeft(),
+                                messageProcessor))
+                        .toList()
+                );
     }
 
     Single<MPFMessageController> buildMPFMessageController(MessageInternal messageInternal,
@@ -502,7 +511,8 @@ public class MPFConsumer {
                 .build();
     }
 
-    private Single<List<TLMessageProcessor>> getMessageProcessors(MessageInternal mpfMessageInternal) {
+    private Single<Pair<MessageInternal, List<TLMessageProcessor>>> getMessageProcessors(
+            MessageInternal mpfMessageInternal) {
         return Single.just(mpfMessageInternal)
                 .flatMap(messageInternal -> {
 
@@ -534,13 +544,19 @@ public class MPFConsumer {
                                         return Single.error(new MPFInternalServerErrorException(errMsg));
                                 }
 
-                                return getMessageProcessorsFromRepo(msgHandlerFQNs, repository,
-                                        mpfHeader.getInputMessageType());
+                                return getMessageProcessorsFromRepo(
+                                        msgHandlerFQNs.stream()
+                                                .map(Pair::getRight)
+                                                .collect(Collectors.toList()), repository,
+                                        mpfHeader.getInputMessageType())
+                                        .map(processorList -> Pair.of(mpfMessageInternal.clone()
+                                                        .withDnpMessageHeaderInternal(msgHandlerFQNs.get(0).getLeft()),
+                                                processorList));
                             });
                 });
     }
 
-    private Single<List<String>> getMessageHandlerFQNs(MPFHeaderInternal mpfHeader,
+    private Single<List<Pair<DNPMessageHeaderInternal, String>>> getMessageHandlerFQNs(MPFHeaderInternal mpfHeader,
                                                        DNPMessageHeaderInternal dnpMessageHeaderInternal) {
         MPFMessageClass messageClass = mpfHeader.getMessageClass();
         Set<String> messageServices;
@@ -555,33 +571,25 @@ public class MPFConsumer {
 
         return Observable.fromIterable(messageServices)
                 .flatMapSingle(messageService ->
-                        includePrefixForFQN(dnpMessageHeaderInternal, messageService, mpfHeader)
-                )
+                        includePrefixForFQN(dnpMessageHeaderInternal, messageService, mpfHeader))
                 .toList();
     }
 
-    private Single<String> includePrefixForFQN(DNPMessageHeaderInternal dnpMessageHeaderInternal,
-                                               String messageServiceName, MPFHeaderInternal mpfHeader) {
+    private Single<Pair<DNPMessageHeaderInternal, String>> includePrefixForFQN(
+            DNPMessageHeaderInternal dnpMessageHeaderInternal,
+            String messageServiceName, MPFHeaderInternal mpfHeader) {
         String messageType = mpfHeader.getInputMessageType();
         String appName = moduleContext.getAppName();
         String owner = dnpMessageHeaderInternal.getContextualOwner();
         boolean isDecider = DeciderMessageUtils.isDeciderMessageClass(mpfHeader.getMessageClass());
 
-        return prefixLookupManager.getMsgHandlerPrefix(appName, owner, messageServiceName, messageType, isDecider)
-                .onErrorResumeNext(err -> {
-                    // If the owner is already "00000000-0000-0000-0000-000000000000", stop for the further lookup
-                    if (owner.equalsIgnoreCase(GlobalConstants.PROMETHEUS_OWNER_ID)) {
-                        contextLogger.warn("Could not find a prefix for owner {}", owner);
-                        return Single.error(err);
-                    }
-                    // If no prefix found, will lookup by using "00000000-0000-0000-0000-000000000000" as the owner
-                    return prefixLookupManager.getMsgHandlerPrefix(appName, GlobalConstants.PROMETHEUS_OWNER_ID,
-                            messageServiceName, messageType, isDecider);
-                })
-                .onErrorResumeNext(err
-                        -> Single.error(new MPFInternalServerErrorException("Failed to lookup prefix", err)))
-                .map(prefix -> prefix + StringUtils.joinWith(":", messageServiceName, messageType));
-
+        return PropertiesUtils.disableRouting()
+                ? Single.just(
+                Pair.of(dnpMessageHeaderInternal, StringUtils.joinWith(":", messageServiceName, messageType)))
+                : prefixLookupManager.getMsgHandlerPrefix(appName, owner, messageServiceName, messageType, isDecider,
+                dnpMessageHeaderInternal)
+                .map(pair -> Pair.of(pair.getLeft(),
+                        pair.getRight() + StringUtils.joinWith(":", messageServiceName, messageType)));
     }
 
     private static final String DEFAULT_DECIDER_MESSAGE_TYPE = "*";
@@ -611,27 +619,6 @@ public class MPFConsumer {
                 .filter(Optional::isPresent)
                 .map(Optional::get)
                 .toList();
-    }
-
-    /**
-     * Updates a message's ownerId to the prometheus ownerId if the message handler is owned by Prometheus
-     *
-     * @param message   The message to update
-     * @param processor The message processor for the message handler
-     * @return Pair of updated message and message processor
-     */
-    Single<Pair<MessageInternal, TLMessageProcessor>> updateOwnerId(MessageInternal message,
-                                                                    TLMessageProcessor processor) {
-        return prefixLookupManager.getMsgHandlerPrefix(
-                moduleContext.getAppName(),
-                message.getDnpMessageHeaderInternal().getOwnerId(),
-                ((DnpBaseMessageProcessor) processor).getMessageService(),
-                message.getMpfHeaderInternal().getInputMessageType(),
-                DeciderMessageUtils.isDeciderMessageClass(message.getMpfHeaderInternal().getMessageClass()))
-                .onErrorResumeNext(err -> {
-                    message.getDnpMessageHeaderInternal().setOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID);
-                    return Single.just(GlobalConstants.PROMETHEUS_OWNER_ID);
-                }).map(ignore -> Pair.of(message, processor));
     }
 
     public static class MPFConsumerConfig {

@@ -1,5 +1,10 @@
 package com.tracelink.dnp.sdk.utils;
 
+import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.sdk.context.js.JsError;
+import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.models.js.OpusModuleDefinition;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -12,15 +17,17 @@ import org.graalvm.polyglot.Source;
 import org.graalvm.polyglot.Value;
 import org.graalvm.polyglot.proxy.ProxyArray;
 import org.graalvm.polyglot.proxy.ProxyObject;
-import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 
 import java.io.File;
 import java.nio.charset.Charset;
 import java.util.AbstractMap;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.graal.ESModuleIO.adaptSource;
@@ -31,6 +38,28 @@ public class JsUtils {
     public static final String LANG = "js";
     public static final String CODE_NAME = "TL_JS_SOURCE_CODE";
     public static String JS_DIRECTORY = EnvironmentUtils.getValue("JS_DIRECTORY", "./build/output/js");
+
+    // Source code template for creating an Error using the Tracelink common library errors
+    private static final String SOURCE_TEMPLATE = ""
+            + "const Errors = require('@tracelink/lib-commons/errors');\n"
+            + "\n"
+            + "function createError() {\n"
+            + "    let err;\n"
+            + "    try {\n"
+            + "        err = new Errors.#NAME#(`#MESSAGE#`);\n"
+            + "    } catch {\n"
+            + "        err = new Error(`#MESSAGE#`);\n"
+            + "    }\n"
+            + "    err.stack = `#STACK#`;\n"
+            + "    return err;\n"
+            + "}";
+
+    // Source template for creating a generic JavaScript Error
+    private static final String ERROR_TEMPLATE = ""
+            + "let err;\n"
+            + "err = new Error(`#MESSAGE#`);\n"
+            + "err.stack = `#STACK#`;\n"
+            + "err;";
 
     /**
      * Wrap a native Java object for access in JavaScript.
@@ -116,7 +145,86 @@ public class JsUtils {
         var code = adaptSource(sourceCode, Collections.singletonList(funcName)).orElse("");
         return Source.newBuilder(JsUtils.LANG, code, CODE_NAME)
                 .cached(false)
+                .internal(true)
                 .buildLiteral();
+    }
+
+    /**
+     * Convert a JavaScript Error into a Java Throwable.
+     *
+     * @param value - Value from JavaScript
+     * @return Throwable
+     */
+    public static Throwable jsErrorToException(Value value) {
+        String name = value.getMember("name").asString();
+        String message = value.getMember("message").asString();
+        Throwable throwable = ErrorHandlingUtils.mapException(name, message)
+                .orElse(new BadRequestException(StringUtils.defaultIfEmpty(message, name)));
+
+        // May also have a stack trace - if so add it to the Java Throwable
+        String stack = Try.ofNullable(value.getMember("stack"))
+                .map(Value::asString)
+                .orElse("");
+
+        addJsStackToThrowable(stack, throwable);
+        return throwable;
+    }
+
+    /**
+     * Add the JavaScript stack trace to the Throwable.
+     *
+     * @param stack     - JavaScript Error stack
+     * @param throwable - Throwable to update
+     */
+    public static void addJsStackToThrowable(String stack, Throwable throwable) {
+        Try.ofNullable(stack)
+                .filter(StringUtils::isNotEmpty)
+                .map(stk -> stk.split("\n"))
+                .map(stk -> Arrays.stream(stk)
+                        .skip(1)
+                        .map(JsUtils::parseStrackTraceElement)
+                        .collect(Collectors.toList()))
+                .onSuccess(elems -> throwable.setStackTrace(elems.toArray(new StackTraceElement[0])));
+    }
+
+    /**
+     * Convert a Java Exception into a JavaScript Error.
+     *
+     * @param context - Graal context
+     * @param logger  - Logger
+     * @param ex      - Exception to map
+     * @return Graal {@code Value} that is the Error
+     */
+    public static Value javaExceptionToError(GraalContext context,
+                                             ContextLogger logger,
+                                             Throwable ex) {
+        logger.error("JsJava: Java call failed", ex);
+        JsError jsError = new JsError(ex);
+        Value value;
+
+        try {
+            String sourceCode = SOURCE_TEMPLATE
+                    .replaceAll("#NAME#", jsError.getName().replace("Exception", "Error"))
+                    .replaceAll("#MESSAGE#", jsError.getMessage())
+                    .replace("#STACK#", jsError.getStack());
+
+            Source source = toUncachedSource(sourceCode, "createError");
+            Value mainFile = context.eval(source);
+            value = mainFile.getMember("createError").execute();
+        } catch (Exception exception) {
+            logger.warn("Failed to create detailed JS Error", exception);
+
+            // Most likely failed because '@tracelink/lib-commons/errors' was not found,
+            // so instead create a generic Error
+            String errSource = ERROR_TEMPLATE
+                    .replace("#NAME#", jsError.getName().replace("Exception", "Error"))
+                    .replaceAll("#MESSAGE#", jsError.getMessage())
+                    .replace("#STACK#", jsError.getStack());
+
+            value = context.getContext().eval(JsUtils.LANG, errSource);
+        }
+
+        return value;
     }
 
     @SuppressWarnings("unchecked")
@@ -142,5 +250,47 @@ public class JsUtils {
         } else {
             return object;
         }
+    }
+
+    private static final Pattern STACKTRACE_METHOD =
+            Pattern.compile("\\s*at (.+) \\(([\\/\\w\\-\\.\\$]+):(\\d+):(\\d+)\\)");
+    private static final Pattern STACKTRACE_NO_METHOD =
+            Pattern.compile("\\s*at ([\\/\\w\\-\\.\\$]+):(\\d+):(\\d+)");
+
+    private static StackTraceElement parseStrackTraceElement(String element) {
+        String methodName = "<lambda>";
+        String filename = "";
+        int lineNumber = 0;
+
+        Matcher matcher = STACKTRACE_METHOD.matcher(element);
+        if (matcher.find()) {
+            methodName = matcher.group(1);
+            filename = matcher.group(2);
+            try {
+                lineNumber = Integer.parseInt(matcher.group(3));
+            } catch (NumberFormatException e) {
+                // we couldn't parse it...
+                lineNumber = -1;
+            }
+        } else {
+            matcher = STACKTRACE_NO_METHOD.matcher(element);
+            if (matcher.find()) {
+                filename = matcher.group(1);
+                try {
+                    lineNumber = Integer.parseInt(matcher.group(2));
+                } catch (NumberFormatException e) {
+                    // we couldn't parse it...
+                    lineNumber = -1;
+                }
+            }
+        }
+
+        String[] parts = filename.split("/");
+        String className = parts[parts.length - 1];
+        if (className.endsWith(".js")) {
+            className = className.substring(0, className.length() - 3);
+        }
+
+        return new StackTraceElement(StringUtils.defaultIfEmpty(className, "<js>"), methodName, filename, lineNumber);
     }
 }

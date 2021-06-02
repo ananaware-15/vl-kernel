@@ -180,7 +180,7 @@ public class ElasticsearchClientJs {
         var result = delegate.search(indexType,
                 JsQueryObject.toQueryObject(queryObject))
                 .map(JsSearchResponse::fromElasticsearchResponse);
-        return jsJava.toPromiseJson(result);
+        return jsJava.toPromiseElasticsearchSearchResultJson(result);
 
     }
 

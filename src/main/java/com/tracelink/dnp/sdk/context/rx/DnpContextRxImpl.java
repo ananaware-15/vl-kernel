@@ -315,7 +315,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                 .withContextLogger(dnpContextRx.log())
                 .withPolicyClientRx(dnpContextRx.policy())
                 .withMessageClientRx(dnpContextRx.transport().messages())
-                .withWvFactGenerationConfig(WvFactGenerationConfig.create(false, true))
+                .withWvFactGenerationConfig(WvFactGenerationConfig.createFromConfigMap(moduleContext.getConfigMap()))
                 .withSolutionClient(dnpContextRx.solution())
                 .withRedisClient(redisClient)
                 .withEventClientRx(dnpContextRx.transport().events())

@@ -44,6 +44,11 @@ public class MessageInternal {
         this.dnpMessageHeaderInternal = dnpMessageHeaderInternal;
     }
 
+    public MessageInternal withDnpMessageHeaderInternal(DNPMessageHeaderInternal dnpMessageHeaderInternal) {
+        this.dnpMessageHeaderInternal = dnpMessageHeaderInternal;
+        return this;
+    }
+
     public String getPayload() {
         return payload;
     }

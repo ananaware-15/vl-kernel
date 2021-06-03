@@ -18,7 +18,6 @@ import java.util.List;
  */
 public class JsJava {
     private Value createPromiseFunction;
-    private Value toArrayBufferFunction;
     private GraalContext context;
     private ModuleContext moduleContext;
     private ContextLogger logger;
@@ -32,7 +31,6 @@ public class JsJava {
      */
     public void init(GraalContext context, ModuleContext moduleContext, ContextLogger logger) {
         this.createPromiseFunction = context.getBindings(JsUtils.LANG).getMember("_tlAwaitExecutor");
-        this.toArrayBufferFunction = context.getBindings(JsUtils.LANG).getMember("_byteBufferToArrayBuffer");
         this.context = context;
         this.moduleContext = moduleContext;
         this.logger = logger;
@@ -66,8 +64,7 @@ public class JsJava {
      * @return Encoded javascript promise
      */
     public Value toPromiseArrayBuffer(Single<ByteBuffer> result) {
-        Single<Value> encodedResult = result.map(this::toArrayBuffer);
-        JsPromiseValue executor = new JsPromiseValue(encodedResult, context, logger);
+        JsPromiseByteBuffer executor = new JsPromiseByteBuffer(result, context, logger);
         return this.createPromise(executor);
     }
 
@@ -146,24 +143,13 @@ public class JsJava {
     }
 
     /**
-     * Converts {@code ByteBuffer} byteBuffer to ArrayBuffer.
-     *
-     * @param byteBuffer - the ByteBuffer.
-     * @return an ArrayBuffer.
-     */
-    public Value toArrayBuffer(ByteBuffer byteBuffer) {
-        verifyContextInitialization();
-        return this.toArrayBufferFunction.execute(byteBuffer);
-    }
-
-    /**
      * Converts {@code Completable} result to Value.
      *
      * @param result - Rx API result
      * @return Encoded javascript promise
      */
     public Value toCompletable(Completable result) {
-        JsPromise executor = new JsCompletable(result, logger);
+        JsPromise executor = new JsCompletable(result, context, logger);
         return this.createPromise((executor));
     }
 }

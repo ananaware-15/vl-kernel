@@ -11,6 +11,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.vertx.reactivex.core.Vertx;
+import io.vertx.reactivex.ext.web.client.WebClient;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 
@@ -33,7 +34,8 @@ public class AwsHub {
             software.amazon.awssdk.services.s3.S3Client.class,
             S3AsyncClient.class,
             io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient.class,
-            org.elasticsearch.client.RestHighLevelClient.class
+            org.elasticsearch.client.RestHighLevelClient.class,
+            WebClient.class
     );
 
     /**

@@ -6,7 +6,6 @@
 
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
-import com.tracelink.dnp.adminutils.WorkflowUtils;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
@@ -247,13 +246,43 @@ public class TLDBWorkflowHelper {
                                                                       DnpContextRx context,
                                                                       WriteResult result) {
         condition.getData().setPayloadRef(result.documents().get(0).payload());
-        WorkflowUtils.TransitionMessageInfo info = new WorkflowUtils.TransitionMessageInfo(
-                condition.getData().getObjectType(), condition.getData().getPayloadRef(),
-                condition.getData().getFromState().getBaseState(), condition.getData().getFromState().getSubState(),
-                condition.getData().getToState().getBaseState(), condition.getData().getToState().getSubState());
-        return WorkflowUtils.invokeTransitionMessage(info, context)
+        return invokeTransitionMessage(condition, context)
                 .andThen(executeTransitionActionJavaScript(condition, context))
                 .andThen(invokeTransitionHandler(condition, context, result));
+    }
+
+    /**
+     * Publish the transition message notification to the transition topic
+     *
+     * @param context   write context
+     * @param condition Condition request to be populated
+     * @return Completable Status of publishing the transition
+     */
+    private static Completable invokeTransitionMessage(CommonConditionV1 condition, DnpContextRx context) {
+        WorkflowManagerActionTransitionMessageV1 transitionMessage = new WorkflowManagerActionTransitionMessageV1()
+                .withData(new com.tracelink.dnp.pojos.workflowmanager.actiontransitionmessagev1.Data()
+                        .withTransitionDateTimeMillis(Instant.now().toEpochMilli())
+                        .withObjectType(condition.getData().getObjectType())
+                        .withTransitionPayload(condition.getData().getPayloadRef())
+                        .withTransitionFromState(new com.tracelink.dnp.pojos.workflowmanager
+                                .actiontransitionmessagev1.TransitionFromStateTypeDefinition()
+                                .withBaseStateName(condition.getData().getFromState().getBaseState()))
+                        .withTransitionToState(new com.tracelink.dnp.pojos.workflowmanager
+                                .actiontransitionmessagev1.TransitionToStateTypeDefinition()
+                                .withBaseStateName(condition.getData().getToState().getBaseState())));
+
+        if (StringUtils.isNotBlank(condition.getData().getFromState().getSubState())) {
+            transitionMessage.getData().getTransitionFromState()
+                    .setSubStateName(condition.getData().getFromState().getSubState());
+        }
+
+        if (StringUtils.isNotBlank(condition.getData().getToState().getSubState())) {
+            transitionMessage.getData().getTransitionToState()
+                    .setSubStateName(condition.getData().getToState().getSubState());
+        }
+
+        context.log().info("Workflow TLDBClientRxImpl invoking the transition message notification");
+        return context.transport().messages().publishFact(TRANSITION_MESSAGE, transitionMessage);
     }
 
     /**

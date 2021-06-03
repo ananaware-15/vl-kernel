@@ -281,7 +281,9 @@ public class TLDBWorkflowHelper {
                     .setSubStateName(condition.getData().getToState().getSubState());
         }
 
-        context.log().info("Workflow TLDBClientRxImpl invoking the transition message notification");
+        context.log().debug("Workflow TLDBClientRxImpl invoking the transition message notification"
+                + "for transition from " + condition.getData().getFromState().getBaseState()
+                + " to " + condition.getData().getToState().getBaseState());
         return context.transport().messages().publishFact(TRANSITION_MESSAGE, transitionMessage);
     }
 

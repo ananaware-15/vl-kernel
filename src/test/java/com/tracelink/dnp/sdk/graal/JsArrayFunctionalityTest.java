@@ -7,7 +7,6 @@ import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import org.apache.commons.lang3.RandomUtils;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -41,7 +40,6 @@ public class JsArrayFunctionalityTest extends JsTestBase {
     }
 
     @Test
-    @Ignore("Bug: https://tracelink.jira.com/browse/TLNK-33492")
     public void arrayTestMapForEach() {
         List<Integer> arrayData = createArrayData();
         JsTestEntity jsEntity = createEntity("arrayTestMapForEach");

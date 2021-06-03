@@ -122,8 +122,7 @@ public class JsTransitionActionHandler extends JsEntity {
     public Single<Boolean> triggerTransition(DnpContextJs context, CommonTransitionV1 transition) {
         return Single.just(name)
                 .map(poolSupplier::apply)
-                .flatMap(pool -> asyncExecute(pool, context, TRIGGER_FUNC, context,
-                        JsUtils.wrapAnyObjectForJavaScript(transition)))
+                .flatMap(pool -> asyncExecute(pool, context, TRIGGER_FUNC, context, transition))
                 .map(Boolean::valueOf);
     }
 }

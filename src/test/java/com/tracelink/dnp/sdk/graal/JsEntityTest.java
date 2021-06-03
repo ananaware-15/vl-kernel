@@ -46,7 +46,7 @@ public class JsEntityTest extends JsTestBase {
 
     private void asyncExecuteSuccess(JsEntity jsEntity, String prefix) {
         String msg = uuid();
-        Value event = createEvent(msg);
+        String event = createEvent(msg);
 
         jsEntity.asyncExecute(ContextPoolHelper.getGraalContextPoolForHandler(), dnpContextJs, funcName, event)
                 .doOnSuccess(str -> {
@@ -67,7 +67,7 @@ public class JsEntityTest extends JsTestBase {
 
     private void asyncExecuteFail(JsEntity jsEntity) {
         String msg = "fail";
-        Value event = createEvent(msg);
+        String event = createEvent(msg);
 
         jsEntity.asyncExecute(ContextPoolHelper.getGraalContextPoolForHandler(), dnpContextJs, funcName, event)
                 .doOnError(ex -> {
@@ -86,7 +86,7 @@ public class JsEntityTest extends JsTestBase {
 
     private void asyncExecuteReject(JsEntity jsEntity) {
         String msg = "reject";
-        Value event = createEvent(msg);
+        String event = createEvent(msg);
 
         jsEntity.asyncExecute(ContextPoolHelper.getGraalContextPoolForHandler(), dnpContextJs, funcName, event)
                 .doOnError(ex -> {
@@ -143,11 +143,10 @@ public class JsEntityTest extends JsTestBase {
         return new JsEntity(scriptLocationBase + scriptName, Collections.singletonList(funcName), moduleContext);
     }
 
-    private Value createEvent(String message) {
+    private String createEvent(String message) {
         return Try.success(message)
                 .map((Function<String, HelloRequest>) HelloRequest::new)
                 .flatMap(Json::encode)
-                .map(JsUtils::wrapObjectForJavaScript)
-                .getOrElseGet(ex -> Value.asValue(message));
+                .getOrElseGet(ex -> message);
     }
 }

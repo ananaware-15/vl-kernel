@@ -217,16 +217,19 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
             return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
         }
 
-        Map<String, String> prefixKeys = getMessagePrefixKeys(appName, owner, messageService, messageType);
+        boolean isOwnerPrometheus = PROMETHEUS_OWNER_ID.equals(owner);
+
+        Map<String, String> prefixKeys = getMessagePrefixKeys(appName, owner, messageService, messageType, isOwnerPrometheus);
 
         return redisClient.rxGetMultiHashFieldValue(REDIS_MESSAGE_ROUTING_HASH, new ArrayList<>(prefixKeys.values()))
                 .map(results -> {
                     String prefix;
-                    if (!isEmpty(results.get(prefixKeys.get("ownerKey")))) {
+                    if (!isOwnerPrometheus && !isEmpty(results.get(prefixKeys.get("ownerKey")))) {
                         prefix = results.get(prefixKeys.get("ownerKey"));
                         messageHeader.setOwnerId(owner);
 
-                    } else if (isDecider && !isEmpty(results.get(prefixKeys.get("ownerKeyWild")))) {
+                    } else if (!isOwnerPrometheus && isDecider
+                            && !isEmpty(results.get(prefixKeys.get("ownerKeyWild")))) {
                         prefix = results.get(prefixKeys.get("ownerKeyWild"));
                         messageHeader.setOwnerId(owner);
 
@@ -256,10 +259,12 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
      * @return Map of identifiers and redis keys
      */
     private Map<String, String> getMessagePrefixKeys(String appName, String owner, String messageService,
-                                                     String messageType) {
+                                                     String messageType, boolean isOwnerPrometheus) {
         Map<String, String> keyMap = new HashMap<>();
-        keyMap.put("ownerKey", StringUtils.joinWith(COLON_DELIMITER, appName, owner, messageService, messageType));
-        keyMap.put("ownerKeyWild", StringUtils.joinWith(COLON_DELIMITER, appName, owner, messageService, "*"));
+        if(!isOwnerPrometheus) {
+            keyMap.put("ownerKey", StringUtils.joinWith(COLON_DELIMITER, appName, owner, messageService, messageType));
+            keyMap.put("ownerKeyWild", StringUtils.joinWith(COLON_DELIMITER, appName, owner, messageService, "*"));
+        }
         keyMap.put("promKey", StringUtils
                 .joinWith(COLON_DELIMITER, appName, PROMETHEUS_OWNER_ID, messageService, messageType));
         keyMap.put("promKeyWild", StringUtils

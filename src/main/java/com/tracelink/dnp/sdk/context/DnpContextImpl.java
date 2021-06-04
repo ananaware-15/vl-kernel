@@ -309,7 +309,7 @@ public class DnpContextImpl implements DnpContext {
                 .withRedisClient(redisClient)
                 .withMessageClient(dnpContext.transport().messages())
                 .withEventClient(dnpContext.transport().events())
-                .withWvFactGenerationConfig(WvFactGenerationConfig.create(false, true))
+                .withWvFactGenerationConfig(WvFactGenerationConfig.createFromConfigMap(moduleContext.getConfigMap()))
                 .withWvAccessControls(WvAccessControls.create(tokenClient,
                         moduleContext.isLinking(),
                         moduleContext.getLinkingOff(),

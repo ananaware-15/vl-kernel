@@ -426,6 +426,27 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         /*
          * Unregister processors.
          */
+        return Completable.merge(List.of(unregisterEventProcessors(), unregisterMessageProcessors()));
+    }
+
+    private Completable unregisterMessageProcessors() {
+        return Single.just(messageProcessors)
+                .flatMapCompletable(processors -> Observable.fromIterable(processors)
+                        .flatMapCompletable(processor ->
+                                processor.unregister(startupContext, parent.getMessageHandlerRegistry())
+                                .doOnComplete(() -> defaultLogger.info("Unregistered {} message handler [{}]",
+                                        getType(), processor.getName()))
+                                .doOnError(ex -> defaultLogger.error("Failed to unregister " + getType()
+                                        + " message handler [" + processor.getName() + "]", ex))
+                                .onErrorComplete()))
+                .doOnComplete(() -> {
+                    defaultLogger.info("Successfully unregistered ({}) {} message handlers and processors",
+                            messageProcessors.size(), getType());
+                    messageProcessors.clear();
+                });
+    }
+
+    private Completable unregisterEventProcessors() {
         return Single.just(eventProcessors)
                 .flatMapCompletable(processors -> Observable.fromIterable(processors)
                         .flatMapCompletable(processor -> processor.unregister(startupContext)
@@ -528,6 +549,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
      */
     protected Completable registerCommonEventProcessor(TLEventProcessor processor) {
         return processor.register(startupContext)
+                .doOnComplete(() -> eventProcessors.add(processor))
                 .doOnError(ex -> defaultLogger.error("Failed to register " + getType() + " event processor", ex))
                 // ignore error if handler fails to register, we want to keep proceeding
                 .onErrorComplete();

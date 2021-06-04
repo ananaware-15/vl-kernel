@@ -5,9 +5,9 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.JsExecutor;
-import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.JsUtils;
@@ -60,7 +60,7 @@ public class JavaScriptClientRxImpl implements JavaScriptClientRx {
         Object[] argsAsValues = Arrays.stream(functionArguments)
                 .map(arg -> arg instanceof DnpContextRx
                         ? pair.left = new DnpContextJs((DnpContextRx) arg, moduleContext)
-                        : JsUtils.wrapAnyObjectForJavaScript(arg))
+                        : arg)
                 .toArray();
 
         var pool = contextPoolSupplier.apply(ContextPoolConductor.JAVASCRIPT_CLIENT_EXECUTE);

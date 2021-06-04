@@ -15,9 +15,20 @@ import java.util.stream.Stream;
 public class TLCollectionImpl<T> implements TLCollection<T> {
 
     private final List<T> source;
+    private final JsWrapper jsWrapper;
 
     public TLCollectionImpl(List<T> source) {
+        this(source, null);
+    }
+
+    public TLCollectionImpl(List<T> source, JsWrapper jsWrapper) {
         this.source = ImmutableList.copyOf(source);
+        this.jsWrapper = jsWrapper;
+    }
+
+    public TLCollectionImpl(TLCollectionImpl<T> sourceCollection, JsWrapper jsWrapper) {
+        this.source = sourceCollection.source;
+        this.jsWrapper = jsWrapper;
     }
 
     @Override
@@ -58,7 +69,7 @@ public class TLCollectionImpl<T> implements TLCollection<T> {
 
     @HostAccess.Export
     public Value toArray() {
-        return JsUtils.wrapAnyObjectForJavaScript(source);
+        return jsWrapper.wrapForJavaScript(source);
     }
 
     @Override

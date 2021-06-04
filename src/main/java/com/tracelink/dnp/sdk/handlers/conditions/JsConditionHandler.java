@@ -122,8 +122,7 @@ public class JsConditionHandler extends JsEntity {
     public Single<Boolean> evaluateCondition(DnpContextJs context, CommonConditionV1 condition) {
         return Single.just(name)
                 .map(poolSupplier::apply)
-                .flatMap(pool -> asyncExecute(pool, context, EVAL_COND_FUNC, context,
-                        JsUtils.wrapAnyObjectForJavaScript(condition)))
+                .flatMap(pool -> asyncExecute(pool, context, EVAL_COND_FUNC, context, condition))
                 .map(Boolean::valueOf);
     }
 }

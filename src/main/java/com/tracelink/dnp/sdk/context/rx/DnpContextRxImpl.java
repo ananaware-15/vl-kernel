@@ -253,6 +253,8 @@ public class DnpContextRxImpl implements DnpContextRx {
                 .map(dlgt -> new TLDBClientRxImpl(dlgt))
                 .map(tldb -> tldb.setContext(this))
                 .map(tldb -> tldb.setRedisClient(redisClient))
+                .map(tldb -> tldb.setWvFactGenerationConfig(
+                        WvFactGenerationConfig.createFromConfigMap(moduleContext.getConfigMap())))
                 .map(TLDBClientRxImpl::initProcessorChain)
                 .map(tldb -> tldb.setAccessControlContext(tokenClient,
                         moduleContext.isLinking(), moduleContext.getLinkingOff()));

@@ -219,7 +219,8 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
 
         boolean isOwnerPrometheus = PROMETHEUS_OWNER_ID.equals(owner);
 
-        Map<String, String> prefixKeys = getMessagePrefixKeys(appName, owner, messageService, messageType, isOwnerPrometheus);
+        Map<String, String> prefixKeys = getMessagePrefixKeys(appName, owner, messageService, messageType,
+                isOwnerPrometheus);
 
         return redisClient.rxGetMultiHashFieldValue(REDIS_MESSAGE_ROUTING_HASH, new ArrayList<>(prefixKeys.values()))
                 .map(results -> {
@@ -261,7 +262,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
     private Map<String, String> getMessagePrefixKeys(String appName, String owner, String messageService,
                                                      String messageType, boolean isOwnerPrometheus) {
         Map<String, String> keyMap = new HashMap<>();
-        if(!isOwnerPrometheus) {
+        if (!isOwnerPrometheus) {
             keyMap.put("ownerKey", StringUtils.joinWith(COLON_DELIMITER, appName, owner, messageService, messageType));
             keyMap.put("ownerKeyWild", StringUtils.joinWith(COLON_DELIMITER, appName, owner, messageService, "*"));
         }

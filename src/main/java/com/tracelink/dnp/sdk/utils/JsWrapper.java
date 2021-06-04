@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.utils;
 
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.utils.functional.Try;
@@ -18,6 +19,7 @@ import java.util.stream.Collectors;
 
 public class JsWrapper {
 
+    private final Map<String, Value> functionMap = Maps.newConcurrentMap();
     private GraalContext context;
 
     /**
@@ -91,8 +93,8 @@ public class JsWrapper {
      * @param list - Java list to access
      * @return Value for JavaScript
      */
-    public Value wrapListForJavaScript(List<Object> list) {
-        return Try.ofNullable(list)
+    public Value wrapListForJavaScript(List<?> list) {
+        return Json.convertValue(list, TypeReferences.LIST_OBJECT)  // The convert turns any POJOs in the list to Maps
                 .map(this::wrapObject)
                 .map(Value::asValue)
                 .orElse(Value.asValue(list));
@@ -128,7 +130,9 @@ public class JsWrapper {
     }
 
     private Value wrapList(List<Object> list) {
-        Value toArrayFunction = context.getBindings(JsUtils.LANG).getMember("_toArray");
+        Value toArrayFunction = functionMap.computeIfAbsent("_toArray",
+                mem -> context.getBindings(JsUtils.LANG).getMember(mem));
+
         return toArrayFunction.execute(ProxyArray.fromList(list));
     }
 }

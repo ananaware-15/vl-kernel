@@ -79,9 +79,9 @@ function getArray(config, key, subKey) {
         'empty': config.getArray('invalidPath')
     };
 
-    console.log('data.key[0] = ' + data.key[0]);
-    console.log('data.subKey[0] = ' + data.subKey[0]);
-    console.log('data.missing[0] = ' + data.missing[0]);
+    console.log('data.key = ' + data.key);
+    console.log('data.subKey = ' + data.subKey);
+    console.log('data.missing = ' + data.missing);
     console.log('data.empty = ' + data.empty);
     return data;
 }

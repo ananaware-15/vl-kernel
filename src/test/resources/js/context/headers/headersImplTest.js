@@ -1,10 +1,60 @@
 /**
+ * Handle incoming event.
+ *
+ * @param {*} context - DNP context
+ * @param {*} event - Event data
+ */
+function handleEvent(context, event) {
+    switch (event.message) {
+        case 'getEventHeader':
+            return getEventHeader(context, event);
+        case 'getCompanyMemberships':
+            return getCompanyMemberships(context, event);
+        case 'getApplicationMemberships':
+            return getApplicationMemberships(context, event);
+        case 'getProcessNetworkMemberships':
+            return getProcessNetworkMemberships(context, event);
+        case 'getCallStack':
+            return getCallStack(context, event);
+        default:
+            throw new Error('Invalid message: ' + event.message);
+    }
+}
+
+/**
+ * Retrieve and return the general event header values.
+ *
+ * @param {*} context - DNP context
+ * @param {*} event - Event data
+ */
+function getEventHeader(context, event) {
+    const eventHeaders = context.headers().event();
+
+    return {
+        'eventTopic': eventHeaders.eventTopic(),
+        'publisher': eventHeaders.publisher(),
+        'licensePlate': eventHeaders.licensePlate(),
+        'localizationCode': eventHeaders.localizationCode(),
+        'ownerId': eventHeaders.ownerId(),
+        'userId': eventHeaders.userId(),
+        'userEmail': eventHeaders.userEmail(),
+        'networkNodeId': eventHeaders.networkNodeId(),
+        'appName': eventHeaders.appName(),
+        'dataSpace': eventHeaders.dataSpace(),
+        'processNetworkId': eventHeaders.processNetworkId(),
+        'partnerNetworkNodeId': eventHeaders.partnerNetworkNodeId(),
+        'businessObjectTypeId': eventHeaders.businessObjectTypeId(),
+        'contextualOwner': eventHeaders.contextualOwner()
+    };
+}
+
+/**
  * Retrieve and return the collection of Company Memberships.
  *
  * @param {*} context - DNP context
  * @param {*} event - Event data
  */
-async function getCompanyMemberships(context, event) {
+function getCompanyMemberships(context, event) {
     const eventHeaders = context.headers().event();
 
     const companyMemberships = eventHeaders.companyMemberships();
@@ -32,7 +82,7 @@ async function getCompanyMemberships(context, event) {
  * @param {*} context - DNP context
  * @param {*} event - Event data
  */
-async function getApplicationMemberships(context, event) {
+function getApplicationMemberships(context, event) {
     const eventHeaders = context.headers().event();
 
     const appMemberships = eventHeaders.applicationMemberships();
@@ -77,7 +127,7 @@ async function getApplicationMemberships(context, event) {
  * @param {*} context - DNP context
  * @param {*} event - Event data
  */
-async function getProcessNetworkMemberships(context, event) {
+function getProcessNetworkMemberships(context, event) {
     const eventHeaders = context.headers().event();
 
     const processNetworkMemberships = eventHeaders.processNetworkMemberships();
@@ -122,7 +172,7 @@ async function getProcessNetworkMemberships(context, event) {
  * @param {*} context - DNP context
  * @param {*} event - Event data
  */
-async function getCallStack(context, event) {
+function getCallStack(context, event) {
     const eventHeaders = context.headers().event();
 
     const callStack = eventHeaders.stack();
@@ -143,25 +193,4 @@ async function getCallStack(context, event) {
         'eventTopic': eventTopic,
         'type': type
     };
-}
-
-/**
- * Handle incoming event.
- *
- * @param {*} context - DNP context
- * @param {*} event - Event data
- */
-async function handleEvent(context, event) {
-    switch (event.message) {
-        case 'getCompanyMemberships':
-            return await getCompanyMemberships(context, event);
-        case 'getApplicationMemberships':
-            return await getApplicationMemberships(context, event);
-        case 'getProcessNetworkMemberships':
-            return await getProcessNetworkMemberships(context, event);
-        case 'getCallStack':
-            return await getCallStack(context, event);
-        default:
-            throw new Error('Invalid message: ' + event.message);
-    }
 }

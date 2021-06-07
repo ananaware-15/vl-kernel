@@ -105,7 +105,7 @@ import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTes
 /**
  * Tests for the {@link ElasticsearchClientRxImpl} class
  */
-//@Ignore
+@Ignore
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})

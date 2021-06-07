@@ -39,6 +39,9 @@ import org.elasticsearch.index.query.Operator;
 import org.elasticsearch.index.query.QueryStringQueryBuilder;
 import org.elasticsearch.search.SearchModule;
 import org.elasticsearch.search.builder.SearchSourceBuilder;
+import org.elasticsearch.search.sort.FieldSortBuilder;
+import org.elasticsearch.search.sort.SortBuilder;
+import org.elasticsearch.search.sort.SortOrder;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -707,15 +710,27 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         handleValidationFailures(failures);
     }
 
-    protected void parseQuery(SearchSourceBuilder searchSourceBuilder, String query) throws IOException {
+    protected void parseQuery(SearchSourceBuilder searchSourceBuilder,
+                              String query,
+                              boolean isSortQuery) throws IOException {
         SearchModule searchModule = new SearchModule(Settings.EMPTY, false, Collections.emptyList());
         XContentParser parser = XContentFactory
                 .xContent(XContentType.JSON)
                 .createParser(new NamedXContentRegistry(searchModule.getNamedXContents()),
                         null,
                         query);
-
-        searchSourceBuilder.parseXContent(parser);
+        if (isSortQuery) {
+            // To maintain API consistency with aggregation query, we require user to pass the sort field name
+            // Prior to passing it to the builder, we have to skip the first three tokens
+            parser.nextToken();
+            parser.nextToken();
+            parser.nextToken();
+            var sortBuilders = SortBuilder.fromXContent(parser);
+            sortBuilders.forEach(searchSourceBuilder::sort);
+            searchSourceBuilder.sort(new FieldSortBuilder(TIEBREAKER_ID).order(SortOrder.ASC));
+        } else {
+            searchSourceBuilder.parseXContent(parser);
+        }
     }
 
     protected Set<String> getIndexNamesForReadAlias(RestHighLevelClient restHighLevelClient, ESIndexTypeEnum indexType)

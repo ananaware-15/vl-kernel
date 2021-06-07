@@ -27,21 +27,12 @@ import org.elasticsearch.action.get.MultiGetResponse;
 import org.elasticsearch.action.search.SearchRequest;
 import org.elasticsearch.action.search.SearchResponse;
 import org.elasticsearch.client.RequestOptions;
-import org.elasticsearch.common.settings.Settings;
-import org.elasticsearch.common.xcontent.NamedXContentRegistry;
-import org.elasticsearch.common.xcontent.XContentFactory;
-import org.elasticsearch.common.xcontent.XContentParser;
-import org.elasticsearch.common.xcontent.XContentType;
 import org.elasticsearch.index.query.MatchQueryBuilder;
 import org.elasticsearch.index.query.QueryBuilders;
 import org.elasticsearch.index.reindex.BulkByScrollResponse;
 import org.elasticsearch.index.reindex.DeleteByQueryRequest;
-import org.elasticsearch.search.SearchModule;
 import org.elasticsearch.search.builder.SearchSourceBuilder;
 import org.elasticsearch.search.fetch.subphase.FetchSourceContext;
-import org.elasticsearch.search.sort.FieldSortBuilder;
-import org.elasticsearch.search.sort.SortBuilder;
-import org.elasticsearch.search.sort.SortOrder;
 
 import java.util.Collections;
 import java.util.List;
@@ -219,25 +210,12 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
             var aggregationQuery = queryObject.getAggregationQuery();
             if (aggregationQuery != null) {
-                parseQuery(searchSourceBuilder, aggregationQuery);
+                parseQuery(searchSourceBuilder, aggregationQuery, false);
             }
 
             var sortingQuery = queryObject.getSortingQuery();
             if (sortingQuery != null) {
-                SearchModule searchModule = new SearchModule(Settings.EMPTY, false, Collections.emptyList());
-                XContentParser parser = XContentFactory
-                        .xContent(XContentType.JSON)
-                        .createParser(new NamedXContentRegistry(searchModule.getNamedXContents()),
-                                null,
-                                sortingQuery);
-                // To maintain API consistency with aggregation query, we require user to pass the sort field name
-                // Prior to passing it to the builder, we have to skip the first three tokens
-                parser.nextToken();
-                parser.nextToken();
-                parser.nextToken();
-                var sortBuilders = SortBuilder.fromXContent(parser);
-                sortBuilders.forEach(searchSourceBuilder::sort);
-                searchSourceBuilder.sort(new FieldSortBuilder(TIEBREAKER_ID).order(SortOrder.ASC));
+                parseQuery(searchSourceBuilder, sortingQuery, true);
             }
 
             var searchAfter = queryObject.getSearchAfter();

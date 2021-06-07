@@ -29,7 +29,6 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
-import io.vertx.reactivex.ext.web.client.WebClient;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.http.HttpHost;
 import org.apache.http.auth.AuthScope;
@@ -37,9 +36,7 @@ import org.apache.http.auth.UsernamePasswordCredentials;
 import org.apache.http.client.CredentialsProvider;
 import org.apache.http.impl.client.BasicCredentialsProvider;
 import org.elasticsearch.action.DocWriteRequest;
-import org.elasticsearch.client.RequestOptions;
 import org.elasticsearch.client.RestClient;
-import org.elasticsearch.client.indices.CreateIndexRequest;
 import org.junit.Assert;
 import org.junit.BeforeClass;
 import org.junit.Rule;
@@ -73,14 +70,13 @@ public class BaseElasticsearchClientTest {
     @Rule
     public final TestName name = new TestName();
 
-    public static final String ELASTICSEARCH_DOCKER_IMAGE = "docker.elastic.co/elasticsearch/elasticsearch:7.4.0";
+    public static final String ELASTICSEARCH_DOCKER_IMAGE = "docker.elastic.co/elasticsearch/elasticsearch-oss:7.10.2";
     public static final String ELASTICSEARCH_USERNAME = "elastic";
     public static final String ELASTICSEARCH_PASSWORD = "changeme";
 
     private static org.elasticsearch.client.RestHighLevelClient restHighLevelClient;
     private static io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient restHighLevelClientRx;
     private static ElasticsearchClientRxImpl defaultElasticsearchClientRx;
-    private static WebClient webClient;
     private static ContextLogger contextLogger;
     private static final Vertx vertx = Vertx.vertx();
     private static SchemaValidator schemaValidator;
@@ -107,8 +103,6 @@ public class BaseElasticsearchClientTest {
 
         restHighLevelClient = new org.elasticsearch.client.RestHighLevelClient(RestClient.builder(
                 HttpHost.create(container.getHttpHostAddress())));
-
-        webClient = WebClient.create(vertx);
 
         // Create elasticsearch indices
         ClientFactory.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE);
@@ -154,7 +148,6 @@ public class BaseElasticsearchClientTest {
                 ownerWvAccessControlsMock,
                 restHighLevelClientRx,
                 restHighLevelClient,
-                webClient,
                 worldviewMetricRegistry);
 
         PowerMockito.mockStatic(AwsHub.class);

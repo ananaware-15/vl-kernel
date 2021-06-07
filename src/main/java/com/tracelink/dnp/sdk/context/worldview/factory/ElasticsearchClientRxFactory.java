@@ -13,7 +13,6 @@ import com.tracelink.dnp.sdk.utils.AWSRequestSigningInterceptor;
 import com.tracelink.wv.utils.schema.SchemaType;
 import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
 import io.vertx.reactivex.core.Vertx;
-import io.vertx.reactivex.ext.web.client.WebClient;
 import org.apache.http.HttpHost;
 import org.elasticsearch.client.RestClient;
 
@@ -41,8 +40,7 @@ public class ElasticsearchClientRxFactory extends ClientFactory {
         super(contextLogger, dnpHeaderData, moduleContext, vertx, wvAccessControls);
         super.clientClasses = Arrays.asList(
                 org.elasticsearch.client.RestHighLevelClient.class,
-                RestHighLevelClient.class,
-                WebClient.class);
+                RestHighLevelClient.class);
     }
 
     /**
@@ -64,7 +62,6 @@ public class ElasticsearchClientRxFactory extends ClientFactory {
                 (RestHighLevelClient) coreClients.get(RestHighLevelClient.class),
                 (org.elasticsearch.client.RestHighLevelClient)
                         coreClients.get(org.elasticsearch.client.RestHighLevelClient.class),
-                (WebClient) coreClients.get(WebClient.class),
                 worldviewMetricRegistry);
     }
 
@@ -111,8 +108,6 @@ public class ElasticsearchClientRxFactory extends ClientFactory {
                         contextLogger);
             }
             return clientClass.cast(restHighLevelClient);
-        } else if (clientClass == WebClient.class) {
-            return clientClass.cast(WebClient.create(vertx));
         } else {
             throw createUnknownClassRuntimeException(clientClass);
         }

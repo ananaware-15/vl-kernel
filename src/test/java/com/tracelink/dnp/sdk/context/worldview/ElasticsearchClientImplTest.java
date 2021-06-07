@@ -51,16 +51,16 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImplTest.readCSVIntoElasticsearchData;
 import static com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImplTest.loadSchemaValidator;
-import static com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImplTest.ELASTICSEARCH_DOCKER_IMAGE;
-import static com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImplTest.ELASTICSEARCH_USERNAME;
-import static com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImplTest.ELASTICSEARCH_PASSWORD;
+import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_DOCKER_IMAGE;
+import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_USERNAME;
+import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_PASSWORD;
 
 import static org.junit.Assert.assertEquals;
 
 /**
  * Tests for the {@link ElasticsearchClientImpl} class
  */
-@Ignore
+//@Ignore
 public class ElasticsearchClientImplTest {
 
     private static ElasticsearchClientImpl elasticsearchClient;

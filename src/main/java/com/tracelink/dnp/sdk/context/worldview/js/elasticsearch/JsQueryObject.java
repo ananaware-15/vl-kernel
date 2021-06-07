@@ -20,7 +20,6 @@ public class JsQueryObject {
     private Map<String, String> nestedQueries = new HashMap<>();
     private String aggregationQuery;
     private String sortingQuery;
-    private JsPit jsPit;
     private Object[] searchAfter;
     private int resultFrom;
     private int resultSize;
@@ -119,12 +118,6 @@ public class JsQueryObject {
         if (json.getJsonArray("searchAfter") != null) {
             builder.withSearchAfter(json.getJsonArray("searchAfter").getList().toArray());
         }
-        if (json.getJsonObject("pit") != null && json.getJsonObject("pit").getString("id") != null
-                && json.getJsonObject("pit").getInteger("keepAliveInMinutes") != null) {
-            builder.withPit(json.getJsonObject("pit").getString("id"),
-                    json.getJsonObject("pit").getInteger("keepAliveInMinutes"));
-        }
-
         return builder.build();
     }
 
@@ -198,17 +191,6 @@ public class JsQueryObject {
 
     public JsQueryObject withSortingQuery(String sortingQuery) {
         this.sortingQuery = sortingQuery;
-        return this;
-    }
-
-    @JsonInclude(JsonInclude.Include.NON_DEFAULT)
-    @JsonProperty("pit")
-    public JsPit getPit() {
-        return jsPit;
-    }
-
-    public JsQueryObject withPit(JsPit jsPit) {
-        this.jsPit = jsPit;
         return this;
     }
 

@@ -30,6 +30,11 @@
       "index": false,
       "store": false
     },
+    "tiebreakerId": {
+      "type": "keyword",
+      "index": true,
+      "store": true
+    },
     "schemaVersion": {
       "type": "integer",
       "index": false,

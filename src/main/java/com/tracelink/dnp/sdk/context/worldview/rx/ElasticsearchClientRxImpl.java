@@ -10,7 +10,6 @@ import com.tracelink.dnp.sdk.context.worldview.ElasticsearchActionType;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.ElasticsearchMetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
-import com.tracelink.dnp.sdk.context.worldview.factory.ClientFactory;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -18,12 +17,6 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
 import io.reactivex.Single;
-import io.vertx.reactivex.core.buffer.Buffer;
-import io.vertx.reactivex.ext.web.client.HttpResponse;
-import io.vertx.reactivex.ext.web.client.WebClient;
-import io.vertx.reactivex.ext.web.codec.BodyCodec;
-import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.reflect.FieldUtils;
 import org.apache.lucene.search.join.ScoreMode;
 import org.elasticsearch.action.DocWriteRequest;
 import org.elasticsearch.action.bulk.BulkRequest;
@@ -34,12 +27,21 @@ import org.elasticsearch.action.get.MultiGetResponse;
 import org.elasticsearch.action.search.SearchRequest;
 import org.elasticsearch.action.search.SearchResponse;
 import org.elasticsearch.client.RequestOptions;
+import org.elasticsearch.common.settings.Settings;
+import org.elasticsearch.common.xcontent.NamedXContentRegistry;
+import org.elasticsearch.common.xcontent.XContentFactory;
+import org.elasticsearch.common.xcontent.XContentParser;
+import org.elasticsearch.common.xcontent.XContentType;
 import org.elasticsearch.index.query.MatchQueryBuilder;
 import org.elasticsearch.index.query.QueryBuilders;
 import org.elasticsearch.index.reindex.BulkByScrollResponse;
 import org.elasticsearch.index.reindex.DeleteByQueryRequest;
+import org.elasticsearch.search.SearchModule;
 import org.elasticsearch.search.builder.SearchSourceBuilder;
 import org.elasticsearch.search.fetch.subphase.FetchSourceContext;
+import org.elasticsearch.search.sort.FieldSortBuilder;
+import org.elasticsearch.search.sort.SortBuilder;
+import org.elasticsearch.search.sort.SortOrder;
 
 import java.util.Collections;
 import java.util.List;
@@ -54,10 +56,8 @@ import static org.apache.commons.lang3.StringUtils.isEmpty;
  */
 public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implements ElasticsearchClientRx {
 
-
     private final RestHighLevelClient restHighLevelClientRx;
     private final org.elasticsearch.client.RestHighLevelClient restHighLevelClient;
-    private final WebClient webClient;
 
     /**
      * Constructor
@@ -68,7 +68,6 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @param restHighLevelClientRx restHighLevelClientRx used to communicate with ES
      * @param restHighLevelClient non-rx restHighLevelClient used to communicate with ES
      * @param worldviewMetricRegistry worldviewRegistry
-     * @param webClient vertx web client
      */
     public ElasticsearchClientRxImpl(ContextLogger contextLogger,
                                      DnpHeaderData dnpHeaderData,
@@ -76,12 +75,10 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                      WvAccessControls wvAccessControls,
                                      RestHighLevelClient restHighLevelClientRx,
                                      org.elasticsearch.client.RestHighLevelClient restHighLevelClient,
-                                     WebClient webClient,
                                      WorldviewMetricRegistry worldviewMetricRegistry) {
         super(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls, worldviewMetricRegistry);
         this.restHighLevelClientRx = restHighLevelClientRx;
         this.restHighLevelClient = restHighLevelClient;
-        this.webClient = webClient;
     }
 
     /**
@@ -145,7 +142,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             .fetchSourceContext(new FetchSourceContext(
                                     true,
                                     new String[]{},
-                                    new String[]{APP_NAME, DATASPACE, OWNER_ID, CONTEXTUAL_OWNER_ID}))))
+                                    new String[]{APP_NAME, DATASPACE, OWNER_ID, CONTEXTUAL_OWNER_ID, TIEBREAKER_ID}))))
                     .forEach(request::add);
             return request;
         }).flatMap(request -> restHighLevelClientRx.rxMgetAsync(request, RequestOptions.DEFAULT));
@@ -227,15 +224,20 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
             var sortingQuery = queryObject.getSortingQuery();
             if (sortingQuery != null) {
-                parseQuery(searchSourceBuilder, sortingQuery);
-            }
-
-            var pitId = queryObject.getPitId();
-            if (pitId != null) {
-                int pitKeepAliveInMinutes = queryObject.getPitKeepAliveInMinutes();
-                String pitQuery = String.format("{\"pit\": {\"id\": \"%s\",\"keep_alive\": \"%dm\"}}",
-                        pitId, pitKeepAliveInMinutes);
-                parseQuery(searchSourceBuilder, pitQuery);
+                SearchModule searchModule = new SearchModule(Settings.EMPTY, false, Collections.emptyList());
+                XContentParser parser = XContentFactory
+                        .xContent(XContentType.JSON)
+                        .createParser(new NamedXContentRegistry(searchModule.getNamedXContents()),
+                                null,
+                                sortingQuery);
+                // To maintain API consistency with aggregation query, we require user to pass the sort field name
+                // Prior to passing it to the builder, we have to skip the first three tokens
+                parser.nextToken();
+                parser.nextToken();
+                parser.nextToken();
+                var sortBuilders = SortBuilder.fromXContent(parser);
+                sortBuilders.forEach(searchSourceBuilder::sort);
+                searchSourceBuilder.sort(new FieldSortBuilder(TIEBREAKER_ID).order(SortOrder.ASC));
             }
 
             var searchAfter = queryObject.getSearchAfter();
@@ -244,21 +246,12 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             }
 
             searchSourceBuilder.fetchSource(new String[]{}, new String[]{APP_NAME, DATASPACE, OWNER_ID,
-                    CONTEXTUAL_OWNER_ID});
+                    CONTEXTUAL_OWNER_ID, TIEBREAKER_ID});
 
-            SearchRequest searchRequest;
-            if (pitId != null) {
-                searchRequest = new SearchRequest()
-                        .source(searchSourceBuilder);
-                searchRequest.setCcsMinimizeRoundtrips(false);
-                FieldUtils.writeDeclaredField(searchRequest, "indicesOptions", null, true);
-            } else {
-                searchRequest = new SearchRequest()
-                        .indices(getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.READ))
-                        .source(searchSourceBuilder);
+            return new SearchRequest()
+                    .indices(getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.READ))
+                    .source(searchSourceBuilder);
 
-            }
-            return searchRequest;
         }).flatMap(searchRequest -> restHighLevelClientRx.rxSearchAsync(searchRequest, RequestOptions.DEFAULT));
 
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.SEARCH);
@@ -365,47 +358,6 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     .forEachOrdered(request::add);
             return request;
         }).flatMap(request -> restHighLevelClientRx.rxBulkAsync(request, RequestOptions.DEFAULT));
-    }
-
-    /**
-     * Get PIT (point in time) to perform pagination in Elasticsearch
-     *
-     * @param indexType elasticsearch indexType
-     * @param timeInMinutes PIT validity length in minutes
-     * @return PIT
-     */
-    public Single<String> getPIT(ESIndexTypeEnum indexType, int timeInMinutes) {
-
-        var action = Single.fromCallable(() -> webClient
-                .postAbs(ClientFactory.getElasticsearchEndpoint()
-                        + String.format(PIT_POST_PATH,
-                        getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.READ),
-                        timeInMinutes))
-                .as(BodyCodec.string()))
-                .flatMap(request -> request.rxSendBuffer(Buffer.buffer(StringUtils.EMPTY)))
-                .map(HttpResponse::body)
-                .map(io.vertx.core.json.JsonObject::new)
-                .map(response -> response.getString("id"));
-        return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.GET_PIT);
-    }
-
-    /**
-     * Delete PIT (point in time) after Elasticsearch pagination done
-     *
-     * @param indexType elasticsearch indexType
-     * @param pitId PIT validity length in minutes
-     * @return boolean whether the deletion successful
-     */
-    public Single<Boolean> deletePIT(ESIndexTypeEnum indexType, String pitId) {
-        var action = Single.fromCallable(() -> webClient
-                .deleteAbs(ClientFactory.getElasticsearchEndpoint() + PIT_DELETE_PATH)
-                .putHeader("content-type", "application/json")
-                .as(BodyCodec.string()))
-                .flatMap(request -> request.rxSendBuffer(Buffer.buffer(String.format(PIT_DELETE_BODY, pitId))))
-                .map(HttpResponse::body)
-                .map(io.vertx.core.json.JsonObject::new)
-                .map(response -> response.getBoolean("succeeded"));
-        return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.DELETE_PIT);
     }
 
     private Map<String, Map<String, Object>> getDocMapWithLookupKey(

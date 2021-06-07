@@ -61,9 +61,6 @@ import java.util.stream.Stream;
 public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
     public static final String DOC_ID_SEPARATOR = "_";
-    protected static final String PIT_POST_PATH = "/%s/_pit?keep_alive=%dm";
-    protected static final String PIT_DELETE_PATH = "/_pit";
-    protected static final String PIT_DELETE_BODY = "{\"id\": \"%s\"}";
 
     protected BaseElasticsearchClient(ContextLogger contextLogger,
                                       DnpHeaderData dnpHeaderData,
@@ -83,18 +80,22 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      * @return the IndexRequest
      */
     protected IndexRequest toIndexRequest(String indexName, Map<String, Object> doc, DocWriteRequest.OpType opType) {
+
         if (!doc.containsKey("id")
-                || (doc.containsKey("id") && StringUtils.isEmpty((String) doc.get("id")))) {
-            doc.put("id", Guid.type1());
+                || (doc.containsKey("id") && StringUtils.isEmpty((String) doc.get(ID)))) {
+            doc.put(ID, Guid.type1());
         }
+        var docId = generateDocId(doc.get(SCHEMA_ID).toString(), doc.get(ID).toString());
+        doc.put(TIEBREAKER_ID, docId);
         return new IndexRequest(indexName)
                 .source(doc)
-                .id(generateDocId(doc.get(SCHEMA_ID).toString(), doc.get("id").toString()))
+                .id(docId)
                 .opType(opType);
     }
 
     protected UpdateRequest toUpdateRequest(String indexName, Map<String, Object> doc) {
-        String docId = generateDocId(doc.get(SCHEMA_ID).toString(), doc.get("id").toString());
+        String docId = generateDocId(doc.get(SCHEMA_ID).toString(), doc.get(ID).toString());
+        doc.put(TIEBREAKER_ID, docId);
         return new UpdateRequest(indexName, docId).doc(doc);
     }
 
@@ -713,6 +714,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 .createParser(new NamedXContentRegistry(searchModule.getNamedXContents()),
                         null,
                         query);
+
         searchSourceBuilder.parseXContent(parser);
     }
 

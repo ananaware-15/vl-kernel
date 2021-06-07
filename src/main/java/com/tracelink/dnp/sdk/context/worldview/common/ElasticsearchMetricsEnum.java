@@ -6,7 +6,5 @@ public enum ElasticsearchMetricsEnum implements WorldviewMetricsEnum {
     INDEX,
     GET,
     DELETE,
-    SEARCH,
-    GET_PIT,
-    DELETE_PIT
+    SEARCH
 }

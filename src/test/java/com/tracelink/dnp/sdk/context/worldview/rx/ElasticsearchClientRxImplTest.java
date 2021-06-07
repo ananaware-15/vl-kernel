@@ -46,8 +46,6 @@ import io.reactivex.Single;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
-import io.vertx.reactivex.ext.web.client.WebClient;
-import org.apache.commons.lang.StringUtils;
 import org.apache.http.HttpHost;
 import org.apache.http.auth.AuthScope;
 import org.apache.http.auth.UsernamePasswordCredentials;
@@ -101,11 +99,13 @@ import java.util.Map;
 import java.util.HashMap;
 
 import static org.junit.Assert.*;
-
+import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_DOCKER_IMAGE;
+import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_USERNAME;
+import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_PASSWORD;
 /**
  * Tests for the {@link ElasticsearchClientRxImpl} class
  */
-@Ignore
+//@Ignore
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
@@ -116,13 +116,8 @@ public class ElasticsearchClientRxImplTest {
     @Rule
     public final TestName name = new TestName();
 
-    public static final String ELASTICSEARCH_DOCKER_IMAGE = "docker.elastic.co/elasticsearch/elasticsearch:7.10.0";
-    public static final String ELASTICSEARCH_USERNAME = "elastic";
-    public static final String ELASTICSEARCH_PASSWORD = "changeme";
-
     private static org.elasticsearch.client.RestHighLevelClient restHighLevelClient;
     private static io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient restHighLevelClientRx;
-    private static WebClient webClient;
     private static ElasticsearchClientRxImpl defaultElasticsearchClientRx;
     private static ElasticsearchClientRxImpl accessControlDisabledElasticsearchClientRx;
     private static ContextLogger contextLogger;
@@ -162,8 +157,6 @@ public class ElasticsearchClientRxImplTest {
 
         restHighLevelClient = new org.elasticsearch.client.RestHighLevelClient(RestClient.builder(
                 HttpHost.create(container.getHttpHostAddress())));
-
-        webClient = WebClient.create(vertx);
 
         // Create elasticsearch indices
         ClientFactory.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE);
@@ -225,7 +218,6 @@ public class ElasticsearchClientRxImplTest {
                 ownerWvAccessControlsMock,
                 restHighLevelClientRx,
                 restHighLevelClient,
-                webClient,
                 worldviewMetricRegistry);
 
         WvAccessControls disabledWvAccessControlMock = WvAccessControls.create(
@@ -242,7 +234,6 @@ public class ElasticsearchClientRxImplTest {
                 disabledWvAccessControlMock,
                 restHighLevelClientRx,
                 restHighLevelClient,
-                webClient,
                 worldviewMetricRegistry);
 
         PowerMockito.mockStatic(AwsHub.class);
@@ -596,15 +587,10 @@ public class ElasticsearchClientRxImplTest {
 
         loadData(defaultElasticsearchClientRx, defaultData);
 
-        Single<String> getResponse = defaultElasticsearchClientRx.getPIT(ESIndexTypeEnum.MUTABLE, 1);
-        String pitId = getResponse.blockingGet();
-        assertTrue(StringUtils.isNotEmpty(pitId));
-
         QueryObject queryPageOne = QueryObject.builder(
                 "dnpPlayer",
                 "Hewitt OR Roddick OR Moya")
                 .withSortingQuery("{ \"sort\":[{\"dnpPlayer.age\":\"asc\"}]}")
-                .withPit(pitId, 1)
                 .withResultFrom(0)
                 .withResultSize(1)
                 .build();
@@ -613,15 +599,14 @@ public class ElasticsearchClientRxImplTest {
         assertEquals(1, pageOneResponse.getHits().getHits().length);
         assertEquals("3 hits", pageOneResponse.getHits().getTotalHits().toString());
 
-        System.out.println(pageOneResponse.getHits().getHits()[pageOneResponse.getHits().getHits().length-1].getSortValues()[0]);
-        var sortValues = pageOneResponse.getHits().getHits()[pageOneResponse.getHits().getHits().length-1].getSortValues();
+        var pageOneSortValues = pageOneResponse.getHits().getHits()[pageOneResponse.getHits().getHits().length-1].getSortValues();
+        assertArrayEquals(List.of(38, compartmentPrefix + "dnpPlayer_00002").toArray(), pageOneSortValues);
 
         QueryObject queryPageTwo = QueryObject.builder(
                 "dnpPlayer",
                 "Hewitt OR Roddick OR Moya")
                 .withSortingQuery("{\"sort\":[{\"dnpPlayer.age\":\"asc\"}]}")
-                .withPit(pitId, 1)
-                .withSearchAfter(sortValues)
+                .withSearchAfter(pageOneSortValues)
                 .withResultFrom(0)
                 .withResultSize(1)
                 .build();
@@ -631,8 +616,11 @@ public class ElasticsearchClientRxImplTest {
         assertEquals(1, pageTwoResponse.getHits().getHits().length);
         assertEquals("3 hits", pageOneResponse.getHits().getTotalHits().toString());
 
-        Single<Boolean> deleteResponse = defaultElasticsearchClientRx.deletePIT(ESIndexTypeEnum.MUTABLE, pitId);
-        assertTrue(deleteResponse.blockingGet());
+        var pageTwoSortValues = pageTwoResponse.getHits().getHits()[pageOneResponse.getHits().getHits().length-1].getSortValues();
+        assertArrayEquals(List.of(39, compartmentPrefix + "dnpPlayer_00003").toArray(), pageTwoSortValues);
+
+
+        deleteData(defaultElasticsearchClientRx, defaultKeys);
     }
 
     @Test
@@ -799,6 +787,12 @@ public class ElasticsearchClientRxImplTest {
         Assert.assertTrue(getResponse.getResponses()[0].getResponse().isExists());
         Assert.assertTrue(getResponse.getResponses()[1].getResponse().isExists());
         Assert.assertEquals(2, getResponse.getResponses().length);
+        var sourceAsString = getResponse.getResponses()[0].getResponse().getSourceAsString();
+        assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.OWNER_ID));
+        assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CONTEXTUAL_OWNER_ID));
+        assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.TIEBREAKER_ID));
+        assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.DATASPACE));
+        assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.APP_NAME));
         deleteData(defaultElasticsearchClientRx, defaultKeys);
     }
 
@@ -1091,13 +1085,15 @@ public class ElasticsearchClientRxImplTest {
         Response countResponse = restHighLevelClient.getLowLevelClient().performRequest(countRequest);
 
         // Step #3: Get dnpUser document through ES API to check if the access control related fields are populated
+        var docId = compartmentPrefix + "dnpUser_123";
         Request getRequest = new Request("GET",
                 BaseElasticsearchClient.getIndexAliasByTypeAndAction(ESIndexTypeEnum.MUTABLE,
-                        ElasticsearchActionType.READ) + "/_doc/"+ compartmentPrefix + "dnpUser_123");
+                        ElasticsearchActionType.READ) + "/_doc/" + docId);
         Response getResponse = restHighLevelClient.getLowLevelClient().performRequest(getRequest);
         JsonObject source = JsonObject.fromJson(EntityUtils.toString(getResponse.getEntity())).get()
                 .getJsonObject("_source");
         assertEquals(defaultOwnerId, source.getString(BaseWorldviewClient.OWNER_ID));
+        assertEquals(docId, source.getString(BaseWorldviewClient.TIEBREAKER_ID));
         assertEquals(defaultContextualOwnerId, source.getString(BaseWorldviewClient.CONTEXTUAL_OWNER_ID));
         assertEquals(defaultDataspace, source.getString(BaseWorldviewClient.DATASPACE));
         assertEquals(defaultAppName, source.getString(BaseWorldviewClient.APP_NAME));
@@ -1114,6 +1110,7 @@ public class ElasticsearchClientRxImplTest {
         String sourceAsString = dnpUserSearchResponse.getHits().getAt(0).getSourceAsString();
         assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.OWNER_ID));
         assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CONTEXTUAL_OWNER_ID));
+        assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.TIEBREAKER_ID));
         assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.DATASPACE));
         assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.APP_NAME));
         printPrettyJson(sourceAsString);
@@ -1422,18 +1419,6 @@ public class ElasticsearchClientRxImplTest {
     }
 
     @Test
-    public void testGetAndDeletePIT() {
-        System.out.println("***** " + name.getMethodName() + " *****");
-
-        Single<String> getResponse = defaultElasticsearchClientRx.getPIT(ESIndexTypeEnum.MUTABLE, 5);
-        String pitId = getResponse.blockingGet();
-        assertTrue(StringUtils.isNotEmpty(pitId));
-
-        Single<Boolean> deleteResponse = defaultElasticsearchClientRx.deletePIT(ESIndexTypeEnum.MUTABLE, pitId);
-        assertTrue(deleteResponse.blockingGet());
-    }
-
-    @Test
     public void testDeleteByApp() throws InterruptedException {
 
         String appName = "deleteByApp";
@@ -1653,7 +1638,6 @@ public class ElasticsearchClientRxImplTest {
                 wvAccessControls,
                 restHighLevelClientRx,
                 restHighLevelClient,
-                webClient,
                 worldviewMetricRegistry);
 
         return elasticsearchClientRx;

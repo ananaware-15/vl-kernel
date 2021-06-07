@@ -20,10 +20,6 @@ async function handleEvent(context, event) {
             return await get(elasticsearch, event);
         case 'search':
             return await search(elasticsearch, event);
-        case 'getPIT':
-            return await getPIT(elasticsearch, event);
-        case 'deletePIT':
-            return await deletePIT(elasticsearch, event);
         default:
             throw new Error('Invalid event type: ' + event.type);
     }
@@ -102,17 +98,5 @@ async function handleEvent(context, event) {
             'avgAge': "jsAggregations" in result && "avg_age" in result.jsAggregations.asMap ? result.jsAggregations.asMap.avg_age.valueAsString : 'N/A',
             'country': "jsAggregations" in result && "country" in result.jsAggregations.asMap ? result.jsAggregations.asMap.country.buckets[0].keyAsString : 'N/A'
         };
-    }
-
-    async function getPIT(elasticsearch, event) {
-        let result = await elasticsearch.getPIT(event.indexType, event.keepAliveInMinutes);
-        return result
-    }
-
-    async function deletePIT(elasticsearch, event) {
-        let result = await elasticsearch.deletePIT(event.indexType, event.pitId);
-        return {
-              'good': result
-        }
     }
 }

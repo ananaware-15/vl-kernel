@@ -34,8 +34,7 @@ public class AwsHub {
             software.amazon.awssdk.services.s3.S3Client.class,
             S3AsyncClient.class,
             io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient.class,
-            org.elasticsearch.client.RestHighLevelClient.class,
-            WebClient.class
+            org.elasticsearch.client.RestHighLevelClient.class
     );
 
     /**

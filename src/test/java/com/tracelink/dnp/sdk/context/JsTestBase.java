@@ -133,8 +133,11 @@ public class JsTestBase extends ContextTestHelper {
                 .withDataspace("default")
                 .withEventName("foo:foo-bar:v1")
                 .withLicensePlate("XXYY")
+                .withLocalizationCode("en-US")
                 .withFromMethod("pre-foo:pre-foo-bar:v1")
-                .withProcessNetworkId("xyz");
+                .withProcessNetworkId("xyz")
+                .withPartnerNetworkNodeId(uuid())
+                .withBusinessObjectTypeId(uuid());
     }
 
     protected HeadersInternalResponseHeaderV2 createResponseHeader(String appName) {

@@ -16,9 +16,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class ProcessChainUtils {
-
-//    public static final String DATAMESH_FACT_MESSAGE_TYPE = "datamesh-pipeline-manager:datamesh-fact-messageType:v1";
-public static final String DATAMESH_FACT_MESSAGE_TYPE = "datamesh-pipeline-manager:datamesh-fact-messageType";
+// to fail fact gen, remove ":v1", will revert back once test is done
+// public static final String DATAMESH_FACT_MESSAGE_TYPE = "datamesh-pipeline-manager:datamesh-fact-messageType:v1";
+    public static final String DATAMESH_FACT_MESSAGE_TYPE = "datamesh-pipeline-manager:datamesh-fact-messageType";
 
     /**
      * extract schemaId from TLDB request payload

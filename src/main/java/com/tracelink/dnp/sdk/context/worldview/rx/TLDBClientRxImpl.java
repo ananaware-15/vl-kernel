@@ -415,7 +415,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                                         context.getDataMeshFactMessage())
                                                 .doOnError(e -> contextPack.getContextLogger().error(
                                                         "TLDBClientRxImpl: "
-                                                        + "Failed to publish fact message, error: {}", e.getMessage()))
+                                                        + "Failed to publish fact message, error: {}", e))
                                                 .doOnComplete(() -> contextPack.getContextLogger().info(
                                                         "TLDBClientRxImpl: "
                                                         + "Successfully published fact message"))
@@ -427,7 +427,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                                         context.getDataMeshFactMessage())
                                                 .doOnError(e -> contextPack.getContextLogger().error(
                                                         "TLDBClientRxImpl: "
-                                                        + "Failed to publish fact message, error: {}", e.getMessage()))
+                                                        + "Failed to publish fact message, error: {}", e))
                                                 .doOnComplete(() -> contextPack.getContextLogger().info(
                                                         "TLDBClientRxImpl: "
                                                         + "Successfully published fact message"))

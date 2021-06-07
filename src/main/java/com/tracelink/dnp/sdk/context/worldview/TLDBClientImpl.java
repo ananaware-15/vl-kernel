@@ -386,9 +386,9 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
                                                 + "Successfully published fact message");
                                     } else {
                                         contextPack.getContextLogger().error("TLDBClientImpl: Failed to publish "
-                                                + "fact message");
+                                                + "fact message", result.getCause());
                                         if (!wvFactGenerationConfig.skipFailingTxInCaseOfErrors()) {
-                                            throw new Exception("Failed to publish fact message");
+                                            throw new Exception("Failed to publish fact message", result.getCause());
                                         }
                                     }
                                 }

@@ -38,6 +38,7 @@ public class ModuleConfigMonitor {
      *
      * @param moduleContext - Module which had the config change
      * @param configMap     - New configuration
+     * @param logger        - Context logger
      * @return Completable
      */
     public static Completable notify(ModuleContext moduleContext, Map<String, Object> configMap, ContextLogger logger) {

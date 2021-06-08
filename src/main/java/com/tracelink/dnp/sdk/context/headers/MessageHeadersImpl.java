@@ -35,13 +35,11 @@ public class MessageHeadersImpl extends CoreHeadersImpl implements MessageHeader
     }
 
     @Override
-    @HostAccess.Export
     public String messageType() {
         return fromMPFContext(MPFContext::inputMessageType);
     }
 
     @Override
-    @HostAccess.Export
     public String publishingAppName() {
         return fromMPFContext(MPFContext::publishingAppName);
     }

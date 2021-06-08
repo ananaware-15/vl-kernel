@@ -185,7 +185,8 @@ public class TimerClientJs {
         var context = graalContextRef.data();
         context.enter();
         try {
-            DnpContextJs dnpContextJs = new DnpContextJs(dnpContext, new ContextLoggerJs(logger));
+            logger = (logger instanceof ContextLoggerJs) ? logger : new ContextLoggerJs(logger);
+            DnpContextJs dnpContextJs = new DnpContextJs(dnpContext, logger);
             handler.accept(dnpContextJs);
         } finally {
             context.leave();

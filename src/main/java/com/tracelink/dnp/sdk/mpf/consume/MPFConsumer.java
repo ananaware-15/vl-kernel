@@ -48,6 +48,7 @@ import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.kafka.clients.consumer.CommitFailedException;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
 import org.apache.kafka.common.TopicPartition;
 
@@ -79,6 +80,7 @@ public class MPFConsumer {
     private final CountDownLatch shutdownLatch = new CountDownLatch(1);
     private volatile boolean shuttingdown = false;
     private volatile boolean processing = false;
+    private volatile boolean restartKafkaConsumer = false;
     private String transactionalId;
     private Observable<KafkaConsumerRecord> consumerRecordObservable;
     private final String errorMessageType;
@@ -117,7 +119,6 @@ public class MPFConsumer {
      * @return Completable
      */
     public Completable init() {
-
         return MPFConfigRetrieverRegistry.getInstance()
                 .getTlMpfConfigRetriever()
                 .getKafkaBootstrapServerAddress()
@@ -190,6 +191,10 @@ public class MPFConsumer {
                                 processDisposable -> {
                                     if (shuttingdown) {
                                         stop();
+                                        if(restartKafkaConsumer) {
+                                            startPoll();
+                                            restartKafkaConsumer = false;
+                                        }
                                     }
                                 }
                         )
@@ -209,7 +214,7 @@ public class MPFConsumer {
             if (processing) {
                 stop();
             }
-            Try.run(() -> shutdownLatch.await());
+            Try.run(shutdownLatch::await);
         });
     }
 
@@ -217,7 +222,7 @@ public class MPFConsumer {
         return kafkaConsumer.rxUnsubscribe()
                 .doOnComplete(() -> contextLogger.info("Consumer unsubscribe successfully"))
                 .doOnError(err -> contextLogger.info("Consumer failed to unsubscribe", err))
-                .doFinally(() -> shutdownLatch.countDown())
+                .doFinally(shutdownLatch::countDown)
                 .subscribe();
     }
 
@@ -232,13 +237,16 @@ public class MPFConsumer {
 
     private Observable<Disposable> poll() {
         return consumerRecordObservable
-                .doOnNext(record -> {
-                    mpfStartProcess();
-                })
+                .doOnNext(record -> mpfStartProcess())
                 .map(this::processConsumerRecord)
+                .onErrorResumeNext(e -> {
+                    if (e instanceof CommitFailedException) {
+                        shuttingdown = true;
+                        restartKafkaConsumer = true;
+                    }
+                })
                 .map(completable ->
-                        completable
-                                .doFinally(() -> mpfEndProcess())
+                        completable.doFinally(this::mpfEndProcess)
                                 .subscribe(
                                         () -> contextLogger.debug("Successfully end the process"),
                                         err -> contextLogger.error("Failed to end the process", err)
@@ -267,39 +275,28 @@ public class MPFConsumer {
     }
 
     private MessageWrapper decodeInputKafkaMessage(String recordValue) {
-
-        MessageWrapper messageErrorWrapper = new MessageWrapper();
+        contextLogger.debug(() -> "Kafka message is " + MessageUtils.censorAuthZToken(recordValue));
+        MessageWrapper messageWrapper = new MessageWrapper();
 
         return Json.decodeValue(recordValue, MPFKafkaMessageInternal.class)
-                .map(mpfKafkaMessageInternal ->
-                        messageErrorWrapper.withInputKafkaMessage(mpfKafkaMessageInternal)
-                )
-                .getOrElseGet(err -> {
-                    String errMsg = "Fail to decode MPFKafkaMessageInternal";
-                    return messageErrorWrapper.withThrowable(MPFErrorHandlingUtil
-                            .createMPFInternalServerError(errMsg, err));
-                });
+                .map(messageWrapper::withInputKafkaMessage)
+                .getOrElseGet(err -> messageWrapper.withThrowable(MPFErrorHandlingUtil
+                        .createMPFInternalServerError("Fail to decode MPFKafkaMessageInternal", err)));
     }
 
-
-    private Single<MessageWrapper> retrieveS3Object(MessageWrapper messageErrorWrapper) {
+    private Single<MessageWrapper> retrieveS3Object(MessageWrapper messageWrapper) {
         contextLogger.info("retrieving message from s3 with object id: "
-                + messageErrorWrapper.inputKafkaMessage.getS3ObjectId());
-        String errMsg = "Fail to retrieve/decode MPFKafkaMessageInternal";
+                + messageWrapper.inputKafkaMessage.getS3ObjectId());
 
-        return mpfs3Helper.getMPFMessageFromS3(messageErrorWrapper.inputKafkaMessage, contextReqs)
-                .map(messageInternal -> messageErrorWrapper.withInputMessageInternal(messageInternal))
-                .onErrorResumeNext(err -> Single.just(messageErrorWrapper.withThrowable(MPFErrorHandlingUtil
-                        .createMPFInternalServerError(errMsg, err))));
+        return mpfs3Helper.getMPFMessageFromS3(messageWrapper.inputKafkaMessage, contextReqs)
+                .map(messageWrapper::withInputMessageInternal)
+                .onErrorResumeNext(err -> Single.just(messageWrapper.withThrowable(MPFErrorHandlingUtil
+                        .createMPFInternalServerError("Fail to retrieve/decode MPFKafkaMessageInternal", err))));
     }
 
     private Completable processConsumerRecord(KafkaConsumerRecord<String, String> consumerRecord) {
-        // TODO Change info to debug after wrapping up
         return Try.ofNullable(consumerRecord.value())
-                .map(recordValue -> {
-                    contextLogger.debug(() -> "Kafka message is " + MessageUtils.censorAuthZToken(recordValue));
-                    return decodeInputKafkaMessage(recordValue);
-                })
+                .map(this::decodeInputKafkaMessage)
                 .toSingle()
                 .flatMap(this::retrieveS3Object)
                 .map(this::checkIfNeedToBeSkipped)
@@ -325,9 +322,9 @@ public class MPFConsumer {
     }
 
     private MessageWrapper checkIfNeedToBeSkipped(MessageWrapper messageWrapper) {
-
         String messageService = messageWrapper.inputMessageInternal
                 .getMpfHeaderInternal().getDestinationMessageService();
+
         // If destination message service doesn't exist, skip the message.
         if (!StringUtils.isEmpty(messageService)
                 && !messageHandlerRegistry.getDeciderHandlers().doesMessageServiceExist(messageService)
@@ -386,8 +383,6 @@ public class MPFConsumer {
      */
     private Completable handleKafkaTransaction(List<MPFKafkaMessageInternal> outputMessages,
                                                KafkaConsumerRecord<String, String> consumerRecord) {
-
-        // TODO Change info to debug after wrapping up
         contextLogger.info("handleKafkaTransaction: " + kafkaProducer + " - " + transactionalId);
         if (outputMessages.isEmpty()) {
             contextLogger.debug("outputMessages is empty.");
@@ -399,6 +394,7 @@ public class MPFConsumer {
                 return kafkaConsumer.rxCommit();
             }
         }
+
         return kafkaProducer.rxBeginTransaction().andThen(Completable.defer(() -> Single.just(outputMessages)
                 .flatMapObservable(Observable::fromIterable)
                 .flatMapSingle(mpfKafkaMessageInternal -> {
@@ -432,10 +428,7 @@ public class MPFConsumer {
     }
 
     private boolean isErrorMessageType(String messageType) {
-        if (messageType != null && messageType.equals(errorMessageType)) {
-            return true;
-        }
-        return false;
+        return messageType != null && messageType.equals(errorMessageType);
     }
 
     /**

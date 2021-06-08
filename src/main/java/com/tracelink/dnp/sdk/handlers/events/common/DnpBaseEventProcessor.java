@@ -147,6 +147,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         this.eventUtils = new EventUtils(ctxBuilder);
 
 
+        defaultLogger.info("27774 REGISTERING CONFIG CHANGE: moduleName=" + moduleContext.getModuleName()
+                + " moduleHash=" + moduleContext.moduleHash() + " prefix=" + prefix);
         ModuleConfigMonitor.register(moduleContext, this::onConfigChange);
     }
 

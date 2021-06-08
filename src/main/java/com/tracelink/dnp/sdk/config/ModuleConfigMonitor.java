@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.config;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -39,9 +40,12 @@ public class ModuleConfigMonitor {
      * @param configMap     - New configuration
      * @return Completable
      */
-    public static Completable notify(ModuleContext moduleContext, Map<String, Object> configMap) {
+    public static Completable notify(ModuleContext moduleContext, Map<String, Object> configMap, ContextLogger logger) {
         return Optional.ofNullable(REGISTRY.get(moduleContext.moduleHash()))
                 .map(list -> Single.just(list)
+                        .doOnSuccess(lst -> logger.info("27774 NOTIFYING CONFIG REGISTRANTS: moduleName="
+                                + moduleContext.getModuleName() + " moduleHash=" + moduleContext.moduleHash()
+                                + " numRegistrants=" + lst.size()))
                         .flatMapCompletable(lst -> Observable.fromIterable(lst)
                                 .flatMapCompletable(con -> con.apply(configMap))
                                 .onErrorComplete()))

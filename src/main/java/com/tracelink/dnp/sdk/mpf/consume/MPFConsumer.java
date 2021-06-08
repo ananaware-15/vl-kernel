@@ -191,7 +191,7 @@ public class MPFConsumer {
                                 processDisposable -> {
                                     if (shuttingdown) {
                                         stop();
-                                        if(restartKafkaConsumer) {
+                                        if (restartKafkaConsumer) {
                                             startPoll();
                                             restartKafkaConsumer = false;
                                         }

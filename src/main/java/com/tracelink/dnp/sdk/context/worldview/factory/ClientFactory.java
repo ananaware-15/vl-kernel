@@ -187,7 +187,7 @@ public abstract class ClientFactory {
         String readIndexAlias = BaseElasticsearchClient.getIndexAliasByTypeAndAction(esIndexType,
                 ElasticsearchActionType.READ);
 
-        Try.run(() -> {
+        skipWhenExists(() -> {
             GetIndexRequest indexGetRequest = new GetIndexRequest(indexName);
             boolean indexExists = restHighLevelClient.indices().exists(indexGetRequest, RequestOptions.DEFAULT);
 
@@ -195,7 +195,9 @@ public abstract class ClientFactory {
                 CreateIndexRequest indexCreateRequest = new CreateIndexRequest(indexName);
                 restHighLevelClient.indices().create(indexCreateRequest, RequestOptions.DEFAULT);
             }
+        }, indexName);
 
+        skipWhenExists(() -> {
             GetIndexRequest indexAltGetRequest = new GetIndexRequest(indexAltName);
             boolean indexAltExists = restHighLevelClient.indices().exists(indexAltGetRequest, RequestOptions.DEFAULT);
 
@@ -203,7 +205,9 @@ public abstract class ClientFactory {
                 CreateIndexRequest indexAltCreateRequest = new CreateIndexRequest(indexAltName);
                 restHighLevelClient.indices().create(indexAltCreateRequest, RequestOptions.DEFAULT);
             }
+        }, indexName);
 
+        skipWhenExists(() -> {
             IndicesAliasesRequest indicesAliasesRequest = new IndicesAliasesRequest();
 
             GetAliasesRequest getWriteAliasesRequest = new GetAliasesRequest(writeIndexAlias);
@@ -216,6 +220,13 @@ public abstract class ClientFactory {
                         .alias(writeIndexAlias);
                 indicesAliasesRequest.addAliasAction(addWriteAliasAction);
             }
+            if (!indicesAliasesRequest.getAliasActions().isEmpty()) {
+                restHighLevelClient.indices().updateAliases(indicesAliasesRequest, RequestOptions.DEFAULT);
+            }
+        }, indexName);
+
+        skipWhenExists(() -> {
+            IndicesAliasesRequest indicesAliasesRequest = new IndicesAliasesRequest();
 
             GetAliasesRequest getReadAliasesRequest = new GetAliasesRequest(readIndexAlias);
             boolean readIndexAliasExists = restHighLevelClient.indices().existsAlias(getReadAliasesRequest,
@@ -231,19 +242,25 @@ public abstract class ClientFactory {
             if (!indicesAliasesRequest.getAliasActions().isEmpty()) {
                 restHighLevelClient.indices().updateAliases(indicesAliasesRequest, RequestOptions.DEFAULT);
             }
+        }, indexName);
+    }
 
-        }).orElseThrow(ex -> {
-            if (ex.getCause() instanceof ElasticsearchStatusException) {
-                var detailedMessage = ((ElasticsearchStatusException) ex.getCause()).getDetailedMessage();
+    private static void skipWhenExists(Try.CheckedRunnable runnable, String indexName) {
+        Try.run(runnable).getOrElseGet(ex -> {
+            if (ex instanceof ElasticsearchStatusException) {
+                var detailedMessage = ((ElasticsearchStatusException) ex).getDetailedMessage();
                 if (detailedMessage.contains("resource_already_exists_exception")) {
+                    // Just print to the log as a warning
                     staticLogger.warn(detailedMessage, ex);
+                    return null;
                 } else {
                     throw new ElasticsearchInitializationException("Cannot create Elasticsearch index and aliases: "
                             + indexName, ex);
                 }
+            } else {
+                throw new ElasticsearchInitializationException("Cannot create Elasticsearch index and aliases: "
+                        + indexName, ex);
             }
-            throw new ElasticsearchInitializationException("Cannot create Elasticsearch index and aliases: "
-                    + indexName, ex);
         });
     }
 

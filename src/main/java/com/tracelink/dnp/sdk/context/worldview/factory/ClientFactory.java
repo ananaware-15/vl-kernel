@@ -15,11 +15,13 @@ import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
+import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.utils.AWSRequestSigningInterceptor;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.elasticsearch.ElasticsearchStatusException;
 import org.elasticsearch.action.admin.indices.alias.IndicesAliasesRequest;
 import org.elasticsearch.action.admin.indices.alias.IndicesAliasesRequest.AliasActions;
 import org.elasticsearch.action.admin.indices.alias.get.GetAliasesRequest;
@@ -54,6 +56,7 @@ public abstract class ClientFactory {
 
     protected static final String ES_SERVICE_NAME = "es";
     protected static final String DEFAULT_ES_ENDPOINT = "https://general-worldview-es";
+    protected static ContextLogger staticLogger = DnpLoggerFactory.builder().createLogger(ClientFactory.class);
     //externally provided
     protected final ContextLogger contextLogger;
     protected final DnpHeaderData dnpHeaderData;
@@ -65,6 +68,7 @@ public abstract class ClientFactory {
     protected final AwsHub awsHub;
     protected final Map<Class<?>, Object> coreClients = new HashMap<>();
     protected List<Class<?>> clientClasses;
+
 
     protected ClientFactory(ContextLogger contextLogger,
                             DnpHeaderData dnpHeaderData,
@@ -173,11 +177,10 @@ public abstract class ClientFactory {
 
         if (isInitialIndex) {
             indexName = BaseElasticsearchClient.getIndexByType(esIndexType) + "-000001";
-            indexAltName = "alt_" + indexName;
         } else {
             indexName = BaseElasticsearchClient.getIndexByType(esIndexType);
-            indexAltName = "alt_" + indexName;
         }
+        indexAltName = "alt_" + indexName;
 
         String writeIndexAlias = BaseElasticsearchClient.getIndexAliasByTypeAndAction(esIndexType,
                 ElasticsearchActionType.WRITE);
@@ -230,6 +233,15 @@ public abstract class ClientFactory {
             }
 
         }).orElseThrow(ex -> {
+            if (ex.getCause() instanceof ElasticsearchStatusException) {
+                var detailedMessage = ((ElasticsearchStatusException) ex.getCause()).getDetailedMessage();
+                if (detailedMessage.contains("resource_already_exists_exception")) {
+                    staticLogger.warn(detailedMessage, ex);
+                } else {
+                    throw new ElasticsearchInitializationException("Cannot create Elasticsearch index and aliases: "
+                            + indexName, ex);
+                }
+            }
             throw new ElasticsearchInitializationException("Cannot create Elasticsearch index and aliases: "
                     + indexName, ex);
         });

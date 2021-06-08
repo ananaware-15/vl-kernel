@@ -440,7 +440,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                                         + " message handler [" + processor.getName() + "]", ex))
                                 .onErrorComplete()))
                 .doOnComplete(() -> {
-                    defaultLogger.info("Successfully unregistered ({}) {} message handlers and processors",
+                    defaultLogger.info("Unregistered ({}) {} message handlers and processors",
                             messageProcessors.size(), getType());
                     messageProcessors.clear();
                 });
@@ -456,7 +456,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                                         + " event handler [" + processor.getInput() + "]", ex))
                                 .onErrorComplete()))
                 .doOnComplete(() -> {
-                    defaultLogger.info("Successfully unregistered ({}) {} event handlers and processors",
+                    defaultLogger.info("Unregistered ({}) {} event handlers and processors",
                             eventProcessors.size(), getType());
                     eventProcessors.clear();
                 });

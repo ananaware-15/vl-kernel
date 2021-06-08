@@ -7,6 +7,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import org.graalvm.polyglot.HostAccess;
@@ -184,7 +185,7 @@ public class TimerClientJs {
         var context = graalContextRef.data();
         context.enter();
         try {
-            DnpContextJs dnpContextJs = new DnpContextJs(dnpContext, logger);
+            DnpContextJs dnpContextJs = new DnpContextJs(dnpContext, new ContextLoggerJs(logger));
             handler.accept(dnpContextJs);
         } finally {
             context.leave();

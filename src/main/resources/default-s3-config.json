@@ -39,6 +39,12 @@
           "quarantine"
         ],
         "s3Category": "QuarantineS3"
+      },
+      {
+        "bucketList": [
+          "versioned"
+        ],
+        "s3Category": "VersionedS3"
       }
     ],
     "configuredBuckets": [
@@ -81,6 +87,13 @@
       {
         "bucket": "devkubvir-devtest03-dnp-quarantine",
         "bucketName": "quarantine",
+        "clientSideEncryption": false,
+        "defaultBucket": false,
+        "serverSideEncryption": true
+      },
+      {
+        "bucket": "devkubvir-devtest03-dnp-versioned",
+        "bucketName": "versioned",
         "clientSideEncryption": false,
         "defaultBucket": false,
         "serverSideEncryption": true

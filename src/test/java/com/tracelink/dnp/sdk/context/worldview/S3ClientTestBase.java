@@ -10,6 +10,7 @@ import com.tracelink.dnp.utils.ResourceUtils;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
+import org.junit.Assert;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.ClassRule;
@@ -30,6 +31,11 @@ import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.BucketVersioningStatus;
+import software.amazon.awssdk.services.s3.model.PutBucketVersioningRequest;
+import software.amazon.awssdk.services.s3.model.VersioningConfiguration;
+
+import java.util.concurrent.ExecutionException;
 
 import static java.lang.String.format;
 import static org.mockito.Mockito.mock;
@@ -45,7 +51,7 @@ import static org.testcontainers.containers.localstack.LocalStackContainer.Servi
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*",
         "javax.management.*", "javax.net.ssl.*", "javax.crypto.*"})
 @PrepareForTest({Schedulers.class})
-@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
+//@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 public class S3ClientTestBase {
     @ClassRule
     public static LocalStackContainer localstack = new LocalStackContainer()
@@ -78,6 +84,7 @@ public class S3ClientTestBase {
     protected static S3Client awsS3Client; //synchronous s3Client is used by s3ClientRxImpl in few cases
     @Mock
     protected static S3AsyncClient awsAsyncS3Client;
+    protected static S3AsyncClient awsAsyncS3ClientWithVersioning;
 
     @Before
     public void beforeEach() throws Exception {
@@ -85,7 +92,7 @@ public class S3ClientTestBase {
     }
 
     @BeforeClass
-    public static void before() {
+    public static void before() throws ExecutionException, InterruptedException {
         System.out.println("*************************************************************");
         System.out.println(format("**** Begin Test %s", S3ClientTestBase.class.getSimpleName()));
         System.out.println("**** Any warning and errors after this point are expected");
@@ -104,6 +111,18 @@ public class S3ClientTestBase {
                 .region(Region.of(awsRegion))
                 .build();
 
+        awsAsyncS3ClientWithVersioning = S3AsyncClient
+                .builder()
+                .endpointOverride(awsEndpointOverride)
+                .credentialsProvider(awsCredsProvider)
+                .region(Region.of(awsRegion))
+                .build();
+
+        awsAsyncS3ClientWithVersioning.putBucketVersioning(
+                PutBucketVersioningRequest.builder()
+                        .versioningConfiguration(VersioningConfiguration.builder()
+                                .status(BucketVersioningStatus.ENABLED).build()).build());
+
         //create a synchronous AWS s3 client that talks to localstack
         awsS3Client = S3Client
                 .builder()
@@ -119,6 +138,20 @@ public class S3ClientTestBase {
         awsAsyncS3Client.createBucket((b) -> b.bucket("devkubvir-devtest03-dnp-static"));
         awsAsyncS3Client.createBucket((b) -> b.bucket("devkubvir-devtest03-dnp-transfer"));
         awsAsyncS3Client.createBucket((b) -> b.bucket("devkubvir-devtest03-dnp-quarantine"));
+        awsAsyncS3Client.createBucket((b) -> b.bucket("devkubvir-devtest03-dnp-versioned"));
+
+        // enable versioning for "devkubvir-devtest03-dnp-versioned" bucket
+        awsAsyncS3Client.putBucketVersioning(builder -> builder.bucket("devkubvir-devtest03-dnp-versioned")
+                .versioningConfiguration(config -> {
+                    config.status(BucketVersioningStatus.ENABLED);
+                }));
+
+        awsAsyncS3Client.getBucketVersioning(builder -> builder.bucket("devkubvir-devtest03-dnp-versioned"))
+                .whenComplete((getBucketVersioningResponse, throwable) -> {
+                    Assert.assertNotNull(getBucketVersioningResponse);
+                    Assert.assertNotNull(getBucketVersioningResponse.status());
+                    Assert.assertEquals(BucketVersioningStatus.ENABLED, getBucketVersioningResponse.status());
+                });
 
         //load the s3 config
         String s3config = ResourceUtils.loadResource("/unittest-s3-config.json");

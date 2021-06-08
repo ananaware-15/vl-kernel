@@ -32,6 +32,7 @@ import com.tracelink.dnp.sdk.models.s3.S3BucketConfiguration;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.sdk.models.s3.StaticS3;
 import com.tracelink.dnp.sdk.models.s3.TransferS3;
+import com.tracelink.dnp.sdk.models.s3.VersionedS3;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.CaseUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
@@ -70,6 +71,8 @@ import software.amazon.awssdk.services.s3.model.GetObjectTaggingRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectTaggingResponse;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
+import software.amazon.awssdk.services.s3.model.ListObjectVersionsRequest;
+import software.amazon.awssdk.services.s3.model.ListObjectVersionsResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
@@ -139,7 +142,11 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             StaticS3.class,
             EphemeralS3.class,
             TransferS3.class,
-            QuarantineS3.class);
+            QuarantineS3.class,
+            VersionedS3.class);
+
+    // type of buckets that supports versioning
+    protected static final List<S3TypeEnum> S3_ENUM_TYPES_WITH_VERSIONING = Lists.newArrayList(S3TypeEnum.VERSIONED);
 
     protected BaseS3Client(Vertx vertx,
                            DnpHeaderData dnpHeaderData,
@@ -372,7 +379,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 return getBucketByType(TransferS3.class);
             case QUARANTINE:
                 return getBucketByType(QuarantineS3.class);
+            case VERSIONED:
+                return getBucketByType(VersionedS3.class);
             case DYNAMIC:
+                return getBucketByType(DynamicS3.class);
             default:
                 // For now we'll return the Dynamic type for default.
                 return getBucketByType(DynamicS3.class);
@@ -710,7 +720,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             GetObjectRequest request = GetObjectRequest.builder()
                     .bucket(bucket)
                     .key(fullKey)
-                    .range("bytes=-1")
+//                    .range("bytes=-1")
                     .build();
 
             return ScheduledRxUtils
@@ -742,7 +752,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             GetObjectRequest request = GetObjectRequest.builder()
                     .bucket(bucket)
                     .key(fullKey)
-                    .range("bytes=-1")
+//                    .range("bytes=-1")
                     .build();
 
             return ScheduledRxUtils
@@ -896,6 +906,40 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             .build();
                 }));
 
+    }
+
+    /**
+     * Internal method to list object versions
+     *
+     * @param s3TypeEnum      s3TypeEnum
+     * @param keyRelative     keyRelative
+     * @param keyMarker       keyMarker
+     * @param versionIdMarker versionIdMarker
+     * @param maxKeys         maxKeys
+     * @return {@code Maybe<ListObjectVersionsResponse>}
+     */
+    protected Maybe<ListObjectVersionsResponse> listObjectVersionsInternal(
+            S3TypeEnum s3TypeEnum,
+            String keyRelative,
+            String keyMarker,
+            String versionIdMarker,
+            int maxKeys) {
+
+        ListObjectVersionsRequest.Builder builder = ListObjectVersionsRequest.builder()
+                .bucket(getBucketByType(s3TypeEnum))
+                .prefix(generateKey(s3TypeEnum, keyRelative))
+                .delimiter(null)
+                .maxKeys(maxKeys);
+
+        if (Objects.nonNull(keyMarker)) {
+            builder.keyMarker(keyMarker);
+        }
+
+        if (Objects.nonNull(versionIdMarker)) {
+            builder.versionIdMarker(versionIdMarker);
+        }
+
+        return ScheduledRxUtils.maybeFromFuture(s3AsyncClient.listObjectVersions(builder.build()));
     }
 
     /**

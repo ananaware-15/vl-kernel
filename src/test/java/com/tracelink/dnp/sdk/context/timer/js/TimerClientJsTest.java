@@ -20,13 +20,16 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Collectors;
 
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.lessThan;
 import static org.hamcrest.Matchers.not;
 import static org.junit.Assert.assertThat;
 
@@ -55,6 +58,89 @@ public class TimerClientJsTest extends JsTestBase {
         jsEntity = createEntity();
         executorService = Executors.newSingleThreadScheduledExecutor();
         setupVertxTimerMocks(executorService);
+    }
+
+    @Test
+    public void testSchedulePeriodicTask() throws InterruptedException {
+        AtomicLong timerId = new AtomicLong();
+        long delay = 50;
+        String testName = "testSchedulePeriodicTask";
+        Single.just(testName)
+                .observeOn(Schedulers.io())
+                .flatMap(ign -> jsEntity.asyncExecute(createEvent(testName, delay)))
+                .flatMap(json -> JsonObject.fromJson(json).toSingle())
+                .map(res -> {
+                    assertThat(res.containsKey("timerId"), is(true));
+                    assertThat(res.getLong("timerId"), is(not(0L)));
+                    return res.getLong("timerId");
+                })
+                .doOnSuccess(timerId::set)
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .assertNoErrors();
+
+        // Force scheduled task to run and wait for it to complete
+        TestUtils.sleep(200);
+        executorService.shutdown();
+        boolean term = executorService.awaitTermination(5, TimeUnit.SECONDS);
+        assertThat(term, is(true));
+
+        dnpContextJs.timer().cancelTimer(timerId.get());
+
+        ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Object> valCaptor = ArgumentCaptor.forClass(Object.class);
+        Mockito.verify(childLogger, Mockito.atLeast(2)).info(msgCaptor.capture(), valCaptor.capture());
+        List<String> msgs = msgCaptor.getAllValues();
+        for (int i = 0; i < msgs.size(); i++) {
+            assertThat(msgs.get(i), is("Periodic callback count=" + i + " now={}"));
+        }
+
+        List<Long> vals = valCaptor.getAllValues().stream().map(Long.class::cast).collect(Collectors.toList());
+        for (int i = 1; i < vals.size(); i++) {
+            assertThat(vals.get(i - 1), is(lessThan(vals.get(i))));
+        }
+    }
+
+    @Test
+    public void testSchedulePeriodicTask2() throws InterruptedException {
+        AtomicLong timerId = new AtomicLong();
+        long initialDelay = 10;
+        long periodicDelay = 100;
+        String testName = "testSchedulePeriodicTask2";
+        Single.just(testName)
+                .observeOn(Schedulers.io())
+                .flatMap(ign -> jsEntity.asyncExecute(createEvent(testName, initialDelay, periodicDelay)))
+                .flatMap(json -> JsonObject.fromJson(json).toSingle())
+                .map(res -> {
+                    assertThat(res.containsKey("timerId"), is(true));
+                    assertThat(res.getLong("timerId"), is(not(0L)));
+                    return res.getLong("timerId");
+                })
+                .doOnSuccess(timerId::set)
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .assertNoErrors();
+
+        // Force scheduled task to run and wait for it to complete
+        TestUtils.sleep(200);
+        executorService.shutdown();
+        boolean term = executorService.awaitTermination(5, TimeUnit.SECONDS);
+        assertThat(term, is(true));
+
+        dnpContextJs.timer().cancelTimer(timerId.get());
+
+        ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Object> valCaptor = ArgumentCaptor.forClass(Object.class);
+        Mockito.verify(childLogger, Mockito.atLeast(2)).info(msgCaptor.capture(), valCaptor.capture());
+        List<String> msgs = msgCaptor.getAllValues();
+        for (int i = 0; i < msgs.size(); i++) {
+            assertThat(msgs.get(i), is("Periodic2 callback count=" + i + " now={}"));
+        }
+
+        List<Long> vals = valCaptor.getAllValues().stream().map(Long.class::cast).collect(Collectors.toList());
+        for (int i = 1; i < vals.size(); i++) {
+            assertThat(vals.get(i - 1), is(lessThan(vals.get(i))));
+        }
     }
 
     @Test

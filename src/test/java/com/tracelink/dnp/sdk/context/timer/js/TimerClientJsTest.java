@@ -207,6 +207,103 @@ public class TimerClientJsTest extends JsTestBase {
         assertThat(msgCaptor.getAllValues().get(0), is("Cancel timer " + timerToCancelId.get() + ": true"));
     }
 
+    @Test
+    public void testGlobalSetInterval() throws InterruptedException {
+        AtomicLong timerId = new AtomicLong();
+        long delay = 50;
+        String testName = "testGlobalSetInterval";
+        Single.just(testName)
+                .observeOn(Schedulers.io())
+                .flatMap(ign -> jsEntity.asyncExecute(createEvent(testName, delay)))
+                .flatMap(json -> JsonObject.fromJson(json).toSingle())
+                .map(res -> {
+                    assertThat(res.containsKey("timerId"), is(true));
+                    assertThat(res.getLong("timerId"), is(not(0L)));
+                    return res.getLong("timerId");
+                })
+                .doOnSuccess(timerId::set)
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .assertNoErrors();
+
+        // Force scheduled task to run and wait for it to complete
+        TestUtils.sleep(200);
+        executorService.shutdown();
+        boolean term = executorService.awaitTermination(5, TimeUnit.SECONDS);
+        assertThat(term, is(true));
+
+        dnpContextJs.timer().cancelTimer(timerId.get());
+
+        ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Object> valCaptor = ArgumentCaptor.forClass(Object.class);
+        Mockito.verify(contextLogger, Mockito.atLeast(2)).info(msgCaptor.capture(), valCaptor.capture());
+        List<String> msgs = msgCaptor.getAllValues();
+        for (int i = 0; i < msgs.size(); i++) {
+            assertThat(msgs.get(i), is("setInterval callback count=" + i + " now={}"));
+        }
+
+        List<Long> vals = valCaptor.getAllValues().stream().map(Long.class::cast).collect(Collectors.toList());
+        for (int i = 1; i < vals.size(); i++) {
+            assertThat(vals.get(i - 1), is(lessThan(vals.get(i))));
+        }
+    }
+
+    @Test
+    public void testGlobalSetTimeout() throws InterruptedException {
+        long delay = 10;
+        String testName = "testGlobalSetTimeout";
+        Single.just(testName)
+                .observeOn(Schedulers.io())
+                .flatMap(ign -> jsEntity.asyncExecute(createEvent(testName, delay)))
+                .flatMap(json -> JsonObject.fromJson(json).toSingle())
+                .map(res -> {
+                    assertThat(res.containsKey("timerId"), is(true));
+                    assertThat(res.getLong("timerId"), is(not(0L)));
+                    return res;
+                })
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .assertNoErrors();
+
+        // Force scheduled task to run and wait for it to complete
+        TestUtils.sleep(100);
+        executorService.shutdown();
+        boolean term = executorService.awaitTermination(5, TimeUnit.SECONDS);
+        assertThat(term, is(true));
+
+        ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(contextLogger, Mockito.times(2)).info(msgCaptor.capture());
+        assertThat(msgCaptor.getAllValues().get(0), is("setTimeout callback for " + testName));
+        assertThat(msgCaptor.getAllValues().get(1), is("Timer callback logMessage"));
+    }
+
+    @Test
+    public void testGlobalSetImmediate() throws InterruptedException {
+        String testName = "testGlobalSetImmediate";
+        Single.just(testName)
+                .observeOn(Schedulers.io())
+                .flatMap(ign -> jsEntity.asyncExecute(createEvent(testName, 0)))
+                .flatMap(json -> JsonObject.fromJson(json).toSingle())
+                .map(res -> {
+                    assertThat(res.containsKey("timerId"), is(true));
+                    assertThat(res.getLong("timerId"), is(not(0L)));
+                    return res;
+                })
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .assertNoErrors();
+
+        // Force scheduled task to run and wait for it to complete
+        TestUtils.sleep(100);
+        executorService.shutdown();
+        boolean term = executorService.awaitTermination(5, TimeUnit.SECONDS);
+        assertThat(term, is(true));
+
+        ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(contextLogger, Mockito.times(1)).info(msgCaptor.capture());
+        assertThat(msgCaptor.getAllValues().get(0), is("setImmediate callback for " + testName));
+    }
+
     private String createEvent(String testName, long delay) {
         return createEvent(testName, delay, 0);
     }

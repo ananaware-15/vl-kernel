@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.timer.TimerClient;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.DnpContextImpl;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import io.vertx.core.Handler;
 import org.junit.Before;
@@ -46,7 +47,7 @@ public class TimerClientImplTest extends ContextTestHelper {
         PowerMockito.when(contextLogger.createChildLogger()).thenReturn(childLogger);
 
         DnpContextBuilder builder = createBuilder();
-        timerClient = new TimerClientImpl(builder);
+        timerClient = new TimerClientImpl(builder, (DnpContextImpl) builder.buildNonRx().blockingGet());
 
         PowerMockito.when(vertx.setPeriodic(anyLong(), any())).thenAnswer(inv -> {
             Handler<Long> handler = inv.getArgument(1);

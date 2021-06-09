@@ -97,13 +97,35 @@ public class DnpContextImpl implements DnpContext {
     public DnpContextImpl(DnpContextBuilder builder) {
         this.configurationClient = new ConfigurationClientImpl(builder.getConfig());
         this.logger = builder.getLogger();
-        this.timerClient = new TimerClientImpl(builder);
+        this.timerClient = new TimerClientImpl(builder, this);
         this.transportClient = new TransportClientImpl(builder);
         this.instanceCacheClient = new InstanceCacheClientImpl(builder.getModuleContext());
         this.secretClient = null;       // TODO
         this.metricClient = DefaultMetricRegistry.instance();
         this.tokenClient = null;
         this.redisClient = builder.getRedisClient();
+    }
+
+    /**
+     * Construct new DnpContextImpl.
+     *
+     * @param context - DnpContextImpl to copy
+     * @param logger  - Logger
+     */
+    public DnpContextImpl(DnpContextImpl context, ContextLogger logger) {
+        this.configurationClient = context.configurationClient;
+        this.headers = context.headers;
+        this.logger = logger;
+        this.policyClient = context.policyClient;
+        this.tokenClient = context.tokenClient;
+        this.timerClient = context.timerClient;
+        this.secretClient = context.secretClient;
+        this.transportClient = context.transportClient;
+        this.instanceCacheClient = context.instanceCacheClient;
+        this.worldviewClient = context.worldviewClient;
+        this.metricClient = context.metricClient;
+        this.solutionClient = context.solutionClient;
+        this.redisClient = context.redisClient;
     }
 
     /**

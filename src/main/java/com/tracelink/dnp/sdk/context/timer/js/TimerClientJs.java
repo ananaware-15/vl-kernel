@@ -19,14 +19,14 @@ import java.util.function.Consumer;
 
 public class TimerClientJs {
 
-    private final DnpContextJs dnpContext;
     private final TimerClientRx delegate;
+    private final DnpContextJs dnpContext;
     private final List<Long> timerIds = Lists.newArrayList();
     private ReferencedObject<GraalContext> graalContextRef;
 
-    public TimerClientJs(DnpContextJs dnpContext, TimerClientRx delegate) {
-        this.dnpContext = dnpContext;
+    public TimerClientJs(TimerClientRx delegate, DnpContextJs dnpContext) {
         this.delegate = delegate;
+        this.dnpContext = dnpContext;
     }
 
     public void init(ReferencedObject<GraalContext> graalContextRef) {

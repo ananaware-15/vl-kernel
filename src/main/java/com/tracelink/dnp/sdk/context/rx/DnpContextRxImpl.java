@@ -103,12 +103,35 @@ public class DnpContextRxImpl implements DnpContextRx {
     public DnpContextRxImpl(DnpContextBuilder builder) {
         this.configurationClient = new ConfigurationClientImpl(builder.getConfig());
         this.logger = builder.getLogger();
-        this.timerClient = new TimerClientRxImpl(builder);
+        this.timerClient = new TimerClientRxImpl(builder, this);
         this.transportClient = new TransportClientRxImpl(builder);
         this.metricClient = DefaultMetricRegistry.instance();
         this.javaScriptClient = new JavaScriptClientRxImpl(builder);
         this.instanceCacheClient = new InstanceCacheClientImpl(builder.getModuleContext());
         this.redisClient = builder.getRedisClient();
+    }
+
+    /**
+     * Construct new DnpContextRxImpl.
+     *
+     * @param context - DnpContextRxImpl to copy
+     * @param logger  - Logger
+     */
+    public DnpContextRxImpl(DnpContextRxImpl context, ContextLogger logger) {
+        this.configurationClient = context.configurationClient;
+        this.headers = context.headers;
+        this.logger = logger;
+        this.policyClient = context.policyClient;
+        this.tokenClient = context.tokenClient;
+        this.timerClient = context.timerClient;
+        this.secretClient = context.secretClient;
+        this.transportClient = context.transportClient;
+        this.instanceCacheClient = context.instanceCacheClient;
+        this.worldviewClient = context.worldviewClient;
+        this.metricClient = context.metricClient;
+        this.javaScriptClient = context.javaScriptClient;
+        this.solutionClient = context.solutionClient;
+        this.redisClient = context.redisClient;
     }
 
     /**

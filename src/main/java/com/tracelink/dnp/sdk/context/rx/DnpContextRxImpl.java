@@ -57,6 +57,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.WorldviewDatabaseUtils;
@@ -67,9 +68,14 @@ import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.reflect.FieldUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
+import java.lang.reflect.Field;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.worldview.rx.MemCachedClientDelegateCache.getMemCachedDelegate;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getNamespace;
@@ -93,7 +99,7 @@ public class DnpContextRxImpl implements DnpContextRx {
     private final MetricClient metricClient;
     private final JavaScriptClientRx javaScriptClient;
     private SolutionClient solutionClient;
-    private RedisClient redisClient;
+    private final RedisClient redisClient;
 
     /**
      * Construct new DnpContextRxImpl.
@@ -132,6 +138,8 @@ public class DnpContextRxImpl implements DnpContextRx {
         this.javaScriptClient = context.javaScriptClient;
         this.solutionClient = context.solutionClient;
         this.redisClient = context.redisClient;
+
+        validateFields(this);
     }
 
     /**
@@ -166,7 +174,7 @@ public class DnpContextRxImpl implements DnpContextRx {
         .map(wv -> {
             this.worldviewClient = wv;
             return this;
-        });
+        }).flatMap(this::validateFieldsMaybe);
     }
 
     private Single<TLAuthzTokenClient> createTokenClient(DnpContextBuilder builder) {
@@ -432,5 +440,25 @@ public class DnpContextRxImpl implements DnpContextRx {
     @Override
     public TranslateClient translate() {
         return null;
+    }
+
+    private Maybe<DnpContextRx> validateFieldsMaybe(DnpContextRx context) {
+        return Maybe.fromCallable(() -> validateFields(context));
+    }
+
+    private DnpContextRx validateFields(DnpContextRx context) {
+        List<String> nullFields = FieldUtils.getAllFieldsList(context.getClass()).stream()
+                .filter(field -> Try.ofNullable(field)
+                        .mapTry(f -> f.get(context))
+                        .map(Objects::isNull)
+                        .orElse(true))
+                .map(Field::getName)
+                .collect(Collectors.toList());
+
+        if (!nullFields.isEmpty()) {
+            throw new IllegalArgumentException("Context missing fields: " + nullFields);
+        }
+
+        return context;
     }
 }

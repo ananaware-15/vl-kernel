@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.timer.rx.TimerClientRx;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.timer.TimerManager;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.internal.functions.Functions;
 import io.reactivex.schedulers.Schedulers;
@@ -32,7 +33,8 @@ public class TimerClientRxImpl implements TimerClientRx {
     @Override
     public long schedulePeriodicTask(long delay, Consumer<DnpContextRx> handler) {
         final var child = new ChildRunnable(logger, builder.copy(), handler);
-        return vertx.setPeriodic(delay, child::run);
+        long timerId = vertx.setPeriodic(delay, child::run);
+        return TimerManager.addTimer(timerId);
     }
 
     @Override
@@ -44,22 +46,26 @@ public class TimerClientRxImpl implements TimerClientRx {
         long generatedTimerId = vertx.setTimer(initialDelay, timerId -> {
             child.run(timerId); // execute once before scheduling as execution is further delayed by periodicDelay
             long generatedPeriodicId = vertx.setPeriodic(periodicDelay, child::run);
-            result.set(generatedPeriodicId);
+            TimerManager.updateTimer(result.get(), generatedPeriodicId);
         });
 
-        result.set(generatedTimerId);
+        result.set(TimerManager.addTimer(generatedTimerId));
         return result;
     }
 
     @Override
     public long timer(long delay, Consumer<DnpContextRx> handler) {
         final var child = new ChildRunnable(logger, builder.copy(), handler);
-        return vertx.setTimer(delay, child::run);
+        long timerId = vertx.setTimer(delay, child::run);
+        return TimerManager.addTimer(timerId);
     }
 
     @Override
     public boolean cancelTimer(long id) {
-        return vertx.cancelTimer(id);
+        return TimerManager.getTimer(id)
+                .map(vertx::cancelTimer)
+                .peek(ign -> TimerManager.removeTimer(id))
+                .orElse(false);
     }
 
     private static class ChildRunnable {

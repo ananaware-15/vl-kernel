@@ -32,7 +32,8 @@ public class TimerClientImpl implements TimerClient {
     @Override
     public long schedulePeriodicTask(long delay, Consumer<DnpContext> handler) {
         final var child = new ChildRunnable(logger, builder.copy(), handler);
-        return vertx.setPeriodic(delay, child::run);
+        long timerId = vertx.setPeriodic(delay, child::run);
+        return TimerManager.addTimer(timerId);
     }
 
     @Override
@@ -44,22 +45,26 @@ public class TimerClientImpl implements TimerClient {
         long generatedTimerId = vertx.setTimer(initialDelay, timerId -> {
             child.run(timerId); // execute once before scheduling as execution is further delayed by periodicDelay
             long generatedPeriodicId = vertx.setPeriodic(periodicDelay, child::run);
-            result.set(generatedPeriodicId);
+            TimerManager.updateTimer(result.get(), generatedPeriodicId);
         });
 
-        result.set(generatedTimerId);
+        result.set(TimerManager.addTimer(generatedTimerId));
         return result;
     }
 
     @Override
     public long timer(long delay, Consumer<DnpContext> handler) {
         final var child = new ChildRunnable(logger, builder.copy(), handler);
-        return vertx.setTimer(delay, child::run);
+        long timerId = vertx.setTimer(delay, child::run);
+        return TimerManager.addTimer(timerId);
     }
 
     @Override
     public boolean cancelTimer(long id) {
-        return vertx.cancelTimer(id);
+        return TimerManager.getTimer(id)
+                .map(vertx::cancelTimer)
+                .peek(ign -> TimerManager.removeTimer(id))
+                .orElse(false);
     }
 
     private static class ChildRunnable {

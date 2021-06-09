@@ -49,6 +49,7 @@ public class ModuleConfigMonitor {
                                 + " numRegistrants=" + lst.size()))
                         .flatMapCompletable(lst -> Observable.fromIterable(lst)
                                 .flatMapCompletable(con -> con.apply(configMap))
+                                .doOnError(ex -> logger.error("Failed to notify config change consumer.", ex))
                                 .onErrorComplete()))
                 .orElse(Completable.complete());
     }

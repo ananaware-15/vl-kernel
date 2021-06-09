@@ -16,7 +16,6 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
-import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseMessageProcessor;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
@@ -31,7 +30,6 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
-import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -80,7 +78,6 @@ public class MPFConsumer {
     private final CountDownLatch shutdownLatch = new CountDownLatch(1);
     private volatile boolean shuttingdown = false;
     private volatile boolean processing = false;
-    private volatile boolean restartKafkaConsumer = false;
     private String transactionalId;
     private Observable<KafkaConsumerRecord> consumerRecordObservable;
     private final String errorMessageType;
@@ -138,6 +135,8 @@ public class MPFConsumer {
                     .withGroupId(config.getConsumerGroupName())
                     .withIsLocal(PropertiesUtils.isLocal())
                     .withIsolationLevel(TLKafkaConsumerConfig.TLKafkaConsumerIsolationLevel.READ_COMMITTED)
+                    //TODO Enable this once field is added in TLKafkaConsumerConfig
+                    //.withConsumerMaxPollRecords(config.getConsumerMaxPollRecords())
                     .withMaxPollIntervalMs(
                             (config.maxMessageProcessingTimeInMins > 0
                                     ? config.maxMessageProcessingTimeInMins
@@ -146,6 +145,10 @@ public class MPFConsumer {
                     .build();
 
             Map<String, String> consumerConfigs = kafkaConsumerConfig.toMap();
+
+            //TODO Replace this with a field in TLKafkaConsumerConfig
+            consumerConfigs.put("max.poll.records", String.valueOf(config.getConsumerMaxPollRecords()));
+
             kafkaConsumer = KafkaConsumer.create(vertx, consumerConfigs);
             return kafkaConsumer;
         }).flatMapCompletable(consumer ->
@@ -191,10 +194,6 @@ public class MPFConsumer {
                                 processDisposable -> {
                                     if (shuttingdown) {
                                         stop();
-                                        if (restartKafkaConsumer) {
-                                            startPoll();
-                                            restartKafkaConsumer = false;
-                                        }
                                     }
                                 }
                         )
@@ -239,12 +238,6 @@ public class MPFConsumer {
         return consumerRecordObservable
                 .doOnNext(record -> mpfStartProcess())
                 .map(this::processConsumerRecord)
-                .onErrorResumeNext(e -> {
-                    if (e instanceof CommitFailedException) {
-                        shuttingdown = true;
-                        restartKafkaConsumer = true;
-                    }
-                })
                 .map(completable ->
                         completable.doFinally(this::mpfEndProcess)
                                 .subscribe(
@@ -298,6 +291,7 @@ public class MPFConsumer {
         return Try.ofNullable(consumerRecord.value())
                 .map(this::decodeInputKafkaMessage)
                 .toSingle()
+                .observeOn(Schedulers.io())
                 .flatMap(this::retrieveS3Object)
                 .map(this::checkIfNeedToBeSkipped)
                 .flatMapCompletable(messageWrapper -> {
@@ -305,7 +299,7 @@ public class MPFConsumer {
                     if (mpfMessageInternal.getMpfHeaderInternal().getNeedSkip()) {
                         // skip the record
                         contextLogger.debug("Message being skipped.");
-                        return kafkaConsumer.rxCommit();
+                        return commitToKafka();
                     } else {
                         mpfMessageInternal.getMpfHeaderInternal().setConsumedTime(getTimeNow());
                         return processRecord(messageWrapper, consumerRecord);
@@ -316,9 +310,27 @@ public class MPFConsumer {
                     contextLogger.error("Fail to processed message");
                     // TODO For notification handlers, only retry those failed ones
                     contextLogger.error("Something wrong, committing the message with exception.", err);
-                    return kafkaConsumer.rxCommit();
+                    return commitToKafka();
                 })
                 .observeOn(Schedulers.io());
+    }
+
+    /**
+     * Attempt to commit to Kafka after processing a message poll.
+     * If the commit fails due to the consumer timing out, the consumer will be recreated.
+     *
+     * @return Completable result of committing to Kafka
+     */
+    private Completable commitToKafka() {
+        return kafkaConsumer.rxCommit()
+                .onErrorResumeNext(e -> {
+                            if (e instanceof CommitFailedException) {
+                                stop();
+                                return startPoll().andThen(Completable.error(e));
+                            }
+                            return Completable.error(e);
+                        }
+                );
     }
 
     private MessageWrapper checkIfNeedToBeSkipped(MessageWrapper messageWrapper) {
@@ -386,12 +398,12 @@ public class MPFConsumer {
         contextLogger.info("handleKafkaTransaction: " + kafkaProducer + " - " + transactionalId);
         if (outputMessages.isEmpty()) {
             contextLogger.debug("outputMessages is empty.");
-            return kafkaConsumer.rxCommit();
+            return commitToKafka();
         } else {
             String messageType = outputMessages.get(0).getMpfHeaderInternal().getInputMessageType();
             if (isErrorMessageType(messageType) && StringUtils.isEmpty(config.getDeadletterQueueTopicName())) {
                 contextLogger.warn("No dead letter has been configured, the message will be just committed");
-                return kafkaConsumer.rxCommit();
+                return commitToKafka();
             }
         }
 
@@ -477,7 +489,7 @@ public class MPFConsumer {
                                 contextLogger.debug("rxAbortTransaction completed.");
                             });
                 })
-                .andThen(kafkaConsumer.rxCommit())
+                .andThen(commitToKafka())
                 .doOnComplete(() -> {
                     contextLogger.debug("rxCommitTransaction sdk completed.");
                 });

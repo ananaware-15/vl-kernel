@@ -307,7 +307,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         }
 
         String versionId = Objects.nonNull(s3Options) ? s3Options.getVersionId() : null;
-        Maybe<JsonObject> action = getObjectMetadata(s3TypeEnum, keyRelative)
+        Maybe<JsonObject> action = getObjectMetadata(s3TypeEnum, keyRelative, versionId)
                 .filter(metadata -> hasAccess(keyRelative, metadata))
                 .switchIfEmpty(Maybe.empty())
                 .flatMap(metadata -> getModeledObjectInternal(s3TypeEnum, keyRelative, versionId).toMaybe())
@@ -368,8 +368,14 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         contextLogger.debug("Invoked getMetadata on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
 
+        // handle empty relativeKey
+        if (isEmpty(keyRelative)) {
+            return Maybe.error(emptyKeyRelativeException());
+        }
+
+        String versionId = Objects.nonNull(s3Options) ? s3Options.getVersionId() : null;
         Maybe<Map<String, String>> action =
-                getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative))
+                getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative), versionId)
                         .toMaybe()
                         .flatMap(metadataFromS3 -> {
                             // access control
@@ -409,7 +415,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             return Maybe.error(emptyKeyRelativeException());
         }
 
-        Maybe<Map<String, String>> action = getTagsInternal(s3TypeEnum, keyRelative)
+        String versionId = Objects.nonNull(s3Options) ? s3Options.getVersionId() : null;
+        Maybe<Map<String, String>> action = getTagsInternal(s3TypeEnum, keyRelative, versionId)
                 .map(getObjectTaggingResponse ->
                         getObjectTaggingResponse.tagSet().stream().collect(Collectors.toMap(Tag::key, Tag::value)))
                 .onErrorResumeNext(ex -> {

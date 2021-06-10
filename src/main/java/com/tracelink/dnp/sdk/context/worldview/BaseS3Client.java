@@ -754,8 +754,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         if (!isEmpty(fullKey)) {
             GetObjectRequest.Builder builder = GetObjectRequest.builder()
                     .bucket(bucket)
-                    .key(fullKey)
-                    .range("bytes=-1");
+                    .key(fullKey);
 
             if (StringUtils.isNotEmpty(versionId)) {
                 builder.versionId(versionId);
@@ -764,14 +763,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             return ScheduledRxUtils
                     .singleFromFuture(s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes()))
                     .map(response -> response.response().metadata())
-                    .doOnSuccess(metadata -> contextLogger.debug("S3AccessControl: Original metadata: "
-                            + JsonObject.mapFrom(metadata).toString()))
                     .map(this::convertMetadataKeysToCamelCase)
-                    .map(this::removeSchemaPrefixFromMetadata)
-                    .onErrorResumeNext(e -> {
-                        contextLogger.debug("Failed to get metadata", e);
-                        return Single.error(e);
-                    });
+                    .map(this::removeSchemaPrefixFromMetadata);
         } else {
             return Single.error(new IllegalArgumentException("keyRelative cannot be empty"));
         }
@@ -853,7 +846,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             S3TypeEnum s3TypeEnum,
             String keyRelative,
             String versionId) {
-        return getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative))
+        return getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative), versionId)
                 .toMaybe()
                 .flatMap(metadataFromS3 -> {
                     // access control
@@ -865,12 +858,15 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                         return Maybe.empty();
                     }
 
-                    GetObjectTaggingRequest request = GetObjectTaggingRequest.builder()
+                    GetObjectTaggingRequest.Builder builder = GetObjectTaggingRequest.builder()
                             .bucket(getBucketByType(s3TypeEnum))
-                            .key(generateKey(s3TypeEnum, keyRelative))
-                            .build();
+                            .key(generateKey(s3TypeEnum, keyRelative));
 
-                    return ScheduledRxUtils.singleFromFuture(s3AsyncClient.getObjectTagging(request))
+                    if (StringUtils.isNotEmpty(versionId)) {
+                        builder.versionId(versionId);
+                    }
+
+                    return ScheduledRxUtils.singleFromFuture(s3AsyncClient.getObjectTagging(builder.build()))
                             .toMaybe();
                 });
     }
@@ -903,6 +899,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes());
 
         return Single.fromFuture(completableFuture);
+    }
+
+    protected Single<ResponseBytes<GetObjectResponse>> getObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
+        return getObjectInternal(s3TypeEnum, keyRelative, null);
     }
 
     /**
@@ -1386,7 +1386,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @throws WvClientException in case of event or solution client is null
      */
     protected Single<TLCustomizationCache.Customization>
-            getLatestCustomizationFromCache(String solutionId, String schemaId, EventClientRx eventClientRx)
+    getLatestCustomizationFromCache(String solutionId, String schemaId, EventClientRx eventClientRx)
             throws WvClientException {
         if (eventClientRx == null) {
             throw new WvClientException("EventClientRx passed to S3ClientRx is null");
@@ -1413,7 +1413,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @throws WvClientException in case of redis client is null
      */
     protected Single<TLCustomizationCache.Customization>
-            getLatestCustomizationFromRedis(String solutionId, String schemaId)
+    getLatestCustomizationFromRedis(String solutionId, String schemaId)
             throws WvClientException {
         if (redisClient == null) {
             throw new WvClientException("RedisClient passed to S3ClientRx is null");

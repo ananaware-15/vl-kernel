@@ -86,6 +86,11 @@ public class DnpBaseDeciderProcessorTest {
         }
 
         @Override
+        protected String getLoggerName() {
+            return "test-logger";
+        }
+
+        @Override
         protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermidateMessage intermidateMessage) {
             return null;
         }

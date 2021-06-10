@@ -32,6 +32,8 @@ import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 
+import static java.util.Objects.nonNull;
+
 /**
  * The test class for DnpBaseNotificationProcessor
  *
@@ -81,6 +83,11 @@ public class DnpBaseNotificationProcessorTest {
         @Override
         protected Try<TLMessageHandler> getAnnotationInformation() {
             return null;
+        }
+
+        @Override
+        protected String getLoggerName() {
+            return "test-logger";
         }
 
         @Override

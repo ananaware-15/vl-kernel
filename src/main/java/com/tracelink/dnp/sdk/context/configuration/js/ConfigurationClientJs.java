@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.context.configuration.js;
 
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
-import com.tracelink.dnp.sdk.utils.JsUtils;
+import com.tracelink.dnp.sdk.utils.JsWrapper;
 import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
@@ -12,9 +12,11 @@ import java.util.List;
 public class ConfigurationClientJs {
 
     private final ConfigurationClient delegate;
+    private final JsWrapper jsWrapper;
 
-    public ConfigurationClientJs(ConfigurationClient delegate) {
+    public ConfigurationClientJs(ConfigurationClient delegate, JsWrapper jsWrapper) {
         this.delegate = delegate;
+        this.jsWrapper = jsWrapper;
     }
 
     /**
@@ -108,7 +110,7 @@ public class ConfigurationClientJs {
     public Value getObject(String keyPath, Value defaultValue) {
         Object value = delegate.getValue(keyPath, Object.class);
         if (value != null) {
-            return JsUtils.wrapAnyObjectForJavaScript(value);
+            return jsWrapper.wrapForJavaScript(value);
         } else {
             return defaultValue;
         }
@@ -123,7 +125,7 @@ public class ConfigurationClientJs {
     @HostAccess.Export
     public Value getArray(String keyPath) {
         List<Object> values = delegate.getListValues(keyPath, Collections.emptyList(), Object.class);
-        return JsUtils.wrapObjectForJavaScript(values);
+        return jsWrapper.wrapForJavaScript(values);
     }
 
     /**
@@ -137,7 +139,7 @@ public class ConfigurationClientJs {
     public Value getArray(String keyPath, Value defaultValue) {
         List<Object> values = delegate.getListValues(keyPath, null, Object.class);
         if (values != null) {
-            return JsUtils.wrapObjectForJavaScript(values);
+            return jsWrapper.wrapForJavaScript(values);
         } else {
             return defaultValue;
         }

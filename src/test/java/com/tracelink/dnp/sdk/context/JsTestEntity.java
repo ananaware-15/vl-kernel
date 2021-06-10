@@ -42,7 +42,7 @@ public class JsTestEntity extends JsEntity {
     public Single<String> asyncExecute(String jsonInputEvent) {
         List<Object> args = Lists.newArrayList();
         args.add(dnpContextJs);
-        args.add(JsUtils.wrapObjectForJavaScript(jsonInputEvent));
+        args.add(jsonInputEvent);
 
         return super.asyncExecute(contextPool, dnpContextJs, funcName, args.toArray());
     }

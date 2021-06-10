@@ -24,6 +24,7 @@ import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.utils.CommonEventHandlerHelper;
+import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -140,18 +141,21 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     private Completable registerEventHandlers(JsonObject config, List<ScanRecord> scanRecords) {
         TitleBanner.logSection(defaultLogger, "REGISTER EVENT HANDLERS");
         return Flowable.fromIterable(scanRecords)
-                .parallel()
+                .parallel(4)
                 .runOn(Schedulers.io())
                 .flatMap(record -> createEventProcessor(record, config)
                         .doOnSuccess(eventProcessors::add)
+                        .doOnSuccess(proc -> defaultLogger.debug("Created {} event handler [{}]",
+                                getType(), proc.getInput()))
                         .doOnError(ex -> defaultLogger.error("Failed to create " + getType()
                                 + " event handler", ex))
-                        .toFlowable())
-                .flatMap(processor -> processor.register(startupContext)
-                        .doOnComplete(() -> defaultLogger.info("Registered {} event handler [{}]",
-                                getType(), processor.getInput()))
-                        .doOnError(ex -> defaultLogger.error("Failed to register " + getType()
-                                + " event handler [" + processor.getInput() + "]", ex))
+                        .flatMapCompletable(proc -> proc.register(startupContext)
+                                .doOnComplete(() -> defaultLogger.info("Registered {} event handler [{}]",
+                                        getType(), proc.getInput()))
+                                .doOnError(ex -> defaultLogger.error("Failed to register " + getType()
+                                        + " event handler [" + proc.getInput() + "]", ex))
+                                // Ignore error if handler fails to register
+                                .onErrorComplete())
                         .toFlowable())
                 .sequential()
                 .doOnComplete(() -> defaultLogger.info("Total {} Event Handlers registered: {}",
@@ -213,19 +217,21 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     private Completable registerMessageHandlers(JsonObject config, List<ScanRecord> scanRecords) {
         TitleBanner.logSection(defaultLogger, "REGISTER MESSAGE HANDLERS");
         return Flowable.fromIterable(scanRecords)
-                .parallel()
+                .parallel(4)
                 .runOn(Schedulers.io())
                 .flatMap(record -> createMessageProcessor(record, config)
                         .doOnSuccess(messageProcessors::add)
+                        .doOnSuccess(proc -> defaultLogger.debug("Created {} message handler [{}]",
+                                getType(), proc.getName()))
                         .doOnError(ex -> defaultLogger.error("Failed to create " + getType()
                                 + " message handler", ex))
-                        .toFlowable())
-                .flatMap(processor -> processor.register(startupContext, parent.getMessageHandlerRegistry())
-                        .doOnComplete(() -> defaultLogger.info("Registered {} message handler [{}]",
-                                getType(), processor.getName()))
-                        .doOnError(ex -> defaultLogger.error("Failed to register " + getType()
-                                + " message handler [" + processor.getName() + "]", ex))
-                        // Ignore error if message handler fails to register
+                        .flatMapCompletable(proc -> proc.register(startupContext, parent.getMessageHandlerRegistry())
+                                .doOnComplete(() -> defaultLogger.info("Registered {} message handler [{}]",
+                                        getType(), proc.getName()))
+                                .doOnError(ex -> defaultLogger.error("Failed to register " + getType()
+                                        + " message handler [" + proc.getName() + "]", ex))
+                                // Ignore error if handler fails to register
+                                .onErrorComplete())
                         .toFlowable())
                 .sequential()
                 .doOnComplete(() -> defaultLogger.info("Total {} Message Handlers registered: {}",
@@ -365,10 +371,11 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     Completable startMessagePipelineManager(ModuleContext moduleContext, TLAppScannerResults scannerResults) {
         // If no message handlers found by the scan, then no need to start message pipeline manager
         return CollectionUtils.isEmpty(scannerResults.getMessageHandlers())
-                ? Completable.complete()
-                : messagePipelineManager.start(createContextReqsCarrier())
-                .doOnError(err -> defaultLogger.error("Fail to start message pipeline manager", err))
-                .doOnComplete(() -> defaultLogger.info("Successfully start the message pipeline"));
+                       || PropertiesUtils.disableLocalMessageHandlers()
+               ? Completable.complete()
+               : messagePipelineManager.start(createContextReqsCarrier())
+                       .doOnError(err -> defaultLogger.error("Fail to start message pipeline manager", err))
+                       .doOnComplete(() -> defaultLogger.info("Successfully start the message pipeline"));
     }
 
     @Override
@@ -419,6 +426,27 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         /*
          * Unregister processors.
          */
+        return Completable.merge(List.of(unregisterEventProcessors(), unregisterMessageProcessors()));
+    }
+
+    private Completable unregisterMessageProcessors() {
+        return Single.just(messageProcessors)
+                .flatMapCompletable(processors -> Observable.fromIterable(processors)
+                        .flatMapCompletable(processor ->
+                                processor.unregister(startupContext, parent.getMessageHandlerRegistry())
+                                .doOnComplete(() -> defaultLogger.info("Unregistered {} message handler [{}]",
+                                        getType(), processor.getName()))
+                                .doOnError(ex -> defaultLogger.error("Failed to unregister " + getType()
+                                        + " message handler [" + processor.getName() + "]", ex))
+                                .onErrorComplete()))
+                .doOnComplete(() -> {
+                    defaultLogger.info("Unregistered ({}) {} message handlers and processors",
+                            messageProcessors.size(), getType());
+                    messageProcessors.clear();
+                });
+    }
+
+    private Completable unregisterEventProcessors() {
         return Single.just(eventProcessors)
                 .flatMapCompletable(processors -> Observable.fromIterable(processors)
                         .flatMapCompletable(processor -> processor.unregister(startupContext)
@@ -428,7 +456,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                                         + " event handler [" + processor.getInput() + "]", ex))
                                 .onErrorComplete()))
                 .doOnComplete(() -> {
-                    defaultLogger.info("Successfully unregistered ({}) {} event handlers and processors",
+                    defaultLogger.info("Unregistered ({}) {} event handlers and processors",
                             eventProcessors.size(), getType());
                     eventProcessors.clear();
                 });
@@ -521,6 +549,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
      */
     protected Completable registerCommonEventProcessor(TLEventProcessor processor) {
         return processor.register(startupContext)
+                .doOnComplete(() -> eventProcessors.add(processor))
                 .doOnError(ex -> defaultLogger.error("Failed to register " + getType() + " event processor", ex))
                 // ignore error if handler fails to register, we want to keep proceeding
                 .onErrorComplete();

@@ -34,13 +34,11 @@ public class HeadersImpl implements Headers {
     }
 
     @Override
-    @HostAccess.Export
     public EventHeaders event() {
         return eventHeaders;
     }
 
     @Override
-    @HostAccess.Export
     public MessageHeaders message() {
         return messageHeaders;
     }

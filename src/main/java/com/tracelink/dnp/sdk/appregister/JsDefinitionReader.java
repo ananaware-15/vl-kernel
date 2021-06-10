@@ -2,11 +2,11 @@ package com.tracelink.dnp.sdk.appregister;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.models.js.HandlersInformation;
 import com.tracelink.dnp.sdk.models.js.OpusModuleDefinition;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
-import io.reactivex.Maybe;
 import io.reactivex.Single;
 import org.apache.commons.collections4.CollectionUtils;
 
@@ -17,7 +17,6 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.OPUS_MODULE_DEF_YML;
 
-@SuppressWarnings("UnstableApiUsage")
 class JsDefinitionReader implements DnpScanner {
 
     private final OpusModuleDefinition moduleDefinition;
@@ -35,63 +34,68 @@ class JsDefinitionReader implements DnpScanner {
 
     @Override
     public Single<List<ScanRecord>> findApplicationModules() {
-        return Maybe.just(moduleDefinition)
-                .flatMap(moduleInfo -> Maybe.fromCallable(moduleInfo::getModuleInformation))
+        return Try.ofNullable(moduleDefinition)
+                .mapNullable(OpusModuleDefinition::getModuleInformation)
                 .map(modData -> (ScanRecord) new JsModuleScanRecord(modData))
                 .map(Collections::singletonList)
-                .switchIfEmpty(Single.just(Collections.emptyList()));
+                .recover(ex -> Collections.emptyList())
+                .toSingle();
     }
 
     @Override
     public Single<List<ScanRecord>> findEventHandlers() {
-        return Maybe.just(moduleDefinition)
-                .flatMap(moduleInfo -> Maybe.fromCallable(moduleInfo::getHandlersInformation))
-                .flatMap(handlers -> Maybe.fromCallable(handlers::getEventHandlers))
+        return Try.ofNullable(moduleDefinition)
+                .mapNullable(OpusModuleDefinition::getHandlersInformation)
+                .mapNullable(HandlersInformation::getEventHandlers)
                 .filter(CollectionUtils::isNotEmpty)
                 .map(infos -> infos.stream()
                         .distinct()
                         .map(info -> (ScanRecord) new JsEventScanRecord(info))
                         .collect(Collectors.toList()))
-                .switchIfEmpty(Single.just(Collections.emptyList()));
+                .recover(ex -> Collections.emptyList())
+                .toSingle();
     }
 
     @Override
     public Single<List<ScanRecord>> findMessageHandlers() {
-        return Maybe.just(moduleDefinition)
-                .flatMap(moduleInfo -> Maybe.fromCallable(moduleInfo::getHandlersInformation))
-                .flatMap(handlers -> Maybe.fromCallable(handlers::getMessageHandlers))
+        return Try.ofNullable(moduleDefinition)
+                .mapNullable(OpusModuleDefinition::getHandlersInformation)
+                .mapNullable(HandlersInformation::getMessageHandlers)
                 .filter(CollectionUtils::isNotEmpty)
                 .map(infos -> infos.stream()
                         .distinct()
                         .map(info -> (ScanRecord) new JsMessageScanRecord(info))
                         .collect(Collectors.toList()))
-                .switchIfEmpty(Single.just(Collections.emptyList()));
+                .recover(ex -> Collections.emptyList())
+                .toSingle();
     }
 
     @Override
     public Single<List<ScanRecord>> findConditionHandlers() {
-        return Maybe.just(moduleDefinition)
-                .flatMap(moduleInfo -> Maybe.fromCallable(moduleInfo::getHandlersInformation))
-                .flatMap(handlers -> Maybe.fromCallable(handlers::getConditionEventHandlers))
+        return Try.ofNullable(moduleDefinition)
+                .mapNullable(OpusModuleDefinition::getHandlersInformation)
+                .mapNullable(HandlersInformation::getConditionEventHandlers)
                 .filter(CollectionUtils::isNotEmpty)
                 .map(infos -> infos.stream()
                         .distinct()
                         .map(info -> (ScanRecord) new JsConditionEventScanRecord(info))
                         .collect(Collectors.toList()))
-                .switchIfEmpty(Single.just(Collections.emptyList()));
+                .recover(ex -> Collections.emptyList())
+                .toSingle();
     }
 
     @Override
     public Single<List<ScanRecord>> findTransitionHandlers() {
-        return Maybe.just(moduleDefinition)
-                .flatMap(moduleInfo -> Maybe.fromCallable(moduleInfo::getHandlersInformation))
-                .flatMap(handlers -> Maybe.fromCallable(handlers::getTransitionEventHandlers))
+        return Try.ofNullable(moduleDefinition)
+                .mapNullable(OpusModuleDefinition::getHandlersInformation)
+                .mapNullable(HandlersInformation::getTransitionEventHandlers)
                 .filter(CollectionUtils::isNotEmpty)
                 .map(infos -> infos.stream()
                         .distinct()
                         .map(info -> (ScanRecord) new JsTransitionEventScanRecord(info))
                         .collect(Collectors.toList()))
-                .switchIfEmpty(Single.just(Collections.emptyList()));
+                .recover(ex -> Collections.emptyList())
+                .toSingle();
     }
 
     private Try<OpusModuleDefinition> loadModuleDefinition(String deployedAt, ContextLogger logger) {

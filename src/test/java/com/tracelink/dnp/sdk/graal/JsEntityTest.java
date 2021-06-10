@@ -5,11 +5,11 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
-import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
-import org.graalvm.polyglot.Value;
+import org.junit.After;
+import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -19,6 +19,9 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.Collections;
 import java.util.Map;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.stream.IntStream;
@@ -38,6 +41,28 @@ public class JsEntityTest extends JsTestBase {
     private static final String scriptLocationBase = "src/test/resources/js/entity/";
     private static final String funcName = "handleEvent";
 
+    private ScheduledExecutorService executorService;
+
+    @Before
+    public void beforeEach() throws Exception {
+        super.beforeEach();
+
+        executorService = Executors.newSingleThreadScheduledExecutor();
+        setupVertxTimerMocks(executorService);
+    }
+
+    @After
+    public void afterEach() {
+        executorService.shutdown();
+        boolean term = Try.of(() -> executorService.awaitTermination(5, TimeUnit.SECONDS))
+                .onFailure(Throwable::printStackTrace)
+                .orElse(false);
+
+        assertThat(term, is(true));
+
+        super.afterEach();
+    }
+
     @Test(timeout = TIMEOUT)
     public void asyncExecuteSuccess() {
         JsEntity jsEntity = createJsEntity("asyncExecute.js");
@@ -46,7 +71,7 @@ public class JsEntityTest extends JsTestBase {
 
     private void asyncExecuteSuccess(JsEntity jsEntity, String prefix) {
         String msg = uuid();
-        Value event = createEvent(msg);
+        String event = createEvent(msg);
 
         jsEntity.asyncExecute(ContextPoolHelper.getGraalContextPoolForHandler(), dnpContextJs, funcName, event)
                 .doOnSuccess(str -> {
@@ -56,6 +81,7 @@ public class JsEntityTest extends JsTestBase {
                     assertThat(map.get("message"), is(prefix + msg));
                 })
                 .test()
+                .awaitDone(5, TimeUnit.SECONDS)
                 .assertNoErrors();
     }
 
@@ -67,7 +93,7 @@ public class JsEntityTest extends JsTestBase {
 
     private void asyncExecuteFail(JsEntity jsEntity) {
         String msg = "fail";
-        Value event = createEvent(msg);
+        String event = createEvent(msg);
 
         jsEntity.asyncExecute(ContextPoolHelper.getGraalContextPoolForHandler(), dnpContextJs, funcName, event)
                 .doOnError(ex -> {
@@ -75,6 +101,7 @@ public class JsEntityTest extends JsTestBase {
                     assertThat(ex.getMessage(), is(msg));
                 })
                 .test()
+                .awaitDone(5, TimeUnit.SECONDS)
                 .assertError(BadRequestException.class);
     }
 
@@ -86,7 +113,7 @@ public class JsEntityTest extends JsTestBase {
 
     private void asyncExecuteReject(JsEntity jsEntity) {
         String msg = "reject";
-        Value event = createEvent(msg);
+        String event = createEvent(msg);
 
         jsEntity.asyncExecute(ContextPoolHelper.getGraalContextPoolForHandler(), dnpContextJs, funcName, event)
                 .doOnError(ex -> {
@@ -94,6 +121,7 @@ public class JsEntityTest extends JsTestBase {
                     assertThat(ex.getMessage(), is(msg));
                 })
                 .test()
+                .awaitDone(5, TimeUnit.SECONDS)
                 .assertError(BadRequestException.class);
     }
 
@@ -143,11 +171,10 @@ public class JsEntityTest extends JsTestBase {
         return new JsEntity(scriptLocationBase + scriptName, Collections.singletonList(funcName), moduleContext);
     }
 
-    private Value createEvent(String message) {
+    private String createEvent(String message) {
         return Try.success(message)
                 .map((Function<String, HelloRequest>) HelloRequest::new)
                 .flatMap(Json::encode)
-                .map(JsUtils::wrapObjectForJavaScript)
-                .getOrElseGet(ex -> Value.asValue(message));
+                .getOrElseGet(ex -> message);
     }
 }

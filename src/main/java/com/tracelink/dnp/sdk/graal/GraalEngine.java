@@ -516,8 +516,13 @@ public class GraalEngine {
         bindings.putMember("io", io);
         polyfillScripts.forEach(context::eval);
 
+        Source jvmNpmSource = Source.newBuilder(JsUtils.LANG, loadResource("/js/jvm-npm.js"), "jvm-npm")
+                .cached(false)
+                .internal(true)
+                .buildLiteral();
+
         context.enter();
-        var jvmNPM = context.eval(Source.create(JsUtils.LANG, loadResource("/js/jvm-npm.js")));
+        var jvmNPM = context.eval(jvmNpmSource);
         context.leave();
 
         jvmNPM.getMember("createRoot").execute(io);

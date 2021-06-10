@@ -51,8 +51,8 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     protected ContextLogger defaultLogger;
 
     protected final Vertx vertx;
-    protected JsonObject moduleConfig;
-    protected ModuleContext moduleContext;
+    protected final JsonObject moduleConfig;
+    protected final ModuleContext moduleContext;
     protected final TLDeciderMessageHandler deciderMessageHandler;
     protected final TLDeciderMessageHandlerRx deciderMessageHandlerRx;
     protected final TLActivityMessageHandler activityMessageHandler;

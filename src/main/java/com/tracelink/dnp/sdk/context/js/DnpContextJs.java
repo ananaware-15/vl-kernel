@@ -15,6 +15,7 @@ import com.tracelink.dnp.sdk.context.headers.js.HeadersJs;
 import com.tracelink.dnp.sdk.context.localization.js.LocalizationHelperJs;
 import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
 import com.tracelink.dnp.sdk.context.policy.js.PolicyClientJs;
+import com.tracelink.dnp.sdk.context.timer.js.TimerClientJs;
 import com.tracelink.dnp.sdk.context.transport.js.TransportClientJs;
 import com.tracelink.dnp.sdk.context.worldview.js.WorldviewClientJs;
 import com.tracelink.dnp.sdk.graal.GraalContext;
@@ -37,6 +38,7 @@ public class DnpContextJs implements TLContext {
     private final InstanceCacheClientJS instanceCacheClient;
     private final ContextLogger logger;
     private final PolicyClientJs policyClient;
+    private final TimerClientJs timerClient;
     private final TransportClientJs transportClient;
     private final WorldviewClientJs worldviewClient;
     private final SolutionClient solutionClient;
@@ -59,6 +61,7 @@ public class DnpContextJs implements TLContext {
         this.instanceCacheClient = new InstanceCacheClientJS(delegate.instanceCache());
         this.logger = new ContextLoggerJs(delegate.log());
         this.policyClient = new PolicyClientJs(delegate.policy(), jsJava);
+        this.timerClient = new TimerClientJs(delegate.timer(), this);
         this.transportClient = new TransportClientJs(delegate.transport(), jsJava);
         this.worldviewClient = new WorldviewClientJs(delegate.worldview(), jsJava);
         this.solutionClient = delegate.solution();
@@ -80,6 +83,7 @@ public class DnpContextJs implements TLContext {
         this.instanceCacheClient = contextJs.instanceCacheClient;
         this.logger = logger;
         this.policyClient = contextJs.policyClient;
+        this.timerClient = contextJs.timerClient;
         this.transportClient = contextJs.transportClient;
         this.worldviewClient = contextJs.worldviewClient;
         this.solutionClient = contextJs.solutionClient;
@@ -99,14 +103,25 @@ public class DnpContextJs implements TLContext {
             context.enter();
 
             context.getBindings(JsUtils.LANG).putMember("log", logger);
+            context.getBindings(JsUtils.LANG).putMember("timer", timerClient);
+
             Source consoleSource = Source.newBuilder(JsUtils.LANG,
                     loadResource("/js/polyfill/console.js"),
                     "/js/polyfill/console.js")
                     .internal(true)
                     .buildLiteral();
             context.uncachedEval(consoleSource);
+
+            Source timerSource =  Source.newBuilder(JsUtils.LANG,
+                    loadResource("/js/polyfill/timer.js"),
+                    "/js/polyfill/timer.js")
+                    .internal(true)
+                    .buildLiteral();
+            context.uncachedEval(timerSource);
+
             this.jsJava.init(context, moduleContext, logger);
             this.jsWrapper.init(context);
+            this.timerClient.init(contextRef);
             this.context = context;
             this.contextRef = contextRef;
             return this;
@@ -162,6 +177,11 @@ public class DnpContextJs implements TLContext {
     @HostAccess.Export
     public PolicyClientJs policy() {
         return policyClient;
+    }
+
+    @HostAccess.Export
+    public TimerClientJs timer() {
+        return timerClient;
     }
 
     @HostAccess.Export

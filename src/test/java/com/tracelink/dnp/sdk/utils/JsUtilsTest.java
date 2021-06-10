@@ -1,14 +1,34 @@
 package com.tracelink.dnp.sdk.utils;
 
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.sdk.context.JsTestBase;
+import io.vertx.micrometer.backends.BackendRegistries;
+import org.graalvm.polyglot.Value;
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
+import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_JS_APP_MODULE;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.startsWith;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.fail;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 
-public class JsUtilsTest {
+@RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
+@PrepareForTest({BackendRegistries.class, JsUtils.class})
+public class JsUtilsTest extends JsTestBase {
 
     @Test
     public void loadModuleDefinitionFull() {
@@ -116,5 +136,29 @@ public class JsUtilsTest {
                     ex.printStackTrace();
                     fail(ex.toString());
                 });
+    }
+
+    @Test
+    public void testJavaExceptionToErrorNoCommonsLib() {
+        // Setup mocking
+        // When toUncachedSource() returns null the code will go into the "Failed to create detailed JS Error" path
+        // letting us test backwards compatibility
+        PowerMockito.mockStatic(JsUtils.class);
+        PowerMockito.when(JsUtils.javaExceptionToError(any(), any(), any())).thenCallRealMethod();
+        PowerMockito.when(JsUtils.toUncachedSource(anyString(), anyString())).thenReturn(null);
+
+        ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
+        var contextRef = ContextPoolHelper.borrowContext();
+        String message = "Expected";
+        Throwable throwable = new BadRequestException(message);
+        try {
+            Value value = JsUtils.javaExceptionToError(contextRef.data(), logger, throwable);
+            assertThat(value, is(notNullValue()));
+            assertThat(value.getMember("name").asString(), is(BadRequestException.class.getName()));
+            assertThat(value.getMember("message").asString(), is(message));
+            assertThat(value.getMember("stack").asString(), startsWith(BadRequestException.class.getSimpleName() + ": " + message));
+        } finally {
+            contextRef.release();
+        }
     }
 }

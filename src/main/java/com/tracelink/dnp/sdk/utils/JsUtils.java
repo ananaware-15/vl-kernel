@@ -50,6 +50,7 @@ public class JsUtils {
     private static final String ERROR_TEMPLATE = ""
             + "let err;\n"
             + "err = new Error(`#MESSAGE#`);\n"
+            + "err.name = '#NAME#';\n"
             + "err.stack = `#STACK#`;\n"
             + "err;";
 
@@ -152,7 +153,7 @@ public class JsUtils {
             // Most likely failed because '@tracelink/lib-commons/errors' was not found,
             // so instead create a generic Error
             String errSource = ERROR_TEMPLATE
-                    .replace("#NAME#", jsError.getName().replace("Exception", "Error"))
+                    .replace("#NAME#", ex.getClass().getName())
                     .replaceAll("#MESSAGE#", jsError.getMessage())
                     .replace("#STACK#", jsError.getStack());
 

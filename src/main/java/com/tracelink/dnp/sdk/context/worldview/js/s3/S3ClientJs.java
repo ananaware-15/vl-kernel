@@ -85,7 +85,99 @@ public class S3ClientJs {
     @HostAccess.Export
     public Value getTags(String s3Type, String keyRelative) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
-        var result = delegate.getTags(s3TypeEnum, keyRelative)
+        var result = delegate.getTags(s3TypeEnum, keyRelative, null)
+                .defaultIfEmpty(Maps.newHashMap())
+                .flatMapSingle(resp -> Single.fromCallable(() -> resp));
+        return jsJava.toPromiseJson(result);
+    }
+
+    /**
+     * Gets tags of an object from S3.
+     *
+     * @param s3Type      - S3 compartment type
+     * @param keyRelative - Message specific suffix string to be appended to keyPrefix
+     * @param s3Options   - The {@link S3Options} object built using the {@link S3Options.Builder}
+     * @return An object containing tags of the S3 object; empty if the object is not found.
+     */
+    @JsFunction(description = "Gets tags of an object from S3",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "s3Type",
+                            description = "S3 compartment type"),
+                    @JsParameter(type = String.class,
+                            name = "keyRelative",
+                            description = "Message specific suffix string to be appended to keyPrefix"),
+                    @JsParameter(type = JsS3Options.class,
+                            name = "s3Options",
+                            description = "An options object containing optional parameters")
+            },
+            returnType = @JsReturnType(type = GenericTLObject.class,
+                    description = "An object containing the tags of the object in S3;"
+                            + " empty if object is not found"))
+    @HostAccess.Export
+    public Value getTags(String s3Type, String keyRelative, JsonObject s3Options) {
+        S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
+        var result = delegate.getTags(s3TypeEnum, keyRelative, JsS3Options.toS3Options(s3Options))
+                .defaultIfEmpty(Maps.newHashMap())
+                .flatMapSingle(resp -> Single.fromCallable(() -> resp));
+        return jsJava.toPromiseJson(result);
+    }
+
+    /**
+     * Gets an object from S3.
+     *
+     * @param s3Type      - S3 compartment type
+     * @param keyRelative - Message specific suffix string to be appended to keyPrefix
+     * @param s3Options   - The {@link S3Options} object built using the {@link S3Options.Builder}
+     * @return An object containing the metadata and contents of the object in S3; empty if object is not found
+     */
+    @JsFunction(description = "Gets metadata of an object from S3",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "s3Type",
+                            description = "S3 compartment type"),
+                    @JsParameter(type = String.class,
+                            name = "keyRelative",
+                            description = "Message specific suffix string to be appended to keyPrefix"),
+                    @JsParameter(type = JsS3Options.class,
+                            name = "s3Options",
+                            description = "An options object containing optional parameters")
+            },
+            returnType = @JsReturnType(type = GenericTLObject.class,
+                    description = "An object containing the metadata fields and data of the object in S3 as a String;"
+                            + " empty if object is not found"))
+    @HostAccess.Export
+    public Value getMetadata(String s3Type, String keyRelative, JsonObject s3Options) {
+        S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
+        var result = delegate.getMetadata(s3TypeEnum, keyRelative, JsS3Options.toS3Options(s3Options))
+                .defaultIfEmpty(Maps.newHashMap())
+                .flatMapSingle(resp -> Single.fromCallable(() -> resp));
+        return jsJava.toPromiseJson(result);
+    }
+
+    /**
+     * Gets an object from S3.
+     *
+     * @param s3Type      - S3 compartment type
+     * @param keyRelative - Message specific suffix string to be appended to keyPrefix
+     * @return An object containing the metadata and contents of the object in S3; empty if object is not found
+     */
+    @JsFunction(description = "Gets metadata of an object from S3",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "s3Type",
+                            description = "S3 compartment type"),
+                    @JsParameter(type = String.class,
+                            name = "keyRelative",
+                            description = "Message specific suffix string to be appended to keyPrefix")
+            },
+            returnType = @JsReturnType(type = GenericTLObject.class,
+                    description = "An object containing the metadata fields and data of the object in S3 as a String;"
+                            + " empty if object is not found"))
+    @HostAccess.Export
+    public Value getMetadata(String s3Type, String keyRelative) {
+        S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
+        var result = delegate.getMetadata(s3TypeEnum, keyRelative, null)
                 .defaultIfEmpty(Maps.newHashMap())
                 .flatMapSingle(resp -> Single.fromCallable(() -> resp));
         return jsJava.toPromiseJson(result);
@@ -113,7 +205,40 @@ public class S3ClientJs {
     @HostAccess.Export
     public Value getModeledObject(String s3Type, String keyRelative) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
-        var result = delegate.getModeledObject(s3TypeEnum, keyRelative)
+        var result = delegate.getModeledObject(s3TypeEnum, keyRelative, null)
+                .map(com.tracelink.dnp.utils.parser.JsonObject::getMap)
+                .defaultIfEmpty(Maps.newHashMap())
+                .flatMapSingle(resp -> Single.fromCallable(() -> resp));
+        return jsJava.toPromiseJson(result);
+    }
+
+    /**
+     * Gets an object from S3.
+     *
+     * @param s3Type      - S3 compartment type
+     * @param keyRelative - Message specific suffix string to be appended to keyPrefix
+     * @param s3Options   - The {@link S3Options} object built using the {@link S3Options.Builder}
+     * @return An object containing the metadata and contents of the object in S3; empty if object is not found
+     */
+    @JsFunction(description = "Gets an object from S3",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "s3Type",
+                            description = "S3 compartment type"),
+                    @JsParameter(type = String.class,
+                            name = "keyRelative",
+                            description = "Message specific suffix string to be appended to keyPrefix"),
+                    @JsParameter(type = JsS3Options.class,
+                            name = "s3Options",
+                            description = "An options object containing optional parameters")
+            },
+            returnType = @JsReturnType(type = GenericTLObject.class,
+                    description = "An object containing the metadata fields and data of the object in S3 as a String;"
+                            + " empty if object is not found"))
+    @HostAccess.Export
+    public Value getModeledObject(String s3Type, String keyRelative, JsonObject s3Options) {
+        S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
+        var result = delegate.getModeledObject(s3TypeEnum, keyRelative, JsS3Options.toS3Options(s3Options))
                 .map(com.tracelink.dnp.utils.parser.JsonObject::getMap)
                 .defaultIfEmpty(Maps.newHashMap())
                 .flatMapSingle(resp -> Single.fromCallable(() -> resp));
@@ -142,7 +267,40 @@ public class S3ClientJs {
     @HostAccess.Export
     public Value getUnmodeledObjectAsBytes(String s3Type, String keyRelative) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
-        var result = delegate.getUnmodeledObjectAsBytes(s3TypeEnum, keyRelative)
+        var result = delegate.getUnmodeledObjectAsBytes(s3TypeEnum, keyRelative, null)
+                .map(ByteBuffer::wrap)
+                .defaultIfEmpty(ByteBuffer.allocate(0))
+                .flatMapSingle(resp -> Single.fromCallable(() -> resp));
+        return jsJava.toPromiseArrayBuffer(result);
+    }
+
+    /**
+     * Gets an object from S3.
+     *
+     * @param s3Type      - S3 compartment type
+     * @param keyRelative - Message specific suffix string to be appended to keyPrefix
+     * @param s3Options   - The {@link S3Options} object built using the {@link S3Options.Builder}
+     * @return An ArrayBuffer of the object from S3; empty if object is not found
+     */
+    @JsFunction(description = "Gets an object from S3 as an ArrayBuffer",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "s3Type",
+                            description = "S3 compartment type"),
+                    @JsParameter(type = String.class,
+                            name = "keyRelative",
+                            description = "Message specific suffix string to be appended to keyPrefix"),
+                    @JsParameter(type = JsS3Options.class,
+                            name = "s3Options",
+                            description = "An options object containing optional parameters")
+            },
+            returnType = @JsReturnType(type = GenericTLObject.class,
+                    description = "An ArrayBuffer of the object from S3;"
+                            + " empty if object is not found"))
+    @HostAccess.Export
+    public Value getUnmodeledObjectAsBytes(String s3Type, String keyRelative, JsonObject s3Options) {
+        S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
+        var result = delegate.getUnmodeledObjectAsBytes(s3TypeEnum, keyRelative, JsS3Options.toS3Options(s3Options))
                 .map(ByteBuffer::wrap)
                 .defaultIfEmpty(ByteBuffer.allocate(0))
                 .flatMapSingle(resp -> Single.fromCallable(() -> resp));
@@ -171,7 +329,40 @@ public class S3ClientJs {
     @HostAccess.Export
     public Value getString(String s3Type, String keyRelative) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
-        var result = delegate.getUnmodeledObjectAsBytes(s3TypeEnum, keyRelative)
+        var result = delegate.getUnmodeledObjectAsBytes(s3TypeEnum, keyRelative, null)
+                .map(String::new)
+                .defaultIfEmpty(EMPTY)
+                .flatMapSingle(str -> Single.fromCallable(() -> str));
+        return jsJava.toPromiseString(result);
+    }
+
+    /**
+     * Retrieves and decodes the contents of an S3 object to a String.
+     *
+     * @param s3Type      - S3 compartment type
+     * @param keyRelative - Message specific suffix string to be appended to keyPrefix
+     * @param s3Options   - The {@link S3Options} object built using the {@link S3Options.Builder}
+     * @return String representation of the object in S3; empty string if the object is not found
+     */
+    @JsFunction(description = "Retrieves and decodes the contents of an S3 object to a String",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "s3Type",
+                            description = "S3 compartment type"),
+                    @JsParameter(type = String.class,
+                            name = "keyRelative",
+                            description = "Message specific suffix string to be appended to keyPrefix"),
+                    @JsParameter(type = JsS3Options.class,
+                            name = "s3Options",
+                            description = "An options object containing optional parameters")
+            },
+            returnType = @JsReturnType(type = String.class,
+                    description = "String representation of the object in S3;"
+                            + " empty string if the object is not found"))
+    @HostAccess.Export
+    public Value getString(String s3Type, String keyRelative, JsonObject s3Options) {
+        S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
+        var result = delegate.getUnmodeledObjectAsBytes(s3TypeEnum, keyRelative, JsS3Options.toS3Options(s3Options))
                 .map(String::new)
                 .defaultIfEmpty(EMPTY)
                 .flatMapSingle(str -> Single.fromCallable(() -> str));
@@ -613,7 +804,7 @@ public class S3ClientJs {
                             name = "continuationToken",
                             description = "The AWS S3 metadata field representing the next page of results"),
                     @JsParameter(type = JsS3Options.class,
-                            name = "jsS3Options",
+                            name = "s3Options",
                             description = "Specific S3Options about the object to be uploaded")
             },
             returnType = @JsReturnType(type = JsListObjectsResponse.class,
@@ -637,8 +828,8 @@ public class S3ClientJs {
     /**
      * Used to fetch versions and delete markers associated with the object.
      *
-     * @param s3Type            - S3 compartment type
-     * @param keyRelative       - Message specific suffix string to be appended to keyPrefix
+     * @param s3Type      - S3 compartment type
+     * @param keyRelative - Message specific suffix string to be appended to keyPrefix
      * @return An object containing the information returned by Amazon S3
      */
     @JsFunction(description = "Returns versions and delete markers associated with the object",
@@ -663,9 +854,9 @@ public class S3ClientJs {
     /**
      * Used to fetch versions and delete markers associated with the object.
      *
-     * @param s3Type            - S3 compartment type
-     * @param keyRelative       - Message specific suffix string to be appended to keyPrefix
-     * @param s3Options         - Specific S3Options about the object
+     * @param s3Type      - S3 compartment type
+     * @param keyRelative - Message specific suffix string to be appended to keyPrefix
+     * @param s3Options   - The {@link S3Options} object built using the {@link S3Options.Builder}
      * @return An object containing the information returned by Amazon S3
      */
     @JsFunction(description = "Returns versions and delete markers associated with the object",
@@ -680,15 +871,13 @@ public class S3ClientJs {
                             name = "continuationToken",
                             description = "The AWS S3 metadata field representing the next page of results"),
                     @JsParameter(type = JsS3Options.class,
-                            name = "jsS3Options",
-                            description = "Specific S3Options about the object to be uploaded")
+                            name = "s3Options",
+                            description = "An options object containing optional parameters")
             },
             returnType = @JsReturnType(type = JsListObjectsResponse.class,
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
-    public Value listObjectVersions(String s3Type,
-                                        String keyRelative,
-                                        JsonObject s3Options) {
+    public Value listObjectVersions(String s3Type, String keyRelative, JsonObject s3Options) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         var result = delegate.listObjectVersions(s3TypeEnum,
                 keyRelative,

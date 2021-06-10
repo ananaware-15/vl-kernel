@@ -52,7 +52,7 @@
         <docker.helmclient>/usr/local/bin</docker.helmclient>
         <docker.verticle.file>${shadedServerJarName}-fat.jar</docker.verticle.file>
         <docker.container.port>8080</docker.container.port>
-        <lib-dnp-javasdk.version>2.32.0-integration-CMCP-27774-app-config-plattest03-SNAPSHOT</lib-dnp-javasdk.version>
+        <lib-dnp-javasdk.version>2.32.0-SNAPSHOT</lib-dnp-javasdk.version>
     </properties>
 
     <reporting>

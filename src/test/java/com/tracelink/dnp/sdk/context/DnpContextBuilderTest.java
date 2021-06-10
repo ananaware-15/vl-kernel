@@ -205,13 +205,6 @@ public class DnpContextBuilderTest extends ContextTestHelper {
                 .assertComplete();
     }
 
-    @Test
-    public void testCopy() {
-        DnpContextBuilder builder = fillContextBuilder(DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
-        DnpContextBuilder copy = builder.copy();
-        assertThat(copy, is(builder));
-    }
-
     private TLEventProcessor buildProcessor(DnpEventProcessorBuilder builder) {
         return builder.withLicensePlate("12345")
                 .withModuleConfig(defaultConfig)

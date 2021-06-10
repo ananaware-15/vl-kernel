@@ -306,7 +306,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             return Maybe.error(emptyKeyRelativeException());
         }
 
-        String versionId = Objects.nonNull(s3Options) ? s3Options.getVersionId() : null;
+        String versionId = Objects.nonNull(s3Options) && s3TypeEnum == S3TypeEnum.VERSIONED
+                ? s3Options.getVersionId()
+                : null;
         Maybe<JsonObject> action = getObjectMetadata(s3TypeEnum, keyRelative, versionId)
                 .filter(metadata -> hasAccess(keyRelative, metadata))
                 .switchIfEmpty(Maybe.empty())
@@ -336,7 +338,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             return Maybe.error(emptyKeyRelativeException());
         }
 
-        String versionId = Objects.nonNull(s3Options) ? s3Options.getVersionId() : null;
+        String versionId = Objects.nonNull(s3Options) && s3TypeEnum == S3TypeEnum.VERSIONED
+                ? s3Options.getVersionId()
+                : null;
         Maybe<byte[]> action = getObjectInternal(s3TypeEnum, keyRelative, versionId).toMaybe()
                 .flatMap(getObjectResponse -> {
                     // access control
@@ -373,7 +377,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             return Maybe.error(emptyKeyRelativeException());
         }
 
-        String versionId = Objects.nonNull(s3Options) ? s3Options.getVersionId() : null;
+        String versionId = Objects.nonNull(s3Options) && s3TypeEnum == S3TypeEnum.VERSIONED
+                ? s3Options.getVersionId()
+                : null;
         Maybe<Map<String, String>> action =
                 getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative), versionId)
                         .toMaybe()
@@ -415,7 +421,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             return Maybe.error(emptyKeyRelativeException());
         }
 
-        String versionId = Objects.nonNull(s3Options) ? s3Options.getVersionId() : null;
+        String versionId = Objects.nonNull(s3Options) && s3TypeEnum == S3TypeEnum.VERSIONED
+                ? s3Options.getVersionId()
+                : null;
         Maybe<Map<String, String>> action = getTagsInternal(s3TypeEnum, keyRelative, versionId)
                 .map(getObjectTaggingResponse ->
                         getObjectTaggingResponse.tagSet().stream().collect(Collectors.toMap(Tag::key, Tag::value)))

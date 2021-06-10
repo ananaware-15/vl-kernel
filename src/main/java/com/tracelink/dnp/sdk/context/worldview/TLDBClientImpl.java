@@ -27,6 +27,7 @@ import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
@@ -388,7 +389,8 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
                                         contextPack.getContextLogger().error("TLDBClientImpl: Failed to publish "
                                                 + "fact message", result.getCause());
                                         if (!wvFactGenerationConfig.skipFailingTxInCaseOfErrors()) {
-                                            throw new Exception("Failed to publish fact message", result.getCause());
+                                            throw new WvClientException("Failed to publish fact message",
+                                                    result.getCause());
                                         }
                                     }
                                 }

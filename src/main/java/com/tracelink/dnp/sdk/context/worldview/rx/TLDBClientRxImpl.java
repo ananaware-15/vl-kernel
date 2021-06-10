@@ -409,29 +409,21 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                             + "message: {}", context.getDataMeshFactMessage());
                             if (!wvFactGenerationConfig.isFactGenerationDisabled()) {
                                 if (context.getDataMeshFactMessage() != null) {
+                                    var result = dnpContext.transport().messages()
+                                            .publishFact(ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE,
+                                                    context.getDataMeshFactMessage())
+                                            .doOnError(e -> contextPack.getContextLogger().error(
+                                                    "TLDBClientRxImpl: Failed to publish fact message, "
+                                                            + "error: {}", e))
+                                            .doOnComplete(() -> contextPack.getContextLogger().info(
+                                                        "TLDBClientRxImpl: Successfully published fact message"));
+
                                     if (wvFactGenerationConfig.skipFailingTxInCaseOfErrors()) {
-                                        return dnpContext.transport().messages()
-                                                .publishFact(ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE,
-                                                        context.getDataMeshFactMessage())
-                                                .doOnError(e -> contextPack.getContextLogger().error(
-                                                        "TLDBClientRxImpl: "
-                                                        + "Failed to publish fact message, error: {}", e))
-                                                .doOnComplete(() -> contextPack.getContextLogger().info(
-                                                        "TLDBClientRxImpl: "
-                                                        + "Successfully published fact message"))
+                                        return result
                                                 .onErrorResumeNext(e -> Completable.fromSingle(Single.just(context)))
                                                 .toSingleDefault(Single.just(context));
                                     } else {
-                                        return dnpContext.transport().messages()
-                                                .publishFact(ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE,
-                                                        context.getDataMeshFactMessage())
-                                                .doOnError(e -> contextPack.getContextLogger().error(
-                                                        "TLDBClientRxImpl: "
-                                                        + "Failed to publish fact message, error: {}", e))
-                                                .doOnComplete(() -> contextPack.getContextLogger().info(
-                                                        "TLDBClientRxImpl: "
-                                                        + "Successfully published fact message"))
-                                                .toSingleDefault(Single.just(context));
+                                        return result.toSingleDefault(Single.just(context));
                                     }
                                 }
                             }

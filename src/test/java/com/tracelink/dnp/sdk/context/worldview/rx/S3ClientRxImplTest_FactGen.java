@@ -319,6 +319,42 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
     }
 
     @Test
+    public void testPutAndUpdateWithSameObject() {
+        String testKey = "testPutAndUpdateWithSameObject";
+        int factMessagesPublishedPriorToThisTest = totalFactMessagesPublished;
+
+        mockMessageClient();
+
+        JsonObject jsonObject = getTestObject();
+
+        // put the object
+        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
+                .doOnSuccess(response -> {
+                    Assert.assertNotNull(response);
+                })
+                .doOnError(throwable -> {
+                    Assert.fail();
+                })
+                .test().awaitCount(1).assertNoErrors();
+
+        // update using the same object
+        // this will result in no delta changes
+        // in such case fact message should not be generated and published
+        s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
+                .doOnSuccess(response -> {
+                    Assert.assertNotNull(response);
+                })
+                .doOnError(throwable -> {
+                    Assert.fail();
+                })
+                .test().awaitCount(1).assertNoErrors();
+
+        // expecting only one fact message generated and published during "put" object
+        int expectedFactMessagesPublishedInThisTest = 1;
+        Assert.assertEquals(factMessagesPublishedPriorToThisTest + expectedFactMessagesPublishedInThisTest, totalFactMessagesPublished);
+    }
+
+    @Test
     public void testPutAndUpdateObject_Failing() throws Exception {
         String testKey = "testPutAndUpdateObject_Failing";
         int factMessagesPublishedPriorToThisTest = totalFactMessagesPublished;

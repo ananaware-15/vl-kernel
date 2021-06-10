@@ -261,7 +261,7 @@ public class DnpEventProcessorJs
                             dnpContextJs,
                             HANDLER_FUNC,
                             dnpContextJs,
-                            JsUtils.wrapObjectForJavaScript(request))
+                            request)
                             .map(val -> JacksonCodec.decodeValue(val, getResponseType())));
         }
 

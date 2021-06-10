@@ -345,13 +345,20 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
                 .test()
                 .awaitDone(10, TimeUnit.SECONDS);
 
-        // the /src/test/resources/js/module-qe directory is a module with 2 handlers
+        // the /src/test/resources/js/module-qe directory is a module with 2 event handlers
         assertEquals(2, jsVerticleDelegate.eventProcessors.size());
+
+        // the /src/test/resources/js/module-qe directory is a module with 3 message handlers
+        assertEquals(3, jsVerticleDelegate.messageProcessors.size());
 
         jsVerticleDelegate.rxUnRegisterConsumers()
                 .doOnError(err -> fail(err.getMessage()))
                 .test()
                 .awaitDone(10, TimeUnit.SECONDS);
+
+        // after unregister consumers is called the processors should be cleared
+        assertEquals(0, jsVerticleDelegate.eventProcessors.size());
+        assertEquals(0, jsVerticleDelegate.messageProcessors.size());
 
         // the jsVerticleDelegate.rxUnRegisterConsumers has to call the preDestroy method of each handler.
         // One of the handlers invokes context.transport() in its preDestroy function, so to verify preDestroy was

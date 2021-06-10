@@ -7,7 +7,6 @@ import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import org.apache.commons.lang3.RandomUtils;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -41,10 +40,9 @@ public class JsArrayFunctionalityTest extends JsTestBase {
     }
 
     @Test
-    @Ignore("Bug: https://tracelink.jira.com/browse/TLNK-33492")
-    public void arrayTestMapForEach() {
+    public void testMapForEach() {
         List<Integer> arrayData = createArrayData();
-        JsTestEntity jsEntity = createEntity("arrayTestMapForEach");
+        JsTestEntity jsEntity = createEntity("testMapForEach");
         jsEntity.asyncExecute(createDataJson(arrayData))
                 .map(json -> Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT).get())
                 .map(map -> {
@@ -79,7 +77,97 @@ public class JsArrayFunctionalityTest extends JsTestBase {
 
                         Long val0 = (Long) idx0Values.get(idx);
                         Long val1 = (Long) idx1Values.get(idx);
-                        assertThat(val1, is(val0 * 2));
+                        assertThat(val1, is((val0 + 1) * 2));
+                    }
+                })
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void testShiftUnshift() {
+        List<Integer> arrayData = createArrayData();
+        JsTestEntity jsEntity = createEntity("testShiftUnshift");
+        jsEntity.asyncExecute(createDataJson(arrayData))
+                .map(json -> Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT).get())
+                .map(map -> {
+                    assertTrue(map.containsKey("data"));
+                    assertTrue(map.containsKey("last"));
+                    assertTrue(map.containsKey("newLength1"));
+                    assertTrue(map.containsKey("first"));
+                    assertTrue(map.containsKey("newLength2"));
+
+                    Integer last = (Integer) map.get("last");
+                    assertThat(last, is(arrayData.get(arrayData.size() - 1)));
+
+                    Integer first = (Integer) map.get("first");
+                    assertThat(first, is(arrayData.get(0)));
+
+                    Object data = map.get("data");
+                    assertThat(data, is(instanceOf(ArrayList.class)));
+
+                    //noinspection unchecked
+                    return (List<Integer>) data;
+                })
+                .doOnSuccess(list -> {
+                    assertThat(list.size(), is(arrayData.size()));
+
+                    // First element should be 99, last should be 999
+                    assertThat(list.get(0), is(99));
+                    assertThat(list.get(list.size() - 1), is(999));
+
+                    // Rest should be unchanged
+                    for (int i = 1; i < list.size() - 1; i++) {
+                        assertThat(list.get(i), is(arrayData.get(i)));
+                    }
+                })
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void testEveryFindSome() {
+        List<Integer> arrayData = createArrayData();
+        JsTestEntity jsEntity = createEntity("testEveryFindSome");
+        jsEntity.asyncExecute(createDataJson(arrayData))
+                .map(json -> Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT).get())
+                .map(map -> {
+                    assertTrue(map.containsKey("data"));
+                    assertTrue(map.containsKey("every"));
+                    assertTrue(map.containsKey("some"));
+                    assertTrue(map.containsKey("found"));
+                    assertTrue(map.containsKey("filter"));
+
+                    Boolean every = (Boolean) map.get("every");
+                    assertThat(every, is(false));
+
+                    Boolean some = (Boolean) map.get("some");
+                    assertThat(some, is(true));
+
+                    Integer found = (Integer) map.get("found");
+                    assertThat(found, is(2));
+
+                    Object filter = map.get("filter");
+                    assertThat(filter, is(instanceOf(ArrayList.class)));
+
+                    //noinspection unchecked
+                    List<Integer> filterList = (List<Integer>) filter;
+                    assertThat(filterList.size(), is(arrayData.size() / 2));
+                    filterList.forEach(i -> assertThat(i % 2, is(0)));
+
+                    Object data = map.get("data");
+                    assertThat(data, is(instanceOf(ArrayList.class)));
+
+                    //noinspection unchecked
+                    return (List<Integer>) data;
+                })
+                .doOnSuccess(list -> {
+                    // Array should be unchanged
+                    assertThat(list.size(), is(arrayData.size()));
+                    for (int i = 0; i < list.size(); i++) {
+                        assertThat(list.get(i), is(arrayData.get(i)));
                     }
                 })
                 .doOnError(Throwable::printStackTrace)
@@ -88,8 +176,8 @@ public class JsArrayFunctionalityTest extends JsTestBase {
     }
 
     private static List<Integer> createArrayData() {
-        int size = RandomUtils.nextInt(4, 8);
-        return IntStream.range(0, size).boxed().collect(Collectors.toList());
+        int size = RandomUtils.nextInt(5, 9);
+        return IntStream.range(1, size).boxed().collect(Collectors.toList());
     }
 
     private static String createDataJson(List<Integer> arrayData) {

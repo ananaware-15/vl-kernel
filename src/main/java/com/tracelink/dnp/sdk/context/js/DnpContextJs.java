@@ -11,14 +11,17 @@ import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.cache.js.InstanceCacheClientJS;
 import com.tracelink.dnp.sdk.context.configuration.js.ConfigurationClientJs;
+import com.tracelink.dnp.sdk.context.headers.js.HeadersJs;
 import com.tracelink.dnp.sdk.context.localization.js.LocalizationHelperJs;
 import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
 import com.tracelink.dnp.sdk.context.policy.js.PolicyClientJs;
+import com.tracelink.dnp.sdk.context.timer.js.TimerClientJs;
 import com.tracelink.dnp.sdk.context.transport.js.TransportClientJs;
 import com.tracelink.dnp.sdk.context.worldview.js.WorldviewClientJs;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.sdk.utils.JsUtils;
+import com.tracelink.dnp.sdk.utils.JsWrapper;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Source;
 
@@ -29,11 +32,13 @@ import static com.tracelink.dnp.utils.ResourceUtils.loadResource;
 public class DnpContextJs implements TLContext {
 
     private final JsJava jsJava;
+    private final JsWrapper jsWrapper;
     private final ConfigurationClientJs configuration;
     private final Headers headers;
     private final InstanceCacheClientJS instanceCacheClient;
     private final ContextLogger logger;
     private final PolicyClientJs policyClient;
+    private final TimerClientJs timerClient;
     private final TransportClientJs transportClient;
     private final WorldviewClientJs worldviewClient;
     private final SolutionClient solutionClient;
@@ -50,11 +55,13 @@ public class DnpContextJs implements TLContext {
      */
     public DnpContextJs(DnpContextRx delegate, ModuleContext moduleContext) {
         this.jsJava = new JsJava();
-        this.configuration = new ConfigurationClientJs(delegate.configuration());
-        this.headers = delegate.headers();
+        this.jsWrapper = new JsWrapper();
+        this.configuration = new ConfigurationClientJs(delegate.configuration(), jsWrapper);
+        this.headers = new HeadersJs(delegate.headers(), jsWrapper);
         this.instanceCacheClient = new InstanceCacheClientJS(delegate.instanceCache());
         this.logger = new ContextLoggerJs(delegate.log());
         this.policyClient = new PolicyClientJs(delegate.policy(), jsJava);
+        this.timerClient = new TimerClientJs(delegate.timer(), this);
         this.transportClient = new TransportClientJs(delegate.transport(), jsJava);
         this.worldviewClient = new WorldviewClientJs(delegate.worldview(), jsJava);
         this.solutionClient = delegate.solution();
@@ -70,11 +77,13 @@ public class DnpContextJs implements TLContext {
      */
     public DnpContextJs(DnpContextJs contextJs, ContextLogger logger) {
         this.jsJava = contextJs.jsJava;
+        this.jsWrapper = contextJs.jsWrapper;
         this.configuration = contextJs.configuration;
         this.headers = contextJs.headers;
         this.instanceCacheClient = contextJs.instanceCacheClient;
         this.logger = logger;
         this.policyClient = contextJs.policyClient;
+        this.timerClient = contextJs.timerClient;
         this.transportClient = contextJs.transportClient;
         this.worldviewClient = contextJs.worldviewClient;
         this.solutionClient = contextJs.solutionClient;
@@ -101,6 +110,8 @@ public class DnpContextJs implements TLContext {
                     .buildLiteral();
             context.uncachedEval(consoleSource);
             this.jsJava.init(context, moduleContext, logger);
+            this.jsWrapper.init(context);
+            this.timerClient.init(contextRef);
             this.context = context;
             this.contextRef = contextRef;
             return this;
@@ -111,6 +122,10 @@ public class DnpContextJs implements TLContext {
 
     public GraalContext getContext() {
         return context;
+    }
+
+    public JsWrapper getJsWrapper() {
+        return jsWrapper;
     }
 
     @HostAccess.Export
@@ -152,6 +167,11 @@ public class DnpContextJs implements TLContext {
     @HostAccess.Export
     public PolicyClientJs policy() {
         return policyClient;
+    }
+
+    @HostAccess.Export
+    public TimerClientJs timer() {
+        return timerClient;
     }
 
     @HostAccess.Export

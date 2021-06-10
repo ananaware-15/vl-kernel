@@ -8,6 +8,7 @@ import com.tracelink.dnp.sdk.context.js.JsError;
 import com.tracelink.dnp.sdk.context.js.JsPromiseBase;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.utils.JsUtils;
+import com.tracelink.dnp.sdk.utils.JsWrapper;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
@@ -19,6 +20,7 @@ import org.graalvm.polyglot.Source;
 import org.graalvm.polyglot.Value;
 import org.graalvm.polyglot.proxy.ProxyExecutable;
 
+import java.util.Arrays;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
@@ -74,9 +76,12 @@ public class JsExecutor {
                                               String funcName,
                                               Object... funcArgs) {
 
-        return contextPool.borrowObject(dnpContextJs.log()).toSingle()
+        ContextLogger logger = dnpContextJs.log();
+        JsWrapper jsWrapper = new JsWrapper();
+        return contextPool.borrowObject(logger).toSingle()
                 .doOnSuccess(dnpContextJs::init)
-                .flatMap(ctxRef -> asyncExecute(dnpContextJs.log(), sourceCode, ctxRef.data(), funcName, funcArgs)
+                .doOnSuccess(jsWrapper::init)
+                .flatMap(ctxRef -> asyncExecute(logger, sourceCode, ctxRef.data(), funcName, wrap(jsWrapper, funcArgs))
                         .doOnEvent((val, ex) -> {
                             if (forceReleaseContext) {
                                 // Loop until the object is fully released
@@ -132,8 +137,10 @@ public class JsExecutor {
                                               String funcName,
                                               Object... funcArgs) {
 
+        JsWrapper jsWrapper = new JsWrapper();
         return contextPool.borrowObject(logger).toSingle()
-                .flatMap(ctxRef -> asyncExecute(logger, sourceCode, ctxRef.data(), funcName, funcArgs)
+                .doOnSuccess(jsWrapper::init)
+                .flatMap(ctxRef -> asyncExecute(logger, sourceCode, ctxRef.data(), funcName, wrap(jsWrapper, funcArgs))
                         .doOnEvent((val, ex) -> {
                             if (forceReleaseContext) {
                                 // Loop until the object is fully released
@@ -232,6 +239,12 @@ public class JsExecutor {
 
             return Try.failure(throwable);
         }).andFinally(context::leave);
+    }
+
+    private static Object[] wrap(JsWrapper jsWrapper, Object... funcArgs) {
+        return Arrays.stream(funcArgs)
+                .map(obj -> obj instanceof DnpContextJs ? obj : jsWrapper.wrapForJavaScript(obj))
+                .toArray();
     }
 
     /**

@@ -59,6 +59,7 @@ import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.commons.lang3.tuple.Triple;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
@@ -92,6 +93,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -103,6 +105,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static java.util.Objects.isNull;
@@ -747,16 +750,19 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .orElseThrow(RuntimeException::new);
     }
 
-    protected Single<Map<String, String>> getObjectMetadata(String bucket, String fullKey) {
+    protected Single<Map<String, String>> getObjectMetadata(String bucket, String fullKey, String versionId) {
         if (!isEmpty(fullKey)) {
-            GetObjectRequest request = GetObjectRequest.builder()
+            GetObjectRequest.Builder builder = GetObjectRequest.builder()
                     .bucket(bucket)
                     .key(fullKey)
-//                    .range("bytes=-1")
-                    .build();
+                    .range("bytes=-1");
+
+            if (StringUtils.isNotEmpty(versionId)) {
+                builder.versionId(versionId);
+            }
 
             return ScheduledRxUtils
-                    .singleFromFuture(s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))
+                    .singleFromFuture(s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes()))
                     .map(response -> response.response().metadata())
                     .doOnSuccess(metadata -> contextLogger.debug("S3AccessControl: Original metadata: "
                             + JsonObject.mapFrom(metadata).toString()))
@@ -771,12 +777,20 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         }
     }
 
-    protected Single<Map<String, String>> getObjectMetadata(S3TypeEnum s3TypeEnum, String keyRelative) {
-        return getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative));
+    protected Single<Map<String, String>> getObjectMetadata(String bucket, String fullKey) {
+        return getObjectMetadata(bucket, fullKey, null);
+    }
+
+    protected Single<Map<String, String>> getObjectMetadata(S3TypeEnum s3Type, String keyRelative, String versionId) {
+        return getObjectMetadata(getBucketByType(s3Type), generateKey(s3Type, keyRelative), versionId);
+    }
+
+    protected Single<Map<String, String>> getObjectMetadata(S3TypeEnum s3Type, String keyRelative) {
+        return getObjectMetadata(getBucketByType(s3Type), generateKey(s3Type, keyRelative), null);
     }
 
     protected Map<String, String> getObjectMetadataBlocking(String bucket, String fullKey) {
-        return ScheduledRxUtils.tryFromSingle(getObjectMetadata(bucket, fullKey))
+        return ScheduledRxUtils.tryFromSingle(getObjectMetadata(bucket, fullKey, null))
                 .orElseThrow(RuntimeException::new);
     }
 
@@ -799,14 +813,46 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 }).toList();
     }
 
+    protected Single<List<Triple<String, String, Map<String, String>>>> getObjectsMetadata(
+            S3TypeEnum s3TypeEnum,
+            List<String> keyRelatives,
+            List<String> versionIds) {
+
+        if (keyRelatives.size() != versionIds.size()) {
+            contextLogger.debug("No of versionIds is not equal to the no of keyRelatives passes to getObjectsMetadata"
+                    + ", no of versionIds: {}, no of keyRelatives: {}", versionIds.size(), keyRelatives.size());
+            return Single.error(new BadRequestException("No of versionIds must be equal to no of keyRelatives passed"));
+        }
+
+        String bucket = getBucketByType(s3TypeEnum);
+
+        List<Pair<String, String>> keyAndVersionPair = new ArrayList<>();
+        IntStream.range(0, keyRelatives.size())
+                .forEach(idx -> keyAndVersionPair.add(Pair.of(keyRelatives.get(idx), versionIds.get(idx))));
+
+        return Observable.fromIterable(keyAndVersionPair)
+                .flatMap(pair -> {
+                    String keyRelative = pair.getLeft();
+                    String versionId = pair.getRight();
+                    String fullKey = generateKey(s3TypeEnum, keyRelative);
+                    return getObjectMetadata(bucket, fullKey, versionId)
+                            .map(metadataMap -> Triple.of(keyRelative, versionId, metadataMap))
+                            .toObservable();
+                }).toList();
+    }
+
     /**
      * internal implementation of getTags
      *
      * @param s3TypeEnum  s3TypeEnum
      * @param keyRelative keyRelative
+     * @param versionId   versionId
      * @return GetObjectTaggingResponse Maybe representing object's tags
      */
-    protected Maybe<GetObjectTaggingResponse> getTagsInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
+    protected Maybe<GetObjectTaggingResponse> getTagsInternal(
+            S3TypeEnum s3TypeEnum,
+            String keyRelative,
+            String versionId) {
         return getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative))
                 .toMaybe()
                 .flatMap(metadataFromS3 -> {
@@ -829,23 +875,32 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 });
     }
 
+    protected Maybe<GetObjectTaggingResponse> getTagsInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
+        return getTagsInternal(s3TypeEnum, keyRelative, null);
+    }
+
     /**
      * internal implementation to get object as bytes
      *
      * @param s3TypeEnum  s3TypeEnum
      * @param keyRelative keyRelative
+     * @param versionId   versionId
      * @return GetObjectResponse
      */
-    protected Single<ResponseBytes<GetObjectResponse>> getObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
+    protected Single<ResponseBytes<GetObjectResponse>> getObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative,
+                                                                         String versionId) {
         String bucket = getBucketByType(s3TypeEnum);
         String fullKey = generateKey(s3TypeEnum, keyRelative);
-        GetObjectRequest request = GetObjectRequest.builder()
+        GetObjectRequest.Builder builder = GetObjectRequest.builder()
                 .bucket(bucket)
-                .key(fullKey)
-                .build();
+                .key(fullKey);
+
+        if (StringUtils.isNotEmpty(versionId)) {
+            builder.versionId(versionId);
+        }
 
         CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
-                s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes());
+                s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes());
 
         return Single.fromFuture(completableFuture);
     }
@@ -1002,16 +1057,22 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      *
      * @param s3TypeEnum  s3TypeEnum
      * @param keyRelative keyRelative
+     * @param versionId   versionId
+     * @param isUpdate    isUpdate
      * @return true if has access, else false
      */
-    protected Single<Boolean> hasAccess(S3TypeEnum s3TypeEnum, String keyRelative, boolean isUpdate) {
+    protected Single<Boolean> hasAccess(S3TypeEnum s3TypeEnum, String keyRelative, String versionId, boolean isUpdate) {
         // get the metadata
-        return getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative))
+        return getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative), versionId)
                 .map(this::convertMetadataForAccessControl)
                 .map(accessControlFields -> {
                     return wvAccessControls.hasAccess(keyRelative, accessControlFields, dnpHeaderData,
                             isUpdate, schemaValidator);
                 });
+    }
+
+    protected Single<Boolean> hasAccess(S3TypeEnum s3TypeEnum, String keyRelative, boolean isUpdate) {
+        return hasAccess(s3TypeEnum, keyRelative, null, isUpdate);
     }
 
     protected boolean hasAccess(String keyRelative, Map<String, String> metadata) throws Exception {

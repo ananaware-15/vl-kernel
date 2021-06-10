@@ -52,13 +52,6 @@ public class DnpNotificationProcessorRx extends DnpBaseNotificationProcessor imp
     }
 
     @Override
-    protected String getLoggerName() {
-        return nonNull(notificationMessageHandlerRx)
-                ? notificationMessageHandlerRx.getClass().getName()
-                : this.getClass().getName();
-    }
-
-    @Override
     protected Single<TLNotificationMessageReturnSuccess> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
         return verifyPolicy(moduleConfig, getName(), defaultLogger,

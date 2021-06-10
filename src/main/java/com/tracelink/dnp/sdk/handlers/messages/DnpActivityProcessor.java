@@ -54,13 +54,6 @@ public class DnpActivityProcessor extends DnpBaseActivityProcessor implements Dn
     }
 
     @Override
-    protected String getLoggerName() {
-        return nonNull(activityMessageHandler)
-                ? activityMessageHandler.getClass().getName()
-                : this.getClass().getName();
-    }
-
-    @Override
     protected Single<TLActivityMessageReturnSuccess> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         return Single.defer(() -> handleMessageNonRx(mpfIntermidateMessage))
                 .subscribeOn(Schedulers.io());

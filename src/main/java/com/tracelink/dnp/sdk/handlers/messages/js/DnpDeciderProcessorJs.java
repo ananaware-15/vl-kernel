@@ -54,11 +54,6 @@ public class DnpDeciderProcessorJs extends DnpBaseDeciderProcessor implements Dn
     }
 
     @Override
-    protected String getLoggerName() {
-        return nonNull(messageHandler) ? messageHandler.getClass().getName() : this.getClass().getName();
-    }
-
-    @Override
     protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         return verifyPolicy(moduleConfig, getName(), defaultLogger,
                 mpfIntermidateMessage, mpfIntermidateMessage.getPayload())

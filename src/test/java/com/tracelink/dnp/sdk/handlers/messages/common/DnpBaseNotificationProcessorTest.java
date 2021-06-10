@@ -86,11 +86,6 @@ public class DnpBaseNotificationProcessorTest {
         }
 
         @Override
-        protected String getLoggerName() {
-            return "test-logger";
-        }
-
-        @Override
         protected Single<TLNotificationMessageReturnSuccess> handleMessage(MPFIntermidateMessage intermidateMessage) {
             return null;
         }

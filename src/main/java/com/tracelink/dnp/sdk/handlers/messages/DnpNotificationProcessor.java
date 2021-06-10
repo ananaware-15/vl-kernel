@@ -54,13 +54,6 @@ public class DnpNotificationProcessor extends DnpBaseNotificationProcessor imple
     }
 
     @Override
-    protected String getLoggerName() {
-        return nonNull(notificationMessageHandler)
-                ? notificationMessageHandler.getClass().getName()
-                : this.getClass().getName();
-    }
-
-    @Override
     protected Single<TLNotificationMessageReturnSuccess> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         return Single.defer(() -> handleMessageNonRx(mpfIntermidateMessage))
                 .subscribeOn(Schedulers.io());

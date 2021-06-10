@@ -52,13 +52,6 @@ public class DnpActivityProcessorRx extends DnpBaseActivityProcessor implements 
     }
 
     @Override
-    protected String getLoggerName() {
-        return nonNull(activityMessageHandlerRx)
-                ? activityMessageHandlerRx.getClass().getName()
-                : this.getClass().getName();
-    }
-
-    @Override
     protected Single<TLActivityMessageReturnSuccess> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
         return verifyPolicy(moduleConfig, getName(), defaultLogger,

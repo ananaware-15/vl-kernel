@@ -54,11 +54,6 @@ public class DnpDeciderProcessor extends DnpBaseDeciderProcessor implements DnpM
     }
 
     @Override
-    protected String getLoggerName() {
-        return nonNull(deciderMessageHandler) ? deciderMessageHandler.getClass().getName() : this.getClass().getName();
-    }
-
-    @Override
     protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         return Single.defer(() -> handleMessageNonRx(mpfIntermidateMessage))
                 .subscribeOn(Schedulers.io());

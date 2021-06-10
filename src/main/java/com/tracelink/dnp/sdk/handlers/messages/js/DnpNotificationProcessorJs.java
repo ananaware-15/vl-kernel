@@ -53,11 +53,6 @@ public class DnpNotificationProcessorJs extends DnpBaseNotificationProcessor imp
     }
 
     @Override
-    protected String getLoggerName() {
-        return nonNull(messageHandler) ? messageHandler.getClass().getName() : this.getClass().getName();
-    }
-
-    @Override
     protected Single<TLNotificationMessageReturnSuccess> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         return verifyPolicy(moduleConfig, getName(), defaultLogger,
                 mpfIntermidateMessage, mpfIntermidateMessage.getPayload())

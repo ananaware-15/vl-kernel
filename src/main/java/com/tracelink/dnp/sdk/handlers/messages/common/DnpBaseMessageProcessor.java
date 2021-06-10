@@ -83,21 +83,7 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
         this.jsMessageHandlerInfo = builder.getJsMessageHandlerInfo();
         this.jsContextPoolSupplier = builder.getJsContextPoolSupplier();
         this.fileMonitor = builder.getFileMonitor();
-
-        ModuleConfigMonitor.register(moduleContext, this::onConfigChange);
     }
-
-    protected Completable onConfigChange(Map<String, Object> configMap) {
-        return Completable.fromAction(() -> {
-            defaultLogger.info("{} onConfigChange : new  : {}", getLoggerName(), Json.encode(configMap));
-            defaultLogger.info("{} onConfigChange : prev : {}", getLoggerName(), moduleConfig.toString());
-
-            this.moduleConfig = JsonObject.of(configMap);
-            this.moduleContext = ModuleContext.builder(this.moduleContext).withConfigMap(configMap).build();
-        });
-    }
-
-    protected abstract String getLoggerName();
 
     protected final void initMessageServiceAndType() {
         getAnnotationInformation()

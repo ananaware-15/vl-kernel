@@ -53,11 +53,6 @@ public class DnpActivityProcessorJs extends DnpBaseActivityProcessor implements 
     }
 
     @Override
-    protected String getLoggerName() {
-        return nonNull(messageHandler) ? messageHandler.getClass().getName() : this.getClass().getName();
-    }
-
-    @Override
     protected Single<TLActivityMessageReturnSuccess> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         return verifyPolicy(moduleConfig, getName(), defaultLogger,
                 mpfIntermidateMessage, mpfIntermidateMessage.getPayload())

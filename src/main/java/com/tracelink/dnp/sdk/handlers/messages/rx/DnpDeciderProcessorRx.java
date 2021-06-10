@@ -52,13 +52,6 @@ public class DnpDeciderProcessorRx extends DnpBaseDeciderProcessor implements Dn
     }
 
     @Override
-    protected String getLoggerName() {
-        return nonNull(deciderMessageHandlerRx)
-                ? deciderMessageHandlerRx.getClass().getName()
-                : this.getClass().getName();
-    }
-
-    @Override
     protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
         return verifyPolicy(moduleConfig, getName(), defaultLogger,

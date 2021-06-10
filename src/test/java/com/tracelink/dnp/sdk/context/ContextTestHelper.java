@@ -315,6 +315,12 @@ public class ContextTestHelper {
             return timerId;
         });
 
+        PowerMockito.doAnswer(inv -> {
+            Handler<Void> handler = inv.getArgument(0);
+            executorService.submit(() -> handler.handle(null));
+            return null;
+        }).when(vertx).runOnContext(any());
+
         PowerMockito.when(vertx.cancelTimer(anyLong())).thenAnswer(inv -> {
             Long timerId = inv.getArgument(0);
             if (timerMap.containsKey(timerId)) {

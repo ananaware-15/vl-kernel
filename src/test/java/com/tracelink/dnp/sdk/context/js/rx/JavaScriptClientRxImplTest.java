@@ -8,7 +8,6 @@ import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalR
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.models.HelloRequest;
-import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -176,12 +175,8 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
     }
 
     private JavaScriptClientRx createJavaScriptClient() {
-        DnpContextBuilder builder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
-                .withVertx(vertx)
-                .withModuleContext(buildModuleContext())
-                .withLogger(contextLogger)
-                .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler);
-        return new JavaScriptClientRxImpl(builder);
+        DnpContextBuilder builder = fillContextBuilder(DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
+        return new JavaScriptClientRxImpl(builder, (DnpContextRx) builder.buildRx().blockingGet());
     }
 
     @SuppressWarnings("unchecked")

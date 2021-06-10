@@ -49,6 +49,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -57,7 +58,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 /**
  * Tests for the S3ClientRxImpl class
  */
-//@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
+@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
     static S3ClientRxImpl s3ClientRxUnderTest;
     static S3ClientRxImpl unauthorizedS3ClientRxUnderTest;
@@ -347,6 +348,209 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                 .test().awaitCount(1);
     }
 
+    @Test
+    public void testPutAndUpdateModeledObjectAndGetMetadata() throws Exception {
+
+        // mock metadata for a modeled object
+        mockMetadataForAModeledObject();
+
+        // add a test modeled json object
+        String testKey = "testPutAndUpdateModeledObjectAndGetMetadata";
+        JsonObject jsonObject = getTestModeledObject();
+        JsonObject jsonObjectV2 = getTestModeledObjectV2();
+
+        AtomicReference<String> versionId1 = new AtomicReference<>(null);
+        AtomicReference<String> versionId2 = new AtomicReference<>(null);
+
+        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObject, S3Options.builder().build())
+                .map(putObjectResponse -> {
+                    Assert.assertNotNull(putObjectResponse);
+                    Assert.assertNotNull(putObjectResponse.versionId());
+                    versionId1.set(putObjectResponse.versionId());
+                    return s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObjectV2).blockingGet();
+                })
+                .map(updateObjectResponse -> {
+                    Assert.assertNotNull(updateObjectResponse);
+                    Assert.assertNotNull(updateObjectResponse.versionId());
+                    versionId2.set(updateObjectResponse.versionId());
+                    S3Options s3Options1 = S3Options.builder().withVersionId(versionId1.get()).build();
+                    return s3ClientRxUnderTest.getMetadata(S3TypeEnum.VERSIONED, testKey, s3Options1).blockingGet();
+                })
+                .map(getMetadataResponse1 -> {
+                    Assert.assertNotNull(getMetadataResponse1);
+                    Assert.assertTrue(getMetadataResponse1.containsKey("schemaId"));
+                    Assert.assertTrue(getMetadataResponse1.containsKey("schemaVersion"));
+                    Assert.assertEquals("1", getMetadataResponse1.get("schemaVersion"));
+                    S3Options s3Options2 = S3Options.builder().withVersionId(versionId2.get()).build();
+                    return s3ClientRxUnderTest.getMetadata(S3TypeEnum.VERSIONED, testKey, s3Options2).blockingGet();
+                })
+                .map(getMetadataResponse2 -> {
+                    Assert.assertNotNull(getMetadataResponse2);
+                    Assert.assertTrue(getMetadataResponse2.containsKey("schemaId"));
+                    Assert.assertTrue(getMetadataResponse2.containsKey("schemaVersion"));
+                    Assert.assertEquals("2", getMetadataResponse2.get("schemaVersion"));
+                    return getMetadataResponse2;
+                })
+                .doOnError(throwable -> {
+                    Assert.fail("Should not have failed");
+                })
+                .test().awaitCount(1);
+    }
+
+
+    @Test
+    public void testPutAndUpdateUnmodeledObjectAndGetMetadata() throws Exception {
+
+        // mock metadata for an unmodeled object
+        mockMetadataForAnUnmodeledObject();
+
+        // add a test modeled json object
+        String testKey = "testPutAndUpdateUnmodeledObjectAndGetMetadata";
+        byte[] object1 = getTestUnmodeledObject();
+        byte[] object2 = getTestUnmodeledObject2();
+
+        Map<String, String> metadata1 = new HashMap<>();
+        metadata1.put("key1", "val1");
+
+        Map<String, String> metadata2 = new HashMap<>();
+        metadata1.put("key2", "val2");
+
+        S3Options s3OptionsWithMetadata1 = S3Options.builder().withMetadataForUnmodeledObject(metadata1).build();
+        S3Options s3OptionsWithMetadata2 = S3Options.builder().withMetadataForUnmodeledObject(metadata2).build();
+
+        AtomicReference<String> versionId1 = new AtomicReference<>(null);
+        AtomicReference<String> versionId2 = new AtomicReference<>(null);
+
+        s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.VERSIONED, testKey, object1, s3OptionsWithMetadata1)
+                .map(putObjectResponse -> {
+                    Assert.assertNotNull(putObjectResponse);
+                    Assert.assertNotNull(putObjectResponse.versionId());
+                    versionId1.set(putObjectResponse.versionId());
+                    return s3ClientRxUnderTest.updateUnmodeledObjectAsBytes(S3TypeEnum.VERSIONED, testKey, object2, s3OptionsWithMetadata2).blockingGet();
+                })
+                .map(updateObjectResponse -> {
+                    Assert.assertNotNull(updateObjectResponse);
+                    Assert.assertNotNull(updateObjectResponse.versionId());
+                    versionId2.set(updateObjectResponse.versionId());
+                    S3Options s3Options1 = S3Options.builder().withVersionId(versionId1.get()).build();
+                    return s3ClientRxUnderTest.getMetadata(S3TypeEnum.VERSIONED, testKey, s3Options1).blockingGet();
+                })
+                .map(getMetadataResponse1 -> {
+                    Assert.assertNotNull(getMetadataResponse1);
+                    Assert.assertEquals(metadata1, getMetadataResponse1);
+                    Assert.assertNotEquals(metadata2, getMetadataResponse1);
+                    S3Options s3Options2 = S3Options.builder().withVersionId(versionId2.get()).build();
+                    return s3ClientRxUnderTest.getMetadata(S3TypeEnum.VERSIONED, testKey, s3Options2).blockingGet();
+                })
+                .map(getMetadataResponse2 -> {
+                    Assert.assertNotNull(getMetadataResponse2);
+                    Assert.assertEquals(metadata2, getMetadataResponse2);
+                    Assert.assertNotEquals(metadata1, getMetadataResponse2);
+                    return getMetadataResponse2;
+                })
+                .doOnError(throwable -> {
+                    Assert.fail("Should not have failed");
+                })
+                .test().awaitCount(1);
+    }
+
+    @Test
+    public void testPutAndUpdateAndGetModeledObject() throws Exception {
+
+        // mock metadata for a modeled object
+        mockMetadataForAModeledObject();
+
+        // add a test modeled json object
+        String testKey = "testPutAndUpdateAndGetModeledObject";
+        JsonObject jsonObject = getTestModeledObject();
+        JsonObject jsonObjectV2 = getTestModeledObjectV2();
+
+        AtomicReference<String> versionId1 = new AtomicReference<>(null);
+        AtomicReference<String> versionId2 = new AtomicReference<>(null);
+
+        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObject, S3Options.builder().build())
+                .map(putObjectResponse -> {
+                    Assert.assertNotNull(putObjectResponse);
+                    Assert.assertNotNull(putObjectResponse.versionId());
+                    versionId1.set(putObjectResponse.versionId());
+                    return s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObjectV2).blockingGet();
+                })
+                .map(updateObjectResponse -> {
+                    Assert.assertNotNull(updateObjectResponse);
+                    Assert.assertNotNull(updateObjectResponse.versionId());
+                    versionId2.set(updateObjectResponse.versionId());
+                    S3Options s3Options1 = S3Options.builder().withVersionId(versionId1.get()).build();
+                    return s3ClientRxUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, s3Options1).blockingGet();
+                })
+                .map(getObjectResponse1 -> {
+                    Assert.assertNotNull(getObjectResponse1);
+                    Assert.assertNotNull(getObjectResponse1.getMap());
+                    Assert.assertEquals(jsonObject.getMap(), getObjectResponse1.getMap());
+                    Assert.assertNotEquals(jsonObjectV2.getMap(), getObjectResponse1.getMap());
+                    S3Options s3Options2 = S3Options.builder().withVersionId(versionId2.get()).build();
+                    return s3ClientRxUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, s3Options2).blockingGet();
+                })
+                .map(getObjectResponse2 -> {
+                    Assert.assertNotNull(getObjectResponse2);
+                    Assert.assertNotNull(getObjectResponse2.getMap());
+                    Assert.assertEquals(jsonObjectV2.getMap(), getObjectResponse2.getMap());
+                    Assert.assertNotEquals(jsonObject.getMap(), getObjectResponse2.getMap());
+                    return getObjectResponse2;
+                })
+                .doOnError(throwable -> {
+                    Assert.fail("Should not have failed");
+                })
+                .test().awaitCount(1);
+    }
+
+    @Test
+    public void testPutAndUpdateAndGetUnmodeledObject() throws Exception {
+
+        // mock metadata for an unmodeled object
+        mockMetadataForAnUnmodeledObject();
+
+        // add a test modeled json object
+        String testKey = "testPutAndUpdateAndGetUnmodeledObject";
+        byte[] object1 = getTestUnmodeledObject();
+        byte[] object2 = getTestUnmodeledObject2();
+
+        AtomicReference<String> versionId1 = new AtomicReference<>(null);
+        AtomicReference<String> versionId2 = new AtomicReference<>(null);
+
+        s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.VERSIONED, testKey, object1, S3Options.builder().build())
+                .map(putObjectResponse -> {
+                    Assert.assertNotNull(putObjectResponse);
+                    Assert.assertNotNull(putObjectResponse.versionId());
+                    versionId1.set(putObjectResponse.versionId());
+                    return s3ClientRxUnderTest.updateUnmodeledObjectAsBytes(S3TypeEnum.VERSIONED, testKey, object2).blockingGet();
+                })
+                .map(updateObjectResponse -> {
+                    Assert.assertNotNull(updateObjectResponse);
+                    Assert.assertNotNull(updateObjectResponse.versionId());
+                    versionId2.set(updateObjectResponse.versionId());
+                    S3Options s3Options1 = S3Options.builder().withVersionId(versionId1.get()).build();
+                    return s3ClientRxUnderTest.getUnmodeledObjectAsBytes(S3TypeEnum.VERSIONED, testKey, s3Options1).blockingGet();
+                })
+                .map(getObjectResponse1 -> {
+                    Assert.assertNotNull(getObjectResponse1);
+                    Assert.assertEquals(object1, getObjectResponse1);
+                    Assert.assertNotEquals(object2, getObjectResponse1);
+                    S3Options s3Options2 = S3Options.builder().withVersionId(versionId2.get()).build();
+                    return s3ClientRxUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, s3Options2).blockingGet();
+                })
+                .map(getObjectResponse2 -> {
+                    Assert.assertNotNull(getObjectResponse2);
+                    Assert.assertEquals(object2, getObjectResponse2);
+                    Assert.assertNotEquals(object1, getObjectResponse2);
+                    return getObjectResponse2;
+                })
+                .doOnError(throwable -> {
+                    Assert.fail("Should not have failed");
+                })
+                .test().awaitCount(1);
+    }
+
+
     // helpers
     public static JsonObject getTestModeledObject() {
         return new JsonObject()
@@ -374,6 +578,26 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                 .put("data", new JsonObject()
                         .put("firstName", "Donald")
                         .put("lastName", "Duck")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+    }
+
+    public static JsonObject getTestModeledObjectV2() {
+        return new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("schemaVersion", 2)
+                .put("data", new JsonObject()
+                        .put("firstName", "Donald")
+                        .put("lastName", "Duck")
+                        .put("phone", "donald@duck.com")
                         .put("phone", "1234567890")
                         .put("address", new JsonObject()
                                 .put("addressLine1", "123 New Street")

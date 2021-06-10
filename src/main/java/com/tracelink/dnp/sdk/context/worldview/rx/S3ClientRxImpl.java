@@ -296,7 +296,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * {@inheritDoc}
      */
     @Override
-    public Maybe<JsonObject> getModeledObject(S3TypeEnum s3TypeEnum, String keyRelative) {
+    public Maybe<JsonObject> getModeledObject(S3TypeEnum s3TypeEnum, String keyRelative, S3Options s3Options) {
         contextLogger.debug("Invoked getObject on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
 
@@ -305,10 +305,11 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             return Maybe.error(emptyKeyRelativeException());
         }
 
-        Maybe<JsonObject> action = getObjectMetadata(s3TypeEnum, keyRelative)
+        String versionId = Objects.nonNull(s3Options) ? s3Options.getVersionId() : null;
+        Maybe<JsonObject> action = getObjectMetadata(s3TypeEnum, keyRelative, versionId)
                 .filter(metadata -> hasAccess(keyRelative, metadata))
                 .switchIfEmpty(Maybe.empty())
-                .flatMap(metadata -> getModeledObjectInternal(s3TypeEnum, keyRelative).toMaybe())
+                .flatMap(metadata -> getModeledObjectInternal(s3TypeEnum, keyRelative, versionId).toMaybe())
                 .onErrorResumeNext(ex -> {
                     contextLogger.debug(String.format("Error when getting ModeledObject for key relative %s",
                             keyRelative), ex);
@@ -325,7 +326,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * {@inheritDoc}
      */
     @Override
-    public Maybe<byte[]> getUnmodeledObjectAsBytes(S3TypeEnum s3TypeEnum, String keyRelative) {
+    public Maybe<byte[]> getUnmodeledObjectAsBytes(S3TypeEnum s3TypeEnum, String keyRelative, S3Options s3Options) {
         contextLogger.debug("Invoked getUnmodeledObjectAsBytes on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
 
@@ -334,7 +335,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             return Maybe.error(emptyKeyRelativeException());
         }
 
-        Maybe<byte[]> action = getObjectInternal(s3TypeEnum, keyRelative).toMaybe()
+        String versionId = Objects.nonNull(s3Options) ? s3Options.getVersionId() : null;
+        Maybe<byte[]> action = getObjectInternal(s3TypeEnum, keyRelative, versionId).toMaybe()
                 .flatMap(getObjectResponse -> {
                     // access control
                     Map<String, String> metadata =
@@ -361,12 +363,18 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * {@inheritDoc}
      */
     @Override
-    public Maybe<Map<String, String>> getMetadata(S3TypeEnum s3TypeEnum, String keyRelative) {
+    public Maybe<Map<String, String>> getMetadata(S3TypeEnum s3TypeEnum, String keyRelative, S3Options s3Options) {
         contextLogger.debug("Invoked getMetadata on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
 
+        // handle empty relativeKey
+        if (isEmpty(keyRelative)) {
+            return Maybe.error(emptyKeyRelativeException());
+        }
+
+        String versionId = Objects.nonNull(s3Options) ? s3Options.getVersionId() : null;
         Maybe<Map<String, String>> action =
-                getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative))
+                getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative), versionId)
                         .toMaybe()
                         .flatMap(metadataFromS3 -> {
                             // access control
@@ -397,7 +405,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * {@inheritDoc}
      */
     @Override
-    public Maybe<Map<String, String>> getTags(S3TypeEnum s3TypeEnum, String keyRelative) {
+    public Maybe<Map<String, String>> getTags(S3TypeEnum s3TypeEnum, String keyRelative, S3Options s3Options) {
         contextLogger.debug("Invoked getTags on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
 
@@ -406,7 +414,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             return Maybe.error(emptyKeyRelativeException());
         }
 
-        Maybe<Map<String, String>> action = getTagsInternal(s3TypeEnum, keyRelative)
+        String versionId = Objects.nonNull(s3Options) ? s3Options.getVersionId() : null;
+        Maybe<Map<String, String>> action = getTagsInternal(s3TypeEnum, keyRelative, versionId)
                 .map(getObjectTaggingResponse ->
                         getObjectTaggingResponse.tagSet().stream().collect(Collectors.toMap(Tag::key, Tag::value)))
                 .onErrorResumeNext(ex -> {
@@ -590,7 +599,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * {@inheritDoc}
      */
     @Override
-    public Single<Boolean> deleteObject(S3TypeEnum s3TypeEnum, String keyRelative) {
+    public Single<Boolean> deleteObject(S3TypeEnum s3TypeEnum, String keyRelative, S3Options s3Options) {
         contextLogger.debug("Invoked deleteObject on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
 
@@ -619,7 +628,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * {@inheritDoc}
      */
     @Override
-    public Single<List<String>> deleteObjects(S3TypeEnum s3TypeEnum, List<String> keyRelatives) {
+    public Single<List<String>> deleteObjects(S3TypeEnum s3TypeEnum, List<String> keyRelatives, S3Options s3Options) {
         contextLogger.debug("Invoked deleteObjects on S3ClientRx, s3TypeEnum:{}, keyRelatives:{}",
                 s3TypeEnum, keyRelatives);
 
@@ -698,7 +707,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      */
     @Override
     public Single<PutObjectResponse> copyObject(S3TypeEnum sourceS3Type, String sourceKeyRelative,
-                                                S3TypeEnum destinationS3Type, String destinationKeyRelative) {
+                                                S3TypeEnum destinationS3Type, String destinationKeyRelative,
+                                                S3Options s3Options) {
         contextLogger.debug("Invoked copyObject on S3ClientRx, sourceS3Type:{}, sourceKeyRelative:{}, "
                         + " destinationS3Type:{}, destinationKeyRelative:{} ",
                 sourceS3Type, sourceKeyRelative, destinationS3Type, destinationKeyRelative);
@@ -876,14 +886,14 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     }
 
     /**
-     * Inernal method to get modeled object
+     * Internal method to get modeled object
      *
      * @param s3TypeEnum  s3TypeEnum
      * @param keyRelative keyRelative
      * @return JsonObject
      */
-    private Single<JsonObject> getModeledObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
-        return getObjectInternal(s3TypeEnum, keyRelative)
+    private Single<JsonObject> getModeledObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative, String versionId) {
+        return getObjectInternal(s3TypeEnum, keyRelative, versionId)
                 .map(getObjectResponse -> {
                     // access control
                     Map<String, String> metadata = getObjectResponse.response().metadata();
@@ -892,6 +902,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             getObjectResponse.asUtf8String());
                     return jsonObject;
                 });
+    }
+
+    private Single<JsonObject> getModeledObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
+        return getModeledObjectInternal(s3TypeEnum, keyRelative, null);
     }
 
     /**

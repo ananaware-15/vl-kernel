@@ -25,6 +25,8 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 
+import static java.util.Objects.nonNull;
+
 /**
  * The class for non-reactive activity processor
  */
@@ -49,6 +51,13 @@ public class DnpActivityProcessor extends DnpBaseActivityProcessor implements Dn
     @Override
     protected Try<TLMessageHandler> getAnnotationInformation() {
         return AnnotationProcessor.getAnnotation(activityMessageHandler.getClass(), TLMessageHandler.class);
+    }
+
+    @Override
+    protected String getLoggerName() {
+        return nonNull(activityMessageHandler)
+                ? activityMessageHandler.getClass().getName()
+                : this.getClass().getName();
     }
 
     @Override

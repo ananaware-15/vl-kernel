@@ -20,6 +20,8 @@ import com.tracelink.dnp.sdk.mpf.utils.ActivityMessageUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 
+import static java.util.Objects.nonNull;
+
 /**
  * The class for java script activity message processor
  */
@@ -48,6 +50,11 @@ public class DnpActivityProcessorJs extends DnpBaseActivityProcessor implements 
     @Override
     protected Single<MPFIntermidateMessage> preProcess(MPFIntermidateMessage mpfIntermidateMessage) {
         return makePayloadForJsHandler(mpfIntermidateMessage);
+    }
+
+    @Override
+    protected String getLoggerName() {
+        return nonNull(messageHandler) ? messageHandler.getClass().getName() : this.getClass().getName();
     }
 
     @Override

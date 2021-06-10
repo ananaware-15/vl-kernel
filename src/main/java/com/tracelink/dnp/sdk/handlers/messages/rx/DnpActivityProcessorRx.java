@@ -23,6 +23,8 @@ import com.tracelink.dnp.sdk.mpf.utils.ActivityMessageUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 
+import static java.util.Objects.nonNull;
+
 /**
  * The class for reactive activity processor
  */
@@ -47,6 +49,13 @@ public class DnpActivityProcessorRx extends DnpBaseActivityProcessor implements 
     @Override
     protected Try<TLMessageHandler> getAnnotationInformation() {
         return AnnotationProcessor.getAnnotation(activityMessageHandlerRx.getClass(), TLMessageHandler.class);
+    }
+
+    @Override
+    protected String getLoggerName() {
+        return nonNull(activityMessageHandlerRx)
+                ? activityMessageHandlerRx.getClass().getName()
+                : this.getClass().getName();
     }
 
     @Override

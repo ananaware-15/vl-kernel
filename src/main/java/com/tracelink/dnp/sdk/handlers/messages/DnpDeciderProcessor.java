@@ -25,6 +25,8 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 
+import static java.util.Objects.nonNull;
+
 /**
  * The class for non-reactive decider processor
  */
@@ -49,6 +51,11 @@ public class DnpDeciderProcessor extends DnpBaseDeciderProcessor implements DnpM
     @Override
     protected Try<TLMessageHandler> getAnnotationInformation() {
         return AnnotationProcessor.getAnnotation(deciderMessageHandler.getClass(), TLMessageHandler.class);
+    }
+
+    @Override
+    protected String getLoggerName() {
+        return nonNull(deciderMessageHandler) ? deciderMessageHandler.getClass().getName() : this.getClass().getName();
     }
 
     @Override

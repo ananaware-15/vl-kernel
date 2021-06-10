@@ -20,6 +20,8 @@ import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 
+import static java.util.Objects.nonNull;
+
 /**
  * The class for java script decider message processor
  */
@@ -49,6 +51,11 @@ public class DnpDeciderProcessorJs extends DnpBaseDeciderProcessor implements Dn
     @Override
     protected Single<MPFIntermidateMessage> preProcess(MPFIntermidateMessage mpfIntermidateMessage) {
         return makePayloadForJsHandler(mpfIntermidateMessage);
+    }
+
+    @Override
+    protected String getLoggerName() {
+        return nonNull(messageHandler) ? messageHandler.getClass().getName() : this.getClass().getName();
     }
 
     @Override

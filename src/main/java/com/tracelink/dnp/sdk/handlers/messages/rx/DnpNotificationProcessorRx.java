@@ -22,6 +22,8 @@ import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 
+import static java.util.Objects.nonNull;
+
 /**
  * The class for reactive notification processor
  */
@@ -47,6 +49,13 @@ public class DnpNotificationProcessorRx extends DnpBaseNotificationProcessor imp
     @Override
     protected Try<TLMessageHandler> getAnnotationInformation() {
         return AnnotationProcessor.getAnnotation(notificationMessageHandlerRx.getClass(), TLMessageHandler.class);
+    }
+
+    @Override
+    protected String getLoggerName() {
+        return nonNull(notificationMessageHandlerRx)
+                ? notificationMessageHandlerRx.getClass().getName()
+                : this.getClass().getName();
     }
 
     @Override

@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.handlers.messages.TLNotificationMessageHandler;
 import com.tracelink.dnp.api.handlers.messages.rx.TLActivityMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx;
+import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.FileMonitor;
@@ -31,13 +32,16 @@ import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
+import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Triple;
 
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 
@@ -51,8 +55,8 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     protected ContextLogger defaultLogger;
 
     protected final Vertx vertx;
-    protected final JsonObject moduleConfig;
-    protected final ModuleContext moduleContext;
+    protected JsonObject moduleConfig;
+    protected ModuleContext moduleContext;
     protected final TLDeciderMessageHandler deciderMessageHandler;
     protected final TLDeciderMessageHandlerRx deciderMessageHandlerRx;
     protected final TLActivityMessageHandler activityMessageHandler;
@@ -80,7 +84,20 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
         this.jsContextPoolSupplier = builder.getJsContextPoolSupplier();
         this.fileMonitor = builder.getFileMonitor();
 
+        ModuleConfigMonitor.register(moduleContext, this::onConfigChange);
     }
+
+    protected Completable onConfigChange(Map<String, Object> configMap) {
+        return Completable.fromAction(() -> {
+            defaultLogger.info("{} onConfigChange : new  : {}", getLoggerName(), Json.encode(configMap));
+            defaultLogger.info("{} onConfigChange : prev : {}", getLoggerName(), moduleConfig.toString());
+
+            this.moduleConfig = JsonObject.of(configMap);
+            this.moduleContext = ModuleContext.builder(this.moduleContext).withConfigMap(configMap).build();
+        });
+    }
+
+    protected abstract String getLoggerName();
 
     protected final void initMessageServiceAndType() {
         getAnnotationInformation()

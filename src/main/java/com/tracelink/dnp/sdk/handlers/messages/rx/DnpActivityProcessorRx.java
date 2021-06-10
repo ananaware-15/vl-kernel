@@ -23,8 +23,6 @@ import com.tracelink.dnp.sdk.mpf.utils.ActivityMessageUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 
-import static java.util.Objects.nonNull;
-
 /**
  * The class for reactive activity processor
  */

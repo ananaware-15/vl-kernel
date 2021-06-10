@@ -20,8 +20,6 @@ import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 
-import static java.util.Objects.nonNull;
-
 /**
  * The class for java script notification message processor
  */

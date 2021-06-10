@@ -25,8 +25,6 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 
-import static java.util.Objects.nonNull;
-
 /**
  * The class for non-reactive activity processor
  */

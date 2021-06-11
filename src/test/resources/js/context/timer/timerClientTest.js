@@ -16,6 +16,12 @@ function handleEvent(context, event) {
             return testTimer(context, event);
         case 'testCancelTimer':
             return testCancelTimer(context, event);
+        case 'testGlobalSetInterval':
+            return testGlobalSetInterval(context, event);
+        case 'testGlobalSetTimeout':
+            return testGlobalSetTimeout(context, event);
+        case 'testGlobalSetImmediate':
+            return testGlobalSetImmediate(context, event);
         default:
             throw new Error(`Invalid test ${event.testName}`);
     }
@@ -72,6 +78,39 @@ function testCancelTimer(context, event) {
     return {
         'timerToCancelId': timerToCancelId,
         'cancelTimerId': cancelTimerId
+    };
+}
+
+function testGlobalSetInterval(context, event) {
+    let count = 0
+    let timerId = setInterval(() => {
+        let now = new Date().getTime();
+        context.log().info(`setInterval callback count=${count} now={}`, now);
+        count++;
+    }, event.initialDelay);
+
+    return {
+        'timerId': timerId
+    };
+}
+
+function testGlobalSetTimeout(context, event) {
+
+    let timerId = setTimeout(() => {
+        context.log().info(`setTimeout callback for ${event.testName}`);
+        setTimeout(() => logMessage(context), event.initialDelay + 1);
+    }, event.initialDelay);
+
+    return {
+        'timerId': timerId
+    };
+}
+
+function testGlobalSetImmediate(context, event) {
+    let timerId = setImmediate(() => context.log().info(`setImmediate callback for ${event.testName}`))
+
+    return {
+        'timerId': timerId
     };
 }
 

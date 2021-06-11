@@ -103,12 +103,22 @@ public class DnpContextJs implements TLContext {
             context.enter();
 
             context.getBindings(JsUtils.LANG).putMember("log", logger);
+            context.getBindings(JsUtils.LANG).putMember("timer", timerClient);
+
             Source consoleSource = Source.newBuilder(JsUtils.LANG,
                     loadResource("/js/polyfill/console.js"),
                     "/js/polyfill/console.js")
                     .internal(true)
                     .buildLiteral();
             context.uncachedEval(consoleSource);
+
+            Source timerSource =  Source.newBuilder(JsUtils.LANG,
+                    loadResource("/js/polyfill/timer.js"),
+                    "/js/polyfill/timer.js")
+                    .internal(true)
+                    .buildLiteral();
+            context.uncachedEval(timerSource);
+
             this.jsJava.init(context, moduleContext, logger);
             this.jsWrapper.init(context);
             this.timerClient.init(contextRef);

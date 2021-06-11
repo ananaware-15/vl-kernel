@@ -35,6 +35,8 @@ public class TimerClientRxImpl implements TimerClientRx {
 
     @Override
     public long schedulePeriodicTask(long delay, Consumer<DnpContextRx> handler) {
+        checkDelay(delay);
+
         final var child = new ChildRunnable(logger, context, handler);
         long timerId = vertx.setPeriodic(delay, child::run);
         return TimerManager.addTimer(timerId);
@@ -42,15 +44,28 @@ public class TimerClientRxImpl implements TimerClientRx {
 
     @Override
     public AtomicLong schedulePeriodicTask(long initialDelay, long periodicDelay, Consumer<DnpContextRx> handler) {
+        checkDelay(periodicDelay);
+
         final var child = new ChildRunnable(logger, context, handler);
         var result = new AtomicLong();
 
-        // Schedule a one-time timer that schedules the handler periodically in turn.
-        long generatedTimerId = vertx.setTimer(initialDelay, timerId -> {
-            child.run(timerId); // execute once before scheduling as execution is further delayed by periodicDelay
-            long generatedPeriodicId = vertx.setPeriodic(periodicDelay, child::run);
-            TimerManager.updateTimer(result.get(), generatedPeriodicId);
-        });
+        long generatedTimerId;
+        if (initialDelay < 1) {
+            // Run immediately, then schedule the periodic timer
+            generatedTimerId = 0;
+            vertx.runOnContext(ign -> {
+                child.run();
+                long generatedPeriodicId = vertx.setPeriodic(periodicDelay, child::run);
+                TimerManager.updateTimer(result.get(), generatedPeriodicId);
+            });
+        } else {
+            // Schedule a one-time timer that schedules the handler periodically in turn.
+            generatedTimerId = vertx.setTimer(initialDelay, timerId -> {
+                child.run(timerId); // execute once before scheduling as execution is further delayed by periodicDelay
+                long generatedPeriodicId = vertx.setPeriodic(periodicDelay, child::run);
+                TimerManager.updateTimer(result.get(), generatedPeriodicId);
+            });
+        }
 
         result.set(TimerManager.addTimer(generatedTimerId));
         return result;
@@ -59,7 +74,14 @@ public class TimerClientRxImpl implements TimerClientRx {
     @Override
     public long timer(long delay, Consumer<DnpContextRx> handler) {
         final var child = new ChildRunnable(logger, context, handler);
-        long timerId = vertx.setTimer(delay, child::run);
+        long timerId;
+        if (delay < 1) {
+            // Run immediately
+            timerId = 0;
+            vertx.runOnContext(ign -> child.run());
+        } else {
+            timerId = vertx.setTimer(delay, child::run);
+        }
         return TimerManager.addTimer(timerId);
     }
 
@@ -69,6 +91,12 @@ public class TimerClientRxImpl implements TimerClientRx {
                 .map(vertx::cancelTimer)
                 .peek(ign -> TimerManager.removeTimer(id))
                 .orElse(false);
+    }
+
+    private void checkDelay(long delay) {
+        if (delay < 1) {
+            throw new IllegalArgumentException("Cannot schedule a timer with delay < 1 ms");
+        }
     }
 
     private static class ChildRunnable {
@@ -81,6 +109,10 @@ public class TimerClientRxImpl implements TimerClientRx {
             this.logger = logger;
             this.context = context;
             this.handler = handler;
+        }
+
+        public void run() {
+            run(0);
         }
 
         @SuppressWarnings("ResultOfMethodCallIgnored")

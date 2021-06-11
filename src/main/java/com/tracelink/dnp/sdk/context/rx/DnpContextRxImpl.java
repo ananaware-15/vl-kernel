@@ -112,7 +112,7 @@ public class DnpContextRxImpl implements DnpContextRx {
         this.timerClient = new TimerClientRxImpl(builder, this);
         this.transportClient = new TransportClientRxImpl(builder);
         this.metricClient = DefaultMetricRegistry.instance();
-        this.javaScriptClient = new JavaScriptClientRxImpl(builder);
+        this.javaScriptClient = new JavaScriptClientRxImpl(builder, this);
         this.instanceCacheClient = new InstanceCacheClientImpl(builder.getModuleContext());
         this.redisClient = builder.getRedisClient();
     }

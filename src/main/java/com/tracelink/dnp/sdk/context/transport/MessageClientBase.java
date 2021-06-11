@@ -40,8 +40,6 @@ import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
-import java.util.UUID;
-
 /**
  * The class for MessageClientBase that has common methods for rx and non-rx message client
  */

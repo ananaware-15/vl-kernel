@@ -125,7 +125,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>2.30.0</version>
+            <version>2.31.0-integration-mainline-s3-versioning-plattest03-SNAPSHOT</version>
         </dependency>
 
         <dependency>
@@ -687,7 +687,7 @@
                         <param>schemas/events/workflow-manager:read-workflow-version-response:v1</param>
                         <param>schemas/events/workflow-manager:get-next-workflow-state-transitions:v2</param>
                         <param>schemas/events/workflow-manager:get-next-workflow-state-transitions-response:v1</param>
-                        <param>schemas/events/workflow-manager:get-transition-conditions:v1</param>
+                        <param>schemas/events/workflow-manager:get-transition-conditions:v2</param>
                         <param>schemas/events/workflow-manager:get-transition-conditions-response:v1</param>
                         <param>schemas/events/workflow-manager:get-transition-actions:v1</param>
                         <param>schemas/events/workflow-manager:get-transition-actions-response:v1</param>

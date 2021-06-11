@@ -313,12 +313,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 .switchIfEmpty(Maybe.empty())
                 .flatMap(metadata -> getModeledObjectInternal(s3TypeEnum, keyRelative, versionId).toMaybe())
                 .onErrorResumeNext(ex -> {
-                    contextLogger.debug(String.format("Error when getting ModeledObject for key relative %s",
-                            keyRelative), ex);
-                    if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
-                        return Maybe.empty();
-                    }
-                    return Maybe.error(ex);
+                    return handleExceptionMaybe(ex, s3TypeEnum, keyRelative);
                 });
 
         return wrapInMetricsMaybe(action, S3MetricsEnum.GET_MODELED_OBJECT);
@@ -350,14 +345,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         return Maybe.empty();
                     }
                     return Maybe.just(getObjectResponse.asByteArray());
-                }).onErrorResumeNext(ex -> {
-                    contextLogger.debug(
-                            String.format("Error when getting UnmodeledObjectAsBytes for key relative %s",
-                                    keyRelative), ex);
-                    if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
-                        return Maybe.empty();
-                    }
-                    return Maybe.error(ex);
+                })
+                .onErrorResumeNext(ex -> {
+                    return handleExceptionMaybe(ex, s3TypeEnum, keyRelative);
                 });
 
         return wrapInMetricsMaybe(action, S3MetricsEnum.GET_UNMODELED_OBJECT_AS_BYTES);
@@ -395,13 +385,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             return Maybe.just(metadata);
                         })
                         .onErrorResumeNext(ex -> {
-                            contextLogger.debug(
-                                    String.format("Error when getting metadata for key relative %s", keyRelative), ex);
-                            if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
-                                return Maybe.empty();
-                            } else {
-                                return Maybe.error(ex);
-                            }
+                            return handleExceptionMaybe(ex, s3TypeEnum, keyRelative);
                         });
 
         return wrapInMetricsMaybe(action, S3MetricsEnum.GET_METADATA);
@@ -427,13 +411,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 .map(getObjectTaggingResponse ->
                         getObjectTaggingResponse.tagSet().stream().collect(Collectors.toMap(Tag::key, Tag::value)))
                 .onErrorResumeNext(ex -> {
-                    contextLogger.debug(
-                            String.format("Error when getting tags for key relative %s", keyRelative), ex);
-                    if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
-                        return Maybe.empty();
-                    } else {
-                        return Maybe.error(ex);
-                    }
+                    return handleExceptionMaybe(ex, s3TypeEnum, keyRelative);
                 });
 
         return wrapInMetricsMaybe(action, S3MetricsEnum.GET_TAGS);

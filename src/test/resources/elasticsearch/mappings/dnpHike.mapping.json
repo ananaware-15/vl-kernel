@@ -50,7 +50,7 @@
       "index": false,
       "store": false
     },
-    "dnpHike": {
+    "tlqe:dnpHike": {
       "properties": {
         "fkPartnerNetworkNodeId": {
           "type": "text",

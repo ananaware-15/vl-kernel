@@ -33,7 +33,7 @@ public class GenericIdentityEventHandlerRx extends GenericEventHandlerRx {
     }
 
     protected WvClientRx createWvClient(DnpContextRx context) {
-        return new WvClientRx(context);
+        return new WvClientRx(context, eventType);
     }
 
     /**

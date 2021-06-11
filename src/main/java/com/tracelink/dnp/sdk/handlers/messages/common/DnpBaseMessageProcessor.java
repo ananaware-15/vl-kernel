@@ -13,8 +13,9 @@ import com.tracelink.dnp.api.handlers.messages.rx.TLActivityMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.FileMonitor;
-import com.tracelink.dnp.sdk.graal.GraalContextPool;
+import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
@@ -23,6 +24,7 @@ import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFContextJs;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
+import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
@@ -59,7 +61,7 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
     protected final TLNotificationMessageHandlerRx notificationMessageHandlerRx;
     protected final MessageHandlerType messageHandlerType;
     protected final MessageHandler jsMessageHandlerInfo;
-    protected final Function<String, GraalContextPool> jsContextPoolSupplier;
+    protected final Function<String, GenericReferencedObjectPool<GraalContext>> jsContextPoolSupplier;
     protected final FileMonitor fileMonitor;
 
     DnpBaseMessageProcessor(DnpMessageProcessorBuilder builder) {
@@ -77,7 +79,6 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
         this.jsMessageHandlerInfo = builder.getJsMessageHandlerInfo();
         this.jsContextPoolSupplier = builder.getJsContextPoolSupplier();
         this.fileMonitor = builder.getFileMonitor();
-
     }
 
     protected final void initMessageServiceAndType() {
@@ -93,15 +94,16 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
                 });
     }
 
-    protected static <T> Single<Triple<T, MPFContextJs, TLObject>> getHandlerArguments(
-            MPFIntermidateMessage mpfIntermidateMessage, Class<T> dnpContextClass) {
+    protected static Single<Triple<DnpContextJs, MPFContextJs, TLObject>> getHandlerArguments(
+            MPFIntermidateMessage mpfIntermidateMessage) {
         MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
-        MPFContextJs mpfContextJs = new MPFContextJs(mpfContext);
         return mpfIntermidateMessage.getContext()
+                .map(DnpContextJs.class::cast)
                 .switchIfEmpty(Maybe.error(new MPFInternalServerErrorException("Fail to get DnpContextJs")))
                 .toSingle()
-                .map(dnpContextClass::cast)
-                .map(dnpContextJs -> Triple.of(dnpContextJs, mpfContextJs, mpfIntermidateMessage.getPayload()));
+                .map(dnpContextJs -> Triple.of(dnpContextJs,
+                        new MPFContextJs(mpfContext, dnpContextJs.getJsWrapper()),
+                        mpfIntermidateMessage.getPayload()));
     }
 
     /**

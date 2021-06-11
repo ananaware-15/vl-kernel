@@ -488,6 +488,50 @@ public class ElasticsearchClientJsTest extends JsTestBase {
     }
 
     @Test
+    public void indexAndSearchWithTermAggregation() throws InterruptedException {
+        String indexEvent = createEvent(List.of(
+                Pair.of("type", "index"),
+                Pair.of("indexType", "MUTABLE"),
+                Pair.of("payload", Lists.newArrayList(dnpPlayerPayload, dnpPlayer2Payload))));
+        jsEntity.asyncExecute(indexEvent)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    assertEquals(dnpPlayerPayloadKey, result.get("firstDocId"));
+
+                })
+                .test();
+        Thread.sleep(1000);
+
+        String event = createEvent(List.of(
+                Pair.of("type", "search"),
+                Pair.of("indexType", "MUTABLE"),
+                Pair.of("queryObject", createQueryObjectWithOptionalParams("dnpPlayer",
+                        "Somerville OR Carlos",
+                        "{\"aggs\":{\"country\":{\"terms\":{\"field\":\"dnpPlayer.address.country.keyword\",\"size\": 3}}}}",
+                        "{\"sort\":[{\"dnpPlayer.age\":{\"order\":\"desc\"}}]}",
+                        Map.of(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true,
+                                QueryStringParamKey.BOOST, 1.2f,
+                                QueryStringParamKey.DEFAULT_OPERATOR, "OR",
+                                QueryStringParamKey.FUZZINESS, Fuzziness.build("AUTO:4,6"),
+                                QueryStringParamKey.FIELDS, Map.of("dnpPlayer.firstName", 1.0f,
+                                        "dnpPlayer.address.city", 1.0f)),
+                        0,
+                        20))));
+        jsEntity.asyncExecute(event)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    assertEquals("US", result.get("country"));
+                    assertEquals(44, result.get("firstDnpPlayerAge"));
+                    assertEquals(dnpPlayerPayloadKey, result.get("firstDocId"));
+                })
+                .blockingGet();
+        deleteDoc(dnpPlayerPayloadKey);
+        deleteDoc(dnpPlayer2PayloadKey);
+    }
+
+    @Test
     public void searchWithNoQueriesTest() {
         String event = createEvent(List.of(
                 Pair.of("type", "search"),

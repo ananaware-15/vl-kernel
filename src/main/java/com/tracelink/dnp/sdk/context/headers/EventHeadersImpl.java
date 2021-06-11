@@ -25,13 +25,11 @@ public class EventHeadersImpl extends CoreHeadersImpl implements EventHeaders {
     }
 
     @Override
-    @HostAccess.Export
     public String eventTopic() {
         return eventHeaders.getEventName();
     }
 
     @Override
-    @HostAccess.Export
     public String publisher() {
         return eventHeaders.getContext().getPublisher();
     }

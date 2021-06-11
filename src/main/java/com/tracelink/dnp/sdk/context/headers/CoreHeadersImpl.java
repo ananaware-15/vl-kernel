@@ -14,6 +14,7 @@ import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.TLCollectionImpl;
+import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.HostAccess;
 
 import java.util.List;
@@ -119,7 +120,7 @@ public class CoreHeadersImpl implements CoreHeaders {
     @Override
     @HostAccess.Export
     public String contextualOwner() {
-        return eventHeaders.getContextualOwner();
+        return StringUtils.defaultIfBlank(eventHeaders.getContextualOwner(), ownerId());
     }
 
     @Override

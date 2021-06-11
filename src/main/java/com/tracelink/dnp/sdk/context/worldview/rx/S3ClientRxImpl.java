@@ -175,7 +175,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * {@inheritDoc}
      */
     @Override
-    public Single<Boolean> doesObjectExist(S3TypeEnum s3TypeEnum, String keyRelative) {
+    public Single<Boolean> doesObjectExist(S3TypeEnum s3TypeEnum, String keyRelative, S3Options s3Options) {
         contextLogger.debug("Invoked doesObjectExist on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
         Single<Boolean> action =
@@ -305,18 +305,15 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             return Maybe.error(emptyKeyRelativeException());
         }
 
-        String versionId = Objects.nonNull(s3Options) ? s3Options.getVersionId() : null;
+        String versionId = Objects.nonNull(s3Options) && s3TypeEnum == S3TypeEnum.VERSIONED
+                ? s3Options.getVersionId()
+                : null;
         Maybe<JsonObject> action = getObjectMetadata(s3TypeEnum, keyRelative, versionId)
                 .filter(metadata -> hasAccess(keyRelative, metadata))
                 .switchIfEmpty(Maybe.empty())
                 .flatMap(metadata -> getModeledObjectInternal(s3TypeEnum, keyRelative, versionId).toMaybe())
                 .onErrorResumeNext(ex -> {
-                    contextLogger.debug(String.format("Error when getting ModeledObject for key relative %s",
-                            keyRelative), ex);
-                    if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
-                        return Maybe.empty();
-                    }
-                    return Maybe.error(ex);
+                    return handleExceptionMaybe(ex, s3TypeEnum, keyRelative);
                 });
 
         return wrapInMetricsMaybe(action, S3MetricsEnum.GET_MODELED_OBJECT);
@@ -335,7 +332,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             return Maybe.error(emptyKeyRelativeException());
         }
 
-        String versionId = Objects.nonNull(s3Options) ? s3Options.getVersionId() : null;
+        String versionId = Objects.nonNull(s3Options) && s3TypeEnum == S3TypeEnum.VERSIONED
+                ? s3Options.getVersionId()
+                : null;
         Maybe<byte[]> action = getObjectInternal(s3TypeEnum, keyRelative, versionId).toMaybe()
                 .flatMap(getObjectResponse -> {
                     // access control
@@ -346,14 +345,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         return Maybe.empty();
                     }
                     return Maybe.just(getObjectResponse.asByteArray());
-                }).onErrorResumeNext(ex -> {
-                    contextLogger.debug(
-                            String.format("Error when getting UnmodeledObjectAsBytes for key relative %s",
-                                    keyRelative), ex);
-                    if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
-                        return Maybe.empty();
-                    }
-                    return Maybe.error(ex);
+                })
+                .onErrorResumeNext(ex -> {
+                    return handleExceptionMaybe(ex, s3TypeEnum, keyRelative);
                 });
 
         return wrapInMetricsMaybe(action, S3MetricsEnum.GET_UNMODELED_OBJECT_AS_BYTES);
@@ -372,7 +366,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             return Maybe.error(emptyKeyRelativeException());
         }
 
-        String versionId = Objects.nonNull(s3Options) ? s3Options.getVersionId() : null;
+        String versionId = Objects.nonNull(s3Options) && s3TypeEnum == S3TypeEnum.VERSIONED
+                ? s3Options.getVersionId()
+                : null;
         Maybe<Map<String, String>> action =
                 getObjectMetadata(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative), versionId)
                         .toMaybe()
@@ -389,13 +385,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             return Maybe.just(metadata);
                         })
                         .onErrorResumeNext(ex -> {
-                            contextLogger.debug(
-                                    String.format("Error when getting metadata for key relative %s", keyRelative), ex);
-                            if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
-                                return Maybe.empty();
-                            } else {
-                                return Maybe.error(ex);
-                            }
+                            return handleExceptionMaybe(ex, s3TypeEnum, keyRelative);
                         });
 
         return wrapInMetricsMaybe(action, S3MetricsEnum.GET_METADATA);
@@ -414,18 +404,14 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             return Maybe.error(emptyKeyRelativeException());
         }
 
-        String versionId = Objects.nonNull(s3Options) ? s3Options.getVersionId() : null;
+        String versionId = Objects.nonNull(s3Options) && s3TypeEnum == S3TypeEnum.VERSIONED
+                ? s3Options.getVersionId()
+                : null;
         Maybe<Map<String, String>> action = getTagsInternal(s3TypeEnum, keyRelative, versionId)
                 .map(getObjectTaggingResponse ->
                         getObjectTaggingResponse.tagSet().stream().collect(Collectors.toMap(Tag::key, Tag::value)))
                 .onErrorResumeNext(ex -> {
-                    contextLogger.debug(
-                            String.format("Error when getting tags for key relative %s", keyRelative), ex);
-                    if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
-                        return Maybe.empty();
-                    } else {
-                        return Maybe.error(ex);
-                    }
+                    return handleExceptionMaybe(ex, s3TypeEnum, keyRelative);
                 });
 
         return wrapInMetricsMaybe(action, S3MetricsEnum.GET_TAGS);

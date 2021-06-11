@@ -723,7 +723,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             GetObjectRequest request = GetObjectRequest.builder()
                     .bucket(bucket)
                     .key(fullKey)
-//                    .range("bytes=-1")
+                    .range("bytes=-1")
                     .build();
 
             return ScheduledRxUtils
@@ -1388,8 +1388,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @return Customization
      * @throws WvClientException in case of event or solution client is null
      */
-    protected Single<TLCustomizationCache.Customization>
-            getLatestCustomizationFromCache(String solutionId, String schemaId, EventClientRx eventClientRx)
+    protected Single<TLCustomizationCache.Customization> getLatestCustomizationFromCache(
+            String solutionId, String schemaId, EventClientRx eventClientRx)
             throws WvClientException {
         if (eventClientRx == null) {
             throw new WvClientException("EventClientRx passed to S3ClientRx is null");
@@ -1415,8 +1415,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @return Customization
      * @throws WvClientException in case of redis client is null
      */
-    protected Single<TLCustomizationCache.Customization>
-            getLatestCustomizationFromRedis(String solutionId, String schemaId)
+    protected Single<TLCustomizationCache.Customization> getLatestCustomizationFromRedis(
+            String solutionId, String schemaId)
             throws WvClientException {
         if (redisClient == null) {
             throw new WvClientException("RedisClient passed to S3ClientRx is null");
@@ -1510,5 +1510,27 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .doOnError(e -> {
                     contextLogger.error("Failed to publish fact message", e);
                 });
+    }
+
+    /**
+     * Internal method to handle S3 exceptions
+     *
+     * @param ex exception
+     * @return Maybe
+     */
+    protected Maybe handleExceptionMaybe(Throwable ex, S3TypeEnum s3Type, String keyRelative) {
+        if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
+            contextLogger.debug("Trying to access s3Type: {}, keyRelative: {} : NoSuchKeyException."
+                    + "Returning Maybe.empty()", s3Type, keyRelative, ex);
+            return Maybe.empty();
+        }
+        if (ex.getMessage().contains("Invalid version id specified")) {
+            contextLogger.debug("Trying to access s3Type: {}, keyRelative: {} : InvalidVersionId."
+                    + "Returning Maybe.empty()", s3Type, keyRelative, ex);
+            return Maybe.empty();
+        }
+        contextLogger.debug("Trying to access s3Type: {}, keyRelative: {} : {}. "
+                + "Failing with BadRequestException", s3Type, keyRelative, ex.getClass().getSimpleName(), ex);
+        return Maybe.error(new BadRequestException(ex.getMessage(), ex));
     }
 }

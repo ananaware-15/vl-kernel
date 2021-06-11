@@ -14,6 +14,9 @@ async function handleEvent(context, event) {
         case 'getTags':
             return await getTags(s3, event);
 
+        case 'getMetadata':
+            return await getMetadata(s3, event);
+
         case 'getModeledObject':
             return await getModeledObject(s3, event);
 
@@ -93,6 +96,14 @@ async function doesObjectExist(s3, event) {
 async function getTags(s3, event) {
     let result = await s3.getTags(event.s3Type, event.key);
     console.log('getTags: ' + result);
+    return {
+        'result': result
+    };
+}
+
+async function getMetadata(s3, event) {
+    let result = await s3.getMetadata(event.s3Type, event.key);
+    console.log('getMetadata: ' + result);
     return {
         'result': result
     };

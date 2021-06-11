@@ -126,7 +126,7 @@ public class S3ClientJsTest extends JsTestBase {
         Map<String, String> mockTags = new HashMap<>();
         mockTags.put("test-tag-1", "test-tag-value-1");
         mockTags.put("test-tag-2", "test-tag-value-2");
-        PowerMockito.when(s3Client.getTags(any(), anyString())).thenReturn(Maybe.just(mockTags));
+        PowerMockito.when(s3Client.getTags(any(), anyString(), any())).thenReturn(Maybe.just(mockTags));
 
         String event = createEventWithData("getTags", myTestData);
         jsEntity.asyncExecute(event)
@@ -137,6 +137,30 @@ public class S3ClientJsTest extends JsTestBase {
                     Map<String, String> tags = (Map<String, String>) result.get("result");
                     assertEquals(mockTags.size(), tags.size());
                     mockTags.forEach((mockKey, mockVal) -> {
+                        assertTrue(tags.containsKey(mockKey));
+                        assertEquals(mockVal, tags.get(mockKey));
+                    });
+                })
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void getMetadataTest() {
+        Map<String, String> mockMetadata = new HashMap<>();
+        mockMetadata.put("test-metadata-1", "test-metadata-value-1");
+        mockMetadata.put("test-metadata-2", "test-metadata-value-2");
+        PowerMockito.when(s3Client.getMetadata(any(), anyString(), any())).thenReturn(Maybe.just(mockMetadata));
+
+        String event = createEventWithData("getMetadata", myTestData);
+        jsEntity.asyncExecute(event)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    Map<String, Object> result = respToMap(resp);
+                    assertTrue(result.containsKey("result"));
+                    Map<String, String> tags = (Map<String, String>) result.get("result");
+                    assertEquals(mockMetadata.size(), tags.size());
+                    mockMetadata.forEach((mockKey, mockVal) -> {
                         assertTrue(tags.containsKey(mockKey));
                         assertEquals(mockVal, tags.get(mockKey));
                     });
@@ -157,7 +181,7 @@ public class S3ClientJsTest extends JsTestBase {
                 .map(json -> json.put("data", responseBytes.asUtf8String()))
                 .get();
 
-        PowerMockito.when(s3Client.getModeledObject(any(), anyString())).thenAnswer(inv -> {
+        PowerMockito.when(s3Client.getModeledObject(any(), anyString(), any())).thenAnswer(inv -> {
             String key = inv.getArgument(1);
             return key.equals(eventKey) ? Maybe.just(getObjectJson) : Maybe.empty();
         });
@@ -179,7 +203,7 @@ public class S3ClientJsTest extends JsTestBase {
     @Test
     public void getUnmodeledObjectAsBytesTest() {
         final String getStringResponse = "Hello from Mock S3!";
-        PowerMockito.when(s3Client.getUnmodeledObjectAsBytes(any(), anyString())).thenAnswer(inv -> {
+        PowerMockito.when(s3Client.getUnmodeledObjectAsBytes(any(), anyString(), any())).thenAnswer(inv -> {
             String key = inv.getArgument(1);
             return key.equals(eventKey) ? Maybe.just(getStringResponse.getBytes()) : Maybe.empty();
         });
@@ -202,7 +226,7 @@ public class S3ClientJsTest extends JsTestBase {
     @Test
     public void getStringTest() {
         final String getStringResponse = "Hello from Mock S3!";
-        PowerMockito.when(s3Client.getUnmodeledObjectAsBytes(any(), anyString())).thenAnswer(inv -> {
+        PowerMockito.when(s3Client.getUnmodeledObjectAsBytes(any(), anyString(), any())).thenAnswer(inv -> {
             String key = inv.getArgument(1);
             return key.equals(eventKey) ? Maybe.just(getStringResponse.getBytes()) : Maybe.empty();
         });

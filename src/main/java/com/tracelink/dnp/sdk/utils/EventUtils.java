@@ -281,7 +281,8 @@ public class EventUtils {
                 .withLicensePlate(internalHeader.getLicensePlate())
                 .withIsErr(internalHeader.getIsErr())
                 .withOwnerId(internalHeader.getOwnerId())
-                .withErrMsg(internalHeader.getErrMsg());
+                .withErrMsg(internalHeader.getErrMsg())
+                .withTargetRegionURL(internalHeader.getTargetRegionURL());
 
         return header;
     }

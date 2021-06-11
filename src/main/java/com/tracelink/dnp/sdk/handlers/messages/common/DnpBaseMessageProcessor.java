@@ -79,7 +79,6 @@ public abstract class DnpBaseMessageProcessor implements TLMessageProcessor {
         this.jsMessageHandlerInfo = builder.getJsMessageHandlerInfo();
         this.jsContextPoolSupplier = builder.getJsContextPoolSupplier();
         this.fileMonitor = builder.getFileMonitor();
-
     }
 
     protected final void initMessageServiceAndType() {

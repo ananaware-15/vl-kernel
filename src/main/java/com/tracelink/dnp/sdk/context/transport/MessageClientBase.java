@@ -9,7 +9,7 @@
 package com.tracelink.dnp.sdk.context.transport;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.tracelink.dnp.adminutils.MessageClient;
+import com.tracelink.dnp.adminutils.FactGeneratorUtils;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPipelineManagerDataMeshFactV1;
@@ -39,6 +39,8 @@ import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+
+import java.util.UUID;
 
 /**
  * The class for MessageClientBase that has common methods for rx and non-rx message client
@@ -102,15 +104,7 @@ public class MessageClientBase {
                 ((MessageClientRxImpl) messageClient).timerPublishFact(messageType, payload,
                         authzToken, licensePlate, localizationCode);
 
-        MessageClient.publishDataMeshFactUnsafe = (header,
-                                                   onBehalfOfApplication,
-                                                   businessObjectName,
-                                                   businessObjectVersion,
-                                                   action,
-                                                   reasonForChange,
-                                                   messageType,
-                                                   originalPayload,
-                                                   updatedPayload) -> {
+        FactGeneratorUtils.publishDataMeshFactUnsafe = (header, factGeneratorObject, messageType) -> {
             var logger = Utils.createLogger(
                     header.getDataspace(),
                     header.getEventName(),
@@ -120,17 +114,18 @@ public class MessageClientBase {
                     moduleContext
             );
             JsonNode deltaCalculator = DeltaCalculator.calculateDelta(
-                    Json.IMPL.getMapper().readTree(originalPayload),
-                    Json.IMPL.getMapper().readTree(updatedPayload)
+                    Json.IMPL.getMapper().readTree(factGeneratorObject.getOriginalPayload()),
+                    Json.IMPL.getMapper().readTree(factGeneratorObject.getUpdatedPayload())
             );
             FactGenerator factGenerator = FactGenerator.builder(logger)
-                    .withOnBehalfOfApplication(onBehalfOfApplication)
-                    .withObjectSchemaName(businessObjectName)
-                    .withObjectSchemaVersion(businessObjectVersion)
-                    .withAction(FactGenerator.Action.valueOf(action))
+                    .withOnBehalfOfApplication(factGeneratorObject.getOnBehalfOfApplication())
+                    .withObjectId(factGeneratorObject.getObjectId())
+                    .withObjectSchemaName(factGeneratorObject.getBusinessObjectName())
+                    .withObjectSchemaVersion(factGeneratorObject.getBusinessObjectVersion())
+                    .withAction(FactGenerator.Action.valueOf(factGeneratorObject.getFactGeneratorAction()))
                     .withModifiedData(deltaCalculator.toString())
-                    .withUpdatedData(updatedPayload)
-                    .withReasonForChange(reasonForChange)
+                    .withUpdatedData(factGeneratorObject.getUpdatedPayload())
+                    .withReasonForChange(factGeneratorObject.getReasonForChange())
                     .build();
             DatameshPipelineManagerDataMeshFactV1 dataMeshFactMessage = factGenerator.generateDataMeshFactMessage();
             var dataMeshFactPayload = Json.encode(dataMeshFactMessage).get();

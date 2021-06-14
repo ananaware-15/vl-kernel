@@ -67,8 +67,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
-import static org.hamcrest.Matchers.*;
-import static org.junit.Assert.*;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.emptyOrNullString;
+import static org.hamcrest.Matchers.instanceOf;
+import static org.hamcrest.Matchers.nullValue;
+import static org.hamcrest.Matchers.greaterThan;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThat;
+
 
 @Ignore
 @RunWith(PowerMockRunner.class)
@@ -293,7 +301,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                     assertThat(resp, is(not(emptyOrNullString())));
                     var result = respToMap(resp);
                     assertEquals("BAD_REQUEST", result.get("failureRestStatus"));
-                    assertTrue(result.get("failureMessage").toString().contains("strict_dynamic_mapping_exception"));
+                    assertThat(result.get("failureMessage").toString(), containsString("strict_dynamic_mapping_exception"));
                 })
                 .blockingGet();
     }
@@ -310,7 +318,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                     assertThat(resp, is(not(emptyOrNullString())));
                     var result = respToMap(resp);
                     assertEquals("NOT_FOUND", result.get("failureRestStatus"));
-                    assertTrue(result.get("failureMessage").toString().contains("document_missing_exception"));
+                    assertThat(result.get("failureMessage").toString(), containsString("document_missing_exception"));
                 })
                 .blockingGet();
         deleteDoc(dnpPlayerPayloadKey);
@@ -356,7 +364,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                     assertThat(resp, is(not(emptyOrNullString())));
                     var result = respToMap(resp);
                     assertEquals("CONFLICT", result.get("failureRestStatus"));
-                    assertTrue(result.get("failureMessage").toString().contains("document already exists"));
+                    assertThat(result.get("failureMessage").toString(), containsString("document already exists"));
 
                 })
                 .blockingGet();
@@ -492,7 +500,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                     assertThat(ex, is(not(nullValue())));
                     assertThat(ex.getMessage(), is("Elasticsearch exception [type=search_phase_execution_exception, reason=all shards failed]"));
                     assertThat(ex.getStackTrace().length, is(greaterThan(0)));
-                    assertTrue(ex instanceof BadRequestException);
+                    assertThat(ex, instanceOf(BadRequestException.class));
                 })
                 .test();
         deleteDoc(dnpUserPayloadKey);

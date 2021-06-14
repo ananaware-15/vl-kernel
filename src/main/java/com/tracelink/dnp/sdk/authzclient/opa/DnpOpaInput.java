@@ -6,7 +6,6 @@ import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import org.apache.commons.lang3.StringUtils;
 
@@ -56,7 +55,7 @@ public class DnpOpaInput {
                 .filter(companies -> companies.size() == 1)
                 .map(companies -> companies.getJsonObject(0))
                 .map(company -> company.getString("networkNodeId"))
-                .map(networkNodeId -> GlobalConstants.PROMETHEUS_OWNER_ID.equals(networkNodeId))
+                .map(GlobalConstants.PROMETHEUS_OWNER_ID::equals)
                 .orElse(false);
     }
 
@@ -136,6 +135,9 @@ public class DnpOpaInput {
         envJson.put("dataspace", headers.getDataspace());
         envJson.put("currentTimeMillis", System.currentTimeMillis());
         envJson.put("applicationId", Optional.ofNullable(config.get(APPLICATION_ID)).orElse(EMPTY).toString());
+        envJson.put("ownerId", headers.getContext().getOwnerId());
+        envJson.put("contextualOwnerId", headers.getContextualOwner());
+        envJson.put("processNetworkId", headers.getProcessNetworkId());
         return envJson;
 
     }

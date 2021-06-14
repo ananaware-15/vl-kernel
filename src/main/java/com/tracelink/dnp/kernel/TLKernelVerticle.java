@@ -348,8 +348,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
         var configNotifyWork = Flowable.fromIterable(moduleContextList)
                 .parallel()
                 .runOn(Schedulers.io())
-                .flatMap(ctx -> ModuleConfigMonitor.notify(ctx, ModuleContextUtils.getModuleConfigMap(ctx))
-                        .toFlowable())
+                .flatMap(ctx -> ModuleConfigMonitor.notify(
+                        ctx, ModuleContextUtils.getModuleConfigMap(ctx), kernelLogger).toFlowable())
                 .sequential()
                 .ignoreElements();
 

@@ -165,7 +165,7 @@ public class JsWrapperTest extends JsTestBase {
 
         PolicyClientJs policyClient = PowerMockito.mock(PolicyClientJs.class);
         PowerMockito.when(policyClient.verify(anyString()))
-                .thenAnswer(inv -> dnpContextJs.getJsWrapper().wrapForJavaScript(myPojos));
+                .thenAnswer(inv -> dnpContextJs.getJsWrapper().wrapForJavaScript(myPojos, true));
 
         DnpContextJs contextSpy = PowerMockito.spy(dnpContextJs);
         PowerMockito.when(contextSpy.policy()).thenReturn(policyClient);

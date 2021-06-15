@@ -430,7 +430,7 @@ public class TLDBWorkflowHelper {
                         return Single.just(Map.of("", ""));
                     } else {
                         context.log().error("Failed to get workflow version for: " + cacheKey
-                                + "Suspending workflow processing while cache is rebuilt");
+                                + " Suspending workflow processing while cache is rebuilt");
 
                         return context.transport().messages()
                                 .publishFact(CACHE_REBUILD_MESSAGE,

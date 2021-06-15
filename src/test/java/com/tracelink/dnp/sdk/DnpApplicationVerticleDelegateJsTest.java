@@ -149,6 +149,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
         PowerMockito.whenNew(TLDBClientRxImpl.class).withAnyArguments().thenReturn(tldbClientRx);
         PowerMockito.when(tldbClientRx.setContext(any())).thenReturn(tldbClientRx);
         PowerMockito.when(tldbClientRx.setRedisClient(any())).thenReturn(tldbClientRx);
+        PowerMockito.when(tldbClientRx.setWvFactGenerationConfig(any())).thenReturn(tldbClientRx);
         PowerMockito.when(tldbClientRx.setAccessControlContext(any(TLAuthzTokenClient.class), anyBoolean(), anySet())).thenReturn(tldbClientRx);
         PowerMockito.when(tldbClientRx.initProcessorChain()).thenReturn(tldbClientRx);
 

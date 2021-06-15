@@ -24,6 +24,10 @@
           "logLevel": "DEBUG"
         }
       ]
+    },
+    "wvFactGenerationConfig": {
+      "isFactGenerationDisabled": false,
+      "skipFailingTxInCaseOfErrors": false
     }
   }
 }

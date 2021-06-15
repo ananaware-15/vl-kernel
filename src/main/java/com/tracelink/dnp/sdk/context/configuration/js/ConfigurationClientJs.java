@@ -110,7 +110,7 @@ public class ConfigurationClientJs {
     public Value getObject(String keyPath, Value defaultValue) {
         Object value = delegate.getValue(keyPath, Object.class);
         if (value != null) {
-            return jsWrapper.wrapForJavaScript(value, true);
+            return jsWrapper.wrapForJavaScript(value);
         } else {
             return defaultValue;
         }
@@ -125,7 +125,7 @@ public class ConfigurationClientJs {
     @HostAccess.Export
     public Value getArray(String keyPath) {
         List<Object> values = delegate.getListValues(keyPath, Collections.emptyList(), Object.class);
-        return jsWrapper.wrapForJavaScript(values, true);
+        return jsWrapper.wrapForJavaScript(values);
     }
 
     /**
@@ -139,7 +139,7 @@ public class ConfigurationClientJs {
     public Value getArray(String keyPath, Value defaultValue) {
         List<Object> values = delegate.getListValues(keyPath, null, Object.class);
         if (values != null) {
-            return jsWrapper.wrapForJavaScript(values, true);
+            return jsWrapper.wrapForJavaScript(values);
         } else {
             return defaultValue;
         }

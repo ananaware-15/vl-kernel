@@ -35,7 +35,7 @@ public class MPFContextJs {
 
     @HostAccess.Export
     public Value mpfHistory() {
-        return jsWrapper.wrapForJavaScript(mpfContext.mpfHistory().history());
+        return jsWrapper.wrapForJavaScript(mpfContext.mpfHistory().history(), false);
     }
 
     @HostAccess.Export

@@ -50,7 +50,7 @@ public class JsWrapper {
      * @return Value for JavaScript
      */
     public Value wrapForJavaScript(Object object) {
-        return wrapForJavaScript(object, false);
+        return wrapForJavaScript(object, true);
     }
 
     /**

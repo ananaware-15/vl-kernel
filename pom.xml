@@ -149,7 +149,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wvcache-client</artifactId>
-            <version>1.5.0-integration-TLNK-17056-cache-metrics-2-plattest03-SNAPSHOT</version>
+            <version>1.5.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

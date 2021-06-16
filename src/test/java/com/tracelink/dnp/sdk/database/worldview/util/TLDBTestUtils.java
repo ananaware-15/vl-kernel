@@ -238,6 +238,7 @@ public class TLDBTestUtils {
         return "{\n"
                 + "\t\"id\": \"123\",\n"
                 + "\t\"dataVersion\": 1,\n"
+                + "\t\"contextualOwnerId\": \"mockContextualOwnerId\",\n"
                 + "\t\"objectType\": \"owner:type:v1\",\n"
                 + "    \"data\": {\n"
                 + "    \t\"stuff\": \"" + randomKey() + "\"\n"

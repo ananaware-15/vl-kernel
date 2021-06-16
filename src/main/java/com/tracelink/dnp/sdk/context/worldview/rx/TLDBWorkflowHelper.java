@@ -381,7 +381,7 @@ public class TLDBWorkflowHelper {
         return JsonObject.fromJson(json).toSingle()
                 .flatMap(newObject -> workflowExistsInRedis(context, redisClient, newObject)
                         .flatMap(workflowVersionRedisMap -> Single.just(workflowVersionRedisMap
-                                .get(context.headers().event().contextualOwner() + ":"
+                                .get(newObject.getString(JsonAttributes.CONTEXTUAL_OWNER_ID) + ":"
                                         + newObject.getString(JsonAttributes.OBJECT_TYPE))))
                         .flatMap(workflowVersion -> StringUtils.isEmpty(workflowVersion)
                                 ? Single.just(json) : populateFirstTransition(json, newObject, context, condition)));
@@ -415,7 +415,7 @@ public class TLDBWorkflowHelper {
         context.log().debug("Searching for workflow version in cache for: "
                 + newObject.getString(JsonAttributes.CONTEXTUAL_OWNER_ID) + ":"
                 + newObject.getString(JsonAttributes.OBJECT_TYPE));
-        String workflowVersionKey = context.headers().event().contextualOwner() + ":" + newObject
+        String workflowVersionKey = newObject.getString(JsonAttributes.CONTEXTUAL_OWNER_ID) + ":" + newObject
                 .getString(JsonAttributes.OBJECT_TYPE);
         return redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_VERSION_HASH,
                 List.of(workflowVersionKey, REDIS_REBUILD_FLAG))

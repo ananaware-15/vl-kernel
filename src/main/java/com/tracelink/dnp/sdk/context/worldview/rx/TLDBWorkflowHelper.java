@@ -54,7 +54,7 @@ public class TLDBWorkflowHelper {
     private static final String SCHEMA_ID = "schemaId";
     private static final String SCHEMA_CONNECTOR = "#";
     private static final String TRANSITION_MESSAGE = "workflow-manager:workflow-transition:v1";
-    private static final String CACHE_REBUILD_MESSAGE = "workflow-manager:rebuild-cache:v1";
+    private static final String CACHE_REBUILD_MESSAGE = "workflow-manager:rebuildCacheMessage:v1";
     private static final String DOCUMENT_NOT_FOUND = "Document not found: ";
     private static final String KEY_NOT_FOUND = "Key not found";
     private static final String BEGIN_STATE = "Begin";
@@ -415,13 +415,13 @@ public class TLDBWorkflowHelper {
         context.log().debug("Searching for workflow version in cache for: "
                 + newObject.getString(JsonAttributes.CONTEXTUAL_OWNER_ID) + ":"
                 + newObject.getString(JsonAttributes.OBJECT_TYPE));
-        String workflowVersionKey = newObject.getString(JsonAttributes.CONTEXTUAL_OWNER_ID) + ":" + newObject
+        String workflowVersionKey = context.headers().event().contextualOwner() + ":" + newObject
                 .getString(JsonAttributes.OBJECT_TYPE);
         return redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_VERSION_HASH,
                 List.of(workflowVersionKey, REDIS_REBUILD_FLAG))
                 .flatMap(workflowVersionRedisMap -> checkRebuildFlag(workflowVersionRedisMap))
                 .onErrorResumeNext(err -> {
-                    String cacheKey = newObject.getString(JsonAttributes.CONTEXTUAL_OWNER_ID) + ":"
+                    String cacheKey = context.headers().event().contextualOwner() + ":"
                             + newObject.getString(JsonAttributes.OBJECT_TYPE);
                     if (err instanceof KeyNotFoundException) {
                         context.log().debug("Workflow not found in cache, skipping workflow processing for: "
@@ -431,7 +431,6 @@ public class TLDBWorkflowHelper {
                     } else {
                         context.log().error("Failed to get workflow version for: " + cacheKey
                                 + " Suspending workflow processing while cache is rebuilt");
-
                         return context.transport().messages()
                                 .publishFact(CACHE_REBUILD_MESSAGE,
                                         buildCacheRebuildMessage(

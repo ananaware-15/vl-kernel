@@ -345,22 +345,10 @@ public abstract class ClientFactory {
                         .indices()
                         .getIndexTemplate(request, RequestOptions.DEFAULT);
 
+
                 if (getTemplatesResponse.getIndexTemplates().size() == 1) {
-                    if (getTemplatesResponse.getIndexTemplates().get(0).aliases().containsKey(writeOnceIndex)) {
-                        // 1. Update the template
+                    if (getTemplatesResponse.getIndexTemplates().get(0).settings().get("opendistro.index_state_management.policy_id") == null) {
                         createElasticsearchISMComponent("template", templateUrl);
-
-                        // 2. Update the initial index to use write_once_write as the rollover_alias
-                        String settingKey = "opendistro.index_state_management.rollover_alias";
-                        String settingValue = writeOnceWriteAlias;
-                        Settings settings =
-                                Settings.builder()
-                                        .put(settingKey, settingValue)
-                                        .build();
-
-                        UpdateSettingsRequest updateSettingsRequest = new UpdateSettingsRequest(writeOnceIndex);
-                        updateSettingsRequest.settings(settings);
-                        restHighLevelClient.indices().putSettings(updateSettingsRequest, RequestOptions.DEFAULT);
                     }
                 }
             }

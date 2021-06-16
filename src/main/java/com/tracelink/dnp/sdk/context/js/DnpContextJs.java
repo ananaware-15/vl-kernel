@@ -14,6 +14,7 @@ import com.tracelink.dnp.sdk.context.configuration.js.ConfigurationClientJs;
 import com.tracelink.dnp.sdk.context.headers.js.HeadersJs;
 import com.tracelink.dnp.sdk.context.localization.js.LocalizationHelperJs;
 import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
+import com.tracelink.dnp.sdk.context.metric.js.MetricClientJs;
 import com.tracelink.dnp.sdk.context.policy.js.PolicyClientJs;
 import com.tracelink.dnp.sdk.context.timer.js.TimerClientJs;
 import com.tracelink.dnp.sdk.context.transport.js.TransportClientJs;
@@ -37,6 +38,7 @@ public class DnpContextJs implements TLContext {
     private final Headers headers;
     private final InstanceCacheClientJS instanceCacheClient;
     private final ContextLogger logger;
+    private final MetricClientJs metricClient;
     private final PolicyClientJs policyClient;
     private final TimerClientJs timerClient;
     private final TransportClientJs transportClient;
@@ -60,6 +62,7 @@ public class DnpContextJs implements TLContext {
         this.headers = new HeadersJs(delegate.headers(), jsWrapper);
         this.instanceCacheClient = new InstanceCacheClientJS(delegate.instanceCache());
         this.logger = new ContextLoggerJs(delegate.log());
+        this.metricClient = new MetricClientJs(moduleContext, jsWrapper);
         this.policyClient = new PolicyClientJs(delegate.policy(), jsJava);
         this.timerClient = new TimerClientJs(delegate.timer(), this);
         this.transportClient = new TransportClientJs(delegate.transport(), jsJava);
@@ -82,6 +85,7 @@ public class DnpContextJs implements TLContext {
         this.headers = contextJs.headers;
         this.instanceCacheClient = contextJs.instanceCacheClient;
         this.logger = logger;
+        this.metricClient = contextJs.metricClient;
         this.policyClient = contextJs.policyClient;
         this.timerClient = contextJs.timerClient;
         this.transportClient = contextJs.transportClient;
@@ -172,6 +176,11 @@ public class DnpContextJs implements TLContext {
     @HostAccess.Export
     public ContextLogger log() {
         return logger;
+    }
+
+    @HostAccess.Export
+    public MetricClientJs metric() {
+        return metricClient;
     }
 
     @HostAccess.Export

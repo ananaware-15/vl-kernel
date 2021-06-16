@@ -339,7 +339,7 @@ public abstract class ClientFactory {
                 } else {
                     Json.decodeValue(policyGetResponse.body(), GenericTLObject.class)
                             .filter(policy -> ((HashMap<String, Object>) policy
-                                    .get("policy")).get("ism_template") != null)
+                                    .get("policy")).get("ism_template") == null)
                             .forEach(policy -> {
                                 var seqNo = policy.get("_seq_no");
                                 var primaryTerm = policy.get("_primary_term");

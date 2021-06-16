@@ -16,8 +16,10 @@ import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.utils.AWSRequestSigningInterceptor;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -264,6 +266,25 @@ public abstract class ClientFactory {
         });
     }
 
+    private static void skipDueToVersionConflict(Try.CheckedRunnable runnable, String policyName) {
+        Try.run(runnable).getOrElseGet(ex -> {
+            if (ex instanceof ElasticsearchInitializationException) {
+                var detailedMessage = ex.getCause().getMessage();
+                if (detailedMessage.contains("version_conflict_engine_exception")) {
+                    // Just print to the log as a warning
+                    staticLogger.warn(detailedMessage, ex);
+                    return null;
+                } else {
+                    throw new ElasticsearchInitializationException("Cannot create Elasticsearch policy: "
+                            + policyName, ex);
+                }
+            } else {
+                throw new ElasticsearchInitializationException("Cannot create Elasticsearch policy: "
+                        + policyName, ex);
+            }
+        });
+    }
+
     protected void deleteIndex(RestHighLevelClient restHighLevelClient, String indexName) {
         Try.run(() -> {
             GetIndexRequest indexGetRequest = new GetIndexRequest(indexName);
@@ -298,7 +319,9 @@ public abstract class ClientFactory {
             String writeOncePolicy = writeOnceIndex + "_policy";
             String writeOnceWriteAlias = writeOnceIndex + ElasticsearchActionType.WRITE.getIndexAliasSuffix();
 
-            String policyUrl = getElasticsearchEndpoint() + "/_opendistro/_ism/policies/" + writeOncePolicy;
+            String policyCreateUrl = getElasticsearchEndpoint() + "/_opendistro/_ism/policies/" + writeOncePolicy;
+            String policyUpdateUrl = getElasticsearchEndpoint() + "/_opendistro/_ism/policies/" + writeOncePolicy
+                    + "?if_seq_no=%s&if_primary_term=%s" ;
             String templateUrl = getElasticsearchEndpoint() + "/_template/" + writeOnceIndexTemplate;
 
             // create mutable index
@@ -306,7 +329,7 @@ public abstract class ClientFactory {
 
             // create policy for write_once
             HttpRequest policyGetRequest = HttpRequest.newBuilder()
-                    .uri(new URI(policyUrl))
+                    .uri(new URI(policyCreateUrl))
                     .GET()
                     .build();
 
@@ -314,9 +337,22 @@ public abstract class ClientFactory {
                     .build()
                     .send(policyGetRequest, HttpResponse.BodyHandlers.ofString());
 
-            if (policyGetResponse.statusCode() == 404) {
-                createElasticsearchISMComponent("policy", policyUrl);
-            }
+            skipDueToVersionConflict(() -> {
+                if (policyGetResponse.statusCode() == 404) {
+                    createElasticsearchISMComponent("policy", policyCreateUrl);
+                } else {
+                    Try.of(() -> Json.decodeValue(policyGetResponse.body(), GenericTLObject.class))
+                            .filter(policy -> ((HashMap<String, Object>) policy.get()
+                                    .get("policy")).get("ism_template") != null)
+                            .forEach(policy -> {
+                                var seqNo = policy.get().get("_seq_no");
+                                var primaryTerm = policy.get().get("_primary_term");
+                                createElasticsearchISMComponent("policy",
+                                        String.format(policyUpdateUrl, seqNo, primaryTerm));
+                            });
+
+                }
+            }, writeOncePolicy);
 
             // delete write_once index if exists to be replaced by write_once index template
             deleteIndex(restHighLevelClient, writeOnceIndex);
@@ -330,29 +366,21 @@ public abstract class ClientFactory {
             if (!writeOnceTemplateExists) {
                 createElasticsearchISMComponent("template", templateUrl);
             } else {
-                // This section is a temporary code to transition from the current state to a state where
-                // we can support rollover and reindex
-                
-                // If a template exists but containing the old alias write_once instead of write_once_read
-                // and rollover_alias value write_once instead of write_once_write, update the template and the indices
-                // pointed by the old index alias
-
-                // TODO: Delete old alias write_once once all services have the version of the SDK that 
-                //  uses separate read and write alias
+                // This section is a temporary code to handle the deprecation of
+                // index.opendistro.index_state_management.policy_id
 
                 GetIndexTemplatesRequest request = new GetIndexTemplatesRequest(writeOnceIndexTemplate);
                 GetIndexTemplatesResponse getTemplatesResponse = restHighLevelClient
                         .indices()
                         .getIndexTemplate(request, RequestOptions.DEFAULT);
 
-
                 if (getTemplatesResponse.getIndexTemplates().size() == 1) {
-                    if (getTemplatesResponse.getIndexTemplates().get(0).settings().get("opendistro.index_state_management.policy_id") == null) {
+                    if (getTemplatesResponse.getIndexTemplates().get(0).settings()
+                            .get("index.opendistro.index_state_management.policy_id") != null) {
                         createElasticsearchISMComponent("template", templateUrl);
                     }
                 }
             }
-
             createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE, true);
 
         }).andFinally(() -> {

@@ -41,7 +41,6 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
     private int redisServerPort;
     private Vertx vertx;
     private volatile boolean initialized = false;
-    private ContextLogger contextLogger;
 
     /**
      * Contructor for PrefixLookupManagerVertex
@@ -52,15 +51,14 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
         this.redisServerAddr = builder.redisServerAddr;
         this.redisServerPort = builder.redisServerPort;
         this.vertx = builder.vertx;
-        this.contextLogger = builder.contextLogger;
     }
 
     /**
      * asynchronously create redis client to initialize
-     *
+     * @param contextLogger the logging context
      * @return - PrefixLookupManager
      */
-    public Single<PrefixLookupManagerVertex> initializeRedisClient() {
+    public Single<PrefixLookupManagerVertex> initializeRedisClient(ContextLogger contextLogger) {
         contextLogger.info("Creating redis client for " + redisServerAddr + ":" + redisServerPort);
         return TLRedisClientVertxImpl
                 .builder(vertx)
@@ -96,17 +94,18 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
      * @param appName   - the application name
      * @param owner     - the application owner
      * @param eventName - the event name or for transition and condition events fromState:toState:objectType
+     * @param contextLogger the logging context
      * @return the prefix value based on application name, owner and event name
      */
-    public Single<String> getPrefix(String appName, String owner, String eventName) {
+    public Single<String> getPrefix(String appName, String owner, String eventName, ContextLogger contextLogger) {
         if (!initialized) {
             return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
         }
         String key = StringUtils.joinWith(COLON_DELIMITER, appName, owner, eventName);
-        return getPrefix(key);
+        return getPrefix(key, contextLogger);
     }
 
-    private Single<String> getPrefix(String key) {
+    private Single<String> getPrefix(String key, ContextLogger contextLogger) {
         contextLogger.debug("looking up prefix for key: {}", key);
         return redisClient.rxGetHashFieldValue(REDIS_ROUTERING_HASH, key)
                 .doOnSuccess(res -> contextLogger.debug("found key {} mapped to {}", key, res));

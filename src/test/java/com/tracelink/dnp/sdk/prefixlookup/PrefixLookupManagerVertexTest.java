@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.redisclient.api.TLRedisClient;
@@ -63,7 +64,7 @@ public class PrefixLookupManagerVertexTest {
                 Utils.createLogger("", "", "", PrefixLookupManagerVertexTest.class, "[slos]", moduleContext);
         prefixLookupManager = new PrefixLookupManagerVertex
                 .PrefixLookupManagerVertexBuilder(SERVERADDR, PORT, vertx, contextLogger)
-                .build().initializeRedisClient().blockingGet();
+                .build().initializeRedisClient(contextLogger).blockingGet();
 
         ctxBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withVertx(vertx)
@@ -89,7 +90,7 @@ public class PrefixLookupManagerVertexTest {
 
         //test getPrefix with no entries in the table
         prefixLookupManager
-                .getPrefix(app, owner, event)
+                .getPrefix(app, owner, event, contextLogger)
                 .test()
                 .await()
                 .assertError(err -> err instanceof TLRedisClientException)
@@ -102,7 +103,7 @@ public class PrefixLookupManagerVertexTest {
                         "app1:00000000-0000-0000-0000-000000000000:event1",
                         "prefixForPrometheus")
                 .flatMap(ign -> prefixLookupManager
-                        .getPrefix(app, "00000000-0000-0000-0000-000000000000", event))
+                        .getPrefix(app, "00000000-0000-0000-0000-000000000000", event, contextLogger))
                 .doOnSuccess(prefix -> Assert.assertEquals("prefixForPrometheus", prefix))
                 .test()
                 .await()
@@ -130,7 +131,7 @@ public class PrefixLookupManagerVertexTest {
         redisClient
                 .rxSetHashWithKeyValue(REDIS_ROUTERING_HASH, "app1:tl:event1", "prefix")
                 .flatMap(ign -> prefixLookupManager
-                        .getPrefix(app, owner, event))
+                        .getPrefix(app, owner, event, contextLogger))
                 .doOnSuccess(prefix -> {
                     Assert.assertEquals("prefix", prefix);
                 })

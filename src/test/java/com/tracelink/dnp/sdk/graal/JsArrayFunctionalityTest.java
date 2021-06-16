@@ -24,6 +24,7 @@ import java.util.stream.IntStream;
 
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 
@@ -171,6 +172,28 @@ public class JsArrayFunctionalityTest extends JsTestBase {
                     }
                 })
                 .doOnError(Throwable::printStackTrace)
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void testTLCollection() {
+        JsTestEntity jsEntity = createEntity("testTLCollection");
+        jsEntity.asyncExecute()
+                .map(json -> Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT).get())
+                .doOnSuccess(map -> {
+                    Object data = map.get("data");
+                    assertThat(data, is(notNullValue()));
+                    assertThat(data, is(instanceOf(List.class)));
+
+                    List<String> entries = (List<String>) data;
+                    assertThat(entries.size(), is(2));
+
+                    ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
+                    Mockito.verify(contextLogger, Mockito.times(2)).info(msgCaptor.capture());
+                    assertThat(msgCaptor.getAllValues().get(0), is("0: topic=pre-foo-bar:v1 entry=[ app: pre-foo, eventTopic: pre-foo-bar:v1 ]"));
+                    assertThat(msgCaptor.getAllValues().get(1), is("1: topic=pre-foo-bar:v0 entry=[ app: pre-foo, eventTopic: pre-foo-bar:v0 ]"));
+                })
                 .test()
                 .assertNoErrors();
     }

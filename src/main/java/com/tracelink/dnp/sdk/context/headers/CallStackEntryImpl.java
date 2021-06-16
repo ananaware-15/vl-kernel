@@ -68,6 +68,7 @@ public class CallStackEntryImpl implements CallStackEntry {
     }
 
     @Override
+    @HostAccess.Export
     public String toString() {
         String str;
         if (type == CallStackEntryType.EVENT) {

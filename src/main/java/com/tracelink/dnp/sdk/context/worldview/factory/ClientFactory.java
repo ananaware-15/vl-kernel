@@ -320,8 +320,7 @@ public abstract class ClientFactory {
             String writeOnceWriteAlias = writeOnceIndex + ElasticsearchActionType.WRITE.getIndexAliasSuffix();
 
             String policyCreateUrl = getElasticsearchEndpoint() + "/_opendistro/_ism/policies/" + writeOncePolicy;
-            String policyUpdateUrl = getElasticsearchEndpoint() + "/_opendistro/_ism/policies/" + writeOncePolicy
-                    + "?if_seq_no=%s&if_primary_term=%s" ;
+            String policyUpdateUrl = policyCreateUrl + "?if_seq_no=%s&if_primary_term=%s" ;
             String templateUrl = getElasticsearchEndpoint() + "/_template/" + writeOnceIndexTemplate;
 
             // create mutable index
@@ -341,12 +340,12 @@ public abstract class ClientFactory {
                 if (policyGetResponse.statusCode() == 404) {
                     createElasticsearchISMComponent("policy", policyCreateUrl);
                 } else {
-                    Try.of(() -> Json.decodeValue(policyGetResponse.body(), GenericTLObject.class))
-                            .filter(policy -> ((HashMap<String, Object>) policy.get()
+                    Json.decodeValue(policyGetResponse.body(), GenericTLObject.class)
+                            .filter(policy -> ((HashMap<String, Object>) policy
                                     .get("policy")).get("ism_template") != null)
                             .forEach(policy -> {
-                                var seqNo = policy.get().get("_seq_no");
-                                var primaryTerm = policy.get().get("_primary_term");
+                                var seqNo = policy.get("_seq_no");
+                                var primaryTerm = policy.get("_primary_term");
                                 createElasticsearchISMComponent("policy",
                                         String.format(policyUpdateUrl, seqNo, primaryTerm));
                             });

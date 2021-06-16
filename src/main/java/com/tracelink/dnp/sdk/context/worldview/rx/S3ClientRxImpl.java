@@ -913,11 +913,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     });
                     // put ownerId
                     metadata.put(OWNER_ID, ownerId);
-                    metadata.put("schema-" + OWNER_ID, ownerId);
                     // put contextualOwnerId
                     if (StringUtils.isNotEmpty(contextualOwner)) {
                         metadata.put(CONTEXTUAL_OWNER_ID, contextualOwner);
-                        metadata.put("schema-" + CONTEXTUAL_OWNER_ID, contextualOwner);
                     }
                     // put processNetworkId in metadata and also overwrite it in jsonObject
                     if (processNetworkIdExistsInSchema.get() && processNetworkId != null) {

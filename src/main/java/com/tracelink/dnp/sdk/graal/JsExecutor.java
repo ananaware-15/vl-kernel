@@ -96,65 +96,6 @@ public class JsExecutor {
     }
 
     /**
-     * Executes a java script function of the source code asynchronously.
-     * When the execution is done the graal context is returned to the pool.
-     * Note that the function must be asynchronous and return a Promise.
-     *
-     * @param sourceCode  the javaScript source code to be executed.
-     * @param contextPool the pool from where a graal context will be borrowed to initialize the dnpContextJs.
-     *                    Once the execution is done the graal context will be returned to the pool.
-     * @param logger      Context logger
-     * @param funcName    the java script function name to be executed.
-     * @param funcArgs    the java script args of the function to be executed.
-     * @return returns a Single with graal Value as a String of the execution result.
-     */
-    public static Single<String> asyncExecute(Source sourceCode,
-                                              GenericReferencedObjectPool<GraalContext> contextPool,
-                                              ContextLogger logger,
-                                              String funcName,
-                                              Object... funcArgs) {
-        return asyncExecute(sourceCode, contextPool, false, logger, funcName, funcArgs);
-    }
-
-    /**
-     * Executes a java script function of the source code asynchronously.
-     * When the execution is done the graal context is returned to the pool.
-     * Note that the function must be asynchronous and return a Promise.
-     *
-     * @param sourceCode          the javaScript source code to be executed.
-     * @param contextPool         the pool from where a graal context will be borrowed to initialize the dnpContextJs.
-     *                            Once the execution is done the graal context will be returned to the pool.
-     * @param forceReleaseContext forcibly release the graal context once execution completes
-     * @param logger              Context logger
-     * @param funcName            the java script function name to be executed.
-     * @param funcArgs            the java script args of the function to be executed.
-     * @return returns a Single with graal Value as a String of the execution result.
-     */
-    public static Single<String> asyncExecute(Source sourceCode,
-                                              GenericReferencedObjectPool<GraalContext> contextPool,
-                                              boolean forceReleaseContext,
-                                              ContextLogger logger,
-                                              String funcName,
-                                              Object... funcArgs) {
-
-        JsWrapper jsWrapper = new JsWrapper();
-        return contextPool.borrowObject(logger).toSingle()
-                .doOnSuccess(jsWrapper::init)
-                .flatMap(ctxRef -> asyncExecute(logger, sourceCode, ctxRef.data(), funcName, wrap(jsWrapper, funcArgs))
-                        .doOnEvent((val, ex) -> {
-                            if (forceReleaseContext) {
-                                // Loop until the object is fully released
-                                boolean released;
-                                do {
-                                    released = ctxRef.release();
-                                } while (!released);
-                            } else {
-                                ctxRef.release();
-                            }
-                        }));
-    }
-
-    /**
      * Executes a java script function of the source code of this entity asynchronously.
      * Note that the function must be asynchronous and return a Promise.
      *

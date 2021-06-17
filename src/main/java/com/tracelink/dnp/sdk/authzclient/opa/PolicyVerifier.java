@@ -62,7 +62,9 @@ public class PolicyVerifier {
                     .map(opaResults -> CollectionUtils.isNotEmpty(opaResults)
                             && opaResults.stream()
                             .map(opaResult -> opaResult.getJsonObject(OPA_RESPONSE_KEY))
-                            .map(result -> !result.isEmpty() && result.getBoolean(ALLOW_KEY, false))
+                            .map(result -> Objects.nonNull(result)
+                                    && !result.isEmpty()
+                                    && result.getBoolean(ALLOW_KEY, false))
                             .reduce(true, (bool1, bool2) -> bool1 && bool2)
                     );
         }
@@ -97,7 +99,7 @@ public class PolicyVerifier {
                                 parent.internalVerifier = new DefaultVerifier(this.parent);
                                 return parent.internalVerifier.evaluate(opaInputJson, solutionId, policyNames);
                             } else {
-                                logger.warn("There are still no policies in OPA");
+                                logger.warn("There are still no policies in OPA for solution id : {}", solutionId);
                                 return Single.just(bootstrapAllowResult);
                             }
                         })

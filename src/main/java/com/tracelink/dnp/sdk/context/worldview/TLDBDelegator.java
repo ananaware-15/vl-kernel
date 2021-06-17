@@ -1,5 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
@@ -246,6 +248,19 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 .toList();
     }
 
+    public static String getNewQueryCacheScopeObject(String schemaId, String id) {
+        //TODO: use SchemaUtils.getNewQueryCacheScopeObject(WvUtils.QUERY_SCOPE_SCHEMA_ID, pk); when updated
+        ObjectMapper mapper = new ObjectMapper();
+        ObjectNode objectNode = mapper.createObjectNode();
+        objectNode.put("schemaId", schemaId);
+        objectNode.put("schemaVersion", 1);
+        objectNode.put("dataVersion", 0);
+        objectNode.put("id", id);
+        objectNode.put("objectType", schemaId );
+        objectNode.putObject("data");
+        return objectNode.toString();
+    }
+
     private Single<WriteBatch> addScopeKeyUpdates(WriteBatch batch, List<String> scopeKeys) {
         if (CollectionUtils.isNotEmpty(scopeKeys)) {
             WriteOptions writeOptions = new WriteOptions();
@@ -254,7 +269,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
             return Observable.fromIterable(scopeKeys)
                     .flatMap(qsk -> {
                         String pk = qsk.replaceAll(":v[0-9]+.json:",":");
-                        String qcso = SchemaUtils.getNewQueryCacheScopeObject(WvUtils.QUERY_SCOPE_SCHEMA_ID, pk);
+                        String qcso = getNewQueryCacheScopeObject(WvUtils.QUERY_SCOPE_SCHEMA_ID, pk);
                         return Observable.just(qcso);
                     }).distinct()
                     .toList()

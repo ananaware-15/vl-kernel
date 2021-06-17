@@ -28,6 +28,8 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.util.Map;
+
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.ArgumentMatchers.any;
@@ -137,7 +139,12 @@ public class JsTestBase extends ContextTestHelper {
                 .withFromMethod("pre-foo:pre-foo-bar:v1")
                 .withProcessNetworkId("xyz")
                 .withPartnerNetworkNodeId(uuid())
-                .withBusinessObjectTypeId(uuid());
+                .withBusinessObjectTypeId(uuid())
+                .withStack(Map.of(
+                        "0", "local|pre-foo|module-pre-foo|pre-foo-bar:v0",
+                        "1", "local|pre-foo|module-pre-foo|pre-foo-bar:v1",
+                        "2", "local|foo|module-foo|foo:foo-bar:v1"
+                ));
     }
 
     protected HeadersInternalResponseHeaderV2 createResponseHeader(String appName) {

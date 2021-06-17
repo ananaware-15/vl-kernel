@@ -57,6 +57,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.WorldviewDatabaseUtils;
@@ -67,9 +68,14 @@ import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.reflect.FieldUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
+import java.lang.reflect.Field;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.worldview.rx.MemCachedClientDelegateCache.getMemCachedDelegate;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getNamespace;
@@ -93,7 +99,7 @@ public class DnpContextRxImpl implements DnpContextRx {
     private final MetricClient metricClient;
     private final JavaScriptClientRx javaScriptClient;
     private SolutionClient solutionClient;
-    private RedisClient redisClient;
+    private final RedisClient redisClient;
 
     /**
      * Construct new DnpContextRxImpl.
@@ -103,12 +109,37 @@ public class DnpContextRxImpl implements DnpContextRx {
     public DnpContextRxImpl(DnpContextBuilder builder) {
         this.configurationClient = new ConfigurationClientImpl(builder.getConfig());
         this.logger = builder.getLogger();
-        this.timerClient = new TimerClientRxImpl(builder);
+        this.timerClient = new TimerClientRxImpl(builder, this);
         this.transportClient = new TransportClientRxImpl(builder);
         this.metricClient = DefaultMetricRegistry.instance();
-        this.javaScriptClient = new JavaScriptClientRxImpl(builder);
+        this.javaScriptClient = new JavaScriptClientRxImpl(builder, this);
         this.instanceCacheClient = new InstanceCacheClientImpl(builder.getModuleContext());
         this.redisClient = builder.getRedisClient();
+    }
+
+    /**
+     * Construct new DnpContextRxImpl.
+     *
+     * @param context - DnpContextRxImpl to copy
+     * @param logger  - Logger
+     */
+    public DnpContextRxImpl(DnpContextRxImpl context, ContextLogger logger) {
+        this.configurationClient = context.configurationClient;
+        this.headers = context.headers;
+        this.logger = logger;
+        this.policyClient = context.policyClient;
+        this.tokenClient = context.tokenClient;
+        this.timerClient = context.timerClient;
+        this.secretClient = context.secretClient;
+        this.transportClient = context.transportClient;
+        this.instanceCacheClient = context.instanceCacheClient;
+        this.worldviewClient = context.worldviewClient;
+        this.metricClient = context.metricClient;
+        this.javaScriptClient = context.javaScriptClient;
+        this.solutionClient = context.solutionClient;
+        this.redisClient = context.redisClient;
+
+        validateFields(this);
     }
 
     /**
@@ -143,7 +174,7 @@ public class DnpContextRxImpl implements DnpContextRx {
         .map(wv -> {
             this.worldviewClient = wv;
             return this;
-        });
+        }).flatMap(this::validateFieldsMaybe);
     }
 
     private Single<TLAuthzTokenClient> createTokenClient(DnpContextBuilder builder) {
@@ -253,6 +284,8 @@ public class DnpContextRxImpl implements DnpContextRx {
                 .map(dlgt -> new TLDBClientRxImpl(dlgt))
                 .map(tldb -> tldb.setContext(this))
                 .map(tldb -> tldb.setRedisClient(redisClient))
+                .map(tldb -> tldb.setWvFactGenerationConfig(
+                        WvFactGenerationConfig.createFromConfigMap(moduleContext.getConfigMap())))
                 .map(TLDBClientRxImpl::initProcessorChain)
                 .map(tldb -> tldb.setAccessControlContext(tokenClient,
                         moduleContext.isLinking(), moduleContext.getLinkingOff()));
@@ -315,7 +348,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                 .withContextLogger(dnpContextRx.log())
                 .withPolicyClientRx(dnpContextRx.policy())
                 .withMessageClientRx(dnpContextRx.transport().messages())
-                .withWvFactGenerationConfig(WvFactGenerationConfig.create(false, true))
+                .withWvFactGenerationConfig(WvFactGenerationConfig.createFromConfigMap(moduleContext.getConfigMap()))
                 .withSolutionClient(dnpContextRx.solution())
                 .withRedisClient(redisClient)
                 .withEventClientRx(dnpContextRx.transport().events())
@@ -409,5 +442,25 @@ public class DnpContextRxImpl implements DnpContextRx {
     @Override
     public TranslateClient translate() {
         return null;
+    }
+
+    private Maybe<DnpContextRx> validateFieldsMaybe(DnpContextRx context) {
+        return Maybe.fromCallable(() -> validateFields(context));
+    }
+
+    private DnpContextRx validateFields(DnpContextRx context) {
+        List<String> nullFields = FieldUtils.getAllFieldsList(context.getClass()).stream()
+                .filter(field -> Try.ofNullable(field)
+                        .mapTry(f -> f.get(context))
+                        .map(Objects::isNull)
+                        .orElse(true))
+                .map(Field::getName)
+                .collect(Collectors.toList());
+
+        if (!nullFields.isEmpty()) {
+            throw new IllegalArgumentException("Context missing fields: " + nullFields);
+        }
+
+        return context;
     }
 }

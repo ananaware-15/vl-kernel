@@ -18,60 +18,6 @@
 
   const io = global.io;
 
-  global.setTimeout = function (callback, timeout) {
-    const args = Array.prototype.slice.call(arguments, 2);
-
-    if (Number(timeout) === 0) {
-      // special case
-      vertx.runOnContext(function (v) {
-        callback.apply(global, args);
-      });
-    } else {
-      return vertx.setTimer(Number(timeout), function (t) {
-        callback.apply(global, args);
-      });
-    }
-  };
-
-  global.setInterval = function (callback, timeout) {
-    const args = Array.prototype.slice.call(arguments, 2);
-
-    if (Number(timeout) === 0) {
-      // special case
-      vertx.runOnContext(function (v) {
-        callback.apply(global, args);
-      });
-    } else {
-      return vertx.setPeriodic(Number(timeout), function (t) {
-        callback.apply(global, args);
-      });
-    }
-  };
-
-  global.setImmediate = function (callback) {
-    const args = Array.prototype.slice.call(arguments, 1);
-
-    vertx.runOnContext(function (v) {
-      callback.apply(global, args);
-    });
-  };
-
-  global.clearTimeout = function (id) {
-    if (id !== undefined) {
-      return vertx.cancelTimer(id);
-    }
-  };
-
-  global.clearInterval = function (id) {
-    if (id !== undefined) {
-      return vertx.cancelTimer(id);
-    }
-  };
-
-  global.clearImmediate = function (id) {
-    // NO-OP
-  };
-
   global.global = global
 
   global.process = {
@@ -83,10 +29,7 @@
     engine: 'graaljs',
 
     nextTick: function (callback) {
-      const args = Array.prototype.slice.call(arguments, 1);
-      vertx.runOnContext(function () {
-        callback.apply(global, args);
-      });
+      setImmediate(callback);
     },
 
     stdout: io.out(),

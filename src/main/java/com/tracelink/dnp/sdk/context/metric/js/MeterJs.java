@@ -1,0 +1,36 @@
+package com.tracelink.dnp.sdk.context.metric.js;
+
+import com.google.common.collect.Lists;
+import com.tracelink.dnp.sdk.utils.JsWrapper;
+import io.micrometer.core.instrument.Meter;
+import org.graalvm.polyglot.HostAccess;
+import org.graalvm.polyglot.Value;
+
+import java.util.List;
+import java.util.stream.Collectors;
+
+public abstract class MeterJs {
+
+    private final Meter delegate;
+    private final JsWrapper jsWrapper;
+
+    MeterJs(Meter delegate, JsWrapper jsWrapper) {
+        this.delegate = delegate;
+        this.jsWrapper = jsWrapper;
+    }
+
+    /**
+     * Get a set of measurements. Should always return the same number of measurements and in the same order,
+     * regardless of the level of activity or the lack thereof.
+     *
+     * @return List of measurements
+     */
+    @HostAccess.Export
+    public Value measure() {
+        List<MeasurementJs> measurements = Lists.newArrayList(delegate.measure()).stream()
+                .map(MeasurementJs::new)
+                .collect(Collectors.toList());
+
+        return jsWrapper.wrapForJavaScript(measurements);
+    }
+}

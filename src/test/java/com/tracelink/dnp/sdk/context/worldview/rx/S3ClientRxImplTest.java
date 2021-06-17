@@ -302,54 +302,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     }
 
     @Test
-    public void testPutAndUpdateModeledObject_WithContextualOwnerId() throws Exception {
-        String testKey = "testPutAndUpdateModeledObject_WithContextualOwnerId";
-
-        JsonObject jsonObject = new JsonObject()
-                .put("schemaId", "user-schema.json")
-                .put("schemaVersion", 1)
-                .put("data", new JsonObject()
-                        .put("firstName", "Mickey")
-                        .put("lastName", "Mouse")
-                        .put("phone", "1234567890")
-                        .put("address", new JsonObject()
-                                .put("addressLine1", "123 New Street")
-                                .put("addressLine2", "Suite 100")
-                                .put("city", "Boston")
-                                .put("state", "Massachusetts")
-                                .put("country", "USA")
-                                .put("zip", 12345)
-                        )
-                );
-
-        // put test object
-        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject)
-                .doOnSuccess(putObjectResponse -> {
-                    Assert.assertNotNull(putObjectResponse);
-                })
-                .doOnError(throwable -> {
-                    Assert.assertNotNull(throwable);
-                })
-                .test()
-                .awaitCount(1)
-                .assertNoErrors();
-
-        // get test object
-        s3ClientRxUnderTest.getModeledObject(S3TypeEnum.DYNAMIC, testKey)
-                .doOnSuccess(res -> {
-                    Assert.assertNotNull(res);
-                    Assert.assertNotNull(res.getString("contextualOwnerId"));
-                    Assert.assertEquals(contextualOwnerId, res.getString("contextualOwnerId"));
-                })
-                .doOnError(throwable -> {
-                    Assert.assertNotNull(throwable);
-                })
-                .test()
-                .awaitCount(1)
-                .assertNoErrors();
-    }
-
-    @Test
     public void testPutAndUpdateModeledObject_WithPartnerNodeId() throws Exception {
         String testKey = "testPutAndUpdateModeledObject_WithPartnerNodeId";
 

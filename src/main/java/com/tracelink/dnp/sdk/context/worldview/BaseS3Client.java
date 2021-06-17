@@ -1045,7 +1045,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             // schema-defined attributes will have "schema" prefix
             if (key.startsWith("schema-")) {
                 String keyWithoutPrefix = key.substring("schema-".length());
-                jsonObject.put(keyWithoutPrefix, metadata.get(key));
+                String valueAsString = metadata.get(key);
+                var value = Try.of(() -> (Object) Integer.parseInt(valueAsString)).orElse(valueAsString);
+                jsonObject.put(keyWithoutPrefix, value);
             }
         });
 

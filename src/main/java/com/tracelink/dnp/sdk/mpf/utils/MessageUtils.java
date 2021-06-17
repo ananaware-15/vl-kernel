@@ -8,6 +8,9 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
+import com.google.gson.Gson;
+import com.google.gson.reflect.TypeToken;
+import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
@@ -51,7 +54,9 @@ import io.reactivex.Single;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 import org.apache.commons.lang3.StringUtils;
 
+import java.lang.reflect.Type;
 import java.time.Instant;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
@@ -225,19 +230,23 @@ public class MessageUtils {
      * The method to create DNP message header based on HeadersInternalRequestHeaderV2
      *
      * @param headerV2         HeadersInternalRequestHeaderV2
-     * @param authzToken       AuthzToken for a message timer
-     * @param licensePlate     LicensePlate for a message timer
-     * @param localizationCode LocalizationCode for a message timer
+     * @param factHolder       timerFactHolder with header values
      * @return DNP Message header
      */
     public static DNPMessageHeaderInternal createDNPTimerMessageHeader(HeadersInternalRequestHeaderV2 headerV2,
-                                                                       String authzToken, String licensePlate,
-                                                                       String localizationCode) {
+                                                                       TimerFactHolder factHolder) {
         DNPMessageHeaderInternal dnpMessageHeaderInternal = createDNPMessageHeader(headerV2);
 
-        dnpMessageHeaderInternal.setAuthzToken(authzToken);
-        dnpMessageHeaderInternal.setLicensePlate(licensePlate);
-        dnpMessageHeaderInternal.setLocalizationCode(localizationCode);
+        dnpMessageHeaderInternal.setAuthzToken(factHolder.getAuthzToken());
+        dnpMessageHeaderInternal.setLicensePlate(factHolder.getLicensePlate());
+        dnpMessageHeaderInternal.setLocalizationCode(factHolder.getLocalizationCode());
+        dnpMessageHeaderInternal.setProcessNetworkId(factHolder.getProcessNetworkId());
+        dnpMessageHeaderInternal.setContextualOwner(factHolder.getContextualOwner());
+        dnpMessageHeaderInternal.setOwnerId(factHolder.getOwnerId());
+        Gson gson = new Gson();
+        Type type = new TypeToken<Map<String, Object>>(){}.getType();
+        Map<String, Object> stackMap = gson.fromJson(factHolder.getStack(), type);
+        dnpMessageHeaderInternal.setStack(stackMap);
         return dnpMessageHeaderInternal;
     }
 

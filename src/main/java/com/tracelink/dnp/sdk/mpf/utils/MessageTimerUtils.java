@@ -8,6 +8,7 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
+import com.google.gson.Gson;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.Data;
@@ -58,6 +59,10 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                             .withAuthZToken(header.getContext().getAuthzToken())
                                             .withLicensePlate(header.getLicensePlate())
                                             .withLocalizationCode(header.getLocalizationCode())
+                                            .withProcessNetworkIdentifier(header.getProcessNetworkId())
+                                            .withContextualOwner(header.getContextualOwner())
+                                            .withOwnerIdentifier(header.getContext().getOwnerId())
+                                            .withStack(new Gson().toJson(header.getStack()))
                                     )
                             ).orElseThrow(IllegalArgumentException::new));
                     messageInternal.setMpfHeaderInternal(mpfHeaderInternal);

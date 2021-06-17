@@ -10,6 +10,7 @@ package com.tracelink.dnp.sdk.context.transport;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.tracelink.dnp.adminutils.FactGeneratorUtils;
+import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPipelineManagerDataMeshFactV1;
@@ -97,10 +98,9 @@ public class MessageClientBase {
             return client.publishFactBaseUnsafe(messageType, payload);
         };
 
-        com.tracelink.dnp.adminutils.MessageClient.timerPublishFact = (messageClient, messageType, payload, authzToken,
-                                                                       licensePlate, localizationCode) ->
-                ((MessageClientRxImpl) messageClient).timerPublishFact(messageType, payload,
-                        authzToken, licensePlate, localizationCode);
+        com.tracelink.dnp.adminutils.MessageClient.timerPublishFact = (timerFactHolder) ->
+                ((MessageClientRxImpl)((TimerFactHolder) timerFactHolder).getMessageClient())
+                        .timerPublishFact((TimerFactHolder) timerFactHolder);
 
         FactGeneratorUtils.publishDataMeshFactUnsafe = (header, factGeneratorObject, messageType) -> {
             var logger = Utils.createLogger(
@@ -170,21 +170,16 @@ public class MessageClientBase {
      * The method to publish Fact via a timer payload.
      * Also sets the inherited timer values
      *
-     * @param messageType      Message type
-     * @param payload          Payload
-     * @param authzToken       AuthzToken for a message timer
-     * @param licensePlate     LicensePlate for a message timer
-     * @param localizationCode LocalizationCode for a message timer
+     * @param factHolder timerFactHolder with all params
      * @return - Completable
      */
-    protected Completable timerPublishFactBase(String messageType, TLObject payload,
-                                               String authzToken, String licensePlate, String localizationCode) {
-        if (StringUtils.isEmpty(messageType) || payload == null) {
+    protected Completable timerPublishFactBase(TimerFactHolder factHolder) {
+        if (StringUtils.isEmpty(factHolder.getMessageType()) || factHolder.getPayload() == null) {
             throw new IllegalArgumentException("messageType or payload is empty");
         }
         return NotificationMessageUtils.createFactMessageInternal(
-                MessageUtils.createDNPTimerMessageHeader(header, authzToken, licensePlate, localizationCode),
-                messageType, payload)
+                MessageUtils.createDNPTimerMessageHeader(header, factHolder),
+                factHolder.getMessageType(), factHolder.getPayload())
                 .flatMapCompletable(messageInternal -> sendKafkaMessage(messageInternal, false));
     }
 

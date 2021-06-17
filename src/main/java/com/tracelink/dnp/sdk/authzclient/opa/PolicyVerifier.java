@@ -93,7 +93,9 @@ public class PolicyVerifier {
                 }
                 return opaClient.getDataForPath(solutionId)
                         .flatMap(policies -> {
-                            if (!policies.isEmpty() && !policies.getJsonObject(OPA_RESPONSE_KEY).isEmpty()) {
+                            if (Objects.nonNull(policies)
+                                    && !policies.isEmpty()
+                                    && !policies.getJsonObject(OPA_RESPONSE_KEY).isEmpty()) {
                                 //opa now has policies so switching parent internal verifier to the default verifier
                                 logger.info("Startup verifier found policies. Switching to default policy verifier");
                                 parent.internalVerifier = new DefaultVerifier(this.parent);
@@ -152,7 +154,7 @@ public class PolicyVerifier {
             logger.debug("evaluateSinglePolicy: policy input payload data {}", data);
             return opaClient.queryDataWithInput(policyPackageName, data)
                     .map(response -> {
-                        if (response.isEmpty()) {
+                        if (Objects.isNull(response) || response.isEmpty()) {
                             logger.debug("Policy not found");
                         } else {
                             //result will be in the format of: {"result":{"allow": true, ...}}

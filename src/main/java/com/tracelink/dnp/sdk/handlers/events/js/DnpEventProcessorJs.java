@@ -21,7 +21,6 @@ import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.js.EventHandler;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
-import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -32,7 +31,6 @@ import io.vertx.core.json.jackson.JacksonCodec;
 import org.apache.commons.lang3.StringUtils;
 
 import java.lang.annotation.Annotation;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
@@ -66,12 +64,9 @@ public class DnpEventProcessorJs
         Optional.ofNullable(builder.getFileMonitor())
                 .ifPresent(fm -> fm.notifyOnUpdate(handler.getSourceCodeLocation(), handler::reloadSourceFile));
 
-        String moduleName = builder.getModuleContext().getModuleName()
-                .replace("module-", "").replace("-", "");
-        String dataTypeName = handlerInfo.getInput().split(":")[0];
+        String moduleName = builder.getModuleContext().getModuleName();
         String className = StringUtils.joinWith(".",
-                "com.tracelink", moduleName, "handlers", dataTypeName,
-                getHandlerClassNameFromTopic(handlerInfo.getInput()));
+                moduleName, "handlers", getHandlerClassNameFromTopic(handlerInfo.getInput()));
         setupMetrics(className);
     }
 

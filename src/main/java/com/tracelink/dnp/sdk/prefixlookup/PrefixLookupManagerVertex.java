@@ -5,20 +5,24 @@ import com.tracelink.dnp.adminutils.PrefixLookup;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.redisclient.api.TLRedisClient;
 import com.tracelink.redisclient.exception.KeyNotFoundException;
 import com.tracelink.redisclient.exception.TLRedisClientException;
 import com.tracelink.redisclient.impl.TLRedisClientVertxImpl;
+
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
+
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PROMETHEUS_OWNER_ID;
@@ -30,7 +34,7 @@ import static org.apache.commons.lang3.StringUtils.isEmpty;
 public class PrefixLookupManagerVertex implements PrefixLookup {
 
     private static final String REDIS_ROUTERING_HASH = "GLOBAL_ROUTERING_TABLE";
-    private static final String REDIS_MESSAGE_ROUTERING_HASH = "GLOBAL_MESSAGE_ROUTING_TABLE";
+    private static final String REDIS_MESSAGE_ROUTING_HASH = "GLOBAL_MESSAGE_ROUTING_TABLE";
 
     private TLRedisClient redisClient;
     private String redisServerAddr;
@@ -193,51 +197,81 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
 
     /**
      * Lookup prefix from Redis for message handler.
-     * If the message is for a decider, allows checking for a default decider if the first lookup fails.
+     * Retrieves all possible prefixes for the service, then goes through them in order and uses the first it finds.
+     * Priority is prefix with ownerId, then ownerId with wildcard, then prometheus ID, then prometheus ID with wildcard
+     * Also updates the corresponding ownerId on the DNPMessageHeaderInternal
      *
      * @param appName        - The application name
      * @param owner          - The application owner
      * @param messageService - The target message service
      * @param messageType    - The target message type
      * @param isDecider      - Whether is a decider or not
+     * @param messageHeader  - Message header to record the ownerId on
      * @return the prefix for message handler
      */
-    public Single<String> getMsgHandlerPrefix(String appName, String owner, String messageService,
-                                              String messageType, boolean isDecider) {
+    public Single<Pair<DNPMessageHeaderInternal, String>> getMsgHandlerPrefix(String appName, String owner,
+                                                                              String messageService, String messageType,
+                                                                              boolean isDecider,
+                                                                              DNPMessageHeaderInternal messageHeader) {
         if (!initialized) {
             return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
         }
 
-        String key = StringUtils.joinWith(COLON_DELIMITER, appName, owner, messageService, messageType);
-        return getMsgHandlerPrefix(key)
-                .onErrorResumeNext(err -> {
-                    if (!isDecider) {
-                        contextLogger.warn("Could not find a prefix for owner {}", owner);
-                        return Single.error(err);
+        boolean isOwnerPrometheus = PROMETHEUS_OWNER_ID.equals(owner);
+
+        Map<String, String> prefixKeys = getMessagePrefixKeys(appName, owner, messageService, messageType,
+                isOwnerPrometheus);
+
+        return redisClient.rxGetMultiHashFieldValue(REDIS_MESSAGE_ROUTING_HASH, new ArrayList<>(prefixKeys.values()))
+                .map(results -> {
+                    String prefix;
+                    if (!isOwnerPrometheus && !isEmpty(results.get(prefixKeys.get("ownerKey")))) {
+                        prefix = results.get(prefixKeys.get("ownerKey"));
+                        messageHeader.setOwnerId(owner);
+
+                    } else if (!isOwnerPrometheus && isDecider
+                            && !isEmpty(results.get(prefixKeys.get("ownerKeyWild")))) {
+                        prefix = results.get(prefixKeys.get("ownerKeyWild"));
+                        messageHeader.setOwnerId(owner);
+
+                    } else if (!isEmpty(results.get(prefixKeys.get("promKey")))) {
+                        prefix = results.get(prefixKeys.get("promKey"));
+                        messageHeader.setOwnerId(PROMETHEUS_OWNER_ID);
+
+                    } else if (isDecider && !isEmpty(results.get(prefixKeys.get("promKeyWild")))) {
+                        prefix = results.get(prefixKeys.get("promKeyWild"));
+                        messageHeader.setOwnerId(PROMETHEUS_OWNER_ID);
+
                     } else {
-                        // If it is a decider, will lookup for default decider
-                        contextLogger.debug("Looking up default decider for owner {}", owner);
-                        return getMsgHandlerPrefix(StringUtils.joinWith(COLON_DELIMITER, appName, owner,
-                                messageService, "*"))
-                                .onErrorResumeNext(defaultError -> {
-                                    contextLogger.warn("Could not find a prefix for owner {}", owner);
-                                    return Single.error(defaultError);
-                                });
+                        throw new KeyNotFoundException(REDIS_MESSAGE_ROUTING_HASH, prefixKeys.get("ownerKey"));
                     }
-                })
-                .doOnError(throwable -> contextLogger.debug("Could not find a prefix for key {}", key));
+
+                    return Pair.of(messageHeader, prefix);
+                });
     }
 
     /**
-     * Look up hash REDIS_MESSAGE_ROUTERING_HASH from redis
+     * Builds map of keys for a redis prefix retrieval.
      *
-     * @param key - the key inside the hash
-     * @return Single of prefix
+     * @param appName        Name of the app
+     * @param owner          Contextual Owner from the message
+     * @param messageService Service from the message
+     * @param messageType    Type from the message
+     * @return Map of identifiers and redis keys
      */
-    private Single<String> getMsgHandlerPrefix(String key) {
-        contextLogger.debug("looking up message handler prefix for key: {}", key);
-        return redisClient.rxGetHashFieldValue(REDIS_MESSAGE_ROUTERING_HASH, key)
-                .doOnSuccess(res -> contextLogger.debug("found key {} mapped to {}", key, res));
+    private Map<String, String> getMessagePrefixKeys(String appName, String owner, String messageService,
+                                                     String messageType, boolean isOwnerPrometheus) {
+        Map<String, String> keyMap = new HashMap<>();
+        if (!isOwnerPrometheus) {
+            keyMap.put("ownerKey", StringUtils.joinWith(COLON_DELIMITER, appName, owner, messageService, messageType));
+            keyMap.put("ownerKeyWild", StringUtils.joinWith(COLON_DELIMITER, appName, owner, messageService, "*"));
+        }
+        keyMap.put("promKey", StringUtils
+                .joinWith(COLON_DELIMITER, appName, PROMETHEUS_OWNER_ID, messageService, messageType));
+        keyMap.put("promKeyWild", StringUtils
+                .joinWith(COLON_DELIMITER, appName, PROMETHEUS_OWNER_ID, messageService, "*"));
+
+        return keyMap;
     }
 
     public static class PrefixLookupManagerVertexBuilder {

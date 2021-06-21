@@ -55,6 +55,7 @@ import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
+import org.apache.commons.lang3.RandomUtils;
 import org.junit.Before;
 import org.mockito.Mock;
 import org.mockito.Spy;
@@ -63,6 +64,7 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 
 import java.util.Map;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
@@ -282,6 +284,53 @@ public class ContextTestHelper {
         PowerMockito.when(TLDBDelegatorsCache.getInstance()).thenReturn(tldbDelegatorsCache);
 
         return tldbDelegator;
+    }
+
+    private final Map<Long, ScheduledFuture<?>> timerMap = Maps.newHashMap();
+
+    protected void setupVertxTimerMocks(ScheduledExecutorService executorService) {
+        PowerMockito.when(vertx.setTimer(anyLong(), any())).thenAnswer(inv -> {
+            long timerId = RandomUtils.nextLong();
+            Long delay = inv.getArgument(0);
+            Handler<Long> handler = inv.getArgument(1);
+            var future = executorService.schedule(() -> {
+                handler.handle(timerId);
+                timerMap.remove(timerId);
+            }, delay, TimeUnit.MILLISECONDS);
+
+            timerMap.put(timerId, future);
+            return timerId;
+        });
+
+        PowerMockito.when(vertx.setPeriodic(anyLong(), any())).thenAnswer(inv -> {
+            long timerId = RandomUtils.nextLong();
+            Long delay = inv.getArgument(0);
+            Handler<Long> handler = inv.getArgument(1);
+            var future = executorService.scheduleAtFixedRate(() -> handler.handle(timerId),
+                    delay,
+                    delay,
+                    TimeUnit.MILLISECONDS);
+
+            timerMap.put(timerId, future);
+            return timerId;
+        });
+
+        PowerMockito.doAnswer(inv -> {
+            Handler<Void> handler = inv.getArgument(0);
+            executorService.submit(() -> handler.handle(null));
+            return null;
+        }).when(vertx).runOnContext(any());
+
+        PowerMockito.when(vertx.cancelTimer(anyLong())).thenAnswer(inv -> {
+            Long timerId = inv.getArgument(0);
+            if (timerMap.containsKey(timerId)) {
+                timerMap.get(timerId).cancel(true);
+                timerMap.remove(timerId);
+                return true;
+            } else {
+                return false;
+            }
+        });
     }
 
     protected void mockVertxTimer(long timerId) {

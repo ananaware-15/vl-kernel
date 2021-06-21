@@ -109,26 +109,6 @@ public class DnpContextBuilder {
         this.builderType = builderType;
     }
 
-    /**
-     * Make a copy of the builder.
-     *
-     * @return Builder copy
-     */
-    public DnpContextBuilder copy() {
-        return new DnpContextBuilder(builderType)
-                .withConfig(getConfig())
-                .withHeader(getHeader())
-                .withLogger(getLogger())
-                .withModuleContext(getModuleContext())
-                .withVertx(getVertx())
-                .withVaultKeyLoader(getVaultKeyLoader())
-                .withMemcachedClientDelegateMap(getMemcachedClientDelegateMap())
-                .withMpfContext(getMpfContext())
-                .withJsContextPoolSupplier(getJsContextPoolSupplier())
-                .withPrefixLookupManager(getPrefixLookupManager())
-                .withPolicyVerifier(getPolicyVerifier());
-    }
-
     public JsonObject getConfig() {
         return config;
     }

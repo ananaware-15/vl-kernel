@@ -17,7 +17,7 @@ import static com.tracelink.dnp.sdk.utils.TitleBanner.logAlert;
 
 public class GenericReferencedObjectPoolImpl<T> implements GenericReferencedObjectPool<T> {
 
-    private static final long BORROW_BLOCK_TIMEOUT_MS = 1000;
+    private static final long BORROW_BLOCK_TIMEOUT_MS = 5000;
 
     private final String name;
     private final ContextLogger contextLogger;

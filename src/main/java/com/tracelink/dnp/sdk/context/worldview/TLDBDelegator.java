@@ -248,7 +248,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 .toList();
     }
 
-    public static String getNewQueryCacheScopeObject(String schemaId, String id) {
+    private static String getNewQueryCacheScopeObject(String schemaId, String id) {
         //TODO: use SchemaUtils.getNewQueryCacheScopeObject(WvUtils.QUERY_SCOPE_SCHEMA_ID, pk); when updated
         ObjectMapper mapper = new ObjectMapper();
         ObjectNode objectNode = mapper.createObjectNode();
@@ -256,7 +256,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         objectNode.put("schemaVersion", 1);
         objectNode.put("dataVersion", 0);
         objectNode.put("id", id);
-        objectNode.put("objectType", schemaId );
+        objectNode.put("objectType", schemaId);
         objectNode.putObject("data");
         return objectNode.toString();
     }

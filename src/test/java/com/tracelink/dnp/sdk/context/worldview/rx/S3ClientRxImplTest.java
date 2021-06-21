@@ -68,7 +68,10 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -584,6 +587,9 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     public void testGeneratePresignedUrlToGetObject_Unauthorized() throws Exception {
 
         String testKey = "testGeneratePresignedUrlToGetObject_Unauthorized";
+
+        s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.TRANSFER, testKey, testKey.getBytes())
+                .test().awaitCount(1).assertNoErrors();
 
         S3PresignedToGetRequest request = Try.of(() -> S3PresignedToGetRequest.builder()
                 .withS3Type(S3TypeEnum.TRANSFER)
@@ -2051,41 +2057,25 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         }
 
         // delete the test objects
-        final Object[] out2 = {null};
-        final Throwable[] err2 = {null};
         s3ClientRxUnderTest.deleteObjects(S3TypeEnum.DYNAMIC, testKeys)
                 .doOnSuccess(response -> {
-                    out2[0] = response;
+                    assertNotNull(response);
+                    assertEquals(10, response.deleted().size());
+                    assertEquals(0, response.errors().size());
                 })
-                .doOnError(throwable -> {
-                    err2[0] = throwable;
-                })
-                .test().awaitCount(1);
-        Assert.assertNotNull(out2[0]);              // expecting the result
-        Assert.assertEquals(((List) out2[0]).size(), 10);   // no of deleted keys should be 10
-        Assert.assertNull(err2[0]);
+                .test().awaitCount(1).assertNoErrors();
 
         // try to get a deleted object - expecting to fail (key not found)
-        final byte[][] out3 = {null};
-        final Throwable[] err3 = {null};
-        final Boolean[] empty = {false};
         s3ClientRxUnderTest.getUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, testKeys.get(0))
                 .doOnSuccess(result -> {
-                    out3[0] = result;
-                })
-                .doOnError(throwable -> {
-                    err3[0] = throwable;
+                    assertNull(result);
                 })
                 .isEmpty()
                 .map(isEmpty -> {
-                    empty[0] = isEmpty;
+                    assertTrue(isEmpty);
                     return isEmpty;
                 })
-                .test().awaitCount(1);
-
-        Assert.assertNull(out3[0]);
-        Assert.assertNull(err3[0]);
-        Assert.assertTrue(empty[0]);        // expecting empty
+                .test().awaitCount(1).assertNoErrors();
     }
 
     @Test

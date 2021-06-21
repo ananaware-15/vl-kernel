@@ -788,6 +788,14 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .orElseThrow(RuntimeException::new);
     }
 
+    /**
+     * Internal method to get the metadata of list of objects
+     *
+     * @param s3TypeEnum   s3TypeEnum
+     * @param keyRelatives keyRelatives
+     * @return list of pairs where a pair being the information of an object
+     * (left: keyRelative, right: versionId, metadata)
+     */
     protected Single<List<Pair<String, Map<String, String>>>> getObjectsMetadata(
             S3TypeEnum s3TypeEnum,
             List<String> keyRelatives) {
@@ -807,22 +815,32 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 }).toList();
     }
 
+    /**
+     * Internal method to get the metadata of list of objects
+     *
+     * @param s3TypeEnum   s3TypeEnum
+     * @param keyRelatives keyRelatives
+     * @param versionIds   versionIds
+     * @return list of triples where a triple being the information of an object
+     * (left: keyRelative, middle: versionId, right: metadata)
+     */
     protected Single<List<Triple<String, String, Map<String, String>>>> getObjectsMetadata(
             S3TypeEnum s3TypeEnum,
             List<String> keyRelatives,
             List<String> versionIds) {
 
         if (keyRelatives.size() != versionIds.size()) {
-            contextLogger.debug("No of versionIds is not equal to the no of keyRelatives passes to getObjectsMetadata"
+            contextLogger.debug("No of versionIds is not equal to the no of keyRelatives passed to getObjectsMetadata"
                     + ", no of versionIds: {}, no of keyRelatives: {}", versionIds.size(), keyRelatives.size());
-            return Single.error(new BadRequestException("No of versionIds must be equal to no of keyRelatives passed"));
         }
 
         String bucket = getBucketByType(s3TypeEnum);
 
         List<Pair<String, String>> keyAndVersionPair = new ArrayList<>();
         IntStream.range(0, keyRelatives.size())
-                .forEach(idx -> keyAndVersionPair.add(Pair.of(keyRelatives.get(idx), versionIds.get(idx))));
+                .forEach(idx -> keyAndVersionPair.add(
+                        Pair.of(keyRelatives.get(idx), versionIds.size() > idx ? versionIds.get(idx) : null)
+                ));
 
         return Observable.fromIterable(keyAndVersionPair)
                 .flatMap(pair -> {
@@ -831,6 +849,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     String fullKey = generateKey(s3TypeEnum, keyRelative);
                     return getObjectMetadata(bucket, fullKey, versionId)
                             .map(metadataMap -> Triple.of(keyRelative, versionId, metadataMap))
+                            .doOnError(ex -> contextLogger.debug("Error in getting metadata for s3Type: {} ,"
+                                            + "keyRelative: {}, versionId: {}, error: {}", s3TypeEnum, keyRelative,
+                                    versionId, ex.getMessage(), ex))
                             .toObservable();
                 }).toList();
     }
@@ -1448,6 +1469,11 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         return new NotFoundException(String.format("keyRelative %s not found", keyRelative));
     }
 
+    protected NotFoundException versionIdNotFoundException(String versionId, String keyRelative) {
+        return new NotFoundException(String.format("versionId: %s not found for keyRelative: %s",
+                versionId, keyRelative));
+    }
+
     protected BadRequestException keyAlreadyExistsException(String keyRelative) {
         return new BadRequestException(String.format("keyRelative %s already exists", keyRelative));
     }
@@ -1524,7 +1550,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     + "Returning Maybe.empty()", s3Type, keyRelative, ex);
             return Maybe.empty();
         }
-        if (ex.getMessage().contains("Invalid version id specified")) {
+        if (ex.getMessage().contains("The specified version does not exist")) {
             contextLogger.debug("Trying to access s3Type: {}, keyRelative: {} : InvalidVersionId."
                     + "Returning Maybe.empty()", s3Type, keyRelative, ex);
             return Maybe.empty();
@@ -1532,5 +1558,27 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         contextLogger.debug("Trying to access s3Type: {}, keyRelative: {} : {}. "
                 + "Failing with BadRequestException", s3Type, keyRelative, ex.getClass().getSimpleName(), ex);
         return Maybe.error(new BadRequestException(ex.getMessage(), ex));
+    }
+
+    /**
+     * Internal method to handle S3 exceptions
+     *
+     * @param ex exception
+     * @return Single
+     */
+    protected Single handleExceptionSingle(Throwable ex, S3TypeEnum s3Type, String keyRelative, String versionId) {
+        if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
+            contextLogger.debug("Trying to access s3Type: {}, keyRelative: {} : NoSuchKeyException."
+                    + "Returning Maybe.empty()", s3Type, keyRelative, ex);
+            return Single.error(keyRelativeNotFoundException(keyRelative));
+        }
+        if (ex.getMessage().contains("The specified version does not exist")) {
+            contextLogger.debug("Trying to access s3Type: {}, keyRelative: {} : InvalidVersionId."
+                    + "Returning Maybe.empty()", s3Type, keyRelative, ex);
+            return Single.error(versionIdNotFoundException(keyRelative, versionId));
+        }
+        contextLogger.debug("Trying to access s3Type: {}, keyRelative: {} : {}. "
+                + "Failing with BadRequestException", s3Type, keyRelative, ex.getClass().getSimpleName(), ex);
+        return Single.error(new BadRequestException(ex.getMessage(), ex));
     }
 }

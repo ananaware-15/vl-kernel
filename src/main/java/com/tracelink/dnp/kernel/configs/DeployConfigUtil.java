@@ -2,6 +2,7 @@ package com.tracelink.dnp.kernel.configs;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.Yaml;
 import io.vertx.core.json.JsonObject;
 import org.apache.commons.collections4.CollectionUtils;
@@ -86,8 +87,9 @@ public class DeployConfigUtil {
 
         boolean isValid = StringUtils.isNotEmpty(applicationConfig.getName())
                 && (doesEachManifestsHaveAModule || doesEachVersionHaveAModule);
+
         if (!isValid) {
-            logger.warn(String.format("invalid AppsConfig: %s", applicationConfig.toString()));
+            logger.error("invalid AppsConfig: " + Json.encode(applicationConfig).orElse(applicationConfig.toString()));
         }
 
         return isValid;

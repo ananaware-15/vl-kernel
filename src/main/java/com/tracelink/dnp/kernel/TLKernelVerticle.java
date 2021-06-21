@@ -363,6 +363,12 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .doOnSuccess(configChangeItem::setNewConfiguration)
                 .doOnSuccess(this::getKernelConfig)
                 .map(this::getModuleContextList)
+                .map(modules -> {
+                    if (modules.isEmpty()) {
+                        throw new IllegalStateException("Empty module list, nothing to deploy");
+                    }
+                    return modules;
+                })
                 .flatMap(modules -> Flowable.fromIterable(modules)
                         .parallel()
                         .runOn(Schedulers.io())

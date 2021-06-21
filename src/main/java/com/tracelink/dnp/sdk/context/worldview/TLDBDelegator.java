@@ -257,7 +257,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         objectNode.put("schemaVersion", 1);
         objectNode.put("dataVersion", 0);
         objectNode.put("id", id);
-        objectNode.put("objectType", schemaId );
+        objectNode.put("objectType", schemaId);
         objectNode.putObject("data");
         return objectNode.toString();
     }

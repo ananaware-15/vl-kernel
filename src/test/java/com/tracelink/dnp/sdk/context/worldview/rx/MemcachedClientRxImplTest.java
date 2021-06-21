@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.common.util.WorldviewDatabaseUtils;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wvcache.rx.datacache.DataLoader;
@@ -70,6 +71,9 @@ public class MemcachedClientRxImplTest {
         System.out.println("*************************************************************");
         System.out.printf("**** Begin Test %s%n", com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImplTest.class.getSimpleName());
         System.out.println("*************************************************************");
+
+        //turn on access control
+        WorldviewDatabaseUtils.setEnableAccessControl(true);
 
         //create the module context
         ModuleContext moduleContext = mock(ModuleContext.class);

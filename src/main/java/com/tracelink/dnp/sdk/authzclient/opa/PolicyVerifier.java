@@ -62,7 +62,9 @@ public class PolicyVerifier {
                     .map(opaResults -> CollectionUtils.isNotEmpty(opaResults)
                             && opaResults.stream()
                             .map(opaResult -> opaResult.getJsonObject(OPA_RESPONSE_KEY))
-                            .map(result -> !result.isEmpty() && result.getBoolean(ALLOW_KEY, false))
+                            .map(result -> Objects.nonNull(result)
+                                    && !result.isEmpty()
+                                    && result.getBoolean(ALLOW_KEY, false))
                             .reduce(true, (bool1, bool2) -> bool1 && bool2)
                     );
         }
@@ -91,13 +93,15 @@ public class PolicyVerifier {
                 }
                 return opaClient.getDataForPath(solutionId)
                         .flatMap(policies -> {
-                            if (!policies.isEmpty() && !policies.getJsonObject(OPA_RESPONSE_KEY).isEmpty()) {
+                            if (Objects.nonNull(policies)
+                                    && !policies.isEmpty()
+                                    && !policies.getJsonObject(OPA_RESPONSE_KEY).isEmpty()) {
                                 //opa now has policies so switching parent internal verifier to the default verifier
                                 logger.info("Startup verifier found policies. Switching to default policy verifier");
                                 parent.internalVerifier = new DefaultVerifier(this.parent);
                                 return parent.internalVerifier.evaluate(opaInputJson, solutionId, policyNames);
                             } else {
-                                logger.warn("There are still no policies in OPA");
+                                logger.warn("There are still no policies in OPA for solution id : {}", solutionId);
                                 return Single.just(bootstrapAllowResult);
                             }
                         })
@@ -150,7 +154,7 @@ public class PolicyVerifier {
             logger.debug("evaluateSinglePolicy: policy input payload data {}", data);
             return opaClient.queryDataWithInput(policyPackageName, data)
                     .map(response -> {
-                        if (response.isEmpty()) {
+                        if (Objects.isNull(response) || response.isEmpty()) {
                             logger.debug("Policy not found");
                         } else {
                             //result will be in the format of: {"result":{"allow": true, ...}}

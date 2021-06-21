@@ -109,7 +109,7 @@ public class JsWrapperTest extends JsTestBase {
                 .mapToObj(i -> generateMyPojo(i, "testWrapListForJavaScript"))
                 .collect(Collectors.toList());
 
-        Value value = jsWrapper.wrapListForJavaScript(myPojos);
+        Value value = jsWrapper.wrapListForJavaScript(myPojos, true);
         assertThat(value, is(notNullValue()));
 
         List<?> list = value.as(List.class);

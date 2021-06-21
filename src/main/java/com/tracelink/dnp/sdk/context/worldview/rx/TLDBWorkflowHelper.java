@@ -438,7 +438,8 @@ public class TLDBWorkflowHelper {
                                                 com.tracelink.dnp.pojos.workflowmanager.rebuildcachemessagev1.Data
                                                         .RebuildType.WORKFLOW_VERSION))
                                 .andThen(Single.error(
-                                        new ServiceTemporaryUnavailableException("Workflow Processing Suspended", err)));
+                                        new ServiceTemporaryUnavailableException("Workflow Processing Suspended",
+                                                err)));
                     }
                 });
     }

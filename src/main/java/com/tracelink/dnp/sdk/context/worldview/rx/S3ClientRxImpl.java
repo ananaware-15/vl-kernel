@@ -621,7 +621,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * {@inheritDoc}
      */
     @Override
-    public Single<DeleteObjectsResponse> deleteObjects(S3TypeEnum s3TypeEnum, List<String> keyRelatives, S3Options s3Options) {
+    public Single<DeleteObjectsResponse> deleteObjects(
+            S3TypeEnum s3TypeEnum, List<String> keyRelatives, S3Options s3Options) {
         contextLogger.debug("Invoked deleteObjects on S3ClientRx, s3TypeEnum:{}, keyRelatives:{}",
                 s3TypeEnum, keyRelatives);
 

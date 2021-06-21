@@ -793,8 +793,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      *
      * @param s3TypeEnum   s3TypeEnum
      * @param keyRelatives keyRelatives
-     * @return list of pairs where a pair being the information of an object
-     * (left: keyRelative, right: versionId, metadata)
+     * @return list of pairs where a pair is (left: keyRelative, right: versionId, metadata)
      */
     protected Single<List<Pair<String, Map<String, String>>>> getObjectsMetadata(
             S3TypeEnum s3TypeEnum,
@@ -821,8 +820,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @param s3TypeEnum   s3TypeEnum
      * @param keyRelatives keyRelatives
      * @param versionIds   versionIds
-     * @return list of triples where a triple being the information of an object
-     * (left: keyRelative, middle: versionId, right: metadata)
+     * @return list of triples where a triple is (left: keyRelative, middle: versionId, right: metadata)
      */
     protected Single<List<Triple<String, String, Map<String, String>>>> getObjectsMetadata(
             S3TypeEnum s3TypeEnum,

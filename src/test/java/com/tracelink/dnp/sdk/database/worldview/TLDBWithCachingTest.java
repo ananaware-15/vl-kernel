@@ -209,7 +209,7 @@ public class TLDBWithCachingTest implements QueryBuilder {
                 = MemcachedClientDelegate.builder()
                 .withVertx(vertx)
                 .withWvCacheConfigurationSettings(cacheSettings)
-                //.withMetricClient(DefaultMetricRegistry.instance())
+                .withMetricClient(DefaultMetricRegistry.instance())
                 .build();
 
         DnpHeaderData dnpHeaderData = mock(DnpHeaderData.class);

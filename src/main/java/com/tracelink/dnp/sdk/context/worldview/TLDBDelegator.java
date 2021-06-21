@@ -71,6 +71,7 @@ import javax.persistence.PersistenceException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -683,13 +684,12 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                  return blender;
                              }))
                      //now we have keys, pagingInfo, and facets - get docs from cache (or use loader to get from db)
-                     .flatMap(blender -> cacheAdapter.getWithLoader(Set.copyOf(blender.getRequestedPks()),
+                     .flatMap(blender -> cacheAdapter.getWithLoader(blender.getRequestedPks(),
                                                                     loader,
                                                                     defaultLogger)
                              .doOnError(t -> defaultLogger.error("getWithLoader err", t))
                              .flatMap(rr -> {
-                                 // to ensure we retain the pagingInfo and facets, inject the documents found
-                                 // in the cache into the "keyOnly" readResult
+                                 // use the "keyOnly" readResult so the pagingInfo and facets are retained
                                  return Single.<ReadResult>just(blender.dbReadResult.setDocuments(rr.documents()));
                              }))
                      .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
@@ -1559,8 +1559,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
      * ReadRequest. Note that usage of this is now for Query use-case only.
      */
     static class ReadResultBlender {
-        //the full list of requested primary keys
-        List<String> requestedPks;
+        //the full list of requested primary keys as a LinkedHashSet
+        LinkedHashSet<String> requestedPksSet;
         //the query object, if request is a query
         com.tracelink.wv.common.model.query.QueryWithScope queryWithScope;
         //the readContext
@@ -1594,12 +1594,17 @@ public class TLDBDelegator implements SchemaRepoObserver {
             return databaseEntries;
         }
 
-        List<String> getRequestedPks() {
-            return this.requestedPks;
+        /**
+         * Returns a unique Set of the keys requested in the same order as
+         * was requested.
+         * @return a Set of the keys sorted as originally requested (LinkedHashSet)
+         */
+        Set<String> getRequestedPks() {
+            return this.requestedPksSet;
         }
 
         void setRequestedPks(List<String> requestedPks) {
-            this.requestedPks = requestedPks;
+            this.requestedPksSet = new LinkedHashSet<>(requestedPks);
         }
 
         com.tracelink.wv.common.model.context.ReadContext getReadContext() {

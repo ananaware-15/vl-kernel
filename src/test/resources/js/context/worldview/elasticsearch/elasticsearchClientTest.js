@@ -32,7 +32,9 @@ async function handleEvent(context, event) {
             'hasFailures': result.hasFailures,
             'tookInMillis': result.tookInMillis,
             'ingestTookInMillis': result.ingestTookInMillis,
-            'opType': result.jsBulkItemResponses[0].opType
+            'opType': result.jsBulkItemResponses[0].opType,
+            'failureRestStatus': result.jsBulkItemResponses[0].failureRestStatus,
+            'failureMessage': result.jsBulkItemResponses[0].failureMessage
         };
     }
 
@@ -45,7 +47,8 @@ async function handleEvent(context, event) {
             'tookInMillis': result.tookInMillis,
             'ingestTookInMillis': result.ingestTookInMillis,
             'hasFailures': result.hasFailures,
-            'failureRestStatus': result.jsBulkItemResponses[0].failureRestStatus
+            'failureRestStatus': result.jsBulkItemResponses[0].failureRestStatus,
+            'failureMessage': result.jsBulkItemResponses[0].failureMessage
         };
     }
 
@@ -58,7 +61,8 @@ async function handleEvent(context, event) {
             'tookInMillis': result.tookInMillis,
             'ingestTookInMillis': result.ingestTookInMillis,
             'hasFailures': result.hasFailures,
-            'failureRestStatus': result.jsBulkItemResponses[0].failureRestStatus
+            'failureRestStatus': result.jsBulkItemResponses[0].failureRestStatus,
+            'failureMessage': result.jsBulkItemResponses[0].failureMessage
         };
     }
 

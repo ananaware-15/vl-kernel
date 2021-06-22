@@ -115,6 +115,10 @@ public class WvAccessControls {
                     + "WvAccessControls is set to true or the app is running locally.");
             return true;
         }
+        // Initially, S3 imported file will not have ownerId, hence skipping the AC
+        if (isNull(accessControlFields.get(OWNER_ID))) {
+            return true;
+        }
 
         var requestAccessControlBuilder =
                 RequestAccessControl.builder(targetObjectId,

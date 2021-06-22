@@ -69,7 +69,7 @@ public class TLCollectionImpl<T> implements TLCollection<T> {
 
     @HostAccess.Export
     public Value toArray() {
-        return jsWrapper.wrapForJavaScript(source);
+        return jsWrapper.wrapForJavaScript(source, false);
     }
 
     @Override

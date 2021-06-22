@@ -16,7 +16,6 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class ProcessChainUtils {
-
     public static final String DATAMESH_FACT_MESSAGE_TYPE = "datamesh-pipeline-manager:datamesh-fact-messageType:v1";
 
     /**

@@ -52,3 +52,12 @@ function testEveryFindSome(context, event) {
         filter: filter
     };
 }
+
+function testTLCollection(context, event) {
+    var array = context.headers().event().stack().toArray();
+    array.forEach((entry, idx) => context.log().info(`${idx}: topic=${entry.eventTopic()} entry=${entry}`));
+
+    return {
+        data: array.map(entry => entry.toString())
+    };
+}

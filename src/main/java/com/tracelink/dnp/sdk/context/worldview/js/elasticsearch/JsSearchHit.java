@@ -13,6 +13,7 @@ public class JsSearchHit {
     private String sourceAsString;
     private String id;
     private Object[] sortValues;
+    private float score;
 
     /**
      * Build a new JsSearchHit from an Elasticsearch response.
@@ -25,7 +26,8 @@ public class JsSearchHit {
                 .withSourceAsMap(searchHit.getSourceAsMap())
                 .withSourceAsString(searchHit.getSourceAsString())
                 .withId(searchHit.getId())
-                .withSortValues(searchHit.getSortValues());
+                .withSortValues(searchHit.getSortValues())
+                .withScore(searchHit.getScore());
     }
 
     @JsonProperty("sourceAsMap")
@@ -82,6 +84,20 @@ public class JsSearchHit {
 
     public JsSearchHit withSortValues(Object[] sortValues) {
         this.sortValues = sortValues;
+        return this;
+    }
+
+    @JsonProperty("score")
+    public float getScore() {
+        return score;
+    }
+
+    public void setScore(float score) {
+        this.score = score;
+    }
+
+    public JsSearchHit withScore(float score) {
+        this.score = score;
         return this;
     }
 }

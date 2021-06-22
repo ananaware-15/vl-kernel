@@ -434,8 +434,9 @@ public class TLDBWorkflowHelper {
                                         buildCacheRebuildMessage(
                                                 com.tracelink.dnp.pojos.workflowmanager.rebuildcachemessagev1.Data
                                                         .RebuildType.WORKFLOW_VERSION))
-                                .doOnComplete(() -> Single.error(new ServiceTemporaryUnavailableException("Workflow Processing Suspended",
-                                        err)))
+                                .doOnComplete(() -> Single
+                                        .error(new ServiceTemporaryUnavailableException("Workflow Processing Suspended",
+                                                err)))
                                 .andThen(Single.error(
                                         new ServiceTemporaryUnavailableException("Workflow Processing Suspended",
                                                 err)));

@@ -382,7 +382,7 @@ public class TLDBWorkflowHelper {
         return JsonObject.fromJson(json).toSingle()
                 .flatMap(newObject -> workflowExistsInRedis(context, redisClient, newObject)
                         .flatMap(workflowVersionRedisMap -> Single.just(workflowVersionRedisMap
-                                .get(newObject.getString(JsonAttributes.CONTEXTUAL_OWNER_ID) + ":"
+                                .get(context.headers().event().contextualOwner() + ":"
                                         + newObject.getString(JsonAttributes.OBJECT_TYPE))))
                         .flatMap(workflowVersion -> StringUtils.isEmpty(workflowVersion)
                                 ? Single.just(json) : populateFirstTransition(json, newObject, context, condition)));
@@ -422,21 +422,20 @@ public class TLDBWorkflowHelper {
                 List.of(workflowVersionKey, REDIS_REBUILD_FLAG))
                 .flatMap(workflowVersionRedisMap -> checkRebuildFlag(workflowVersionRedisMap))
                 .onErrorResumeNext(err -> {
-                    String cacheKey = context.headers().event().contextualOwner() + ":"
-                            + newObject.getString(JsonAttributes.OBJECT_TYPE);
                     if (err instanceof KeyNotFoundException) {
                         context.log().debug("Workflow not found in cache, skipping workflow processing for: "
-                                + cacheKey);
-
+                                + workflowVersionKey);
                         return Single.just(Map.of("", ""));
                     } else {
-                        context.log().error("Failed to get workflow version for: " + cacheKey
+                        context.log().error("Failed to get workflow version for: " + workflowVersionKey
                                 + " Suspending workflow processing while cache is rebuilt");
                         return context.transport().messages()
                                 .publishFact(CACHE_REBUILD_MESSAGE,
                                         buildCacheRebuildMessage(
                                                 com.tracelink.dnp.pojos.workflowmanager.rebuildcachemessagev1.Data
                                                         .RebuildType.WORKFLOW_VERSION))
+                                .doOnComplete(() -> Single.error(new ServiceTemporaryUnavailableException("Workflow Processing Suspended",
+                                        err)))
                                 .andThen(Single.error(
                                         new ServiceTemporaryUnavailableException("Workflow Processing Suspended",
                                                 err)));

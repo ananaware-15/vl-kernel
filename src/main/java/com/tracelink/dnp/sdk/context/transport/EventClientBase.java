@@ -146,7 +146,7 @@ public class EventClientBase {
                 .flatMap(options -> Single.fromCallable(() -> new VertxEvent(options, payload)))
                 .doOnSuccess(vertxEvent -> logger.debug("Successfully created VertxEvent for: {} {}",
                         vertxEvent.prefix(), vertxEvent.topic()))
-                .doOnError(ex -> logger.error("Failed to create event: " + ex.getMessage()));
+                .doOnError(ex -> logger.error("Failed to create event", ex));
     }
 
     private Single<VertxEvent> createEvent(String topic, String appName, String payload) {
@@ -156,7 +156,7 @@ public class EventClientBase {
                 .flatMap(options -> Single.fromCallable(() -> new VertxEvent(options, payload)))
                 .doOnSuccess(vertxEvent -> logger.debug("Successfully created VertxEvent for: {} {}",
                         vertxEvent.prefix(), vertxEvent.topic()))
-                .doOnError(ex -> logger.error("Failed to create event: " + ex.getMessage()));
+                .doOnError(ex -> logger.error("Failed to create event", ex));
     }
 
     private Single<VertxEvent> createConditionEvent(String appName, TLObject payload) {
@@ -167,7 +167,7 @@ public class EventClientBase {
             .flatMap(options -> Single.fromCallable(() -> new VertxEvent(options, payload)))
             .doOnSuccess(vertxEvent -> logger.debug("Successfully created VertxEvent for: {} {}",
                 vertxEvent.prefix(), vertxEvent.topic()))
-            .doOnError(ex -> logger.error("Failed to create event: " + ex.getMessage()));
+            .doOnError(ex -> logger.error("Failed to create condition event", ex));
     }
 
     private Single<VertxEvent> createTransitionEvent(String appName, TLObject payload) {
@@ -178,7 +178,7 @@ public class EventClientBase {
             .flatMap(options -> Single.fromCallable(() -> new VertxEvent(options, payload)))
             .doOnSuccess(vertxEvent -> logger.debug("Successfully created VertxEvent for: {} {}",
                 vertxEvent.prefix(), vertxEvent.topic()))
-            .doOnError(ex -> logger.error("Failed to create event: " + ex.getMessage()));
+            .doOnError(ex -> logger.error("Failed to create transition event", ex));
     }
 
     private Single<String> sendMsg(VertxEvent event) {

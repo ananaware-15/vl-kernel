@@ -109,6 +109,8 @@ public class TLDBClientRxNegativeTest {
     private DnpContextRx dnpContext = spy(DnpContextRx.class);
     private SolutionClient solutionClient = spy(SolutionClient.class);
     private RedisClient redisClient = mock(RedisClient.class);
+    private EventHeaders eventHeaders = mock(EventHeaders.class);
+    private Headers headers = mock(Headers.class);
 
     @Before
     public void before() {
@@ -152,6 +154,9 @@ public class TLDBClientRxNegativeTest {
                 .requestProcessorChain(anyMap(), any(TLDBDelegator.WriteContextPack.class),
                         any(TLDBDelegator.class));
 
+        doReturn(headers).when(dnpContext).headers();
+        doReturn(eventHeaders).when(headers).event();
+        doReturn("mockContextualOwnerId").when(eventHeaders).contextualOwner();
         doReturn(solutionClient).when(dnpContext).solution();
         doReturn("solutionId").when(solutionClient).id();
 

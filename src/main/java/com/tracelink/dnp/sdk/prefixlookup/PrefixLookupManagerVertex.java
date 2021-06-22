@@ -55,7 +55,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
 
     /**
      * asynchronously create redis client to initialize
-     * @param contextLogger the logging context
+     * @param contextLogger - the logging context
      * @return - PrefixLookupManager
      */
     public Single<PrefixLookupManagerVertex> initializeRedisClient(ContextLogger contextLogger) {
@@ -91,10 +91,10 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
     /**
      * lookup prefix from Redis based on appName, owner and eventName
      *
-     * @param appName   - the application name
-     * @param owner     - the application owner
-     * @param eventName - the event name or for transition and condition events fromState:toState:objectType
-     * @param contextLogger the logging context
+     * @param appName       - the application name
+     * @param owner         - the application owner
+     * @param eventName     - the event name or for transition and condition events fromState:toState:objectType
+     * @param contextLogger - the logging context
      * @return the prefix value based on application name, owner and event name
      */
     public Single<String> getPrefix(String appName, String owner, String eventName, ContextLogger contextLogger) {

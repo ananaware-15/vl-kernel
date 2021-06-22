@@ -39,6 +39,7 @@ import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.commons.lang3.tuple.Triple;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
@@ -599,8 +600,21 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
         String versionId = (Objects.nonNull(s3Options)) ? s3Options.getVersionId() : null;
 
+        // if versionId is a deleteMarker, get the latest object version
+        Single<Map<String, String>> getObjectMetadataMaybe = StringUtils.isNotEmpty(versionId)
+                ? isADeleteMarker(s3TypeEnum, keyRelative, versionId)
+                .flatMap(deleteMarker -> {
+                    if (deleteMarker) {
+                        return getLatestVersion(s3TypeEnum, keyRelative)
+                                .flatMap(latestVersion -> getObjectMetadata(s3TypeEnum, keyRelative, latestVersion));
+                    } else {
+                        return getObjectMetadata(s3TypeEnum, keyRelative, versionId);
+                    }
+                })
+                : getObjectMetadata(s3TypeEnum, keyRelative);
+
         // check if object exists
-        Single<DeleteObjectResponse> action = getObjectMetadata(s3TypeEnum, keyRelative, versionId)
+        Single<DeleteObjectResponse> action = getObjectMetadataMaybe
                 .flatMap(metadata -> {
                     if (Objects.isNull(metadata)) {
                         return Single.error(keyRelativeNotFoundException(keyRelative));
@@ -612,7 +626,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     return deleteObjectInternal(s3TypeEnum, keyRelative, metadata, versionId);
                 })
                 .onErrorResumeNext(throwable ->
-                        handleExceptionSingle(throwable, s3TypeEnum, keyRelative, keyRelative));
+                        handleExceptionSingle(throwable, s3TypeEnum, keyRelative, versionId));
 
         return wrapInMetricsSingle(action, S3MetricsEnum.DELETE_OBJECT);
     }
@@ -633,14 +647,23 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 s3TypeEnum, keyRelatives, versionIds)
                 .flatMap(listOfPairs -> Observable.fromIterable(listOfPairs)
                         .flatMapSingle(pair -> {
-                            keyRelative.set(pair.getLeft());
-                            versionId.set(pair.getMiddle());
-                            Map<String, String> metadata = pair.getRight();
+                            Triple<String, String, Map<String, String>> triple = pair.getLeft();
+                            keyRelative.set(triple.getLeft());
+                            versionId.set(triple.getMiddle());
+                            Throwable throwable = pair.getRight();
+                            if (Objects.nonNull(throwable)) {
+                                return Single.just(Pair.of((DeletedObject) null, S3Error.builder()
+                                        .key(keyRelative.get()).versionId(versionId.get())
+                                        .code("400").message(throwable.getMessage())
+                                        .build()));
+                            }
+                            Map<String, String> metadata = triple.getRight();
                             if (hasAccess(keyRelative.get(), metadata)) {
                                 return deleteObjectInternal(s3TypeEnum, keyRelative.get(), metadata, versionId.get())
                                         .flatMap(deleteObjectResponse -> Single.just(Pair.of(DeletedObject.builder()
                                                 .key(keyRelative.get())
                                                 .versionId(versionId.get())
+                                                .deleteMarker(deleteObjectResponse.deleteMarker())
                                                 .build(), (S3Error) null)))
                                         .onErrorReturn(e -> {
                                             contextLogger.debug("Failed to delete object with id: {}",
@@ -1186,7 +1209,26 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         AtomicReference<TLCustomizationCache.Customization> customization =
                 new AtomicReference<>(null);
 
-        return getModeledObjectInternal(s3TypeEnum, keyRelative).flatMap(objectFromS3 -> {
+        AtomicBoolean deletingADeleteMarker = new AtomicBoolean(false);
+
+        // if versionId is a deleteMarker, get the latest object version
+        Single<JsonObject> getModeledObjectMaybe = StringUtils.isNotEmpty(versionId)
+                ? isADeleteMarker(s3TypeEnum, keyRelative, versionId)
+                .flatMap(deleteMarker -> {
+                    if (deleteMarker) {
+                        deletingADeleteMarker.set(deleteMarker);
+                        return getLatestVersion(s3TypeEnum, keyRelative)
+                                .flatMap(latestVersionId ->
+                                        getModeledObjectInternal(s3TypeEnum, keyRelative, latestVersionId));
+                    } else {
+                        return getModeledObjectInternal(s3TypeEnum, keyRelative, versionId);
+                    }
+                })
+                : getModeledObjectInternal(s3TypeEnum, keyRelative);
+
+        contextLogger.info("deletingADeleteMarker: {}", deletingADeleteMarker.get());
+
+        return getModeledObjectMaybe.flatMap(objectFromS3 -> {
             objectFromStore.set(objectFromS3);
             String schemaId = getSchemaIdFromJsonObject(objectFromStore.get());
             // fetch schemas, models and business rules from MDM
@@ -1201,8 +1243,11 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     })
                     .flatMap(c -> {
                         if (isDeltaCalculationNeeded(customization.get())) {
-                            return processPipelineRequest(fullKey, new JsonObject(), objectFromStore.get(),
-                                    FactGenerator.Action.DELETE, customization.get())
+                            return (deletingADeleteMarker.get()
+                                    ? processPipelineRequest(fullKey, objectFromStore.get(), new JsonObject(),
+                                    FactGenerator.Action.CREATE, customization.get())
+                                    : processPipelineRequest(fullKey, new JsonObject(), objectFromStore.get(),
+                                    FactGenerator.Action.DELETE, customization.get()))
                                     .flatMap(contextPack -> {
                                         var factMessage = contextPack.getPipelineRequestContextList().stream()
                                                 .filter(context -> context.getDataMeshFactMessage() != null)

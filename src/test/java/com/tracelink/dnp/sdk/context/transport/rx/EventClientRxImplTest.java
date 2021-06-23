@@ -269,7 +269,7 @@ public class EventClientRxImplTest {
 
     @Test
     public void testSendConditionSuccessWithPrefixNotFound() {
-        PowerMockito.when(prefixLookupManager.getPrefix(anyString(), anyString(), anyString()))
+        PowerMockito.when(prefixLookupManager.getPrefix(anyString(), anyString(), anyString(), any(ContextLogger.class)))
                 .thenReturn(Single.error(new KeyNotFoundException()));
 
         CommonConditionV1 condition = mockCommonConditionEvent();
@@ -400,7 +400,7 @@ public class EventClientRxImplTest {
 
     @Test
     public void testSendTransitionSuccessWithPrefixNotFound() {
-        PowerMockito.when(prefixLookupManager.getPrefix(anyString(), anyString(), anyString()))
+        PowerMockito.when(prefixLookupManager.getPrefix(anyString(), anyString(), anyString(), any(ContextLogger.class)))
                 .thenReturn(Single.error(new KeyNotFoundException()));
 
         CommonTransitionV1 transition = mockCommonTransitionEvent();

@@ -135,7 +135,7 @@ public class CommonConditionEventHandler extends DnpEventHandlerRx<CommonConditi
         @Override
         public Single<Boolean> handleCondition(DnpContextRx context, TransitionKey key, CommonConditionV1 event) {
             context.log().debug("Workflow: CommonConditionEventHandlerJs Map contains key");
-            JsConditionHandler handler = (JsConditionHandler) conditionMap.get(key);
+            JsConditionHandlerEntity handler = (JsConditionHandlerEntity) conditionMap.get(key);
             return handler.evaluateCondition(new DnpContextJs(context, moduleContext), event);
         }
     }

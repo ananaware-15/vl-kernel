@@ -12,16 +12,21 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.FileMonitor;
-import com.tracelink.dnp.sdk.handlers.conditions.JsConditionHandler;
+import com.tracelink.dnp.sdk.graal.JsConfigOptions;
+import com.tracelink.dnp.sdk.graal.JsContextOptions;
+import com.tracelink.dnp.sdk.graal.JsEntitySet;
+import com.tracelink.dnp.sdk.handlers.conditions.JsConditionHandlerEntity;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
-import com.tracelink.dnp.sdk.handlers.transitions.JsTransitionActionHandler;
+import com.tracelink.dnp.sdk.handlers.messages.js.DnpMesssageProcessorJs;
+import com.tracelink.dnp.sdk.handlers.transitions.JsTransitionActionHandlerEntity;
 import com.tracelink.dnp.sdk.models.js.ConditionEventHandlerInfo;
 import com.tracelink.dnp.sdk.models.js.TransitionEventHandlerInfo;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.js.DnpApplicationModuleHolderJs;
+import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
@@ -33,9 +38,11 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegate {
 
+    private final JsEntitySet jsEntities = new JsEntitySet();
     private FileMonitor fileMonitor = null;
 
     DnpApplicationVerticleDelegateJs(TLApplicationVerticle parent) {
@@ -45,7 +52,8 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
     @Override
     protected Completable onInitialize() {
         return super.onInitialize()
-                .andThen(Completable.fromAction(this::createFileMonitor));
+                .andThen(Completable.fromAction(this::createFileMonitor))
+                .andThen(Completable.fromAction(() -> processConfigChange(parent.moduleContext.getConfigMap())));
     }
 
     private void createFileMonitor() {
@@ -53,11 +61,30 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                 .withVertx(parent.getVertx())
                 .withRootDirectory(parent.moduleContext.getDeployedAt())
                 .withLogger(defaultLogger)
+                .withJsEntities(jsEntities)
                 .build()
                 .onSuccess(fm -> fileMonitor = fm)
                 .onSuccess(fm -> defaultLogger.info("Created FileMonitor for " + fm.getRootDirectory()))
                 .onFailure(ex -> defaultLogger.error("Failed to create FileMonitor for "
                         + parent.moduleContext.getDeployedAt(), ex));
+    }
+
+    @Override
+    protected Completable onConfigChange(Map<String, Object> configMap) {
+        return super.onConfigChange(configMap)
+                .andThen(Completable.fromAction(() -> processConfigChange(configMap)));
+    }
+
+    private void processConfigChange(Map<String, Object> configMap) {
+        JsConfigOptions jsConfigOptions = new JsConfigOptions(configMap);
+        Optional.ofNullable(fileMonitor).ifPresent(fm -> fm.enable(jsConfigOptions.isEnableHotReload()));
+
+        JsContextOptions contextOptions = jsConfigOptions.getContextOptions();
+        if (!contextOptions.getHandlers().isEmpty()) {
+            TitleBanner.logAlert(defaultLogger, "JAVASCRIPT DEBUGGING ENABLED");
+            defaultLogger.info("JavaScript debugging enabled with the options port=[{}] path=[{}] handlers={}",
+                    contextOptions.getInspect(), contextOptions.getInspectPath(), contextOptions.getHandlers());
+        }
     }
 
     @Override
@@ -73,9 +100,8 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                 .doOnSuccess(schemasForApp ->
                         defaultLogger.info("{} schemas loaded for app:{} from {} module:{}",
                                 schemasForApp.size(), moduleContext.getAppName(),
-                                getType(), moduleContext.getModuleName()
-                        )
-                ).ignoreElement();
+                                getType(), moduleContext.getModuleName()))
+                .ignoreElement();
     }
 
     @Override
@@ -83,7 +109,9 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
         return Single.just(scanRecord)
                 .map(JsModuleScanRecord.class::cast)
                 .map(record -> new DnpApplicationModuleHolderJs(parent.moduleContext, record,
-                        parent.getContextPoolConductor()::getPoolForHandler));
+                        parent.getContextPoolConductor()::getPoolForHandler))
+                .doOnSuccess(holder -> jsEntities.add(holder.getEntity()))
+                .map(TLApplicationModuleHolder.class::cast);
     }
 
     @Override
@@ -110,7 +138,6 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                 .flatMap(handlerInfo -> new DnpEventProcessorBuilder()
                         .withJsHandlerInfo(handlerInfo)
                         .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
-                        .withFileMonitor(fileMonitor)
                         .withVertx(getVertex())
                         .withModuleConfig(config)
                         .withModuleContext(parent.moduleContext)
@@ -119,7 +146,9 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                         .withLicensePlate(defaultLogger.getLicensePlate())
                         .withPrefixLookupManagerVertex(parent.getPrefixLookupManager())
                         .withPolicyVerifier(parent.getPolicyVerifier())
-                        .buildJs(parent.moduleContext.getPrefix()));
+                        .buildJs(parent.moduleContext.getPrefix()))
+                .doOnSuccess(proc -> jsEntities.add(proc.getEntity()))
+                .map(TLEventProcessor.class::cast);
     }
 
     @Override
@@ -130,12 +159,12 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                 .flatMap(messageHandlerInfo -> new DnpMessageProcessorBuilder()
                         .withJsHandlerInfo(messageHandlerInfo)
                         .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
-                        .withFileMonitor(fileMonitor)
                         .withVertx(getVertex())
                         .withModuleConfig(config)
                         .withModuleContext(parent.moduleContext)
                         .withLicensePlate(defaultLogger.getLicensePlate())
-                        .buildJs());
+                        .buildJs())
+                .doOnSuccess(proc -> jsEntities.add(((DnpMesssageProcessorJs) proc).getEntity()));
     }
 
     @Override
@@ -168,8 +197,9 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
         String location = StringUtils
                 .joinWith("/", moduleContext.getDeployedAt(), conditionInfo.getHandler());
         return Single.just(conditionInfo)
-                .map(condition -> new JsConditionHandler(moduleContext, location, conditionInfo,
-                        parent.getContextPoolConductor()::getPoolForHandler, fileMonitor))
+                .map(condition -> new JsConditionHandlerEntity(moduleContext, location, conditionInfo,
+                        parent.getContextPoolConductor()::getPoolForHandler))
+                .doOnSuccess(jsEntities::add)
                 .map(handler -> Pair.of(new TransitionKey(conditionInfo.getFromState(), conditionInfo.getToState(),
                         conditionInfo.getObjectType()), handler));
     }
@@ -196,8 +226,9 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
         String location = StringUtils
                 .joinWith("/", moduleContext.getDeployedAt(), transitionInfo.getHandler());
         return Single.just(transitionInfo)
-                .map(condition -> new JsTransitionActionHandler(moduleContext, location, transitionInfo,
-                        parent.getContextPoolConductor()::getPoolForHandler, fileMonitor))
+                .map(condition -> new JsTransitionActionHandlerEntity(moduleContext, location, transitionInfo,
+                        parent.getContextPoolConductor()::getPoolForHandler))
+                .doOnSuccess(jsEntities::add)
                 .map(handler -> Pair.of(new TransitionKey(transitionInfo.getFromState(), transitionInfo.getToState(),
                         transitionInfo.getObjectType()), handler));
     }

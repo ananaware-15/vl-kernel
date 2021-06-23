@@ -71,10 +71,6 @@ public class ContextPoolConductorTest {
 
         // Verify bottomless pool was created with correct values
         verifyBottomlessPool(bottomlessPool);
-
-        // Verify hot reload is turned off
-        boolean enableHotReload = Whitebox.getInternalState(conductor, "enableHotReload");
-        assertThat(enableHotReload, is(false));
     }
 
     @Test
@@ -98,10 +94,6 @@ public class ContextPoolConductorTest {
         // Verify pools were created with correct values
         verifyStandardPool(standardPool, jsPoolOptions);
         verifyBottomlessPool(bottomlessPool);
-
-        // Verify hot reload is turned on
-        boolean enableHotReload = Whitebox.getInternalState(conductor, "enableHotReload");
-        assertThat(enableHotReload, is(true));
     }
 
     @Test
@@ -123,10 +115,6 @@ public class ContextPoolConductorTest {
         verifyStandardPool(standardPool, jsPoolOptions);
         verifyBottomlessPool(bottomlessPool);
         verifyDebugPool(debugPool);
-
-        // Verify hot reload is turned off
-        boolean enableHotReload = Whitebox.getInternalState(conductor, "enableHotReload");
-        assertThat(enableHotReload, is(false));
     }
 
     @Test

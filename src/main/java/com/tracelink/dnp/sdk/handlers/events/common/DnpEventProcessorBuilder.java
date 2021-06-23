@@ -6,7 +6,6 @@ import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.graal.FileMonitor;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
@@ -41,7 +40,6 @@ public class DnpEventProcessorBuilder {
     private DnpEventHandlerRx eventHandlerRx;
     private EventHandler jsHandlerInfo;
     private Function<String, GenericReferencedObjectPool<GraalContext>> jsContextPoolSupplier;
-    private FileMonitor fileMonitor;
     private ModuleContext moduleContext;
     private VaultKeyLoader vaultKeyLoader;
     private Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
@@ -121,11 +119,6 @@ public class DnpEventProcessorBuilder {
         return this;
     }
 
-    public DnpEventProcessorBuilder withFileMonitor(FileMonitor fileMonitor) {
-        this.fileMonitor = fileMonitor;
-        return this;
-    }
-
     public DnpEventProcessorBuilder withVaultKeyLoader(VaultKeyLoader vaultKeyLoader) {
         this.vaultKeyLoader = vaultKeyLoader;
         return this;
@@ -179,10 +172,6 @@ public class DnpEventProcessorBuilder {
 
     public Function<String, GenericReferencedObjectPool<GraalContext>> getJsContextPoolSupplier() {
         return jsContextPoolSupplier;
-    }
-
-    public FileMonitor getFileMonitor() {
-        return fileMonitor;
     }
 
     public ModuleContext getModuleContext() {

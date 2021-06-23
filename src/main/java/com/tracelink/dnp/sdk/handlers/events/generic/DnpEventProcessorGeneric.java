@@ -2,11 +2,15 @@ package com.tracelink.dnp.sdk.handlers.events.generic;
 
 import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
-import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.utils.functional.Try;
+import org.apache.commons.lang3.StringUtils;
 
 import java.lang.annotation.Annotation;
+import java.util.Arrays;
+import java.util.List;
+import java.util.stream.Collectors;
 
 public class DnpEventProcessorGeneric extends DnpEventProcessorRx<GenericTLObject, GenericTLObject> {
 
@@ -18,13 +22,34 @@ public class DnpEventProcessorGeneric extends DnpEventProcessorRx<GenericTLObjec
      * @param builder - Builder
      */
     public DnpEventProcessorGeneric(DnpEventProcessorBuilder builder) {
-        super(builder);
+        super(builder, false);
 
         this.eventHandler = Try.success(builder.getEventHandlerRx())
                 .mapTry(GenericEventHandlerRx.class::cast)
                 .orElseThrow(ex -> new IllegalArgumentException("Cannot cast "
                         + builder.getEventHandlerRx().getClass().getSimpleName()
                         + " to GenericEventHandlerRx", ex));
+
+        // Setup own metrics
+        List<String> dataObjectPartsList;
+        String[] dataObjectParts = eventHandler.getDataObject().split(":");
+        if (dataObjectParts.length < 3) {
+            dataObjectPartsList = Arrays.asList(dataObjectParts[1], dataObjectParts[0]);
+        } else {
+            dataObjectPartsList = Arrays.asList(dataObjectParts[1], dataObjectParts[0], dataObjectParts[2]);
+        }
+
+        String dataObject = dataObjectPartsList.stream()
+                .flatMap(part -> Arrays.stream(part.split("-")))
+                .map(StringUtils::capitalize)
+                .collect(Collectors.joining(""));
+
+        String className = StringUtils.capitalize(eventHandler.getEventType().toString()) + dataObject + "Handler";
+        String metricName = String.join(".",
+                builder.getEventHandlerRx().getClass().getPackageName(),
+                className);
+
+        setupMetrics(metricName);
     }
 
     @Override

@@ -20,7 +20,6 @@ import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
-import io.reactivex.Observable;
 import io.reactivex.Single;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -116,18 +115,10 @@ class WvClientRx {
     public Single<ReadResult> query(GenericTLObject event, String schemaId) {
         return Json.convertValue(event, Query.class)
                 .flatMap(query -> validateQuerySchemaId(query, schemaId))
-                .mapException(ex -> new IllegalArgumentException("schemaId and the event do not match"))
+                .mapException(ex -> new BadRequestException("schemaId and the event do not match"))
                 .toSingle()
-                .flatMap(query -> Observable.fromIterable(query.getPredicates())
-                        .flatMapSingle(predicate -> Observable.fromIterable(predicate.getClauses())
-                                .cast(Term.class)
-                                .filter(clause -> !StringUtils.equals(clause.getSchemaId(), schemaId))
-                                .toList())
-                        .defaultIfEmpty(new ArrayList<>())
-                        .flatMapSingle(x -> x.isEmpty()
-                                ? context.worldview().tldb().query(query, ReadContext.builder().build())
-                                : Single.error(new BadRequestException("schemaId and the event do not match")))
-                        .firstOrError());
+                .flatMap(query -> context.worldview().tldb().query(query, ReadContext.builder().build()))
+                .onErrorResumeNext(ex -> Single.error(handleError(ex, schemaId)));
     }
 
     /**

@@ -49,12 +49,23 @@ public class JsWrapper {
      * @param object - Java object to access
      * @return Value for JavaScript
      */
-    @SuppressWarnings("unchecked")
     public Value wrapForJavaScript(Object object) {
+        return wrapForJavaScript(object, true);
+    }
+
+    /**
+     * Wrap a native Java object for access in JavaScript.
+     *
+     * @param object            - Java object to access
+     * @param serializeElements - If object is a list, true to serialize each element
+     * @return Value for JavaScript
+     */
+    @SuppressWarnings("unchecked")
+    public Value wrapForJavaScript(Object object, boolean serializeElements) {
         if (object instanceof String) {
             return wrapJsonForJavaScript((String) object);
         } else if (object instanceof List) {
-            return wrapListForJavaScript((List<Object>) object);
+            return wrapListForJavaScript((List<Object>) object, serializeElements);
         }
 
         return wrapPojoForJavaScript(object);
@@ -90,11 +101,17 @@ public class JsWrapper {
     /**
      * Wrap a native Java list for access in JavaScript.
      *
-     * @param list - Java list to access
+     * @param list              - Java list to access
+     * @param serializeElements - Serialize the elements in the list before wrapping
      * @return Value for JavaScript
      */
-    public Value wrapListForJavaScript(List<?> list) {
-        return Json.convertValue(list, TypeReferences.LIST_OBJECT)  // The convert turns any POJOs in the list to Maps
+    @SuppressWarnings("unchecked")
+    public Value wrapListForJavaScript(List<?> list, boolean serializeElements) {
+        Try<List<Object>> serializedList = serializeElements
+                ? Json.convertValue(list, TypeReferences.LIST_OBJECT) // The convert turns any POJOs in the list to Maps
+                : Try.ofNullable((List<Object>) list);
+
+        return serializedList
                 .map(this::wrapObject)
                 .map(Value::asValue)
                 .orElse(Value.asValue(list));

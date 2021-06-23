@@ -117,6 +117,25 @@ public class DefaultMetricRegistry implements MetricClient {
     }
 
     /**
+     * Tracks a monotonically increasing value, automatically incrementing the counter whenever the value is observed.
+     *
+     * @param owningClass   - Class which owns the metric (class.getName())
+     * @param name          - The name of the metric
+     * @param obj           - State object used to compute a value
+     * @param countFunction - Function that produces a monotonically increasing counter value from the state object
+     * @param tags          - Sequence of dimensions for breaking down the name
+     * @param <T>           - The type of the state object from which the counter value is extracted
+     * @return A new or existing function counter
+     */
+    public <T> FunctionCounter counter(String owningClass,
+                                       String name,
+                                       T obj,
+                                       ToDoubleFunction<T> countFunction,
+                                       List<Pair<String, String>> tags) {
+        return registry.more().counter(name(owningClass, name), tags(tags), obj, countFunction);
+    }
+
+    /**
      * Register a gauge that reports the value of the object after the function
      * {@code valueFunction} is applied. The registration will keep a weak reference to the object so it will
      * not prevent garbage collection. Applying {@code valueFunction} on the object should be thread safe.
@@ -172,6 +191,33 @@ public class DefaultMetricRegistry implements MetricClient {
     }
 
     /**
+     * Register a gauge that reports the value of the object after the function
+     * {@code valueFunction} is applied. The registration will keep a weak reference to the object so it will
+     * not prevent garbage collection. Applying {@code valueFunction} on the object should be thread safe.
+     * <p>
+     * If multiple gauges are registered with the same id, then the values will be aggregated and
+     * the sum will be reported. For example, registering multiple gauges for active threads in
+     * a thread pool with the same id would produce a value that is the overall number
+     * of active threads. For other behaviors, manage it on the user side and avoid multiple
+     * registrations.
+     *
+     * @param owningClass   - Class which owns the metric
+     * @param name          - The name of the metric
+     * @param obj           - State object used to compute a value
+     * @param valueFunction - Function that produces an instantaneous gauge value from the state object
+     * @param tags          - Sequence of dimensions for breaking down the name
+     * @param <T>           - The type of the state object from which the gauge value is extracted
+     * @return The object that was passed in so the registration can be done as part of an assignment statement
+     */
+    public <T> T gauge(String owningClass,
+                       String name,
+                       T obj,
+                       ToDoubleFunction<T> valueFunction,
+                       List<Pair<String, String>> tags) {
+        return registry.gauge(name(owningClass, name), tags(tags), obj, valueFunction);
+    }
+
+    /**
      * Measures the distribution of samples.
      *
      * @param owningClass - Class which owns the metric
@@ -193,6 +239,18 @@ public class DefaultMetricRegistry implements MetricClient {
      * @return A new or existing distribution summary
      */
     public DistributionSummary summary(Class<?> owningClass, String name, List<Pair<String, String>> tags) {
+        return registry.summary(name(owningClass, name), tags(tags));
+    }
+
+    /**
+     * Measures the distribution of samples.
+     *
+     * @param owningClass - Class which owns the metric
+     * @param name        - The name of the metric
+     * @param tags        - Sequence of dimensions for breaking down the name
+     * @return A new or existing distribution summary
+     */
+    public DistributionSummary summary(String owningClass, String name, List<Pair<String, String>> tags) {
         return registry.summary(name(owningClass, name), tags(tags));
     }
 

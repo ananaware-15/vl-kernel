@@ -297,7 +297,7 @@ public class TLEventClient implements Events {
                 .flatMap(options -> Single.fromCallable(() -> new VertxEvent(options, payload)))
                 .doOnSuccess(vertxEvent -> contextLogger.debug("Successfully created VertxEvent for:"
                         + vertxEvent.prefix() + " " + vertxEvent.topic()))
-                .doOnError(ex -> contextLogger.error("Failed to create event: " + ex.getMessage()));
+                .doOnError(ex -> contextLogger.error("Failed to create event", ex));
     }
 
     private Single<VertxEvent> createEvent(String topic, String appName, String payload) {
@@ -307,7 +307,7 @@ public class TLEventClient implements Events {
                 .flatMap(options -> Single.fromCallable(() -> new VertxEvent(options, payload)))
                 .doOnSuccess(vertxEvent -> contextLogger.debug("Successfully created VertxEvent for:"
                         + vertxEvent.prefix() + " " + vertxEvent.topic()))
-                .doOnError(ex -> contextLogger.error("Failed to create event: " + ex.getMessage()));
+                .doOnError(ex -> contextLogger.error("Failed to create event", ex));
     }
 
 

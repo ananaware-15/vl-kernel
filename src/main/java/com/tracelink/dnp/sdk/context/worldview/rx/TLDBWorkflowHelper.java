@@ -392,8 +392,8 @@ public class TLDBWorkflowHelper {
      * True is redis is in the process of being rebuilt, false otherwise.
      *
      *
-     *
-     * @param context
+     *  
+     * @param context                 context
      * @param workflowVersionKey      Key for getting the workflow version from the map
      * @param workflowVersionRedisMap map of values we got back from reading the workflow version and redisRebuildFlag
      * @return Return the workflow version from the redis map or throw ex workflow processing is suspended.

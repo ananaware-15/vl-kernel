@@ -279,10 +279,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         int maxKeysToList = 1000;
 
         if (Objects.nonNull(s3Options)) {
-            if (Objects.nonNull(s3Options.getKeyMarker())) {
+            if (StringUtils.isNotEmpty(s3Options.getKeyMarker())) {
                 keyMarker = s3Options.getKeyMarker();
             }
-            if (Objects.nonNull(s3Options.getVersionIdMarker())) {
+            if (StringUtils.isNotEmpty(s3Options.getVersionIdMarker())) {
                 versionIdMarker = s3Options.getVersionIdMarker();
             }
             int maxKeys = s3Options.getMaxKeysToList();

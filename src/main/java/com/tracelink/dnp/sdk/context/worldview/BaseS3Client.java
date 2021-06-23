@@ -1062,7 +1062,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         ListObjectVersionsRequest.Builder builder = ListObjectVersionsRequest.builder()
                 .bucket(getBucketByType(s3TypeEnum))
                 .prefix(generateKey(s3TypeEnum, keyRelative))
-                .delimiter(null)
                 .maxKeys(maxKeys);
 
         if (Objects.nonNull(keyMarker)) {
@@ -1073,7 +1072,30 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             builder.versionIdMarker(versionIdMarker);
         }
 
-        return ScheduledRxUtils.maybeFromFuture(s3AsyncClient.listObjectVersions(builder.build()));
+        return ScheduledRxUtils.maybeFromFuture(s3AsyncClient.listObjectVersions(builder.build()))
+                .map(response -> {
+                    String fullKey = generateKey(s3TypeEnum, keyRelative);
+                    ListObjectVersionsResponse.Builder responseBuilder = response.toBuilder();
+                    // filter out rows only for the provided key relative
+                    List<ObjectVersion> versions = response.versions().stream()
+                            .filter(objectVersion -> {
+                                contextLogger.info("objectVersion: {}, equals: {}",
+                                        objectVersion.key(), objectVersion.key().equals(fullKey));
+                                return objectVersion.key().equals(fullKey);
+                            })
+                            .collect(Collectors.toList());
+                    List<DeleteMarkerEntry> deleteMarkers = response.deleteMarkers().stream()
+                            .filter(deleteMarker -> {
+                                contextLogger.info("deleteMarker: {}, equals: {}",
+                                        deleteMarker.key(), deleteMarker.key().equals(fullKey));
+                                return deleteMarker.key().equals(fullKey);
+                            })
+                            .collect(Collectors.toList());
+                    if (versions.size() < maxKeys) {
+                        responseBuilder.isTruncated(false);
+                    }
+                    return responseBuilder.versions(versions).deleteMarkers(deleteMarkers).build();
+                });
     }
 
     /**
@@ -1607,7 +1629,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     + "Returning Maybe.empty()", s3Type, keyRelative, ex);
             return Maybe.empty();
         }
-        if (ex.getMessage().contains("The specified version does not exist")) {
+        if (ex.getMessage().contains("The specified version does not exist") ||
+                ex.getMessage().contains("Invalid version id specified")) {
             contextLogger.debug("Trying to access s3Type: {}, keyRelative: {} : InvalidVersionId."
                     + "Returning Maybe.empty()", s3Type, keyRelative, ex);
             return Maybe.empty();
@@ -1629,7 +1652,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     + "Returning Maybe.empty()", s3Type, keyRelative, ex);
             return Single.error(keyRelativeNotFoundException(keyRelative));
         }
-        if (ex.getMessage().contains("The specified version does not exist")) {
+        if (ex.getMessage().contains("The specified version does not exist") ||
+                ex.getMessage().contains("Invalid version id specified")) {
             contextLogger.debug("Trying to access s3Type: {}, keyRelative: {} : InvalidVersionId."
                     + "Returning Maybe.empty()", s3Type, keyRelative, ex);
             return Single.error(versionIdNotFoundException(keyRelative, versionId));

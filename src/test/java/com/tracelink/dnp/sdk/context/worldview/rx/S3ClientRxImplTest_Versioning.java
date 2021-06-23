@@ -221,7 +221,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                 .doOnError(throwable -> {
                     Assert.fail("Should not have failed");
                 })
-                .test().awaitCount(1);
+                .test().awaitCount(1).assertNoErrors();
     }
 
     @Test
@@ -254,7 +254,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                 .doOnError(throwable -> {
                     Assert.fail("Should not have failed");
                 })
-                .test().awaitCount(1);
+                .test().awaitCount(1).assertNoErrors();
     }
 
     @Test
@@ -292,7 +292,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                 .doOnError(throwable -> {
                     Assert.fail("Should not have failed");
                 })
-                .test().awaitCount(1);
+                .test().awaitCount(1).assertNoErrors();
     }
 
     @Test
@@ -331,7 +331,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     Assert.assertNotNull(updateObjectResponse3);
                     Assert.assertNotNull(updateObjectResponse3.versionId());
                     versionIds.add(updateObjectResponse3.versionId());
-                    return s3ClientRxUnderTest.listObjectVersions(S3TypeEnum.VERSIONED, testKeyPrefix);
+                    return s3ClientRxUnderTest.listObjectVersions(S3TypeEnum.VERSIONED, testKeyPrefix + "/1");
                 })
                 .map(listObjectVersionsResponseMaybe -> {
                     Assert.assertFalse(listObjectVersionsResponseMaybe.isEmpty().blockingGet());
@@ -340,13 +340,23 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                 .map(listObjectVersionsResponse -> {
                     Assert.assertNotNull(listObjectVersionsResponse);
                     Assert.assertNotNull(listObjectVersionsResponse.versions());
-                    Assert.assertEquals(4, listObjectVersionsResponse.versions().size());
+                    Assert.assertEquals(2, listObjectVersionsResponse.versions().size());
+                    return s3ClientRxUnderTest.listObjectVersions(S3TypeEnum.VERSIONED, testKeyPrefix + "/2");
+                })
+                .map(listObjectVersionsResponseMaybe -> {
+                    Assert.assertFalse(listObjectVersionsResponseMaybe.isEmpty().blockingGet());
+                    return listObjectVersionsResponseMaybe.blockingGet();
+                })
+                .map(listObjectVersionsResponse -> {
+                    Assert.assertNotNull(listObjectVersionsResponse);
+                    Assert.assertNotNull(listObjectVersionsResponse.versions());
+                    Assert.assertEquals(2, listObjectVersionsResponse.versions().size());
                     return listObjectVersionsResponse;
                 })
                 .doOnError(throwable -> {
                     Assert.fail("Should not have failed");
                 })
-                .test().awaitCount(1);
+                .test().awaitCount(1).assertNoErrors();
     }
 
     @Test
@@ -395,7 +405,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                 .doOnError(throwable -> {
                     Assert.fail("Should not have failed");
                 })
-                .test().awaitCount(1);
+                .test().awaitCount(1).assertNoErrors();
     }
 
 
@@ -452,7 +462,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                 .doOnError(throwable -> {
                     Assert.fail("Should not have failed");
                 })
-                .test().awaitCount(1);
+                .test().awaitCount(1).assertNoErrors();
     }
 
     @Test
@@ -501,7 +511,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                 .doOnError(throwable -> {
                     Assert.fail("Should not have failed");
                 })
-                .test().awaitCount(1);
+                .test().awaitCount(1).assertNoErrors();
     }
 
     @Test
@@ -534,21 +544,21 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                 })
                 .map(getObjectResponse1 -> {
                     Assert.assertNotNull(getObjectResponse1);
-                    Assert.assertEquals(object1, getObjectResponse1);
-                    Assert.assertNotEquals(object2, getObjectResponse1);
+                    Assert.assertEquals(new String(object1), new String(getObjectResponse1));
+                    Assert.assertNotEquals(new String(object2), new String(getObjectResponse1));
                     S3Options s3Options2 = S3Options.builder().withVersionId(versionId2.get()).build();
-                    return s3ClientRxUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, s3Options2).blockingGet();
+                    return s3ClientRxUnderTest.getUnmodeledObjectAsBytes(S3TypeEnum.VERSIONED, testKey, s3Options2).blockingGet();
                 })
                 .map(getObjectResponse2 -> {
                     Assert.assertNotNull(getObjectResponse2);
-                    Assert.assertEquals(object2, getObjectResponse2);
-                    Assert.assertNotEquals(object1, getObjectResponse2);
+                    Assert.assertEquals(new String(object2), new String(getObjectResponse2));
+                    Assert.assertNotEquals(new String(object1), new String(getObjectResponse2));
                     return getObjectResponse2;
                 })
                 .doOnError(throwable -> {
                     Assert.fail("Should not have failed");
                 })
-                .test().awaitCount(1);
+                .test().awaitCount(1).assertNoErrors();
     }
 
     @Test
@@ -608,7 +618,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                 .doOnError(throwable -> {
                     Assert.fail("Should not have failed");
                 })
-                .test().awaitCount(1);
+                .test().awaitCount(1).assertNoErrors();
     }
 
     @Test
@@ -645,9 +655,8 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                 })
                 .map(listObjectVersionsResponseMaybe -> {
                     // listVersionsResponse should not be empty
-                    Assert.assertTrue(listObjectVersionsResponseMaybe.isEmpty().blockingGet());
+                    Assert.assertFalse(listObjectVersionsResponseMaybe.isEmpty().blockingGet());
                     Assert.assertEquals(1, listObjectVersionsResponseMaybe.blockingGet().versions().size());
-                    Assert.assertEquals(1, listObjectVersionsResponseMaybe.blockingGet().deleteMarkers().size());
                     // try to get v1
                     S3Options s3OptionsV1 = S3Options.builder().withVersionId(versionId1.get()).build();
                     return s3ClientRxUnderTest.getUnmodeledObjectAsBytes(S3TypeEnum.VERSIONED, testKey, s3OptionsV1);
@@ -674,7 +683,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                 .doOnError(throwable -> {
                     Assert.fail("Should not have failed");
                 })
-                .test().awaitCount(1);
+                .test().awaitCount(1).assertNoErrors();
     }
 
 
@@ -743,7 +752,65 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                 .doOnError(throwable -> {
                     Assert.fail("Should not have failed");
                 })
-                .test().awaitCount(1);
+                .test().awaitCount(1).assertNoErrors();
+    }
+
+    @Test
+    public void testCopyObject_versionedObject() throws Exception {
+
+        String testSrcKey = "testCopyObject_versionedObject";
+        String testDestKey = "testCopyObject_versionedObject_copy";
+        String testDestKey2 = "testCopyObject_versionedObject_copy2";
+
+        byte[] bytes1 = getTestUnmodeledObject();
+        byte[] bytes2 = getTestUnmodeledObject2();
+
+        AtomicReference<String> versionId1 = new AtomicReference<String>(null);
+        AtomicReference<String> versionId2 = new AtomicReference<String>(null);
+
+        AtomicReference<String> eTag1 = new AtomicReference<String>(null);
+        AtomicReference<String> eTag2 = new AtomicReference<String>(null);
+
+        s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.VERSIONED, testSrcKey, bytes1)
+                // put a test source object -> creates source v1
+                .flatMap(putObjectResponse -> {
+                    Assert.assertNotNull(putObjectResponse);
+                    Assert.assertNotNull(putObjectResponse.versionId());
+                    versionId1.set(putObjectResponse.versionId());
+                    eTag1.set(putObjectResponse.eTag());
+                    return s3ClientRxUnderTest.updateUnmodeledObjectAsBytes(S3TypeEnum.VERSIONED, testSrcKey, bytes2);
+                })
+                // update the source object -> creates source v2
+                .flatMap(putObjectResponse -> {
+                    Assert.assertNotNull(putObjectResponse);
+                    Assert.assertNotNull(putObjectResponse.versionId());
+                    versionId2.set(putObjectResponse.versionId());
+                    eTag2.set(putObjectResponse.eTag());
+                    S3Options s3Options = S3Options.builder().withVersionId(versionId1.get()).build();
+                    return s3ClientRxUnderTest.copyObject(S3TypeEnum.VERSIONED, testSrcKey,
+                            S3TypeEnum.DYNAMIC, testDestKey, s3Options);
+                })
+                // copy the source v1 to destination
+                .flatMap(putObjectResponse -> {
+                    Assert.assertNotNull(putObjectResponse);
+                    Assert.assertNotNull(putObjectResponse.eTag());
+                    Assert.assertTrue(eTag1.get().contains(putObjectResponse.eTag()));
+                    Assert.assertFalse(eTag2.get().contains(putObjectResponse.eTag()));
+                    return s3ClientRxUnderTest.copyObject(S3TypeEnum.VERSIONED, testSrcKey,
+                            S3TypeEnum.DYNAMIC, testDestKey2);
+                })
+                // copy the source to destination (not specifying any version)
+                .map(putObjectResponse -> {
+                    Assert.assertNotNull(putObjectResponse);
+                    Assert.assertNotNull(putObjectResponse.eTag());
+                    Assert.assertTrue(eTag2.get().contains(putObjectResponse.eTag()));
+                    Assert.assertFalse(eTag1.get().contains(putObjectResponse.eTag()));
+                    return putObjectResponse;
+                })
+                .doOnError(throwable -> {
+                    Assert.fail("Should not have failed");
+                })
+                .test().awaitCount(1).assertNoErrors();
     }
 
 

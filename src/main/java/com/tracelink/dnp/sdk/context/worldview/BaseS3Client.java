@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToPutR
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPipelineManagerDataMeshFactV1;
@@ -66,6 +67,7 @@ import software.amazon.awssdk.core.async.AsyncResponseTransformer;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.DeleteMarkerEntry;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectTaggingRequest;
@@ -77,6 +79,7 @@ import software.amazon.awssdk.services.s3.model.ListObjectVersionsResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
+import software.amazon.awssdk.services.s3.model.ObjectVersion;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.S3Object;
@@ -102,6 +105,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -788,6 +792,13 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .orElseThrow(RuntimeException::new);
     }
 
+    /**
+     * Internal method to get the metadata of list of objects
+     *
+     * @param s3TypeEnum   s3TypeEnum
+     * @param keyRelatives keyRelatives
+     * @return list of pairs where a pair is (left: keyRelative, right: versionId, metadata)
+     */
     protected Single<List<Pair<String, Map<String, String>>>> getObjectsMetadata(
             S3TypeEnum s3TypeEnum,
             List<String> keyRelatives) {
@@ -807,32 +818,99 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 }).toList();
     }
 
-    protected Single<List<Triple<String, String, Map<String, String>>>> getObjectsMetadata(
+    /**
+     * Internal method to get the metadata of list of objects
+     *
+     * @param s3TypeEnum   s3TypeEnum
+     * @param keyRelatives keyRelatives
+     * @param versionIds   versionIds
+     * @return list of pairs where a pair is (left: triple(keyRelative, versionId, metadata), right: throwable)
+     */
+    protected Single<List<Pair<Triple<String, String, Map<String, String>>, Throwable>>> getObjectsMetadata(
             S3TypeEnum s3TypeEnum,
             List<String> keyRelatives,
             List<String> versionIds) {
 
         if (keyRelatives.size() != versionIds.size()) {
-            contextLogger.debug("No of versionIds is not equal to the no of keyRelatives passes to getObjectsMetadata"
+            contextLogger.debug("No of versionIds is not equal to the no of keyRelatives passed to getObjectsMetadata"
                     + ", no of versionIds: {}, no of keyRelatives: {}", versionIds.size(), keyRelatives.size());
-            return Single.error(new BadRequestException("No of versionIds must be equal to no of keyRelatives passed"));
         }
 
         String bucket = getBucketByType(s3TypeEnum);
 
         List<Pair<String, String>> keyAndVersionPair = new ArrayList<>();
         IntStream.range(0, keyRelatives.size())
-                .forEach(idx -> keyAndVersionPair.add(Pair.of(keyRelatives.get(idx), versionIds.get(idx))));
+                .forEach(idx -> keyAndVersionPair.add(
+                        Pair.of(keyRelatives.get(idx), versionIds.size() > idx ? versionIds.get(idx) : null)
+                ));
 
-        return Observable.fromIterable(keyAndVersionPair)
-                .flatMap(pair -> {
-                    String keyRelative = pair.getLeft();
-                    String versionId = pair.getRight();
-                    String fullKey = generateKey(s3TypeEnum, keyRelative);
-                    return getObjectMetadata(bucket, fullKey, versionId)
-                            .map(metadataMap -> Triple.of(keyRelative, versionId, metadataMap))
-                            .toObservable();
-                }).toList();
+        return Observable.fromIterable(keyAndVersionPair).flatMap(pair -> {
+            String keyRelative = pair.getLeft();
+            String versionId = pair.getRight();
+            String fullKey = generateKey(s3TypeEnum, keyRelative);
+            return getObjectMetadata(bucket, fullKey, versionId)
+                    .map(metadataMap -> Pair.of(Triple.of(keyRelative, versionId, metadataMap),
+                            (Throwable) null))
+                    .onErrorResumeNext(e -> {
+                        contextLogger.debug("Error in getting metadata for s3Type: {} ,"
+                                        + "keyRelative: {}, versionId: {}, error: {}", s3TypeEnum, keyRelative,
+                                versionId, e.getMessage(), e);
+                        DnpException dnpEx;
+                        if (e instanceof NoSuchKeyException || e.getMessage().contains("NoSuchKeyException")) {
+                            dnpEx = keyRelativeNotFoundException(keyRelative);
+                        } else if (e.getMessage().contains("The specified version does not exist")) {
+                            dnpEx = versionIdNotFoundException(keyRelative, versionId);
+                        } else if (e.getMessage()
+                                .contains("The specified method is not allowed against this resource")) {
+                            dnpEx = new BadRequestException("The specified method is not allowed against this resource."
+                                    + " If you are trying to delete a deleteMarker, please use deleteObject API");
+                        } else {
+                            dnpEx = new BadRequestException(e.getMessage(), e);
+                        }
+                        return Single.just(Pair.of(Triple.of(keyRelative, versionId, null), dnpEx));
+                    })
+                    .toObservable();
+        }).toList();
+    }
+
+    /**
+     * get the latest versionId of an object
+     *
+     * @param s3TypeEnum  s3TypeEnum
+     * @param keyRelative keyRelative
+     * @return latest versionId of the object
+     */
+    protected Single<String> getLatestVersion(S3TypeEnum s3TypeEnum, String keyRelative) {
+        return listObjectVersionsInternal(s3TypeEnum, keyRelative, null, null, 1000)
+                .map(listObjectVersionsResponse -> {
+                    Optional<ObjectVersion> latestVersion = listObjectVersionsResponse.versions()
+                            .stream().findFirst();
+                    return latestVersion.map(ObjectVersion::versionId).orElse(null);
+                }).toSingle();
+    }
+
+    /**
+     * Check if a versionId is a deleteMarker
+     *
+     * @param s3TypeEnum  s3TypeEnum
+     * @param keyRelative keyRelative
+     * @param versionId   versionId
+     * @return Boolean indicating if the versionId is a deleteMarker
+     */
+    protected Single<Boolean> isADeleteMarker(S3TypeEnum s3TypeEnum, String keyRelative, String versionId) {
+        if (StringUtils.isNotEmpty(versionId)) {
+            return listObjectVersionsInternal(s3TypeEnum, keyRelative, null, null, 1000)
+                    .map(listObjectVersionsResponse -> {
+                        Optional<DeleteMarkerEntry> deleteMarker = listObjectVersionsResponse
+                                .deleteMarkers()
+                                .stream()
+                                .filter(deleteMarkerEntry -> deleteMarkerEntry.versionId()
+                                        .contains(versionId)).findFirst();
+                        return deleteMarker.isPresent();
+                    }).toSingle();
+        } else {
+            return Single.just(false);
+        }
     }
 
     /**
@@ -984,7 +1062,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         ListObjectVersionsRequest.Builder builder = ListObjectVersionsRequest.builder()
                 .bucket(getBucketByType(s3TypeEnum))
                 .prefix(generateKey(s3TypeEnum, keyRelative))
-                .delimiter(null)
                 .maxKeys(maxKeys);
 
         if (Objects.nonNull(keyMarker)) {
@@ -995,7 +1072,30 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             builder.versionIdMarker(versionIdMarker);
         }
 
-        return ScheduledRxUtils.maybeFromFuture(s3AsyncClient.listObjectVersions(builder.build()));
+        return ScheduledRxUtils.maybeFromFuture(s3AsyncClient.listObjectVersions(builder.build()))
+                .map(response -> {
+                    String fullKey = generateKey(s3TypeEnum, keyRelative);
+                    ListObjectVersionsResponse.Builder responseBuilder = response.toBuilder();
+                    // filter out rows only for the provided key relative
+                    List<ObjectVersion> versions = response.versions().stream()
+                            .filter(objectVersion -> {
+                                contextLogger.info("objectVersion: {}, equals: {}",
+                                        objectVersion.key(), objectVersion.key().equals(fullKey));
+                                return objectVersion.key().equals(fullKey);
+                            })
+                            .collect(Collectors.toList());
+                    List<DeleteMarkerEntry> deleteMarkers = response.deleteMarkers().stream()
+                            .filter(deleteMarker -> {
+                                contextLogger.info("deleteMarker: {}, equals: {}",
+                                        deleteMarker.key(), deleteMarker.key().equals(fullKey));
+                                return deleteMarker.key().equals(fullKey);
+                            })
+                            .collect(Collectors.toList());
+                    if (versions.size() < maxKeys) {
+                        responseBuilder.isTruncated(false);
+                    }
+                    return responseBuilder.versions(versions).deleteMarkers(deleteMarkers).build();
+                });
     }
 
     /**
@@ -1448,6 +1548,11 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         return new NotFoundException(String.format("keyRelative %s not found", keyRelative));
     }
 
+    protected NotFoundException versionIdNotFoundException(String keyRelative, String versionId) {
+        return new NotFoundException(String.format("versionId: %s not found for keyRelative: %s",
+                versionId, keyRelative));
+    }
+
     protected BadRequestException keyAlreadyExistsException(String keyRelative) {
         return new BadRequestException(String.format("keyRelative %s already exists", keyRelative));
     }
@@ -1524,7 +1629,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     + "Returning Maybe.empty()", s3Type, keyRelative, ex);
             return Maybe.empty();
         }
-        if (ex.getMessage().contains("Invalid version id specified")) {
+        if (ex.getMessage().contains("The specified version does not exist")
+                || ex.getMessage().contains("Invalid version id specified")) {
             contextLogger.debug("Trying to access s3Type: {}, keyRelative: {} : InvalidVersionId."
                     + "Returning Maybe.empty()", s3Type, keyRelative, ex);
             return Maybe.empty();
@@ -1532,5 +1638,28 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         contextLogger.debug("Trying to access s3Type: {}, keyRelative: {} : {}. "
                 + "Failing with BadRequestException", s3Type, keyRelative, ex.getClass().getSimpleName(), ex);
         return Maybe.error(new BadRequestException(ex.getMessage(), ex));
+    }
+
+    /**
+     * Internal method to handle S3 exceptions
+     *
+     * @param ex exception
+     * @return Single
+     */
+    protected Single handleExceptionSingle(Throwable ex, S3TypeEnum s3Type, String keyRelative, String versionId) {
+        if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
+            contextLogger.debug("Trying to access s3Type: {}, keyRelative: {} : NoSuchKeyException."
+                    + "Returning Maybe.empty()", s3Type, keyRelative, ex);
+            return Single.error(keyRelativeNotFoundException(keyRelative));
+        }
+        if (ex.getMessage().contains("The specified version does not exist")
+                || ex.getMessage().contains("Invalid version id specified")) {
+            contextLogger.debug("Trying to access s3Type: {}, keyRelative: {} : InvalidVersionId."
+                    + "Returning Maybe.empty()", s3Type, keyRelative, ex);
+            return Single.error(versionIdNotFoundException(keyRelative, versionId));
+        }
+        contextLogger.debug("Trying to access s3Type: {}, keyRelative: {} : {}. "
+                + "Failing with BadRequestException", s3Type, keyRelative, ex.getClass().getSimpleName(), ex);
+        return Single.error(new BadRequestException(ex.getMessage(), ex));
     }
 }

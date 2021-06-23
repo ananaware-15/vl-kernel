@@ -172,7 +172,7 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
 
         S3ClientRx cleanUpS3Client = createS3ClientsUnderTest(false, Sets.newHashSet());
         cleanUpS3Client.deleteObject(S3TypeEnum.DYNAMIC, testKey)
-                .test().awaitCount(1).assertValue(true);
+                .test().awaitCount(1).assertResult();
     }
 
     @Test
@@ -184,7 +184,7 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
         Assert.assertNull(testResult.getException());
 
         clientUnderTest.deleteObject(S3TypeEnum.DYNAMIC, testKey)
-                .test().awaitCount(1).assertValue(true);
+                .test().awaitCount(1).assertResult();
 
     }
 
@@ -199,7 +199,7 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
         Assert.assertNull(testResult.getException());
 
         clientUnderTest.deleteObject(S3TypeEnum.DYNAMIC, testKey)
-                .test().awaitCount(1).assertValue(true);
+                .test().awaitCount(1).assertResult();
     }
 
     private TestResult testPutAndGetModeledObject(S3ClientRx clientUnderTest, String testKey) {

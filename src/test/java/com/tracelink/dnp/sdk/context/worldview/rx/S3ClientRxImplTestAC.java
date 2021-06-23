@@ -42,6 +42,7 @@ import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.testcontainers.shaded.com.fasterxml.jackson.databind.JsonNode;
 import org.testcontainers.shaded.com.fasterxml.jackson.databind.ObjectMapper;
+import software.amazon.awssdk.services.s3.model.DeleteObjectsResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 
 import java.util.ArrayList;
@@ -52,6 +53,7 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 
 /**
@@ -114,7 +116,6 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
         Mockito.when(dnpPolicyClientRxImplMock.verify("worldview.presignedURLpolicy")).thenReturn(Single.just(true));
         Mockito.when(dnpPolicyClientRxImplMock.verify("policy that returns false")).thenReturn(Single.just(false));
         Mockito.when(dnpContextRxMock.policy()).thenReturn(dnpPolicyClientRxImplMock);
-
 
 
         boolean isLinkingOn = true;
@@ -198,6 +199,19 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 contextLogger,
                 moduleContext);
         clientUnderTest2 = PowerMockito.spy(client2);
+
+        PowerMockito.doAnswer(invocation -> false)
+                .when((BaseS3Client) clientUnderTest2, "hasAccess",
+                        anyString(), any(Map.class), anyBoolean());
+        PowerMockito.doAnswer(invocation -> false)
+                .when((BaseS3Client) clientUnderTest2, "hasAccess", anyString(), any());
+
+        PowerMockito.doAnswer(invocation -> Single.just(false))
+                .when((BaseS3Client) clientUnderTest2, "hasAccess",
+                        any(S3TypeEnum.class), anyString(), anyBoolean());
+        PowerMockito.doAnswer(invocation -> Single.just(false))
+                .when((BaseS3Client) clientUnderTest2, "hasAccess",
+                        any(S3TypeEnum.class), anyString(), anyString(), anyBoolean());
 
         PowerMockito.doAnswer(invocation -> {
             TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
@@ -625,7 +639,6 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out2[0]);          // expecting delete result
-        Assert.assertTrue((Boolean) out2[0]);   // result should be true
         Assert.assertNull(err2[0]);
 
         // try to get the deleted object -> should fail (not found)
@@ -727,7 +740,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out2[0]);                              // expecting delete result
-        Assert.assertEquals(((List) out2[0]).size(), 10);   // expecting no. of deleted keys to be 10
+        Assert.assertEquals(((DeleteObjectsResponse) out2[0]).deleted().size(), 10);   // expecting no. of deleted keys to be 10
         Assert.assertNull(err2[0]);
 
         // try to get a deleted object - should fail (not found)
@@ -781,7 +794,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out5[0]);                              // expecting delete result
-        Assert.assertEquals(((List) out5[0]).size(), 10);   // expecting no. of deleted keys to be 10
+        Assert.assertEquals(((DeleteObjectsResponse) out5[0]).deleted().size(), 10);   // expecting no. of deleted keys to be 10
         Assert.assertNull(err5[0]);
 
         // try to get a deleted object - should fail (not found)
@@ -843,7 +856,8 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out2[0]);                              // expecting delete result
-        Assert.assertEquals(((List) out2[0]).size(), 0);   // expecting no. of deleted keys to be 0
+        Assert.assertEquals(((DeleteObjectsResponse) out2[0]).deleted().size(), 0);   // expecting no. of deleted keys to be 0
+        Assert.assertEquals(((DeleteObjectsResponse) out2[0]).errors().size(), 10);   // expecting no. of deleted keys to be 0
         Assert.assertNull(err2[0]);
 
         // put 10 modeled test objects
@@ -876,7 +890,8 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 })
                 .test().awaitCount(1);
         Assert.assertNotNull(out4[0]);                              // expecting delete result
-        Assert.assertEquals(((List) out4[0]).size(), 0);   // expecting no. of deleted keys to be 0
+        Assert.assertEquals(0, ((DeleteObjectsResponse) out4[0]).deleted().size());   // expecting no. of deleted keys to be 0
+        Assert.assertEquals(10, ((DeleteObjectsResponse) out4[0]).errors().size());
         Assert.assertNull(err4[0]);
     }
 

@@ -381,9 +381,6 @@ public class TLDBWorkflowHelper {
 
         return JsonObject.fromJson(json).toSingle()
                 .flatMap(newObject -> workflowExistsInRedis(context, redisClient, newObject)
-                        .flatMap(workflowVersionRedisMap -> Single.just(workflowVersionRedisMap
-                                .get(context.headers().event().contextualOwner() + ":"
-                                        + newObject.getString(JsonAttributes.OBJECT_TYPE))))
                         .flatMap(workflowVersion -> StringUtils.isEmpty(workflowVersion)
                                 ? Single.just(json) : populateFirstTransition(json, newObject, context, condition)));
     }
@@ -392,14 +389,17 @@ public class TLDBWorkflowHelper {
      * Checks if redis is in the process of being rebuilt.
      * True is redis is in the process of being rebuilt, false otherwise.
      *
+     *
+     * @param workflowVersionKey      Key for getting the workflow version from the map
      * @param workflowVersionRedisMap map of values we got back from reading the workflow version and redisRebuildFlag
-     * @return Return the workflow version redis map or throw an error because workflow processing is suspended.
+     * @return Return the workflow version from the redis map or throw ex workflow processing is suspended.
      */
-    private static Single<Map<String, String>> checkRebuildFlag(Map<String, String> workflowVersionRedisMap) {
+    private static Single<String> checkRebuildFlag(String workflowVersionKey,
+                                                                Map<String, String> workflowVersionRedisMap) {
         return StringUtils.equals(workflowVersionRedisMap.get(REDIS_REBUILD_FLAG), "true")
                 || workflowVersionRedisMap.get(REDIS_REBUILD_FLAG).isEmpty()
                 ? Single.error(new ServiceTemporaryUnavailableException("Workflow Processing Suspended"))
-                : Single.just(workflowVersionRedisMap);
+                : Single.just(workflowVersionRedisMap.get(workflowVersionKey));
     }
 
     /**
@@ -410,7 +410,7 @@ public class TLDBWorkflowHelper {
      * @param newObject   - new object
      * @return workflow version id
      */
-    private static Single<Map<String, String>> workflowExistsInRedis(DnpContextRx context,
+    private static Single<String> workflowExistsInRedis(DnpContextRx context,
                                                                      RedisClient redisClient,
                                                                      JsonObject newObject) {
         context.log().debug("Searching for workflow version in cache for: "
@@ -420,12 +420,12 @@ public class TLDBWorkflowHelper {
                 .getString(JsonAttributes.OBJECT_TYPE);
         return redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_VERSION_HASH,
                 List.of(workflowVersionKey, REDIS_REBUILD_FLAG))
-                .flatMap(workflowVersionRedisMap -> checkRebuildFlag(workflowVersionRedisMap))
+                .flatMap(workflowVersionRedisMap -> checkRebuildFlag(workflowVersionKey, workflowVersionRedisMap))
                 .onErrorResumeNext(err -> {
                     if (err instanceof KeyNotFoundException) {
                         context.log().debug("Workflow not found in cache, skipping workflow processing for: "
                                 + workflowVersionKey);
-                        return Single.just(Map.of("", ""));
+                        return Single.just("");
                     } else {
                         context.log().error("Failed to get workflow version for: " + workflowVersionKey
                                 + " Suspending workflow processing while cache is rebuilt");
@@ -434,9 +434,6 @@ public class TLDBWorkflowHelper {
                                         buildCacheRebuildMessage(
                                                 com.tracelink.dnp.pojos.workflowmanager.rebuildcachemessagev1.Data
                                                         .RebuildType.WORKFLOW_VERSION))
-                                .doOnComplete(() -> Single
-                                        .error(new ServiceTemporaryUnavailableException("Workflow Processing Suspended",
-                                                err)))
                                 .andThen(Single.error(
                                         new ServiceTemporaryUnavailableException("Workflow Processing Suspended",
                                                 err)));

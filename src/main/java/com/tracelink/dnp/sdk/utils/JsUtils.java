@@ -5,19 +5,22 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.js.JsError;
 import com.tracelink.dnp.sdk.graal.GraalContext;
+import com.tracelink.dnp.sdk.graal.GraalSource;
 import com.tracelink.dnp.sdk.models.js.OpusModuleDefinition;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Yaml;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.graalvm.polyglot.Source;
 import org.graalvm.polyglot.Value;
+import org.graalvm.polyglot.proxy.ProxyObject;
 
 import java.io.File;
 import java.nio.charset.Charset;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -30,6 +33,7 @@ public class JsUtils {
     public static final String LANG = "js";
     public static final String CODE_NAME = "TL_JS_SOURCE_CODE";
     public static String JS_DIRECTORY = EnvironmentUtils.getValue("JS_DIRECTORY", "./build/output/js");
+    private static final AtomicLong ERROR_COUNT = new AtomicLong(0L);
 
     // Source code template for creating an Error using the Tracelink common library errors
     private static final String SOURCE_TEMPLATE = ""
@@ -77,12 +81,14 @@ public class JsUtils {
      * @param funcName   - Function name of the entry point in the source code
      * @return a Source object containing the javascript code.
      */
-    public static Source toUncachedSource(String sourceCode, String funcName) {
+    public static GraalSource toUncachedSource(String sourceCode, String funcName) {
         var code = adaptSource(sourceCode, Collections.singletonList(funcName)).orElse("");
-        return Source.newBuilder(JsUtils.LANG, code, CODE_NAME)
-                .cached(false)
-                .internal(true)
-                .buildLiteral();
+        return GraalSource.builder()
+                .withName(CODE_NAME)
+                .withCharacters(code)
+                .withCached(false)
+                .withInternal(true)
+                .build();
     }
 
     /**
@@ -144,7 +150,7 @@ public class JsUtils {
                     .replaceAll("#MESSAGE#", jsError.getMessage())
                     .replace("#STACK#", jsError.getStack());
 
-            Source source = toUncachedSource(sourceCode, "createError");
+            GraalSource source = toUncachedSource(sourceCode, "createError");
             Value mainFile = context.eval(source);
             value = mainFile.getMember("createError").execute();
         } catch (Exception exception) {
@@ -152,12 +158,26 @@ public class JsUtils {
 
             // Most likely failed because '@tracelink/lib-commons/errors' was not found,
             // so instead create a generic Error
+            String varname = "err" + ERROR_COUNT.incrementAndGet();
             String errSource = ERROR_TEMPLATE
+                    .replaceAll("err", varname)
                     .replace("#NAME#", ex.getClass().getName())
                     .replaceAll("#MESSAGE#", jsError.getMessage())
                     .replace("#STACK#", jsError.getStack());
 
-            value = context.getContext().eval(JsUtils.LANG, errSource);
+            try {
+                value = context.getContext().eval(JsUtils.LANG, errSource);
+            } catch (Exception exception2) {
+                logger.warn("Failed to create JS Error", exception2);
+
+                // Creating a JS Error failed too - just create a generic object
+                Map<String, Object> map = Map.of(
+                        "name", ex.getClass().getName(),
+                        "message", jsError.getMessage(),
+                        "stack", jsError.getStack());
+
+                value = Value.asValue(ProxyObject.fromMap(map));
+            }
         }
 
         return value;

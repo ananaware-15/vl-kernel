@@ -4,7 +4,6 @@ import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.utils.TestUtils;
-import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.Handler;
 import io.vertx.core.Vertx;
@@ -27,6 +26,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Collections;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -45,6 +45,7 @@ public class FileMonitorTest {
     private static final Path targetDirectory = Paths.get("target/unit-test/FileMonitorTest").toAbsolutePath();
 
     private final long timerId = 12345L;
+    private final AtomicInteger triggerCount = new AtomicInteger();
     private Handler<Long> fileMonitorPoller;
     private Path filePath;
     private FileMonitor fileMonitor;
@@ -62,6 +63,7 @@ public class FileMonitorTest {
     @Before
     public void beforeEach() throws Throwable {
         TestUtils.setupThreading();
+        triggerCount.set(0);
 
         // Setup mocks
         Vertx vertx = PowerMockito.mock(Vertx.class);
@@ -83,6 +85,11 @@ public class FileMonitorTest {
         Files.createFile(filePath);
         Files.writeString(filePath, "Hello from FileMonitorTest");
 
+        // Setup JsEntity
+        JsEntity jsEntity = new FileMonitorJsEntity(filePath.normalize().toString(), triggerCount);
+        JsEntitySet jsEntities = new JsEntitySet();
+        jsEntities.add(jsEntity);
+
         // Init monitor
         ModuleContext moduleContext = ModuleContext.builder().withDeployedAt(targetDirectory.toString()).build();
         ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
@@ -90,6 +97,7 @@ public class FileMonitorTest {
                 .withVertx(vertx)
                 .withRootDirectory(moduleContext.getDeployedAt())
                 .withLogger(logger)
+                .withJsEntities(jsEntities)
                 .build()
                 .orElseThrow(ex -> ex);
 
@@ -104,10 +112,6 @@ public class FileMonitorTest {
     @Test
     public void testNotify() throws IOException {
 
-        // Setup notification
-        AtomicInteger triggerCount = new AtomicInteger();
-        fileMonitor.notifyOnUpdate(filePath.toString(), triggerCount::incrementAndGet);
-
         // Update file
         Files.writeString(filePath, "Another hello");
 
@@ -121,10 +125,6 @@ public class FileMonitorTest {
     @Test
     public void testMultipleUpdates() throws IOException {
 
-        // Setup notification
-        AtomicInteger triggerCount = new AtomicInteger();
-        fileMonitor.notifyOnUpdate(filePath.toString(), triggerCount::incrementAndGet);
-
         // Update file
         Files.writeString(filePath, "Another hello");
 
@@ -137,15 +137,32 @@ public class FileMonitorTest {
         // Manually trigger (this will pick up the update
         triggerVertxPeriodic();
 
-
         // Verify callback was invoked
         assertThat(triggerCount.get(), is(2));
     }
 
     private void triggerVertxPeriodic() {
-        // Need to manually wait 2 seconds for the WatchService to poll
         Optional.ofNullable(fileMonitorPoller)
                 .ifPresent(poller -> poller.handle(0L));
-        Try.run(() -> Thread.sleep(100));
+        TestUtils.sleep(100);
+    }
+
+    private static class FileMonitorJsEntity extends JsEntity {
+
+        private final String sourceCodeLocation;
+        private final AtomicInteger triggerCount;
+
+        FileMonitorJsEntity(String sourceCodeLocation, AtomicInteger triggerCount) {
+            super(sourceCodeLocation, Collections.emptyList(), null);
+            this.sourceCodeLocation = sourceCodeLocation;
+            this.triggerCount = triggerCount;
+        }
+
+        @Override
+        public void onFileChange(String name) {
+            if (name.equals(sourceCodeLocation)) {
+                triggerCount.incrementAndGet();
+            }
+        }
     }
 }

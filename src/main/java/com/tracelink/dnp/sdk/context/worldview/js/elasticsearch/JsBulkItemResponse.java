@@ -13,6 +13,7 @@ public class JsBulkItemResponse {
     private DocWriteRequest.OpType opType;
     private String id;
     private RestStatus failureRestStatus;
+    private String failureMessage;
     private DocWriteResponse.Result responseResult;
 
     /**
@@ -30,7 +31,9 @@ public class JsBulkItemResponse {
                 .withResponseResult(bulkItemResponse.getResponse() == null
                         ? null : bulkItemResponse.getResponse().getResult())
                 .withFailureStatus(bulkItemResponse.getFailure() == null
-                        ? null : bulkItemResponse.getFailure().getStatus());
+                        ? null : bulkItemResponse.getFailure().getStatus())
+                .withFailureMessage(bulkItemResponse.getFailure() == null
+                        ? null : bulkItemResponse.getFailure().getMessage());
     }
 
     @JsonProperty("index")
@@ -100,6 +103,20 @@ public class JsBulkItemResponse {
 
     public JsBulkItemResponse withFailureStatus(RestStatus failureRestStatus) {
         this.failureRestStatus = failureRestStatus;
+        return this;
+    }
+
+    @JsonProperty("failureMessage")
+    public String getFailureMessage() {
+        return failureMessage;
+    }
+
+    public void setFailureMessage(String failureMessage) {
+        this.failureMessage = failureMessage;
+    }
+
+    public JsBulkItemResponse withFailureMessage(String failureMessage) {
+        this.failureMessage = failureMessage;
         return this;
     }
 

@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.health.check;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import io.vertx.core.Handler;
 import io.vertx.core.Promise;
 import io.vertx.core.Vertx;
@@ -18,16 +19,22 @@ import java.util.stream.Collectors;
 
 public class ApplicationHealthCheck {
     private static ApplicationHealthCheck INSTANCE;
+    private final ContextLogger logger;
     private final Map<Integer, HealthCheck<?>> healthChecksMap = Maps.newHashMap();
     private final HealthCheck<Boolean> appAndModulesHealthChecksManager;
     private final HealthCheck<Boolean> appHealthChecksManager;
     private static final List<Integer> APP_HEALTH_CHECKS_IDS = Lists.newArrayList(TldbHealthCheck.NAME.hashCode());
 
-    private ApplicationHealthCheck(Vertx vertx, Long aggregateChecksUpdateFrequency) {
+    private ApplicationHealthCheck(Vertx vertx,
+                                   ContextLogger logger,
+                                   Long aggregateChecksUpdateFrequency) {
+        this.logger = logger;
+
         HealthCheck.HealthCheckConfigs<?> appAndModulesHealthCheckConfigs = new HealthCheck.HealthCheckConfigs<>()
                 .withName("GeneralHealthCheck")
                 .withVertx(vertx)
                 .withMillisecondsFrequency(aggregateChecksUpdateFrequency);
+
         appAndModulesHealthChecksManager = new HealthCheck<>(appAndModulesHealthCheckConfigs) {
             @Override
             protected Handler<Promise<Boolean>> getCheckCommand() {
@@ -45,7 +52,8 @@ public class ApplicationHealthCheck {
                 };
             }
         };
-        //verifying health checks every second
+
+        // verifying health checks every second
         appAndModulesHealthChecksManager.start();
 
         HealthCheck.HealthCheckConfigs<?> appHealthCheckConfigs = new HealthCheck.HealthCheckConfigs<>()
@@ -71,19 +79,23 @@ public class ApplicationHealthCheck {
                 };
             }
         };
-        //verifying health checks every second
+
+        // verifying health checks every second
         appHealthChecksManager.start();
     }
 
     /**
      * @param vertx                          the core vertex.
+     * @param logger                         context logger
      * @param aggregateChecksUpdateFrequency the frequency in millisecond at which the aggregated health check
      *                                       is performed. Note that each HealthCheck registered with this class runs
      *                                       on its own timer with its own frequency interval.
      */
-    public static synchronized void init(Vertx vertx, Long aggregateChecksUpdateFrequency) {
+    public static synchronized void init(Vertx vertx,
+                                         ContextLogger logger,
+                                         Long aggregateChecksUpdateFrequency) {
         if (Objects.isNull(INSTANCE)) {
-            INSTANCE = new ApplicationHealthCheck(vertx, aggregateChecksUpdateFrequency);
+            INSTANCE = new ApplicationHealthCheck(vertx, logger, aggregateChecksUpdateFrequency);
         }
     }
 
@@ -170,10 +182,14 @@ public class ApplicationHealthCheck {
         if (Objects.isNull(INSTANCE)) {
             throw new IllegalStateException("The ApplicationHealthCheck has not been initialized yet");
         }
+
         var newHealthChecks = Lists.newArrayList(healthChecks);
         newHealthChecks.removeIf(INSTANCE.healthChecksMap.values()::contains);
         newHealthChecks.forEach(hCheck -> INSTANCE.healthChecksMap.put(hCheck.id, hCheck));
-        newHealthChecks.forEach(HealthCheck::start);
+        newHealthChecks.forEach(hCheck -> {
+            hCheck.start();
+            INSTANCE.logger.info("Started application health check [{}]", hCheck.name);
+        });
     }
 
     /**
@@ -184,9 +200,13 @@ public class ApplicationHealthCheck {
         if (Objects.isNull((INSTANCE))) {
             throw new IllegalStateException("The ApplicationHealthCheck has not been initialized yet");
         }
+
         var healthChecksToRemove = Lists.newArrayList(healthChecks);
         healthChecksToRemove.forEach(hCheck -> INSTANCE.healthChecksMap.remove(hCheck.id));
-        healthChecksToRemove.forEach(HealthCheck::stop);
+        healthChecksToRemove.forEach(hCheck -> {
+            hCheck.stop();
+            INSTANCE.logger.info("Stopped application health check [{}]", hCheck.name);
+        });
     }
 
     private static JsonObject getAppHealthCheckStatusJson(JsonObject healthCheckStatuses) {

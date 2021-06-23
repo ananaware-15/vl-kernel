@@ -38,6 +38,7 @@ import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryInternal;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryInternal;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackInternal;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
+import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -195,7 +196,7 @@ public class MPFS3HelperTest {
                 Single.just(Pair.of(new DNPMessageHeaderInternal(), PREFIX)));
 
         contextReqs = new MPFContextReqsCarrier(mock(VaultKeyLoader.class), prefixLookupManager,
-                mock(PolicyVerifier.class));
+                mock(PolicyVerifier.class), ContextPoolHelper::getGraalContextPoolForHandler);
 
         contextMaybe = Maybe.fromSingle(Single.just(contextMock));
 

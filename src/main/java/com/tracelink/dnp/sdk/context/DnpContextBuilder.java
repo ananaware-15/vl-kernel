@@ -1,6 +1,6 @@
 package com.tracelink.dnp.sdk.context;
 
-import com.tracelink.dnp.api.context.PrefixLookupManager;
+import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
@@ -10,12 +10,17 @@ import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
+import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
+import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
+import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
+import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
@@ -26,7 +31,14 @@ import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.builder.EqualsBuilder;
 import org.apache.commons.lang3.builder.HashCodeBuilder;
 
+import java.io.PrintWriter;
+import java.io.StringWriter;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+
+import static com.tracelink.dnp.sdk.utils.TitleBanner.logAlert;
 
 @SuppressWarnings("rawtypes")
 public class DnpContextBuilder {
@@ -40,6 +52,7 @@ public class DnpContextBuilder {
     private Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
     private Vertx vertx;
     private MPFContext mpfContext;
+    private java.util.function.Function<String, GenericReferencedObjectPool<GraalContext>> jsContextPoolSupplier;
     private RedisClient redisClient;
     private PrefixLookupManagerVertex prefixLookupManager;
     private PolicyVerifier policyVerifier;
@@ -94,25 +107,6 @@ public class DnpContextBuilder {
 
     private DnpContextBuilder(BuilderType builderType) {
         this.builderType = builderType;
-    }
-
-    /**
-     * Make a copy of the builder.
-     *
-     * @return Builder copy
-     */
-    public DnpContextBuilder copy() {
-        return new DnpContextBuilder(builderType)
-                .withConfig(getConfig())
-                .withHeader(getHeader())
-                .withLogger(getLogger())
-                .withModuleContext(getModuleContext())
-                .withVertx(getVertx())
-                .withVaultKeyLoader(getVaultKeyLoader())
-                .withMemcachedClientDelegateMap(getMemcachedClientDelegateMap())
-                .withMpfContext(getMpfContext())
-                .withPrefixLookupManager(getPrefixLookupManager())
-                .withPolicyVerifier(getPolicyVerifier());
     }
 
     public JsonObject getConfig() {
@@ -195,6 +189,16 @@ public class DnpContextBuilder {
         return this;
     }
 
+    public DnpContextBuilder withJsContextPoolSupplier(
+            java.util.function.Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
+        this.jsContextPoolSupplier = poolSupplier;
+        return this;
+    }
+
+    public java.util.function.Function<String, GenericReferencedObjectPool<GraalContext>> getJsContextPoolSupplier() {
+        return jsContextPoolSupplier;
+    }
+
     public RedisClient getRedisClient() {
         return redisClient;
     }
@@ -246,6 +250,7 @@ public class DnpContextBuilder {
      * @return Instance of DnpContextRx
      */
     public Maybe<TLContext> buildRx() {
+        verify();
         return new DnpContextRxImpl(this)
                 .initialize(this)
                 .map(TLContext.class::cast)
@@ -259,6 +264,7 @@ public class DnpContextBuilder {
      * @return Instance of DnpContext
      */
     public Maybe<TLContext> buildNonRx() {
+        verify();
         return new DnpContextImpl(this)
                 .initialize(this)
                 .map(TLContext.class::cast)
@@ -272,6 +278,7 @@ public class DnpContextBuilder {
      * @return Instance of DnpContextJs
      */
     public Maybe<TLContext> buildJs() {
+        verify();
         return new DnpContextRxImpl(this)
                 .initialize(this)
                 .map(ctx -> new DnpContextJs(ctx, moduleContext))
@@ -329,5 +336,67 @@ public class DnpContextBuilder {
                 .append(prefixLookupManager)
                 .append(policyVerifier)
                 .toHashCode();
+    }
+
+    private void verify() {
+        List<String> missing = Lists.newArrayList();
+
+        // Common requires
+        if (Objects.isNull(config)) {
+            missing.add("config");
+        }
+        if (Objects.isNull(header)) {
+            missing.add("header");
+        }
+        if (Objects.isNull(logger)) {
+            missing.add("logger");
+        }
+        if (Objects.isNull(moduleContext)) {
+            missing.add("moduleContext");
+        }
+        if (Objects.isNull(vaultKeyLoader)) {
+            missing.add("vaultKeyLoader");
+        }
+        if (Objects.isNull(memcachedClientDelegateMap)) {
+            missing.add("memcachedClientDelegateMap");
+        }
+        if (Objects.isNull(vertx)) {
+            missing.add("vertx");
+        }
+        if (Objects.isNull(redisClient)) {
+            missing.add("redisClient");
+        }
+        if (Objects.isNull(policyVerifier)) {
+            missing.add("policyVerifier");
+        }
+
+        // Require prefix lookup manager if not running locally
+        if (!PropertiesUtils.isLocal() && Objects.isNull(prefixLookupManager)) {
+            missing.add("prefixLookupManager");
+        }
+
+        // Require JS context pool supplier for RX and JS contexts
+        if ((builderType != BuilderType.NON_RX) && Objects.isNull(jsContextPoolSupplier)) {
+            missing.add("jsContextPoolSupplier");
+        }
+
+        if (!missing.isEmpty()) {
+            ContextLogger contextLogger = Optional.ofNullable(logger)
+                    .orElse(DnpLoggerFactory.builder().createLogger(getClass()));
+
+            Exception ex = new IllegalArgumentException("DNP Context Builder missing required: " + missing);
+
+            Try.run(() -> {
+                try (StringWriter stringWriter = new StringWriter()) {
+                    try (PrintWriter printWriter = new PrintWriter(stringWriter)) {
+                        ex.printStackTrace(printWriter);
+                        printWriter.flush();
+
+                        String message = "Creating possibly invalid DNP " + builderType + " context: " + stringWriter;
+                        logAlert(contextLogger, message);
+                    }
+                }
+            });
+        }
     }
 }

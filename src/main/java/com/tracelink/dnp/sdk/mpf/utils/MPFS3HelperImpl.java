@@ -22,6 +22,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.MessageInternal;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
@@ -179,6 +180,16 @@ public class MPFS3HelperImpl implements MPFS3Helper {
             @Override
             public Single<Boolean> verify(String policyName, com.tracelink.dnp.utils.parser.JsonObject jsonObject) {
                 return Single.just(false);
+            }
+
+            @Override
+            public Single<JsonObject> evaluate(String policyName) {
+                return Single.just(new JsonObject());
+            }
+
+            @Override
+            public Single<JsonObject> evaluate(String policyName, JsonObject data) {
+                return Single.just(new JsonObject());
             }
         };
     }

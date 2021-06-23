@@ -25,6 +25,7 @@ import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.Data;
 import com.tracelink.dnp.pojos.common.transitionresponsev1.CommonTransitionResponseV1;
+import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
 import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsresponsev1.GetNextWorkflowStateTransitionResponseData;
 import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsresponsev1.NextTransition;
 import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsresponsev1.WorkflowManagerGetNextWorkflowStateTransitionsResponseV1;
@@ -35,7 +36,7 @@ import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsv1.WorkflowMa
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1.CodeSnippetTypeDefinition;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1.GetTransitionConditionsResponseData;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1.WorkflowManagerGetTransitionConditionsResponseV1;
-import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv1.WorkflowManagerGetTransitionConditionsV1;
+import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.WorkflowManagerGetTransitionConditionsV2;
 import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.WorkflowManagerReadWorkflowVersionResponseV1;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -48,6 +49,7 @@ import com.tracelink.dnp.sdk.database.worldview.util.TLDBProcessorChainRxBase;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.api.TLDatabaseRx;
@@ -64,6 +66,7 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -130,6 +133,7 @@ public class TLDBClientRxPositiveTest {
     private DnpContextRx dnpContext = spy(DnpContextRx.class);
     private MemcachedClientRx memcachedClient = Mockito.mock(MemcachedClientRx.class);
     private SolutionClient solutionClient = spy(SolutionClient.class);
+    private RedisClient redisClient = mock(RedisClient.class);
 
     @Before
     public void before() throws Exception {
@@ -166,6 +170,8 @@ public class TLDBClientRxPositiveTest {
         ConfigurationClient mockedConfigurationClient = mock(ConfigurationClient.class);
         when(mockedConfigurationClient.getValue(anyString(), any(), any())).thenReturn(true);
         when(dnpContext.configuration()).thenReturn(mockedConfigurationClient);
+        when(redisClient.rxGetHashFieldValue(anyString(), anyString())).thenReturn(Single.just("mockWorkflowVersionId"));
+        Whitebox.setInternalState(clientRx, "redisClient", redisClient);
 
         doReturn(Single.just(new PipelineRequestContextPack()))
                 .when(clientRx)
@@ -212,7 +218,7 @@ public class TLDBClientRxPositiveTest {
                 any(WorkflowManagerGetNextWorkflowStateTransitionsV2.class),
                 eq(WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class))).thenReturn(mockGetNextState());
         when(dnpContext.transport().events().send(anyString(), anyString(),
-                any(WorkflowManagerGetTransitionConditionsV1.class),
+                any(WorkflowManagerGetTransitionConditionsV2.class),
                 eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
         when(dnpContext.transport().events().send(anyString(), anyString(),
                 any(WorkflowManagerGetTransitionActionsV1.class),
@@ -226,11 +232,18 @@ public class TLDBClientRxPositiveTest {
         assertEquals(expectedResult, actualResult);
 
         verify(dnpContext.transport().events(), never()).send(anyString(), any(), eq(CommonConditionResponseV1.class));
-        verify(dnpContext.transport().events(), times(1))
-                .sendTransition(any());
+        verify(dnpContext.transport().events(), times(1)).sendTransition(any());
         String writeJson = JsonObject.fromJson(TLDBTestUtils.jsonWithState("TestSecondState", "newSub"))
                 .get().toString();
         verify(delegator, times(1)).insertOne(eq(writeJson), any());
+        ArgumentCaptor<CommonTransitionV1> argument = ArgumentCaptor.forClass(CommonTransitionV1.class);
+        verify(dnpContext.transport().events()).sendTransition(argument.capture());
+        assertNull(argument.getValue().getData().getFromState().getSubState());
+        assertEquals("newSub", argument.getValue().getData().getToState().getSubState());
+
+        verify(dnpContext.javaScript()).execute(anyString(), anyString(), any(), argument.capture());
+        assertNull(argument.getValue().getData().getFromState().getSubState());
+        assertEquals("newSub", argument.getValue().getData().getToState().getSubState());
     }
 
     @Test
@@ -262,8 +275,7 @@ public class TLDBClientRxPositiveTest {
 
         assertEquals(expectedResult, writeResult);
 
-        verify(dnpContext.transport().events(),
-                never()).sendCondition(any());
+        verify(dnpContext.transport().events(), never()).sendCondition(any());
     }
 
     @Test
@@ -310,7 +322,7 @@ public class TLDBClientRxPositiveTest {
                 any(WorkflowManagerGetNextWorkflowStateTransitionsV2.class),
                 eq(WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class))).thenReturn(mockGetNextState());
         when(dnpContext.transport().events().send(anyString(), anyString(),
-                any(WorkflowManagerGetTransitionConditionsV1.class),
+                any(WorkflowManagerGetTransitionConditionsV2.class),
                 eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
         when(dnpContext.transport().events().send(anyString(), anyString(),
                 any(WorkflowManagerGetTransitionActionsV1.class),

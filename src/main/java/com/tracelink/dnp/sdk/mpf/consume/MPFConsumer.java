@@ -14,6 +14,7 @@ import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
+import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
@@ -33,6 +34,7 @@ import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.kafka.client.config.TLKafkaConsumerConfig;
 import com.tracelink.kafka.client.config.TLKafkaProducerConfig;
 import io.reactivex.Completable;
@@ -66,7 +68,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 public class MPFConsumer {
 
     private final Vertx vertx;
-    private final ModuleContext moduleContext;
+    private ModuleContext moduleContext;
     private final ContextLogger contextLogger;
     private final MPFConsumerConfig config;
     private final PrefixLookupManagerVertex prefixLookupManager;
@@ -108,6 +110,8 @@ public class MPFConsumer {
         this.mpfs3Helper = new MPFS3HelperImpl(contextLogger, moduleContext, vertx);
         this.errorMessageType = MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName());
         this.contextReqs = contextReqs;
+
+        ModuleConfigMonitor.register(moduleContext, this::onConfigChange);
     }
 
     /**
@@ -124,6 +128,17 @@ public class MPFConsumer {
                         createKafkaConsumer(bootstrapServerAddress)
                                 .andThen(createKafkaProducer(bootstrapServerAddress))
                 );
+    }
+
+    protected Completable onConfigChange(Map<String, Object> configMap) {
+        return Completable.fromAction(() -> {
+            contextLogger.info("{} onConfigChange : new  : {}", this.getClass().getName(),
+                    io.vertx.core.json.Json.encode(configMap));
+            contextLogger.info("{} onConfigChange : prev : {}", this.getClass().getName(),
+                    io.vertx.core.json.Json.encode(moduleContext.getConfigMap()));
+
+            this.moduleContext = ModuleContext.builder(this.moduleContext).withConfigMap(configMap).build();
+        });
     }
 
     private Completable createKafkaConsumer(String bootstrapServerAddress) {

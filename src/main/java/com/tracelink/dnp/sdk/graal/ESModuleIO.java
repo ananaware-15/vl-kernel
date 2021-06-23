@@ -16,15 +16,11 @@
 
 package com.tracelink.dnp.sdk.graal;
 
-import com.google.common.io.CharSource;
-import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.utils.CaseUtils;
+import com.google.common.collect.Sets;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.Handler;
 import io.vertx.core.buffer.Buffer;
-import io.vertx.core.file.FileSystem;
 import org.apache.commons.io.FileUtils;
-import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.graalvm.polyglot.HostAccess;
@@ -39,6 +35,7 @@ import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.regex.Matcher;
@@ -201,34 +198,32 @@ public class ESModuleIO {
         }
     }
 
-//    private final FileSystem fs;
     private final String rootDirectory;
     private String workingDirectory;
+    private String additionalModuleLoadDirectory;
+    private Set<String> importedFiles = Sets.newHashSet();
 
     /**
      * Construct ESModuleIO.
      *
-     * @param vertx         - Vertx instance
      * @param rootDirectory - Root directory
      */
-    public ESModuleIO(GraalVertx vertx, String rootDirectory) {
-        this(vertx.getDelegate().getDelegate().fileSystem(), rootDirectory);
-    }
-
-    /**
-     * Construct ESModuleIO.
-     *
-     * @param fileSystem    - File system
-     * @param rootDirectory - Root directory
-     */
-    ESModuleIO(FileSystem fileSystem, String rootDirectory) {
-//        this.fs = fileSystem;
+    public ESModuleIO(String rootDirectory) {
         this.rootDirectory = rootDirectory;
         this.workingDirectory = rootDirectory;
+        this.additionalModuleLoadDirectory = rootDirectory;
     }
 
     public void setCwd(String workingDirectory) {
         this.workingDirectory = workingDirectory;
+    }
+
+    public void setAdditionalModuleLoadDirectory(String additionalModuleLoadDirectory) {
+        this.additionalModuleLoadDirectory = additionalModuleLoadDirectory;
+    }
+
+    public void setImportedFiles(Set<String> importedFiles) {
+        this.importedFiles = importedFiles;
     }
 
     @HostAccess.Export
@@ -239,6 +234,11 @@ public class ESModuleIO {
     @HostAccess.Export
     public String getRootDirectory() {
         return rootDirectory;
+    }
+
+    @HostAccess.Export
+    public String getAdditionalModuleLoadDirectory() {
+        return additionalModuleLoadDirectory;
     }
 
     @HostAccess.Export
@@ -400,31 +400,32 @@ public class ESModuleIO {
      */
     @HostAccess.Export
     public String readFile(URI uri, boolean main) throws IOException {
-        Buffer buffer;
-
+        String filename;
         switch (uri.getScheme()) {
             case "jar":
-                buffer = Buffer.buffer(
-                        FileUtils.readFileToString(new File(uri.getPath().substring(1)), Charset.defaultCharset())
-                );
+                filename = uri.getPath().substring(1);
                 break;
+
             case "file":
                 if (!(exists(uri) && checkFileToLoadInRoot(uri))) {
                     String relative = Path.of(getCwd()).relativize(Path.of(uri)).toString();
                     throw new IOException("File not found: [" + relative + "]");
                 }
 
-                buffer = Buffer.buffer(
-                        FileUtils.readFileToString(new File(uri.getPath()), Charset.defaultCharset())
-                );
+                filename = uri.getPath();
                 break;
+
             default:
                 throw new IOException("Cannot handle scheme [" + uri.getScheme() + "]");
         }
 
-        if (buffer == null) {
-            throw new IOException("File not found: [" + uri + "]");
+        File file = new File(filename);
+        if (!file.exists()) {
+            throw new IOException("File not found: [" + filename + "]");
         }
+
+        Buffer buffer = Buffer.buffer(FileUtils.readFileToString(file, Charset.defaultCharset()));
+        importedFiles.add(filename);
 
         String content;
         if (main) {

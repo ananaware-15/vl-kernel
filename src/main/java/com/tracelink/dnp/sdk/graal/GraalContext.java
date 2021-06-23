@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.graal;
 
 import com.google.common.collect.Maps;
+import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import org.graalvm.polyglot.Context;
@@ -15,12 +16,14 @@ public class GraalContext {
 
     private final Context context;
     private final ESModuleIO moduleIO;
+    private final ContextLogger logger;
     private final Map<Integer, Value> cachedSource = Maps.newConcurrentMap();
     private final ReentrantLock contextLock = new ReentrantLock();
 
-    GraalContext(Context context, ESModuleIO moduleIO) {
+    GraalContext(Context context, ESModuleIO moduleIO, ContextLogger logger) {
         this.context = context;
         this.moduleIO = moduleIO;
+        this.logger = logger;
     }
 
     /**
@@ -29,29 +32,20 @@ public class GraalContext {
      * @param source - The source to evaluate
      * @return The evaluation result
      */
-    public Value eval(Source source) {
+    public Value eval(GraalSource source) {
+        if (source.isRefresh()) {
+            logger.info("Refreshing file [{}]", source.getSimpleName());
+            cachedSource.remove(source.hashCode());
+            source.setRefresh(false);
+        }
 
-        return cachedSource.computeIfAbsent(source.hashCode(), hash -> {
-            String cwd = moduleIO.getCwd();
-            try {
-                Path dir = Path.of(source.getName()).toAbsolutePath().normalize().getParent();
-                moduleIO.setCwd(dir.toString());
-                var bindings = context.getBindings(JsUtils.LANG);
-                if (source.getName().equals(JsUtils.CODE_NAME)) {
-                    var loader = bindings.getMember("runtime").getMember("_loadScript");
-                    return loader.execute(source.getName(), source.getCharacters());
-                } else {
-                    var loader = bindings.getMember("runtime").getMember("_loadMain");
-                    return loader.execute("file://" + source.getName(), source.getCharacters());
-                }
-            } finally {
-                moduleIO.setCwd(cwd);
-            }
-        });
+        return source.getName().equals(JsUtils.CODE_NAME)
+                ? evalSource(source)
+                : cachedSource.computeIfAbsent(source.hashCode(), hash -> evalSource(source));
     }
 
-    public Value uncachedEval(Source source) {
-        return context.eval(source);
+    public Value uncachedEval(GraalSource source) {
+        return context.eval(source.getSource());
     }
 
     public Value getBindings(String languageId) {
@@ -85,5 +79,33 @@ public class GraalContext {
     public void close() {
         context.close();
         cachedSource.clear();
+    }
+
+    private Value evalSource(GraalSource source) {
+        String cwd = moduleIO.getCwd();
+        try {
+            Path dir = Path.of(source.getName()).toAbsolutePath().normalize().getParent();
+            moduleIO.setCwd(dir.toString());
+            moduleIO.setImportedFiles(source.getFiles());
+
+            Value result;
+            var bindings = context.getBindings(JsUtils.LANG);
+            if (source.getName().equals(JsUtils.CODE_NAME)) {
+                var loader = bindings.getMember("runtime").getMember("_loadScript");
+                result = loader.execute(source.getName(), source.getCharacters());
+            } else {
+                var loader = bindings.getMember("runtime").getMember("_loadMain");
+                result = loader.execute("file://" + source.getName(), source.getCharacters());
+                logger.debug("Source [{}] loaded, referencing: {}", source.getSimpleName(), source.getFiles());
+            }
+
+            return result;
+        } catch (Exception ex) {
+            logger.error("Failed to load source [" + source.getName() + "]", ex);
+            throw ex;
+        } finally {
+            moduleIO.setCwd(cwd);
+            moduleIO.setImportedFiles(Sets.newHashSet());
+        }
     }
 }

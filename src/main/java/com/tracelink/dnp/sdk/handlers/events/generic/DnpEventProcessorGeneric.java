@@ -9,7 +9,6 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.lang.annotation.Annotation;
 import java.util.Arrays;
-import java.util.List;
 import java.util.stream.Collectors;
 
 public class DnpEventProcessorGeneric extends DnpEventProcessorRx<GenericTLObject, GenericTLObject> {
@@ -31,15 +30,14 @@ public class DnpEventProcessorGeneric extends DnpEventProcessorRx<GenericTLObjec
                         + " to GenericEventHandlerRx", ex));
 
         // Setup own metrics
-        List<String> dataObjectPartsList;
         String[] dataObjectParts = eventHandler.getDataObject().split(":");
-        if (dataObjectParts.length < 3) {
-            dataObjectPartsList = Arrays.asList(dataObjectParts[1], dataObjectParts[0]);
-        } else {
-            dataObjectPartsList = Arrays.asList(dataObjectParts[1], dataObjectParts[0], dataObjectParts[2]);
+        if (dataObjectParts.length > 1) {
+            String temp = dataObjectParts[0];
+            dataObjectParts[0] = dataObjectParts[1];
+            dataObjectParts[1] = temp;
         }
 
-        String dataObject = dataObjectPartsList.stream()
+        String dataObject = Arrays.stream(dataObjectParts)
                 .flatMap(part -> Arrays.stream(part.split("-")))
                 .map(StringUtils::capitalize)
                 .collect(Collectors.joining(""));

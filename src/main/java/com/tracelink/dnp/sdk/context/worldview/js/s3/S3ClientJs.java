@@ -894,7 +894,7 @@ public class S3ClientJs {
      * @param s3Type      - S3 compartment type
      * @param keyRelative - Message specific suffix string to be appended to keyPrefix
      * @param s3Options   - The {@link S3Options} object built using the {@link S3Options.Builder}
-     * @return True if the item was deleted; false otherwise
+     * @return An object containing the information returned by Amazon S3
      */
     @JsFunction(description = "Delete an object from S3",
             parameters = {
@@ -926,7 +926,7 @@ public class S3ClientJs {
      *
      * @param s3Type      - S3 compartment type
      * @param keyRelative - Message specific suffix string to be appended to keyPrefix
-     * @return True if the item was deleted; false otherwise
+     * @return An object containing the information returned by Amazon S3
      */
     @JsFunction(description = "Delete an object from S3",
             parameters = {
@@ -950,7 +950,7 @@ public class S3ClientJs {
      * @param s3Type       - S3 compartment type
      * @param keyRelatives - A list of message specific suffix string to be appended to keyPrefix
      * @param s3Options    - The {@link S3Options} object built using the {@link S3Options.Builder}
-     * @return A list of the keys that were successfully deleted.
+     * @return An object containing the information returned by Amazon S3
      */
     @JsFunction(description = "Delete a list of objects from S3.",
             parameters = {
@@ -983,7 +983,7 @@ public class S3ClientJs {
      *
      * @param s3Type       - S3 compartment type
      * @param keyRelatives - A list of message specific suffix string to be appended to keyPrefix
-     * @return A list of the keys that were successfully deleted.
+     * @return An object containing the information returned by Amazon S3
      */
     @JsFunction(description = "Delete a list of objects from S3.",
             parameters = {

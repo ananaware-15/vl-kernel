@@ -237,6 +237,7 @@ public class TLDBWorkflowHelper {
     public static Single<Pair<Boolean, WriteResult>> processTransition(CommonConditionV1 condition,
                                                                        boolean bypassWorkflow,
                                                                        DnpContextRx context, WriteResult result) {
+        context.log().info("DEBUG: Got to processTransition");
         return !shouldProcessTransition(condition, bypassWorkflow) ? Single.just(Pair.of(true, result))
                 : startTransition(condition, context, result);
     }
@@ -362,7 +363,8 @@ public class TLDBWorkflowHelper {
                                                  DnpContextRx context, boolean bypassWorkflow,
                                                  CommonConditionV1 condition,
                                                  RedisClient redisClient) {
-        context.log().debug("Are we bypassing workflow: " + bypassWorkflow);
+        //context.log().debug("Are we bypassing workflow: " + bypassWorkflow);
+        context.log().info("Are we bypassing workflow: " + bypassWorkflow);
         return bypassWorkflow ? Single.just(json) : handleBeginTransition(json, context, condition, redisClient);
     }
 
@@ -378,7 +380,7 @@ public class TLDBWorkflowHelper {
     private static Single<String> handleBeginTransition(String json, DnpContextRx context,
                                                         CommonConditionV1 condition,
                                                         RedisClient redisClient) {
-
+        context.log().info("DEBUG: Got to handleBeginTransition");
         return JsonObject.fromJson(json).toSingle()
                 .flatMap(newObject -> workflowExistsInRedis(context, redisClient, newObject)
                         .flatMap(workflowVersion -> StringUtils.isEmpty(workflowVersion)
@@ -390,12 +392,17 @@ public class TLDBWorkflowHelper {
      * True is redis is in the process of being rebuilt, false otherwise.
      *
      *
+     *
+     * @param context
      * @param workflowVersionKey      Key for getting the workflow version from the map
      * @param workflowVersionRedisMap map of values we got back from reading the workflow version and redisRebuildFlag
      * @return Return the workflow version from the redis map or throw ex workflow processing is suspended.
      */
-    private static Single<String> checkRebuildFlag(String workflowVersionKey,
-                                                                Map<String, String> workflowVersionRedisMap) {
+    private static Single<String> checkRebuildFlag(DnpContextRx context,
+                                                   String workflowVersionKey,
+                                                   Map<String, String> workflowVersionRedisMap) {
+        context.log().info("DEBUG: Got to checkRebuildFlag");
+        context.log().info("DEBUG: Value of flag: " + workflowVersionRedisMap.get(REDIS_REBUILD_FLAG));
         return StringUtils.equals(workflowVersionRedisMap.get(REDIS_REBUILD_FLAG), "true")
                 || workflowVersionRedisMap.get(REDIS_REBUILD_FLAG).isEmpty()
                 ? Single.error(new ServiceTemporaryUnavailableException("Workflow Processing Suspended"))
@@ -411,19 +418,23 @@ public class TLDBWorkflowHelper {
      * @return workflow version id
      */
     private static Single<String> workflowExistsInRedis(DnpContextRx context,
-                                                                     RedisClient redisClient,
-                                                                     JsonObject newObject) {
-        context.log().debug("Searching for workflow version in cache for: "
-                + newObject.getString(JsonAttributes.CONTEXTUAL_OWNER_ID) + ":"
-                + newObject.getString(JsonAttributes.OBJECT_TYPE));
+                                                        RedisClient redisClient,
+                                                        JsonObject newObject) {
+        //        context.log().debug("Searching for workflow version in cache for: "
+        //                + newObject.getString(JsonAttributes.CONTEXTUAL_OWNER_ID) + ":"
+        //                + newObject.getString(JsonAttributes.OBJECT_TYPE));
         String workflowVersionKey = context.headers().event().contextualOwner() + ":" + newObject
                 .getString(JsonAttributes.OBJECT_TYPE);
+        context.log().info("Searching for workflow version in cache for: " + workflowVersionKey);
         return redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_VERSION_HASH,
                 List.of(workflowVersionKey, REDIS_REBUILD_FLAG))
-                .flatMap(workflowVersionRedisMap -> checkRebuildFlag(workflowVersionKey, workflowVersionRedisMap))
+                .flatMap(workflowVersionRedisMap -> checkRebuildFlag(context, workflowVersionKey,
+                        workflowVersionRedisMap))
                 .onErrorResumeNext(err -> {
                     if (err instanceof KeyNotFoundException) {
-                        context.log().debug("Workflow not found in cache, skipping workflow processing for: "
+//                        context.log().debug("Workflow not found in cache, skipping workflow processing for: "
+//                                + workflowVersionKey);
+                        context.log().info("Workflow not found in cache, skipping workflow processing for: "
                                 + workflowVersionKey);
                         return Single.just("");
                     } else {
@@ -434,6 +445,7 @@ public class TLDBWorkflowHelper {
                                         buildCacheRebuildMessage(
                                                 com.tracelink.dnp.pojos.workflowmanager.rebuildcachemessagev1.Data
                                                         .RebuildType.WORKFLOW_VERSION))
+                                .doOnComplete(() -> context.log().info("Cache rebuild message sent."))
                                 .andThen(Single.error(
                                         new ServiceTemporaryUnavailableException("Workflow Processing Suspended",
                                                 err)));

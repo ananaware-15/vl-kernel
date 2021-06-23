@@ -1629,8 +1629,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     + "Returning Maybe.empty()", s3Type, keyRelative, ex);
             return Maybe.empty();
         }
-        if (ex.getMessage().contains("The specified version does not exist") ||
-                ex.getMessage().contains("Invalid version id specified")) {
+        if (ex.getMessage().contains("The specified version does not exist")
+                || ex.getMessage().contains("Invalid version id specified")) {
             contextLogger.debug("Trying to access s3Type: {}, keyRelative: {} : InvalidVersionId."
                     + "Returning Maybe.empty()", s3Type, keyRelative, ex);
             return Maybe.empty();
@@ -1652,8 +1652,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     + "Returning Maybe.empty()", s3Type, keyRelative, ex);
             return Single.error(keyRelativeNotFoundException(keyRelative));
         }
-        if (ex.getMessage().contains("The specified version does not exist") ||
-                ex.getMessage().contains("Invalid version id specified")) {
+        if (ex.getMessage().contains("The specified version does not exist")
+                || ex.getMessage().contains("Invalid version id specified")) {
             contextLogger.debug("Trying to access s3Type: {}, keyRelative: {} : InvalidVersionId."
                     + "Returning Maybe.empty()", s3Type, keyRelative, ex);
             return Single.error(versionIdNotFoundException(keyRelative, versionId));

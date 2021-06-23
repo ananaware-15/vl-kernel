@@ -7,7 +7,9 @@ import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
+import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetRequest;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
@@ -809,6 +811,80 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                 })
                 .doOnError(throwable -> {
                     Assert.fail("Should not have failed");
+                })
+                .test().awaitCount(1).assertNoErrors();
+    }
+
+    @Test
+    public void testGeneratePresignedUrlToGetObject_versionedObject() throws Exception {
+
+        String testKey = "testGeneratePresignedUrlToGetObject_versionedObject";
+
+        byte[] bytes1 = getTestUnmodeledObject();
+        byte[] bytes2 = getTestUnmodeledObject2();
+
+        AtomicReference<String> versionId1 = new AtomicReference<String>(null);
+        AtomicReference<String> versionId2 = new AtomicReference<String>(null);
+
+        s3ClientRxUnderTest.putUnmodeledObjectAsBytes(S3TypeEnum.VERSIONED, testKey, bytes1)
+                .flatMap(putObjectResponse -> {
+                    Assert.assertNotNull(putObjectResponse);
+                    Assert.assertNotNull(putObjectResponse.versionId());
+                    versionId1.set(putObjectResponse.versionId());
+                    return s3ClientRxUnderTest.updateUnmodeledObjectAsBytes(S3TypeEnum.VERSIONED, testKey, bytes2);
+                })
+                .flatMap(putObjectResponse -> {
+                    Assert.assertNotNull(putObjectResponse);
+                    Assert.assertNotNull(putObjectResponse.versionId());
+                    versionId2.set(putObjectResponse.versionId());
+                    S3PresignedToGetRequest request = S3PresignedToGetRequest.builder()
+                            .withS3Type(S3TypeEnum.VERSIONED)
+                            .withKeyRelative(testKey)
+                            .withSignatureValidityInMins(10)
+                            .withVersionId(versionId1.get())
+                            .build();
+                    return s3ClientRxUnderTest.generatePresignedUrl(request);
+                })
+                .flatMap(presignedUrl -> {
+                    Assert.assertNotNull(presignedUrl);
+                    Assert.assertTrue(presignedUrl.contains(testKey));
+                    Assert.assertTrue(presignedUrl.contains("?versionId=" + versionId1.get()));
+                    Assert.assertFalse(presignedUrl.contains("?versionId=" + versionId2.get()));
+                    S3PresignedToGetRequest request = S3PresignedToGetRequest.builder()
+                            .withS3Type(S3TypeEnum.VERSIONED)
+                            .withKeyRelative(testKey)
+                            .withSignatureValidityInMins(10)
+                            .withVersionId(versionId2.get())
+                            .build();
+                    return s3ClientRxUnderTest.generatePresignedUrl(request);
+                })
+                .flatMap(presignedUrl -> {
+                    Assert.assertNotNull(presignedUrl);
+                    Assert.assertTrue(presignedUrl.contains(testKey));
+                    Assert.assertTrue(presignedUrl.contains("?versionId=" + versionId2.get()));
+                    Assert.assertFalse(presignedUrl.contains("?versionId=" + versionId1.get()));
+                    S3PresignedToGetRequest request = S3PresignedToGetRequest.builder()
+                            .withS3Type(S3TypeEnum.VERSIONED)
+                            .withKeyRelative(testKey)
+                            .withSignatureValidityInMins(10)
+                            .build();
+                    return s3ClientRxUnderTest.generatePresignedUrl(request);
+                })
+                .flatMap(presignedUrl -> {
+                    Assert.assertNotNull(presignedUrl);
+                    Assert.assertTrue(presignedUrl.contains(testKey));
+                    Assert.assertFalse(presignedUrl.contains("?versionId="));
+                    S3PresignedToGetRequest request = S3PresignedToGetRequest.builder()
+                            .withS3Type(S3TypeEnum.VERSIONED)
+                            .withKeyRelative(testKey)
+                            .withSignatureValidityInMins(10)
+                            .withVersionId("invalid-version-id")
+                            .build();
+                    return s3ClientRxUnderTest.generatePresignedUrl(request);
+                })
+                .onErrorResumeNext(throwable -> {
+                    Assert.assertTrue(throwable instanceof NotFoundException);
+                    return Single.just(throwable.getMessage());
                 })
                 .test().awaitCount(1).assertNoErrors();
     }

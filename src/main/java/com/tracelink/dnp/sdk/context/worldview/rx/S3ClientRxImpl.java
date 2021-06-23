@@ -736,7 +736,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         Single<String> action;
 
         if (request instanceof S3PresignedToGetRequest) {
-            action = doesObjectExist(request.getS3Type(), request.getKeyRelative())
+            action = doesObjectExistInternal(request.getS3Type(), request.getKeyRelative(), request.getVersionId())
                     .filter(exists -> exists)
                     .switchIfEmpty(Single.error(keyRelativeNotFoundException(request.getKeyRelative())))
                     .flatMap(exists -> hasAccess(request.getS3Type(), request.getKeyRelative()))
@@ -744,7 +744,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     .switchIfEmpty(Single.error(
                             accessDeniedException("User does not have access to the object "
                                     + "to create GET presigned URL")))
-                    .flatMap(access -> presignedUrlToGetInternal((S3PresignedToGetRequest) request));
+                    .flatMap(access -> presignedUrlToGetInternal((S3PresignedToGetRequest) request))
+                    .onErrorResumeNext(ex -> handleExceptionSingle(ex, request.getS3Type(), request.getKeyRelative(),
+                            request.getVersionId()));
         } else if (request instanceof S3PresignedToPutRequest) {
             action = presignedUrlToPutInternal((S3PresignedToPutRequest) request);
         } else {

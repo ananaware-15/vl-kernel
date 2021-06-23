@@ -20,7 +20,6 @@ import com.google.common.collect.Sets;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.Handler;
 import io.vertx.core.buffer.Buffer;
-import io.vertx.core.file.FileSystem;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -199,7 +198,6 @@ public class ESModuleIO {
         }
     }
 
-//    private final FileSystem fs;
     private final String rootDirectory;
     private String workingDirectory;
     private String additionalModuleLoadDirectory;
@@ -208,21 +206,9 @@ public class ESModuleIO {
     /**
      * Construct ESModuleIO.
      *
-     * @param vertx         - Vertx instance
      * @param rootDirectory - Root directory
      */
-    public ESModuleIO(GraalVertx vertx, String rootDirectory) {
-        this(vertx.getDelegate().getDelegate().fileSystem(), rootDirectory);
-    }
-
-    /**
-     * Construct ESModuleIO.
-     *
-     * @param fileSystem    - File system
-     * @param rootDirectory - Root directory
-     */
-    ESModuleIO(FileSystem fileSystem, String rootDirectory) {
-//        this.fs = fileSystem;
+    public ESModuleIO(String rootDirectory) {
         this.rootDirectory = rootDirectory;
         this.workingDirectory = rootDirectory;
         this.additionalModuleLoadDirectory = rootDirectory;

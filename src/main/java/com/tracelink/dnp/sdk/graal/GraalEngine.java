@@ -47,8 +47,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.utils.ResourceUtils.loadResource;
-
 public class GraalEngine {
 
     private static final ConcurrentMap<String, EventBus> INSTALLED_CODECS = Maps.newConcurrentMap();
@@ -445,7 +443,7 @@ public class GraalEngine {
         // In other words, it behaves as is the root folder was the root of the filesystem.
         Path rootDirectory = Path.of(deployedAt).toAbsolutePath().normalize();
         loggerJs.trace("Setting root directory to {}", rootDirectory);
-        var io = new ESModuleIO(vertx, rootDirectory.toString());
+        var io = new ESModuleIO(rootDirectory.toString());
 
         Optional.ofNullable(buildOptions)
                 .map(bo -> bo.get("_additionalModuleLoadDirectory"))

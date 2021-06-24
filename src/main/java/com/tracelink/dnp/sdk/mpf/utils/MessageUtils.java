@@ -49,6 +49,7 @@ import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import io.reactivex.Single;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
@@ -56,6 +57,7 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.lang.reflect.Type;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -243,9 +245,8 @@ public class MessageUtils {
         dnpMessageHeaderInternal.setProcessNetworkId(factHolder.getProcessNetworkId());
         dnpMessageHeaderInternal.setContextualOwner(factHolder.getContextualOwner());
         dnpMessageHeaderInternal.setOwnerId(factHolder.getOwnerId());
-        Gson gson = new Gson();
-        Type type = new TypeToken<Map<String, Object>>(){}.getType();
-        Map<String, Object> stackMap = gson.fromJson(factHolder.getStack(), type);
+        Map<String, Object> stackMap = Json.decodeValue(
+                factHolder.getStack(), TypeReferences.MAP_STRING_OBJECT).orElse(new HashMap<>());
         dnpMessageHeaderInternal.setStack(stackMap);
         return dnpMessageHeaderInternal;
     }

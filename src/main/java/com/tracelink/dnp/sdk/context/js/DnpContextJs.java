@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
@@ -44,6 +45,7 @@ public class DnpContextJs implements TLContext {
     private final TransportClientJs transportClient;
     private final WorldviewClientJs worldviewClient;
     private final SolutionClient solutionClient;
+    private final TranslateClient translateClient;
     private final ModuleContext moduleContext;
     private final DnpContextRx dnpContextRx;
     private GraalContext context;
@@ -68,6 +70,7 @@ public class DnpContextJs implements TLContext {
         this.transportClient = new TransportClientJs(delegate.transport(), jsJava);
         this.worldviewClient = new WorldviewClientJs(delegate.worldview(), jsJava);
         this.solutionClient = delegate.solution();
+        this.translateClient = delegate.translate();
         this.moduleContext = moduleContext;
         this.dnpContextRx = delegate;
     }
@@ -91,6 +94,7 @@ public class DnpContextJs implements TLContext {
         this.transportClient = contextJs.transportClient;
         this.worldviewClient = contextJs.worldviewClient;
         this.solutionClient = contextJs.solutionClient;
+        this.translateClient = contextJs.translateClient;
         this.moduleContext = contextJs.moduleContext;
         this.dnpContextRx = contextJs.dnpContextRx;
     }
@@ -206,6 +210,11 @@ public class DnpContextJs implements TLContext {
     @HostAccess.Export
     public SolutionClient solution() {
         return solutionClient;
+    }
+
+    @HostAccess.Export
+    public TranslateClient translate() {
+        return translateClient;
     }
 
     public DnpContextRx contextRx() {

@@ -1,0 +1,131 @@
+package com.tracelink.dnp.sdk.context.translate;
+
+import com.github.jknack.handlebars.Handlebars;
+import com.github.jknack.handlebars.helper.StringHelpers;
+import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.translate.TranslateClient;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
+import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
+import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.Single;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
+import org.graalvm.polyglot.HostAccess;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+public class TranslateClientImpl implements TranslateClient {
+    private static final String RESOURCE_REDIS_KEY = "RESOURCE_MANAGER_TABLE";
+    private final RedisClient redisClient;
+    private final DnpContextBuilder dnpContextBuilder;
+    private HeadersInternalRequestHeaderV2 headerV2;
+    private SolutionClient solutionClient;
+
+    /**
+     * TranslateClientImpl
+     *
+     * @param dnpContextBuilder dnpContextBuilder
+     * @param solutionClient    solutionClient
+     */
+    public TranslateClientImpl(DnpContextBuilder dnpContextBuilder, SolutionClientImpl solutionClient) {
+        this.dnpContextBuilder = dnpContextBuilder;
+        this.redisClient = dnpContextBuilder.getRedisClient();
+        this.headerV2 = dnpContextBuilder.getHeader();
+        this.solutionClient = solutionClient;
+    }
+
+    @Override
+    @HostAccess.Export
+    public Map<String, String> translate(String... keys) {
+        return applyTranslation(keys, getResourceValuesFromRedis());
+    }
+
+    @Override
+    @HostAccess.Export
+    public Map<String, String> translate(Map<String, Object> payload, String... keys) {
+        return applyTranslationWithSubstitution(keys, getResourceValuesFromRedis(), payload);
+    }
+
+    @Override
+    @HostAccess.Export
+    public Map<String, String> translate(String language, String locale, String... keys) {
+        return null;
+    }
+
+    @Override
+    @HostAccess.Export
+    public Map<String, String> translate(String language, String locale, Map<String, Object> payload, String... keys) {
+        return null;
+    }
+
+    @Override
+    @HostAccess.Export
+    public Map<String, String> translate(String solutionId, String applicationName, String language, String locale,
+                                         String... keys) {
+        return null;
+    }
+
+    @Override
+    @HostAccess.Export
+    public Map<String, String> translate(String solutionId, String applicationName, String language, String locale,
+                                         Map<String, Object> payload, String... keys) {
+        return null;
+    }
+
+    private Map<String, String> getResourceValuesFromRedis() {
+        return ScheduledRxUtils.tryFromSingle(getValuesFromRedis())
+                .getOrElseGet(ign -> new ArrayList<>())
+                .stream().collect(Collectors.toMap(ign -> ign.split(":")[0],
+                        ign -> ign.split(":")[1]));
+    }
+
+    private Map<String, String> applyTranslation(String[] keys, Map<String, String> resourceKeyValueMap) {
+        String applicationName = headerV2.getContext().getAppName();
+        String language = headerV2.getLocalizationCode();
+        String solutionId = solutionClient.id();
+        return Arrays.stream(keys)
+                .map(key -> {
+                    String redisKey = StringUtils.join(solutionId, ".", applicationName, ".", key, ".",
+                            language);
+                    return Pair.of(key, resourceKeyValueMap.get(redisKey));
+                }).collect(Collectors.toMap(Pair::getKey, Pair::getValue));
+    }
+
+    private Map<String, String> applyTranslationWithSubstitution(String[] keys,
+                                                                 Map<String, String> resourceKeyValueMap,
+                                                                 Map<String, Object> payload) {
+        String applicationName = headerV2.getContext().getAppName();
+        String language = headerV2.getLocalizationCode();
+        String solutionId = solutionClient.id();
+        return Arrays.stream(keys)
+                .map(key -> {
+                    String redisKey = StringUtils.join(solutionId, ".", applicationName, ".", key, ".",
+                            language);
+                    return Pair.of(key, payloadSubstitution(resourceKeyValueMap.get(redisKey), payload));
+                }).collect(Collectors.toMap(Pair::getKey, Pair::getValue));
+    }
+
+    private String payloadSubstitution(String value, Map<String, Object> payload) {
+        Handlebars handleBars = new Handlebars();
+        StringHelpers.register(handleBars);
+        return Try.of(() -> handleBars.compileInline(value))
+                .mapTry(template -> template.apply(payload))
+                .onFailure(err -> this.dnpContextBuilder.getLogger().error("!!! Warning Payload Substitution failed: ",
+                        err))
+                .getOrElseGet(ign -> value);
+
+    }
+
+    private Single<List<String>> getValuesFromRedis() {
+        return redisClient
+                .init()
+                .flatMap(client -> client.rxHashGetAllKeyValues(RESOURCE_REDIS_KEY));
+    }
+}

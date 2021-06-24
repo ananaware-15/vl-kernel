@@ -32,6 +32,7 @@ import com.tracelink.dnp.sdk.context.secret.SecretClientImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.context.timer.TimerClientImpl;
+import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.context.transport.EventClientImpl;
 import com.tracelink.dnp.sdk.context.transport.TransportClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
@@ -90,6 +91,7 @@ public class DnpContextImpl implements DnpContext {
     private final TimerClient timerClient;
     private final SecretClient secretClient;
     private final TransportClient transportClient;
+    private TranslateClient translateClient;
     private final InstanceCacheClient instanceCacheClient;
     private WorldviewClient worldviewClient;
     private final MetricClient metricClient;
@@ -155,6 +157,7 @@ public class DnpContextImpl implements DnpContext {
                 .map(solutionClient -> {
                     this.solutionClient = solutionClient;
                     this.policyClient = new DnpPolicyClientImpl(builder, this.tokenClient, solutionClient);
+                    this.translateClient = new TranslateClientImpl(builder, solutionClient);
                     return this;
                 })
                 .flatMap(dnpContext -> createWorldviewClient(builder.getVertx(), this.headers,
@@ -421,7 +424,7 @@ public class DnpContextImpl implements DnpContext {
 
     @Override
     public TranslateClient translate() {
-        return null;
+        return translateClient;
     }
 
     @Override

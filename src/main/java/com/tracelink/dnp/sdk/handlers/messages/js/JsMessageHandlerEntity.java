@@ -25,7 +25,6 @@ import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryImpl;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryImpl;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackImpl;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
-import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
@@ -38,7 +37,7 @@ import java.util.function.Function;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PAYLOAD_KEY;
 
-class MessageHandlerJs<T> extends JsEntity {
+class JsMessageHandlerEntity<T> extends JsEntity {
     private final String name;
     private final Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier;
     private final TLMessageHandler annotationInformation;
@@ -51,9 +50,9 @@ class MessageHandlerJs<T> extends JsEntity {
         registerTlMPFContextSerializer();
     }
 
-    public MessageHandlerJs(ModuleContext moduleContext,
-                            MessageHandler handlerInfo,
-                            Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
+    public JsMessageHandlerEntity(ModuleContext moduleContext,
+                                  MessageHandler handlerInfo,
+                                  Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
         super(StringUtils.joinWith("/", moduleContext.getDeployedAt(), handlerInfo.getHandler()),
                 DEFAULT_FUNC_EXPORTS, moduleContext);
         this.poolSupplier = poolSupplier;

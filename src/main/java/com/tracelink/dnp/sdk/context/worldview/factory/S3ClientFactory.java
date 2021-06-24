@@ -37,7 +37,7 @@ public class S3ClientFactory extends ClientFactory {
 
         // init s3 metric registry
         WorldviewMetricRegistry worldviewMetricRegistry =
-                new WorldviewMetricRegistry(S3ClientImpl.class, s3ClientBuilder.getDnpHeaderData().getAppName());
+                new WorldviewMetricRegistry(S3ClientImpl.class, s3ClientBuilder.getModuleContext());
 
         software.amazon.awssdk.services.s3.S3Client awsS3Client =
                 (software.amazon.awssdk.services.s3.S3Client) coreClients.get(

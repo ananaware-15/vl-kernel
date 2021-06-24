@@ -3,9 +3,9 @@ package com.tracelink.dnp.sdk.context.worldview;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
-import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
@@ -18,7 +18,6 @@ import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.utils.schema.SchemaValidator;
-import io.micrometer.core.instrument.MeterRegistry;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import org.apache.http.HttpHost;
@@ -49,12 +48,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImplTest.readCSVIntoElasticsearchData;
-import static com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImplTest.loadSchemaValidator;
 import static com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImplTest.ELASTICSEARCH_DOCKER_IMAGE;
-import static com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImplTest.ELASTICSEARCH_USERNAME;
 import static com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImplTest.ELASTICSEARCH_PASSWORD;
-
+import static com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImplTest.ELASTICSEARCH_USERNAME;
+import static com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImplTest.loadSchemaValidator;
+import static com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImplTest.readCSVIntoElasticsearchData;
 import static org.junit.Assert.assertEquals;
 
 /**
@@ -106,13 +104,12 @@ public class ElasticsearchClientImplTest {
 
         SchemaValidator schemaValidator = loadSchemaValidator();
 
-        MeterRegistry registry = Mockito.mock(MeterRegistry.class);
         MicrometerMetricsOptions options = new MicrometerMetricsOptions();
         BackendRegistries.setupBackend(options);
 
         // init metric registry
         WorldviewMetricRegistry worldviewMetricRegistry =
-                new WorldviewMetricRegistry(ElasticsearchClientImpl.class, appName);
+                new WorldviewMetricRegistry(ElasticsearchClientImpl.class, ModuleContext.builder().build());
 
         elasticsearchClient = new ElasticsearchClientImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeadersMock),

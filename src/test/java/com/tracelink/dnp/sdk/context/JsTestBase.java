@@ -49,7 +49,7 @@ public class JsTestBase extends ContextTestHelper {
     protected MPFS3HelperImpl mpfs3Helper;
 
     @SuppressWarnings({"FieldCanBeLocal", "unused"})
-    private static MetricTestUtils metricTestUtils;
+    private static MetricTestUtils jsMetricTestUtils;
     protected final String sourceCodeLocation;
 
     public JsTestBase() {
@@ -62,7 +62,7 @@ public class JsTestBase extends ContextTestHelper {
 
     @BeforeClass
     public static void beforeAll() {
-        metricTestUtils = new MetricTestUtils();
+        jsMetricTestUtils = new MetricTestUtils();
     }
 
     @Before

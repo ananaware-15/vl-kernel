@@ -20,6 +20,7 @@ import com.tracelink.dnp.sdk.context.timer.js.TimerClientJs;
 import com.tracelink.dnp.sdk.context.transport.js.TransportClientJs;
 import com.tracelink.dnp.sdk.context.worldview.js.WorldviewClientJs;
 import com.tracelink.dnp.sdk.graal.GraalContext;
+import com.tracelink.dnp.sdk.graal.GraalSource;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.JsWrapper;
@@ -109,18 +110,14 @@ public class DnpContextJs implements TLContext {
             context.getBindings(JsUtils.LANG).putMember("log", logger);
             context.getBindings(JsUtils.LANG).putMember("timer", timerClient);
 
-            Source consoleSource = Source.newBuilder(JsUtils.LANG,
-                    loadResource("/js/polyfill/console.js"),
-                    "/js/polyfill/console.js")
-                    .internal(true)
-                    .buildLiteral();
+            GraalSource consoleSource = GraalSource.builder()
+                    .withResource("/js/polyfill/console.js")
+                    .build();
             context.uncachedEval(consoleSource);
 
-            Source timerSource =  Source.newBuilder(JsUtils.LANG,
-                    loadResource("/js/polyfill/timer.js"),
-                    "/js/polyfill/timer.js")
-                    .internal(true)
-                    .buildLiteral();
+            GraalSource timerSource = GraalSource.builder()
+                    .withResource("/js/polyfill/timer.js")
+                    .build();
             context.uncachedEval(timerSource);
 
             this.jsJava.init(context, moduleContext, logger);

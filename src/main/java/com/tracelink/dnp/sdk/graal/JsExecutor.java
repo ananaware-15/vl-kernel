@@ -44,7 +44,7 @@ public class JsExecutor {
      * @param funcArgs     the java script args of the function to be executed.
      * @return returns a Single with graal Value as a String of the execution result.
      */
-    public static Single<String> asyncExecute(Source sourceCode,
+    public static Single<String> asyncExecute(GraalSource sourceCode,
                                               GenericReferencedObjectPool<GraalContext> contextPool,
                                               DnpContextJs dnpContextJs,
                                               String funcName,
@@ -69,7 +69,7 @@ public class JsExecutor {
      * @param funcArgs            the java script args of the function to be executed.
      * @return returns a Single with graal Value as a String of the execution result.
      */
-    public static Single<String> asyncExecute(Source sourceCode,
+    public static Single<String> asyncExecute(GraalSource sourceCode,
                                               GenericReferencedObjectPool<GraalContext> contextPool,
                                               boolean forceReleaseContext,
                                               DnpContextJs dnpContextJs,
@@ -106,7 +106,7 @@ public class JsExecutor {
      * @return returns a Single with graal Value as a String of the execution result.
      */
     private static Single<String> asyncExecute(ContextLogger logger,
-                                               Source sourceCode,
+                                               GraalSource sourceCode,
                                                GraalContext context,
                                                String funcName,
                                                Object... funcArgs) {
@@ -132,7 +132,7 @@ public class JsExecutor {
      */
     private static Try<Value> execute(CompletableFuture<String> future,
                                       ContextLogger logger,
-                                      Source sourceCode,
+                                      GraalSource sourceCode,
                                       GraalContext context,
                                       String funcName,
                                       Object... funcArgs) {

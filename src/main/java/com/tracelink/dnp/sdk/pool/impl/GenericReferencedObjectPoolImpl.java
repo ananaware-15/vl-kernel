@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.pool.impl;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
@@ -41,13 +42,13 @@ public class GenericReferencedObjectPoolImpl<T> implements GenericReferencedObje
                 builder.getPoolConfig(),
                 builder.getAbandonedConfig());
 
-        addGauge("numActive", GenericObjectPool::getNumActive);
-        addGauge("numIdle", GenericObjectPool::getNumIdle);
-        addGauge("numWaiters", GenericObjectPool::getNumWaiters);
-        addCounter("borrowedCount", GenericObjectPool::getBorrowedCount);
-        addCounter("returnedCount", GenericObjectPool::getReturnedCount);
-        addCounter("createdCount", GenericObjectPool::getCreatedCount);
-        addCounter("destroyedCount", GenericObjectPool::getDestroyedCount);
+        addGauge("numActive", builder.getModuleContext(), GenericObjectPool::getNumActive);
+        addGauge("numIdle", builder.getModuleContext(), GenericObjectPool::getNumIdle);
+        addGauge("numWaiters", builder.getModuleContext(), GenericObjectPool::getNumWaiters);
+        addCounter("borrowedCount", builder.getModuleContext(), GenericObjectPool::getBorrowedCount);
+        addCounter("returnedCount", builder.getModuleContext(), GenericObjectPool::getReturnedCount);
+        addCounter("createdCount", builder.getModuleContext(), GenericObjectPool::getCreatedCount);
+        addCounter("destroyedCount", builder.getModuleContext(), GenericObjectPool::getDestroyedCount);
 
         logAlert(contextLogger, String.format("CREATED OBJECT POOL <%s> : %s : %s : %s",
                 builder.getType().getSimpleName(),
@@ -58,13 +59,17 @@ public class GenericReferencedObjectPoolImpl<T> implements GenericReferencedObje
                         : builder.getAbandonedConfig().toString()));
     }
 
-    private void addGauge(String metricName, ToDoubleFunction<GenericObjectPool<?>> valueFunction) {
-        DefaultMetricRegistry.instance()
+    private void addGauge(String metricName,
+                          ModuleContext moduleContext,
+                          ToDoubleFunction<GenericObjectPool<?>> valueFunction) {
+        DefaultMetricRegistry.instance(moduleContext)
                 .gauge(getClass(), metricName, objectPool, valueFunction, Pair.of("name", name));
     }
 
-    private void addCounter(String metricName, ToDoubleFunction<GenericObjectPool<?>> valueFunction) {
-        DefaultMetricRegistry.instance()
+    private void addCounter(String metricName,
+                            ModuleContext moduleContext,
+                            ToDoubleFunction<GenericObjectPool<?>> valueFunction) {
+        DefaultMetricRegistry.instance(moduleContext)
                 .counter(getClass(), metricName, objectPool, valueFunction, Pair.of("name", name));
     }
 

@@ -2,12 +2,12 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.ImplicitCacheMetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wvcache.rx.datacache.DataLoader;
 import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
@@ -18,7 +18,6 @@ import io.reactivex.Completable;
 import io.reactivex.Single;
 
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -39,6 +38,7 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
      * get an instance of MemcachedClientRxImpl for reading/writing to the Worldview Memcached cluster.
      *
      * @param logger the opus logger
+     * @param moduleContext module context
      * @param delegate the wvcache delegate
      * @param dnpHeaderData request header data
      * @param schemaValidator schema validator to use
@@ -46,12 +46,13 @@ public class MemcachedClientRxImpl extends BaseMemcachedClient implements Memcac
      * @return the Memcached client object
      */
     public static MemcachedClientRxImpl getMemcacheClientRx(ContextLogger logger,
+                                                            ModuleContext moduleContext,
                                                             MemcachedClientDelegate delegate,
                                                             DnpHeaderData dnpHeaderData,
                                                             SchemaValidator schemaValidator,
                                                             WvAccessControls wvAccessControls) {
         WorldviewMetricRegistry metricRegistry =
-                new WorldviewMetricRegistry(MemcachedClientRxImpl.class, dnpHeaderData.getAppName());
+                new WorldviewMetricRegistry(MemcachedClientRxImpl.class, moduleContext);
         return new MemcachedClientRxImpl(logger,
                 delegate,
                 dnpHeaderData,

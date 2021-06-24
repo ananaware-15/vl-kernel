@@ -16,6 +16,7 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.events.client.models.HeaderInfo;
 import com.tracelink.dnp.sdk.events.client.models.TopicAndDeliveryOptions;
 import com.tracelink.dnp.sdk.events.client.models.VertxEvent;
@@ -61,6 +62,7 @@ public class TLEventClient implements Events {
     private HeadersInternalRequestHeaderV2 header;
     private ContextLogger contextLogger;
     private final ErrorHandlingUtils errorUtils = new ErrorHandlingUtils();
+    private final ModuleContext moduleContext;
 
     /**
      * Constructor for TLEventClient
@@ -75,7 +77,7 @@ public class TLEventClient implements Events {
         this.header = header;
         this.contextLogger = logger;
         this.utils = new EventUtils(builder, logger);
-
+        this.moduleContext = builder.getModuleContext();
     }
 
     @Override
@@ -244,7 +246,7 @@ public class TLEventClient implements Events {
                                                 }
                                                 metricAppName.replace("-", "");
 
-                                                EventBusMetrics.getInstance()
+                                                EventBusMetrics.getInstance(moduleContext)
                                                         .countRetry(metricAppName, pair.getRight());
                                                 return Flowable.just("");
                                             } else {
@@ -297,7 +299,7 @@ public class TLEventClient implements Events {
                 .flatMap(options -> Single.fromCallable(() -> new VertxEvent(options, payload)))
                 .doOnSuccess(vertxEvent -> contextLogger.debug("Successfully created VertxEvent for:"
                         + vertxEvent.prefix() + " " + vertxEvent.topic()))
-                .doOnError(ex -> contextLogger.error("Failed to create event: " + ex.getMessage()));
+                .doOnError(ex -> contextLogger.error("Failed to create event", ex));
     }
 
     private Single<VertxEvent> createEvent(String topic, String appName, String payload) {
@@ -307,7 +309,7 @@ public class TLEventClient implements Events {
                 .flatMap(options -> Single.fromCallable(() -> new VertxEvent(options, payload)))
                 .doOnSuccess(vertxEvent -> contextLogger.debug("Successfully created VertxEvent for:"
                         + vertxEvent.prefix() + " " + vertxEvent.topic()))
-                .doOnError(ex -> contextLogger.error("Failed to create event: " + ex.getMessage()));
+                .doOnError(ex -> contextLogger.error("Failed to create event", ex));
     }
 
 

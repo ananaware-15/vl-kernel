@@ -487,6 +487,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                     .withId(parent.moduleContext.moduleHash())
                     .withMillisecondsFrequency(parent.moduleContext.getModuleHealthcheck().getMilliSecondFrequency())
                     .withCircuitBreakerOptions(circuitBreakerOptions)
+                    .withModuleContext(parent.moduleContext)
                     .withVertx(parent.getVertx());
             moduleHealthCheck = new ModuleHealthCheck(configs, startupContext, parent.moduleContext, moduleHolder);
             ApplicationHealthCheck.register(moduleHealthCheck);

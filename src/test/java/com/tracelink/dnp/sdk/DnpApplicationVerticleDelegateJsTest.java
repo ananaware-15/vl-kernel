@@ -55,6 +55,8 @@ import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -140,6 +142,11 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
     public void beforeEach() throws Exception {
         super.beforeEach();
 
+        Counter tldbCounter = PowerMockito.mock(Counter.class);
+        Timer tldbTimer = PowerMockito.mock(Timer.class);
+        metricTestUtils.addCounter(tldbCounter, "_COUNTER");
+        metricTestUtils.addTimer(tldbTimer, "_TIMER");
+
         List<Class<? extends Annotation>> allowAccess = Collections.singletonList(HostExport.class);
         Whitebox.setInternalState(ContextPoolConductor.class, "ALLOW_ACCESS", allowAccess);
 
@@ -148,6 +155,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
         tldbClientRx = PowerMockito.mock(TLDBClientRxImpl.class);
         PowerMockito.whenNew(TLDBClientRxImpl.class).withAnyArguments().thenReturn(tldbClientRx);
         PowerMockito.when(tldbClientRx.setContext(any())).thenReturn(tldbClientRx);
+        PowerMockito.when(tldbClientRx.setModuleContext(any())).thenReturn(tldbClientRx);
         PowerMockito.when(tldbClientRx.setRedisClient(any())).thenReturn(tldbClientRx);
         PowerMockito.when(tldbClientRx.setWvFactGenerationConfig(any())).thenReturn(tldbClientRx);
         PowerMockito.when(tldbClientRx.setAccessControlContext(any(TLAuthzTokenClient.class), anyBoolean(), anySet())).thenReturn(tldbClientRx);

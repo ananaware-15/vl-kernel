@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.database.worldview;
 import com.arangodb.velocypack.VPackSlice;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
@@ -18,6 +19,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
 import com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
@@ -74,10 +76,8 @@ import static org.mockito.Mockito.when;
 
 public class TLDBProcessChainTest {
 
-    private ContextLogger logger = DnpLoggerFactory.builder().createLogger("TLDBProcessChainTest");
-
-    private Vertx vertx = Vertx.vertx();
-
+    private final ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
+    private final Vertx vertx = Vertx.vertx();
     private final String APP_NAME = "TLDBProcessChainTest";
     private final String DATASPACE = "default";
     private final String DB_NAME = String.format("%s-%s-db", APP_NAME, DATASPACE);
@@ -118,6 +118,7 @@ public class TLDBProcessChainTest {
 
         client = new TLDBProcessorChainBase(delegator);
         Whitebox.setInternalState(client, "dnpContext", dnpContext);
+        Whitebox.setInternalState(client, "moduleContext", ModuleContext.builder().build());
         client = spy(client);
 
         doReturn(spy(TransportClient.class)).when(dnpContext).transport();

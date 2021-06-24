@@ -210,7 +210,7 @@ public class ElasticsearchClientRxImplTest {
 
         // init metric registry
         WorldviewMetricRegistry worldviewMetricRegistry =
-                new WorldviewMetricRegistry(ElasticsearchClientRxImpl.class, defaultAppName);
+                new WorldviewMetricRegistry(ElasticsearchClientRxImpl.class, ModuleContext.builder().build());
 
         // default client is owner membership with linking enabled
         defaultElasticsearchClientRx = new ElasticsearchClientRxImpl(contextLogger,
@@ -1568,13 +1568,12 @@ public class ElasticsearchClientRxImplTest {
             Mockito.when(eventHeaders.processNetworkId()).thenReturn(null);
         }
 
-        MeterRegistry registry = Mockito.mock(MeterRegistry.class);
         MicrometerMetricsOptions options = new MicrometerMetricsOptions();
         BackendRegistries.setupBackend(options);
 
         // init metric registry
         WorldviewMetricRegistry worldviewMetricRegistry =
-                new WorldviewMetricRegistry(ElasticsearchClientRxImpl.class, appName);
+                new WorldviewMetricRegistry(ElasticsearchClientRxImpl.class, ModuleContext.builder().build());
 
         ElasticsearchClientRxImpl elasticsearchClientRx = new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),

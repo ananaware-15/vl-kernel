@@ -24,12 +24,20 @@ import java.util.stream.Collectors;
 
 public class MetricClientJs {
 
-    private final String moduleName;
+    private final DefaultMetricRegistry metricRegistry;
     private final JsWrapper jsWrapper;
+    private final String moduleName;
 
+    /**
+     * Construct MetricClientJs.
+     *
+     * @param moduleContext - Module context
+     * @param jsWrapper     - JS wrapper
+     */
     public MetricClientJs(ModuleContext moduleContext, JsWrapper jsWrapper) {
-        this.moduleName = moduleContext.getModuleName();
+        this.metricRegistry = DefaultMetricRegistry.instance(moduleContext);
         this.jsWrapper = jsWrapper;
+        this.moduleName = String.join(".", moduleContext.getAppName(), moduleContext.getModuleName());
     }
 
     /**
@@ -53,7 +61,7 @@ public class MetricClientJs {
     @HostAccess.Export
     public CounterJs counter(String name, JsonObject tags) {
         List<Pair<String, String>> tagsList = getTags(tags);
-        Counter counter = DefaultMetricRegistry.instance().counter(moduleName, name, tagsList);
+        Counter counter = metricRegistry.counter(moduleName, name, tagsList);
         return new CounterJs(counter, jsWrapper);
     }
 
@@ -82,8 +90,7 @@ public class MetricClientJs {
     @HostAccess.Export
     public FunctionCounterJs counter(String name, Value obj, ToDoubleFunction<Value> countFunction, JsonObject tags) {
         List<Pair<String, String>> tagsList = getTags(tags);
-        FunctionCounter counter =
-                DefaultMetricRegistry.instance().counter(moduleName, name, obj, countFunction, tagsList);
+        FunctionCounter counter = metricRegistry.counter(moduleName, name, obj, countFunction, tagsList);
         return new FunctionCounterJs(counter, jsWrapper);
     }
 
@@ -128,7 +135,7 @@ public class MetricClientJs {
     @HostAccess.Export
     public Value gauge(String name, Value obj, ToDoubleFunction<Value> valueFunction, JsonObject tags) {
         List<Pair<String, String>> tagsList = getTags(tags);
-        return DefaultMetricRegistry.instance().gauge(moduleName, name, obj, valueFunction, tagsList);
+        return metricRegistry.gauge(moduleName, name, obj, valueFunction, tagsList);
     }
 
     /**
@@ -152,7 +159,7 @@ public class MetricClientJs {
     @HostAccess.Export
     public DistributionSummaryJs summary(String name, JsonObject tags) {
         List<Pair<String, String>> tagsList = getTags(tags);
-        DistributionSummary summary = DefaultMetricRegistry.instance().summary(moduleName, name, tagsList);
+        DistributionSummary summary = metricRegistry.summary(moduleName, name, tagsList);
         return new DistributionSummaryJs(summary, jsWrapper);
     }
 
@@ -177,7 +184,7 @@ public class MetricClientJs {
     @HostAccess.Export
     public TimerJs timer(String name, JsonObject tags) {
         List<Pair<String, String>> tagsList = getTags(tags);
-        Timer timer = DefaultMetricRegistry.instance().timer(moduleName, name, tagsList);
+        Timer timer = metricRegistry.timer(moduleName, name, tagsList);
         return new TimerJs(timer, jsWrapper);
     }
 

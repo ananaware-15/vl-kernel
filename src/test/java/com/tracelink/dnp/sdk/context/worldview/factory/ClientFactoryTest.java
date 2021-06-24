@@ -50,11 +50,13 @@ import org.testcontainers.elasticsearch.ElasticsearchContainer;
 
 import java.util.List;
 
-import static com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImplTest.*;
+import static com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImplTest.ELASTICSEARCH_DOCKER_IMAGE;
+import static com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImplTest.ELASTICSEARCH_PASSWORD;
+import static com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImplTest.ELASTICSEARCH_USERNAME;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.powermock.api.mockito.PowerMockito.spy;
 
 @Ignore
@@ -102,7 +104,7 @@ public class ClientFactoryTest {
 
         // init metric registry
         WorldviewMetricRegistry worldviewMetricRegistry =
-                new WorldviewMetricRegistry(ElasticsearchClientRxImpl.class, "appName");
+                new WorldviewMetricRegistry(ElasticsearchClientRxImpl.class, ModuleContext.builder().build());
 
         ElasticsearchClientRxImpl elasticsearchClientRx = new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),

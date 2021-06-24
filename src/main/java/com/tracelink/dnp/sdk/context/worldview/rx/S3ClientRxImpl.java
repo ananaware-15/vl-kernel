@@ -32,6 +32,7 @@ import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.util.json.JsonAttributes;
+import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -1099,7 +1100,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                 "application/octet-stream", metadataToS3, update);
                                     } else {
                                         AtomicBoolean isFactMessagePublished = new AtomicBoolean(false);
-                                        publishFactMessageRx(factMessage)
+                                        var result = publishFactMessageRx(factMessage)
                                                 .doOnError(e -> {
                                                     isFactMessagePublished.set(false);
                                                     contextLogger.info("Failed to publish fact message"
@@ -1109,15 +1110,25 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                     isFactMessagePublished.set(true);
                                                     contextLogger.info("Successfully published "
                                                             + "fact message");
-                                                }).subscribe();
-                                        if (!isFactMessagePublished.get()) {
-                                            if (!skipFailingTxInCaseOfErrorsWhileFactGeneration()) {
-                                                return Single.error(new BadRequestException("Failed to publish "
-                                                        + "fact message and hence failing the transaction"));
-                                            }
+                                                });
+                                        if (wvFactGenerationConfig.skipFailingTxInCaseOfErrors()) {
+                                            return result.onErrorResumeNext(e -> Completable.fromSingle(
+                                                    putObjectInternal(s3TypeEnum, keyRelative, bytes,
+                                                            "application/octet-stream", metadataToS3, update)))
+                                                    .andThen(putObjectInternal(s3TypeEnum, keyRelative, bytes,
+                                                            "application/octet-stream", metadataToS3, update));
+                                        } else {
+                                            return result.andThen(putObjectInternal(s3TypeEnum, keyRelative, bytes,
+                                                    "application/octet-stream", metadataToS3, update));
                                         }
-                                        return putObjectInternal(s3TypeEnum, keyRelative, bytes,
-                                                "application/octet-stream", metadataToS3, update);
+//                                        if (!isFactMessagePublished.get()) {
+//                                            if (!skipFailingTxInCaseOfErrorsWhileFactGeneration()) {
+//                                                return Single.error(new BadRequestException("Failed to publish "
+//                                                        + "fact message and hence failing the transaction"));
+//                                            }
+//                                        }
+//                                        return putObjectInternal(s3TypeEnum, keyRelative, bytes,
+//                                                "application/octet-stream", metadataToS3, update);
                                     }
                                 });
                     } else {

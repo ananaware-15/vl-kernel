@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyNameNormalizer;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -13,6 +14,8 @@ import io.reactivex.Single;
 import org.apache.commons.collections4.MapUtils;
 
 public interface DnpMesssageProcessorJs {
+
+    JsEntity getEntity();
 
     /**
      * When policy enforcement is enabled for the module, it verifies message payload for all JS messages

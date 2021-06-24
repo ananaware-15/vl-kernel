@@ -7,11 +7,11 @@
 package com.tracelink.dnp.sdk.mpf.consume;
 
 import com.google.common.collect.Lists;
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.Clients;
 import com.tracelink.dnp.api.context.Context;
-import com.tracelink.dnp.api.context.PrefixLookupManager;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -69,6 +69,7 @@ import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3HelperImpl;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
+import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
@@ -323,8 +324,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         handlerRegistry.getDeciderHandlers().addDecider(dnpBaseDeciderProcessor2);
         handlerRegistry.getDeciderHandlers().addDeciderMessageService(DECIDER_MESSAGE_SERVICE, DECIDER_MESSAGE_TYPE);
 
-        contextLogger = mock(ContextLogger.class);
-        doNothing().when(contextLogger).info(anyString(), any(Object.class));
+        contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));
 
         tlAuthzClient = mock(TLAuthzClient.class);
 
@@ -429,7 +429,7 @@ public class MPFConsumerTest extends MPFTestBaseHelper {
         when(ProducerRegistry.getInstance()).thenReturn(producerRegistry);
 
         contextReqs = new MPFContextReqsCarrier(mock(VaultKeyLoader.class), prefixLookupManager,
-                mock(PolicyVerifier.class));
+                mock(PolicyVerifier.class), ContextPoolHelper::getGraalContextPoolForHandler);
 
         Set<String> topicsToPoll = new HashSet<>(Collections.singletonList(TOPIC));
         MPFConsumer.MPFConsumerConfig consumerConfig = new MPFConsumer.MPFConsumerConfig()

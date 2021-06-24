@@ -246,8 +246,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
                 .andThen(Completable.defer(this::rxUnRegisterConsumers)
                         .doOnComplete(() -> baseLogger.info("Stopped app")))
                 // close hazelcast instance cleanly
-                .andThen(Completable.defer(this::shutdownInstance)
-                        .timeout(10, TimeUnit.SECONDS))
+                .andThen(Completable.defer(this::shutdownInstance))
                 .doOnComplete(() -> baseLogger.info("Unregistered member from Ignite Cluster Manager"))
                 // we need to close the vertx even if there is an error raised
                 .doOnError(ex -> shutdownInstance())
@@ -268,6 +267,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         // When Deployed in the cluster  shutdown will get  triggered in vl-kernel
         if (isLocal && !propertiesUtils.disableShutdown()) {
             return vertx.rxClose()
+                    .timeout(10, TimeUnit.SECONDS)
                     .andThen(Completable.fromAction(() -> {
                         baseLogger.info("Vertx instance has been closed");
                     }));
@@ -283,7 +283,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         return Single.fromCallable(() -> new PrefixLookupManagerVertex.PrefixLookupManagerVertexBuilder(
                 redisAddr, redisPort, vertx, baseLogger)
                 .build())
-                .flatMap(manager -> manager.initializeRedisClient()
+                .flatMap(manager -> manager.initializeRedisClient(baseLogger)
                         .subscribeOn(Schedulers.io()));
     }
 

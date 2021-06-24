@@ -2,13 +2,13 @@
   "$schema": "http://json-schema.org/draft-04/schema#",
   "title": "dnp-hike-schema",
   "javaType": "com.tracelink.dnp.hike",
-  "id": "dnpHike",
+  "id": "tlqe:dnpHike",
   "schemaId": "masterSchema",
   "schemaType": "es",
   "schemaVersion": 1,
   "objectTypeSchemaVersion": 1,
   "dataVersion": 1,
-  "objectType": "dnpHike",
+  "objectType": "tlqe:dnpHike",
   "javaInterfaces": [
     "com.tracelink.dnp.api.TLObject",
     "com.tracelink.dnp.api.TLPersistence"
@@ -59,7 +59,7 @@
     "unmappedField": {
       "es_type": "text"
     },
-    "dnpHike": {
+    "tlqe:dnpHike": {
       "es_type": "object",
       "properties": {
         "fkPartnerNetworkNodeId": {
@@ -130,7 +130,7 @@
       "category": "ELASTICSEARCH_NORMAL",
       "dataType": "string",
       "fields": [
-        "/dnpHike/name/translations/*/language"
+        "/tlqe:dnpHike/name/translations/*/language"
       ]
     },
     {
@@ -139,7 +139,7 @@
       "analyzer": "",
       "dataType": "string",
       "fields": [
-        "/dnpHike/name/local"
+        "/tlqe:dnpHike/name/local"
       ]
     },
     {
@@ -147,7 +147,7 @@
       "category": "ELASTICSEARCH_NORMAL",
       "dataType": "string",
       "fields": [
-        "/dnpHike/name/translations/*/value"
+        "/tlqe:dnpHike/name/translations/*/value"
       ]
     },
     {
@@ -155,9 +155,9 @@
       "category": "ELASTICSEARCH_KEYWORD",
       "dataType": "string",
       "fields": [
-        "/dnpHike/notes/level",
-        "/dnpHike/notes/height/value",
-        "/dnpHike/notes/safetyMeasures"
+        "/tlqe:dnpHike/notes/level",
+        "/tlqe:dnpHike/notes/height/value",
+        "/tlqe:dnpHike/notes/safetyMeasures"
       ]
     },
     {
@@ -165,7 +165,7 @@
       "category": "ELASTICSEARCH_STORED_FIELDS",
       "dataType": "string",
       "fields": [
-        "/dnpHike/address"
+        "/tlqe:dnpHike/address"
       ]
     }
   ]

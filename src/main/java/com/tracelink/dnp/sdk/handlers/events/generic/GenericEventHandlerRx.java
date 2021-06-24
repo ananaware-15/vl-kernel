@@ -11,7 +11,7 @@ public abstract class GenericEventHandlerRx extends DnpEventHandlerRx<GenericTLO
     protected final String dataObject;
     protected final String schemaId;
     protected final int schemaVersion;
-    private final DataObjectEventType eventType;
+    protected final DataObjectEventType eventType;
     private final String input;
     private final String output;
 
@@ -41,6 +41,6 @@ public abstract class GenericEventHandlerRx extends DnpEventHandlerRx<GenericTLO
     }
 
     protected void logError(DnpContextRx context, Throwable ex) {
-        context.log().error("Failed to perform generic " + eventType + " operation on " + dataObject, ex);
+        context.log().error("Failed to perform " + eventType + " operation for " + dataObject, ex);
     }
 }

@@ -28,7 +28,11 @@ async function publishFact(client, event) {
         success = true;
     } catch (ex) {
         success = false;
-        error = ex;
+        error = {
+            name: ex.name,
+            message: ex.message,
+            stack: ex.stack
+        };
     }
 
     return {
@@ -47,7 +51,11 @@ async function startMessageProcessing(client, event) {
         success = true;
     } catch (ex) {
         success = false;
-        error = ex;
+        error = {
+            name: ex.name,
+            message: ex.message,
+            stack: ex.stack
+        };
     }
 
     return {

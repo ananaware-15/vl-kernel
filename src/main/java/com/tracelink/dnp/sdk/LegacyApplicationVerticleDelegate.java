@@ -93,12 +93,14 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
 
     HeadersInternalRequestHeaderV2 createStartupHeaders(ModuleContext moduleContext,
                                                         com.tracelink.dnp.utils.parser.JsonObject config) {
+        String ownerId = config.getString("initialOwner");
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
                 .withLicensePlate(defaultLogger.getLicensePlate())
+                .withContextualOwner(ownerId)
                 .withDataspace(config.getString("initialOutboundDataSpace"));
         headers.getContext()
                 .withAppName(moduleContext.getAppName())
-                .withOwnerId(config.getString("initialOwner"))
+                .withOwnerId(ownerId)
                 .withAuthzToken("");
         return headers;
     }

@@ -11,6 +11,7 @@ import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
+import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
@@ -49,14 +50,17 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 
 public class TLApplicationVerticle extends TLBaseVerticle {
-    private LegacyApplicationVerticleDelegate legacyDelegate;
-    private final List<InternalDelegate> internalDelegates = Collections.synchronizedList(new ArrayList<>());
     protected VaultKeyLoader vaultKeyLoader = null;
+
+    private final List<InternalDelegate> internalDelegates = Collections.synchronizedList(new ArrayList<>());
     private PolicyVerifier policyVerifier;
     private final Map<WVCacheConfigurationSettings, MemcachedClientDelegate>
             memcachedClientDelegateMap = Maps.newConcurrentMap();
+
+    private LegacyApplicationVerticleDelegate legacyDelegate;
     private MPFMessagePipelineManagerRegistry pipelineManagerRegistry = new MPFMessagePipelineManagerRegistry();
     private TLMessageHandlerRegistry messageHandlerRegistry = new TLMessageHandlerRegistry();
+    private ContextPoolConductor contextPoolConductor;
 
     public void setMessageRegistries(MPFMessagePipelineManagerRegistry pipelineManagerRegis,
                                      TLMessageHandlerRegistry messageHandlerRegis) {
@@ -71,6 +75,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     protected Vertx getRxVertx() {
         return vertx;
+    }
+
+    protected ContextPoolConductor getContextPoolConductor() {
+        return contextPoolConductor;
     }
 
     protected PolicyVerifier getPolicyVerifier() {
@@ -152,6 +160,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     public Completable registerConsumers() {
         policyVerifier = new PolicyVerifier(vertx, baseLogger);
 
+        baseLogger.info("Creating ContextPoolConductor");
+        contextPoolConductor = new ContextPoolConductor(vertx, moduleContext, baseLogger);
+
         TitleBanner.logSection(baseLogger, "REGISTER EVENTS/MESSAGES");
 
         return createDelegatesAndRegisterConsumers()
@@ -163,12 +174,16 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     @Override
     protected Completable onConfigChange(Map<String, Object> configMap) {
+        Completable conductorWork = contextPoolConductor == null
+                ? Completable.complete()
+                : contextPoolConductor.onConfigChange(configMap);
+
         Completable configWork = Single.just(internalDelegates)
                 .flatMapCompletable(delegates -> Observable.fromIterable(delegates)
                         .flatMapCompletable(delegate -> delegate.onConfigChange(configMap))
                         .onErrorComplete());
 
-        return super.onConfigChange(configMap).andThen(configWork);
+        return super.onConfigChange(configMap).andThen(conductorWork).andThen(configWork);
     }
 
     protected String getBasePackageForEvents() {
@@ -300,7 +315,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     private Completable startAppHealthChecks() {
-        ApplicationHealthCheck.init(getVertx(), 1000L);
+        ApplicationHealthCheck.init(getVertx(), baseLogger, 1000L);
         if (EnvironmentUtils.isWvEnabled() && !PropertiesUtils.isLocal()) {
             ApplicationHealthCheck.register(new TldbHealthCheck(getVertx(), baseLogger));
         }

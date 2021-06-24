@@ -44,11 +44,8 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
-
-import static com.tracelink.dnp.utils.ResourceUtils.loadResource;
 
 public class GraalEngine {
 
@@ -62,51 +59,46 @@ public class GraalEngine {
     private final AtomicBoolean codecInstalled = new AtomicBoolean(false);
     private final List<Source> polyfillScripts = Arrays.asList(
             //Setting all the polyfillScripts to internal so that they are not visible to external users when debugging
-            Source.newBuilder(JsUtils.LANG,
-                    loadResource("/js/polyfill/json.js"),
-                    "/js/polyfill/json.js")
-                    .internal(true)
-                    .buildLiteral(),
-            Source.newBuilder(JsUtils.LANG,
-                    loadResource("/js/polyfill/global.js"),
-                    "/js/polyfill/global.js")
-                    .internal(true)
-                    .buildLiteral(),
-            Source.newBuilder(JsUtils.LANG,
-                    loadResource("/js/polyfill/date.js"),
-                    "/js/polyfill/date.js")
-                    .internal(true)
-                    .buildLiteral(),
-            Source.newBuilder(JsUtils.LANG,
-                    loadResource("/js/polyfill/console.js"),
-                    "/js/polyfill/console.js")
-                    .internal(true)
-                    .buildLiteral(),
-            Source.newBuilder(JsUtils.LANG,
-                    loadResource("/js/polyfill/createPromise.js"),
-                    "/js/polyfill/createPromise.js")
-                    .internal(true)
-                    .buildLiteral(),
-            Source.newBuilder(JsUtils.LANG,
-                    loadResource("/js/polyfill/javaToJsConversionUtil.js"),
-                    "/js/polyfill/javaToJsConversionUtil.js")
-                    .internal(true)
-                    .buildLiteral(),
-            Source.newBuilder(JsUtils.LANG,
-                    loadResource("/js/polyfill/uuid.js"),
-                    "/js/polyfill/uuid.js")
-                    .internal(true)
-                    .buildLiteral(),
-            Source.newBuilder(JsUtils.LANG,
-                    loadResource("/js/polyfill/error/BadRequestError.js"),
-                    "/js/polyfill/error/BadRequestError.js")
-                    .internal(true)
-                    .buildLiteral(),
-            Source.newBuilder(JsUtils.LANG,
-                    loadResource("/js/polyfill/error/NotFoundError.js"),
-                    "/js/polyfill/error/NotFoundError.js")
-                    .internal(true)
-                    .buildLiteral()
+            GraalSource.builder()
+                    .withResource("/js/polyfill/json.js")
+                    .build()
+                    .getSource(),
+            GraalSource.builder()
+                    .withResource("/js/polyfill/json.js")
+                    .build()
+                    .getSource(),
+            GraalSource.builder()
+                    .withResource("/js/polyfill/global.js")
+                    .build()
+                    .getSource(),
+            GraalSource.builder()
+                    .withResource("/js/polyfill/date.js")
+                    .build()
+                    .getSource(),
+            GraalSource.builder()
+                    .withResource("/js/polyfill/console.js")
+                    .build()
+                    .getSource(),
+            GraalSource.builder()
+                    .withResource("/js/polyfill/createPromise.js")
+                    .build()
+                    .getSource(),
+            GraalSource.builder()
+                    .withResource("/js/polyfill/javaToJsConversionUtil.js")
+                    .build()
+                    .getSource(),
+            GraalSource.builder()
+                    .withResource("/js/polyfill/uuid.js")
+                    .build()
+                    .getSource(),
+            GraalSource.builder()
+                    .withResource("/js/polyfill/error/BadRequestError.js")
+                    .build()
+                    .getSource(),
+            GraalSource.builder()
+                    .withResource("/js/polyfill/error/NotFoundError.js")
+                    .build()
+                    .getSource()
     );
 
     @FunctionalInterface
@@ -349,26 +341,7 @@ public class GraalEngine {
                         Value.class,
                         Throwable.class,
                         v -> isScriptObject(v) && Context.getCurrent().eval(error).isMetaInstance(v),
-                        v -> {
-                            // an error has 2 fields: name + message
-                            final String nameField = v.getMember("name").asString();
-                            final String messageField = v.getMember("message").asString();
-                            // empty message fields usually it JS prints the name field
-                            final Throwable t = new Throwable("".equals(messageField) ? nameField : messageField);
-                            // the stacktrace for JS is a single string and we need to parse it back to a Java
-                            // friendly way
-                            if (v.hasMember("stack")) {
-                                String stack = v.getMember("stack").asString();
-                                String[] sel = stack.split("\n");
-                                StackTraceElement[] elements = new StackTraceElement[sel.length - 1];
-                                for (int i = 1; i < sel.length; i++) {
-                                    elements[i - 1] = parseStrackTraceElement(sel[i]);
-                                }
-                                t.setStackTrace(elements);
-                            }
-
-                            return t;
-                        });
+                        JsUtils::jsErrorToException);
 
         ListUtils.emptyIfNull(allowAccess).forEach(clazz ->
                 hostAccessBuilder.allowAccessAnnotatedBy(clazz).allowImplementationsAnnotatedBy(clazz));
@@ -436,7 +409,9 @@ public class GraalEngine {
 
         // Set any custom options
         Optional.ofNullable(buildOptions)
-                .ifPresent(bo -> bo.forEach(builder::option));
+                .ifPresent(bo -> bo.entrySet().stream()
+                        .filter(es -> !es.getKey().startsWith("_"))
+                        .forEach(es -> builder.option(es.getKey(), es.getValue())));
 
         Context context = builder.build();
 
@@ -468,7 +443,11 @@ public class GraalEngine {
         // In other words, it behaves as is the root folder was the root of the filesystem.
         Path rootDirectory = Path.of(deployedAt).toAbsolutePath().normalize();
         loggerJs.trace("Setting root directory to {}", rootDirectory);
-        var io = new ESModuleIO(vertx, rootDirectory.toString());
+        var io = new ESModuleIO(rootDirectory.toString());
+
+        Optional.ofNullable(buildOptions)
+                .map(bo -> bo.get("_additionalModuleLoadDirectory"))
+                .ifPresent(io::setAdditionalModuleLoadDirectory);
 
         // Override the default load function to allow proper mapping of file for debugging
         bindings.putMember("load", new GraalFunction<Object, Value>() {
@@ -529,8 +508,14 @@ public class GraalEngine {
         bindings.putMember("io", io);
         polyfillScripts.forEach(context::eval);
 
+        Source jvmNpmSource = GraalSource.builder()
+                .withResource("/js/jvm-npm.js")
+                .withName("jvm-npm")
+                .build()
+                .getSource();
+
         context.enter();
-        var jvmNPM = context.eval(Source.create(JsUtils.LANG, loadResource("/js/jvm-npm.js")));
+        var jvmNPM = context.eval(jvmNpmSource);
         context.leave();
 
         jvmNPM.getMember("createRoot").execute(io);
@@ -538,7 +523,7 @@ public class GraalEngine {
 
         bindings.removeMember("vertx");
         bindings.removeMember("io");
-        return new GraalContext(context, io);
+        return new GraalContext(context, io, loggerJs);
     }
 
     /**
@@ -567,29 +552,6 @@ public class GraalEngine {
                         && !value.isHostObject()
                         // meta
                         && !value.isMetaObject();
-    }
-
-    private static final Pattern STACKTRACE = Pattern.compile("at (<.+?> )?\\(?(.+?):(\\d+)(:\\d+)?\\)?");
-
-    private static StackTraceElement parseStrackTraceElement(String element) {
-        String methodName = null;
-        String filename = "";
-        int lineNumber = 0;
-
-        if (element != null) {
-            final Matcher matcher = STACKTRACE.matcher(element);
-            if (matcher.find()) {
-                methodName = matcher.group(1);
-                filename = matcher.group(2);
-                try {
-                    lineNumber = Integer.parseInt(matcher.group(3));
-                } catch (NumberFormatException e) {
-                    // we couldn't parse it...
-                    lineNumber = -1;
-                }
-            }
-        }
-        return new StackTraceElement("<async>", methodName == null ? "<error>" : methodName, filename, lineNumber);
     }
 
     private boolean allowedFilter(List<Pattern> allowed, String test) {

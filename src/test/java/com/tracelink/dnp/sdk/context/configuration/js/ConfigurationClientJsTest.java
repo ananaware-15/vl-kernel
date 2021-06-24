@@ -6,6 +6,7 @@ import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import org.apache.commons.lang3.StringUtils;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -163,12 +164,14 @@ public class ConfigurationClientJsTest extends JsTestBase {
                     assertThat(data.get("subKey"), is(mySubConfig.listValue));
                     assertThat(data.get("missing"), is(List.of("NotFound")));
 
+                    String keyValue = StringUtils.join(myConfig.listValue.toArray(), ",");
+                    String subKeyValue = StringUtils.join(mySubConfig.listValue.toArray(), ",");
                     ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
                     Mockito.verify(contextLogger, Mockito.times(4)).info(msgCaptor.capture());
-                    assertThat(msgCaptor.getAllValues().get(0), is("data.key[0] = " + myConfig.listValue.get(0)));
-                    assertThat(msgCaptor.getAllValues().get(1), is("data.subKey[0] = " + mySubConfig.listValue.get(0)));
-                    assertThat(msgCaptor.getAllValues().get(2), is("data.missing[0] = NotFound"));
-                    assertThat(msgCaptor.getAllValues().get(3), is("data.empty = []"));
+                    assertThat(msgCaptor.getAllValues().get(0), is("data.key = " + keyValue));
+                    assertThat(msgCaptor.getAllValues().get(1), is("data.subKey = " + subKeyValue));
+                    assertThat(msgCaptor.getAllValues().get(2), is("data.missing = NotFound"));
+                    assertThat(msgCaptor.getAllValues().get(3), is("data.empty = "));
                 })
                 .test()
                 .assertNoErrors();
@@ -176,7 +179,7 @@ public class ConfigurationClientJsTest extends JsTestBase {
 
     private DnpContextJs setupSpy() {
         JsonObject configuration = JsonObject.mapFrom(myConfig).getOrElseGet(ex -> null);
-        ConfigurationClientJs configClient = new ConfigurationClientJs(new ConfigurationClientImpl(configuration));
+        ConfigurationClientJs configClient = new ConfigurationClientJs(new ConfigurationClientImpl(configuration), dnpContextJs.getJsWrapper());
 
         DnpContextJs spy = Mockito.spy(dnpContextJs);
         PowerMockito.when(spy.configuration()).thenReturn(configClient);

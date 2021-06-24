@@ -52,12 +52,13 @@ public class DnpApplicationModuleHolder extends JavaApplicationModuleHolder impl
     }
 
     @Override
-    public String toString() {
-        return "Application Module: " + appModuleName;
+    public Completable onHealthCheck(TLContext context) {
+        return getContext(context).andThen(applicationModule::healthCheck).toMaybe().ignoreElement()
+                .doOnError(ex -> context.log().error("Error while executing healthcheck of " + appModuleName, ex));
     }
 
     @Override
-    public Completable doHealthCheck(TLContext context) {
-        return getContext(context).andThen(applicationModule::healthCheck).toMaybe().ignoreElement();
+    public String toString() {
+        return "Application Module: " + appModuleName;
     }
 }

@@ -3,6 +3,9 @@ handlersInformation:
     - input: 'demo:hello-world:v1'
       output: 'demo:hello-world-response:v1'
       handler: /handlers/handler1.js
+    - input: 'demo:hello-world:v1'
+      output: 'demo:hello-world-response:v1'
+      handler: /handlers/handler1.js
 
   messageHandlers:
 

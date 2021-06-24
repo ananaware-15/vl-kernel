@@ -42,8 +42,21 @@ public class DnpOpaInput {
     /**
      * @return true if the owner of the app is Prometheus
      */
-    public boolean hasPrometheusAsOwner() {
+    public boolean isAppOwnedByPrometheus() {
         return GlobalConstants.PROMETHEUS_OWNER_ID.equals(ownerId);
+    }
+
+    /**
+     * @return true if the company of this user is Prometheus
+     */
+    public boolean userBelongsToPrometheusCompany() {
+        return Optional.ofNullable(authorizationSection.getJsonObject("principal"))
+                .map(principal -> principal.getJsonArray("CompanyMemberships"))
+                .filter(companies -> companies.size() == 1)
+                .map(companies -> companies.getJsonObject(0))
+                .map(company -> company.getString("networkNodeId"))
+                .map(GlobalConstants.PROMETHEUS_OWNER_ID::equals)
+                .orElse(false);
     }
 
     /**
@@ -122,6 +135,9 @@ public class DnpOpaInput {
         envJson.put("dataspace", headers.getDataspace());
         envJson.put("currentTimeMillis", System.currentTimeMillis());
         envJson.put("applicationId", Optional.ofNullable(config.get(APPLICATION_ID)).orElse(EMPTY).toString());
+        envJson.put("ownerId", headers.getContext().getOwnerId());
+        envJson.put("contextualOwnerId", headers.getContextualOwner());
+        envJson.put("processNetworkId", headers.getProcessNetworkId());
         return envJson;
 
     }

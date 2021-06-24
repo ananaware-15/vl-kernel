@@ -10,13 +10,13 @@ import com.tracelink.dnp.sdk.context.JavaTestBase;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.module.rx.DnpApplicationModuleHolderRx;
+import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.disposables.Disposable;
-import io.vertx.core.json.Json;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
-import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -32,11 +32,16 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.sdk.context.cache.MockTlDBCalls.mockTldbGetOneCall;
+import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.core.Is.is;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThat;
+import static org.junit.Assert.assertTrue;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -45,26 +50,25 @@ public class InstanceCacheClientImplTest extends JavaTestBase {
 
     private static final String cacheName = "mod_manid";
     private DnpApplicationModuleHolderRx appModule;
-    private TLDBClientRx tldbClient;
     private Disposable disposable;
-    private String key = "key1";
-    private String value = "val1";
+    private final String key = "key1";
+    private final String value = "val1";
 
-    private String tldbKey = "xyz";
-    private String tldbValue = "payload";
+    private final String tldbKey = "xyz";
+    private final String tldbValue = "payload";
 
-    private Map<Object, Object> putIntoCache = Map.of("k1", "v1", "k2", "v2", "k3", "v3", "k4", "v4", "k5", "v5");
+    private final Map<Object, Object> putIntoCache = Map.of("k1", "v1", "k2", "v2", "k3", "v3", "k4", "v4", "k5", "v5");
 
 
     @Spy
     private DnpContextRx contextSpy;
 
     @Before
-    public void beforeEach()
-            throws Exception {
+    public void beforeEach() throws Exception {
         super.beforeEach();
+
         contextSpy = Mockito.spy(dnpContext);
-        tldbClient = PowerMockito.mock(TLDBClientRx.class);
+        TLDBClientRx tldbClient = PowerMockito.mock(TLDBClientRx.class);
         var worldview = PowerMockito.mock(WorldviewClientRx.class);
         PowerMockito.when(worldview.tldb()).thenReturn(tldbClient);
         PowerMockito.when(contextSpy.worldview()).thenReturn(worldview);
@@ -77,7 +81,7 @@ public class InstanceCacheClientImplTest extends JavaTestBase {
 
     @After
     public void afterEach() {
-        disposable.dispose();
+        Optional.ofNullable(disposable).ifPresent(Disposable::dispose);
         RemoveFromCacheRepo.removeCache(cacheName);
     }
 
@@ -87,17 +91,16 @@ public class InstanceCacheClientImplTest extends JavaTestBase {
         var helloReq = new HelloRequest();
         helloReq.setMessage("hi");
         new EventHandler().processEvent(contextSpy, helloReq)
-                .doOnSuccess(x -> {
-                    Map<String, String> map = Json.decodeValue(x.getMessage(), Map.class);
-                    Assert.assertThat(map.size(), is(6));
-                    Assert.assertThat(map.get(key), is(value));
-                    Assert.assertFalse(map.containsKey(tldbKey));
+                .map(x -> Json.decodeValue(x.getMessage(), TypeReferences.MAP_STRING_STRING).get())
+                .doOnSuccess(map -> {
+                    assertThat(map.size(), is(6));
+                    assertThat(map.get(key), is(value));
+                    assertFalse(map.containsKey(tldbKey));
                     Set<Map.Entry<Object, Object>> entries = putIntoCache.entrySet();
-                    for (Map.Entry e : entries) {
-                        Assert.assertThat(map.get(String.valueOf(e.getKey())), is(e.getValue()));
+                    for (var e : entries) {
+                        assertThat(map.get(String.valueOf(e.getKey())), is(e.getValue()));
                     }
                 }).test().assertNoErrors().dispose();
-
     }
 
     @Test
@@ -106,20 +109,18 @@ public class InstanceCacheClientImplTest extends JavaTestBase {
         var helloReq = new HelloRequest();
         helloReq.setMessage("hi");
         new EventHandler().processEvent(contextSpy, helloReq)
-                .doOnSuccess(x -> {
-                    System.out.println(x.getMessage());
-                    Map<String, String> map = Json.decodeValue(x.getMessage(), Map.class);
-                    Assert.assertThat(map.size(), is(7));
-                    Assert.assertThat(map.get(key), is(value));
-                    Assert.assertTrue(map.containsKey(tldbKey));
-                    Assert.assertThat(map.get(tldbKey), is(tldbValue));
+                .map(x -> Json.decodeValue(x.getMessage(), TypeReferences.MAP_STRING_STRING).get())
+                .doOnSuccess(map -> {
+                    assertThat(map.size(), is(7));
+                    assertThat(map.get(key), is(value));
+                    assertTrue(map.containsKey(tldbKey));
+                    assertThat(map.get(tldbKey), is(tldbValue));
                     Set<Map.Entry<Object, Object>> entries = putIntoCache.entrySet();
-                    for (Map.Entry e : entries) {
-                        Assert.assertThat(map.get(String.valueOf(e.getKey())), is(e.getValue()));
+                    for (var e : entries) {
+                        assertThat(map.get(String.valueOf(e.getKey())), is(e.getValue()));
                     }
 
                 }).test().assertNoErrors().dispose();
-
     }
 
     @Test
@@ -128,13 +129,12 @@ public class InstanceCacheClientImplTest extends JavaTestBase {
         var helloReq = new HelloRequest();
         helloReq.setMessage("hi");
         new EventHandler().processEvent(contextSpy, helloReq)
-                .doOnSuccess(x -> {
-                    Map<String, String> map = Json.decodeValue(x.getMessage(), Map.class);
-                    Assert.assertThat(map.keySet().size(), is(3));
-                    Assert.assertTrue(map.containsKey(tldbKey));
-                    Assert.assertThat(map.get(tldbKey), is(tldbValue));
+                .map(x -> Json.decodeValue(x.getMessage(), TypeReferences.MAP_STRING_STRING).get())
+                .doOnSuccess(map -> {
+                    assertThat(map.keySet().size(), is(3));
+                    assertTrue(map.containsKey(tldbKey));
+                    assertThat(map.get(tldbKey), is(tldbValue));
                 }).test().assertNoErrors().dispose();
-
     }
 
     @Test
@@ -143,12 +143,33 @@ public class InstanceCacheClientImplTest extends JavaTestBase {
         var helloReq = new HelloRequest();
         helloReq.setMessage("hi");
         new EventHandler().processEvent(contextSpy, helloReq)
-                .doOnSuccess(x -> {
-                    Map<String, String> map = Json.decodeValue(x.getMessage(), Map.class);
-                    Assert.assertThat(map.keySet().size(), is(3));
-                    Assert.assertFalse(map.containsKey(tldbKey));
+                .map(x -> Json.decodeValue(x.getMessage(), TypeReferences.MAP_STRING_STRING).get())
+                .doOnSuccess(map -> {
+                    assertThat(map.keySet().size(), is(3));
+                    assertFalse(map.containsKey(tldbKey));
                 }).test().assertNoErrors().dispose();
+    }
 
+    @Test
+    public void testCacheClear() {
+        var cache = dnpContext.instanceCache().createCache();
+
+        // Populate cache
+        cache.put(key, value);
+        cache.put(tldbKey, tldbValue);
+        cache.put(putIntoCache);
+        assertThat(cache.get(key), is(value));
+        assertThat(cache.get(tldbKey), is(tldbValue));
+        putIntoCache.forEach((key1, value1) -> assertThat(cache.get(key1), is(value1)));
+
+        // Remove one entry
+        cache.remove(key);
+        assertThat(cache.get(key), is(nullValue()));
+
+        // Clear all
+        cache.clear();
+        assertThat(cache.get(tldbKey), is(nullValue()));
+        putIntoCache.keySet().forEach(key1 -> assertThat(cache.get(key1), is(nullValue())));
     }
 
     private void startApplicationModuleNormalCache() {
@@ -202,12 +223,11 @@ public class InstanceCacheClientImplTest extends JavaTestBase {
                     respMap.put(keyValPair.getKey(), keyValPair.getValue());
                 }
 
-                helloResp.setMessage(Json.encode(respMap));
+                helloResp.setMessage(Json.encode(respMap).get());
                 return helloResp;
             });
         }
     }
-
 }
 
 

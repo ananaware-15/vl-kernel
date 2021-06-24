@@ -64,6 +64,9 @@
                 break;
         }
 
+        // Clear require cache before loading module
+        Require.cache = {};
+
         // wrap the module with a eval statement instead of Function object so we
         // can preserve the correct line numbering during exceptions
         const func = load({
@@ -155,25 +158,26 @@
         let start = id.substring(0, 2);
         for (let i = 0; i < roots.length; ++i) {
             let root = roots[i];
+            if (root) {
+                let result;
+                try {
+                    // node_modules do not start with a prefix
+                    if (start !== './' && start !== '..') {
+                        result = resolveAsNodeModule(id, root);
+                    } else {
+                        const jsResolve = resolveAsFile(id, root, '.js')
+                        const jsonResolve = resolveAsFile(id, root, '.json')
+                        const dirResolve = resolveAsDirectory(id, root);
 
-            let result;
-            try {
-                // node_modules do not start with a prefix
-                if (start !== './' && start !== '..') {
-                    result = resolveAsNodeModule(id, root);
-                } else {
-                    const jsResolve = resolveAsFile(id, root, '.js')
-                    const jsonResolve = resolveAsFile(id, root, '.json')
-                    const dirResolve = resolveAsDirectory(id, root);
-
-                    result = jsResolve || jsonResolve || dirResolve;
+                        result = jsResolve || jsonResolve || dirResolve;
+                    }
+                } catch (ex) {
+                    throw new ModuleError('Module "' + id + '" was not found', 'MODULE_NOT_FOUND');
                 }
-            } catch (ex) {
-                throw new ModuleError('Module "' + id + '" was not found', 'MODULE_NOT_FOUND');
-            }
 
-            if (result) {
-                return result;
+                if (result) {
+                    return result;
+                }
             }
         }
         return false;
@@ -226,6 +230,7 @@
             .concat('jar://')
             // module root directory
             .concat(parsePaths('file://', global.root.io.getRootDirectory()))
+            .concat(parsePaths('file://', global.root.io.getAdditionalModuleLoadDirectory()))
 
         return r;
     };

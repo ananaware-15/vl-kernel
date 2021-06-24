@@ -86,6 +86,7 @@ public class InitialSettings {
             return new HeadersInternalRequestHeaderV2()
                     .withDataspace(initialOutboundDataSpace)
                     .withLicensePlate(INITIAL_LICENSE_PLATE)
+                    .withContextualOwner(initialOwner)
                     .withContext(initialHeaderContext);
         } else {
             return null;

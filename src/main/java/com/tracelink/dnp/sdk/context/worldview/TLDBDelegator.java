@@ -55,7 +55,6 @@ import com.tracelink.wv.common.model.misc.ConsistencyMode;
 import com.tracelink.wv.common.model.query.QueryWithScope;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.WorldviewDatabaseUtils;
-import com.tracelink.wv.common.util.schema.SchemaUtils;
 import com.tracelink.wvcache.CacheException;
 import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
 import com.tracelink.wvcache.rx.querycache.QueryLoader;
@@ -98,7 +97,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private TLDatabaseRx internalDatabase;
     private TLDBClientRxCacheAdapter cacheAdapter;
     private static final TLDBClientRxCacheAdapter DEFAULT_CACHE_ADAPTER = new NoOpRxCacheAdapter();
-    private static final ObjectMapper objMapper = new ObjectMapper();
+    private static final ObjectMapper OBJ_MAPPER = new ObjectMapper();
+
     /**
      * Constructor for TLDBDelegator.
      *
@@ -250,7 +250,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
     private static String getNewQueryCacheScopeObject(String schemaId, String id) {
         //TODO: use SchemaUtils.getNewQueryCacheScopeObject(WvUtils.QUERY_SCOPE_SCHEMA_ID, pk); when updated
-        ObjectNode objectNode = objMapper.createObjectNode();
+        ObjectNode objectNode = OBJ_MAPPER.createObjectNode();
         objectNode.put("schemaId", schemaId);
         objectNode.put("schemaVersion", 1);
         objectNode.put("dataVersion", 0);

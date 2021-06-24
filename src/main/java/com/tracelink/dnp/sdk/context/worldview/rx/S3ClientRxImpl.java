@@ -980,7 +980,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                 "application/octet-stream", metadataToS3, update);
                                     } else {
                                         return publishFactMessageRx(factMessage).onErrorResumeNext(e -> {
-                                            contextLogger.info("Failed to publish fact message"
+                                            contextLogger.error("Failed to publish fact message"
                                                     + ", error = {}", e.getMessage(), e);
                                             if (skipFailingTxInCaseOfErrorsWhileFactGeneration()) {
                                                 return Completable.fromSingle(putObjectInternal(
@@ -1116,7 +1116,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                     .singleFromFuture(s3AsyncClient.deleteObject(request));
                                         } else {
                                             return publishFactMessageRx(factMessage).onErrorResumeNext(e -> {
-                                                contextLogger.info("Failed to publish fact message"
+                                                contextLogger.error("Failed to publish fact message"
                                                         + ", error = {}", e.getMessage(), e);
                                                 if (skipFailingTxInCaseOfErrorsWhileFactGeneration()) {
                                                     return Completable.fromSingle(

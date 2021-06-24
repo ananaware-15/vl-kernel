@@ -174,7 +174,7 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
         cleanUpClient.deleteObject(S3TypeEnum.DYNAMIC, key)
                 .test()
                 .awaitCount(1)
-                .assertValue(true);
+                .assertResult();
     }
 
     @Test
@@ -191,7 +191,7 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
         clientUnderTest.deleteObject(S3TypeEnum.DYNAMIC, key)
                 .test()
                 .awaitCount(1)
-                .assertValue(true);
+                .assertResult();
 
     }
 

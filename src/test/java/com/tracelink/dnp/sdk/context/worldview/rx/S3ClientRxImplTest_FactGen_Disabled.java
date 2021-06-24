@@ -249,7 +249,6 @@ public class S3ClientRxImplTest_FactGen_Disabled extends S3ClientTestBase {
         s3ClientRxUnderTest.deleteObject(S3TypeEnum.DYNAMIC, testKey)
                 .doOnSuccess(response -> {
                     Assert.assertNotNull(response);
-                    Assert.assertTrue(response);
                 })
                 .doOnError(throwable -> {
                     Assert.fail();
@@ -298,7 +297,7 @@ public class S3ClientRxImplTest_FactGen_Disabled extends S3ClientTestBase {
         s3ClientRxUnderTest.deleteObjects(S3TypeEnum.DYNAMIC, testKeys)
                 .doOnSuccess(response -> {
                     Assert.assertNotNull(response);
-                    Assert.assertEquals(10, response.size());
+                    Assert.assertEquals(10, response.deleted().size());
                 })
                 .doOnError(throwable -> {
                     Assert.assertNull(throwable);

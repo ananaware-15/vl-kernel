@@ -7,6 +7,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
+import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
@@ -32,10 +33,14 @@ import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.BucketVersioningStatus;
-import software.amazon.awssdk.services.s3.model.PutBucketVersioningRequest;
-import software.amazon.awssdk.services.s3.model.VersioningConfiguration;
+import software.amazon.awssdk.services.s3.model.Delete;
+import software.amazon.awssdk.services.s3.model.ObjectIdentifier;
 
-import java.util.concurrent.ExecutionException;
+import java.net.URI;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 
 import static java.lang.String.format;
 import static org.mockito.Mockito.mock;
@@ -53,9 +58,22 @@ import static org.testcontainers.containers.localstack.LocalStackContainer.Servi
 @PrepareForTest({Schedulers.class})
 @Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 public class S3ClientTestBase {
+
+    // comment the below if running localstack container locally to run unit tests locally
     @ClassRule
     public static LocalStackContainer localstack = new LocalStackContainer()
             .withServices(S3);
+
+    private static URI awsEndpointOverride = localstack.getEndpointOverride(S3);
+    private static String awsRegion = localstack.getRegion();
+    private static String accessKey = localstack.getAccessKey();
+    private static String secretKey = localstack.getSecretKey();
+
+    // uncomment the below if running localstack container locally
+//    private static URI awsEndpointOverride = URI.create("http://localhost:4566");
+//    private static String awsRegion = "us-east-1";
+//    private static String accessKey = "test";
+//    private static String secretKey = "test";
 
     public static final String APP_NAME = "app-name";
     public static final String DATASPACE = "dataspace";
@@ -79,12 +97,26 @@ public class S3ClientTestBase {
     public static ContextLogger contextLogger;
     public static AwsClientConfiguration awsClientConfiguration;
 
+    // bucket names
+    public static List<String> allBuckets = List.of(
+            "devkubvir-devtest03-dnp-dynamic",
+            "devkubvir-devtest03-dnp-ephemeral",
+            "devkubvir-devtest03-dnp-archive",
+            "devkubvir-devtest03-dnp-static",
+            "devkubvir-devtest03-dnp-transfer",
+            "devkubvir-devtest03-dnp-quarantine",
+            "devkubvir-devtest03-dnp-versioned"
+    );
+
+    public static List<String> bucketsWithVersioning = List.of(
+            "devkubvir-devtest03-dnp-versioned"
+    );
+
     //AWS s3 clients
     @Mock
     protected static S3Client awsS3Client; //synchronous s3Client is used by s3ClientRxImpl in few cases
     @Mock
     protected static S3AsyncClient awsAsyncS3Client;
-    protected static S3AsyncClient awsAsyncS3ClientWithVersioning;
 
     @Before
     public void beforeEach() throws Exception {
@@ -92,16 +124,14 @@ public class S3ClientTestBase {
     }
 
     @BeforeClass
-    public static void before() throws ExecutionException, InterruptedException {
+    public static void before() {
         System.out.println("*************************************************************");
         System.out.println(format("**** Begin Test %s", S3ClientTestBase.class.getSimpleName()));
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
         AwsCredentialsProvider awsCredsProvider = StaticCredentialsProvider.create(AwsBasicCredentials.create(
-                localstack.getAccessKey(), localstack.getSecretKey()
+                accessKey, secretKey
         ));
-        java.net.URI awsEndpointOverride = localstack.getEndpointOverride(S3);
-        String awsRegion = localstack.getRegion();
 
         //create an asynchronous AWS S3 Client that talks to LocalStack instance
         awsAsyncS3Client = S3AsyncClient
@@ -111,18 +141,6 @@ public class S3ClientTestBase {
                 .region(Region.of(awsRegion))
                 .build();
 
-        awsAsyncS3ClientWithVersioning = S3AsyncClient
-                .builder()
-                .endpointOverride(awsEndpointOverride)
-                .credentialsProvider(awsCredsProvider)
-                .region(Region.of(awsRegion))
-                .build();
-
-        awsAsyncS3ClientWithVersioning.putBucketVersioning(
-                PutBucketVersioningRequest.builder()
-                        .versioningConfiguration(VersioningConfiguration.builder()
-                                .status(BucketVersioningStatus.ENABLED).build()).build());
-
         //create a synchronous AWS s3 client that talks to localstack
         awsS3Client = S3Client
                 .builder()
@@ -131,27 +149,11 @@ public class S3ClientTestBase {
                 .region(Region.of(awsRegion))
                 .build();
 
+        //in the LocalStack instance, clear and delete all previously created buckets if any
+        clearAllBuckets();
+
         //in the LocalStack instance create the bucket for these tests
-        awsAsyncS3Client.createBucket((b) -> b.bucket("devkubvir-devtest03-dnp-dynamic"));
-        awsAsyncS3Client.createBucket((b) -> b.bucket("devkubvir-devtest03-dnp-ephemeral"));
-        awsAsyncS3Client.createBucket((b) -> b.bucket("devkubvir-devtest03-dnp-archive"));
-        awsAsyncS3Client.createBucket((b) -> b.bucket("devkubvir-devtest03-dnp-static"));
-        awsAsyncS3Client.createBucket((b) -> b.bucket("devkubvir-devtest03-dnp-transfer"));
-        awsAsyncS3Client.createBucket((b) -> b.bucket("devkubvir-devtest03-dnp-quarantine"));
-        awsAsyncS3Client.createBucket((b) -> b.bucket("devkubvir-devtest03-dnp-versioned"));
-
-        // enable versioning for "devkubvir-devtest03-dnp-versioned" bucket
-        awsAsyncS3Client.putBucketVersioning(builder -> builder.bucket("devkubvir-devtest03-dnp-versioned")
-                .versioningConfiguration(config -> {
-                    config.status(BucketVersioningStatus.ENABLED);
-                }));
-
-        awsAsyncS3Client.getBucketVersioning(builder -> builder.bucket("devkubvir-devtest03-dnp-versioned"))
-                .whenComplete((getBucketVersioningResponse, throwable) -> {
-                    Assert.assertNotNull(getBucketVersioningResponse);
-                    Assert.assertNotNull(getBucketVersioningResponse.status());
-                    Assert.assertEquals(BucketVersioningStatus.ENABLED, getBucketVersioningResponse.status());
-                });
+        createAllBuckets(awsAsyncS3Client);
 
         //load the s3 config
         String s3config = ResourceUtils.loadResource("/unittest-s3-config.json");
@@ -178,6 +180,70 @@ public class S3ClientTestBase {
      */
     public String getTestName() {
         return testName.getMethodName();
+    }
+
+    public static void createAllBuckets(S3AsyncClient awsAsyncS3Client) {
+        allBuckets.forEach(bucket -> {
+            awsAsyncS3Client.createBucket(b -> b.bucket(bucket));
+            if (bucketsWithVersioning.contains(bucket)) {
+                awsAsyncS3Client.putBucketVersioning(b -> b.bucket(bucket)
+                        .versioningConfiguration(config -> {
+                            config.status(BucketVersioningStatus.ENABLED);
+                        }));
+            }
+        });
+    }
+
+    public static void clearAllBuckets() {
+        Try.run(() -> allBuckets.forEach(bucket -> {
+            System.out.println("\nClearing bucket - " + bucket);
+            Boolean doesBucketExist = Try.of(() -> {
+                awsS3Client.headBucket(b -> b.bucket(bucket));
+                return true;
+            }).getOrElseGet(throwable -> false);
+            if (!doesBucketExist) {
+                System.out.println("Bucket does not exist - " + bucket);
+            } else {
+                AtomicReference<List<ObjectIdentifier>> objectIdentifiersList = new AtomicReference<>(new ArrayList<>());
+                Delete.Builder deleteBuilder = Delete.builder();
+                if (bucket.contains("versioned")) {
+                    var listObjectVersionsResponse = awsS3Client.listObjectVersions(b -> b.bucket(bucket));
+                    objectIdentifiersList.set(listObjectVersionsResponse.versions()
+                            .stream()
+                            .map(s3ObjectVersion -> ObjectIdentifier.builder()
+                                    .key(s3ObjectVersion.key())
+                                    .versionId(s3ObjectVersion.versionId())
+                                    .build())
+                            .collect(Collectors.toList()));
+                } else {
+                    var listObjectsV2Response = awsS3Client.listObjectsV2(b -> b.bucket(bucket));
+                    objectIdentifiersList.set(listObjectsV2Response.contents()
+                            .stream()
+                            .map(s3Object -> ObjectIdentifier.builder()
+                                    .key(s3Object.key())
+                                    .build())
+                            .collect(Collectors.toList()));
+                }
+                if (objectIdentifiersList.get().size() > 0) {
+                    var deleteObjectsResponse = awsS3Client.deleteObjects(b -> {
+                        b.bucket(bucket)
+                                .delete(deleteBuilder
+                                        .objects(objectIdentifiersList.get())
+                                        .build());
+                    });
+                    deleteObjectsResponse.deleted().forEach(deletedObject -> {
+                        System.out.println("Deleted key=" + deletedObject.key() + ", versionId=" + deletedObject.versionId());
+                    });
+                    deleteObjectsResponse.errors().forEach(err -> {
+                        System.out.println("Failed to delete key=" + err.key() + ", versionId=" + err.versionId() + ", error=" + err.message());
+                    });
+                }
+                awsS3Client.deleteBucket(b -> b.bucket(bucket));
+                System.out.println("Cleared bucket - " + bucket);
+            }
+        })).onFailure(throwable -> {
+            throwable.printStackTrace();
+        }).get();
     }
 
 }

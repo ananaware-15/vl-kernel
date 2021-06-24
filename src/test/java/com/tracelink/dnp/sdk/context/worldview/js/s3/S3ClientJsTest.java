@@ -35,6 +35,9 @@ import software.amazon.awssdk.services.s3.model.CommonPrefix;
 import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CompletedPart;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse;
+import software.amazon.awssdk.services.s3.model.DeleteObjectResponse;
+import software.amazon.awssdk.services.s3.model.DeleteObjectsResponse;
+import software.amazon.awssdk.services.s3.model.DeletedObject;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectVersionsResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
@@ -42,6 +45,7 @@ import software.amazon.awssdk.services.s3.model.ObjectVersion;
 import software.amazon.awssdk.services.s3.model.Owner;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.RequestCharged;
+import software.amazon.awssdk.services.s3.model.S3Error;
 import software.amazon.awssdk.services.s3.model.S3Object;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
 
@@ -62,6 +66,7 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -485,31 +490,67 @@ public class S3ClientJsTest extends JsTestBase {
     @Test
     public void deleteObjectTest() {
         String errorText = "Not found";
-        PowerMockito.when(s3Client.deleteObject(any(), anyString())).thenAnswer(inv -> {
+        PowerMockito.when(s3Client.deleteObject(any(), anyString(), any())).thenAnswer(inv -> {
             String key = inv.getArgument(1);
-            return key.equals(eventKey) ? Single.just(true) : Single.error(new NotFoundException(errorText));
+            DeleteObjectResponse response = DeleteObjectResponse.builder()
+                    .deleteMarker(true)
+                    .versionId("versionId")
+                    .build();
+            return key.equals(eventKey) ? Single.just(response) : Single.error(new NotFoundException(errorText));
         });
 
-        String event = createEventWithData("deleteObject", myTestData.toString());
+        String event = createEvent(List.of(
+                Pair.of("type", "deleteObject"),
+                Pair.of("s3Type", "EPHEMERAL"),
+                Pair.of("key", eventKey)));
         jsEntity.asyncExecute(event)
                 .doOnSuccess(resp -> {
                     assertThat(resp, is(not(emptyOrNullString())));
-                    var result = respToMap(resp);
-                    assertThat(result.get("good"), is(true));
-                    assertThat(result.get("bad").toString(), containsString(NotFoundException.class.getSimpleName()));
-                    assertThat(result.get("bad").toString(), containsString(errorText));
+                    Map<String, Object> result = respToMap(resp);
+                    assertNotNull(result);
+                    Map<String, Object> good = (Map<String, Object>) result.get("good");
+                    assertNotNull(good);
+                    assertEquals("versionId", good.get("versionId"));
+                    assertEquals(true, good.get("deleteMarker"));
                 })
                 .test()
                 .assertNoErrors();
+
+        String event2 = createEvent(List.of(
+                Pair.of("type", "deleteObject"),
+                Pair.of("s3Type", "EPHEMERAL"),
+                Pair.of("key", "invalidKey")));
+        jsEntity.asyncExecute(event2)
+                .test()
+                .assertErrorMessage(errorText);
     }
 
     @Test
     public void deleteObjectsTest() {
         String errorText = "Not found";
-        PowerMockito.when(s3Client.deleteObjects(any(), anyList())).thenAnswer(inv -> {
+        String errorCode = "404";
+        PowerMockito.when(s3Client.deleteObjects(any(), anyList(), any())).thenAnswer(inv -> {
             Object arg2 = inv.getArgument(1);
             String key = (String) ((List) arg2).get(0);
-            return key.equals(eventKey) ? Single.just(Lists.newArrayList(eventKey)) : Single.error(new NotFoundException(errorText));
+            DeleteObjectsResponse response;
+            if (key.equals(eventKey)) {
+                response = DeleteObjectsResponse.builder()
+                        .deleted(List.of(DeletedObject.builder()
+                                .key(key)
+                                .versionId("versionId")
+                                .deleteMarker(true)
+                                .deleteMarkerVersionId("versionId")
+                                .build())).build();
+            } else {
+                response = DeleteObjectsResponse.builder().errors(List.of(S3Error.builder()
+                        .key(key)
+                        .versionId("versionId")
+                        .message(errorText)
+                        .code(errorCode)
+                        .build()))
+                        .build();
+            }
+            return Single.just(response);
         });
 
         String event = createEvent(List.of(
@@ -519,10 +560,43 @@ public class S3ClientJsTest extends JsTestBase {
         jsEntity.asyncExecute(event)
                 .doOnSuccess(resp -> {
                     assertThat(resp, is(not(emptyOrNullString())));
-                    var result = respToMap(resp);
-                    assertThat(result.get("good"), is(Lists.newArrayList(eventKey)));
-                    assertThat(result.get("bad").toString(), containsString(NotFoundException.class.getSimpleName()));
-                    assertThat(result.get("bad").toString(), containsString(errorText));
+                    Map<String, Object> result = respToMap(resp);
+                    assertNotNull(result);
+                    Map<String, Object> good = (Map<String, Object>) result.get("good");
+                    assertNotNull(good);
+                    List<Object> deleted = (List<Object>) good.get("deleted");
+                    assertNotNull(deleted);
+                    assertEquals(1, deleted.size());
+                    Map<String, Object> deletedItem = (Map<String, Object>) deleted.get(0);
+                    assertNotNull(deletedItem);
+                    assertEquals(eventKey, deletedItem.get("key"));
+                    assertEquals(true, deletedItem.get("deleteMarker"));
+                    assertEquals("versionId", deletedItem.get("versionId"));
+                    assertEquals("versionId", deletedItem.get("deleteMarkerVersionId"));
+                })
+                .test()
+                .assertNoErrors();
+
+        String event2 = createEvent(List.of(
+                Pair.of("type", "deleteObjects"),
+                Pair.of("s3Type", "EPHEMERAL"),
+                Pair.of("keys", Lists.newArrayList("invalidKey"))));
+        jsEntity.asyncExecute(event2)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    Map<String, Object> result = respToMap(resp);
+                    assertNotNull(result);
+                    Map<String, Object> good = (Map<String, Object>) result.get("good");
+                    assertNotNull(good);
+                    List<Object> errors = (List<Object>) good.get("errors");
+                    assertNotNull(errors);
+                    assertEquals(1, errors.size());
+                    Map<String, Object> errorItem = (Map<String, Object>) errors.get(0);
+                    assertNotNull(errorItem);
+                    assertEquals("invalidKey", errorItem.get("key"));
+                    assertEquals("versionId", errorItem.get("versionId"));
+                    assertEquals(errorText, errorItem.get("message"));
+                    assertEquals(errorCode, errorItem.get("code"));
                 })
                 .test()
                 .assertNoErrors();

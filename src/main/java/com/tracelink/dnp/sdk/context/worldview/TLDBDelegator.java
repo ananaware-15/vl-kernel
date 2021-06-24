@@ -98,6 +98,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private TLDatabaseRx internalDatabase;
     private TLDBClientRxCacheAdapter cacheAdapter;
     private static final TLDBClientRxCacheAdapter DEFAULT_CACHE_ADAPTER = new NoOpRxCacheAdapter();
+    private static final ObjectMapper OBJ_MAPPER = new ObjectMapper();
 
     /**
      * Constructor for TLDBDelegator.
@@ -251,8 +252,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
     private static String getNewQueryCacheScopeObject(String schemaId, String id) {
         //TODO: use SchemaUtils.getNewQueryCacheScopeObject(WvUtils.QUERY_SCOPE_SCHEMA_ID, pk); when updated
-        ObjectMapper mapper = new ObjectMapper();
-        ObjectNode objectNode = mapper.createObjectNode();
+        ObjectNode objectNode = OBJ_MAPPER.createObjectNode();
         objectNode.put("schemaId", schemaId);
         objectNode.put("schemaVersion", 1);
         objectNode.put("dataVersion", 0);

@@ -33,6 +33,12 @@ import static org.junit.Assert.assertThat;
 @PrepareForTest({BackendRegistries.class})
 public class DefaultMetricRegistryTest {
 
+    private static final String APP_ID = uuid();
+    private static final String APP_NAME = "testApp";
+    private static final String BUILD_NAME = "test-build-1.0.0";
+    private static final String MODULE_NAME = DefaultMetricRegistryTest.class.getSimpleName();
+    private static final String MANIFEST_ID = uuid();
+
     @Mock
     private MeterRegistry registry;
 
@@ -46,11 +52,11 @@ public class DefaultMetricRegistryTest {
         PowerMockito.when(BackendRegistries.getDefaultNow()).thenReturn(registry);
 
         moduleContext = ModuleContext.builder()
-                .withApplicationId(uuid())
-                .withAppName("testApp")
-                .withBuildName("test-build")
-                .withModuleName(getClass().getSimpleName())
-                .withManifestId(uuid())
+                .withApplicationId(APP_ID)
+                .withAppName(APP_NAME)
+                .withBuildName(BUILD_NAME)
+                .withModuleName(MODULE_NAME)
+                .withManifestId(MANIFEST_ID)
                 .build();
     }
 
@@ -77,5 +83,25 @@ public class DefaultMetricRegistryTest {
         optionalTag = tags.stream().filter(tag -> tag.getKey().equals("tag2")).findFirst();
         assertThat(optionalTag.isPresent(), is(true));
         assertThat(optionalTag.get().getValue(), is("val2"));
+
+        optionalTag = tags.stream().filter(tag -> tag.getKey().equals("applicationId")).findFirst();
+        assertThat(optionalTag.isPresent(), is(true));
+        assertThat(optionalTag.get().getValue(), is(APP_ID));
+
+        optionalTag = tags.stream().filter(tag -> tag.getKey().equals("applicationName")).findFirst();
+        assertThat(optionalTag.isPresent(), is(true));
+        assertThat(optionalTag.get().getValue(), is(APP_NAME));
+
+        optionalTag = tags.stream().filter(tag -> tag.getKey().equals("buildName")).findFirst();
+        assertThat(optionalTag.isPresent(), is(true));
+        assertThat(optionalTag.get().getValue(), is(BUILD_NAME));
+
+        optionalTag = tags.stream().filter(tag -> tag.getKey().equals("moduleName")).findFirst();
+        assertThat(optionalTag.isPresent(), is(true));
+        assertThat(optionalTag.get().getValue(), is(MODULE_NAME));
+
+        optionalTag = tags.stream().filter(tag -> tag.getKey().equals("manifestId")).findFirst();
+        assertThat(optionalTag.isPresent(), is(true));
+        assertThat(optionalTag.get().getValue(), is(MANIFEST_ID));
     }
 }

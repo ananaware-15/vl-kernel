@@ -42,6 +42,10 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
      * @param builder - Builder
      */
     public DnpEventProcessorRx(DnpEventProcessorBuilder builder) {
+        this(builder, true);
+    }
+
+    protected DnpEventProcessorRx(DnpEventProcessorBuilder builder, boolean performMetricSetup) {
         super(builder);
 
         this.handler = builder.getEventHandlerRx();
@@ -49,7 +53,9 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
         this.requestClass = new TypeReferenceWrapper<>(handler.getRequestType());
         this.responseClass = new TypeReferenceWrapper<>(handler.getResponseType());
 
-        setupMetrics(this.handler.getClass().getName());
+        if (performMetricSetup) {
+            setupMetrics(this.handler.getClass().getName());
+        }
     }
 
     /**

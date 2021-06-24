@@ -1,10 +1,8 @@
 package com.tracelink.dnp.sdk.context.localization.js;
 
-import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.JsJava;
 import com.tracelink.dnp.sdk.graal.ESModuleIO;
-import com.tracelink.dnp.sdk.graal.GraalVertx;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.jsonwebtoken.io.IOException;
@@ -35,10 +33,7 @@ public class LocalizationHelperJs {
         this.config = config;
         this.moduleContext = moduleContext;
         this.jsJava = jsJava;
-
-        var vertx = VertxUtils.getInstance().getVertx()
-                .orElseThrow(() -> new RuntimeException("Vertx instance not available"));
-        this.io = new ESModuleIO(new GraalVertx(vertx), moduleContext.getDeployedAt());
+        this.io = new ESModuleIO(moduleContext.getDeployedAt());
     }
 
     /**

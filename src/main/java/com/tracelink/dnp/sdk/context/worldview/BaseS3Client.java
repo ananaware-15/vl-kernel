@@ -626,11 +626,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 })
                 .flatMap(pair -> {
                     ResponseInputStream<GetObjectResponse> sourceObjectInputStream = pair.getLeft();
-                    Map<String, String> metadata = removeSchemaPrefixFromMetadata(pair.getRight().metadata());
+                    Map<String, String> metadata = pair.getRight().metadata();
                     long sourceObjectContentLength = pair.getRight().contentLength();
                     return putObjectAsInputStreamInternal(destinationS3Type, destinationKeyRelative,
-                            sourceObjectInputStream, sourceObjectContentLength,
-                            convertMetadataKeysToSnakeCase(metadata))
+                            sourceObjectInputStream, sourceObjectContentLength, metadata)
                             .map(putObjectResponse -> putObjectResponse);
                 }).toSingle();
     }
@@ -748,7 +747,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected Single<Boolean> doesObjectExistInternal(String bucket, String fullKey, String versionId) {
         if (!isEmpty(fullKey)) {
             GetObjectRequest.Builder builder = GetObjectRequest.builder()
-//                    .range("bytes=-1")
+                    .range("bytes=-1")
                     .bucket(bucket)
                     .key(fullKey);
 
@@ -788,7 +787,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected Single<Map<String, String>> getObjectMetadata(String bucket, String fullKey, String versionId) {
         if (!isEmpty(fullKey)) {
             GetObjectRequest.Builder builder = GetObjectRequest.builder()
-//                    .range("bytes=-1")
+                    .range("bytes=-1")
                     .bucket(bucket)
                     .key(fullKey);
 

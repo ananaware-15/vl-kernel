@@ -642,7 +642,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
         AtomicReference<String> keyRelative = new AtomicReference<>(null);
         AtomicReference<String> versionId = new AtomicReference<>(null);
-        List<String> versionIds = (Objects.nonNull(s3Options)) ? s3Options.getVersionIds() : new ArrayList<>();
+        List<String> versionIds = (Objects.nonNull(s3Options) && Objects.nonNull(s3Options.getVersionIds()))
+                ? s3Options.getVersionIds()
+                : new ArrayList<>();
         Single<List<Pair<DeletedObject, S3Error>>> deletedObjectsPair = getObjectsMetadata(
                 s3TypeEnum, keyRelatives, versionIds)
                 .flatMap(listOfPairs -> Observable.fromIterable(listOfPairs)

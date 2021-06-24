@@ -512,13 +512,14 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected Single<String> presignedUrlToGetInternal(S3PresignedToGetRequest request) {
         S3TypeEnum s3TypeEnum = request.getS3Type();
         String keyRelative = request.getKeyRelative();
+        String versionId = request.getVersionId();
         int signatureValidityInMins = request.getSignatureValidityInMins();
         String customFilenameForDownload = request.getCustomFilenameForDownload();
 
         final String bucket = this.getBucketByType(s3TypeEnum);
         final String fullKey = this.generateKey(s3TypeEnum, keyRelative);
 
-        return doesObjectExistInternal(bucket, fullKey, null)
+        return doesObjectExistInternal(bucket, fullKey, versionId)
                 .flatMap(existed -> {
                     if (existed) {
                         return Single.fromCallable(() -> {
@@ -526,6 +527,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                     GetObjectRequest.builder()
                                             .bucket(bucket)
                                             .key(fullKey);
+
+                            if (StringUtils.isNotEmpty(versionId)) {
+                                getObjectRequestBuilder.versionId(versionId);
+                            }
 
                             // if a custom filename is set in the S3Options, add it to the request builder
                             if (!isNull(customFilenameForDownload) && !isEmpty(customFilenameForDownload)) {
@@ -546,9 +551,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             return presignedRequest.url().toURI().toString();
                         });
                     } else {
-                        return Single.error(new NotFoundException(
-                                String.format("Cannot generate a presigned URL to get the object since the bucket %s, "
-                                        + "key %s does not exist", bucket, fullKey)));
+                        return Single.error(keyRelativeNotFoundException(keyRelative));
                     }
                 });
     }
@@ -623,11 +626,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 })
                 .flatMap(pair -> {
                     ResponseInputStream<GetObjectResponse> sourceObjectInputStream = pair.getLeft();
-                    Map<String, String> metadata = removeSchemaPrefixFromMetadata(pair.getRight().metadata());
+                    Map<String, String> metadata = pair.getRight().metadata();
                     long sourceObjectContentLength = pair.getRight().contentLength();
                     return putObjectAsInputStreamInternal(destinationS3Type, destinationKeyRelative,
-                            sourceObjectInputStream, sourceObjectContentLength,
-                            convertMetadataKeysToSnakeCase(metadata))
+                            sourceObjectInputStream, sourceObjectContentLength, metadata)
                             .map(putObjectResponse -> putObjectResponse);
                 }).toSingle();
     }

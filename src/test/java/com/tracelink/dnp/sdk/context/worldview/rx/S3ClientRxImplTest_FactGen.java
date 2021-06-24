@@ -11,6 +11,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPipelineManagerDataMeshFactV1;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
@@ -87,7 +88,7 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
         initMocks();
 
         // init s3 metric registry
-        worldviewMetricRegistry = new WorldviewMetricRegistry(S3ClientImpl.class, appName);
+        worldviewMetricRegistry = new WorldviewMetricRegistry(S3ClientImpl.class, ModuleContext.builder().build());
 
         // load schemas
         schemas = List.of(

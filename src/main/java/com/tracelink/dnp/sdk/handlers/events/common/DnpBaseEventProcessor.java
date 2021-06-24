@@ -195,7 +195,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     }
 
     protected void setupMetrics(String handlerClass) {
-        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance();
+        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
 
         this.handleEventSuccess = metricRegistry.counter(handlerClass, "handleEvent.success");
         this.handleEventFailed = metricRegistry.counter(handlerClass, "handleEvent.failed");

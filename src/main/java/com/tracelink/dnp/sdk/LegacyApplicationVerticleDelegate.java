@@ -28,7 +28,6 @@ import com.tracelink.dnp.sdk.models.ApplicationModuleData.ApplicationModuleDataB
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.VerticleHelper;
-import com.tracelink.dnp.utils.RxUtils;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -192,6 +191,7 @@ final class LegacyApplicationVerticleDelegate extends InternalDelegate {
                     .withId(moduleContext.moduleHash())
                     .withMillisecondsFrequency(moduleContext.getModuleHealthcheck().getMilliSecondFrequency())
                     .withCircuitBreakerOptions(circuitBreakerOptions)
+                    .withModuleContext(moduleContext)
                     .withVertx(VertxUtils.getInstance().getVertx().map(Vertx::getDelegate).orElseThrow());
             LegacyModuleHealthCheck moduleHealthCheck = new LegacyModuleHealthCheck(configs, moduleContext);
             ApplicationHealthCheck.register(moduleHealthCheck);

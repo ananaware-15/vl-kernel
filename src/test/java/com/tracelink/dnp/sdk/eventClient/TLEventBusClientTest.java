@@ -327,6 +327,7 @@ public class TLEventBusClientTest {
                 .withName("unit-test")
                 .withType(GraalContext.class)
                 .withLogger(logger)
+                .withModuleContext(moduleContext)
                 .withObjectSupplier(() -> graalEngine.newContext(null, "."))
                 .withPoolConfig(poolConfig)
                 .build();

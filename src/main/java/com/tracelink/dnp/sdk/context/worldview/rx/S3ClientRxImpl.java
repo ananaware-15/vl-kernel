@@ -981,7 +981,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     } else {
                                         return publishFactMessageRx(factMessage).onErrorResumeNext(e -> {
                                             contextLogger.error("Failed to publish fact message"
-                                                    + ", error = {}", e.getMessage(), e);
+                                                    + ", error = " + e.getMessage(), e);
                                             if (skipFailingTxInCaseOfErrorsWhileFactGeneration()) {
                                                 return Completable.fromSingle(putObjectInternal(
                                                         s3TypeEnum, keyRelative, bytes,
@@ -989,7 +989,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                             } else {
                                                 return Completable.fromSingle(Single.error(
                                                         new BadRequestException("Failed to publish fact message"
-                                                                + " and hence failing the transaction")));
+                                                                + " and hence failing the transaction", e)));
                                             }
                                         })
                                                 .andThen(putObjectInternal(s3TypeEnum, keyRelative, bytes,
@@ -1117,7 +1117,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                         } else {
                                             return publishFactMessageRx(factMessage).onErrorResumeNext(e -> {
                                                 contextLogger.error("Failed to publish fact message"
-                                                        + ", error = {}", e.getMessage(), e);
+                                                        + ", error = " + e.getMessage(), e);
                                                 if (skipFailingTxInCaseOfErrorsWhileFactGeneration()) {
                                                     return Completable.fromSingle(
                                                             ScheduledRxUtils.singleFromFuture(
@@ -1125,7 +1125,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                 } else {
                                                     return Completable.fromSingle(Single.error(
                                                             new BadRequestException("Failed to publish fact message"
-                                                                    + " and hence failing the transaction")));
+                                                                    + " and hence failing the transaction", e)));
                                                 }
                                             })
                                                     .andThen(ScheduledRxUtils.singleFromFuture(

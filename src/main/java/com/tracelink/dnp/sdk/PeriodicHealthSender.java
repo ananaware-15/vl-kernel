@@ -4,20 +4,24 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.pojos.healthmonitor.modulehealthdatav1.Data;
 import com.tracelink.dnp.pojos.healthmonitor.modulehealthdatav1.HealthMonitorModuleHealthDataV1;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.JsonObject;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public class PeriodicHealthSender {
 
     private final List<TLApplicationVerticle.InternalDelegate> delegates;
     private final ContextLogger logger;
     private Long timerId;
+    private AtomicInteger moduleHealth = null;
 
     /**
      * Construct DefaultHealthScheduler.
@@ -38,12 +42,14 @@ public class PeriodicHealthSender {
      * @return Completable
      */
     public Completable schedulePeriodicHealthCheck() {
+        System.out.println("Scheduling publishHealthEnabled : " + EnvironmentUtils.isPublishHealthEnabled());
         return findDelegateRx()
                 .map(rxDelegate -> rxDelegate.startupContext)
                 .map(DnpContextRx.class::cast)
-                .map(ctx -> periodicHealthEnabled(ctx) ? ctx.timer()
+                .map(ctx -> EnvironmentUtils.isPublishHealthEnabled() ? ctx.timer()
                         .schedulePeriodicTask(getPublishHealthTimerDelay(ctx), this::publishModuleHealths) : null)
                 .onSuccess(timerId -> this.timerId = timerId)
+                .onFailure(e -> System.out.println("Error" + e))
                 .toMaybe()
                 .ignoreElement();
     }
@@ -60,7 +66,22 @@ public class PeriodicHealthSender {
 
     private Completable publishModuleHealth(DnpContextRx context, ModuleHealthCheck moduleHealthCheck) {
         JsonObject moduleHealthStatus = moduleHealthCheck.getHealthCheckStatus();
-        logger.debug("Sending periodic health check " + moduleHealthStatus);
+        System.out.println("Sending periodic health check " + moduleHealthStatus);
+
+        if (moduleHealth != null) {
+            moduleHealth = context.metric().gauge(
+                    PeriodicHealthSender.class,
+                    "module_health_status",
+                    new AtomicInteger(),
+                    AtomicInteger::doubleValue,
+                    Pair.of("module", moduleHealthStatus.getString("moduleName")),
+                    Pair.of("hostName", moduleHealthStatus.getString("hostName")));
+        }
+        if (moduleHealthStatus.getBoolean("isHealthy")) {
+            moduleHealth.set(1);
+        } else {
+            moduleHealth.set(0);
+        }
 
         HealthMonitorModuleHealthDataV1 healthMonitorModuleHealthDataV1 = new HealthMonitorModuleHealthDataV1()
                 .withData(new Data()
@@ -91,18 +112,12 @@ public class PeriodicHealthSender {
                 .map(DnpApplicationVerticleDelegateRx.class::cast);
     }
 
-
-    private boolean isPublishHealthEnabledRemote(DnpContextRx dnpContextRx) {
-        return dnpContextRx.configuration().getValue("publishHealthEnabled", false, Boolean.class);
-    }
-
     private Integer getPublishHealthTimerDelay(DnpContextRx dnpContextRx) {
-        return dnpContextRx.configuration().getValue("publishHealthTimerDelay", 60000, Integer.class);
-    }
-
-    private boolean periodicHealthEnabled(DnpContextRx dnpContextRx) {
-        return PropertiesUtils.isLocal() ? PropertiesUtils.isPublishHealthEnabled() :
-                isPublishHealthEnabledRemote(dnpContextRx);
+        System.out.println("Inside getPublishHealthTimerDelay ");
+        Integer publishHealthTimerDelay =
+                dnpContextRx.configuration().getValue("publishHealthTimerDelay", 60000, Integer.class);
+        System.out.println("publishHealthTimerDelay " + publishHealthTimerDelay);
+        return publishHealthTimerDelay;
     }
 
 }

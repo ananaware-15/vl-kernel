@@ -99,8 +99,8 @@ public class MessageClientBase {
         };
 
         com.tracelink.dnp.adminutils.MessageClient.timerPublishFact = (timerFactHolder) ->
-                ((MessageClientRxImpl)((TimerFactHolder) timerFactHolder).getMessageClient())
-                        .timerPublishFact((TimerFactHolder) timerFactHolder);
+                ((MessageClientRxImpl)(timerFactHolder).getMessageClient())
+                        .timerPublishFact(timerFactHolder);
 
         FactGeneratorUtils.publishDataMeshFactUnsafe = (header, factGeneratorObject, messageType) -> {
             var logger = Utils.createLogger(

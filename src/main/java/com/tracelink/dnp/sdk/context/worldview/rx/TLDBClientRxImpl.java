@@ -139,7 +139,6 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     public Single<WriteResult> insertOne(String json, WriteContext writeContext, boolean bypassWorkflow) {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         CommonConditionV1 condition = new CommonConditionV1();
-        dnpContext.log().info("DEBUG: got to insertOne");
         return TLDBWorkflowHelper.beginTransition(json, dnpContext, bypassWorkflow, condition, redisClient)
                 .flatMap(writeJson -> getDataMapWithActonType(FactGenerator.Action.CREATE, List.of(writeJson))
                         .flatMap(map -> requestProcessorChain(map, packContext, dbRx))

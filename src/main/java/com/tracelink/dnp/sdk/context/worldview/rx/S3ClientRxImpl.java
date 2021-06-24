@@ -1099,36 +1099,22 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                         return putObjectInternal(s3TypeEnum, keyRelative, bytes,
                                                 "application/octet-stream", metadataToS3, update);
                                     } else {
-                                        AtomicBoolean isFactMessagePublished = new AtomicBoolean(false);
-                                        var result = publishFactMessageRx(factMessage)
-                                                .doOnError(e -> {
-                                                    isFactMessagePublished.set(false);
+                                        return publishFactMessageRx(factMessage)
+                                                .onErrorResumeNext(e -> {
                                                     contextLogger.info("Failed to publish fact message"
                                                             + ", error = {}", e.getMessage(), e);
+                                                    if (wvFactGenerationConfig.skipFailingTxInCaseOfErrors()) {
+                                                        return Completable.fromSingle(putObjectInternal(
+                                                                s3TypeEnum, keyRelative, bytes,
+                                                                "application/octet-stream", metadataToS3, update));
+                                                    } else {
+                                                        return Completable.fromSingle(Single.error(
+                                                                new BadRequestException("Failed to publish fact message"
+                                                                        + " and hence failing the tx")));
+                                                    }
                                                 })
-                                                .doOnComplete(() -> {
-                                                    isFactMessagePublished.set(true);
-                                                    contextLogger.info("Successfully published "
-                                                            + "fact message");
-                                                });
-                                        if (wvFactGenerationConfig.skipFailingTxInCaseOfErrors()) {
-                                            return result.onErrorResumeNext(e -> Completable.fromSingle(
-                                                    putObjectInternal(s3TypeEnum, keyRelative, bytes,
-                                                            "application/octet-stream", metadataToS3, update)))
-                                                    .andThen(putObjectInternal(s3TypeEnum, keyRelative, bytes,
-                                                            "application/octet-stream", metadataToS3, update));
-                                        } else {
-                                            return result.andThen(putObjectInternal(s3TypeEnum, keyRelative, bytes,
-                                                    "application/octet-stream", metadataToS3, update));
-                                        }
-//                                        if (!isFactMessagePublished.get()) {
-//                                            if (!skipFailingTxInCaseOfErrorsWhileFactGeneration()) {
-//                                                return Single.error(new BadRequestException("Failed to publish "
-//                                                        + "fact message and hence failing the transaction"));
-//                                            }
-//                                        }
-//                                        return putObjectInternal(s3TypeEnum, keyRelative, bytes,
-//                                                "application/octet-stream", metadataToS3, update);
+                                                .andThen(putObjectInternal(s3TypeEnum, keyRelative, bytes,
+                                                        "application/octet-stream", metadataToS3, update));
                                     }
                                 });
                     } else {

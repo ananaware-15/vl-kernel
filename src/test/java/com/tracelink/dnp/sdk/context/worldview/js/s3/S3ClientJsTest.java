@@ -816,7 +816,7 @@ public class S3ClientJsTest extends JsTestBase {
     public void copyObject() {
         PutObjectResponse putObjectResponse = createPutObjectResponse();
 
-        PowerMockito.when(s3Client.copyObject(any(), anyString(), any(), anyString())).thenAnswer(inv -> {
+        PowerMockito.when(s3Client.copyObject(any(), anyString(), any(), anyString(), any())).thenAnswer(inv -> {
             return Single.just(putObjectResponse);
         });
 

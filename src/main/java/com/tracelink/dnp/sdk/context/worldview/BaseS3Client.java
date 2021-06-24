@@ -402,22 +402,38 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      *
      * @param s3TypeEnum  s3TypeEnum
      * @param keyRelative keyRelative
+     * @param versionId   versionId
      * @return Maybe of HeadObjectResponse
      */
-    protected Maybe<HeadObjectResponse> headObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
+    protected Maybe<HeadObjectResponse> headObjectInternal(
+            S3TypeEnum s3TypeEnum, String keyRelative, String versionId) {
         // build the head object request
-        HeadObjectRequest headObjectRequest = HeadObjectRequest.builder()
+        HeadObjectRequest.Builder builder = HeadObjectRequest.builder()
                 .bucket(getBucketByType(s3TypeEnum))
-                .key(generateKey(s3TypeEnum, keyRelative))
-                .build();
+                .key(generateKey(s3TypeEnum, keyRelative));
+
+        if (StringUtils.isNotEmpty(versionId)) {
+            builder.versionId(versionId);
+        }
 
         // using a sync client as async client takes longer to respond and eventually times out
         // since it is a blocking call, executing it with a different thread
         return vertx.rxExecuteBlocking(promise ->
-                Try.of(() -> s3Client.headObject(headObjectRequest))
+                Try.of(() -> s3Client.headObject(builder.build()))
                         .onSuccess((Consumer<HeadObjectResponse>) promise::complete)
                         .onFailure(promise::fail))
                 .map(o -> (HeadObjectResponse) o);
+    }
+
+    /**
+     * Internal method for head object
+     *
+     * @param s3TypeEnum  s3TypeEnum
+     * @param keyRelative keyRelative
+     * @return Maybe of HeadObjectResponse
+     */
+    protected Maybe<HeadObjectResponse> headObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
+        return headObjectInternal(s3TypeEnum, keyRelative, null);
     }
 
     /**
@@ -428,17 +444,20 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @return Maybe of ResponseInputStream GetObjectResponse
      */
     protected Maybe<ResponseInputStream<GetObjectResponse>> getObjectAsInputStreamInternal(
-            S3TypeEnum s3TypeEnum, String keyRelative) {
+            S3TypeEnum s3TypeEnum, String keyRelative, String versionId) {
         // build the get object request
-        GetObjectRequest getObjectRequest = GetObjectRequest.builder()
+        GetObjectRequest.Builder builder = GetObjectRequest.builder()
                 .bucket(getBucketByType(s3TypeEnum))
-                .key(generateKey(s3TypeEnum, keyRelative))
-                .build();
+                .key(generateKey(s3TypeEnum, keyRelative));
+
+        if (StringUtils.isNotEmpty(versionId)) {
+            builder.versionId(versionId);
+        }
 
         // using a sync client to get the input stream of the object (stream not available in async client)
         // since it is a blocking call, executing it with a different thread
         return vertx.rxExecuteBlocking(promise ->
-                Try.of(() -> s3Client.getObject(getObjectRequest))
+                Try.of(() -> s3Client.getObject(builder.build()))
                         .onSuccess((Consumer<ResponseInputStream<GetObjectResponse>>) promise::complete)
                         .onFailure(promise::fail))
                 .map(o -> (ResponseInputStream<GetObjectResponse>) o);
@@ -499,7 +518,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         final String bucket = this.getBucketByType(s3TypeEnum);
         final String fullKey = this.generateKey(s3TypeEnum, keyRelative);
 
-        return doesObjectExistInternal(bucket, fullKey)
+        return doesObjectExistInternal(bucket, fullKey, null)
                 .flatMap(existed -> {
                     if (existed) {
                         return Single.fromCallable(() -> {
@@ -548,7 +567,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         final String bucket = this.getBucketByType(s3TypeEnum);
         final String fullKey = this.generateKey(s3TypeEnum, keyRelative);
 
-        return doesObjectExistInternal(bucket, fullKey)
+        return doesObjectExistInternal(bucket, fullKey, null)
                 .flatMap(exists -> {
                     if (!exists) {
                         return Single.fromCallable(() -> {
@@ -582,21 +601,22 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      *
      * @param sourceS3Type           sourceS3Type
      * @param sourceKeyRelative      sourceKeyRelative
+     * @param sourceVersionId        sourceVersionId
      * @param destinationS3Type      destinationS3Type
      * @param destinationKeyRelative destinationKeyRelative
      * @return PutObjectResponse
      */
     protected Single<PutObjectResponse> copyObjectInternal(
-            S3TypeEnum sourceS3Type, String sourceKeyRelative,
+            S3TypeEnum sourceS3Type, String sourceKeyRelative, String sourceVersionId,
             S3TypeEnum destinationS3Type, String destinationKeyRelative) {
 
         // copy the source object to destination
         // 1. get the source object's content length
         // 2. get the source object as input stream
         // 3. "put" to the destination
-        return headObjectInternal(sourceS3Type, sourceKeyRelative)
+        return headObjectInternal(sourceS3Type, sourceKeyRelative, sourceVersionId)
                 .flatMap(headObjectResponse -> {
-                    return getObjectAsInputStreamInternal(sourceS3Type, sourceKeyRelative)
+                    return getObjectAsInputStreamInternal(sourceS3Type, sourceKeyRelative, sourceVersionId)
                             .map(objectResponseResponseInputStream -> {
                                 return Pair.of(objectResponseResponseInputStream, headObjectResponse);
                             });
@@ -679,7 +699,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         final String bucket = this.getBucketByType(s3TypeEnum);
         final String fullKey = this.generateKey(s3TypeEnum, keyRelative);
 
-        return doesObjectExistInternal(bucket, fullKey)
+        return doesObjectExistInternal(bucket, fullKey, null)
                 .flatMap(existed -> {
                     if (existed) {
                         return Single.fromCallable(() -> {
@@ -722,16 +742,20 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @param fullKey prefix + keyRelative
      * @return Boolean
      */
-    protected Single<Boolean> doesObjectExistInternal(String bucket, String fullKey) {
+    protected Single<Boolean> doesObjectExistInternal(String bucket, String fullKey, String versionId) {
         if (!isEmpty(fullKey)) {
-            GetObjectRequest request = GetObjectRequest.builder()
-                    .bucket(bucket)
-                    .key(fullKey)
+            GetObjectRequest.Builder builder = GetObjectRequest.builder()
                     .range("bytes=-1")
-                    .build();
+                    .bucket(bucket)
+                    .key(fullKey);
+
+
+            if (StringUtils.isNotEmpty(versionId)) {
+                builder.versionId(versionId);
+            }
 
             return ScheduledRxUtils
-                    .singleFromFuture(s3AsyncClient.getObject(request, AsyncResponseTransformer.toBytes()))
+                    .singleFromFuture(s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes()))
                     .flatMap(response -> Single.just(true))
                     .onErrorResumeNext(ex -> {
                         if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
@@ -746,11 +770,15 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     }
 
     protected Single<Boolean> doesObjectExistInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
-        return doesObjectExistInternal(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative));
+        return doesObjectExistInternal(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative), null);
+    }
+
+    protected Single<Boolean> doesObjectExistInternal(S3TypeEnum s3TypeEnum, String keyRelative, String versionId) {
+        return doesObjectExistInternal(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative), versionId);
     }
 
     protected Boolean doesObjectExistBlocking(String bucket, String fullKey) {
-        return ScheduledRxUtils.tryFromSingle(doesObjectExistInternal(bucket, fullKey))
+        return ScheduledRxUtils.tryFromSingle(doesObjectExistInternal(bucket, fullKey, null))
                 .orElseThrow(RuntimeException::new);
     }
 
@@ -1170,6 +1198,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     return wvAccessControls.hasAccess(keyRelative, accessControlFields, dnpHeaderData,
                             isUpdate, schemaValidator);
                 });
+    }
+
+    protected Single<Boolean> hasAccess(S3TypeEnum s3TypeEnum, String keyRelative, String versionId) {
+        return hasAccess(s3TypeEnum, keyRelative, versionId, false);
     }
 
     protected Single<Boolean> hasAccess(S3TypeEnum s3TypeEnum, String keyRelative, boolean isUpdate) {

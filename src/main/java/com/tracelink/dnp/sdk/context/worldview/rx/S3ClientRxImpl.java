@@ -183,7 +183,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         contextLogger.debug("Invoked doesObjectExist on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
         Single<Boolean> action =
-                doesObjectExistInternal(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative));
+                doesObjectExistInternal(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative), null);
         return wrapInMetricsSingle(action, S3MetricsEnum.DOES_OBJECT_EXISTS);
     }
 
@@ -472,7 +472,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
         // check if object already exists
         Single<PutObjectResponse> action =
-                doesObjectExistInternal(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative))
+                doesObjectExistInternal(s3TypeEnum, generateKey(s3TypeEnum, keyRelative))
                         .flatMap(objectExists -> {
                             if (objectExists) {
                                 return Single.error(keyAlreadyExistsException(keyRelative));
@@ -765,15 +765,18 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         + " destinationS3Type:{}, destinationKeyRelative:{} ",
                 sourceS3Type, sourceKeyRelative, destinationS3Type, destinationKeyRelative);
 
-        Single<PutObjectResponse> action = doesObjectExist(sourceS3Type, sourceKeyRelative)
+        String sourceVersionId = (Objects.nonNull(s3Options)) ? s3Options.getVersionId() : null;
+
+        Single<PutObjectResponse> action = doesObjectExistInternal(sourceS3Type, sourceKeyRelative, sourceVersionId)
                 .filter(exists -> exists)
                 .switchIfEmpty(Single.error(keyRelativeNotFoundException(sourceKeyRelative)))
-                .flatMap(exists -> hasAccess(sourceS3Type, sourceKeyRelative))
+                .flatMap(exists -> hasAccess(sourceS3Type, sourceKeyRelative, sourceVersionId))
                 .filter(access -> access)
                 .switchIfEmpty(Single.error(
                         accessDeniedException("User does not have access to copy the source object")))
-                .flatMap(access -> copyObjectInternal(sourceS3Type, sourceKeyRelative,
-                        destinationS3Type, destinationKeyRelative));
+                .flatMap(access -> copyObjectInternal(sourceS3Type, sourceKeyRelative, sourceVersionId,
+                        destinationS3Type, destinationKeyRelative))
+                .onErrorResumeNext(ex -> handleExceptionSingle(ex, sourceS3Type, sourceKeyRelative, sourceVersionId));
 
         return wrapInMetricsSingle(action, S3MetricsEnum.COPY_OBJECT);
     }

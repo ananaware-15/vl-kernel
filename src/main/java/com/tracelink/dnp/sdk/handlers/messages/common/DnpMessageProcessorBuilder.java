@@ -16,7 +16,6 @@ import com.tracelink.dnp.api.handlers.messages.rx.TLActivityMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
 import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.graal.FileMonitor;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.handlers.messages.DnpActivityProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.DnpDeciderProcessor;
@@ -60,7 +59,6 @@ public class DnpMessageProcessorBuilder {
     private ModuleContext moduleContext;
     private MessageHandler jsMessageHandlerInfo;
     private Function<String, GenericReferencedObjectPool<GraalContext>> jsContextPoolSupplier;
-    private FileMonitor fileMonitor;
 
     /**
      * Pass Vertx to message processor
@@ -233,18 +231,6 @@ public class DnpMessageProcessorBuilder {
         return this;
     }
 
-    /**
-     * Pass fileMonitor to js message processor
-     *
-     * @param fileMonitor - fileMonitor that will be used by the message handler.
-     * @return DnpMessageProcessorBuilder
-     */
-    public DnpMessageProcessorBuilder withFileMonitor(FileMonitor fileMonitor) {
-        this.fileMonitor = fileMonitor;
-        return this;
-    }
-
-
     public Vertx getVertx() {
         return vertx;
     }
@@ -295,10 +281,6 @@ public class DnpMessageProcessorBuilder {
 
     public Function<String, GenericReferencedObjectPool<GraalContext>> getJsContextPoolSupplier() {
         return jsContextPoolSupplier;
-    }
-
-    public FileMonitor getFileMonitor() {
-        return fileMonitor;
     }
 
     /**

@@ -388,18 +388,15 @@ public class TLDBWorkflowHelper {
      * Checks if redis is in the process of being rebuilt.
      * True is redis is in the process of being rebuilt, false otherwise.
      *
-     *
-     *
      * @param workflowVersionKey      Key for getting the workflow version from the map
      * @param workflowVersionRedisMap map of values we got back from reading the workflow version and redisRebuildFlag
      * @return Return the workflow version from the redis map or throw ex workflow processing is suspended.
      */
     private static Single<String> checkRebuildFlag(String workflowVersionKey,
                                                    Map<String, String> workflowVersionRedisMap) {
-        return StringUtils.equals(workflowVersionRedisMap.get(REDIS_REBUILD_FLAG), "true")
-                || workflowVersionRedisMap.get(REDIS_REBUILD_FLAG).isEmpty()
-                ? Single.error(new ServiceTemporaryUnavailableException("Workflow Processing Suspended"))
-                : Single.just(workflowVersionRedisMap.get(workflowVersionKey));
+        return StringUtils.equals(workflowVersionRedisMap.get(REDIS_REBUILD_FLAG), "false")
+                ? Single.just(workflowVersionRedisMap.get(workflowVersionKey))
+                : Single.error(new ServiceTemporaryUnavailableException("Workflow Processing Suspended"));
     }
 
     /**
@@ -415,14 +412,14 @@ public class TLDBWorkflowHelper {
                                                         JsonObject newObject) {
         String workflowVersionKey = context.headers().event().contextualOwner() + ":" + newObject
                 .getString(JsonAttributes.OBJECT_TYPE);
-        context.log().debug("Searching for workflow version in cache for: " + workflowVersionKey);
+        context.log().debug("Searching for workflow version in cache for: {}", workflowVersionKey);
         return redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_VERSION_HASH,
                 List.of(workflowVersionKey, REDIS_REBUILD_FLAG))
                 .flatMap(workflowVersionRedisMap -> checkRebuildFlag(workflowVersionKey, workflowVersionRedisMap))
                 .onErrorResumeNext(err -> {
                     if (err instanceof KeyNotFoundException) {
-                        context.log().debug("Workflow not found in cache, skipping workflow processing for: "
-                                + workflowVersionKey);
+                        context.log().debug("Workflow not found in cache, skipping workflow processing for: {}",
+                                workflowVersionKey);
                         return Single.just("");
                     } else {
                         context.log().error("Failed to get workflow version for: " + workflowVersionKey

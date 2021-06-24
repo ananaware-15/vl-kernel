@@ -8,8 +8,6 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
-import com.google.gson.Gson;
-import com.google.gson.reflect.TypeToken;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -55,7 +53,6 @@ import io.reactivex.Single;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 import org.apache.commons.lang3.StringUtils;
 
-import java.lang.reflect.Type;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;

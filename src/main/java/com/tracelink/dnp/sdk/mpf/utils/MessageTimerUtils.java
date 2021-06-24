@@ -8,7 +8,6 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
-import com.google.gson.Gson;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.Data;

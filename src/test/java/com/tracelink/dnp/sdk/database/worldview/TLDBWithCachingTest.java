@@ -2,8 +2,7 @@ package com.tracelink.dnp.sdk.database.worldview;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.google.common.collect.Sets;
-import com.tracelink.dnp.api.configuration.LoggingConfiguration;
-import com.tracelink.dnp.api.configuration.LoggingLevel;
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Filters;
@@ -87,39 +86,23 @@ import static org.mockito.Mockito.when;
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 @Ignore
 public class TLDBWithCachingTest implements QueryBuilder {
+
     private static final String DATASPACE = "EndToEndTest";
     private static final String APP = "wv";
     private static final String ENV = "local";
-
+    private static final String DB_NAME_1 = "wv-endToEndTest-db-1";
 
     private final Vertx vertx = Vertx.vertx();
-
-    static LoggingConfiguration loggingConfiguration = new LoggingConfiguration();
-    static {
-        LoggingLevel lvl = new LoggingLevel();
-        lvl.setLoggingLevels(new String[] {
-                "root:INFO",
-                "com.tracelink.dnp.sdk.database.worldview.TLDBWithCachingTest:DEBUG"
-        });
-        loggingConfiguration.setLoggingLevel(lvl);
-    }
-    private final ContextLogger logger = DnpLoggerFactory.builder()
-            .withDataspace(DATASPACE)
-            .withApplication(APP)
-            .withEventName("test-event")
-            .withLicensePlate("End2EndTest-LP")
-            .createLoggerWithLevelOnStartup(TLDBWithCachingTest.class,
-                    loggingConfiguration);
+    private final ModuleContext moduleContext = ModuleContext.builder().build();
+    private final ContextLogger logger = UnitTestUtils.createUnitTestLogger(TLDBWithCachingTest.class);
     {
         logger.addContextParam("TestParam", "TestParamVal");
     }
 
-    private static final String DB_NAME_1 = "wv-endToEndTest-db-1";
     private TLDatabaseRx tlDatabaseRx1;
     private TLDBDelegator tldbDelegator;
     private TLDBCacheMetricRegistry metricRegistry;
     private final String DNP_USER = ResourceUtils.loadResource("/data/tldb/dnp-user.json");
-
 
     @Before
     public void before() throws Exception {
@@ -148,10 +131,10 @@ public class TLDBWithCachingTest implements QueryBuilder {
 
         //make sure the MeterRegistry inside DefaultMetricRegistry instance is reset before each test.
         //otherwise, counts will be cumulative for all tests.
-        Whitebox.setInternalState(DefaultMetricRegistry.instance(), "registry", simpleMeterRegistry);
+        Whitebox.setInternalState(DefaultMetricRegistry.instance(moduleContext), "registry", simpleMeterRegistry);
 
         //now create the metricRegistry
-        metricRegistry = new TLDBCacheMetricRegistry(TLDBClientRxCacheAdapterImpl.class, APP);
+        metricRegistry = new TLDBCacheMetricRegistry(TLDBClientRxCacheAdapterImpl.class, moduleContext);
         System.out.println("Creating new metric registry " + metricRegistry);
 
         //the tldb cache config...
@@ -217,7 +200,9 @@ public class TLDBWithCachingTest implements QueryBuilder {
                 any(Boolean.class),
                 any(SchemaValidator.class))).thenReturn(true);
 
-        MemcachedClientRxImpl memcachedClientRx = MemcachedClientRxImpl.getMemcacheClientRx(logger,
+        MemcachedClientRxImpl memcachedClientRx = MemcachedClientRxImpl.getMemcacheClientRx(
+                logger,
+                ModuleContext.builder().build(),
                 memcachedClientDelegate,
                 dnpHeaderData,
                 schemaValidator,

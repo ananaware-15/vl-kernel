@@ -16,6 +16,7 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.events.client.models.HeaderInfo;
 import com.tracelink.dnp.sdk.events.client.models.TopicAndDeliveryOptions;
 import com.tracelink.dnp.sdk.events.client.models.VertxEvent;
@@ -60,14 +61,15 @@ public class EventClientBase {
     private final PropertiesUtils propertiesUtils = new PropertiesUtils();
     private final ErrorHandlingUtils errorUtils = new ErrorHandlingUtils();
     private final PrefixLookupManagerVertex prefixLookupManager;
+    private final ModuleContext moduleContext;
 
     protected EventClientBase(DnpContextBuilder builder) {
-
         this.vertx = builder.getVertx();
         this.header = builder.getHeader();
         this.logger = builder.getLogger();
         this.utils = new EventUtils(builder);
         this.prefixLookupManager = builder.getPrefixLookupManager();
+        this.moduleContext = builder.getModuleContext();
     }
 
     protected Single<String> getAppName(String topic) {
@@ -215,7 +217,8 @@ public class EventClientBase {
                                         }
                                         metricAppName.replace("-", "");
 
-                                        EventBusMetrics.getInstance().countRetry(metricAppName, pair.getRight());
+                                        EventBusMetrics.getInstance(moduleContext)
+                                                .countRetry(metricAppName, pair.getRight());
                                         return Flowable.just("");
                                     } else {
                                         return Flowable.<String>error(pair.getLeft());

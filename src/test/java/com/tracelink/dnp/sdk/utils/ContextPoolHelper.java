@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.utils;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.adminutils.test.annotations.HostExport;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
@@ -71,6 +72,7 @@ public class ContextPoolHelper {
                 .withName("unit-test")
                 .withType(GraalContext.class)
                 .withLogger(logger)
+                .withModuleContext(ModuleContext.builder().build())
                 .withObjectSupplier(() -> graalEngine.newContext(buildOptions, "."))
                 .withPoolConfig(poolConfig)
                 .build();

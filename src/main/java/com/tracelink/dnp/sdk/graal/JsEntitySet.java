@@ -1,8 +1,8 @@
 package com.tracelink.dnp.sdk.graal;
 
-import java.util.HashSet;
+import java.util.ArrayList;
 
-public class JsEntitySet extends HashSet<JsEntity> {
+public class JsEntitySet extends ArrayList<JsEntity> {
 
     /**
      * Notify all of the entities in the set that a file has changed.

@@ -7,6 +7,8 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Filters;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
+import com.tracelink.dnp.api.context.worldview.tldb.query.SortField;
+import com.tracelink.dnp.api.context.worldview.tldb.query.Term;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
@@ -54,6 +56,8 @@ import org.powermock.reflect.Whitebox;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
@@ -185,9 +189,11 @@ public class TLDBWithCachingTest implements QueryBuilder {
      */
     private MemcachedClientRxImpl buildMemcachedClient(WVCacheConfigurationSettings cacheSettings) throws Exception {
         MemcachedClientDelegate memcachedClientDelegate
-                = MemcachedClientDelegate.builder().withVertx(vertx)
-                                                    .withWvCacheConfigurationSettings(cacheSettings)
-                                                    .build();
+                = MemcachedClientDelegate.builder()
+                .withVertx(vertx)
+                .withWvCacheConfigurationSettings(cacheSettings)
+                //.withMetricClient(DefaultMetricRegistry.instance())
+                .build();
 
         DnpHeaderData dnpHeaderData = mock(DnpHeaderData.class);
         when(dnpHeaderData.getAppName()).thenReturn(APP);
@@ -226,6 +232,7 @@ public class TLDBWithCachingTest implements QueryBuilder {
         schemaPaths.add("/schemas/opus/customField/wv.dnp-user-schema-ext.v1.json");
         schemaPaths.add("/schemas/opus/customField/wv.dnp-user-schema-ext-ext.v1.json");
         schemaPaths.add("schemas/cache/wv.dnp-user-schema-owner.v1.json");
+        schemaPaths.add("/schemas/opus/new/tlqe-tldbtestapp.tldbHike.v2.json");
         insertSchemas(databaseRx, schemaPaths);
         return databaseRx;
     }
@@ -248,6 +255,82 @@ public class TLDBWithCachingTest implements QueryBuilder {
     }
 
     @Test
+    public void testLuceneQuery_DataCache() {
+//        for(int i=19; i>0; i--) {
+//            DnpUserContent userContent = new DnpUserContent("frank-" + String.valueOf(i), "umass");
+//            writeDnpUserRecords(tlDatabaseRx1, 1, userContent);
+//        }
+        ReadContext readContext = mock(ReadContext.class);
+
+        TLDBDelegator.ReadContextPack pack = new TLDBDelegator.ReadContextPack();
+        pack.setContextLogger(logger)
+                .setLinking(false)
+                .setLinkingOff(new HashSet<>())
+                .setOwnerId("pfizer")
+                .setRequesterMemberships(new HashSet<>())
+                .setReadContext(readContext);
+
+        String schemaId = "wv:dnp-user-schema";
+        String condition = "index-fts-username:frank";
+
+        LinkedHashMap sortFields = new LinkedHashMap();
+        SortField.SortFieldOrder sortDirection = SortField.SortFieldOrder.DESCENDING;
+        sortFields.put("index-fts-username", sortDirection);
+
+        Term term = Filters.fts(schemaId, condition, new SortField(sortFields), 0);
+        Query queryLuceneFts = Filters.query(term);
+
+        String pagingInfo = null;
+        List<String> names = new ArrayList<>();
+        do {
+            queryLuceneFts.setPagingInfo(pagingInfo);
+
+            Single<ReadResult> readResult = tldbDelegator.query(queryLuceneFts, pack.setReadContext(readContext));
+            ReadResult queryResult = readResult.blockingGet();
+            for(com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry entry: queryResult.documents()) {
+                WorldviewReadResultEntryImpl wventry = (WorldviewReadResultEntryImpl) entry;
+                String jsonDoc = wventry.payload().get();
+                JsonObject jsonObject = JsonObject.fromJson(jsonDoc).get();
+                String name = jsonObject.at("data.username", String.class);
+                names.add(name);
+                System.out.println(name);
+            }
+            pagingInfo = queryResult.pagingInfo();
+            System.out.println("paging info: " + pagingInfo);
+        } while (pagingInfo != null);
+
+        boolean isSortedCorrectly = isSorted(names, sortDirection == SortField.SortFieldOrder.DESCENDING);
+
+        if (! isSortedCorrectly) {
+            System.out.println("*** Names are NOT sorted correctly! ***");
+        } else {
+            System.out.println("*** Names ARE sorted correctly! ***");
+        }
+        Assert.assertTrue("Sort order is wrong", isSortedCorrectly);
+    }
+
+    public static boolean isSorted(List<String> listOfStrings, boolean isDescending) {
+        if (listOfStrings.isEmpty() || listOfStrings.size() == 1) {
+            return true;
+        }
+
+        String previous = listOfStrings.get(0);
+        for(String current: listOfStrings) {
+            if (isDescending) {
+                if (current.compareTo(previous) > 0) {
+                    return false;
+                }
+            } else {
+                if (current.compareTo(previous) < 0) {
+                    return false;
+                }
+            }
+            previous = current;
+        }
+        return true;
+    }
+
+    @Test
     public void testQueryOne_DataCache() {
         System.out.println("Running testQueryOne");
 
@@ -266,6 +349,8 @@ public class TLDBWithCachingTest implements QueryBuilder {
         Query query = Filters.query(Filters.equal(schemaId, "index-username", "NAME_PLACEHOLDER"));
         query.setMaximumResults(6);
 
+
+
         do {
             query.setPagingInfo(pagingInfo);
 
@@ -281,6 +366,8 @@ public class TLDBWithCachingTest implements QueryBuilder {
         } while (pagingInfo != null);
 
     }
+
+
 
     @Test
     public void saveOne() {

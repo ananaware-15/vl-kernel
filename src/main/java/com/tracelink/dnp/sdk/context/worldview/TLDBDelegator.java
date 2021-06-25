@@ -249,7 +249,6 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 .toList();
     }
 
-
     private static String getNewQueryCacheScopeObject(String schemaId, String id) {
         //TODO: use SchemaUtils.getNewQueryCacheScopeObject(WvUtils.QUERY_SCOPE_SCHEMA_ID, pk); when updated
         ObjectNode objectNode = OBJ_MAPPER.createObjectNode();

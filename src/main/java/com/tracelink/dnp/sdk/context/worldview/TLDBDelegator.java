@@ -1,5 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
@@ -53,7 +55,6 @@ import com.tracelink.wv.common.model.misc.ConsistencyMode;
 import com.tracelink.wv.common.model.query.QueryWithScope;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.WorldviewDatabaseUtils;
-import com.tracelink.wv.common.util.schema.SchemaUtils;
 import com.tracelink.wvcache.CacheException;
 import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
 import com.tracelink.wvcache.rx.querycache.QueryLoader;
@@ -96,6 +97,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private TLDatabaseRx internalDatabase;
     private TLDBClientRxCacheAdapter cacheAdapter;
     private static final TLDBClientRxCacheAdapter DEFAULT_CACHE_ADAPTER = new NoOpRxCacheAdapter();
+    private static final ObjectMapper OBJ_MAPPER = new ObjectMapper();
 
     /**
      * Constructor for TLDBDelegator.
@@ -246,6 +248,18 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 .toList();
     }
 
+    private static String getNewQueryCacheScopeObject(String schemaId, String id) {
+        //TODO: use SchemaUtils.getNewQueryCacheScopeObject(WvUtils.QUERY_SCOPE_SCHEMA_ID, pk); when updated
+        ObjectNode objectNode = OBJ_MAPPER.createObjectNode();
+        objectNode.put("schemaId", schemaId);
+        objectNode.put("schemaVersion", 1);
+        objectNode.put("dataVersion", 0);
+        objectNode.put("id", id);
+        objectNode.put("objectType", schemaId);
+        objectNode.putObject("data");
+        return objectNode.toString();
+    }
+
     private Single<WriteBatch> addScopeKeyUpdates(WriteBatch batch, List<String> scopeKeys) {
         if (CollectionUtils.isNotEmpty(scopeKeys)) {
             WriteOptions writeOptions = new WriteOptions();
@@ -254,7 +268,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
             return Observable.fromIterable(scopeKeys)
                     .flatMap(qsk -> {
                         String pk = qsk.replaceAll(":v[0-9]+.json:",":");
-                        String qcso = SchemaUtils.getNewQueryCacheScopeObject(WvUtils.QUERY_SCOPE_SCHEMA_ID, pk);
+                        String qcso = getNewQueryCacheScopeObject(WvUtils.QUERY_SCOPE_SCHEMA_ID, pk);
                         return Observable.just(qcso);
                     }).distinct()
                     .toList()

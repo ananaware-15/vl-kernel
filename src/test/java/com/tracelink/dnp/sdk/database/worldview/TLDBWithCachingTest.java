@@ -349,8 +349,6 @@ public class TLDBWithCachingTest implements QueryBuilder {
         Query query = Filters.query(Filters.equal(schemaId, "index-username", "NAME_PLACEHOLDER"));
         query.setMaximumResults(6);
 
-
-
         do {
             query.setPagingInfo(pagingInfo);
 
@@ -366,8 +364,6 @@ public class TLDBWithCachingTest implements QueryBuilder {
         } while (pagingInfo != null);
 
     }
-
-
 
     @Test
     public void saveOne() {

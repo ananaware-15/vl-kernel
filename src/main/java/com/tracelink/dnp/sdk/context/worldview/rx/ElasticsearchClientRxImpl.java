@@ -47,7 +47,6 @@ import static org.apache.commons.lang3.StringUtils.isEmpty;
  */
 public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implements ElasticsearchClientRx {
 
-
     private final RestHighLevelClient restHighLevelClientRx;
     private final org.elasticsearch.client.RestHighLevelClient restHighLevelClient;
 
@@ -134,7 +133,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             .fetchSourceContext(new FetchSourceContext(
                                     true,
                                     new String[]{},
-                                    new String[]{APP_NAME, DATASPACE, OWNER_ID, CONTEXTUAL_OWNER_ID}))))
+                                    new String[]{APP_NAME, DATASPACE, OWNER_ID, CONTEXTUAL_OWNER_ID, TIEBREAKER_ID}))))
                     .forEach(request::add);
             return request;
         }).flatMap(request -> restHighLevelClientRx.rxMgetAsync(request, RequestOptions.DEFAULT));
@@ -211,22 +210,26 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
             var aggregationQuery = queryObject.getAggregationQuery();
             if (aggregationQuery != null) {
-                parseQuery(searchSourceBuilder, aggregationQuery);
+                parseQuery(searchSourceBuilder, aggregationQuery, false);
             }
 
             var sortingQuery = queryObject.getSortingQuery();
             if (sortingQuery != null) {
-                parseQuery(searchSourceBuilder, sortingQuery);
+                parseQuery(searchSourceBuilder, sortingQuery, true);
+            }
+
+            var searchAfter = queryObject.getSearchAfter();
+            if (searchAfter != null) {
+                searchSourceBuilder.searchAfter(searchAfter);
             }
 
             searchSourceBuilder.fetchSource(new String[]{}, new String[]{APP_NAME, DATASPACE, OWNER_ID,
-                    CONTEXTUAL_OWNER_ID});
+                    CONTEXTUAL_OWNER_ID, TIEBREAKER_ID});
 
-            var searchRequest = new SearchRequest()
+            return new SearchRequest()
                     .indices(getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.READ))
                     .source(searchSourceBuilder);
 
-            return searchRequest;
         }).flatMap(searchRequest -> restHighLevelClientRx.rxSearchAsync(searchRequest, RequestOptions.DEFAULT));
 
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.SEARCH);

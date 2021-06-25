@@ -50,9 +50,9 @@ import org.testcontainers.elasticsearch.ElasticsearchContainer;
 
 import java.util.List;
 
-import static com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImplTest.ELASTICSEARCH_DOCKER_IMAGE;
-import static com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImplTest.ELASTICSEARCH_PASSWORD;
-import static com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImplTest.ELASTICSEARCH_USERNAME;
+import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_DOCKER_IMAGE;
+import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_USERNAME;
+import static com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest.ELASTICSEARCH_PASSWORD;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;

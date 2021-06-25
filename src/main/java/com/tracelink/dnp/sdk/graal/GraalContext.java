@@ -8,11 +8,12 @@ import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Source;
 import org.graalvm.polyglot.Value;
 
+import java.io.Closeable;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.concurrent.locks.ReentrantLock;
 
-public class GraalContext {
+public class GraalContext implements Closeable {
 
     private final Context context;
     private final ESModuleIO moduleIO;
@@ -76,8 +77,9 @@ public class GraalContext {
     /**
      * Closes this context and frees up potentially allocated native resources.
      */
+    @Override
     public void close() {
-        context.close();
+        context.close(true);
         cachedSource.clear();
     }
 

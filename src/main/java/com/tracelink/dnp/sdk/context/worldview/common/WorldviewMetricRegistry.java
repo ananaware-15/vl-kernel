@@ -29,18 +29,6 @@ public class WorldviewMetricRegistry {
         this.timers = new HashMap<>();
     }
 
-    public Counter defaultCounter(Class<?> owningClass,
-                                  String name,
-                                  Pair<String, String>... tags) {
-        return DefaultMetricRegistry.instance().counter(owningClass, name, tags);
-    }
-
-    public Timer defaultTimer(Class<?> owningClass,
-                                  String name,
-                                  Pair<String, String>... tags) {
-        return DefaultMetricRegistry.instance().timer(owningClass, name, tags);
-    }
-
     /**
      * Gets the counter
      *

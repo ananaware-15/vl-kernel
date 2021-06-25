@@ -251,7 +251,10 @@ public class DnpContextRxImpl implements DnpContextRx {
         String appName = headers.event().appName();
         String dataspace = headers.event().dataSpace();
         String envName = getNamespace();
-        return getMemCachedDelegate(vertx,getCacheCfg(appName,dataspace,envName), memcachedClientDelegateMap)
+        return getMemCachedDelegate(vertx,
+                DefaultMetricRegistry.instance(moduleContext),
+                getCacheCfg(appName,dataspace,envName),
+                memcachedClientDelegateMap)
                 .map(dlgt -> buildMemcachedClient(dlgt, vertx, moduleContext, tokenClient, this));
     }
 

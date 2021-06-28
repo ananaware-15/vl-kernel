@@ -514,10 +514,8 @@ public class GraalEngine {
 
                             source = Source.newBuilder(JsUtils.LANG, tempFile).name(uri.getPath()).build();
                         } else {
-                            source = Source.newBuilder("js", script, "<module-wrapper>")
-                                    .cached(false)
-                                    .internal(true)
-                                    .build();
+                            String sourceName = StringUtils.defaultIfEmpty(name, "<module-wrapper");
+                            source = Source.newBuilder("js", script, sourceName).cached(false).build();
                         }
                     } else {
                         throw new RuntimeException("TypeError: cannot load [" + value.getClass() + "]");

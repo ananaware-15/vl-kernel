@@ -32,7 +32,10 @@ import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URL;
 import java.nio.ByteBuffer;
+import java.nio.charset.Charset;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -449,6 +452,9 @@ public class GraalEngine {
                 .map(bo -> bo.get("_additionalModuleLoadDirectory"))
                 .ifPresent(io::setAdditionalModuleLoadDirectory);
 
+        final String deployedAtCache = deployedAt + "__cache";
+        final boolean enableHotReload = MapUtils.getBoolean(buildOptions, "_enableHotReload", false);
+
         // Override the default load function to allow proper mapping of file for debugging
         bindings.putMember("load", new GraalFunction<Object, Value>() {
             @Override
@@ -478,7 +484,7 @@ public class GraalEngine {
                         // might be optional
                         final String name = (String) ((Map) value).get("name");
 
-                        if (name != null && name.length() > 0) {
+                        if (StringUtils.isNotEmpty(name) && !JsUtils.CODE_NAME.equals(name)) {
                             final URI uri;
                             if (name.charAt(0) != '/') {
                                 // relative uri
@@ -487,9 +493,28 @@ public class GraalEngine {
                                 // absolute uri
                                 uri = new File(name).toURI();
                             }
-                            source = Source.newBuilder("js", script, uri.getPath()).uri(uri).build();
+
+                            // Write script contents to a temp file
+                            // Passing the File object to the Graal Source give a better debug experience as it will
+                            // update the debug window with new code as soon as it is detected
+                            Path tempFilePath = Path.of(uri.getPath().replace(deployedAt, deployedAtCache));
+                            File tempFile = tempFilePath.toFile();
+                            if (!tempFile.exists() || enableHotReload) {
+                                Files.createDirectories(tempFilePath.getParent());
+                                Files.writeString(tempFilePath,
+                                        script,
+                                        Charset.defaultCharset(),
+                                        StandardOpenOption.CREATE,
+                                        StandardOpenOption.WRITE,
+                                        StandardOpenOption.TRUNCATE_EXISTING);
+                            }
+
+                            source = Source.newBuilder(JsUtils.LANG, tempFile).name(uri.getPath()).build();
                         } else {
-                            source = Source.newBuilder("js", script, "<module-wrapper>").cached(false).build();
+                            source = Source.newBuilder("js", script, "<module-wrapper>")
+                                    .cached(false)
+                                    .internal(true)
+                                    .build();
                         }
                     } else {
                         throw new RuntimeException("TypeError: cannot load [" + value.getClass() + "]");

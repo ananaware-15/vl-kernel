@@ -456,6 +456,7 @@ public class GraalEngine {
         final String deployedAtDir = deployedAtParts[deployedAtParts.length - 1];
         final String deployedAtCacheDir = deployedAtDir + "__cache";
         final boolean enableHotReload = MapUtils.getBoolean(buildOptions, "_enableHotReload", false);
+        final boolean skipFileWrite = MapUtils.getBoolean(buildOptions, "_skipFileWrite", false);
 
         // Override the default load function to allow proper mapping of file for debugging
         bindings.putMember("load", new GraalFunction<Object, Value>() {
@@ -486,7 +487,7 @@ public class GraalEngine {
                         // might be optional
                         final String name = (String) ((Map) value).get("name");
 
-                        if (StringUtils.isNotEmpty(name) && !JsUtils.CODE_NAME.equals(name)) {
+                        if (StringUtils.isNotEmpty(name) && !JsUtils.CODE_NAME.equals(name) && !skipFileWrite) {
                             final URI uri;
                             if (name.charAt(0) != '/') {
                                 // relative uri

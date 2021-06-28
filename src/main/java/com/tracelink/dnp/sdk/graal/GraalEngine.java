@@ -452,7 +452,9 @@ public class GraalEngine {
                 .map(bo -> bo.get("_additionalModuleLoadDirectory"))
                 .ifPresent(io::setAdditionalModuleLoadDirectory);
 
-        final String deployedAtCache = deployedAt + "__cache";
+        String[] deployedAtParts = deployedAt.split("/");
+        final String deployedAtDir = deployedAtParts[deployedAtParts.length - 1];
+        final String deployedAtCacheDir = deployedAtDir + "__cache";
         final boolean enableHotReload = MapUtils.getBoolean(buildOptions, "_enableHotReload", false);
 
         // Override the default load function to allow proper mapping of file for debugging
@@ -497,7 +499,7 @@ public class GraalEngine {
                             // Write script contents to a temp file
                             // Passing the File object to the Graal Source give a better debug experience as it will
                             // update the debug window with new code as soon as it is detected
-                            Path tempFilePath = Path.of(uri.getPath().replace(deployedAt, deployedAtCache));
+                            Path tempFilePath = Path.of(uri.getPath().replace(deployedAtDir, deployedAtCacheDir));
                             File tempFile = tempFilePath.toFile();
                             if (!tempFile.exists() || enableHotReload) {
                                 Files.createDirectories(tempFilePath.getParent());

@@ -49,7 +49,7 @@ public class MPFTestBaseHelper {
 
         DefaultMetricRegistry metricRegistry = PowerMockito.mock(DefaultMetricRegistry.class);
         PowerMockito.mockStatic(DefaultMetricRegistry.class);
-        PowerMockito.when(DefaultMetricRegistry.instance()).thenReturn(metricRegistry);
+        PowerMockito.when(DefaultMetricRegistry.instance(any(ModuleContext.class))).thenReturn(metricRegistry);
     }
 
     static void initMocks() {

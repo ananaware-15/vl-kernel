@@ -7,17 +7,16 @@ import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
-import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.common.util.WorldviewDatabaseUtils;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wvcache.rx.datacache.DataLoader;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
-import io.micrometer.core.instrument.MeterRegistry;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.micrometer.MicrometerMetricsOptions;
@@ -71,6 +70,9 @@ public class MemcachedClientRxImplTest {
         System.out.printf("**** Begin Test %s%n", com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImplTest.class.getSimpleName());
         System.out.println("*************************************************************");
 
+        //turn on access control
+        WorldviewDatabaseUtils.setEnableAccessControl(true);
+
         //create the module context
         ModuleContext moduleContext = mock(ModuleContext.class);
         contextLogger = Utils.createStartUpLogger(MemcachedClientRxImplTest.class, moduleContext);
@@ -103,7 +105,9 @@ public class MemcachedClientRxImplTest {
 
         memcachedClientDelegate = mock(MemcachedClientDelegate.class);
 
-        memcachedClientRxBeingTested = MemcachedClientRxImpl.getMemcacheClientRx(contextLogger,
+        memcachedClientRxBeingTested = MemcachedClientRxImpl.getMemcacheClientRx(
+                contextLogger,
+                ModuleContext.builder().build(),
                 memcachedClientDelegate,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 loadSchemaValidator(),
@@ -358,21 +362,16 @@ public class MemcachedClientRxImplTest {
             Mockito.when(eventHeaders.processNetworkId()).thenReturn(null);
         }
 
-        MeterRegistry registry = Mockito.mock(MeterRegistry.class);
         MicrometerMetricsOptions options = new MicrometerMetricsOptions();
         BackendRegistries.setupBackend(options);
 
-        // init metric registry
-        WorldviewMetricRegistry worldviewMetricRegistry =
-                new WorldviewMetricRegistry(MemcachedClientRxImpl.class, appName);
-
-        MemcachedClientRxImpl memcachedClientRxToTest = MemcachedClientRxImpl.getMemcacheClientRx(contextLogger,
+        return MemcachedClientRxImpl.getMemcacheClientRx(
+                contextLogger,
+                ModuleContext.builder().build(),
                 memcachedClientDelegate,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 loadSchemaValidator(),
                 wvAccessControls);
-
-        return memcachedClientRxToTest;
     }
 
     public static SchemaValidator loadSchemaValidator() throws Exception {

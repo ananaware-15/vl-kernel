@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 
@@ -24,6 +25,7 @@ import static org.mockito.Mockito.mock;
 public class MemCachedClientDelegateCacheTest {
 
     private static Vertx vertx;
+    private static MetricClient metricClient;
     private static Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
 
     @BeforeClass
@@ -46,6 +48,7 @@ public class MemCachedClientDelegateCacheTest {
     @Before
     public void init() {
         vertx = mock(Vertx.class);
+        metricClient = mock(MetricClient.class);
         memcachedClientDelegateMap = Maps.newConcurrentMap();
     }
 
@@ -59,7 +62,7 @@ public class MemCachedClientDelegateCacheTest {
 
         for (int i = 0; i < repeat; ++i) {
             int curCachedClientNum = memcachedClientDelegateMap.size();
-            getMemCachedDelegate(vertx, generateRandomWVCacheConfigSettings(), memcachedClientDelegateMap)
+            getMemCachedDelegate(vertx, metricClient, generateRandomWVCacheConfigSettings(), memcachedClientDelegateMap)
                 .doOnSuccess(memcachedClientDelegate -> {
                     assertEquals(curCachedClientNum + 1, memcachedClientDelegateMap.size());
                 })

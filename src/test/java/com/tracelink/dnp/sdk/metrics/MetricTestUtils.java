@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.metrics;
 
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.FunctionCounter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -7,9 +8,9 @@ import io.micrometer.core.instrument.Timer;
 import io.vertx.micrometer.backends.BackendRegistries;
 import org.apache.commons.lang3.tuple.Pair;
 import org.powermock.api.mockito.PowerMockito;
+import org.powermock.reflect.Whitebox;
 
 import java.util.Collections;
-import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.function.Supplier;
 import java.util.function.ToDoubleFunction;
@@ -37,6 +38,7 @@ public class MetricTestUtils {
         PowerMockito.when(BackendRegistries.getDefaultNow()).thenReturn(registry);
 
         defaultMetricRegistry = PowerMockito.mock(DefaultMetricRegistry.class);
+        Whitebox.setInternalState(defaultMetricRegistry, "registry", registry);
         PowerMockito.when(defaultMetricRegistry.counter(any(Class.class), anyString())).thenCallRealMethod();
         PowerMockito.when(defaultMetricRegistry.counter(anyString(), anyString())).thenCallRealMethod();
         PowerMockito.when(defaultMetricRegistry.counter(any(Class.class), anyString(), any(), any(ToDoubleFunction.class))).thenCallRealMethod();
@@ -50,17 +52,17 @@ public class MetricTestUtils {
                 .thenAnswer(inv -> inv.getArgument(2));
 
         PowerMockito.mockStatic(DefaultMetricRegistry.class);
-        PowerMockito.when(DefaultMetricRegistry.instance()).thenReturn(defaultMetricRegistry);
+        PowerMockito.when(DefaultMetricRegistry.instance(any(ModuleContext.class))).thenReturn(defaultMetricRegistry);
     }
 
     public void mockCounters() {
         Counter counter = PowerMockito.mock(Counter.class);
-        PowerMockito.when(defaultMetricRegistry.counter(any(Class.class), anyString(), any(List.class))).thenReturn(counter);
+        PowerMockito.when(defaultMetricRegistry.counter(any(Class.class), anyString(), anyList())).thenReturn(counter);
     }
 
     public void addCounter(Counter counter, String suffix) {
-        PowerMockito.when(defaultMetricRegistry.counter(any(Class.class), endsWith(suffix), any(List.class))).thenReturn(counter);
-        PowerMockito.when(defaultMetricRegistry.counter(anyString(), endsWith(suffix), any(List.class))).thenReturn(counter);
+        PowerMockito.when(defaultMetricRegistry.counter(any(Class.class), endsWith(suffix), anyList())).thenReturn(counter);
+        PowerMockito.when(defaultMetricRegistry.counter(anyString(), endsWith(suffix), anyList())).thenReturn(counter);
     }
 
     public void addCounter(Counter counter, Class<?> owningClass, String name) {
@@ -75,13 +77,13 @@ public class MetricTestUtils {
     public void mockTimers() throws Exception {
         Timer timer = PowerMockito.mock(Timer.class);
         setupTimer(timer);
-        PowerMockito.when(defaultMetricRegistry.timer(any(Class.class), anyString(), any(List.class))).thenReturn(timer);
+        PowerMockito.when(defaultMetricRegistry.timer(any(Class.class), anyString(), anyList())).thenReturn(timer);
     }
 
     public void addTimer(Timer timer, String suffix) throws Exception {
         setupTimer(timer);
-        PowerMockito.when(defaultMetricRegistry.timer(any(Class.class), endsWith(suffix), any(List.class))).thenReturn(timer);
-        PowerMockito.when(defaultMetricRegistry.timer(anyString(), endsWith(suffix), any(List.class))).thenReturn(timer);
+        PowerMockito.when(defaultMetricRegistry.timer(any(Class.class), endsWith(suffix), anyList())).thenReturn(timer);
+        PowerMockito.when(defaultMetricRegistry.timer(anyString(), endsWith(suffix), anyList())).thenReturn(timer);
     }
 
     public void addTimer(Timer timer, Class<?> owningClass, String name) throws Exception {

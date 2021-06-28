@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.metrics;
 
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tag;
 import io.micrometer.core.instrument.Tags;
@@ -20,6 +21,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.Optional;
 
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
@@ -31,8 +33,16 @@ import static org.junit.Assert.assertThat;
 @PrepareForTest({BackendRegistries.class})
 public class DefaultMetricRegistryTest {
 
+    private static final String APP_ID = uuid();
+    private static final String APP_NAME = "testApp";
+    private static final String BUILD_NAME = "test-build-1.0.0";
+    private static final String MODULE_NAME = DefaultMetricRegistryTest.class.getSimpleName();
+    private static final String MANIFEST_ID = uuid();
+
     @Mock
     private MeterRegistry registry;
+
+    private ModuleContext moduleContext;
 
     @Before
     public void beforeEach() {
@@ -40,11 +50,19 @@ public class DefaultMetricRegistryTest {
 
         PowerMockito.mockStatic(BackendRegistries.class);
         PowerMockito.when(BackendRegistries.getDefaultNow()).thenReturn(registry);
+
+        moduleContext = ModuleContext.builder()
+                .withApplicationId(APP_ID)
+                .withAppName(APP_NAME)
+                .withBuildName(BUILD_NAME)
+                .withModuleName(MODULE_NAME)
+                .withManifestId(MANIFEST_ID)
+                .build();
     }
 
     @Test
     public void nameAndTagsTest() {
-        DefaultMetricRegistry defaultMetricRegistry = DefaultMetricRegistry.instance();
+        DefaultMetricRegistry defaultMetricRegistry = DefaultMetricRegistry.instance(moduleContext);
         defaultMetricRegistry.timer(getClass(), "test", Pair.of("tag1", "val1"), Pair.of("tag2", "val2"));
 
         ArgumentCaptor<String> nameCaptor = ArgumentCaptor.forClass(String.class);
@@ -56,7 +74,7 @@ public class DefaultMetricRegistryTest {
 
         Tags tags = tagsCaptor.getValue();
         assertThat(tags, is(not(nullValue())));
-        assertThat(tags.stream().count(), is(2L));
+        assertThat(tags.stream().count(), is(7L));
 
         Optional<Tag> optionalTag = tags.stream().filter(tag -> tag.getKey().equals("tag1")).findFirst();
         assertThat(optionalTag.isPresent(), is(true));
@@ -65,5 +83,25 @@ public class DefaultMetricRegistryTest {
         optionalTag = tags.stream().filter(tag -> tag.getKey().equals("tag2")).findFirst();
         assertThat(optionalTag.isPresent(), is(true));
         assertThat(optionalTag.get().getValue(), is("val2"));
+
+        optionalTag = tags.stream().filter(tag -> tag.getKey().equals("applicationId")).findFirst();
+        assertThat(optionalTag.isPresent(), is(true));
+        assertThat(optionalTag.get().getValue(), is(APP_ID));
+
+        optionalTag = tags.stream().filter(tag -> tag.getKey().equals("applicationName")).findFirst();
+        assertThat(optionalTag.isPresent(), is(true));
+        assertThat(optionalTag.get().getValue(), is(APP_NAME));
+
+        optionalTag = tags.stream().filter(tag -> tag.getKey().equals("buildName")).findFirst();
+        assertThat(optionalTag.isPresent(), is(true));
+        assertThat(optionalTag.get().getValue(), is(BUILD_NAME));
+
+        optionalTag = tags.stream().filter(tag -> tag.getKey().equals("moduleName")).findFirst();
+        assertThat(optionalTag.isPresent(), is(true));
+        assertThat(optionalTag.get().getValue(), is(MODULE_NAME));
+
+        optionalTag = tags.stream().filter(tag -> tag.getKey().equals("manifestId")).findFirst();
+        assertThat(optionalTag.isPresent(), is(true));
+        assertThat(optionalTag.get().getValue(), is(MANIFEST_ID));
     }
 }

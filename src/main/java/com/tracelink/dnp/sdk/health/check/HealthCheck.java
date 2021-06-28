@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.health.check;
 
 import com.tracelink.dnp.sdk.context.ApplicationContext;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.circuitbreaker.CircuitBreaker;
@@ -15,6 +16,7 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.net.InetAddress;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -25,8 +27,8 @@ public abstract class HealthCheck<T> {
     private final AtomicInteger failsCounter;
     private final AtomicReference<String> failureReason = new AtomicReference<>();
     private final Long millisecondsFrequency;
+    private final CircuitBreaker circuitBreaker;
     private Long taskId;
-    private CircuitBreaker circuitBreaker;
     protected Integer id;
 
     /**
@@ -42,9 +44,13 @@ public abstract class HealthCheck<T> {
         this.name = configs.name;
         this.id = ObjectUtils.defaultIfNull(configs.id, configs.name.hashCode());
         this.vertx = configs.vertx;
+
         String appName = ApplicationContext.getAppName().orElse("");
         String hostName = Try.of(InetAddress::getLocalHost).map(InetAddress::getHostName).orElse("");
-        this.failsCounter = DefaultMetricRegistry.instance()
+        ModuleContext moduleContext =
+                Optional.ofNullable(configs.moduleContext).orElse(ModuleContext.builder().build());
+
+        this.failsCounter = DefaultMetricRegistry.instance(moduleContext)
                 .gauge(this.getClass(), configs.getName() + ".failures",
                         new AtomicInteger(),
                         AtomicInteger::doubleValue,
@@ -153,6 +159,7 @@ public abstract class HealthCheck<T> {
     public static class HealthCheckConfigs<C extends HealthCheckConfigs<C>> {
         private String name;
         private Vertx vertx;
+        private ModuleContext moduleContext;
         private CircuitBreakerOptions circuitBreakerOptions;
         private Long millisecondsFrequency;
         private Integer id;
@@ -172,6 +179,15 @@ public abstract class HealthCheck<T> {
 
         public C withVertx(Vertx vertx) {
             this.vertx = vertx;
+            return self();
+        }
+
+        public ModuleContext getModuleContext() {
+            return moduleContext;
+        }
+
+        public C withModuleContext(ModuleContext moduleContext) {
+            this.moduleContext = moduleContext;
             return self();
         }
 

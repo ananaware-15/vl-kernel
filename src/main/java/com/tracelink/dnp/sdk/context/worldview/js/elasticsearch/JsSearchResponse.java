@@ -80,7 +80,7 @@ public class JsSearchResponse {
         return jsAggregations;
     }
 
-    public void setJsAggregations(JsAggregations jsAggregations) {
+    public void setAggregations(JsAggregations jsAggregations) {
         this.jsAggregations = jsAggregations;
     }
 

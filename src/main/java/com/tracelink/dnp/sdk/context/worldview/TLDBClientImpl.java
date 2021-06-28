@@ -18,6 +18,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
@@ -51,6 +52,7 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
 
     private final TLDBDelegator dbRx;
     private DnpContext dnpContext;
+    private ModuleContext moduleContext;
     private TLAuthzTokenClient tokenClient;
     private boolean linking;
     private Set<String> linkingOff;
@@ -63,6 +65,11 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
 
     public TLDBClientImpl setContext(DnpContext dnpContext) {
         this.dnpContext = dnpContext;
+        return this;
+    }
+
+    public TLDBClientImpl setModuleContext(ModuleContext moduleContext) {
+        this.moduleContext = moduleContext;
         return this;
     }
 
@@ -84,7 +91,7 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
         getContextLogger().info("TLDBClient: initializing ProcessorChain.");
         tlCustomizationCache = TLCustomizationCache.getInstance();
         writeRequestProcessorChain = new WriteRequestProcessorChain(getContextLogger());
-        tldbMetricRegistry = new TLDBMetricRegistry(TLDBClientImpl.class, getAppName());
+        tldbMetricRegistry = new TLDBMetricRegistry(TLDBClientImpl.class, moduleContext);
         getContextLogger().info("TLDBClient: ProcessorChain initialization is done.");
         return this;
     }

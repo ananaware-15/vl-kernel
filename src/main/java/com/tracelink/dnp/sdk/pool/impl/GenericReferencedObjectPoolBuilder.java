@@ -1,19 +1,22 @@
 package com.tracelink.dnp.sdk.pool.impl;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.pool2.impl.AbandonedConfig;
 import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
 
+import java.io.Closeable;
 import java.util.function.Supplier;
 
 @SuppressWarnings("rawtypes")
-public class GenericReferencedObjectPoolBuilder<T> {
+public class GenericReferencedObjectPoolBuilder<T extends Closeable> {
 
     private String name;
     private Class<T> type;
     private ContextLogger logger;
+    private ModuleContext moduleContext;
     private Supplier<T> objectSupplier;
     private GenericObjectPoolConfig poolConfig;
     private AbandonedConfig abandonedConfig;
@@ -45,6 +48,15 @@ public class GenericReferencedObjectPoolBuilder<T> {
 
     public GenericReferencedObjectPoolBuilder<T> withLogger(ContextLogger logger) {
         this.logger = logger;
+        return this;
+    }
+
+    public ModuleContext getModuleContext() {
+        return moduleContext;
+    }
+
+    public GenericReferencedObjectPoolBuilder<T> withModuleContext(ModuleContext moduleContext) {
+        this.moduleContext = moduleContext;
         return this;
     }
 
@@ -90,6 +102,7 @@ public class GenericReferencedObjectPoolBuilder<T> {
     public void validate() {
         throwIfEmpty(name, "name");
         throwIfNull(logger, "ContextLogger");
+        throwIfNull(moduleContext, "moduleContext");
         throwIfNull(objectSupplier, "objectSupplier");
         throwIfNull(poolConfig, "GenericObjectPoolConfig");
     }

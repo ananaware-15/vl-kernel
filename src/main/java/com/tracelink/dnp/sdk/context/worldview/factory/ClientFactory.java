@@ -64,7 +64,7 @@ public abstract class ClientFactory {
     protected final Vertx vertx;
     protected final WvAccessControls wvAccessControls;
     //internally constructed
-    protected final AwsClientConfiguration awsClientConfiguration;
+    protected static AwsClientConfiguration awsClientConfiguration;
     protected final AwsHub awsHub;
     protected final Map<Class<?>, Object> coreClients = new HashMap<>();
     protected List<Class<?>> clientClasses;
@@ -140,13 +140,12 @@ public abstract class ClientFactory {
      *
      * @return elasticsearch endpoint URL
      */
-    protected String getElasticsearchEndpoint() {
+    public static String getElasticsearchEndpoint() {
         String esEndpoint = DEFAULT_ES_ENDPOINT;
         if (awsClientConfiguration.getElasticsearchConfiguration() != null
                 && StringUtils.isNotEmpty(awsClientConfiguration.getElasticsearchConfiguration().getVpcEndpoint())) {
             esEndpoint = awsClientConfiguration.getElasticsearchConfiguration().getVpcEndpoint();
         }
-        contextLogger.info("es endpoint configured to {}", esEndpoint);
         return esEndpoint;
     }
 

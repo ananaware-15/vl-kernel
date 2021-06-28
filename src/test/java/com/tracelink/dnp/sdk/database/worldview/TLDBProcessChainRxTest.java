@@ -4,6 +4,7 @@ import com.arangodb.velocypack.VPackSlice;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
@@ -19,7 +20,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
 import com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
-import com.tracelink.dnp.sdk.context.headers.EventHeadersImpl;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
@@ -29,7 +30,6 @@ import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.ResourceUtils;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.redisclient.api.TLRedisClient;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.client.result.ReadResult;
@@ -82,10 +82,8 @@ import static org.mockito.Mockito.when;
 
 public class TLDBProcessChainRxTest {
 
-    private ContextLogger logger = DnpLoggerFactory.builder().createLogger("TLDBProcessChainTest");
-
-    private Vertx vertx = Vertx.vertx();
-
+    private final ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
+    private final Vertx vertx = Vertx.vertx();
     private final String APP_NAME = "TLDBProcessChainTest";
     private final String DATASPACE = "default";
     private final String DB_NAME = String.format("%s-%s-db", APP_NAME, DATASPACE);
@@ -126,6 +124,7 @@ public class TLDBProcessChainRxTest {
 
         clientRx = new TLDBProcessorChainRxBase(delegator);
         Whitebox.setInternalState(clientRx, "dnpContext", dnpContext);
+        Whitebox.setInternalState(clientRx, "moduleContext", ModuleContext.builder().build());
         clientRx = spy(clientRx);
 
         doReturn(spy(TransportClientRx.class)).when(dnpContext).transport();

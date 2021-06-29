@@ -26,13 +26,12 @@ import java.util.function.Function;
  * Implemented by a javascript class that handles condition checking.
  */
 public class JsTransitionActionHandlerEntity extends JsEntity {
+    private static final String TRIGGER_FUNC = "triggerTransition";
+    private static final List<String> DEFAULT_FUNC_EXPORTS = Lists.newArrayList(TRIGGER_FUNC);
+
     private final TransitionEventHandlerInfo transitionHandlerInfo;
-    private final String name;
     private final Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier;
     private final TLTransitionEventHandler annotationData;
-    private static final String TRIGGER_FUNC = "triggerTransition";
-    private static final List<String> DEFAULT_FUNC_EXPORTS =
-            Lists.newArrayList(TRIGGER_FUNC);
 
     /**
      * Instantiates a new Js condition handler.

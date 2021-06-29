@@ -32,6 +32,7 @@ public class JsTestEntity extends JsEntity {
         this.contextPool = contextPool;
         this.dnpContextJs = dnpContextJs;
         this.funcName = funcName;
+        this.name = funcName;
     }
 
     public Single<String> asyncExecute() {

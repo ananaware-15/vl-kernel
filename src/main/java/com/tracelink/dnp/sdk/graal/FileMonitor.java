@@ -40,7 +40,7 @@ public class FileMonitor {
         this.rootDirectory = builder.rootDirectory;
 
         // Initialize watcher
-        FileMonitorListener fileMonitorListener = new FileMonitorListener(builder.jsEntities, logger);
+        FileMonitorListener fileMonitorListener = new FileMonitorListener(builder.controller, logger);
         fileAlterationObserver = new FileAlterationObserver(Path.of(rootDirectory).toFile());
         fileAlterationObserver.initialize();
         fileAlterationObserver.addListener(fileMonitorListener);
@@ -94,6 +94,7 @@ public class FileMonitor {
         }
     }
 
+    @SuppressWarnings("ResultOfMethodCallIgnored")
     private void poll() {
         if (polling.compareAndSet(false, true)) {
             logger.trace("FileMonitor polling for changes [{}]", getRootDirectory());
@@ -115,7 +116,7 @@ public class FileMonitor {
         private Vertx vertx;
         private String rootDirectory;
         private ContextLogger logger;
-        private JsEntitySet jsEntities;
+        private HotReloadController controller;
 
         public Builder withVertx(Vertx vertx) {
             this.vertx = vertx;
@@ -132,8 +133,8 @@ public class FileMonitor {
             return this;
         }
 
-        public Builder withJsEntities(JsEntitySet jsEntities) {
-            this.jsEntities = jsEntities;
+        public Builder withHotReloadController(HotReloadController controller) {
+            this.controller = controller;
             return this;
         }
 
@@ -144,9 +145,9 @@ public class FileMonitor {
          */
         public Try<FileMonitor> build() {
             return Try.of(() -> {
-                if (!(ObjectUtils.allNotNull(vertx, logger, jsEntities)) || StringUtils.isEmpty(rootDirectory)) {
+                if (!(ObjectUtils.allNotNull(vertx, logger, controller)) || StringUtils.isEmpty(rootDirectory)) {
                     throw new IllegalArgumentException(
-                            "Vertx, rootDirectory, jsEntities, and ContextLogger are all required");
+                            "Vertx, rootDirectory, controller, and ContextLogger are all required");
                 }
 
                 return new FileMonitor(this);
@@ -156,11 +157,11 @@ public class FileMonitor {
 
     private static class FileMonitorListener implements FileAlterationListener {
 
-        private final JsEntitySet jsEntities;
+        private final HotReloadController controller;
         private final ContextLogger logger;
 
-        FileMonitorListener(JsEntitySet jsEntities, ContextLogger logger) {
-            this.jsEntities = jsEntities;
+        FileMonitorListener(HotReloadController controller, ContextLogger logger) {
+            this.controller = controller;
             this.logger = logger;
         }
 
@@ -188,7 +189,7 @@ public class FileMonitor {
         public void onFileChange(File file) {
             String name = file.toPath().toAbsolutePath().normalize().toString();
             logger.debug("Detected change to file: {}", name);
-            jsEntities.onFileChange(name);
+            controller.onFileChange(name);
         }
 
         @Override

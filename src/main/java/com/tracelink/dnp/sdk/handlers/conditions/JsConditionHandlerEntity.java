@@ -26,13 +26,12 @@ import java.util.function.Function;
  * Implemented by a javascript class that handles condition checking.
  */
 public class JsConditionHandlerEntity extends JsEntity {
+    private static final String EVAL_COND_FUNC = "evaluateCondition";
+    private static final List<String> DEFAULT_FUNC_EXPORTS = Lists.newArrayList(EVAL_COND_FUNC);
+
     private final ConditionEventHandlerInfo conditionHandlerInfo;
-    private final String name;
     private final Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier;
     private final TLConditionHandler annotationData;
-    private static final String EVAL_COND_FUNC = "evaluateCondition";
-    private static final List<String> DEFAULT_FUNC_EXPORTS =
-            Lists.newArrayList(EVAL_COND_FUNC);
 
     /**
      * Instantiates a new Js condition handler.

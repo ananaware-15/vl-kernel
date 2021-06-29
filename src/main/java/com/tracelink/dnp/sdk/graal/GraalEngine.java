@@ -487,7 +487,10 @@ public class GraalEngine {
                         // might be optional
                         final String name = (String) ((Map) value).get("name");
 
-                        if (StringUtils.isNotEmpty(name) && !JsUtils.CODE_NAME.equals(name) && !skipFileWrite) {
+                        if (StringUtils.isEmpty(name) || JsUtils.CODE_NAME.equals(name) || skipFileWrite) {
+                            String sourceName = StringUtils.defaultIfEmpty(name, "<module-wrapper");
+                            source = Source.newBuilder("js", script, sourceName).cached(false).build();
+                        } else {
                             final URI uri;
                             if (name.charAt(0) != '/') {
                                 // relative uri
@@ -513,9 +516,6 @@ public class GraalEngine {
                             }
 
                             source = Source.newBuilder(JsUtils.LANG, tempFile).name(uri.getPath()).build();
-                        } else {
-                            String sourceName = StringUtils.defaultIfEmpty(name, "<module-wrapper");
-                            source = Source.newBuilder("js", script, sourceName).cached(false).build();
                         }
                     } else {
                         throw new RuntimeException("TypeError: cannot load [" + value.getClass() + "]");

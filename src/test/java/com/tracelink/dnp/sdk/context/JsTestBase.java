@@ -121,11 +121,11 @@ public class JsTestBase extends ContextTestHelper {
     }
 
     protected JsTestEntity createEntity(DnpContextJs dnpContext) {
-        return new JsTestEntity(sourceCodeLocation, ContextPoolHelper.getGraalContextPoolForHandler(), dnpContext, moduleContext);
+        return new JsTestEntity(sourceCodeLocation, ContextPoolHelper.getGraalContextPoolForHandler(), dnpContext);
     }
 
     protected JsTestEntity createEntity(DnpContextJs dnpContext, String funcName) {
-        return new JsTestEntity(sourceCodeLocation, ContextPoolHelper.getGraalContextPoolForHandler(funcName), dnpContext, funcName, moduleContext);
+        return new JsTestEntity(sourceCodeLocation, ContextPoolHelper.getGraalContextPoolForHandler(funcName), dnpContext, funcName);
     }
 
     protected HeadersInternalRequestHeaderV2 createRequestHeader() {

@@ -9,7 +9,6 @@ package com.tracelink.dnp.sdk.handlers.transitions;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.annotation.TLTransitionEventHandler;
 import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.JsEntity;
@@ -36,16 +35,14 @@ public class JsTransitionActionHandlerEntity extends JsEntity {
     /**
      * Instantiates a new Js condition handler.
      *
-     * @param moduleContext         Module information
      * @param sourceCodeLocation    the source code location
      * @param transitionHandlerInfo the condition handler info
      * @param poolSupplier          the graal context pool
      */
-    public JsTransitionActionHandlerEntity(ModuleContext moduleContext,
-                                           String sourceCodeLocation,
+    public JsTransitionActionHandlerEntity(String sourceCodeLocation,
                                            TransitionEventHandlerInfo transitionHandlerInfo,
                                            Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
-        super(sourceCodeLocation, DEFAULT_FUNC_EXPORTS, moduleContext);
+        super(sourceCodeLocation, DEFAULT_FUNC_EXPORTS);
         this.name = StringUtils.joinWith(":", transitionHandlerInfo.getFromState(), transitionHandlerInfo.toString(),
                 transitionHandlerInfo.getObjectType());
         this.transitionHandlerInfo = transitionHandlerInfo;

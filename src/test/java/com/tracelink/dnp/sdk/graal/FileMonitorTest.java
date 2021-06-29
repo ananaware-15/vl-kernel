@@ -166,7 +166,7 @@ public class FileMonitorTest {
         private final AtomicInteger noopCount;
 
         FileMonitorJsEntity(String sourceCodeLocation, AtomicInteger triggerCount, AtomicInteger noopCount) {
-            super(sourceCodeLocation, Collections.emptyList(), null);
+            super(sourceCodeLocation, Collections.emptyList());
             this.sourceCodeLocation = sourceCodeLocation;
             this.triggerCount = triggerCount;
             this.noopCount = noopCount;

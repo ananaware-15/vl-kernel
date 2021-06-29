@@ -9,7 +9,6 @@ package com.tracelink.dnp.sdk.handlers.conditions;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.annotation.TLConditionHandler;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.JsEntity;
@@ -36,16 +35,14 @@ public class JsConditionHandlerEntity extends JsEntity {
     /**
      * Instantiates a new Js condition handler.
      *
-     * @param moduleContext        Module information
      * @param sourceCodeLocation   the source code location
      * @param conditionHandlerInfo the condition handler info
      * @param poolSupplier         the graal context pool
      */
-    public JsConditionHandlerEntity(ModuleContext moduleContext,
-                                    String sourceCodeLocation,
+    public JsConditionHandlerEntity(String sourceCodeLocation,
                                     ConditionEventHandlerInfo conditionHandlerInfo,
                                     Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
-        super(sourceCodeLocation, DEFAULT_FUNC_EXPORTS, moduleContext);
+        super(sourceCodeLocation, DEFAULT_FUNC_EXPORTS);
         this.name = StringUtils.joinWith(":", conditionHandlerInfo.getFromState(), conditionHandlerInfo.toString(),
                 conditionHandlerInfo.getObjectType());
         this.conditionHandlerInfo = conditionHandlerInfo;

@@ -212,7 +212,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
         String location = StringUtils
                 .joinWith("/", moduleContext.getDeployedAt(), conditionInfo.getHandler());
         return Single.just(conditionInfo)
-                .map(condition -> new JsConditionHandlerEntity(moduleContext, location, conditionInfo,
+                .map(condition -> new JsConditionHandlerEntity(location, conditionInfo,
                         parent.getContextPoolConductor()::getPoolForHandler))
                 .doOnSuccess(jsEntities::add)
                 .map(handler -> Pair.of(new TransitionKey(conditionInfo.getFromState(), conditionInfo.getToState(),
@@ -241,7 +241,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
         String location = StringUtils
                 .joinWith("/", moduleContext.getDeployedAt(), transitionInfo.getHandler());
         return Single.just(transitionInfo)
-                .map(condition -> new JsTransitionActionHandlerEntity(moduleContext, location, transitionInfo,
+                .map(condition -> new JsTransitionActionHandlerEntity(location, transitionInfo,
                         parent.getContextPoolConductor()::getPoolForHandler))
                 .doOnSuccess(jsEntities::add)
                 .map(handler -> Pair.of(new TransitionKey(transitionInfo.getFromState(), transitionInfo.getToState(),

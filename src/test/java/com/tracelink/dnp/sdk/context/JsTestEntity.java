@@ -17,17 +17,15 @@ public class JsTestEntity extends JsEntity {
 
     public JsTestEntity(String sourceCodeLocation,
                         GenericReferencedObjectPool<GraalContext> contextPool,
-                        DnpContextJs dnpContextJs,
-                        ModuleContext moduleContext) {
-        this(sourceCodeLocation, contextPool, dnpContextJs, "handleEvent", moduleContext);
+                        DnpContextJs dnpContextJs) {
+        this(sourceCodeLocation, contextPool, dnpContextJs, "handleEvent");
     }
 
     public JsTestEntity(String sourceCodeLocation,
                         GenericReferencedObjectPool<GraalContext> contextPool,
                         DnpContextJs dnpContextJs,
-                        String funcName,
-                        ModuleContext moduleContext) {
-        super(sourceCodeLocation, Lists.newArrayList(funcName), moduleContext);
+                        String funcName) {
+        super(sourceCodeLocation, Lists.newArrayList(funcName));
 
         this.contextPool = contextPool;
         this.dnpContextJs = dnpContextJs;

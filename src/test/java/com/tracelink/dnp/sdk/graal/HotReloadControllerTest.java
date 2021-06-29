@@ -73,7 +73,7 @@ public class HotReloadControllerTest {
         private final AtomicInteger noopCount;
 
         HotReloadControllerJsEntity(String name, AtomicInteger onChangeCount, AtomicInteger noopCount) {
-            super(name, Collections.emptyList(), null);
+            super(name, Collections.emptyList());
             this.name = name;
             this.onChangeCount = onChangeCount;
             this.noopCount = noopCount;

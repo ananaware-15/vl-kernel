@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk;
 
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.appregister.JsConditionEventScanRecord;
 import com.tracelink.dnp.sdk.appregister.JsEventScanRecord;
 import com.tracelink.dnp.sdk.appregister.JsMessageScanRecord;
@@ -12,6 +13,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.FileMonitor;
+import com.tracelink.dnp.sdk.graal.HotReloadController;
 import com.tracelink.dnp.sdk.graal.JsConfigOptions;
 import com.tracelink.dnp.sdk.graal.JsContextOptions;
 import com.tracelink.dnp.sdk.graal.JsEntitySet;
@@ -52,21 +54,34 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
     @Override
     protected Completable onInitialize() {
         return super.onInitialize()
-                .andThen(Completable.fromAction(this::createFileMonitor))
+                .andThen(Completable.defer(this::initHotReload))
                 .andThen(Completable.fromAction(() -> processConfigChange(parent.moduleContext.getConfigMap())));
     }
 
-    private void createFileMonitor() {
-        FileMonitor.builder()
-                .withVertx(parent.getVertx())
-                .withRootDirectory(parent.moduleContext.getDeployedAt())
-                .withLogger(defaultLogger)
-                .withJsEntities(jsEntities)
-                .build()
-                .onSuccess(fm -> fileMonitor = fm)
-                .onSuccess(fm -> defaultLogger.info("Created FileMonitor for " + fm.getRootDirectory()))
-                .onFailure(ex -> defaultLogger.error("Failed to create FileMonitor for "
-                        + parent.moduleContext.getDeployedAt(), ex));
+    private Completable initHotReload() {
+        ModuleContext moduleContext = parent.moduleContext;
+        ContextLogger logger = defaultLogger;
+
+        return createStartupContext(moduleContext, new JsonObject(moduleContext.getConfigMap()))
+                .map(DnpContextJs.class::cast)
+                .flatMap(contextJs -> Maybe.fromCallable(() ->
+                        new HotReloadController(contextJs,
+                                jsEntities,
+                                parent.getContextPoolConductor()::getPoolForHandler))
+                        .doOnError(ex -> logger.error("Failed to create HotReloadController", ex)))
+                .flatMap(hrc ->
+                        FileMonitor.builder()
+                                .withVertx(parent.getVertx())
+                                .withRootDirectory(moduleContext.getDeployedAt())
+                                .withLogger(logger)
+                                .withHotReloadController(hrc)
+                                .build()
+                                .onSuccess(fm -> fileMonitor = fm)
+                                .onSuccess(fm -> logger.info("Created FileMonitor for " + fm.getRootDirectory()))
+                                .onFailure(ex -> logger.error("Failed to create FileMonitor for "
+                                        + moduleContext.getDeployedAt(), ex))
+                                .toMaybe())
+                .ignoreElement();
     }
 
     @Override

@@ -23,7 +23,6 @@ import io.reactivex.Maybe;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 
-import java.util.Optional;
 import java.util.function.Function;
 
 import static com.tracelink.dnp.sdk.utils.PojoSchemaUtils.pascalCase;

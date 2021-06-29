@@ -38,12 +38,11 @@ import java.util.function.Function;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PAYLOAD_KEY;
 
 class JsMessageHandlerEntity<T> extends JsEntity {
-    private final String name;
+    private static final String HANDLER_FUNC = "handleMessage";
+    private static final List<String> DEFAULT_FUNC_EXPORTS = Lists.newArrayList(HANDLER_FUNC);
+
     private final Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier;
     private final TLMessageHandler annotationInformation;
-    private static final String HANDLER_FUNC = "handleMessage";
-    private static final List<String> DEFAULT_FUNC_EXPORTS =
-            Lists.newArrayList(HANDLER_FUNC);
 
     static {
         registerTLObjectDeserializer();

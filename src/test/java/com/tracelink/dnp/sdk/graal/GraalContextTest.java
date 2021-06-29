@@ -93,7 +93,7 @@ public class GraalContextTest extends JsTestBase {
 
         String funcName = "handleEvent";
         String sourceLocation = Path.of(scriptLocationBase, scriptName).toString();
-        JsEntity entity = new JsEntity(sourceLocation, Collections.singletonList(funcName), moduleContext);
+        JsEntity entity = new JsEntity(sourceLocation, Collections.singletonList(funcName));
         return entity.asyncExecute(contextPool, dnpContextJs, funcName)
                 .flatMap(json -> Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT).toSingle());
     }

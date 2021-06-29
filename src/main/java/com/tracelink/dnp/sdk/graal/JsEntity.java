@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.graal;
 
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.utils.functional.Try;
@@ -23,9 +22,8 @@ public class JsEntity {
      *
      * @param sourceCodeLocation - Location of java script source code.
      * @param defaultExports     - Functions to export from file if "module.exports" is missing
-     * @param moduleContext      - Module context
      */
-    public JsEntity(String sourceCodeLocation, List<String> defaultExports, ModuleContext moduleContext) {
+    public JsEntity(String sourceCodeLocation, List<String> defaultExports) {
         this.sourceCodeLocation = sourceCodeLocation;
         this.defaultExports = defaultExports;
         reloadSourceFile();

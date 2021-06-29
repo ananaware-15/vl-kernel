@@ -53,7 +53,7 @@ class JsMessageHandlerEntity<T> extends JsEntity {
                                   MessageHandler handlerInfo,
                                   Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
         super(StringUtils.joinWith("/", moduleContext.getDeployedAt(), handlerInfo.getHandler()),
-                DEFAULT_FUNC_EXPORTS, moduleContext);
+                DEFAULT_FUNC_EXPORTS);
         this.poolSupplier = poolSupplier;
         this.name = createName(handlerInfo);
         this.annotationInformation = handlerInfo.toTlMessageHandler();

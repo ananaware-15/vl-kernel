@@ -42,6 +42,7 @@ public class GraalContextTest extends JsTestBase {
 
     private static final String scriptLocationBase = "src/test/resources/js/pool/";
 
+    private final Map<String, String> buildOptions = Map.of("_skipFileWrite", "true");
     private ContextLogger contextLogger;
     private GraalEngine graalEngine;
 
@@ -57,7 +58,7 @@ public class GraalContextTest extends JsTestBase {
 
     @Test
     public void testReuseContext() throws Throwable {
-        GraalContext context = graalEngine.newContext(null, ".");
+        GraalContext context = graalEngine.newContext(buildOptions, ".");
 
         String now1 = executeAndTest(context, 1);
         Thread.sleep(250);

@@ -187,11 +187,11 @@ public class DnpContextJs implements TLContext {
         return new LocalizationHelperJs(config, moduleContext, jsJava);
     }
 
-    @JsFunction(description = "Returns the ContextLogger object.",
+    @JsFunction(description = "Returns the Context logger instance.",
             parameters = {},
             returnType = @JsReturnType(
                     type = ContextLogger.class,
-                    description = "The ContextLogger object."))
+                    description = "The Context logger instance."))
     @HostAccess.Export
     public ContextLogger log() {
         return logger;

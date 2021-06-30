@@ -95,10 +95,13 @@ public class FileMonitorTest {
         JsEntitySet jsEntities = new JsEntitySet();
         jsEntities.add(jsEntity);
 
-        HotReloadController controller = new HotReloadController(
-                PowerMockito.mock(DnpContextJs.class),
-                jsEntities,
-                (str) -> null);
+        HotReloadController controller = HotReloadController.builder()
+                .withContext(PowerMockito.mock(DnpContextJs.class))
+                .withJsEntities(jsEntities)
+                .withRootDirectory(".")
+                .withPoolSupplier((str) -> null)
+                .build()
+                .get();
 
         // Init monitor
         ModuleContext moduleContext = ModuleContext.builder().withDeployedAt(targetDirectory.toString()).build();

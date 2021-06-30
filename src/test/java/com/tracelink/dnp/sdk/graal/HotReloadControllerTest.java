@@ -5,8 +5,11 @@ import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
+import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.RandomUtils;
+import org.junit.AfterClass;
 import org.junit.Before;
+import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -16,6 +19,10 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Collections;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
@@ -29,12 +36,24 @@ import static org.junit.Assert.assertThat;
 @PrepareForTest({Schedulers.class})
 public class HotReloadControllerTest {
 
+    private static final String TARGET_DIRECTORY = Path.of("target/unit-test/FileMonitorTest").toAbsolutePath().toString();
+    private static final Path SCRIPT_LOCATION = Path.of("src/test/resources/js/context/configuration/configClientTest.js");
     private static final int ENTITY_COUNT = 3;
     private static final String FILENAME_FORMAT = "my-file-%d.js";
 
     private final AtomicInteger onChangeCount = new AtomicInteger();
     private final AtomicInteger noopCount = new AtomicInteger();
     private HotReloadController controller;
+
+    @BeforeClass
+    public static void beforeAll() throws IOException {
+        Files.createDirectories(Path.of(TARGET_DIRECTORY));
+    }
+
+    @AfterClass
+    public static void afterAll() {
+        FileUtils.deleteQuietly(new File(TARGET_DIRECTORY));
+    }
 
     @Before
     public void beforeEach() {
@@ -47,10 +66,28 @@ public class HotReloadControllerTest {
                 .mapToObj(i -> createEntity(String.format(FILENAME_FORMAT, i)))
                 .forEach(jsEntities::add);
 
-        controller = new HotReloadController(
-                PowerMockito.mock(DnpContextJs.class),
-                jsEntities,
-                (str) -> null);
+        controller = HotReloadController.builder()
+                .withContext(PowerMockito.mock(DnpContextJs.class))
+                .withJsEntities(jsEntities)
+                .withRootDirectory(TARGET_DIRECTORY)
+                .withPoolSupplier((str) -> null)
+                .build()
+                .get();
+    }
+
+    @Test
+    public void testFileWrite() throws Exception {
+        String relativeName = String.format("path/to/file/" + FILENAME_FORMAT, ENTITY_COUNT + 1);
+        String contents = Files.readString(SCRIPT_LOCATION);
+
+        // Write file
+        controller.writeFile(relativeName, contents, false)
+                .test()
+                .assertNoErrors();
+
+        // Read it back
+        String read = Files.readString(Path.of(TARGET_DIRECTORY, relativeName));
+        assertThat(read, is(contents));
     }
 
     @Test

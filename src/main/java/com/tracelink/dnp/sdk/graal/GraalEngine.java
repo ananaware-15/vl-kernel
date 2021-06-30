@@ -32,7 +32,7 @@ import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URL;
 import java.nio.ByteBuffer;
-import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -509,7 +509,7 @@ public class GraalEngine {
                                 Files.createDirectories(tempFilePath.getParent());
                                 Files.writeString(tempFilePath,
                                         script,
-                                        Charset.defaultCharset(),
+                                        StandardCharsets.UTF_8,
                                         StandardOpenOption.CREATE,
                                         StandardOpenOption.WRITE,
                                         StandardOpenOption.TRUNCATE_EXISTING);

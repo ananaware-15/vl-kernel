@@ -14,6 +14,7 @@ import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.FileMonitor;
 import com.tracelink.dnp.sdk.graal.HotReloadController;
+import com.tracelink.dnp.sdk.graal.HotReloadRegistry;
 import com.tracelink.dnp.sdk.graal.JsConfigOptions;
 import com.tracelink.dnp.sdk.graal.JsContextOptions;
 import com.tracelink.dnp.sdk.graal.JsEntitySet;
@@ -64,11 +65,16 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
 
         return createStartupContext(moduleContext, new JsonObject(moduleContext.getConfigMap()))
                 .map(DnpContextJs.class::cast)
-                .flatMap(contextJs -> Maybe.fromCallable(() ->
-                        new HotReloadController(contextJs,
-                                jsEntities,
-                                parent.getContextPoolConductor()::getPoolForHandler))
-                        .doOnError(ex -> logger.error("Failed to create HotReloadController", ex)))
+                .flatMap(contextJs ->
+                        HotReloadController.builder()
+                                .withContext(contextJs)
+                                .withJsEntities(jsEntities)
+                                .withRootDirectory(moduleContext.getDeployedAt())
+                                .withPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
+                                .build()
+                                .onFailure(ex -> logger.error("Failed to create HotReloadController", ex))
+                                .toMaybe())
+                .doOnSuccess(hrc -> HotReloadRegistry.registerController(moduleContext, hrc))
                 .flatMap(hrc ->
                         FileMonitor.builder()
                                 .withVertx(parent.getVertx())
@@ -198,6 +204,12 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                         .flatMapSingle(conditionInfo -> registerJsConditionHandler(moduleContext,
                                 conditionInfo.getConditionEventHandlerInfo()))
                         .toMap(Pair::getLeft, Pair::getRight));
+    }
+
+    @Override
+    Completable onStop() {
+        return super.onStop()
+                .andThen(Completable.fromAction(() -> HotReloadRegistry.unregisterController(parent.moduleContext)));
     }
 
     /**

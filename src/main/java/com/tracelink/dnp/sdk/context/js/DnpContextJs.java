@@ -56,6 +56,7 @@ public class DnpContextJs implements TLContext {
      * @param delegate      - DnpContextRx to wrap
      * @param moduleContext - Module context
      */
+    @JsClass(displayName = "OpusContext", description = "Interface to the OPUS clients.")
     public DnpContextJs(DnpContextRx delegate, ModuleContext moduleContext) {
         this.jsJava = new JsJava();
         this.jsWrapper = new JsWrapper();

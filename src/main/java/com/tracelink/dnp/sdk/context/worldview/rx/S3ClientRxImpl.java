@@ -58,6 +58,7 @@ import software.amazon.awssdk.services.s3.model.DeleteObjectResponse;
 import software.amazon.awssdk.services.s3.model.DeleteObjectsResponse;
 import software.amazon.awssdk.services.s3.model.DeletedObject;
 import software.amazon.awssdk.services.s3.model.ListObjectVersionsResponse;
+import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
@@ -184,8 +185,35 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         contextLogger.debug("Invoked doesObjectExist on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
         Single<Boolean> action =
-                doesObjectExistInternal(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative), null);
+                doesObjectExistInternal(s3TypeEnum, generateKey(s3TypeEnum, keyRelative));
         return wrapInMetricsSingle(action, S3MetricsEnum.DOES_OBJECT_EXISTS);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public Maybe<HeadObjectResponse> headObject(S3TypeEnum s3TypeEnum, String keyRelative, S3Options s3Options) {
+        contextLogger.debug("Invoked headObject on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
+                s3TypeEnum, keyRelative);
+        Maybe<HeadObjectResponse> action = headObjectInternal(s3TypeEnum, keyRelative)
+                .map(headObjectResponse -> {
+                    // remove the "schema-" prefix from the metadata keys and convert them to camel case
+                    HeadObjectResponse.Builder builder = headObjectResponse.toBuilder();
+                    Map<String, String> metadataFromS3 = headObjectResponse.metadata();
+                    Map<String, String> metadata = removeSchemaPrefixFromMetadata(metadataFromS3);
+                    metadata = convertMetadataKeysToCamelCase(metadata);
+                    return builder.metadata(metadata).build();
+                })
+                .onErrorResumeNext(ex -> {
+                    contextLogger.debug(String.format("Error when calling headObject for key relative %s",
+                            keyRelative), ex);
+                    if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
+                        return Maybe.empty();
+                    }
+                    return Maybe.error(ex);
+                });
+        return wrapInMetricsMaybe(action, S3MetricsEnum.HEAD_OBJECT);
     }
 
     /**

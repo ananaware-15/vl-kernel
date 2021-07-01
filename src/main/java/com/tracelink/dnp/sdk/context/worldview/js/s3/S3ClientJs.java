@@ -62,6 +62,60 @@ public class S3ClientJs {
         return jsJava.toPromiseBoolean(result);
     }
 
+    /**
+     * Perform a HEAD operation on an object
+     *
+     * @param s3Type      - S3 compartment type
+     * @param keyRelative - Message specific suffix string to be appended to keyPrefix
+     * @param s3Options   - The {@link S3Options} object built using the {@link S3Options.Builder}
+     * @return An object containing the information returned by Amazon S3
+     */
+    @JsFunction(description = "Perform a HEAD operation on an object",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "s3Type",
+                            description = "S3 compartment type"),
+                    @JsParameter(type = String.class,
+                            name = "keyRelative",
+                            description = "Message specific suffix string to be appended to keyPrefix"),
+                    @JsParameter(type = JsS3Options.class,
+                            name = "s3Options",
+                            description = "An options object containing optional parameters")
+            },
+            returnType = @JsReturnType(type = JsPutObjectResponse.class,
+                    description = "An object containing the information returned by Amazon S3"))
+    @HostAccess.Export
+    public Value headObject(String s3Type, String keyRelative, JsonObject s3Options) {
+        S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
+        var result = delegate.headObject(s3TypeEnum, keyRelative, JsS3Options.toS3Options(s3Options))
+                .map(JsHeadObjectResponse::fromAwsResponse)
+                .defaultIfEmpty(new JsHeadObjectResponse())
+                .flatMapSingle(resp -> Single.fromCallable(() -> resp));
+        return jsJava.toPromiseJson(result);
+    }
+
+    /**
+     * Perform a HEAD operation on an object
+     *
+     * @param s3Type      - S3 compartment type
+     * @param keyRelative - Message specific suffix string to be appended to keyPrefix
+     * @return An object containing the information returned by Amazon S3
+     */
+    @JsFunction(description = "Perform a HEAD operation on an object",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "s3Type",
+                            description = "S3 compartment type"),
+                    @JsParameter(type = String.class,
+                            name = "keyRelative",
+                            description = "Message specific suffix string to be appended to keyPrefix")
+            },
+            returnType = @JsReturnType(type = JsPutObjectResponse.class,
+                    description = "An object containing the information returned by Amazon S3"))
+    @HostAccess.Export
+    public Value headObject(String s3Type, String keyRelative) {
+        return headObject(s3Type, keyRelative, null);
+    }
 
     /**
      * Gets tags of an object from S3.

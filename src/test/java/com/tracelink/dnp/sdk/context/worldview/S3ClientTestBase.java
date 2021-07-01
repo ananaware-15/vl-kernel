@@ -11,7 +11,6 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
-import org.junit.Assert;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.ClassRule;
@@ -69,7 +68,8 @@ public class S3ClientTestBase {
     private static String accessKey = localstack.getAccessKey();
     private static String secretKey = localstack.getSecretKey();
 
-    // uncomment the below if running localstack container locally
+    // uncomment the below (lines 73-76) if running localstack container locally
+    // By default it runs on port 4566. If not, update the port accordingly.
 //    private static URI awsEndpointOverride = URI.create("http://localhost:4566");
 //    private static String awsRegion = "us-east-1";
 //    private static String accessKey = "test";
@@ -196,14 +196,11 @@ public class S3ClientTestBase {
 
     public static void clearAllBuckets() {
         Try.run(() -> allBuckets.forEach(bucket -> {
-            System.out.println("\nClearing bucket - " + bucket);
             Boolean doesBucketExist = Try.of(() -> {
                 awsS3Client.headBucket(b -> b.bucket(bucket));
                 return true;
             }).getOrElseGet(throwable -> false);
-            if (!doesBucketExist) {
-                System.out.println("Bucket does not exist - " + bucket);
-            } else {
+            if (doesBucketExist) {
                 AtomicReference<List<ObjectIdentifier>> objectIdentifiersList = new AtomicReference<>(new ArrayList<>());
                 Delete.Builder deleteBuilder = Delete.builder();
                 if (bucket.contains("versioned")) {
@@ -231,19 +228,10 @@ public class S3ClientTestBase {
                                         .objects(objectIdentifiersList.get())
                                         .build());
                     });
-                    deleteObjectsResponse.deleted().forEach(deletedObject -> {
-                        System.out.println("Deleted key=" + deletedObject.key() + ", versionId=" + deletedObject.versionId());
-                    });
-                    deleteObjectsResponse.errors().forEach(err -> {
-                        System.out.println("Failed to delete key=" + err.key() + ", versionId=" + err.versionId() + ", error=" + err.message());
-                    });
                 }
                 awsS3Client.deleteBucket(b -> b.bucket(bucket));
-                System.out.println("Cleared bucket - " + bucket);
             }
-        })).onFailure(throwable -> {
-            throwable.printStackTrace();
-        }).get();
+        })).get();
     }
 
 }

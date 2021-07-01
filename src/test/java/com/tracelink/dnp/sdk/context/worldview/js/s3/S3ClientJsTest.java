@@ -40,6 +40,7 @@ import software.amazon.awssdk.services.s3.model.DeleteObjectsResponse;
 import software.amazon.awssdk.services.s3.model.DeletedObject;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectVersionsResponse;
+import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.ObjectVersion;
 import software.amazon.awssdk.services.s3.model.Owner;
@@ -124,6 +125,36 @@ public class S3ClientJsTest extends JsTestBase {
         ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
         Mockito.verify(contextLogger, Mockito.times(1)).info(msgCaptor.capture());
         assertThat(msgCaptor.getAllValues().get(0), is("doesObjectExist: true"));
+    }
+
+    @Test
+    public void headObjectTest() {
+        Map<String, String> mockMetadata = new HashMap<>();
+        mockMetadata.put("ownerId", "tracelink");
+        mockMetadata.put("hello", "world");
+        PowerMockito.when(s3Client.headObject(any(), anyString(), any()))
+                .thenReturn(Maybe.just(HeadObjectResponse.builder()
+                        .eTag("eTag")
+                        .versionId("versionId")
+                        .lastModified(Instant.now())
+                        .contentLength((long) 100)
+                        .metadata(mockMetadata)
+                        .build()));
+
+        String event = createEventWithData("headObject", myTestData);
+        jsEntity.asyncExecute(event)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    Map<String, Object> respMap = respToMap(resp);
+                    Map<String, Object> result = (Map<String, Object>) respMap.get("result");
+                    assertEquals("eTag", result.get("eTag"));
+                    assertEquals("versionId", result.get("versionId"));
+                    assertEquals(100, result.get("contentLength"));
+                    assertEquals(mockMetadata, result.get("metadata"));
+                    assertNotNull(result.get("lastModified"));
+                })
+                .test()
+                .assertNoErrors();
     }
 
     @Test

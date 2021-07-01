@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview.common;
 
 public enum S3MetricsEnum implements WorldviewMetricsEnum {
     DOES_OBJECT_EXISTS,
+    HEAD_OBJECT,
     GET_MODELED_OBJECT,
     GET_UNMODELED_OBJECT_AS_BYTES,
     GET_METADATA,

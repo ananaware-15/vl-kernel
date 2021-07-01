@@ -25,6 +25,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.utils.CaseUtils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -300,6 +301,33 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .awaitCount(1)
                 .assertValueCount(1)
                 .assertNoErrors();
+    }
+
+    @Test
+    public void testHeadObject() throws Exception {
+        String testKey = "testHeadObject";
+
+        // try calling HEAD on an object that does not exist yet
+        s3ClientRxUnderTest.headObject(S3TypeEnum.DYNAMIC, testKey)
+                .isEmpty()
+                .flatMap(isEmpty -> {
+                    Assert.assertTrue(isEmpty);
+                    // now call HEAD on an existing object
+                    return s3ClientRxUnderTest.headObject(S3TypeEnum.DYNAMIC, "test-json-object").toSingle();
+                })
+                .flatMap(headObjectResponse -> {
+                    // verify the response
+                    Assert.assertNotNull(headObjectResponse);
+                    Assert.assertNotNull(headObjectResponse.eTag());
+                    Assert.assertNotNull(headObjectResponse.lastModified());
+                    Assert.assertNotNull(headObjectResponse.contentLength());
+                    Assert.assertNotNull(headObjectResponse.metadata());
+                    for (String key : headObjectResponse.metadata().keySet()) {
+                        Assert.assertTrue(CaseUtils.isCamelCase(key));
+                    }
+                    return Single.just(headObjectResponse);
+                })
+                .test().awaitCount(1).assertNoErrors();
     }
 
     @Test

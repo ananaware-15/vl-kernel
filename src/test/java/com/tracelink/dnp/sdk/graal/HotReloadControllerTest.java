@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.graal;
 
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.utils.TestUtils;
@@ -76,7 +77,7 @@ public class HotReloadControllerTest {
     }
 
     @Test
-    public void testFileWrite() throws Exception {
+    public void testWriteFile() throws Exception {
         String relativeName = String.format("path/to/file/" + FILENAME_FORMAT, ENTITY_COUNT + 1);
         String contents = Files.readString(SCRIPT_LOCATION);
 
@@ -88,6 +89,24 @@ public class HotReloadControllerTest {
         // Read it back
         String read = Files.readString(Path.of(TARGET_DIRECTORY, relativeName));
         assertThat(read, is(contents));
+    }
+
+    @Test
+    public void testWriteFileInvalidName() {
+        // Don't allow paths that try to escape root directory
+        String relativeName = "../../myFileName.js";
+        String contents = "file contents";
+
+        controller.writeFile(relativeName, contents, false)
+                .test()
+                .assertError(BadRequestException.class)
+                .assertError(ex -> ex.getMessage().equals("File not found [" + relativeName + "]"));
+
+        // Don't allow non-JavaScript files to be overwritten
+        controller.writeFile("myFileName.class", contents, false)
+                .test()
+                .assertError(BadRequestException.class)
+                .assertError(ex -> ex.getMessage().equals("File type not supported [.class]"));
     }
 
     @Test

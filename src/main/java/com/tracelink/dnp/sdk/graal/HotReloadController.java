@@ -68,6 +68,10 @@ public class HotReloadController {
     }
 
     private static Path checkPath(Path path, String relativeName, boolean requireExists) throws Exception {
+        if (relativeName.startsWith("..")) {
+            throw new BadRequestException("File not found [" + relativeName + "]");
+        }
+
         if (!path.toFile().exists()) {
             if (requireExists) {
                 throw new BadRequestException("File not found [" + relativeName + "]");

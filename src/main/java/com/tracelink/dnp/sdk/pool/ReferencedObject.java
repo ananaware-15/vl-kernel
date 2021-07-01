@@ -1,6 +1,8 @@
 package com.tracelink.dnp.sdk.pool;
 
-public interface ReferencedObject<T> {
+import java.io.Closeable;
+
+public interface ReferencedObject<T extends Closeable> {
 
     /**
      * Get the data.

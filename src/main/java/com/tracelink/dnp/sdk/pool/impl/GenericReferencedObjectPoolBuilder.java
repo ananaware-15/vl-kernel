@@ -7,10 +7,11 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.pool2.impl.AbandonedConfig;
 import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
 
+import java.io.Closeable;
 import java.util.function.Supplier;
 
 @SuppressWarnings("rawtypes")
-public class GenericReferencedObjectPoolBuilder<T> {
+public class GenericReferencedObjectPoolBuilder<T extends Closeable> {
 
     private String name;
     private Class<T> type;

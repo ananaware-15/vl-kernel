@@ -44,11 +44,8 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
-
-import static com.tracelink.dnp.utils.ResourceUtils.loadResource;
 
 public class GraalEngine {
 
@@ -62,51 +59,46 @@ public class GraalEngine {
     private final AtomicBoolean codecInstalled = new AtomicBoolean(false);
     private final List<Source> polyfillScripts = Arrays.asList(
             //Setting all the polyfillScripts to internal so that they are not visible to external users when debugging
-            Source.newBuilder(JsUtils.LANG,
-                    loadResource("/js/polyfill/json.js"),
-                    "/js/polyfill/json.js")
-                    .internal(true)
-                    .buildLiteral(),
-            Source.newBuilder(JsUtils.LANG,
-                    loadResource("/js/polyfill/global.js"),
-                    "/js/polyfill/global.js")
-                    .internal(true)
-                    .buildLiteral(),
-            Source.newBuilder(JsUtils.LANG,
-                    loadResource("/js/polyfill/date.js"),
-                    "/js/polyfill/date.js")
-                    .internal(true)
-                    .buildLiteral(),
-            Source.newBuilder(JsUtils.LANG,
-                    loadResource("/js/polyfill/console.js"),
-                    "/js/polyfill/console.js")
-                    .internal(true)
-                    .buildLiteral(),
-            Source.newBuilder(JsUtils.LANG,
-                    loadResource("/js/polyfill/createPromise.js"),
-                    "/js/polyfill/createPromise.js")
-                    .internal(true)
-                    .buildLiteral(),
-            Source.newBuilder(JsUtils.LANG,
-                    loadResource("/js/polyfill/javaToJsConversionUtil.js"),
-                    "/js/polyfill/javaToJsConversionUtil.js")
-                    .internal(true)
-                    .buildLiteral(),
-            Source.newBuilder(JsUtils.LANG,
-                    loadResource("/js/polyfill/uuid.js"),
-                    "/js/polyfill/uuid.js")
-                    .internal(true)
-                    .buildLiteral(),
-            Source.newBuilder(JsUtils.LANG,
-                    loadResource("/js/polyfill/error/BadRequestError.js"),
-                    "/js/polyfill/error/BadRequestError.js")
-                    .internal(true)
-                    .buildLiteral(),
-            Source.newBuilder(JsUtils.LANG,
-                    loadResource("/js/polyfill/error/NotFoundError.js"),
-                    "/js/polyfill/error/NotFoundError.js")
-                    .internal(true)
-                    .buildLiteral()
+            GraalSource.builder()
+                    .withResource("/js/polyfill/json.js")
+                    .build()
+                    .getSource(),
+            GraalSource.builder()
+                    .withResource("/js/polyfill/json.js")
+                    .build()
+                    .getSource(),
+            GraalSource.builder()
+                    .withResource("/js/polyfill/global.js")
+                    .build()
+                    .getSource(),
+            GraalSource.builder()
+                    .withResource("/js/polyfill/date.js")
+                    .build()
+                    .getSource(),
+            GraalSource.builder()
+                    .withResource("/js/polyfill/console.js")
+                    .build()
+                    .getSource(),
+            GraalSource.builder()
+                    .withResource("/js/polyfill/createPromise.js")
+                    .build()
+                    .getSource(),
+            GraalSource.builder()
+                    .withResource("/js/polyfill/javaToJsConversionUtil.js")
+                    .build()
+                    .getSource(),
+            GraalSource.builder()
+                    .withResource("/js/polyfill/uuid.js")
+                    .build()
+                    .getSource(),
+            GraalSource.builder()
+                    .withResource("/js/polyfill/error/BadRequestError.js")
+                    .build()
+                    .getSource(),
+            GraalSource.builder()
+                    .withResource("/js/polyfill/error/NotFoundError.js")
+                    .build()
+                    .getSource()
     );
 
     @FunctionalInterface
@@ -451,7 +443,7 @@ public class GraalEngine {
         // In other words, it behaves as is the root folder was the root of the filesystem.
         Path rootDirectory = Path.of(deployedAt).toAbsolutePath().normalize();
         loggerJs.trace("Setting root directory to {}", rootDirectory);
-        var io = new ESModuleIO(vertx, rootDirectory.toString());
+        var io = new ESModuleIO(rootDirectory.toString());
 
         Optional.ofNullable(buildOptions)
                 .map(bo -> bo.get("_additionalModuleLoadDirectory"))
@@ -516,10 +508,11 @@ public class GraalEngine {
         bindings.putMember("io", io);
         polyfillScripts.forEach(context::eval);
 
-        Source jvmNpmSource = Source.newBuilder(JsUtils.LANG, loadResource("/js/jvm-npm.js"), "jvm-npm")
-                .cached(false)
-                .internal(true)
-                .buildLiteral();
+        Source jvmNpmSource = GraalSource.builder()
+                .withResource("/js/jvm-npm.js")
+                .withName("jvm-npm")
+                .build()
+                .getSource();
 
         context.enter();
         var jvmNPM = context.eval(jvmNpmSource);
@@ -530,7 +523,7 @@ public class GraalEngine {
 
         bindings.removeMember("vertx");
         bindings.removeMember("io");
-        return new GraalContext(context, io);
+        return new GraalContext(context, io, loggerJs);
     }
 
     /**

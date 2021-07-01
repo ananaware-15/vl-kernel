@@ -6,10 +6,10 @@ import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.MessageClient;
-import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.policy.DnpPolicyClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
@@ -87,7 +87,7 @@ public class S3ClientImplTest extends S3ClientTestBase {
 
         // init s3 metric registry
         WorldviewMetricRegistry worldviewMetricRegistry =
-                new WorldviewMetricRegistry(S3ClientImpl.class, appName);
+                new WorldviewMetricRegistry(S3ClientImpl.class, ModuleContext.builder().build());
 
         // load schemas
         List<String> schemas = new ArrayList<>();

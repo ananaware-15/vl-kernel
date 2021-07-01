@@ -111,7 +111,7 @@ public class DnpContextRxImpl implements DnpContextRx {
         this.logger = builder.getLogger();
         this.timerClient = new TimerClientRxImpl(builder, this);
         this.transportClient = new TransportClientRxImpl(builder);
-        this.metricClient = DefaultMetricRegistry.instance();
+        this.metricClient = DefaultMetricRegistry.instance(builder.getModuleContext());
         this.javaScriptClient = new JavaScriptClientRxImpl(builder, this);
         this.instanceCacheClient = new InstanceCacheClientImpl(builder.getModuleContext());
         this.redisClient = builder.getRedisClient();
@@ -230,9 +230,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                     WorldviewClientRxImpl.WALRxClientBuilder builder = pair.getLeft();
                     MemcachedClientRxImpl memcachedClientRx = pair.getRight();
                     if (isWvEnabled()) {
-                        TLDBClientRxCacheAdapter cacheAdapter = getTldbCacheAdapter(headers.event().appName(),
-                                memcachedClientRx,
-                                moduleContext);
+                        TLDBClientRxCacheAdapter cacheAdapter = getTldbCacheAdapter(memcachedClientRx, moduleContext);
                         return getTldb(vertx, headers, moduleContext, tokenClient, cacheAdapter)
                                 .doOnSuccess(builder::withTLDB)
                                 .map(tldb -> builder);
@@ -253,7 +251,10 @@ public class DnpContextRxImpl implements DnpContextRx {
         String appName = headers.event().appName();
         String dataspace = headers.event().dataSpace();
         String envName = getNamespace();
-        return getMemCachedDelegate(vertx,getCacheCfg(appName,dataspace,envName), memcachedClientDelegateMap)
+        return getMemCachedDelegate(vertx,
+                DefaultMetricRegistry.instance(moduleContext),
+                getCacheCfg(appName,dataspace,envName),
+                memcachedClientDelegateMap)
                 .map(dlgt -> buildMemcachedClient(dlgt, vertx, moduleContext, tokenClient, this));
     }
 
@@ -283,6 +284,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                 // PowerMockito.whenNew will fail if use TLDBClientRxImpl::new, this will fail unit test
                 .map(dlgt -> new TLDBClientRxImpl(dlgt))
                 .map(tldb -> tldb.setContext(this))
+                .map(tldb -> tldb.setModuleContext(moduleContext))
                 .map(tldb -> tldb.setRedisClient(redisClient))
                 .map(tldb -> tldb.setWvFactGenerationConfig(
                         WvFactGenerationConfig.createFromConfigMap(moduleContext.getConfigMap())))
@@ -292,12 +294,13 @@ public class DnpContextRxImpl implements DnpContextRx {
     }
 
     private static MemcachedClientRxImpl buildMemcachedClient(MemcachedClientDelegate mcDelegate,
-                                                       Vertx vertx,
-                                                       ModuleContext moduleContext,
-                                                       TLAuthzTokenClient tokenClient,
-                                                       DnpContextRx dnpContextRx) {
+                                                              Vertx vertx,
+                                                              ModuleContext moduleContext,
+                                                              TLAuthzTokenClient tokenClient,
+                                                              DnpContextRx dnpContextRx) {
         return MemcachedClientRxImpl.getMemcacheClientRx(
                 dnpContextRx.log(),
+                moduleContext,
                 mcDelegate,
                 DnpHeaderDataAdapter.from(dnpContextRx.headers().event()),
                 AwsHub.getInstance(vertx, moduleContext, dnpContextRx.log()).getSchemaValidator(SchemaType.TLDB),
@@ -308,7 +311,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                         ! WorldviewDatabaseUtils.isEnableAccessControl()));
     }
 
-    private TLDBClientRxCacheAdapter getTldbCacheAdapter(String appName, MemcachedClientRx memcachedClientRx,
+    private TLDBClientRxCacheAdapter getTldbCacheAdapter(MemcachedClientRx memcachedClientRx,
                                                          ModuleContext moduleContext) {
         JsonObject config = JsonObject.of(moduleContext.getConfigMap());
         WvCacheConfig cacheCfg = WvCacheConfig.builder().from(config).build();
@@ -328,7 +331,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                                                        .withWvCacheConfig(cacheCfg)
                                                        .withMetricRegistry(new TLDBCacheMetricRegistry(
                                                                TLDBClientRxCacheAdapterImpl.class,
-                                                               appName))
+                                                               moduleContext))
                                                        .withCacheInvalidator(CacheInvalidator.newInstance(logger))
                                                        .build();
         } else {

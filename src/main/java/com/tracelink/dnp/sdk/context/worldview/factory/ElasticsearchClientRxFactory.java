@@ -53,7 +53,7 @@ public class ElasticsearchClientRxFactory extends ClientFactory {
 
         // init metric registry
         WorldviewMetricRegistry worldviewMetricRegistry =
-                new WorldviewMetricRegistry(ElasticsearchClientRxImpl.class, dnpHeaderData.getAppName());
+                new WorldviewMetricRegistry(ElasticsearchClientRxImpl.class, moduleContext);
 
         return new ElasticsearchClientRxImpl(contextLogger,
                 dnpHeaderData,

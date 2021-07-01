@@ -5,13 +5,11 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
-import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
 
 import java.lang.annotation.Annotation;
@@ -30,6 +28,7 @@ public class ContextPoolConductor {
     private static final List<Class<? extends Annotation>> ALLOW_ACCESS = null;
 
     private final Vertx vertx;
+    private final ModuleContext moduleContext;
     private final ModuleType moduleType;
     private final String deployedAt;
     private final ContextLogger logger;
@@ -37,7 +36,6 @@ public class ContextPoolConductor {
     private JsPoolOptions jsPoolOptions;
     private JsContextOptions jsContextOptions;
     private List<String> debugHandlers;
-    private boolean enableHotReload = false;
     private GenericReferencedObjectPool<GraalContext> standardPool;
     private GenericReferencedObjectPool<GraalContext> bottomlessPool;
     private GenericReferencedObjectPool<GraalContext> debugPool;
@@ -53,6 +51,7 @@ public class ContextPoolConductor {
                                 ModuleContext moduleContext,
                                 ContextLogger logger) {
         this.vertx = vertx;
+        this.moduleContext = moduleContext;
         this.moduleType = moduleContext.getModuleType();
         this.deployedAt = moduleContext.getDeployedAt();
         this.logger = logger;
@@ -102,7 +101,7 @@ public class ContextPoolConductor {
         GenericReferencedObjectPool<GraalContext> pool;
         if (debugHandlers.contains(handlerName) && Objects.nonNull(debugPool)) {
             pool = debugPool;
-        } else if (enableHotReload || JAVASCRIPT_CLIENT_EXECUTE.equals(handlerName)) {
+        } else if (JAVASCRIPT_CLIENT_EXECUTE.equals(handlerName)) {
             pool = bottomlessPool;
         } else {
             pool = standardPool;
@@ -135,7 +134,6 @@ public class ContextPoolConductor {
         jsPoolOptions = poolsConfig.poolOptions;
         jsContextOptions = poolsConfig.contextOptions;
         debugHandlers = poolsConfig.handlers;
-        enableHotReload = poolsConfig.enableHotReload;
 
         // Create pools
         createPools(poolsConfig);
@@ -221,6 +219,7 @@ public class ContextPoolConductor {
                 .withName(name)
                 .withType(GraalContext.class)
                 .withLogger(logger)
+                .withModuleContext(moduleContext)
                 .withObjectSupplier(() -> graalEngine.newContext(getBuildOptions(), deployedAt))
                 .withPoolConfig(poolConfig)
                 .build();
@@ -232,7 +231,7 @@ public class ContextPoolConductor {
 
     static class PoolsConfig {
         private final ModuleType moduleType;
-        private Map<String, Object> configMap;
+        private JsConfigOptions jsConfigOptions;
         private JsContextOptions contextOptions;
         private JsPoolOptions poolOptions;
         private List<String> handlers;
@@ -245,15 +244,15 @@ public class ContextPoolConductor {
         }
 
         PoolsConfig withConfigMap(Map<String, Object> configMap) {
-            this.configMap = configMap;
+            this.jsConfigOptions = new JsConfigOptions(configMap);
             return this;
         }
 
         PoolsConfig parse() {
-            contextOptions = parseJsContextOptions();
-            poolOptions = parseJsPoolOptions();
+            contextOptions = jsConfigOptions.getContextOptions();
+            poolOptions = jsConfigOptions.getPoolOptions();
             handlers = contextOptions.getHandlers();
-            enableHotReload = MapUtils.getBoolean(configMap, "enableHotReload", false);
+            enableHotReload = jsConfigOptions.isEnableHotReload();
             return this;
         }
 
@@ -291,20 +290,6 @@ public class ContextPoolConductor {
 
         boolean isReqDebugPool() {
             return reqDebugPool && moduleType == ModuleType.JAVASCRIPT;
-        }
-
-        private JsContextOptions parseJsContextOptions() {
-            return Try.ofNullable(MapUtils.getMap(configMap, "jsContextOptions"))
-                    .filter(MapUtils::isNotEmpty)
-                    .map(JsContextOptions::fromMap)
-                    .getOrElseGet(ex -> new JsContextOptions());
-        }
-
-        private JsPoolOptions parseJsPoolOptions() {
-            return Try.ofNullable(MapUtils.getMap(configMap, "jsPoolOptions"))
-                    .filter(MapUtils::isNotEmpty)
-                    .map(JsPoolOptions::fromMap)
-                    .getOrElseGet(ex -> new JsPoolOptions());
         }
     }
 }

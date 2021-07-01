@@ -18,6 +18,9 @@
     "id": {
       "es_type": "keyword"
     },
+    "tiebreakerId": {
+      "es_type": "keyword"
+    },
     "ownerId": {
       "es_type": "keyword"
     },

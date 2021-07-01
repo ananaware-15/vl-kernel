@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturn;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnError;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
+import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseActivityProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.common.DnpMessageProcessorBuilder;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
@@ -24,7 +25,7 @@ import io.reactivex.Single;
  * The class for java script activity message processor
  */
 public class DnpActivityProcessorJs extends DnpBaseActivityProcessor implements DnpMesssageProcessorJs {
-    private final MessageHandlerJs<TLActivityMessageReturn> messageHandler;
+    private final JsMessageHandlerEntity<TLActivityMessageReturn> messageHandler;
 
     /**
      * The constructor method for DnpActivityProcessorJs
@@ -33,11 +34,14 @@ public class DnpActivityProcessorJs extends DnpBaseActivityProcessor implements 
      */
     public DnpActivityProcessorJs(DnpMessageProcessorBuilder builder) {
         super(builder);
-        this.messageHandler = new MessageHandlerJs<>(moduleContext, jsMessageHandlerInfo,
+        this.messageHandler = new JsMessageHandlerEntity<>(moduleContext, jsMessageHandlerInfo,
                 jsContextPoolSupplier);
-        setFileMonitorSource(fileMonitor, messageHandler.getSourceCodeLocation(),
-                messageHandler::reloadSourceFile);
         initMessageServiceAndType();
+    }
+
+    @Override
+    public JsEntity getEntity() {
+        return messageHandler;
     }
 
     @Override

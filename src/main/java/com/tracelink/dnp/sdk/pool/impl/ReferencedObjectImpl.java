@@ -3,9 +3,10 @@ package com.tracelink.dnp.sdk.pool.impl;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
 
+import java.io.Closeable;
 import java.util.concurrent.atomic.AtomicInteger;
 
-public class ReferencedObjectImpl<T> implements ReferencedObject<T> {
+public class ReferencedObjectImpl<T extends Closeable> implements ReferencedObject<T> {
 
     private final GenericReferencedObjectPoolImpl<T> owningPool;
     private final T data;

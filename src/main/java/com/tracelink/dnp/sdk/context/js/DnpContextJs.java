@@ -20,6 +20,7 @@ import com.tracelink.dnp.sdk.context.timer.js.TimerClientJs;
 import com.tracelink.dnp.sdk.context.transport.js.TransportClientJs;
 import com.tracelink.dnp.sdk.context.worldview.js.WorldviewClientJs;
 import com.tracelink.dnp.sdk.graal.GraalContext;
+import com.tracelink.dnp.sdk.graal.GraalSource;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.JsWrapper;
@@ -109,18 +110,14 @@ public class DnpContextJs implements TLContext {
             context.getBindings(JsUtils.LANG).putMember("log", logger);
             context.getBindings(JsUtils.LANG).putMember("timer", timerClient);
 
-            Source consoleSource = Source.newBuilder(JsUtils.LANG,
-                    loadResource("/js/polyfill/console.js"),
-                    "/js/polyfill/console.js")
-                    .internal(true)
-                    .buildLiteral();
+            GraalSource consoleSource = GraalSource.builder()
+                    .withResource("/js/polyfill/console.js")
+                    .build();
             context.uncachedEval(consoleSource);
 
-            Source timerSource =  Source.newBuilder(JsUtils.LANG,
-                    loadResource("/js/polyfill/timer.js"),
-                    "/js/polyfill/timer.js")
-                    .internal(true)
-                    .buildLiteral();
+            GraalSource timerSource = GraalSource.builder()
+                    .withResource("/js/polyfill/timer.js")
+                    .build();
             context.uncachedEval(timerSource);
 
             this.jsJava.init(context, moduleContext, logger);
@@ -142,16 +139,31 @@ public class DnpContextJs implements TLContext {
         return jsWrapper;
     }
 
+    @JsFunction(description = "Retrieves the Configuration client.",
+            parameters = {},
+            returnType = @JsReturnType(
+                    type = ConfigurationClientJs.class,
+                    description = "The Configuration client instance."))
     @HostAccess.Export
     public ConfigurationClientJs configuration() {
         return configuration;
     }
 
+    @JsFunction(description = "Retrieves the Headers object.",
+            parameters = {},
+            returnType = @JsReturnType(
+                    type = Headers.class,
+                    description = "The Headers object."))
     @HostAccess.Export
     public Headers headers() {
         return headers;
     }
 
+    @JsFunction(description = "Retrieves the InstanceCache client.",
+            parameters = {},
+            returnType = @JsReturnType(
+                    type = InstanceCacheClientJS.class,
+                    description = "The InstanceCache client instance."))
     @HostAccess.Export
     public InstanceCacheClientJS instanceCache() {
         return instanceCacheClient;
@@ -167,47 +179,84 @@ public class DnpContextJs implements TLContext {
                                     + "a specific language and country (i.e. 'en_US').  Use keyword 'default' to "
                                     + "specify a language file to use if a specific language code is not supported")
             },
-            returnType = @JsReturnType(type = LocalizationHelperJs.class))
+            returnType = @JsReturnType(
+                    type = LocalizationHelperJs.class,
+                    description = "The LocalizationHelper instance."))
     @HostAccess.Export
     public LocalizationHelperJs localizationHelper(Map<String, String> config) {
         return new LocalizationHelperJs(config, moduleContext, jsJava);
     }
 
+    @JsFunction(description = "Returns the Context logger instance.",
+            parameters = {},
+            returnType = @JsReturnType(
+                    type = ContextLogger.class,
+                    description = "The Context logger instance."))
     @HostAccess.Export
     public ContextLogger log() {
         return logger;
     }
 
+    @JsFunction(description = "Returns the Metric client.",
+            parameters = {},
+            returnType = @JsReturnType(
+                    type = MetricClientJs.class,
+                    description = "The Metric client instance."))
     @HostAccess.Export
     public MetricClientJs metric() {
         return metricClient;
     }
 
+    @JsFunction(description = "Returns the Policy client.",
+            parameters = {},
+            returnType = @JsReturnType(
+                    type = PolicyClientJs.class,
+                    description = "The Policy client instance."))
     @HostAccess.Export
     public PolicyClientJs policy() {
         return policyClient;
     }
 
+    @JsFunction(description = "Reutrns the Timer client.",
+            parameters = {},
+            returnType = @JsReturnType(
+                    type = TimerClientJs.class,
+                    description = "The Timer client instance."))
     @HostAccess.Export
     public TimerClientJs timer() {
         return timerClient;
     }
 
+    @JsFunction(description = "Returns the Transport client.",
+            parameters = {},
+            returnType = @JsReturnType(
+                    type = TransportClientJs.class,
+                    description = "The Transport client instance."))
     @HostAccess.Export
     public TransportClientJs transport() {
         return transportClient;
     }
 
+    @JsFunction(description = "Returns the Worldview client.",
+            parameters = {},
+            returnType = @JsReturnType(
+                    type = WorldviewClientJs.class,
+                    description = "The Worldview client instance."))
     @HostAccess.Export
     public WorldviewClientJs worldview() {
         return worldviewClient;
     }
 
+    @JsFunction(description = "Returns the Solution client.",
+            parameters = {},
+            returnType = @JsReturnType(
+                    type = SolutionClient.class,
+                    description = "The Solution client instance."))
     @HostAccess.Export
     public SolutionClient solution() {
         return solutionClient;
     }
-
+    
     public DnpContextRx contextRx() {
         return dnpContextRx;
     }

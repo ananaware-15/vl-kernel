@@ -111,6 +111,9 @@ public class ContextTestHelper {
     protected VaultKeyLoader vaultKeyLoader;
 
     @Mock
+    protected VaultClient vaultClient;
+
+    @Mock
     protected Counter handleEventSuccess;
 
     @Mock
@@ -151,7 +154,8 @@ public class ContextTestHelper {
         mockAWSClient();
         mockAWSClientRx();
 
-        mockSecretClientRx();
+        vaultClient = PowerMockito.mock(VaultClient.class);
+        mockSecretClientRx(vaultClient);
         mockSolutionClient();
 
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(this.getClass()));

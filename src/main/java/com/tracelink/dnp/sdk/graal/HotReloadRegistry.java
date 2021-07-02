@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.graal;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.systemdebug.js.hotreload.HotReloadController;
 
 import java.util.Map;
 import java.util.Optional;

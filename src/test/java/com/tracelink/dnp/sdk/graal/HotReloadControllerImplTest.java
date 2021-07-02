@@ -35,7 +35,7 @@ import static org.junit.Assert.assertThat;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 @PrepareForTest({Schedulers.class})
-public class HotReloadControllerTest {
+public class HotReloadControllerImplTest {
 
     private static final String TARGET_DIRECTORY = Path.of("target/unit-test/FileMonitorTest").toAbsolutePath().toString();
     private static final Path SCRIPT_LOCATION = Path.of("src/test/resources/js/context/configuration/configClientTest.js");
@@ -44,7 +44,7 @@ public class HotReloadControllerTest {
 
     private final AtomicInteger onChangeCount = new AtomicInteger();
     private final AtomicInteger noopCount = new AtomicInteger();
-    private HotReloadController controller;
+    private HotReloadControllerImpl controller;
 
     @BeforeClass
     public static void beforeAll() throws IOException {
@@ -67,7 +67,7 @@ public class HotReloadControllerTest {
                 .mapToObj(i -> createEntity(String.format(FILENAME_FORMAT, i)))
                 .forEach(jsEntities::add);
 
-        controller = HotReloadController.builder()
+        controller = HotReloadControllerImpl.builder()
                 .withContext(PowerMockito.mock(DnpContextJs.class))
                 .withJsEntities(jsEntities)
                 .withRootDirectory(TARGET_DIRECTORY)

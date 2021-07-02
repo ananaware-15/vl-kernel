@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.graal;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
+import com.tracelink.dnp.systemdebug.js.hotreload.HotReloadController;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
@@ -18,7 +19,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.function.Function;
 
-public class HotReloadController {
+public class HotReloadControllerImpl implements HotReloadController {
 
     private static final List<String> SUPPORTED_EXTENSIONS = Arrays.asList(".js", ".mjs", ".json");
 
@@ -27,7 +28,7 @@ public class HotReloadController {
     private final String rootDirectory;
     private final Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier;
 
-    private HotReloadController(Builder builder) {
+    private HotReloadControllerImpl(Builder builder) {
         this.context = builder.context;
         this.jsEntities = builder.jsEntities;
         this.rootDirectory = builder.rootDirectory;
@@ -42,6 +43,7 @@ public class HotReloadController {
      * @param requireExists - True to require existing file; false to allow new files to be created
      * @return Completable
      */
+    @Override
     public Completable writeFile(String relativeName, String contents, boolean requireExists) {
         return Try.ofNullable(relativeName)
                 .filter(name -> StringUtils.isNoneEmpty(name, contents))
@@ -132,14 +134,14 @@ public class HotReloadController {
          *
          * @return New HotReloadController
          */
-        public Try<HotReloadController> build() {
+        public Try<HotReloadControllerImpl> build() {
             return Try.of(() -> {
                 if (!ObjectUtils.allNotNull(context, jsEntities, rootDirectory, poolSupplier)) {
                     throw new IllegalArgumentException(
                             "context, jsEntities, rootDirectory, and poolSupplier are all required");
                 }
 
-                return new HotReloadController(this);
+                return new HotReloadControllerImpl(this);
             });
         }
     }

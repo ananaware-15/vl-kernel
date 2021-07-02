@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.graal;
 
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.systemdebug.js.hotreload.HotReloadController;
 import org.junit.After;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -32,7 +33,7 @@ public class HotReloadRegistryTest {
         ModuleContext context = genModuleContext();
 
         // Register
-        HotReloadController controller = HotReloadController.builder()
+        HotReloadControllerImpl controller = HotReloadControllerImpl.builder()
                 .withContext(PowerMockito.mock(DnpContextJs.class))
                 .withJsEntities(new JsEntitySet())
                 .withRootDirectory(".")

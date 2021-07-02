@@ -13,7 +13,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.FileMonitor;
-import com.tracelink.dnp.sdk.graal.HotReloadController;
+import com.tracelink.dnp.sdk.graal.HotReloadControllerImpl;
 import com.tracelink.dnp.sdk.graal.HotReloadRegistry;
 import com.tracelink.dnp.sdk.graal.JsConfigOptions;
 import com.tracelink.dnp.sdk.graal.JsContextOptions;
@@ -66,7 +66,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
         return createStartupContext(moduleContext, new JsonObject(moduleContext.getConfigMap()))
                 .map(DnpContextJs.class::cast)
                 .flatMap(contextJs ->
-                        HotReloadController.builder()
+                        HotReloadControllerImpl.builder()
                                 .withContext(contextJs)
                                 .withJsEntities(jsEntities)
                                 .withRootDirectory(moduleContext.getDeployedAt())

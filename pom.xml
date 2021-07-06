@@ -126,7 +126,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-system-debug</artifactId>
-            <version>1.0.0-SNAPSHOT</version>
+            <version>1.0.0-integration-TLNK-26191-sys-debug-module-plattest03-SNAPSHOT</version>
         </dependency>
 
         <dependency>

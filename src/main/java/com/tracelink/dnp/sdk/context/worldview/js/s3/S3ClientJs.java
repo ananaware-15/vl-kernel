@@ -42,6 +42,35 @@ public class S3ClientJs {
      *
      * @param s3Type      - S3 compartment type
      * @param keyRelative - Message specific suffix string to be appended to keyPrefix
+     * @param s3Options   - The {@link S3Options} object built using the {@link S3Options.Builder}
+     * @return True if object exists; false otherwise
+     */
+    @JsFunction(description = "Check whether an object exists in S3",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "s3Type",
+                            description = "S3 compartment type"),
+                    @JsParameter(type = String.class,
+                            name = "keyRelative",
+                            description = "Message specific suffix string to be appended to keyPrefix"),
+                    @JsParameter(type = JsS3Options.class,
+                            name = "s3Options",
+                            description = "An options object containing optional parameters")
+            },
+            returnType = @JsReturnType(type = Boolean.class,
+                    description = "True if object exists; false otherwise"))
+    @HostAccess.Export
+    public Value doesObjectExist(String s3Type, String keyRelative, JsonObject s3Options) {
+        S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
+        var result = delegate.doesObjectExist(s3TypeEnum, keyRelative, JsS3Options.toS3Options(s3Options));
+        return jsJava.toPromiseBoolean(result);
+    }
+
+    /**
+     * Check for existing object.
+     *
+     * @param s3Type      - S3 compartment type
+     * @param keyRelative - Message specific suffix string to be appended to keyPrefix
      * @return True if object exists; false otherwise
      */
     @JsFunction(description = "Check whether an object exists in S3",
@@ -57,9 +86,7 @@ public class S3ClientJs {
                     description = "True if object exists; false otherwise"))
     @HostAccess.Export
     public Value doesObjectExist(String s3Type, String keyRelative) {
-        S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
-        var result = delegate.doesObjectExist(s3TypeEnum, keyRelative);
-        return jsJava.toPromiseBoolean(result);
+        return doesObjectExist(s3Type, keyRelative, null);
     }
 
     /**
@@ -1440,7 +1467,7 @@ public class S3ClientJs {
                     description = "The S3 equivalent of CopyObjectResponse"))
     @HostAccess.Export
     public Value copyPresignedUrlObject(String sourcePresignedUrl,
-                            String destinationS3Type, String destinationKeyRelative) {
+                                        String destinationS3Type, String destinationKeyRelative) {
 
         S3TypeEnum destinationS3TypeEnum = JsS3Type.convert(destinationS3Type);
 

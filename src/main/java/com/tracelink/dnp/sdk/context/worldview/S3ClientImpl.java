@@ -163,8 +163,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
         worldviewMetricRegistry.getCounter(S3MetricsEnum.DOES_OBJECT_EXISTS).get()
                 .increment();
         return worldviewMetricRegistry.getTimer(S3MetricsEnum.DOES_OBJECT_EXISTS).get()
-                .record(() -> super.doesObjectExistBlocking(getBucketByType(s3TypeEnum),
-                        generateKey(s3TypeEnum, keyRelative)));
+                .record(() -> super.doesObjectExistBlocking(s3TypeEnum, keyRelative));
     }
 
     /**
@@ -376,8 +375,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     }
 
                     // check if object already exists
-                    boolean objectExists = doesObjectExistBlocking(getBucketByType(s3TypeEnum),
-                            generateKey(s3TypeEnum, keyRelative));
+                    boolean objectExists = doesObjectExistBlocking(s3TypeEnum, keyRelative);
                     if (objectExists) {
                         throw (keyAlreadyExistsException(keyRelative));
                     }
@@ -457,8 +455,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     }
 
                     // check if object already exists
-                    boolean objectExists = doesObjectExistBlocking(getBucketByType(s3TypeEnum),
-                            generateKey(s3TypeEnum, keyRelative));
+                    boolean objectExists = doesObjectExistBlocking(s3TypeEnum, keyRelative);
                     if (objectExists) {
                         throw keyAlreadyExistsException(keyRelative);
                     }
@@ -913,7 +910,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
 
         String bucket = getBucketByType(s3TypeEnum);
         String fullKey = generateKey(s3TypeEnum, keyRelative);
-        if (doesObjectExistBlocking(bucket, fullKey)) {
+        if (doesObjectExistBlocking(s3TypeEnum, keyRelative)) {
             DeleteObjectRequest request = DeleteObjectRequest.builder()
                     .bucket(bucket)
                     .key(fullKey)

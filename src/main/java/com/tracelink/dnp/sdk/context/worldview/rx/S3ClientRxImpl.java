@@ -184,8 +184,16 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     public Single<Boolean> doesObjectExist(S3TypeEnum s3TypeEnum, String keyRelative, S3Options s3Options) {
         contextLogger.debug("Invoked doesObjectExist on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
-        Single<Boolean> action =
-                doesObjectExistInternal(s3TypeEnum, generateKey(s3TypeEnum, keyRelative));
+
+        String versionId = isVersioningSupported(s3TypeEnum) && Objects.nonNull(s3Options)
+                ? s3Options.getVersionId()
+                : null;
+
+        Single<Boolean> action = doesObjectExistInternal(s3TypeEnum, keyRelative, versionId)
+                .onErrorResumeNext(ex -> {
+                    contextLogger.info("Unknown error = " + ex.getMessage(), ex);
+                    return Single.just(false);
+                });
         return wrapInMetricsSingle(action, S3MetricsEnum.DOES_OBJECT_EXISTS);
     }
 
@@ -196,7 +204,17 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     public Maybe<HeadObjectResponse> headObject(S3TypeEnum s3TypeEnum, String keyRelative, S3Options s3Options) {
         contextLogger.debug("Invoked headObject on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
-        Maybe<HeadObjectResponse> action = headObjectInternal(s3TypeEnum, keyRelative)
+
+        // handle empty relativeKey
+        if (isEmpty(keyRelative)) {
+            return Maybe.error(emptyKeyRelativeException());
+        }
+
+        String versionId = isVersioningSupported(s3TypeEnum) && Objects.nonNull(s3Options)
+                ? s3Options.getVersionId()
+                : null;
+
+        Maybe<HeadObjectResponse> action = headObjectInternal(s3TypeEnum, keyRelative, versionId)
                 .map(headObjectResponse -> {
                     // remove the "schema-" prefix from the metadata keys and convert them to camel case
                     HeadObjectResponse.Builder builder = headObjectResponse.toBuilder();
@@ -208,10 +226,16 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 .onErrorResumeNext(ex -> {
                     contextLogger.debug(String.format("Error when calling headObject for key relative %s",
                             keyRelative), ex);
-                    if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
+                    if (ex instanceof NoSuchKeyException
+                            || ex.getMessage().contains("NoSuchKeyException")
+                            || ex.getMessage().contains("The specified version does not exist")
+                            || ex.getMessage().contains("Invalid version id specified")
+                            || ex.getMessage().contains("null")
+                    ) {
                         return Maybe.empty();
+                    } else {
+                        return Maybe.error(ex);
                     }
-                    return Maybe.error(ex);
                 });
         return wrapInMetricsMaybe(action, S3MetricsEnum.HEAD_OBJECT);
     }
@@ -338,7 +362,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             return Maybe.error(emptyKeyRelativeException());
         }
 
-        String versionId = Objects.nonNull(s3Options) && s3TypeEnum == S3TypeEnum.VERSIONED
+        String versionId = isVersioningSupported(s3TypeEnum) && Objects.nonNull(s3Options)
                 ? s3Options.getVersionId()
                 : null;
         Maybe<JsonObject> action = getObjectMetadata(s3TypeEnum, keyRelative, versionId)
@@ -365,7 +389,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             return Maybe.error(emptyKeyRelativeException());
         }
 
-        String versionId = Objects.nonNull(s3Options) && s3TypeEnum == S3TypeEnum.VERSIONED
+        String versionId = isVersioningSupported(s3TypeEnum) && Objects.nonNull(s3Options)
                 ? s3Options.getVersionId()
                 : null;
         Maybe<byte[]> action = getObjectInternal(s3TypeEnum, keyRelative, versionId).toMaybe()
@@ -399,7 +423,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             return Maybe.error(emptyKeyRelativeException());
         }
 
-        String versionId = Objects.nonNull(s3Options) && s3TypeEnum == S3TypeEnum.VERSIONED
+        String versionId = isVersioningSupported(s3TypeEnum) && Objects.nonNull(s3Options)
                 ? s3Options.getVersionId()
                 : null;
         Maybe<Map<String, String>> action =
@@ -437,7 +461,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             return Maybe.error(emptyKeyRelativeException());
         }
 
-        String versionId = Objects.nonNull(s3Options) && s3TypeEnum == S3TypeEnum.VERSIONED
+        String versionId = isVersioningSupported(s3TypeEnum) && Objects.nonNull(s3Options)
                 ? s3Options.getVersionId()
                 : null;
         Maybe<Map<String, String>> action = getTagsInternal(s3TypeEnum, keyRelative, versionId)
@@ -501,7 +525,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
         // check if object already exists
         Single<PutObjectResponse> action =
-                doesObjectExistInternal(s3TypeEnum, generateKey(s3TypeEnum, keyRelative))
+                doesObjectExistInternal(s3TypeEnum, keyRelative)
                         .flatMap(objectExists -> {
                             if (objectExists) {
                                 return Single.error(keyAlreadyExistsException(keyRelative));
@@ -627,7 +651,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             return Single.error(emptyKeyRelativeException());
         }
 
-        String versionId = (Objects.nonNull(s3Options)) ? s3Options.getVersionId() : null;
+        String versionId = isVersioningSupported(s3TypeEnum) && Objects.nonNull(s3Options)
+                ? s3Options.getVersionId()
+                : null;
 
         // if versionId is a deleteMarker, get the latest object version
         Single<Map<String, String>> getObjectMetadataMaybe = StringUtils.isNotEmpty(versionId)
@@ -671,7 +697,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
         AtomicReference<String> keyRelative = new AtomicReference<>(null);
         AtomicReference<String> versionId = new AtomicReference<>(null);
-        List<String> versionIds = (Objects.nonNull(s3Options) && Objects.nonNull(s3Options.getVersionIds()))
+        List<String> versionIds = (isVersioningSupported(s3TypeEnum)
+                && Objects.nonNull(s3Options)
+                && Objects.nonNull(s3Options.getVersionIds()))
                 ? s3Options.getVersionIds()
                 : new ArrayList<>();
         Single<List<Pair<DeletedObject, S3Error>>> deletedObjectsPair = getObjectsMetadata(
@@ -798,7 +826,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         + " destinationS3Type:{}, destinationKeyRelative:{} ",
                 sourceS3Type, sourceKeyRelative, destinationS3Type, destinationKeyRelative);
 
-        String sourceVersionId = (Objects.nonNull(s3Options)) ? s3Options.getVersionId() : null;
+        String sourceVersionId = isVersioningSupported(sourceS3Type) && Objects.nonNull(s3Options)
+                ? s3Options.getVersionId()
+                : null;
 
         Single<PutObjectResponse> action = doesObjectExistInternal(sourceS3Type, sourceKeyRelative, sourceVersionId)
                 .filter(exists -> exists)

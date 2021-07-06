@@ -45,6 +45,7 @@ import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.testcontainers.shaded.com.fasterxml.jackson.databind.JsonNode;
 import org.testcontainers.shaded.com.fasterxml.jackson.databind.ObjectMapper;
+import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -103,7 +104,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
 
         // init s3 metric registry
         WorldviewMetricRegistry worldviewMetricRegistry =
-                new WorldviewMetricRegistry(S3ClientImpl.class, appName);
+                new WorldviewMetricRegistry(S3ClientImpl.class, moduleContext);
 
         // load schemas
         List<String> schemas = List.of(
@@ -191,6 +192,159 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
             customization.setBusinessRuleValidatorManager(new BusinessRuleValidatorManager(rules, contextLogger));
             return Single.just(customization);
         }).when((BaseS3Client) s3ClientRxUnderTest, "getLatestCustomizationFromRedis", anyString(), anyString());
+    }
+
+    @Test
+    public void testDoesObjectExist() {
+
+        // add a test modeled json object
+        String testKey = "testDoesObjectExist";
+        JsonObject jsonObject = getTestModeledObject();
+
+        AtomicReference<String> version1 = new AtomicReference<>(null);
+        AtomicReference<String> version2 = new AtomicReference<>(null);
+
+        // invoke doesObjectExist on an object that does not exist yet
+        s3ClientRxUnderTest.doesObjectExist(S3TypeEnum.VERSIONED, testKey)
+                .flatMap(exists -> {
+                    // should not exist
+                    Assert.assertFalse(exists);
+                    // now put an object -> creates v1
+                    return s3ClientRxUnderTest.putModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObject);
+                })
+                .flatMap(putObjectResponse -> {
+                    Assert.assertNotNull(putObjectResponse);
+                    Assert.assertNotNull(putObjectResponse.versionId());
+                    version1.set(putObjectResponse.versionId());
+                    // now invoke doesObjectExist on v1 of the object
+                    S3Options s3Options = S3Options.builder().withVersionId(version1.get()).build();
+                    return s3ClientRxUnderTest.doesObjectExist(S3TypeEnum.VERSIONED, testKey, s3Options);
+                })
+                .flatMap(exists -> {
+                    // should exist
+                    Assert.assertTrue(exists);
+                    // now update the object -> created v2
+                    return s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObject);
+                })
+                .flatMap(putObjectResponse -> {
+                    Assert.assertNotNull(putObjectResponse);
+                    Assert.assertNotNull(putObjectResponse.versionId());
+                    version2.set(putObjectResponse.versionId());
+                    // now invoke doesObjectExist on v2 of the object
+                    S3Options s3Options = S3Options.builder().withVersionId(version2.get()).build();
+                    return s3ClientRxUnderTest.doesObjectExist(S3TypeEnum.VERSIONED, testKey, s3Options);
+                })
+                .flatMap(exists -> {
+                    // should exist
+                    Assert.assertTrue(exists);
+                    // now delete v2 of the object -> deletes v2
+                    S3Options s3Options = S3Options.builder().withVersionId(version2.get()).build();
+                    return s3ClientRxUnderTest.deleteObject(S3TypeEnum.VERSIONED, testKey, s3Options);
+                })
+                .flatMap(deleteObjectResponse -> {
+                    Assert.assertNotNull(deleteObjectResponse);
+                    Assert.assertFalse(deleteObjectResponse.deleteMarker());
+                    Assert.assertNull(deleteObjectResponse.versionId());
+                    // now invoke doesObjectExist on v2 of the object
+                    S3Options s3Options = S3Options.builder().withVersionId(version2.get()).build();
+                    return s3ClientRxUnderTest.doesObjectExist(S3TypeEnum.VERSIONED, testKey, s3Options);
+                })
+                .flatMap(exists -> {
+                    // should not exist
+                    Assert.assertFalse(exists);
+                    // now delete the object -> inserts a delete marker
+                    return s3ClientRxUnderTest.deleteObject(S3TypeEnum.VERSIONED, testKey);
+                })
+                .flatMap(deleteObjectResponse -> {
+                    Assert.assertNotNull(deleteObjectResponse);
+                    Assert.assertNotNull(deleteObjectResponse.versionId());
+                    return s3ClientRxUnderTest.doesObjectExist(S3TypeEnum.VERSIONED, testKey);
+                })
+                .flatMap(exists -> {
+                    // should not exist
+                    Assert.assertFalse(exists);
+                    return Single.just(exists);
+                })
+                .test().awaitCount(1).assertNoErrors();
+    }
+
+    @Test
+    public void testheadObject() {
+
+        // add a test modeled json object
+        String testKey = "testheadObject";
+        JsonObject jsonObject = getTestModeledObject();
+
+        AtomicReference<String> version1 = new AtomicReference<>(null);
+        AtomicReference<String> version2 = new AtomicReference<>(null);
+
+        // invoke doesObjectExist on an object that does not exist yet
+        s3ClientRxUnderTest.headObject(S3TypeEnum.VERSIONED, testKey)
+                .switchIfEmpty(Single.just(HeadObjectResponse.builder().build()))
+                .flatMap(headObjectResponse -> {
+                    // should not exist
+                    Assert.assertNull(headObjectResponse.eTag());
+                    // now put an object -> creates v1
+                    return s3ClientRxUnderTest.putModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObject);
+                })
+                .flatMap(putObjectResponse -> {
+                    Assert.assertNotNull(putObjectResponse);
+                    Assert.assertNotNull(putObjectResponse.versionId());
+                    version1.set(putObjectResponse.versionId());
+                    // now invoke doesObjectExist on v1 of the object
+                    S3Options s3Options = S3Options.builder().withVersionId(version1.get()).build();
+                    return s3ClientRxUnderTest.headObject(S3TypeEnum.VERSIONED, testKey, s3Options)
+                            .switchIfEmpty(Single.just(HeadObjectResponse.builder().build()));
+                })
+                .flatMap(headObjectResponse -> {
+                    // should exist
+                    Assert.assertNotNull(headObjectResponse.eTag());
+                    // now update the object -> created v2
+                    return s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObject);
+                })
+                .flatMap(putObjectResponse -> {
+                    Assert.assertNotNull(putObjectResponse);
+                    Assert.assertNotNull(putObjectResponse.versionId());
+                    version2.set(putObjectResponse.versionId());
+                    // now invoke doesObjectExist on v2 of the objectåå
+                    S3Options s3Options = S3Options.builder().withVersionId(version2.get()).build();
+                    return s3ClientRxUnderTest.headObject(S3TypeEnum.VERSIONED, testKey, s3Options)
+                            .switchIfEmpty(Single.just(HeadObjectResponse.builder().build()));
+                })
+                .flatMap(headObjectResponse -> {
+                    // should exist
+                    Assert.assertNotNull(headObjectResponse.eTag());
+                    // now delete v2 of the object -> deletes v2
+                    S3Options s3Options = S3Options.builder().withVersionId(version2.get()).build();
+                    return s3ClientRxUnderTest.deleteObject(S3TypeEnum.VERSIONED, testKey, s3Options);
+                })
+                .flatMap(deleteObjectResponse -> {
+                    Assert.assertNotNull(deleteObjectResponse);
+                    Assert.assertFalse(deleteObjectResponse.deleteMarker());
+                    Assert.assertNull(deleteObjectResponse.versionId());
+                    // now invoke doesObjectExist on v2 of the object
+                    S3Options s3Options = S3Options.builder().withVersionId(version2.get()).build();
+                    return s3ClientRxUnderTest.headObject(S3TypeEnum.VERSIONED, testKey, s3Options)
+                            .switchIfEmpty(Single.just(HeadObjectResponse.builder().build()));
+                })
+                .flatMap(headObjectResponse -> {
+                    // should not exist
+                    Assert.assertNull(headObjectResponse.eTag());
+                    // now delete the object -> inserts a delete marker
+                    return s3ClientRxUnderTest.deleteObject(S3TypeEnum.VERSIONED, testKey);
+                })
+                .flatMap(deleteObjectResponse -> {
+                    Assert.assertNotNull(deleteObjectResponse);
+                    Assert.assertNotNull(deleteObjectResponse.versionId());
+                    return s3ClientRxUnderTest.headObject(S3TypeEnum.VERSIONED, testKey)
+                            .switchIfEmpty(Single.just(HeadObjectResponse.builder().build()));
+                })
+                .flatMap(headObjectResponse -> {
+                    // should not exist
+                    Assert.assertNull(headObjectResponse.eTag());
+                    return Single.just(headObjectResponse);
+                })
+                .test().awaitCount(1).assertNoErrors();
     }
 
     @Test
@@ -758,11 +912,11 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
     }
 
     @Test
-    public void testCopyObject_versionedObject() throws Exception {
+    public void testCopyObject() throws Exception {
 
-        String testSrcKey = "testCopyObject_versionedObject";
-        String testDestKey = "testCopyObject_versionedObject_copy";
-        String testDestKey2 = "testCopyObject_versionedObject_copy2";
+        String testSrcKey = "testCopyObject";
+        String testDestKey = "testCopyObject_copy";
+        String testDestKey2 = "testCopyObject_copy2";
 
         byte[] bytes1 = getTestUnmodeledObject();
         byte[] bytes2 = getTestUnmodeledObject2();
@@ -816,9 +970,9 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
     }
 
     @Test
-    public void testGeneratePresignedUrlToGetObject_versionedObject() throws Exception {
+    public void testGeneratePresignedUrlToGetObject() throws Exception {
 
-        String testKey = "testGeneratePresignedUrlToGetObject_versionedObject";
+        String testKey = "testGeneratePresignedUrlToGetObject";
 
         byte[] bytes1 = getTestUnmodeledObject();
         byte[] bytes2 = getTestUnmodeledObject2();

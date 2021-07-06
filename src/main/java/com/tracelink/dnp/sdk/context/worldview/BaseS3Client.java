@@ -353,6 +353,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         return defaultBucketName;
     }
 
+    protected boolean isVersioningSupported(S3TypeEnum s3TypeEnum) {
+        return S3_ENUM_TYPES_WITH_VERSIONING.contains(s3TypeEnum);
+    }
+
     /**
      * Get the bucket for the given type.
      *
@@ -519,7 +523,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         final String bucket = this.getBucketByType(s3TypeEnum);
         final String fullKey = this.generateKey(s3TypeEnum, keyRelative);
 
-        return doesObjectExistInternal(bucket, fullKey, versionId)
+        return doesObjectExistInternal(s3TypeEnum, keyRelative, versionId)
                 .flatMap(existed -> {
                     if (existed) {
                         return Single.fromCallable(() -> {
@@ -570,7 +574,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         final String bucket = this.getBucketByType(s3TypeEnum);
         final String fullKey = this.generateKey(s3TypeEnum, keyRelative);
 
-        return doesObjectExistInternal(bucket, fullKey, null)
+        return doesObjectExistInternal(s3TypeEnum, keyRelative, null)
                 .flatMap(exists -> {
                     if (!exists) {
                         return Single.fromCallable(() -> {
@@ -701,7 +705,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         final String bucket = this.getBucketByType(s3TypeEnum);
         final String fullKey = this.generateKey(s3TypeEnum, keyRelative);
 
-        return doesObjectExistInternal(bucket, fullKey, null)
+        return doesObjectExistInternal(s3TypeEnum, keyRelative, null)
                 .flatMap(existed -> {
                     if (existed) {
                         return Single.fromCallable(() -> {
@@ -744,43 +748,44 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @param fullKey prefix + keyRelative
      * @return Boolean
      */
-    protected Single<Boolean> doesObjectExistInternal(String bucket, String fullKey, String versionId) {
-        if (!isEmpty(fullKey)) {
-            GetObjectRequest.Builder builder = GetObjectRequest.builder()
-                    .range("bytes=-1")
-                    .bucket(bucket)
-                    .key(fullKey);
+    protected Single<Boolean> doesObjectExistInternal(S3TypeEnum s3TypeEnum, String keyRelative, String versionId) {
 
-
-            if (StringUtils.isNotEmpty(versionId)) {
-                builder.versionId(versionId);
-            }
-
-            return ScheduledRxUtils
-                    .singleFromFuture(s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes()))
-                    .flatMap(response -> Single.just(true))
-                    .onErrorResumeNext(ex -> {
-                        if (ex instanceof NoSuchKeyException || ex.getMessage().contains("NoSuchKeyException")) {
-                            return Single.just(false);
-                        } else {
-                            return Single.error(ex);
-                        }
-                    });
-        } else {
-            return Single.error(emptyKeyRelativeException());
+        if (isEmpty(keyRelative)) {
+            return Single.just(false);
         }
+
+        GetObjectRequest.Builder builder = GetObjectRequest.builder()
+                .range("bytes=-1")
+                .bucket(getBucketByType(s3TypeEnum))
+                .key(generateKey(s3TypeEnum, keyRelative));
+
+
+        if (StringUtils.isNotEmpty(versionId)) {
+            builder.versionId(versionId);
+        }
+
+        return ScheduledRxUtils
+                .singleFromFuture(s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes()))
+                .flatMap(response -> Single.just(true))
+                .onErrorResumeNext(ex -> {
+                    if (ex instanceof NoSuchKeyException
+                            || ex.getMessage().contains("NoSuchKeyException")
+                            || ex.getMessage().contains("The specified version does not exist")
+                            || ex.getMessage().contains("Invalid version id specified")
+                    ) {
+                        return Single.just(false);
+                    } else {
+                        return Single.error(ex);
+                    }
+                });
     }
 
     protected Single<Boolean> doesObjectExistInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
-        return doesObjectExistInternal(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative), null);
+        return doesObjectExistInternal(s3TypeEnum, keyRelative, null);
     }
 
-    protected Single<Boolean> doesObjectExistInternal(S3TypeEnum s3TypeEnum, String keyRelative, String versionId) {
-        return doesObjectExistInternal(getBucketByType(s3TypeEnum), generateKey(s3TypeEnum, keyRelative), versionId);
-    }
-
-    protected Boolean doesObjectExistBlocking(String bucket, String fullKey) {
-        return ScheduledRxUtils.tryFromSingle(doesObjectExistInternal(bucket, fullKey, null))
+    protected Boolean doesObjectExistBlocking(S3TypeEnum s3TypeEnum, String fullKey) {
+        return ScheduledRxUtils.tryFromSingle(doesObjectExistInternal(s3TypeEnum, fullKey, null))
                 .orElseThrow(RuntimeException::new);
     }
 
@@ -1669,9 +1674,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     + "Returning Maybe.empty()", s3Type, keyRelative, ex);
             return Maybe.empty();
         }
-        contextLogger.debug("Trying to access s3Type: {}, keyRelative: {} : {}. "
-                + "Failing with BadRequestException", s3Type, keyRelative, ex.getClass().getSimpleName(), ex);
-        return Maybe.error(new BadRequestException(ex.getMessage(), ex));
+        contextLogger.debug("Trying to access s3Type: {}, keyRelative: {} : {}. ",
+                s3Type, keyRelative, ex.getClass().getSimpleName(), ex);
+        return Maybe.error(ex);
     }
 
     /**
@@ -1692,8 +1697,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     + "Returning Maybe.empty()", s3Type, keyRelative, ex);
             return Single.error(versionIdNotFoundException(keyRelative, versionId));
         }
-        contextLogger.debug("Trying to access s3Type: {}, keyRelative: {} : {}. "
-                + "Failing with BadRequestException", s3Type, keyRelative, ex.getClass().getSimpleName(), ex);
-        return Single.error(new BadRequestException(ex.getMessage(), ex));
+        contextLogger.debug("Trying to access s3Type: {}, keyRelative: {} : {}. ",
+                s3Type, keyRelative, ex.getClass().getSimpleName(), ex);
+        return Single.error(ex);
     }
 }

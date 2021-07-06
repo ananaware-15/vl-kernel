@@ -110,7 +110,7 @@ public class S3ClientJsTest extends JsTestBase {
 
     @Test
     public void doesObjectExistTest() {
-        PowerMockito.when(s3Client.doesObjectExist(any(), anyString())).thenReturn(Single.just(true));
+        PowerMockito.when(s3Client.doesObjectExist(any(), anyString(), any())).thenReturn(Single.just(true));
 
         String event = createEvent("doesObjectExist");
         jsEntity.asyncExecute(event)

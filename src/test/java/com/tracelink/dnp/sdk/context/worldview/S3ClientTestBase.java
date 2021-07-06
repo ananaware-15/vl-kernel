@@ -205,13 +205,21 @@ public class S3ClientTestBase {
                 Delete.Builder deleteBuilder = Delete.builder();
                 if (bucket.contains("versioned")) {
                     var listObjectVersionsResponse = awsS3Client.listObjectVersions(b -> b.bucket(bucket));
-                    objectIdentifiersList.set(listObjectVersionsResponse.versions()
+                    List<ObjectIdentifier> objectIdentifiers = listObjectVersionsResponse.versions()
+                            .stream()
+                            .map(s3ObjectVersion -> ObjectIdentifier.builder()
+                                    .key(s3ObjectVersion.key())
+                                    .versionId(s3ObjectVersion.versionId())
+                                    .build())
+                            .collect(Collectors.toList());
+                    objectIdentifiers.addAll(listObjectVersionsResponse.deleteMarkers()
                             .stream()
                             .map(s3ObjectVersion -> ObjectIdentifier.builder()
                                     .key(s3ObjectVersion.key())
                                     .versionId(s3ObjectVersion.versionId())
                                     .build())
                             .collect(Collectors.toList()));
+                    objectIdentifiersList.set(objectIdentifiers);
                 } else {
                     var listObjectsV2Response = awsS3Client.listObjectsV2(b -> b.bucket(bucket));
                     objectIdentifiersList.set(listObjectsV2Response.contents()

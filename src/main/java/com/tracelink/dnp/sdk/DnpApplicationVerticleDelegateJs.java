@@ -31,6 +31,7 @@ import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.js.DnpApplicationModuleHolderJs;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -60,6 +61,10 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
     }
 
     private Completable initHotReload() {
+        Try.ofNullable(com.tracelink.dnp.systemdebug.js.hotreload.HotReloadRegistry.getProvider())
+                .onSuccess(provider -> defaultLogger.info("HotReloadRegistry.getProvider() SUCCESS"))
+                .onFailure(ex -> defaultLogger.error("HotReloadRegistry.getProvider() FAIL"));
+
         ModuleContext moduleContext = parent.moduleContext;
         ContextLogger logger = defaultLogger;
 

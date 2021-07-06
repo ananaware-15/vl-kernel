@@ -42,6 +42,7 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegate {
@@ -61,9 +62,10 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
     }
 
     private Completable initHotReload() {
-        Try.ofNullable(com.tracelink.dnp.systemdebug.js.hotreload.HotReloadRegistry.getProvider())
+        Try.of(com.tracelink.dnp.systemdebug.js.hotreload.HotReloadRegistry::getProvider)
+                .filter(Objects::nonNull)
                 .onSuccess(provider -> defaultLogger.info("HotReloadRegistry.getProvider() SUCCESS"))
-                .onFailure(ex -> defaultLogger.error("HotReloadRegistry.getProvider() FAIL"));
+                .onFailure(ex -> defaultLogger.error("HotReloadRegistry.getProvider() FAIL", ex));
 
         ModuleContext moduleContext = parent.moduleContext;
         ContextLogger logger = defaultLogger;

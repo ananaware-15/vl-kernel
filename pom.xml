@@ -729,7 +729,7 @@
                         <phase>prepare-package</phase>
                         <configuration>
                             <sources>src/main/java/com/tracelink/dnp/sdk/context,src/main/java/com/tracelink/dnp/sdk/mpf</sources>
-                            <targetPath>target/index.d.ts</targetPath>
+                            <targetFile>target/index.d.ts</targetFile>
                             <intermediatePath>target/intermediate-jsdoc-files/</intermediatePath>
                         </configuration>
                         <goals>

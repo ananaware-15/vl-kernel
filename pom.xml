@@ -726,6 +726,25 @@
                 <groupId>org.jacoco</groupId>
                 <artifactId>jacoco-maven-plugin</artifactId>
             </plugin>
+            <plugin>
+                <groupId>com.tracelink.dnp.jsdoc</groupId>
+                <artifactId>jsdocs-maven-plugin</artifactId>
+                <version>1.0.0</version>
+                <executions>
+                    <execution>
+                        <id>add-typescript-definition-files</id>
+                        <phase>prepare-package</phase>
+                        <configuration>
+                            <sources>src/main/java/com/tracelink/dnp/sdk/context,src/main/java/com/tracelink/dnp/sdk/mpf</sources>
+                            <targetFile>target/index.d.ts</targetFile>
+                            <intermediatePath>target/intermediate-jsdoc-files/</intermediatePath>
+                        </configuration>
+                        <goals>
+                            <goal>generate-typescript-definition-file</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
         </plugins>
 
         <pluginManagement>

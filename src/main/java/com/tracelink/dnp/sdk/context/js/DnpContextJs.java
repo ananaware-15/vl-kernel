@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
@@ -30,7 +31,7 @@ import org.graalvm.polyglot.Source;
 import java.util.Map;
 
 import static com.tracelink.dnp.utils.ResourceUtils.loadResource;
-
+@JsClass(displayName = "OpusContext", description = "Interface to the OPUS clients.")
 public class DnpContextJs implements TLContext {
 
     private final JsJava jsJava;
@@ -56,7 +57,6 @@ public class DnpContextJs implements TLContext {
      * @param delegate      - DnpContextRx to wrap
      * @param moduleContext - Module context
      */
-    @JsClass(displayName = "OpusContext", description = "Interface to the OPUS clients.")
     public DnpContextJs(DnpContextRx delegate, ModuleContext moduleContext) {
         this.jsJava = new JsJava();
         this.jsWrapper = new JsWrapper();

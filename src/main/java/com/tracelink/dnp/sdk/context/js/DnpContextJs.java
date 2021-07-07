@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
@@ -16,6 +17,7 @@ import com.tracelink.dnp.sdk.context.localization.js.LocalizationHelperJs;
 import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
 import com.tracelink.dnp.sdk.context.metric.js.MetricClientJs;
 import com.tracelink.dnp.sdk.context.policy.js.PolicyClientJs;
+import com.tracelink.dnp.sdk.context.secret.js.SecretClientJs;
 import com.tracelink.dnp.sdk.context.timer.js.TimerClientJs;
 import com.tracelink.dnp.sdk.context.transport.js.TransportClientJs;
 import com.tracelink.dnp.sdk.context.worldview.js.WorldviewClientJs;
@@ -30,7 +32,7 @@ import org.graalvm.polyglot.Source;
 import java.util.Map;
 
 import static com.tracelink.dnp.utils.ResourceUtils.loadResource;
-
+@JsClass(displayName = "OpusContext", description = "Interface to the OPUS clients.")
 public class DnpContextJs implements TLContext {
 
     private final JsJava jsJava;
@@ -41,6 +43,7 @@ public class DnpContextJs implements TLContext {
     private final ContextLogger logger;
     private final MetricClientJs metricClient;
     private final PolicyClientJs policyClient;
+    private final SecretClientJs secretClient;
     private final TimerClientJs timerClient;
     private final TransportClientJs transportClient;
     private final WorldviewClientJs worldviewClient;
@@ -65,6 +68,7 @@ public class DnpContextJs implements TLContext {
         this.logger = new ContextLoggerJs(delegate.log());
         this.metricClient = new MetricClientJs(moduleContext, jsWrapper);
         this.policyClient = new PolicyClientJs(delegate.policy(), jsJava);
+        this.secretClient = new SecretClientJs(delegate.secret(), jsJava);
         this.timerClient = new TimerClientJs(delegate.timer(), this);
         this.transportClient = new TransportClientJs(delegate.transport(), jsJava);
         this.worldviewClient = new WorldviewClientJs(delegate.worldview(), jsJava);
@@ -88,6 +92,7 @@ public class DnpContextJs implements TLContext {
         this.logger = logger;
         this.metricClient = contextJs.metricClient;
         this.policyClient = contextJs.policyClient;
+        this.secretClient = contextJs.secretClient;
         this.timerClient = contextJs.timerClient;
         this.transportClient = contextJs.transportClient;
         this.worldviewClient = contextJs.worldviewClient;
@@ -139,16 +144,31 @@ public class DnpContextJs implements TLContext {
         return jsWrapper;
     }
 
+    @JsFunction(description = "Retrieves the Configuration client.",
+            parameters = {},
+            returnType = @JsReturnType(
+                    type = ConfigurationClientJs.class,
+                    description = "The Configuration client instance."))
     @HostAccess.Export
     public ConfigurationClientJs configuration() {
         return configuration;
     }
 
+    @JsFunction(description = "Retrieves the Headers object.",
+            parameters = {},
+            returnType = @JsReturnType(
+                    type = Headers.class,
+                    description = "The Headers object."))
     @HostAccess.Export
     public Headers headers() {
         return headers;
     }
 
+    @JsFunction(description = "Retrieves the InstanceCache client.",
+            parameters = {},
+            returnType = @JsReturnType(
+                    type = InstanceCacheClientJS.class,
+                    description = "The InstanceCache client instance."))
     @HostAccess.Export
     public InstanceCacheClientJS instanceCache() {
         return instanceCacheClient;
@@ -164,47 +184,94 @@ public class DnpContextJs implements TLContext {
                                     + "a specific language and country (i.e. 'en_US').  Use keyword 'default' to "
                                     + "specify a language file to use if a specific language code is not supported")
             },
-            returnType = @JsReturnType(type = LocalizationHelperJs.class))
+            returnType = @JsReturnType(
+                    type = LocalizationHelperJs.class,
+                    description = "The LocalizationHelper instance."))
     @HostAccess.Export
     public LocalizationHelperJs localizationHelper(Map<String, String> config) {
         return new LocalizationHelperJs(config, moduleContext, jsJava);
     }
 
+    @JsFunction(description = "Returns the Context logger instance.",
+            parameters = {},
+            returnType = @JsReturnType(
+                    type = ContextLogger.class,
+                    description = "The Context logger instance."))
     @HostAccess.Export
     public ContextLogger log() {
         return logger;
     }
 
+    @JsFunction(description = "Returns the Metric client.",
+            parameters = {},
+            returnType = @JsReturnType(
+                    type = MetricClientJs.class,
+                    description = "The Metric client instance."))
     @HostAccess.Export
     public MetricClientJs metric() {
         return metricClient;
     }
 
+    @JsFunction(description = "Returns the Policy client.",
+            parameters = {},
+            returnType = @JsReturnType(
+                    type = PolicyClientJs.class,
+                    description = "The Policy client instance."))
     @HostAccess.Export
     public PolicyClientJs policy() {
         return policyClient;
     }
 
+    @JsFunction(description = "Returns the Secret client.",
+            parameters = {},
+            returnType = @JsReturnType(
+                    type = SecretClientJs.class,
+                    description = "The Secret client instance."))
+    @HostAccess.Export
+    public SecretClientJs secret() {
+        return secretClient;
+    }
+
+    @JsFunction(description = "Reutrns the Timer client.",
+            parameters = {},
+            returnType = @JsReturnType(
+                    type = TimerClientJs.class,
+                    description = "The Timer client instance."))
     @HostAccess.Export
     public TimerClientJs timer() {
         return timerClient;
     }
 
+    @JsFunction(description = "Returns the Transport client.",
+            parameters = {},
+            returnType = @JsReturnType(
+                    type = TransportClientJs.class,
+                    description = "The Transport client instance."))
     @HostAccess.Export
     public TransportClientJs transport() {
         return transportClient;
     }
 
+    @JsFunction(description = "Returns the Worldview client.",
+            parameters = {},
+            returnType = @JsReturnType(
+                    type = WorldviewClientJs.class,
+                    description = "The Worldview client instance."))
     @HostAccess.Export
     public WorldviewClientJs worldview() {
         return worldviewClient;
     }
 
+    @JsFunction(description = "Returns the Solution client.",
+            parameters = {},
+            returnType = @JsReturnType(
+                    type = SolutionClient.class,
+                    description = "The Solution client instance."))
     @HostAccess.Export
     public SolutionClient solution() {
         return solutionClient;
     }
-
+    
     public DnpContextRx contextRx() {
         return dnpContextRx;
     }

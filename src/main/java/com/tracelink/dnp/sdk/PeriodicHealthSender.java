@@ -5,12 +5,10 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.pojos.healthmonitor.modulehealthdatav1.Data;
 import com.tracelink.dnp.pojos.healthmonitor.modulehealthdatav1.HealthMonitorModuleHealthDataV1;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
-import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.JsonObject;
-import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Collection;
 import java.util.List;
@@ -67,21 +65,6 @@ public class PeriodicHealthSender {
     private Completable publishModuleHealth(DnpContextRx context, ModuleHealthCheck moduleHealthCheck) {
         JsonObject moduleHealthStatus = moduleHealthCheck.getHealthCheckStatus();
         System.out.println("Sending periodic health check " + moduleHealthStatus);
-
-        if (moduleHealth != null) {
-            moduleHealth = context.metric().gauge(
-                    PeriodicHealthSender.class,
-                    "module_health_status",
-                    new AtomicInteger(),
-                    AtomicInteger::doubleValue,
-                    Pair.of("module", moduleHealthStatus.getString("moduleName")),
-                    Pair.of("hostName", moduleHealthStatus.getString("hostName")));
-        }
-        if (moduleHealthStatus.getBoolean("isHealthy")) {
-            moduleHealth.set(1);
-        } else {
-            moduleHealth.set(0);
-        }
 
         HealthMonitorModuleHealthDataV1 healthMonitorModuleHealthDataV1 = new HealthMonitorModuleHealthDataV1()
                 .withData(new Data()

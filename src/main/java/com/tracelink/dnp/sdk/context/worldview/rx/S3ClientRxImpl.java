@@ -253,6 +253,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             int maxKeysToListFromS3Options = s3Options.getMaxKeysToList();
             if (maxKeysToListFromS3Options > 0 && maxKeysToListFromS3Options < 1000) {
                 maxKeysToList = maxKeysToListFromS3Options;
+            } else {
+                return Maybe.error(new BadRequestException("Invalid maxKeysToList passed in S3Options. Please provide "
+                        + "a value between 1 and 1000"));
             }
         }
 
@@ -341,6 +344,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             int maxKeys = s3Options.getMaxKeysToList();
             if (maxKeys > 0 && maxKeys <= 1000) {
                 maxKeysToList = maxKeys;
+            } else {
+                return Maybe.error(new BadRequestException("Invalid maxKeysToList passed in S3Options. Please provide "
+                        + "a value between 1 and 1000"));
             }
         }
 

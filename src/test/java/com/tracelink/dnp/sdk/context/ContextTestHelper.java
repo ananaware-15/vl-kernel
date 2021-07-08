@@ -45,6 +45,7 @@ import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -117,6 +118,9 @@ public class ContextTestHelper {
     protected Counter handleEventFailed;
 
     @Mock
+    protected DistributionSummary distributionSummary;
+
+    @Mock
     protected Timer handleEventTimer;
 
     @Mock
@@ -169,12 +173,14 @@ public class ContextTestHelper {
         header = createRequestHeader("foo:foo-bar:v1");
         handleEventSuccess = PowerMockito.mock(Counter.class);
         handleEventFailed = PowerMockito.mock(Counter.class);
+        distributionSummary = PowerMockito.mock(DistributionSummary.class);
         handleEventTimer = PowerMockito.mock(Timer.class);
         processEvent = PowerMockito.mock(Timer.class);
 
         metricTestUtils = new MetricTestUtils();
         metricTestUtils.addCounter(handleEventSuccess, "success");
         metricTestUtils.addCounter(handleEventFailed, "failed");
+        metricTestUtils.addDistributionSummary(distributionSummary);
         metricTestUtils.addTimer(handleEventTimer, "handleEvent");
         metricTestUtils.addTimer(processEvent, "processEvent");
         MPFTestBaseHelper.initMocks();

@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.metrics;
 
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.FunctionCounter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
@@ -50,6 +51,8 @@ public class MetricTestUtils {
         PowerMockito.when(defaultMetricRegistry.gauge(any(Class.class), anyString(), any(), any(ToDoubleFunction.class), any(Pair.class))).thenCallRealMethod();
         PowerMockito.when(defaultMetricRegistry.gauge(any(Class.class), anyString(), any(), any(ToDoubleFunction.class), anyList()))
                 .thenAnswer(inv -> inv.getArgument(2));
+        PowerMockito.when(defaultMetricRegistry.gauge(anyString(), anyString(), any(), any(ToDoubleFunction.class), anyList()))
+                .thenAnswer(inv -> inv.getArgument(2));
 
         PowerMockito.mockStatic(DefaultMetricRegistry.class);
         PowerMockito.when(DefaultMetricRegistry.instance(any(ModuleContext.class))).thenReturn(defaultMetricRegistry);
@@ -68,6 +71,11 @@ public class MetricTestUtils {
     public void addCounter(Counter counter, Class<?> owningClass, String name) {
         PowerMockito.when(defaultMetricRegistry.counter(owningClass, name, Collections.emptyList())).thenReturn(counter);
     }
+
+    public void addDistributionSummary(DistributionSummary distributionSummary){
+        PowerMockito.when(defaultMetricRegistry.summary(anyString(), anyString(), anyList())).thenReturn(distributionSummary);
+    }
+
 
     public void mockFunctionCounters() {
         FunctionCounter counter = PowerMockito.mock(FunctionCounter.class);

@@ -76,6 +76,7 @@ import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.S3Object;
+import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
@@ -443,6 +444,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                                                       Map<String, String> metadata) {
         // build the put object request
         PutObjectRequest.Builder putObjectRequestBuilder = PutObjectRequest.builder()
+                .serverSideEncryption(ServerSideEncryption.AES256)
                 .bucket(getBucketByType(s3TypeEnum))
                 .key(generateKey(s3TypeEnum, keyRelative));
 
@@ -537,6 +539,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                         return Single.fromCallable(() -> {
                             PutObjectRequest.Builder putObjectRequestBuilder =
                                     PutObjectRequest.builder()
+                                            .serverSideEncryption(ServerSideEncryption.AES256)
                                             .bucket(bucket)
                                             .key(fullKey);
 

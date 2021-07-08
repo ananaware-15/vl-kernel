@@ -16,11 +16,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 public class FileMonitor {
 
-    @FunctionalInterface
-    public interface UpdateNotificationCallback {
-        void accept();
-    }
-
     private static final long INVALID_TASK_ID =  -1;
     private final Vertx vertx;
     private final ContextLogger logger;
@@ -116,7 +111,7 @@ public class FileMonitor {
         private Vertx vertx;
         private String rootDirectory;
         private ContextLogger logger;
-        private HotReloadController controller;
+        private HotReloadControllerImpl controller;
 
         public Builder withVertx(Vertx vertx) {
             this.vertx = vertx;
@@ -133,7 +128,7 @@ public class FileMonitor {
             return this;
         }
 
-        public Builder withHotReloadController(HotReloadController controller) {
+        public Builder withHotReloadController(HotReloadControllerImpl controller) {
             this.controller = controller;
             return this;
         }
@@ -157,10 +152,10 @@ public class FileMonitor {
 
     private static class FileMonitorListener implements FileAlterationListener {
 
-        private final HotReloadController controller;
+        private final HotReloadControllerImpl controller;
         private final ContextLogger logger;
 
-        FileMonitorListener(HotReloadController controller, ContextLogger logger) {
+        FileMonitorListener(HotReloadControllerImpl controller, ContextLogger logger) {
             this.controller = controller;
             this.logger = logger;
         }

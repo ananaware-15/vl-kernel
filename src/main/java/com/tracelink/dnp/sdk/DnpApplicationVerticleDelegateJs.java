@@ -46,6 +46,7 @@ import java.util.Optional;
 public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegate {
 
     private final JsEntitySet jsEntities = new JsEntitySet();
+    private HotReloadControllerImpl hotReloadController = null;
     private FileMonitor fileMonitor = null;
 
     DnpApplicationVerticleDelegateJs(TLApplicationVerticle parent) {
@@ -69,18 +70,20 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                         HotReloadControllerImpl.builder()
                                 .withContext(contextJs)
                                 .withJsEntities(jsEntities)
+                                .withMessenger(parent.getMessenger())
                                 .withRootDirectory(moduleContext.getDeployedAt())
                                 .withPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
                                 .build()
                                 .onFailure(ex -> logger.error("Failed to create HotReloadController", ex))
                                 .toMaybe())
+                .doOnSuccess(hrc -> hotReloadController = hrc)
                 .doOnSuccess(hrc -> HotReloadRegistry.registerController(moduleContext, hrc))
                 .flatMap(hrc ->
                         FileMonitor.builder()
                                 .withVertx(parent.getVertx())
                                 .withRootDirectory(moduleContext.getDeployedAt())
                                 .withLogger(logger)
-                                .withHotReloadController(hrc)
+                                .withMessenger(parent.getMessenger())
                                 .build()
                                 .onSuccess(fm -> fileMonitor = fm)
                                 .onSuccess(fm -> logger.info("Created FileMonitor for " + fm.getRootDirectory()))
@@ -209,6 +212,8 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
     @Override
     Completable onStop() {
         return super.onStop()
+                .andThen(Completable.fromAction(() ->
+                        Optional.ofNullable(hotReloadController).ifPresent(HotReloadControllerImpl::shutdown)))
                 .andThen(Completable.fromAction(() -> HotReloadRegistry.unregisterController(parent.moduleContext)));
     }
 

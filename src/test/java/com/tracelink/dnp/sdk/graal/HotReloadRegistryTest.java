@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.graal;
 
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.systemdebug.js.hotreload.HotReloadController;
 import org.junit.After;
 import org.junit.Test;
@@ -23,6 +24,8 @@ import static org.junit.Assert.assertThat;
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class HotReloadRegistryTest {
 
+    private static final VerticleMessenger MESSENGER = new VerticleMessenger();
+
     @After
     public void afterEach() {
         HotReloadRegistry.clear();
@@ -36,6 +39,7 @@ public class HotReloadRegistryTest {
         HotReloadControllerImpl controller = HotReloadControllerImpl.builder()
                 .withContext(PowerMockito.mock(DnpContextJs.class))
                 .withJsEntities(new JsEntitySet())
+                .withMessenger(MESSENGER)
                 .withRootDirectory(".")
                 .withPoolSupplier((str) -> null)
                 .build()

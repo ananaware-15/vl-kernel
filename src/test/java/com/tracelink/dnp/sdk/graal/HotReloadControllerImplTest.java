@@ -3,11 +3,15 @@ package com.tracelink.dnp.sdk.graal;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
+import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
+import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.utils.TestUtils;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.RandomUtils;
+import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -41,6 +45,7 @@ public class HotReloadControllerImplTest {
     private static final Path SCRIPT_LOCATION = Path.of("src/test/resources/js/context/configuration/configClientTest.js");
     private static final int ENTITY_COUNT = 3;
     private static final String FILENAME_FORMAT = "my-file-%d.js";
+    private static final VerticleMessenger MESSENGER = new VerticleMessenger();
 
     private final AtomicInteger onChangeCount = new AtomicInteger();
     private final AtomicInteger noopCount = new AtomicInteger();
@@ -70,10 +75,16 @@ public class HotReloadControllerImplTest {
         controller = HotReloadControllerImpl.builder()
                 .withContext(PowerMockito.mock(DnpContextJs.class))
                 .withJsEntities(jsEntities)
+                .withMessenger(MESSENGER)
                 .withRootDirectory(TARGET_DIRECTORY)
                 .withPoolSupplier((str) -> null)
                 .build()
                 .get();
+    }
+
+    @After
+    public void afterEach() {
+        controller.shutdown();
     }
 
     @Test
@@ -114,7 +125,7 @@ public class HotReloadControllerImplTest {
         int filenum = RandomUtils.nextInt(0, ENTITY_COUNT);
         String filename = String.format(FILENAME_FORMAT, filenum);
 
-        controller.onFileChange(filename);
+        MESSENGER.publish(VerticleTopic.FILE_CONTENTS_CHANGE, new JsonObject().put("filename", filename));
         assertThat(onChangeCount.get(), is(ENTITY_COUNT));
         assertThat(noopCount.get(), is(1));
     }

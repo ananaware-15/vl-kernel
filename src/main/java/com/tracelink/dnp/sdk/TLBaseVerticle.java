@@ -9,6 +9,8 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
+import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
+import com.tracelink.dnp.sdk.pubsub.VerticleMessengerRegistry;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
@@ -52,12 +54,17 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     protected PropertiesUtils propertiesUtils = new PropertiesUtils();
     protected ContextLogger baseLogger;
     protected ModuleContext moduleContext;
+    private final VerticleMessenger verticleMessenger = new VerticleMessenger();
     private PrefixLookupManagerVertex prefixLookupManager;
 
     protected abstract String getVerticleName();
 
     protected String getFQNVerticle() {
         return format("%s:%s", namespace, getVerticleName());
+    }
+
+    protected VerticleMessenger getMessenger() {
+        return verticleMessenger;
     }
 
     /**
@@ -104,6 +111,9 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         if (config.size() > 0) {
             ApplicationContext.init(moduleContext);
         }
+
+        // Register messenger
+        VerticleMessengerRegistry.register(moduleContext, verticleMessenger);
 
         // Create logger
         baseLogger = Utils.createStartUpLogger(this.getClass(), moduleContext);

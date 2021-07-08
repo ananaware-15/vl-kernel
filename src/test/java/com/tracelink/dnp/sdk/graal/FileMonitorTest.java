@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
+import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
@@ -46,12 +47,14 @@ import static org.mockito.ArgumentMatchers.anyLong;
 public class FileMonitorTest {
 
     private static final Path targetDirectory = Paths.get("target/unit-test/FileMonitorTest").toAbsolutePath();
+    private static final VerticleMessenger MESSENGER = new VerticleMessenger();
 
     private final long timerId = 12345L;
     private final AtomicInteger triggerCount = new AtomicInteger();
     private final AtomicInteger noopCount = new AtomicInteger();
     private Handler<Long> fileMonitorPoller;
     private Path filePath;
+    private HotReloadControllerImpl controller;
     private FileMonitor fileMonitor;
 
     @BeforeClass
@@ -95,13 +98,14 @@ public class FileMonitorTest {
         JsEntitySet jsEntities = new JsEntitySet();
         jsEntities.add(jsEntity);
 
-        HotReloadControllerImpl controller = HotReloadControllerImpl.builder()
+        controller = HotReloadControllerImpl.builder()
                 .withContext(PowerMockito.mock(DnpContextJs.class))
                 .withJsEntities(jsEntities)
+                .withMessenger(MESSENGER)
                 .withRootDirectory(".")
                 .withPoolSupplier((str) -> null)
                 .build()
-                .get();
+                .orElseThrow(ex -> ex);
 
         // Init monitor
         ModuleContext moduleContext = ModuleContext.builder().withDeployedAt(targetDirectory.toString()).build();
@@ -110,7 +114,7 @@ public class FileMonitorTest {
                 .withVertx(vertx)
                 .withRootDirectory(moduleContext.getDeployedAt())
                 .withLogger(logger)
-                .withHotReloadController(controller)
+                .withMessenger(MESSENGER)
                 .build()
                 .orElseThrow(ex -> ex);
 
@@ -119,6 +123,7 @@ public class FileMonitorTest {
 
     @After
     public void afterEach() {
+        controller.shutdown();
         fileMonitor.shutdown();
     }
 

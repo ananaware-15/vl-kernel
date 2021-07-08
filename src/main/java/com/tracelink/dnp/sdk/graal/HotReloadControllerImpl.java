@@ -3,10 +3,14 @@ package com.tracelink.dnp.sdk.graal;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
+import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
+import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
+import com.tracelink.dnp.sdk.pubsub.messages.FileContentsChangeMessage;
 import com.tracelink.dnp.systemdebug.js.hotreload.HotReloadController;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
-import io.reactivex.schedulers.Schedulers;
+import io.reactivex.Maybe;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
 
@@ -27,12 +31,16 @@ public class HotReloadControllerImpl implements HotReloadController {
     private final JsEntitySet jsEntities;
     private final String rootDirectory;
     private final Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier;
+    private final VerticleMessenger messenger;
+    private final String subId;
 
     private HotReloadControllerImpl(Builder builder) {
         this.context = builder.context;
         this.jsEntities = builder.jsEntities;
         this.rootDirectory = builder.rootDirectory;
         this.poolSupplier = builder.poolSupplier;
+        this.messenger = builder.messenger;
+        this.subId = builder.messenger.subscribe(VerticleTopic.FILE_CONTENTS_CHANGE, this::onFileChange);
     }
 
     /**
@@ -56,17 +64,32 @@ public class HotReloadControllerImpl implements HotReloadController {
     }
 
     /**
+     * Shutdown the controller.
+     */
+    public void shutdown() {
+        messenger.unsubscribe(subId);
+    }
+
+    /**
      * Notification that a file on disk has changed.
      *
-     * @param name - Name of the file which has changed
+     * @param data - Message data, expected to have a "filename" property
+     * @return Completable
      */
-    public void onFileChange(String name) {
-        var noops = jsEntities.stream()
+    private Completable onFileChange(JsonObject data) {
+        return Maybe.just(data)
+                .map(FileContentsChangeMessage::fromData)
+                .map(FileContentsChangeMessage::getFilename)
+                .switchIfEmpty(Maybe.error(new IllegalArgumentException("Missing 'filename' from message data")))
+                .map(this::performNOOPs)
+                .flatMapCompletable(Completable::mergeArray);
+    }
+
+    private Completable[] performNOOPs(String name) {
+        return jsEntities.stream()
                 .filter(entity -> entity.onFileChange(name))
                 .map(entity -> entity.performNOOP(poolSupplier.apply(entity.getName()), context))
                 .toArray(Completable[]::new);
-
-        Completable.mergeArray(noops).subscribeOn(Schedulers.io()).subscribe();
     }
 
     private static Path checkPath(Path path, String relativeName, boolean requireExists) throws Exception {
@@ -106,6 +129,7 @@ public class HotReloadControllerImpl implements HotReloadController {
     public static class Builder {
         private DnpContextJs context;
         private JsEntitySet jsEntities;
+        private VerticleMessenger messenger;
         private String rootDirectory;
         private Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier;
 
@@ -116,6 +140,11 @@ public class HotReloadControllerImpl implements HotReloadController {
 
         public Builder withJsEntities(JsEntitySet jsEntities) {
             this.jsEntities = jsEntities;
+            return this;
+        }
+
+        public Builder withMessenger(VerticleMessenger messenger) {
+            this.messenger = messenger;
             return this;
         }
 
@@ -136,9 +165,9 @@ public class HotReloadControllerImpl implements HotReloadController {
          */
         public Try<HotReloadControllerImpl> build() {
             return Try.of(() -> {
-                if (!ObjectUtils.allNotNull(context, jsEntities, rootDirectory, poolSupplier)) {
+                if (!ObjectUtils.allNotNull(context, jsEntities, messenger, rootDirectory, poolSupplier)) {
                     throw new IllegalArgumentException(
-                            "context, jsEntities, rootDirectory, and poolSupplier are all required");
+                            "context, jsEntities, messenger, rootDirectory, and poolSupplier are all required");
                 }
 
                 return new HotReloadControllerImpl(this);

@@ -1,6 +1,9 @@
 package com.tracelink.dnp.sdk.graal;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
+import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
+import com.tracelink.dnp.sdk.pubsub.messages.FileContentsChangeMessage;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
@@ -35,7 +38,7 @@ public class FileMonitor {
         this.rootDirectory = builder.rootDirectory;
 
         // Initialize watcher
-        FileMonitorListener fileMonitorListener = new FileMonitorListener(builder.controller, logger);
+        FileMonitorListener fileMonitorListener = new FileMonitorListener(builder.messenger, logger);
         fileAlterationObserver = new FileAlterationObserver(Path.of(rootDirectory).toFile());
         fileAlterationObserver.initialize();
         fileAlterationObserver.addListener(fileMonitorListener);
@@ -111,7 +114,7 @@ public class FileMonitor {
         private Vertx vertx;
         private String rootDirectory;
         private ContextLogger logger;
-        private HotReloadControllerImpl controller;
+        private VerticleMessenger messenger;
 
         public Builder withVertx(Vertx vertx) {
             this.vertx = vertx;
@@ -128,8 +131,8 @@ public class FileMonitor {
             return this;
         }
 
-        public Builder withHotReloadController(HotReloadControllerImpl controller) {
-            this.controller = controller;
+        public Builder withMessenger(VerticleMessenger messenger) {
+            this.messenger = messenger;
             return this;
         }
 
@@ -140,9 +143,9 @@ public class FileMonitor {
          */
         public Try<FileMonitor> build() {
             return Try.of(() -> {
-                if (!(ObjectUtils.allNotNull(vertx, logger, controller)) || StringUtils.isEmpty(rootDirectory)) {
+                if (!(ObjectUtils.allNotNull(vertx, logger, messenger)) || StringUtils.isEmpty(rootDirectory)) {
                     throw new IllegalArgumentException(
-                            "Vertx, rootDirectory, controller, and ContextLogger are all required");
+                            "Vertx, rootDirectory, messenger, and ContextLogger are all required");
                 }
 
                 return new FileMonitor(this);
@@ -152,11 +155,11 @@ public class FileMonitor {
 
     private static class FileMonitorListener implements FileAlterationListener {
 
-        private final HotReloadControllerImpl controller;
+        private final VerticleMessenger messenger;
         private final ContextLogger logger;
 
-        FileMonitorListener(HotReloadControllerImpl controller, ContextLogger logger) {
-            this.controller = controller;
+        FileMonitorListener(VerticleMessenger messenger, ContextLogger logger) {
+            this.messenger = messenger;
             this.logger = logger;
         }
 
@@ -184,7 +187,7 @@ public class FileMonitor {
         public void onFileChange(File file) {
             String name = file.toPath().toAbsolutePath().normalize().toString();
             logger.debug("Detected change to file: {}", name);
-            controller.onFileChange(name);
+            messenger.publish(VerticleTopic.FILE_CONTENTS_CHANGE, new FileContentsChangeMessage(name));
         }
 
         @Override

@@ -695,6 +695,8 @@
                         <param>schemas/events/workflow-manager:read-workflow-version-response:v1</param>
                         <param>schemas/events/network-administration:get-solutionId:v1</param>
                         <param>schemas/events/network-administration:get-solutionId-response:v1</param>
+                        <param>schemas/events/network-administration:get-tlRegion:v1</param>
+                        <param>schemas/events/network-administration:get-tlRegion-response:v1</param>
                         <param>schemas/events/metadata-manager:get-model-object-tree:v1</param>
                         <param>schemas/events/metadata-manager:get-model-object-tree-response:v1</param>
 

@@ -33,13 +33,13 @@ import static org.mockito.Mockito.mock;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@Ignore
+//@Ignore
 // TODO Fix bug https://tracelink.jira.com/browse/TLNK-31413 and remove the ignore flag
 // The mock redis server does not support hello operation, whereas vertx redis client on initialization sends a hello
 // causing unsupported operation, we might have to look for another mock redis server
 public class PrefixLookupManagerVertexTest {
     private static final String SERVERADDR = "localhost";
-    private static final int PORT = 8899;
+    private static final int PORT = 6379;
     private static final String REDIS_ROUTERING_HASH = "GLOBAL_ROUTERING_TABLE";
     private static final String REDIS_MESSAGE_ROUTERING_HASH = "GLOBAL_MESSAGE_ROUTING_TABLE";
     private static final String KEY_NOT_FOUND_ERROR = "Key not found";
@@ -55,8 +55,8 @@ public class PrefixLookupManagerVertexTest {
     public static void before()
             throws Exception {
         vertx = Vertx.vertx();
-        RedisServer redisServer = RedisServer.newRedisServer(PORT);
-        redisServer.start();
+//        RedisServer redisServer = RedisServer.newRedisServer(PORT);
+//        redisServer.start();
         ModuleContext moduleContext = ModuleContext.builder().withModuleType("java").build();
 
         contextLogger =
@@ -82,6 +82,8 @@ public class PrefixLookupManagerVertexTest {
                 .build()
                 .rxInit()
                 .blockingGet();
+
+        redisClient.rxFlushDb().test().assertNoErrors();
 
         String app = "app1";
         String owner = "tl";
@@ -150,6 +152,8 @@ public class PrefixLookupManagerVertexTest {
                 .rxInit()
                 .blockingGet();
 
+        redisClient.rxFlushDb().test().assertNoErrors();
+
         String app = "app1";
         String owner = "tl";
         String messageService = "app1:service";
@@ -171,14 +175,14 @@ public class PrefixLookupManagerVertexTest {
                 "app1:00000000-0000-0000-0000-000000000000:app1:service:app1:type:v1", "prefixForPrometheus")
                 .flatMap(ign -> prefixLookupManager
                         .getMsgHandlerPrefix(app, owner, messageService, messageType, isDecider, messageHeader))
-                .doOnSuccess(prefix -> Assert.assertEquals("prefixForPrometheus", prefix))
+                .doOnSuccess(prefix -> Assert.assertEquals("prefixForPrometheus", prefix.getRight()))
                 .test()
                 .await()
                 .assertNoErrors();
 
         prefixLookupManager
                 .getMsgHandlerPrefix(app, owner, messageService, messageType, isDecider, messageHeader)
-                .doOnSuccess(prefix -> Assert.assertEquals("prefixForPrometheus", prefix))
+                .doOnSuccess(prefix -> Assert.assertEquals("prefixForPrometheus", prefix.getRight()))
                 .test()
                 .await()
                 .assertNoErrors();
@@ -187,7 +191,7 @@ public class PrefixLookupManagerVertexTest {
         redisClient.rxSetHashWithKeyValue(REDIS_MESSAGE_ROUTERING_HASH, "app1:tl:app1:service:app1:type:v1", "prefix")
                 .flatMap(ign -> prefixLookupManager
                         .getMsgHandlerPrefix(app, owner, messageService, messageType, isDecider, messageHeader))
-                .doOnSuccess(prefix -> Assert.assertEquals("prefix", prefix))
+                .doOnSuccess(prefix -> Assert.assertEquals("prefix", prefix.getRight()))
                 .test()
                 .await()
                 .assertNoErrors();
@@ -196,7 +200,7 @@ public class PrefixLookupManagerVertexTest {
         //test getMsgHandlerPrefix() with another owner Pfizer
         prefixLookupManager
                 .getMsgHandlerPrefix(app, "Pfizer", messageService, messageType, isDecider, messageHeader)
-                .doOnSuccess(prefix -> Assert.assertEquals("prefixForPrometheus", prefix))
+                .doOnSuccess(prefix -> Assert.assertEquals("prefixForPrometheus", prefix.getRight()))
                 .test()
                 .await()
                 .assertNoErrors();
@@ -212,6 +216,8 @@ public class PrefixLookupManagerVertexTest {
                 .build()
                 .rxInit()
                 .blockingGet();
+
+        redisClient.rxFlushDb().test().assertNoErrors();
 
         String app = "app2";
         String owner = "tl";
@@ -239,7 +245,7 @@ public class PrefixLookupManagerVertexTest {
                 "app2:00000000-0000-0000-0000-000000000000:app2:service:app2:type:v1", targetPrefix4Prometheus)
                 .flatMap(ign -> prefixLookupManager
                         .getMsgHandlerPrefix(app, owner, messageService, messageType, isDecider, messageHeader))
-                .doOnSuccess(prefix -> Assert.assertTrue(prefix.equals(targetPrefix4Prometheus)))
+                .doOnSuccess(prefix -> Assert.assertTrue(prefix.getRight().equals(targetPrefix4Prometheus)))
                 .test()
                 .await()
                 .assertNoErrors();
@@ -257,7 +263,7 @@ public class PrefixLookupManagerVertexTest {
                 "app2:00000000-0000-0000-0000-000000000000:app2:service:*", defaultPrefix4Prometheus)
                 .flatMap(ign -> prefixLookupManager
                         .getMsgHandlerPrefix(app, owner, messageService, "DoesNotExist", isDecider, messageHeader))
-                .doOnSuccess(prefix -> Assert.assertTrue(prefix.equals(defaultPrefix4Prometheus)))
+                .doOnSuccess(prefix -> Assert.assertTrue(prefix.getRight().equals(defaultPrefix4Prometheus)))
                 .test()
                 .await()
                 .assertNoErrors();
@@ -267,7 +273,7 @@ public class PrefixLookupManagerVertexTest {
                 targetPrefix4Traclink)
                 .flatMap(ign -> prefixLookupManager
                         .getMsgHandlerPrefix(app, owner, messageService, messageType, isDecider, messageHeader))
-                .doOnSuccess(prefix -> Assert.assertEquals(prefix, targetPrefix4Traclink))
+                .doOnSuccess(prefix -> Assert.assertEquals(prefix.getRight(), targetPrefix4Traclink))
                 .test()
                 .await()
                 .assertNoErrors();
@@ -275,7 +281,7 @@ public class PrefixLookupManagerVertexTest {
         //test getMsgHandlerPrefix() for default decider with owner tl with no default decider defined for tl
         prefixLookupManager
                 .getMsgHandlerPrefix(app, owner, messageService, "DoesNotExist", isDecider, messageHeader)
-                .doOnSuccess(prefix -> Assert.assertEquals(prefix, defaultPrefix4Prometheus))
+                .doOnSuccess(prefix -> Assert.assertEquals(prefix.getRight(), defaultPrefix4Prometheus))
                 .test()
                 .await()
                 .assertNoErrors();
@@ -286,7 +292,7 @@ public class PrefixLookupManagerVertexTest {
                 .rxSetHashWithKeyValue(REDIS_MESSAGE_ROUTERING_HASH, "app2:tl:app2:service:*", defaultPrefix4Tracelink)
                 .flatMap(ign -> prefixLookupManager
                         .getMsgHandlerPrefix(app, owner, messageService, "DoesNotExist", isDecider, messageHeader))
-                .doOnSuccess(prefix -> Assert.assertEquals(prefix, defaultPrefix4Tracelink))
+                .doOnSuccess(prefix -> Assert.assertEquals(prefix.getRight(), defaultPrefix4Tracelink))
                 .test()
                 .await()
                 .assertNoErrors();
@@ -294,7 +300,7 @@ public class PrefixLookupManagerVertexTest {
         //test getMsgHandlerPrefix() for target decider with another owner Pfizer
         prefixLookupManager
                 .getMsgHandlerPrefix(app, "Pfizer", messageService, messageType, isDecider, messageHeader)
-                .doOnSuccess(prefix -> Assert.assertEquals(prefix, targetPrefix4Prometheus))
+                .doOnSuccess(prefix -> Assert.assertEquals(prefix.getRight(), targetPrefix4Prometheus))
                 .test()
                 .await()
                 .assertNoErrors();
@@ -302,7 +308,7 @@ public class PrefixLookupManagerVertexTest {
         //test getMsgHandlerPrefix() for default decider with another owner Pfizer
         prefixLookupManager
                 .getMsgHandlerPrefix(app, "Pfizer", messageService, "DoesNotExist", isDecider, messageHeader)
-                .doOnSuccess(prefix -> Assert.assertEquals(prefix, defaultPrefix4Prometheus))
+                .doOnSuccess(prefix -> Assert.assertEquals(prefix.getRight(), defaultPrefix4Prometheus))
                 .test()
                 .await()
                 .assertNoErrors();

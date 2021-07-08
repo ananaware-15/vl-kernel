@@ -255,6 +255,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
                 // unregister the consumers
                 .andThen(Completable.defer(this::rxUnRegisterConsumers)
                         .doOnComplete(() -> baseLogger.info("Stopped app")))
+                .andThen(Completable.fromAction(() -> VerticleMessengerRegistry.unregister(moduleContext)))
                 // close hazelcast instance cleanly
                 .andThen(Completable.defer(this::shutdownInstance))
                 .doOnComplete(() -> baseLogger.info("Unregistered member from Ignite Cluster Manager"))

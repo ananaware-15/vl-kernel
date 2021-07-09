@@ -63,10 +63,6 @@ public class MetricsClientJsTest extends JsTestBase {
         Single.just(testName)
                 .observeOn(Schedulers.io())
                 .flatMap(ign -> jsEntity.asyncExecute(createGenericEvent(testName)))
-                .map(json -> {
-                    contextLogger.debug(json);
-                    return json;
-                })
                 .flatMap(json -> JsonObject.fromJson(json).toSingle())
                 .map(res -> {
                     assertThat(res.containsKey("count"), is(true));
@@ -86,10 +82,6 @@ public class MetricsClientJsTest extends JsTestBase {
         Single.just(testName)
                 .observeOn(Schedulers.io())
                 .flatMap(ign -> jsEntity.asyncExecute(createCounterEvent(testName, numIncrements)))
-                .map(json -> {
-                    contextLogger.debug(json);
-                    return json;
-                })
                 .flatMap(json -> JsonObject.fromJson(json).toSingle())
                 .map(res -> {
                     assertThat(res.containsKey("count"), is(true));
@@ -109,10 +101,6 @@ public class MetricsClientJsTest extends JsTestBase {
         Single.just(testName)
                 .observeOn(Schedulers.io())
                 .flatMap(ign -> jsEntity.asyncExecute(createGenericEvent(testName)))
-                .map(json -> {
-                    contextLogger.debug(json);
-                    return json;
-                })
                 .flatMap(json -> JsonObject.fromJson(json).toSingle())
                 .map(res -> {
                     assertThat(res.containsKey("count"), is(true));

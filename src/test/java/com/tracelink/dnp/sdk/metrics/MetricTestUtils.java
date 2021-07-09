@@ -77,9 +77,11 @@ public class MetricTestUtils {
     }
 
 
-    public void mockFunctionCounters() {
+    public FunctionCounter mockFunctionCounters() {
         FunctionCounter counter = PowerMockito.mock(FunctionCounter.class);
         PowerMockito.when(defaultMetricRegistry.counter(any(Class.class), anyString(), any(), any(ToDoubleFunction.class), anyList())).thenReturn(counter);
+        PowerMockito.when(defaultMetricRegistry.counter(anyString(), anyString(), any(), any(ToDoubleFunction.class), anyList())).thenReturn(counter);
+        return counter;
     }
 
     public void mockTimers() throws Exception {

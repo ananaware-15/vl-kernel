@@ -20,10 +20,10 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.Map;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
+
 import java.util.concurrent.TimeUnit;
 
+import io.micrometer.core.instrument.FunctionCounter;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.micrometer.backends.BackendRegistries;
@@ -40,7 +40,6 @@ public class MetricsClientJsTest extends JsTestBase {
 
     private ContextLogger childLogger;
     private JsTestEntity jsEntity;
-    private ScheduledExecutorService executorService;
 
 
     public MetricsClientJsTest() {
@@ -55,8 +54,6 @@ public class MetricsClientJsTest extends JsTestBase {
         PowerMockito.when(contextLogger.createChildLogger()).thenReturn(childLogger);
 
         jsEntity = createEntity();
-        executorService = Executors.newSingleThreadScheduledExecutor();
-
     }
 
     @Test
@@ -106,8 +103,9 @@ public class MetricsClientJsTest extends JsTestBase {
     }
 
     @Test
-    public void testSummary() throws InterruptedException {
-        String testName = "testSummary";
+    public void testFunctionalCounter() throws InterruptedException {
+        FunctionCounter counter = metricTestUtils.mockFunctionCounters();
+        String testName = "testFunctionalCounter";
         Single.just(testName)
                 .observeOn(Schedulers.io())
                 .flatMap(ign -> jsEntity.asyncExecute(createGenericEvent(testName)))
@@ -115,6 +113,23 @@ public class MetricsClientJsTest extends JsTestBase {
                     contextLogger.debug(json);
                     return json;
                 })
+                .flatMap(json -> JsonObject.fromJson(json).toSingle())
+                .map(res -> {
+                    assertThat(res.containsKey("count"), is(true));
+                    return res;
+                })
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .assertNoErrors();
+        Mockito.verify(counter, Mockito.times(1)).count();
+    }
+
+    @Test
+    public void testSummary() throws InterruptedException {
+        String testName = "testSummary";
+        Single.just(testName)
+                .observeOn(Schedulers.io())
+                .flatMap(ign -> jsEntity.asyncExecute(createGenericEvent(testName)))
                 .flatMap(json -> JsonObject.fromJson(json).toSingle())
                 .map(res -> {
                     assertThat(res.containsKey("summary"), is(true));
@@ -136,10 +151,6 @@ public class MetricsClientJsTest extends JsTestBase {
         Single.just(testName)
                 .observeOn(Schedulers.io())
                 .flatMap(ign -> jsEntity.asyncExecute(createGenericEvent(testName)))
-                .map(json -> {
-                    contextLogger.debug(json);
-                    return json;
-                })
                 .flatMap(json -> JsonObject.fromJson(json).toSingle())
                 .map(res -> {
                     assertThat(res.containsKey("gauge"), is(true));
@@ -156,10 +167,6 @@ public class MetricsClientJsTest extends JsTestBase {
         Single.just(testName)
                 .observeOn(Schedulers.io())
                 .flatMap(ign -> jsEntity.asyncExecute(createGenericEvent(testName)))
-                .map(json -> {
-                    contextLogger.debug(json);
-                    return json;
-                })
                 .flatMap(json -> JsonObject.fromJson(json).toSingle())
                 .map(res -> {
                     assertThat(res.containsKey("timer"), is(true));
@@ -175,7 +182,6 @@ public class MetricsClientJsTest extends JsTestBase {
         Mockito.verify(handleEventTimer, Mockito.times(1)).mean(TimeUnit.MILLISECONDS);
         Mockito.verify(handleEventTimer, Mockito.times(1)).record(10,TimeUnit.MILLISECONDS);
     }
-
 
     private String createGenericEvent(String testName) {
         Map<String, Object> event = Map.of(

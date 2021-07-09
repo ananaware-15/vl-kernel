@@ -12,6 +12,8 @@ function handleEvent(context, event) {
             return testCounter(context, event);
         case 'testCounterWithIncrements':
             return testCounterWithIncrements(context, event);
+        case 'testFunctionalCounter':
+            return testFunctionalCounter(context, event);
         case 'testSummary':
             return testSummary(context, event);
         case 'testGauge':
@@ -38,6 +40,16 @@ function testCounterWithIncrements(context, event) {
     return {
         'count': counter.count()
     };
+}
+
+function testFunctionalCounter(context, event) {
+    const obj = {
+        'value' : 5
+    }
+    let counter = context.metric().counter("success", obj, o=>o.value);
+        return {
+            'count': counter.count()
+        };
 }
 
 function testSummary(context, event) {

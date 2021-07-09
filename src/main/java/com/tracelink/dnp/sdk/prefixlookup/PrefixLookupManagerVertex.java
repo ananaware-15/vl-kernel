@@ -3,11 +3,13 @@ package com.tracelink.dnp.sdk.prefixlookup;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.adminutils.PrefixLookup;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.networkadministration.gettlregionresponsev1.NetworkAdministrationGetTlRegionResponseV1;
 import com.tracelink.dnp.pojos.networkadministration.gettlregionv1.NetworkAdministrationGetTlRegionV1;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.redisclient.api.TLRedisClient;
 import com.tracelink.redisclient.exception.KeyNotFoundException;
 import com.tracelink.redisclient.exception.TLRedisClientException;
@@ -21,10 +23,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PROMETHEUS_OWNER_ID;
@@ -37,7 +36,24 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
 
     private static final String REDIS_ROUTERING_HASH = "GLOBAL_ROUTERING_TABLE";
     private static final String REDIS_MESSAGE_ROUTING_HASH = "GLOBAL_MESSAGE_ROUTING_TABLE";
-    private static final String PROMETHEUS_OWNER_ID = "00000000-0000-0000-0000-000000000000";
+    private static final String REDIS_HOME_REGION_ROUTING_HASH = "GLOBAL_HOME_REGION_ROUTING";
+    private static final String REDIS_REGION_MAPPINGS_HASH = "GLOBAL_REGION_MAPPINGS";
+    private static final String REDIS_GLOBAL_OLYMPUS_APPS_HASH = "GLOBAL_OLYMPUS_APPS";
+    private static final String FORWARD_EVENT_PREFIX = "forward-event-";
+    private static final String OLYMPUS_ENV_PREFIX = "olym";
+
+    // TODO replace with env variable
+    private static final Map<String, String> OLYMPUS_ENV_MAPPINGS = Map.ofEntries(
+            Map.entry("developvir", "olympus"),
+            Map.entry("prod", "olympus"),
+            Map.entry("valvir", "olympus"),
+            Map.entry("devtest02", "olymtest02"),
+            Map.entry("plattest02", "olymtest02"),
+            Map.entry("devtest03", "olymtest03"),
+            Map.entry("plattest03", "olymtest03"),
+            Map.entry("devtest04", "olymtest04"),
+            Map.entry("plattest04", "olymtest04")
+    );
 
     private TLRedisClient redisClient;
     private String redisServerAddr;
@@ -128,15 +144,58 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
     }
 
     /**
+     * Attempt to resolve the prefix for forwarding to a different region.
+     *
+     * @param headerV2 - the starting header
+     * @param logger   - the logger
+     * @return Pair of header and prefix
+     */
+    public Single<Pair<HeadersInternalRequestHeaderV2, String>> resolveTlRegionPrefix(
+            HeadersInternalRequestHeaderV2 headerV2, ContextLogger logger) {
+        String ownerId = headerV2.getContext().getOwnerId();
+        if (PROMETHEUS_OWNER_ID.equals(ownerId)) {
+            return Single.error(new NotFoundException("Owner is Prometheus, skipping region lookup."));
+        } else {
+            return redisClient.rxGetHashFieldValue(REDIS_HOME_REGION_ROUTING_HASH, ownerId)
+                    .flatMap(awsRegion -> redisClient.rxGetHashFieldValue(REDIS_REGION_MAPPINGS_HASH, awsRegion))
+                    .observeOn(Schedulers.io())
+                    .map(this::prependFwdPrefix)
+                    .map(prefix -> Pair.of(headerV2, prefix))
+                    .onErrorResumeNext(ex -> {
+                        logger.debug("Home Region/TL Region not found in Redis, calling NOS instead.", ex);
+                        return getTlRegionFromNos(ownerId, logger)
+                                .map(this::prependFwdPrefix)
+                                .map(prefix -> Pair.of(headerV2, prefix));
+                    });
+        }
+    }
+
+    private Single<String> getTlRegionFromNos(String ownerId, ContextLogger logger) {
+        NetworkAdministrationGetTlRegionV1 request = new NetworkAdministrationGetTlRegionV1().withCompanyId(ownerId);
+        return getTlRegionFromNos(request).map(NetworkAdministrationGetTlRegionResponseV1::getTlRegion)
+                .doOnSuccess(region -> logger.debug("Retrieved TL Region from NOS: " + region))
+                .doOnError(ex -> logger.debug(
+                        "Failed to retrieve TL Region from NOS, will look for routes locally.", ex));
+    }
+
+    private Single<NetworkAdministrationGetTlRegionResponseV1> getTlRegionFromNos(
+            NetworkAdministrationGetTlRegionV1 request) { // TODO replace with real call
+        return Single.just(new NetworkAdministrationGetTlRegionResponseV1().withTlRegion("us-east-1"));
+    }
+
+    private String prependFwdPrefix(String suffix) {
+        return FORWARD_EVENT_PREFIX + suffix;
+    }
+
+    /**
      * Resolve the prefix and gen header
      *
      * @param headerV2 - the starting header
      * @param logger   - the logger
-     * @return - Header
+     * @return Pair of updated header and prefix
      */
     public Single<Pair<HeadersInternalRequestHeaderV2, String>>
             resolvePrefix(final HeadersInternalRequestHeaderV2 headerV2, ContextLogger logger) {
-
 
         var key = getKey(headerV2);
         var prometheusKey = getPrometheusKey(headerV2);
@@ -153,8 +212,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
         }
 
         logger.debug("looking up prefix for key: {}", key);
-        var oldHeader =
-                Single.fromCallable(() -> Triple.of(headerV2, key, prometheusKey));
+        var oldHeader = Single.fromCallable(() -> Triple.of(headerV2, key, prometheusKey));
         return Single.zip(oldHeader, redisClient.rxGetMultiHashFieldValue(REDIS_ROUTERING_HASH, keys), Pair::of)
                 .observeOn(Schedulers.io())
                 .doOnSuccess(pair -> {
@@ -182,7 +240,39 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
                     context.setOwnerId(owner);
                     return Pair.of(hdr.withContext(context), prefix);
                 })
-                .doOnError(throwable -> logger.debug("Could not find any prefix for key [{}]", key));
+                .doOnError(throwable -> logger.debug("Could not find any local prefix for key [{}]", key));
+    }
+
+    /**
+     * Attempt to resolve the prefix for the local Olympus environment.
+     *
+     * @param headerV2 = the starting header
+     * @param logger   - the logger
+     * @return Pair of header and prefix
+     */
+    public Single<Pair<HeadersInternalRequestHeaderV2, String>> resolveOlympusPrefix(
+            HeadersInternalRequestHeaderV2 headerV2, ContextLogger logger) {
+        String appName = headerV2.getContext().getAppName();
+        if (EnvironmentUtils.getNamespace().startsWith(OLYMPUS_ENV_PREFIX)) {
+            return Single.error(new TLRedisClientException(
+                    "Currently in an Olympus environment. Bypassing Olympus prefix lookup."));
+        } else {
+            return redisClient.rxSetIsMember(REDIS_GLOBAL_OLYMPUS_APPS_HASH, appName)
+                    .observeOn(Schedulers.io())
+                    .map(isMember -> {
+                        if (isMember) {
+                            String currentEnv = EnvironmentUtils.getNamespace();
+                            String olympusEnv = Optional.ofNullable(OLYMPUS_ENV_MAPPINGS.get(currentEnv))
+                                    .orElse("olymtest03");
+                            return Pair.of(headerV2, prependFwdPrefix(olympusEnv));
+                        } else {
+                            throw new KeyNotFoundException(appName);
+                        }
+                    })
+                    .doOnSuccess(headerAndPrefix ->
+                            logger.debug("Found prefix in Olympus table: " + headerAndPrefix.getRight()))
+                    .doOnError(ex -> logger.debug("Failed to find prefix in Olympus table for app " + appName, ex));
+        }
     }
 
     /**

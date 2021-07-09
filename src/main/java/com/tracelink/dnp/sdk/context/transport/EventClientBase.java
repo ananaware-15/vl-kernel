@@ -396,8 +396,12 @@ public class EventClientBase {
             return Single.fromCallable(() -> localMapper.apply(StringUtils.EMPTY))
                     .doOnError(error -> logger.error("Local routing failed", error));
         } else {
-            return prefixLookupManager.resolvePrefix(headerV2, logger)
-                    .map(pair -> mapper.apply(pair));
+            return prefixLookupManager.resolveTlRegionPrefix(headerV2, logger)
+                    .onErrorResumeNext(ex -> prefixLookupManager.resolvePrefix(headerV2, logger))
+                    .onErrorResumeNext(ex -> prefixLookupManager.resolveOlympusPrefix(headerV2, logger))
+                    .doOnSuccess(headerAndPrefix -> logger.info("Resolved prefix: " + headerAndPrefix.getRight()))
+                    .doOnError(ex -> logger.error("Failed to resolve prefix.", ex))
+                    .map(mapper::apply);
         }
     }
 

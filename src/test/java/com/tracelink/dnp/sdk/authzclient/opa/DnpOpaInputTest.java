@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.authzclient.opa;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -12,6 +13,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
+import static org.powermock.api.mockito.PowerMockito.mock;
 
 public class DnpOpaInputTest {
     private final String authzToken =
@@ -70,18 +72,19 @@ public class DnpOpaInputTest {
                     "    \"timezone\": \"PST\"\n" +
                     "  }\n" +
                     "}";
+    ContextLogger logger = mock(ContextLogger.class);
 
     @Test
     public void appOwnedByPrometheus() {
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2();
         headers.withFromMethod("olymtest03:eventgateway:events:v1");
         headers.withContextualOwner("55555efa-80c0-11ea-90af-0242ac110018");
-        DnpOpaInput input = DnpOpaInput.generate(JsonObject.fromJson(authzToken).get(), headers, Map.of());
+        DnpOpaInput input = DnpOpaInput.generate(JsonObject.fromJson(authzToken).get(), headers, Map.of(), logger);
         assertFalse(input.isAppOwnedByPrometheus());
 
         JsonObject tokenWithPrometheusOwner = JsonObject.fromJson(authzToken).get();
         headers.getContext().withOwnerId("00000000-0000-0000-0000-000000000000");
-        DnpOpaInput input2 = DnpOpaInput.generate(tokenWithPrometheusOwner, headers, Map.of());
+        DnpOpaInput input2 = DnpOpaInput.generate(tokenWithPrometheusOwner, headers, Map.of(), logger);
         assertTrue(input2.isAppOwnedByPrometheus());
     }
 
@@ -97,7 +100,7 @@ public class DnpOpaInputTest {
         company1.put("networkNodeId", "00000000-0000-0000-0000-000000000000");
         companies1.add(company1);
         authzTokenJson1.put("CompanyMemberships", companies1);
-        DnpOpaInput input = DnpOpaInput.generate(authzTokenJson1, headers, Map.of());
+        DnpOpaInput input = DnpOpaInput.generate(authzTokenJson1, headers, Map.of(), logger);
         assertTrue(input.userBelongsToPrometheusCompany());
 
 
@@ -108,17 +111,17 @@ public class DnpOpaInputTest {
         company2.put("networkNodeId", "00000000-0000-0000-0000-000000000001");
         companies2.add(company2);
         authzTokenJson2.put("CompanyMemberships", companies2);
-        DnpOpaInput input2 = DnpOpaInput.generate(authzTokenJson2, headers, Map.of());
+        DnpOpaInput input2 = DnpOpaInput.generate(authzTokenJson2, headers, Map.of(), logger);
         assertFalse(input2.userBelongsToPrometheusCompany());
 
         JsonObject authzTokenJson3 = new JsonObject();
-        DnpOpaInput input3 = DnpOpaInput.generate(authzTokenJson3, headers, Map.of());
+        DnpOpaInput input3 = DnpOpaInput.generate(authzTokenJson3, headers, Map.of(), logger);
         assertFalse(input3.userBelongsToPrometheusCompany());
 
         JsonObject authzTokenJson4 = new JsonObject();
         JsonArray companies4 = new JsonArray();
         authzTokenJson4.put("CompanyMemberships", companies4);
-        DnpOpaInput input4 = DnpOpaInput.generate(authzTokenJson4, headers, Map.of());
+        DnpOpaInput input4 = DnpOpaInput.generate(authzTokenJson4, headers, Map.of(), logger);
         assertFalse(input4.userBelongsToPrometheusCompany());
 
         JsonObject authzTokenJson5 = new JsonObject();
@@ -126,7 +129,7 @@ public class DnpOpaInputTest {
         JsonObject company5 = new JsonObject();
         companies5.add(company5);
         authzTokenJson5.put("CompanyMemberships", companies5);
-        DnpOpaInput input5 = DnpOpaInput.generate(authzTokenJson5, headers, Map.of());
+        DnpOpaInput input5 = DnpOpaInput.generate(authzTokenJson5, headers, Map.of(), logger);
         assertFalse(input5.userBelongsToPrometheusCompany());
     }
 
@@ -147,7 +150,7 @@ public class DnpOpaInputTest {
                 .withContextualOwner("11111111-0000-0000-0000-000000000000")
                 .withProcessNetworkId(processNetworkId);
         Map<String, Object> configMap = Map.of("appName", "application-manager");
-        DnpOpaInput inputWithoutData = DnpOpaInput.generate(JsonObject.fromJson(authzToken).get(), headers, configMap);
+        DnpOpaInput inputWithoutData = DnpOpaInput.generate(JsonObject.fromJson(authzToken).get(), headers, configMap, logger);
         DnpOpaInput input = DnpOpaInput.generate(inputWithoutData, extraData);
         JsonObject inputJson = input.toJson();
         assertNotNull(inputJson.getJsonObject("input"));

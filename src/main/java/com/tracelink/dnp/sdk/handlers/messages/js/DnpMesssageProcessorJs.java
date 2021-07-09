@@ -3,11 +3,10 @@ package com.tracelink.dnp.sdk.handlers.messages.js;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.authzclient.opa.PolicyNameNormalizer;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifyUtils;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermidateMessage;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -35,9 +34,11 @@ public interface DnpMesssageProcessorJs {
         if (this.isEnableHandlerEnforcement(moduleConfig)) {
             return getContext(input.getContext(), defaultLogger)
                     .flatMap(ctx -> ctx.policy().nativeClient()
-                            .verify(PolicyNameNormalizer.normalizeForHandler(topic), payload))
+                            .verify(PolicyVerifyUtils.normalizeForHandler(topic), payload))
                     .doOnError(ex ->
-                            defaultLogger.error("Policy verification failed for [" + topic + "]", ex));
+                            defaultLogger.error("Policy verification failed for [" + topic + "]", ex))
+                    .flatMap(isAllowed -> PolicyVerifyUtils.toForbiddenExceptionIfDenied(
+                            isAllowed, moduleConfig.getString("appName"), topic, false));
         } else {
             return Single.just(true);
         }
@@ -51,11 +52,10 @@ public interface DnpMesssageProcessorJs {
      * @return DnpContextJs
      */
     private Single<DnpContextJs> getContext(Maybe<TLContext> context, ContextLogger defaultLogger) {
-        return Try.of(context::blockingGet)
-                .mapException(ex -> new IllegalArgumentException("Failed to get context", ex))
-                .mapTry(DnpContextJs.class::cast)
+        return context.map(DnpContextJs.class::cast)
                 .toSingle()
-                .doOnError(ex -> defaultLogger.error("Failed to convert TLContext to DnpContextRx", ex));
+                .onErrorResumeNext(ex -> Single.error(new IllegalArgumentException("Failed to get DnpContextJs", ex)))
+                .doOnError(ex -> defaultLogger.error("Failed to convert TLContext to DnpContextJs", ex));
     }
 
     /**

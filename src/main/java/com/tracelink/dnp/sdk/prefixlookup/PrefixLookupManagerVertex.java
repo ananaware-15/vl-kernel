@@ -8,8 +8,10 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.networkadministration.gettlregionresponsev1.NetworkAdministrationGetTlRegionResponseV1;
 import com.tracelink.dnp.pojos.networkadministration.gettlregionv1.NetworkAdministrationGetTlRegionV1;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
+import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.redisclient.api.TLRedisClient;
 import com.tracelink.redisclient.exception.KeyNotFoundException;
 import com.tracelink.redisclient.exception.TLRedisClientException;
@@ -23,7 +25,12 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PROMETHEUS_OWNER_ID;
@@ -41,6 +48,8 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
     private static final String REDIS_GLOBAL_OLYMPUS_APPS_HASH = "GLOBAL_OLYMPUS_APPS";
     private static final String FORWARD_EVENT_PREFIX = "forward-event-";
     private static final String OLYMPUS_ENV_PREFIX = "olym";
+    private static final String REGION_CONFIG_KEY = "region";
+    private static final String DEFAULT_REGION = "us-east-1";
 
     // TODO replace with env variable
     private static final Map<String, String> OLYMPUS_ENV_MAPPINGS = Map.ofEntries(
@@ -59,6 +68,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
     private String redisServerAddr;
     private int redisServerPort;
     private Vertx vertx;
+    private final ModuleContext moduleContext;
     private volatile boolean initialized = false;
 
     /**
@@ -70,6 +80,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
         this.redisServerAddr = builder.redisServerAddr;
         this.redisServerPort = builder.redisServerPort;
         this.vertx = builder.vertx;
+        this.moduleContext = builder.moduleContext;
     }
 
     /**
@@ -144,29 +155,49 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
     }
 
     /**
-     * Attempt to resolve the prefix for forwarding to a different region.
+     * Attempt to resolve the prefix for forwarding to a different region by checking Redis tables.
      *
      * @param headerV2 - the starting header
      * @param logger   - the logger
      * @return Pair of header and prefix
      */
-    public Single<Pair<HeadersInternalRequestHeaderV2, String>> resolveTlRegionPrefix(
+    public Single<Pair<HeadersInternalRequestHeaderV2, String>> resolveTlRegionPrefixViaRedis(
             HeadersInternalRequestHeaderV2 headerV2, ContextLogger logger) {
+
+        if (!initialized) {
+            return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
+        }
         String ownerId = headerV2.getContext().getOwnerId();
         if (PROMETHEUS_OWNER_ID.equals(ownerId)) {
-            return Single.error(new NotFoundException("Owner is Prometheus, skipping region lookup."));
+            String message = "Owner is Prometheus, skipping region lookup.";
+            logger.debug(message);
+            return Single.error(new NotFoundException(message));
         } else {
+            AtomicReference<String> currentRegion =
+                    new AtomicReference<>((String) moduleContext.getConfigMap().get(REGION_CONFIG_KEY));
+
+            if (StringUtils.isEmpty(currentRegion.get())) {
+                logger.warn("App config for AWS Region not found, defaulting to " + DEFAULT_REGION);
+                currentRegion.set(DEFAULT_REGION);
+            }
+            // Check home region routing table first to find home AWS Region of company
             return redisClient.rxGetHashFieldValue(REDIS_HOME_REGION_ROUTING_HASH, ownerId)
-                    .flatMap(awsRegion -> redisClient.rxGetHashFieldValue(REDIS_REGION_MAPPINGS_HASH, awsRegion))
                     .observeOn(Schedulers.io())
-                    .map(this::prependFwdPrefix)
+                    .map(awsRegion -> {
+                        if (currentRegion.get().equals(awsRegion)) {
+                            String message =
+                                    "Company is homed in current region, moving on to check for local event routes.";
+                            logger.debug(message);
+                            throw new NotFoundException(message);
+                        } else {
+                            return awsRegion;
+                        }
+                    })
+                    // Check AWS Region -> TL Region mapping table to find associated TL Region
+                    .flatMap(awsRegion -> redisClient.rxGetHashFieldValue(REDIS_REGION_MAPPINGS_HASH, awsRegion))
+                    .map(EventUtils::prependFwdPrefix)
                     .map(prefix -> Pair.of(headerV2, prefix))
-                    .onErrorResumeNext(ex -> {
-                        logger.debug("Home Region/TL Region not found in Redis, calling NOS instead.", ex);
-                        return getTlRegionFromNos(ownerId, logger)
-                                .map(this::prependFwdPrefix)
-                                .map(prefix -> Pair.of(headerV2, prefix));
-                    });
+                    .doOnError(ex -> logger.debug("Separate Home Region/TL Region not found in Redis.", ex));
         }
     }
 
@@ -205,13 +236,13 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
                 || !headerV2.getContextualOwner().equalsIgnoreCase(PROMETHEUS_OWNER_ID)) {
             keys.add(prometheusKey);
         }
-        logger.trace(String.format("Looking up prefix [%s]", key));
+        logger.trace(String.format("Looking up local prefix [%s]", key));
 
         if (!initialized) {
             return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
         }
 
-        logger.debug("looking up prefix for key: {}", key);
+        logger.debug("looking up local prefix for key: {}", key);
         var oldHeader = Single.fromCallable(() -> Triple.of(headerV2, key, prometheusKey));
         return Single.zip(oldHeader, redisClient.rxGetMultiHashFieldValue(REDIS_ROUTERING_HASH, keys), Pair::of)
                 .observeOn(Schedulers.io())
@@ -244,7 +275,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
     }
 
     /**
-     * Attempt to resolve the prefix for the local Olympus environment.
+     * Attempt to resolve the prefix for forwarding to the local Olympus environment.
      *
      * @param headerV2 = the starting header
      * @param logger   - the logger
@@ -252,6 +283,10 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
      */
     public Single<Pair<HeadersInternalRequestHeaderV2, String>> resolveOlympusPrefix(
             HeadersInternalRequestHeaderV2 headerV2, ContextLogger logger) {
+
+        if (!initialized) {
+            return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
+        }
         String appName = headerV2.getContext().getAppName();
         if (EnvironmentUtils.getNamespace().startsWith(OLYMPUS_ENV_PREFIX)) {
             return Single.error(new TLRedisClientException(
@@ -264,7 +299,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
                             String currentEnv = EnvironmentUtils.getNamespace();
                             String olympusEnv = Optional.ofNullable(OLYMPUS_ENV_MAPPINGS.get(currentEnv))
                                     .orElse("olymtest03");
-                            return Pair.of(headerV2, prependFwdPrefix(olympusEnv));
+                            return Pair.of(headerV2, EventUtils.prependFwdPrefix(olympusEnv));
                         } else {
                             throw new KeyNotFoundException(appName);
                         }
@@ -371,6 +406,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
         private int redisServerPort;
         private Vertx vertx;
         private ContextLogger contextLogger;
+        private ModuleContext moduleContext;
 
         /**
          * Builder for PrefixLookupManagerVertex
@@ -379,13 +415,15 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
          * @param redisServerPort - redis server port
          * @param vertx           - vertx
          * @param contextLogger   - the logger
+         * @param moduleContext   - the module context
          */
         public PrefixLookupManagerVertexBuilder(String redisServerAddr, int redisServerPort, Vertx vertx,
-                                                ContextLogger contextLogger) {
+                                                ContextLogger contextLogger, ModuleContext moduleContext) {
             this.redisServerAddr = redisServerAddr;
             this.redisServerPort = redisServerPort;
             this.vertx = vertx;
             this.contextLogger = contextLogger;
+            this.moduleContext = moduleContext;
         }
 
         public PrefixLookupManagerVertex build() {

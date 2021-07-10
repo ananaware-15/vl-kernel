@@ -281,7 +281,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         baseLogger.info("Redis Server address: {}, port: {}", redisAddr, redisPort);
 
         return Single.fromCallable(() -> new PrefixLookupManagerVertex.PrefixLookupManagerVertexBuilder(
-                redisAddr, redisPort, vertx, baseLogger)
+                redisAddr, redisPort, vertx, baseLogger, moduleContext)
                 .build())
                 .flatMap(manager -> manager.initializeRedisClient(baseLogger)
                         .subscribeOn(Schedulers.io()));

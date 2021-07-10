@@ -15,6 +15,8 @@ import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
+import com.tracelink.dnp.pojos.networkadministration.gettlregionresponsev1.NetworkAdministrationGetTlRegionResponseV1;
+import com.tracelink.dnp.pojos.networkadministration.gettlregionv1.NetworkAdministrationGetTlRegionV1;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.events.client.models.HeaderInfo;
@@ -30,7 +32,9 @@ import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.redisclient.exception.KeyNotFoundException;
+import com.tracelink.redisclient.exception.TLRedisClientException;
 import io.reactivex.Flowable;
+import io.reactivex.MaybeSource;
 import io.reactivex.Single;
 import io.reactivex.functions.BiFunction;
 import io.reactivex.functions.Function;
@@ -44,6 +48,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 
 public class EventClientBase {
 
@@ -53,6 +58,11 @@ public class EventClientBase {
     private static final String CONDITION_HANDLER_EVENT = "common:condition:v1";
     private static final String TRANSITION_HANDLER_EVENT = "common:transition:v1";
     private static final String INVALID_EVENT = "Invalid Event";
+    private static final String NETWORK_ADMIN_APP_NAME = "network-administration";
+    private static final String GET_TL_REGION_EVENT_NAME = NETWORK_ADMIN_APP_NAME + ":get-tlRegion:v1";
+    private static final String PROMETHEUS_OWNER_ID = "00000000-0000-0000-0000-000000000000";
+    private static final String REGION_CONFIG_KEY = "region";
+    private static final String DEFAULT_REGION = "us-east-1";
 
     private final Vertx vertx;
     private final HeadersInternalRequestHeaderV2 header;
@@ -88,6 +98,20 @@ public class EventClientBase {
                                                                         T data,
                                                                         Class<V> clazz) {
         return createEvent(eventName, appName, data)
+                .flatMap(this::sendMsg)
+                .flatMap(response -> Json.decodeValue(response, clazz).toSingle())
+                .onErrorResumeNext(ex -> Single.error(mapException(ex, eventName, appName)));
+    }
+
+    /**
+     * Overload to send an event using a custom header.
+     */
+    private <T extends TLObject, V extends TLObject> Single<V> sendRx(String eventName,
+                                                                      String appName,
+                                                                      T data,
+                                                                      Class<V> clazz,
+                                                                      HeadersInternalRequestHeaderV2 headerV2) {
+        return createEvent(eventName, appName, data, headerV2)
                 .flatMap(this::sendMsg)
                 .flatMap(response -> Json.decodeValue(response, clazz).toSingle())
                 .onErrorResumeNext(ex -> Single.error(mapException(ex, eventName, appName)));
@@ -144,6 +168,22 @@ public class EventClientBase {
     private Single<VertxEvent> createEvent(String topic, String appName, TLObject payload) {
         return Single.just(Optional.ofNullable(payload))
                 .flatMap(header -> createHeaderInfo(topic, appName))
+                .flatMap(this::createDeliveryOptions)
+                .flatMap(options -> Single.fromCallable(() -> new VertxEvent(options, payload)))
+                .doOnSuccess(vertxEvent -> logger.debug("Successfully created VertxEvent for: {} {}",
+                        vertxEvent.prefix(), vertxEvent.topic()))
+                .doOnError(ex -> logger.error("Failed to create event", ex));
+    }
+
+    /**
+     * Overload to create an event using a custom header.
+     */
+    private Single<VertxEvent> createEvent(String topic,
+                                           String appName,
+                                           TLObject payload,
+                                           HeadersInternalRequestHeaderV2 headerV2) {
+        return Single.just(Optional.ofNullable(payload))
+                .flatMap(header -> createHeaderInfo(topic, appName, headerV2))
                 .flatMap(this::createDeliveryOptions)
                 .flatMap(options -> Single.fromCallable(() -> new VertxEvent(options, payload)))
                 .doOnSuccess(vertxEvent -> logger.debug("Successfully created VertxEvent for: {} {}",
@@ -294,6 +334,7 @@ public class EventClientBase {
 
     /**
      * Creates a header from the topic.
+     *
      * @param topic     - The topic.
      * @param appName   - application name.
      * @return Single of HeaderInfo
@@ -305,6 +346,24 @@ public class EventClientBase {
                 (pair) -> getHeaderInfo(pair, topic, appName),
                 (prefix) -> getHeaderInfo(Pair.of(eventHeader, prefix), topic, appName)
                 );
+    }
+
+    /**
+     * Creates a header from the topic and a supplied internal header.
+     *
+     * @param topic     - The topic.
+     * @param appName   - application name.
+     * @return Single of HeaderInfo
+     */
+    protected Single<HeaderInfo> createHeaderInfo(String topic,
+                                                  String appName,
+                                                  HeadersInternalRequestHeaderV2 headerV2) {
+        HeadersInternalRequestHeaderV2 eventHeader = utils.createHeaderV2(headerV2, appName, topic);
+        logger.debug("Created header address {}:{} [{}:{}]", appName, topic, id(headerV2), id(eventHeader));
+        return getPrefixHeader(eventHeader,
+                (pair) -> getHeaderInfo(pair, topic, appName),
+                (prefix) -> getHeaderInfo(Pair.of(eventHeader, prefix), topic, appName)
+        );
     }
 
     /**
@@ -392,17 +451,55 @@ public class EventClientBase {
                                                        HeaderInfo> mapper,
                                                Function<String,
                                                        HeaderInfo> localMapper) {
-        if (propertiesUtils.disableRouting()) {
+        if (PropertiesUtils.disableRouting()) {
             return Single.fromCallable(() -> localMapper.apply(StringUtils.EMPTY))
                     .doOnError(error -> logger.error("Local routing failed", error));
         } else {
-            return prefixLookupManager.resolveTlRegionPrefix(headerV2, logger)
+            return prefixLookupManager.resolveTlRegionPrefixViaRedis(headerV2, logger)
+                    .onErrorResumeNext(ex -> {
+                        if (ex instanceof NotFoundException) { // in home region of company already, bypass NOS lookup
+                            throw new NotFoundException("Bypassing NOS lookup.", ex);
+                        } else { // call out to NOS to try to retrieve TL Region and populate Redis
+                            return resolveTlRegionPrefixViaNos(headerV2);
+                        }
+                    }) // TODO prepend fwd prefix
                     .onErrorResumeNext(ex -> prefixLookupManager.resolvePrefix(headerV2, logger))
                     .onErrorResumeNext(ex -> prefixLookupManager.resolveOlympusPrefix(headerV2, logger))
                     .doOnSuccess(headerAndPrefix -> logger.info("Resolved prefix: " + headerAndPrefix.getRight()))
                     .doOnError(ex -> logger.error("Failed to resolve prefix.", ex))
-                    .map(mapper::apply);
+                    .map(mapper);
         }
+    }
+
+    /**
+     * Special call to Network Objects Server to resolve the TL Region during prefix lookup if needed.
+     * Will trigger another round of prefix lookup, but further calls to get the TL region from NOS will be skipped.
+     */
+    private Single<Pair<HeadersInternalRequestHeaderV2, String>> resolveTlRegionPrefixViaNos(
+            HeadersInternalRequestHeaderV2 headerV2) {
+
+        String ownerId = headerV2.getContext().getOwnerId();
+        NetworkAdministrationGetTlRegionV1 request = new NetworkAdministrationGetTlRegionV1().withCompanyId(ownerId);
+
+        // Set ownerId in new header to Prometheus ID to bypass region check of prefix lookup for NOS call
+        HeadersInternalRequestHeaderV2 modifiedHeader =
+                utils.createHeaderV2(headerV2, NETWORK_ADMIN_APP_NAME, GET_TL_REGION_EVENT_NAME);
+        modifiedHeader.getContext().setOwnerId(PROMETHEUS_OWNER_ID);
+
+        AtomicReference<String> currentRegion =
+                new AtomicReference<>((String) moduleContext.getConfigMap().get(REGION_CONFIG_KEY));
+
+        if (StringUtils.isEmpty(currentRegion.get())) {
+            logger.warn("App config for AWS Region not found, defaulting to " + DEFAULT_REGION);
+            currentRegion.set(DEFAULT_REGION);
+        }
+        return sendRx(GET_TL_REGION_EVENT_NAME, NETWORK_ADMIN_APP_NAME, request,
+                NetworkAdministrationGetTlRegionResponseV1.class, modifiedHeader)
+                .map(resp -> EventUtils.prependFwdPrefix(resp.getTlRegion()))
+                .map(prefix -> Pair.of(headerV2, prefix)) // TODO AWS region - NOS response or local map?
+                .doOnSuccess(region -> logger.debug("Retrieved TL Region from NOS: " + region))
+                .doOnError(ex -> logger.debug(
+                        "Failed to retrieve TL Region from NOS, will look for routes locally.", ex));
     }
 
     private HeaderInfo getHeaderInfo(Pair<HeadersInternalRequestHeaderV2, String> pair, String topic, String appName) {

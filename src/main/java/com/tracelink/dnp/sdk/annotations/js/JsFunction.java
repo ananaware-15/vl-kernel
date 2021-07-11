@@ -29,5 +29,4 @@ public @interface JsFunction {
      * @return Return type
      */
     JsReturnType returnType();
-
 }

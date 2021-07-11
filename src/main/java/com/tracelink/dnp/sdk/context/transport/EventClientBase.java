@@ -462,7 +462,7 @@ public class EventClientBase {
                         } else { // call out to NOS to try to retrieve TL Region and populate Redis
                             return resolveTlRegionPrefixViaNos(headerV2);
                         }
-                    }) // TODO prepend fwd prefix
+                    })
                     .onErrorResumeNext(ex -> prefixLookupManager.resolvePrefix(headerV2, logger))
                     .onErrorResumeNext(ex -> prefixLookupManager.resolveOlympusPrefix(headerV2, logger))
                     .doOnSuccess(headerAndPrefix -> logger.info("Resolved prefix: " + headerAndPrefix.getRight()))
@@ -486,8 +486,8 @@ public class EventClientBase {
                 utils.createHeaderV2(headerV2, NETWORK_ADMIN_APP_NAME, GET_TL_REGION_EVENT_NAME);
         modifiedHeader.getContext().setOwnerId(PROMETHEUS_OWNER_ID);
 
-        AtomicReference<String> currentRegion =
-                new AtomicReference<>((String) moduleContext.getConfigMap().get(REGION_CONFIG_KEY));
+        AtomicReference<String> currentRegion = new AtomicReference<>(
+                (String) moduleContext.getConfigMap().get(REGION_CONFIG_KEY));
 
         if (StringUtils.isEmpty(currentRegion.get())) {
             logger.warn("App config for AWS Region not found, defaulting to " + DEFAULT_REGION);
@@ -495,11 +495,20 @@ public class EventClientBase {
         }
         return sendRx(GET_TL_REGION_EVENT_NAME, NETWORK_ADMIN_APP_NAME, request,
                 NetworkAdministrationGetTlRegionResponseV1.class, modifiedHeader)
-                .map(resp -> EventUtils.prependFwdPrefix(resp.getTlRegion()))
-                .map(prefix -> Pair.of(headerV2, prefix)) // TODO AWS region - NOS response or local map?
+                .map(NetworkAdministrationGetTlRegionResponseV1::getTlRegion)
                 .doOnSuccess(region -> logger.debug("Retrieved TL Region from NOS: " + region))
+                .map(EventUtils::prependFwdPrefix) // TODO add aws region to response and hook into filter method
+                .map(prefix -> Pair.of(headerV2, prefix))
                 .doOnError(ex -> logger.debug(
                         "Failed to retrieve TL Region from NOS, will look for routes locally.", ex));
+    }
+
+    private Single<String> checkIfCurrentRegion(String awsRegion) {
+        String currentAwsRegion = (String) moduleContext.getConfigMap().get(REGION_CONFIG_KEY);
+        return currentAwsRegion.equals(awsRegion)
+                ? Single.error(new NotFoundException(
+                        "Company is homed in current region, moving on to check for local event routes."))
+                : Single.just(awsRegion);
     }
 
     private HeaderInfo getHeaderInfo(Pair<HeadersInternalRequestHeaderV2, String> pair, String topic, String appName) {

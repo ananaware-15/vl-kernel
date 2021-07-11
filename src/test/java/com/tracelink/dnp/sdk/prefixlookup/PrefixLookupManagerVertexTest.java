@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.prefixlookup;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
@@ -9,6 +10,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.redisclient.api.TLRedisClient;
+import com.tracelink.redisclient.exception.KeyNotFoundException;
 import com.tracelink.redisclient.exception.TLRedisClientException;
 import com.tracelink.redisclient.impl.TLRedisClientVertxImpl;
 import io.vertx.reactivex.core.Vertx;
@@ -22,6 +24,7 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -42,9 +45,19 @@ public class PrefixLookupManagerVertexTest {
     private static final String SERVERADDR = "localhost";
     private static final String REDIS_ROUTERING_HASH = "GLOBAL_ROUTERING_TABLE";
     private static final String REDIS_MESSAGE_ROUTERING_HASH = "GLOBAL_MESSAGE_ROUTING_TABLE";
+    private static final String REDIS_HOME_REGION_ROUTING_HASH = "GLOBAL_HOME_REGION_ROUTING";
+    private static final String REDIS_REGION_MAPPINGS_HASH = "GLOBAL_REGION_MAPPINGS";
+    private static final String REDIS_GLOBAL_OLYMPUS_APPS_HASH = "GLOBAL_OLYMPUS_APPS";
     private static final String KEY_NOT_FOUND_ERROR = "Key not found";
     private static final String PROMETHEUS_OWNER_ID = "00000000-0000-0000-0000-000000000000";
     private static final String NON_PROMETHEUS_OWNER_ID = "3d6dffa8-4063-4205-b60f-6637e60a087b";
+    private static final String REGION_CONFIG_KEY = "region";
+    private static final String AWS_US_EAST_1 = "us-east-1";
+    private static final String AWS_EU_CENTRAL_1 = "eu-central-1";
+    private static final String TL_US_REGION = "tl-us-region";
+    private static final String TL_EU_REGION = "tl-eu-region";
+    private static final String APP_NAME_1 = "agile-process-teams";
+    private static final String APP_NAME_2 = "solution-builder";
 
     private static final int PORT = 6379;
 
@@ -64,7 +77,12 @@ public class PrefixLookupManagerVertexTest {
         vertx = Vertx.vertx();
 //        RedisServer redisServer = RedisServer.newRedisServer(PORT);
 //        redisServer.start();
-        ModuleContext moduleContext = ModuleContext.builder().withModuleType("java").build();
+        Map<String, Object> configs = new HashMap<>();
+        configs.put(REGION_CONFIG_KEY, AWS_US_EAST_1);
+        ModuleContext moduleContext = ModuleContext.builder()
+                .withModuleType("java")
+                .withConfigMap(configs)
+                .build();
 
         contextLogger =
                 Utils.createLogger("", "", "", PrefixLookupManagerVertexTest.class, "[slos]", moduleContext);
@@ -149,7 +167,7 @@ public class PrefixLookupManagerVertexTest {
     }
 
     @Test
-    public void testResolveTlRegionPrefixViaRedisSuccess() throws Exception {
+    public void testResolveTlRegionPrefixViaRedis_Success() throws Exception {
         TLRedisClient redisClient = TLRedisClientVertxImpl.builder(vertx)
                 .withHost(SERVERADDR)
                 .withPort(PORT)
@@ -163,10 +181,130 @@ public class PrefixLookupManagerVertexTest {
         HeaderContextV2 headerCtx = new HeaderContextV2().withOwnerId(NON_PROMETHEUS_OWNER_ID);
         HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2().withContext(headerCtx);
 
-        prefixLookupManager.resolveTlRegionPrefixViaRedis(header, contextLogger)
-                .doOnSuccess(headerAndPrefix -> {
-                    System.out.println("prefix is: " + headerAndPrefix.getRight());
-                })
+        redisClient.rxSetHashWithKeyValue(REDIS_HOME_REGION_ROUTING_HASH, NON_PROMETHEUS_OWNER_ID, AWS_EU_CENTRAL_1)
+                .flatMap(ign -> redisClient.rxSetHashWithKeyValue(
+                        REDIS_REGION_MAPPINGS_HASH, AWS_EU_CENTRAL_1, TL_EU_REGION))
+                .flatMap(ign -> prefixLookupManager.resolveTlRegionPrefixViaRedis(header, contextLogger))
+                .test()
+                .await()
+                .assertNoErrors()
+                .assertValue(headerAndPrefix -> "forward-event-tl-eu-region".equals(headerAndPrefix.getRight()));
+    }
+
+    @Test
+    public void testResolveTlRegionPrefixViaRedis_SameRegion() throws Exception {
+        TLRedisClient redisClient = TLRedisClientVertxImpl.builder(vertx)
+                .withHost(SERVERADDR)
+                .withPort(PORT)
+                .withDatabase(1)
+                .build()
+                .rxInit()
+                .blockingGet();
+
+        redisClient.rxFlushDb().test().assertNoErrors();
+
+        HeaderContextV2 headerCtx = new HeaderContextV2().withOwnerId(NON_PROMETHEUS_OWNER_ID);
+        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2().withContext(headerCtx);
+
+        redisClient.rxSetHashWithKeyValue(REDIS_HOME_REGION_ROUTING_HASH, NON_PROMETHEUS_OWNER_ID, AWS_US_EAST_1)
+                .flatMap(ign -> redisClient.rxSetHashWithKeyValue(
+                        REDIS_REGION_MAPPINGS_HASH, AWS_US_EAST_1, TL_US_REGION))
+                .flatMap(ign -> prefixLookupManager.resolveTlRegionPrefixViaRedis(header, contextLogger))
+                .test()
+                .await()
+                .assertError(ex -> ex instanceof NotFoundException);
+    }
+
+    @Test
+    public void testResolveTlRegionPrefixViaRedis_PrometheusCompany() throws Exception {
+        TLRedisClient redisClient = TLRedisClientVertxImpl.builder(vertx)
+                .withHost(SERVERADDR)
+                .withPort(PORT)
+                .withDatabase(1)
+                .build()
+                .rxInit()
+                .blockingGet();
+
+        redisClient.rxFlushDb().test().assertNoErrors();
+
+        HeaderContextV2 headerCtx = new HeaderContextV2().withOwnerId(PROMETHEUS_OWNER_ID);
+        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2().withContext(headerCtx);
+
+        redisClient.rxSetHashWithKeyValue(REDIS_HOME_REGION_ROUTING_HASH, NON_PROMETHEUS_OWNER_ID, AWS_EU_CENTRAL_1)
+                .flatMap(ign -> redisClient.rxSetHashWithKeyValue(
+                        REDIS_REGION_MAPPINGS_HASH, AWS_EU_CENTRAL_1, TL_EU_REGION))
+                .flatMap(ign -> prefixLookupManager.resolveTlRegionPrefixViaRedis(header, contextLogger))
+                .test()
+                .await()
+                .assertError(ex -> ex instanceof NotFoundException);
+    }
+
+    @Test
+    public void testResolveTlRegionPrefixViaRedis_AwsRegionNotFound() throws Exception {
+        TLRedisClient redisClient = TLRedisClientVertxImpl.builder(vertx)
+                .withHost(SERVERADDR)
+                .withPort(PORT)
+                .withDatabase(1)
+                .build()
+                .rxInit()
+                .blockingGet();
+
+        redisClient.rxFlushDb().test().assertNoErrors();
+
+        HeaderContextV2 headerCtx = new HeaderContextV2().withOwnerId(NON_PROMETHEUS_OWNER_ID);
+        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2().withContext(headerCtx);
+
+        redisClient.rxSetHashWithKeyValue(REDIS_REGION_MAPPINGS_HASH, AWS_EU_CENTRAL_1, TL_EU_REGION)
+                .flatMap(ign -> prefixLookupManager.resolveTlRegionPrefixViaRedis(header, contextLogger))
+                .test()
+                .await()
+                .assertError(ex -> ex instanceof KeyNotFoundException);
+    }
+
+    @Test
+    public void testResolveTlRegionPrefixViaRedis_TlRegionNotFound() throws Exception {
+        TLRedisClient redisClient = TLRedisClientVertxImpl.builder(vertx)
+                .withHost(SERVERADDR)
+                .withPort(PORT)
+                .withDatabase(1)
+                .build()
+                .rxInit()
+                .blockingGet();
+
+        redisClient.rxFlushDb().test().assertNoErrors();
+
+        HeaderContextV2 headerCtx = new HeaderContextV2().withOwnerId(NON_PROMETHEUS_OWNER_ID);
+        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2().withContext(headerCtx);
+
+        redisClient.rxSetHashWithKeyValue(REDIS_HOME_REGION_ROUTING_HASH, NON_PROMETHEUS_OWNER_ID, AWS_EU_CENTRAL_1)
+                .flatMap(ign -> prefixLookupManager.resolveTlRegionPrefixViaRedis(header, contextLogger))
+                .test()
+                .await()
+                .assertError(ex -> ex instanceof KeyNotFoundException);
+    }
+
+    @Test
+    public void testResolveOlympusPrefix_Success() throws Exception {
+        TLRedisClient redisClient = TLRedisClientVertxImpl.builder(vertx)
+                .withHost(SERVERADDR)
+                .withPort(PORT)
+                .withDatabase(1)
+                .build()
+                .rxInit()
+                .blockingGet();
+
+        redisClient.rxFlushDb().test().assertNoErrors();
+
+        HeaderContextV2 headerCtx = new HeaderContextV2()
+                .withAppName(APP_NAME_1)
+                .withOwnerId(NON_PROMETHEUS_OWNER_ID);
+        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2().withContext(headerCtx);
+
+        List<String> olympusApps = new ArrayList<>();
+        olympusApps.add(APP_NAME_1);
+        olympusApps.add(APP_NAME_2);
+        redisClient.rxSetMultipleSetFields(REDIS_GLOBAL_OLYMPUS_APPS_HASH, olympusApps)
+                .flatMap(ign -> prefixLookupManager.resolveOlympusPrefix(header, contextLogger))
                 .test()
                 .await()
                 .assertNoErrors();

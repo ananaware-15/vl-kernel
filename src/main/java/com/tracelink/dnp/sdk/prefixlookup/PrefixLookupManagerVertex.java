@@ -6,8 +6,6 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.pojos.networkadministration.gettlregionresponsev1.NetworkAdministrationGetTlRegionResponseV1;
-import com.tracelink.dnp.pojos.networkadministration.gettlregionv1.NetworkAdministrationGetTlRegionV1;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
@@ -173,8 +171,8 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
             logger.debug(message);
             return Single.error(new NotFoundException(message));
         } else {
-            AtomicReference<String> currentRegion =
-                    new AtomicReference<>((String) moduleContext.getConfigMap().get(REGION_CONFIG_KEY));
+            AtomicReference<String> currentRegion = new AtomicReference<>(
+                    (String) moduleContext.getConfigMap().get(REGION_CONFIG_KEY));
 
             if (StringUtils.isEmpty(currentRegion.get())) {
                 logger.warn("App config for AWS Region not found, defaulting to " + DEFAULT_REGION);
@@ -197,25 +195,15 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
                     .flatMap(awsRegion -> redisClient.rxGetHashFieldValue(REDIS_REGION_MAPPINGS_HASH, awsRegion))
                     .map(EventUtils::prependFwdPrefix)
                     .map(prefix -> Pair.of(headerV2, prefix))
-                    .doOnError(ex -> logger.debug("Separate Home Region/TL Region not found in Redis.", ex));
+                    .doOnError(ex -> logger.debug("Separate AWS Region/TL Region not found in Redis.", ex));
         }
     }
 
-    private Single<String> getTlRegionFromNos(String ownerId, ContextLogger logger) {
-        NetworkAdministrationGetTlRegionV1 request = new NetworkAdministrationGetTlRegionV1().withCompanyId(ownerId);
-        return getTlRegionFromNos(request).map(NetworkAdministrationGetTlRegionResponseV1::getTlRegion)
-                .doOnSuccess(region -> logger.debug("Retrieved TL Region from NOS: " + region))
-                .doOnError(ex -> logger.debug(
-                        "Failed to retrieve TL Region from NOS, will look for routes locally.", ex));
-    }
-
-    private Single<NetworkAdministrationGetTlRegionResponseV1> getTlRegionFromNos(
-            NetworkAdministrationGetTlRegionV1 request) { // TODO replace with real call
-        return Single.just(new NetworkAdministrationGetTlRegionResponseV1().withTlRegion("us-east-1"));
-    }
-
-    private String prependFwdPrefix(String suffix) {
-        return FORWARD_EVENT_PREFIX + suffix;
+    private Single<String> getTlRegionFromRedis(String awsRegion) {
+        return redisClient.rxGetHashFieldValue(REDIS_REGION_MAPPINGS_HASH, awsRegion)
+                .onErrorResumeNext(ex -> {
+                    throw new IllegalStateException("No TL Region present in Redis for AWS Region: " + awsRegion, ex);
+                });
     }
 
     /**

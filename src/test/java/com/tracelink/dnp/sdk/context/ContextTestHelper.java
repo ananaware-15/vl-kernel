@@ -41,6 +41,7 @@ import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.redisclient.api.TLRedisClient;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
@@ -58,9 +59,11 @@ import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.apache.commons.lang3.RandomUtils;
 import org.junit.Before;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.Spy;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.reflect.Whitebox;
 
 import java.util.Map;
 import java.util.concurrent.ScheduledExecutorService;
@@ -74,6 +77,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doReturn;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.spy;
 import static org.powermock.api.mockito.PowerMockito.when;
@@ -121,6 +125,12 @@ public class ContextTestHelper {
 
     @Mock
     protected Timer processEvent;
+
+    @Mock
+    protected RedisClient redisClient;
+
+    @Mock
+    protected TLRedisClient tlRedisClient;
 
     @Before
     public void beforeEach() throws Exception {
@@ -171,6 +181,10 @@ public class ContextTestHelper {
         handleEventFailed = PowerMockito.mock(Counter.class);
         handleEventTimer = PowerMockito.mock(Timer.class);
         processEvent = PowerMockito.mock(Timer.class);
+        redisClient = PowerMockito.mock(RedisClient.class);
+        tlRedisClient = PowerMockito.mock(TLRedisClient.class);
+        doReturn(Single.just(tlRedisClient))
+                .when(redisClient).init();
 
         metricTestUtils = new MetricTestUtils();
         metricTestUtils.addCounter(handleEventSuccess, "success");

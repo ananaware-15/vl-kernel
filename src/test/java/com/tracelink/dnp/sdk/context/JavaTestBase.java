@@ -57,6 +57,7 @@ public class JavaTestBase extends ContextTestHelper {
     protected ContextLogger contextLogger;
     protected DnpContextRx dnpContext;
     protected ModuleContext moduleContext;
+    protected DnpContextBuilder dnpContextBuilder;
 
     @BeforeClass
     public static void beforeAll() {
@@ -89,7 +90,6 @@ public class JavaTestBase extends ContextTestHelper {
                 });
 
 
-
         TLDBDelegatorsCache.getInstance().init(vertx);
 
         MPFConfigRetriever mpfConfigRetriever = mock(MPFConfigRetriever.class);
@@ -115,8 +115,7 @@ public class JavaTestBase extends ContextTestHelper {
 
         HeadersInternalRequestHeaderV2 header = createRequestHeader();
         moduleContext = buildModuleContext();
-
-        dnpContext = (DnpContextRx) DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
+        dnpContextBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withConfig(defaultConfig)
                 .withHeader(header)
                 .withLogger(contextLogger)
@@ -126,7 +125,8 @@ public class JavaTestBase extends ContextTestHelper {
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
                 .withVaultKeyLoader(mock(VaultKeyLoader.class))
-                .withPolicyVerifier(mock(PolicyVerifier.class))
+                .withPolicyVerifier(mock(PolicyVerifier.class));
+        dnpContext = (DnpContextRx) dnpContextBuilder
                 .buildRx()
                 .blockingGet();
     }
@@ -139,6 +139,7 @@ public class JavaTestBase extends ContextTestHelper {
                 .withEventName("foo:foo-bar:v1")
                 .withLicensePlate("XXYY")
                 .withFromMethod("pre-foo:pre-foo-bar:v1")
+                .withLocalizationCode("en-US")
                 .withProcessNetworkId("xyz");
     }
 

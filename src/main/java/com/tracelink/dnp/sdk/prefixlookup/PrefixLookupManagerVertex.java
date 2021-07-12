@@ -27,8 +27,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
-import java.util.concurrent.atomic.AtomicReference;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PROMETHEUS_OWNER_ID;
@@ -44,10 +42,11 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
     private static final String REDIS_HOME_REGION_ROUTING_HASH = "GLOBAL_HOME_REGION_ROUTING";
     private static final String REDIS_REGION_MAPPINGS_HASH = "GLOBAL_REGION_MAPPINGS";
     private static final String REDIS_GLOBAL_OLYMPUS_APPS_HASH = "GLOBAL_OLYMPUS_APPS";
-    private static final String FORWARD_EVENT_PREFIX = "forward-event-";
     private static final String OLYMPUS_ENV_PREFIX = "olym";
     private static final String REGION_CONFIG_KEY = "region";
+    private static final String OLYMPUS_ENV_NAME_KEY = "olympusEnvName";
     private static final String DEFAULT_REGION = "us-east-1";
+    private static final String DEFAULT_OLYMPUS_ENV = "olymtest03";
 
     // TODO replace with env variable
     private static final Map<String, String> OLYMPUS_ENV_MAPPINGS = Map.ofEntries(
@@ -166,23 +165,22 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
             return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
         }
         String ownerId = headerV2.getContext().getOwnerId();
+
         if (PROMETHEUS_OWNER_ID.equals(ownerId)) {
             String message = "Owner is Prometheus, skipping region lookup.";
             logger.debug(message);
             return Single.error(new NotFoundException(message));
         } else {
-            AtomicReference<String> currentRegion = new AtomicReference<>(
-                    (String) moduleContext.getConfigMap().get(REGION_CONFIG_KEY));
-
-            if (StringUtils.isEmpty(currentRegion.get())) {
-                logger.warn("App config for AWS Region not found, defaulting to " + DEFAULT_REGION);
-                currentRegion.set(DEFAULT_REGION);
-            }
             // Check home region routing table first to find home AWS Region of company
             return redisClient.rxGetHashFieldValue(REDIS_HOME_REGION_ROUTING_HASH, ownerId)
                     .observeOn(Schedulers.io())
                     .map(awsRegion -> {
-                        if (currentRegion.get().equals(awsRegion)) {
+                        String currentRegion = (String) moduleContext.getConfigMap().get(REGION_CONFIG_KEY);
+                        if (StringUtils.isEmpty(currentRegion)) {
+                            logger.warn("App config for AWS Region not found, defaulting to " + DEFAULT_REGION);
+                            currentRegion = DEFAULT_REGION;
+                        }
+                        if (currentRegion.equals(awsRegion)) {
                             String message =
                                     "Company is homed in current region, moving on to check for local event routes.";
                             logger.debug(message);
@@ -277,16 +275,20 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
         }
         String appName = headerV2.getContext().getAppName();
         if (EnvironmentUtils.getNamespace().startsWith(OLYMPUS_ENV_PREFIX)) {
-            return Single.error(new TLRedisClientException(
+            return Single.error(new NotFoundException(
                     "Currently in an Olympus environment. Bypassing Olympus prefix lookup."));
         } else {
+            // Check to see if events should be forwarded to Olympus for appName in header
             return redisClient.rxSetIsMember(REDIS_GLOBAL_OLYMPUS_APPS_HASH, appName)
                     .observeOn(Schedulers.io())
                     .map(isMember -> {
                         if (isMember) {
-                            String currentEnv = EnvironmentUtils.getNamespace();
-                            String olympusEnv = Optional.ofNullable(OLYMPUS_ENV_MAPPINGS.get(currentEnv))
-                                    .orElse("olymtest03");
+                            String olympusEnv = (String) moduleContext.getConfigMap().get(OLYMPUS_ENV_NAME_KEY);
+                            if (StringUtils.isEmpty(olympusEnv)) {
+                                logger.warn("App config for Olympus Env not found, defaulting to "
+                                        + DEFAULT_OLYMPUS_ENV);
+                                olympusEnv = DEFAULT_OLYMPUS_ENV;
+                            }
                             return Pair.of(headerV2, EventUtils.prependFwdPrefix(olympusEnv));
                         } else {
                             throw new KeyNotFoundException(appName);

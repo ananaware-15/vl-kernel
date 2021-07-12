@@ -8,6 +8,7 @@ import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.redisclient.api.TLRedisClient;
 import com.tracelink.redisclient.exception.KeyNotFoundException;
@@ -21,7 +22,9 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mock;
+import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
@@ -37,6 +40,7 @@ import static org.mockito.Mockito.mock;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
+@PrepareForTest(EnvironmentUtils.class)
 @Ignore
 // TODO Fix bug https://tracelink.jira.com/browse/TLNK-31413 and remove the ignore flag
 // The mock redis server does not support hello operation, whereas vertx redis client on initialization sends a hello
@@ -53,6 +57,9 @@ public class PrefixLookupManagerVertexTest {
     private static final String PROMETHEUS_OWNER_ID = "00000000-0000-0000-0000-000000000000";
     private static final String NON_PROMETHEUS_OWNER_ID = "3d6dffa8-4063-4205-b60f-6637e60a087b";
     private static final String REGION_CONFIG_KEY = "region";
+    private static final String OLYMPUS_ENV_NAME_KEY = "olympusEnvName";
+    private static final String OLYMPUS_ENV_NAME = "olymtest04";
+    private static final String FWD_EVENT_PREFIX = "forward-event-";
     private static final String AWS_US_EAST_1 = "us-east-1";
     private static final String AWS_EU_CENTRAL_1 = "eu-central-1";
     private static final String TL_US_REGION = "tl-us-region";
@@ -80,6 +87,7 @@ public class PrefixLookupManagerVertexTest {
 //        redisServer.start();
         Map<String, Object> configs = new HashMap<>();
         configs.put(REGION_CONFIG_KEY, AWS_US_EAST_1);
+        configs.put(OLYMPUS_ENV_NAME_KEY, OLYMPUS_ENV_NAME);
         ModuleContext moduleContext = ModuleContext.builder()
                 .withModuleType("java")
                 .withConfigMap(configs)
@@ -189,7 +197,7 @@ public class PrefixLookupManagerVertexTest {
                 .test()
                 .await()
                 .assertNoErrors()
-                .assertValue(headerAndPrefix -> "forward-event-tl-eu-region".equals(headerAndPrefix.getRight()));
+                .assertValue(headerAndPrefix -> (FWD_EVENT_PREFIX + TL_EU_REGION).equals(headerAndPrefix.getRight()));
     }
 
     @Test
@@ -303,12 +311,62 @@ public class PrefixLookupManagerVertexTest {
 
         List<String> olympusApps = new ArrayList<>();
         olympusApps.add(APP_NAME_1);
-        olympusApps.add(APP_NAME_2);
         redisClient.rxSetMultipleSetFields(REDIS_GLOBAL_OLYMPUS_APPS_HASH, olympusApps)
                 .flatMap(ign -> prefixLookupManager.resolveOlympusPrefix(header, contextLogger))
                 .test()
                 .await()
-                .assertNoErrors();
+                .assertNoErrors()
+                .assertValue(headerAndPrefix ->
+                        (FWD_EVENT_PREFIX + OLYMPUS_ENV_NAME).equals(headerAndPrefix.getRight()));
+    }
+
+    @Test
+    public void testResolveOlympusPrefix_NotFound() throws Exception {
+        TLRedisClient redisClient = TLRedisClientVertxImpl.builder(vertx)
+                .withHost(SERVERADDR)
+                .withPort(PORT)
+                .withDatabase(1)
+                .build()
+                .rxInit()
+                .blockingGet();
+
+        redisClient.rxFlushDb().test().assertNoErrors();
+
+        HeaderContextV2 headerCtx = new HeaderContextV2()
+                .withAppName(APP_NAME_1)
+                .withOwnerId(NON_PROMETHEUS_OWNER_ID);
+        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2().withContext(headerCtx);
+
+        prefixLookupManager.resolveOlympusPrefix(header, contextLogger)
+                .test()
+                .await()
+                .assertError(ex -> ex instanceof KeyNotFoundException);
+    }
+
+    @Test
+    public void testResolveOlympusPrefix_InOlympusEnvironment() throws Exception {
+        TLRedisClient redisClient = TLRedisClientVertxImpl.builder(vertx)
+                .withHost(SERVERADDR)
+                .withPort(PORT)
+                .withDatabase(1)
+                .build()
+                .rxInit()
+                .blockingGet();
+
+        redisClient.rxFlushDb().test().assertNoErrors();
+
+        PowerMockito.mockStatic(EnvironmentUtils.class);
+        PowerMockito.when(EnvironmentUtils.getNamespace()).thenReturn(OLYMPUS_ENV_NAME);
+
+        HeaderContextV2 headerCtx = new HeaderContextV2()
+                .withAppName(APP_NAME_1)
+                .withOwnerId(NON_PROMETHEUS_OWNER_ID);
+        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2().withContext(headerCtx);
+
+        prefixLookupManager.resolveOlympusPrefix(header, contextLogger)
+                .test()
+                .await()
+                .assertError(ex -> ex instanceof NotFoundException);
     }
 
     @Test

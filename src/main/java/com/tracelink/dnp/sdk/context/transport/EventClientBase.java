@@ -457,7 +457,8 @@ public class EventClientBase {
         } else {
             return prefixLookupManager.resolveTlRegionPrefixViaRedis(headerV2, logger)
                     .onErrorResumeNext(ex -> {
-                        if (ex instanceof NotFoundException) { // in home region of company already, bypass NOS lookup
+                        if (ex instanceof NotFoundException) {
+                            // In home region of owner already or owner is Prometheus, bypass NOS lookup
                             throw new NotFoundException("Bypassing NOS lookup.", ex);
                         } else { // call out to NOS to try to retrieve TL Region and populate Redis
                             return resolveTlRegionPrefixViaNos(headerV2);

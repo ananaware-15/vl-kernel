@@ -9,7 +9,6 @@
 package com.tracelink.dnp.sdk.handlers.messages.js;
 
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
-import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturn;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnError;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
@@ -58,9 +57,7 @@ public class DnpNotificationProcessorJs extends DnpBaseNotificationProcessor imp
     protected Single<TLNotificationMessageReturnSuccess> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         return verifyPolicy(moduleConfig, getName(), defaultLogger,
                 mpfIntermidateMessage, mpfIntermidateMessage.getPayload())
-            .filter(val -> val)
-            .switchIfEmpty(Single.error(new ForbiddenException("Unauthorized to execute the action")))
-            .flatMap(x -> getHandlerArguments(mpfIntermidateMessage))
+                .flatMap(x -> getHandlerArguments(mpfIntermidateMessage))
                 .flatMap(handlerArgs -> messageHandler.processMessage(
                         handlerArgs.getLeft(),
                         handlerArgs.getMiddle(),

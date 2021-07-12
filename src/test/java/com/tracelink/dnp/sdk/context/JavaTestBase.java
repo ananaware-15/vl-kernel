@@ -51,8 +51,6 @@ public class JavaTestBase extends ContextTestHelper {
     @Spy
     protected static Map<WVCacheConfigurationSettings, MemcachedClientDelegate>
             memcachedClientDelegateMap = Maps.newConcurrentMap();
-    @SuppressWarnings({"FieldCanBeLocal", "unused"})
-    private static MetricTestUtils metricTestUtils;
     @Mock
     protected ContextLogger contextLogger;
     protected DnpContextRx dnpContext;
@@ -60,7 +58,6 @@ public class JavaTestBase extends ContextTestHelper {
 
     @BeforeClass
     public static void beforeAll() {
-        metricTestUtils = new MetricTestUtils();
         eventBus = PowerMockito.mock(EventBus.class);
 
         vertx = PowerMockito.mock(Vertx.class);

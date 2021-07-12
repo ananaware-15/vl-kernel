@@ -496,20 +496,31 @@ public class EventClientBase {
         }
         return sendRx(GET_TL_REGION_EVENT_NAME, NETWORK_ADMIN_APP_NAME, request,
                 NetworkAdministrationGetTlRegionResponseV1.class, modifiedHeader)
+                .doOnSuccess(resp -> logger.debug("Retrieved TL Region from NOS: " + resp.getTlRegion()))
+                .flatMap(this::checkIfCurrentRegion)
                 .map(NetworkAdministrationGetTlRegionResponseV1::getTlRegion)
-                .doOnSuccess(region -> logger.debug("Retrieved TL Region from NOS: " + region))
-                .map(EventUtils::prependFwdPrefix) // TODO add aws region to response and hook into filter method
+                .map(EventUtils::prependFwdPrefix)
                 .map(prefix -> Pair.of(headerV2, prefix))
                 .doOnError(ex -> logger.debug(
                         "Failed to retrieve TL Region from NOS, will look for routes locally.", ex));
     }
 
-    private Single<String> checkIfCurrentRegion(String awsRegion) {
+    private Single<NetworkAdministrationGetTlRegionResponseV1> checkIfCurrentRegion(
+            NetworkAdministrationGetTlRegionResponseV1 response) {
+        String awsRegion = response.getAwsRegion();
         String currentAwsRegion = (String) moduleContext.getConfigMap().get(REGION_CONFIG_KEY);
-        return currentAwsRegion.equals(awsRegion)
-                ? Single.error(new NotFoundException(
-                        "Company is homed in current region, moving on to check for local event routes."))
-                : Single.just(awsRegion);
+
+        if (StringUtils.isAnyEmpty(awsRegion, currentAwsRegion)) {
+            String message = String.format("AWS region in either config or NOS response empty. Config: %s, Resp: %s",
+                    currentAwsRegion, awsRegion);
+            logger.warn(message);
+            return Single.error(new NotFoundException(message));
+        } else {
+            return currentAwsRegion.equals(awsRegion)
+                    ? Single.error(new NotFoundException(
+                            "Company is homed in current region, moving on to check for local event routes."))
+                    : Single.just(response);
+        }
     }
 
     private HeaderInfo getHeaderInfo(Pair<HeadersInternalRequestHeaderV2, String> pair, String topic, String appName) {

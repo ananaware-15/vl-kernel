@@ -6,6 +6,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
+import com.tracelink.dnp.sdk.models.js.JsGeneric;
 import com.tracelink.dnp.sdk.utils.JsWrapper;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
@@ -72,7 +73,7 @@ public class TLCollectionImpl<T> implements TLCollection<T> {
 
     @JsFunction(description = "Return a subset of elements in the collection",
             parameters = {
-                    @JsParameter(type = JsFunction.class,
+                    @JsParameter(type = JsPredicate.class,
                             name = "predicate",
                             description = "A non-interfering, stateless predicate to apply to each element to "
                                     + "determine if it should be included")
@@ -93,7 +94,7 @@ public class TLCollectionImpl<T> implements TLCollection<T> {
 
     @JsFunction(description = "Find the first item that satisfies the predicate; if none found returns the default",
             parameters = {
-                    @JsParameter(type = JsFunction.class,
+                    @JsParameter(type = JsPredicate.class,
                             name = "predicate",
                             description = "A non-interfering, stateless predicate to apply to each element to "
                                     + "determine if it should be included"),
@@ -101,7 +102,7 @@ public class TLCollectionImpl<T> implements TLCollection<T> {
                             name = "defaultValue",
                             description = "Value to return if no elements satisfy the predicate")
             },
-            returnType = @JsReturnType(type = GenericTLObject.class,
+            returnType = @JsReturnType(type = JsGeneric.class,
                     description = "First element in the collection that satisfied the predicate; defaultValue if"
                             + " none found"))
     @Override
@@ -112,7 +113,7 @@ public class TLCollectionImpl<T> implements TLCollection<T> {
 
     @JsFunction(description = "Convert the collection to a native JavaScript array",
             parameters = {},
-            returnType = @JsReturnType(type = GenericTLObject.class,
+            returnType = @JsReturnType(type = JsGeneric.class,
                     isArray = true,
                     description = "Collection as an array"))
     @HostAccess.Export
@@ -133,5 +134,9 @@ public class TLCollectionImpl<T> implements TLCollection<T> {
     @Override
     public Stream<T> parallelStream() {
         return source.parallelStream();
+    }
+
+    @JsClass(displayName = "(T objToTest) => boolean")
+    private static class JsPredicate {
     }
 }

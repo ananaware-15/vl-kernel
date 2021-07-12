@@ -5,7 +5,7 @@ import com.tracelink.dnp.api.context.headers.membership.ProcessNetworkMembership
 import com.tracelink.dnp.api.util.TLCollection;
 import com.tracelink.dnp.sdk.context.headers.membership.accessrole.AccessRoleImpl;
 import com.tracelink.dnp.sdk.utils.JsWrapper;
-import com.tracelink.dnp.sdk.utils.TLCollectionImpl;
+import com.tracelink.dnp.sdk.models.TLCollectionImpl;
 import org.graalvm.polyglot.HostAccess;
 
 import java.util.ArrayList;

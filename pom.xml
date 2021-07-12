@@ -728,7 +728,7 @@
                         <id>add-typescript-definition-files</id>
                         <phase>prepare-package</phase>
                         <configuration>
-                            <sources>src/main/java/com/tracelink/dnp/sdk/context,src/main/java/com/tracelink/dnp/sdk/mpf</sources>
+                            <sources>src/main/java/com/tracelink/dnp/sdk/context,src/main/java/com/tracelink/dnp/sdk/models,src/main/java/com/tracelink/dnp/sdk/mpf</sources>
                             <targetFile>target/index.d.ts</targetFile>
                             <intermediatePath>target/intermediate-jsdoc-files/</intermediatePath>
                         </configuration>

@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
 import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
@@ -97,6 +98,8 @@ public class EventClientRxImplTest {
         logger = mock(ContextLogger.class);
 
         prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);
+        when(prefixLookupManager.resolveTlRegionPrefixViaRedis(any(), any()))
+                .thenReturn(Single.error(new NotFoundException("Route for different region not found.")));
         when(prefixLookupManager.resolvePrefix(any(), any()))
                 .thenAnswer(inv -> {
                     HeadersInternalRequestHeaderV2 hdr = inv.getArgument(0);

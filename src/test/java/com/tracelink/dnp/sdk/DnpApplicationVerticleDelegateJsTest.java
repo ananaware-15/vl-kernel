@@ -11,6 +11,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.api.messages.TLMessageErrorType;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -711,6 +712,8 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
         PowerMockito.when(ApplicationHealthCheck.isHealthy(anyInt())).thenReturn(true);
 
         PrefixLookupManagerVertex prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);
+        PowerMockito.when(prefixLookupManager.resolveTlRegionPrefixViaRedis(any(), any()))
+                .thenReturn(Single.error(new NotFoundException("Route for different region not found.")));
         PowerMockito.when(prefixLookupManager.resolvePrefix(any(), any()))
                 .thenAnswer(inv -> {
                     HeadersInternalRequestHeaderV2 hdr = inv.getArgument(0);

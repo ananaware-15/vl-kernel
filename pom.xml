@@ -41,7 +41,6 @@
         <!--     Turn Off Your Kit Profiler -->
         <docker.cmd>wget -q http://storage.googleapis.com/kubernetes-helm/helm-v2.17.0-linux-amd64.tar.gz -O - | tar -xzO linux-amd64/helm > /usr/local/bin/helm;chmod +x /usr/local/bin/helm; \
             JVM_MAX_HEAP="${JVM_MAX_HEAP:=2g}"; \
-            echo JVM_MAX_HEAP is ${JVM_MAX_HEAP}; \
             java $JAVA_JVM_ARGS \
             -DIGNITE_QUIET=true -Djava.net.preferIPv4Stack=true -DIGNITE_NO_SHUTDOWN_HOOK=true -DIGNITE_SKIP_CONFIGURATION_CONSISTENCY_CHECK=true \
             -XX:+UseG1GC -Xmx${JVM_MAX_HEAP} -Xms512m -XX:-UseAdaptiveSizePolicy -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/data/tmp \

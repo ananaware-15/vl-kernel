@@ -78,7 +78,8 @@ public class TLCollectionImpl<T> implements TLCollection<T> {
                             description = "A non-interfering, stateless predicate to apply to each element to "
                                     + "determine if it should be included")
             },
-            returnType = @JsReturnType(type = GenericTLObject.class,
+            returnType = @JsReturnType(type = TLCollectionImpl.class,
+                    genericType = JsGeneric.class,
                     description = "Elements in the collection which pass the given predicate"))
     @Override
     @HostAccess.Export
@@ -98,7 +99,7 @@ public class TLCollectionImpl<T> implements TLCollection<T> {
                             name = "predicate",
                             description = "A non-interfering, stateless predicate to apply to each element to "
                                     + "determine if it should be included"),
-                    @JsParameter(type = GenericTLObject.class,
+                    @JsParameter(type = JsGeneric.class,
                             name = "defaultValue",
                             description = "Value to return if no elements satisfy the predicate")
             },

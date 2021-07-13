@@ -64,7 +64,7 @@ public class TLCollectionImpl<T> implements TLCollection<T> {
                             name = "index",
                             description = "Index of the element to return ")
             },
-            returnType = @JsReturnType(type = GenericTLObject.class, description = "Item from the collection"))
+            returnType = @JsReturnType(type = JsGeneric.class, description = "Item from the collection"))
     @Override
     @HostAccess.Export
     public T get(int index) {
@@ -137,7 +137,7 @@ public class TLCollectionImpl<T> implements TLCollection<T> {
         return source.parallelStream();
     }
 
-    @JsClass(displayName = "(T objToTest) => boolean")
+    @JsClass(displayName = "(objToTest: T) => boolean")
     private static class JsPredicate {
     }
 }

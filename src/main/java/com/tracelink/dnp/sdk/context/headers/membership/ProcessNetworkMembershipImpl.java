@@ -3,6 +3,8 @@ package com.tracelink.dnp.sdk.context.headers.membership;
 import com.tracelink.dnp.api.context.headers.membership.accessrole.AccessRole;
 import com.tracelink.dnp.api.context.headers.membership.ProcessNetworkMembership;
 import com.tracelink.dnp.api.util.TLCollection;
+import com.tracelink.dnp.sdk.annotations.js.JsFunction;
+import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.headers.membership.accessrole.AccessRoleImpl;
 import com.tracelink.dnp.sdk.utils.JsWrapper;
 import com.tracelink.dnp.sdk.models.TLCollectionImpl;
@@ -58,6 +60,9 @@ public class ProcessNetworkMembershipImpl implements ProcessNetworkMembership {
     }
 
     @Override
+    @JsFunction(description = "Get the membership ID",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Membership ID"))
     @HostAccess.Export
     public String id() {
         return id;
@@ -69,6 +74,9 @@ public class ProcessNetworkMembershipImpl implements ProcessNetworkMembership {
     }
 
     @Override
+    @JsFunction(description = "Get the membership process network ID",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Process network ID"))
     @HostAccess.Export
     public String processNetworkId() {
         return processNetworkId;
@@ -80,6 +88,9 @@ public class ProcessNetworkMembershipImpl implements ProcessNetworkMembership {
     }
 
     @Override
+    @JsFunction(description = "Get the membership process network name",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Process network name"))
     @HostAccess.Export
     public String processNetworkName() {
         return processNetworkName;
@@ -91,6 +102,9 @@ public class ProcessNetworkMembershipImpl implements ProcessNetworkMembership {
     }
 
     @Override
+    @JsFunction(description = "Get the Network Node ID associated with the membership",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Network node ID"))
     @HostAccess.Export
     public String networkNodeId() {
         return networkNodeId;
@@ -102,6 +116,9 @@ public class ProcessNetworkMembershipImpl implements ProcessNetworkMembership {
     }
 
     @Override
+    @JsFunction(description = "Get the process network owner network node ID",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Process network owner network node ID"))
     @HostAccess.Export
     public String processNetworkOwnerNetworkNodeId() {
         return processNetworkOwnerNetworkNodeId;
@@ -113,6 +130,11 @@ public class ProcessNetworkMembershipImpl implements ProcessNetworkMembership {
     }
 
     @Override
+    @JsFunction(description = "Get the membership roles",
+            parameters = {},
+            returnType = @JsReturnType(type = TLCollectionImpl.class,
+                    genericType = AccessRoleImpl.class,
+                    description = "Membership roles"))
     @HostAccess.Export
     public TLCollection<AccessRole> roles() {
         return roles;

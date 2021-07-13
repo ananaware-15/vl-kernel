@@ -507,20 +507,32 @@ public class EventClientBase {
 
     private Single<NetworkAdministrationGetTlRegionResponseV1> checkIfCurrentRegion(
             NetworkAdministrationGetTlRegionResponseV1 response) {
-        String awsRegion = response.getAwsRegion();
+
+        String headerTlRegion = response.getTlRegion();
         String currentAwsRegion = (String) moduleContext.getConfigMap().get(REGION_CONFIG_KEY);
 
-        if (StringUtils.isAnyEmpty(awsRegion, currentAwsRegion)) {
-            String message = String.format("AWS region in either config or NOS response empty. Config: %s, Resp: %s",
-                    currentAwsRegion, awsRegion);
+        if (StringUtils.isAnyEmpty(headerTlRegion, currentAwsRegion)) {
+            String message = String.format(
+                    "TL Region in NOS response or AWS Region in config is empty. Config: %s, Resp: %s",
+                    currentAwsRegion, headerTlRegion);
             logger.warn(message);
             return Single.error(new NotFoundException(message));
-        } else {
-            return currentAwsRegion.equals(awsRegion)
-                    ? Single.error(new NotFoundException(
-                            "Company is homed in current region, moving on to check for local event routes."))
-                    : Single.just(response);
         }
+
+        String tlRegionNotFoundMessage = "Current TL Region not found.";
+        return prefixLookupManager.getTlRegionFromRedis(currentAwsRegion)
+                .flatMap(currentTlRegion -> {
+                    if (StringUtils.isEmpty(currentTlRegion)) {
+                        logger.warn(tlRegionNotFoundMessage);
+                        return Single.error(new NotFoundException(tlRegionNotFoundMessage));
+                    } else {
+                        return currentTlRegion.equals(headerTlRegion)
+                                ? Single.error(new NotFoundException(
+                                "Company is homed in current region, will check for local event routes."))
+                                : Single.just(response);
+                    }
+                })
+                .doOnError(ex -> logger.error(tlRegionNotFoundMessage, ex));
     }
 
     private HeaderInfo getHeaderInfo(Pair<HeadersInternalRequestHeaderV2, String> pair, String topic, String appName) {

@@ -197,11 +197,14 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
         }
     }
 
-    private Single<String> getTlRegionFromRedis(String awsRegion) {
-        return redisClient.rxGetHashFieldValue(REDIS_REGION_MAPPINGS_HASH, awsRegion)
-                .onErrorResumeNext(ex -> {
-                    throw new IllegalStateException("No TL Region present in Redis for AWS Region: " + awsRegion, ex);
-                });
+    /**
+     * Retrieve the TL Region mapped to the provided AWS Region.
+     *
+     * @param awsRegion - the AWS Region
+     * @return the TL Region
+     */
+    public Single<String> getTlRegionFromRedis(String awsRegion) {
+        return redisClient.rxGetHashFieldValue(REDIS_REGION_MAPPINGS_HASH, awsRegion);
     }
 
     /**

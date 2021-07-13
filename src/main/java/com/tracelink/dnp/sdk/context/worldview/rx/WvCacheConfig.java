@@ -13,6 +13,7 @@ public class WvCacheConfig implements DataCacheConfig, QueryCacheConfig {
     private Integer tldbDataCacheTTL = 86400;
     private boolean enableTLDBQueryCache = true;
     private Integer tldbQueryCacheTTL = 86400;
+    private boolean enableS3Cache = true;
 
     private WvCacheConfig(Builder builder) {
         enableTLDBDataCache = builder.enableTLDBDataCache;
@@ -20,6 +21,7 @@ public class WvCacheConfig implements DataCacheConfig, QueryCacheConfig {
         enableTLDBQueryCache = builder.enableTLDBQueryCache;
         tldbQueryCacheTTL = builder.tldbQueryCacheTTL;
         cacheTestMode = builder.cacheTestMode;
+        enableS3Cache = builder.enableS3Cache;
     }
 
     public boolean isCacheTestMode() {
@@ -42,6 +44,10 @@ public class WvCacheConfig implements DataCacheConfig, QueryCacheConfig {
         return tldbQueryCacheTTL;
     }
 
+    public boolean isEnableS3Cache() {
+        return enableS3Cache;
+    }
+
     public static Builder builder() {
         return new Builder();
     }
@@ -51,6 +57,7 @@ public class WvCacheConfig implements DataCacheConfig, QueryCacheConfig {
      */
     public static class Builder {
         private static final String ENABLE_TLDB_DATA_CACHE = "enableTLDBDataCache";
+        private static final String ENABLE_S3_CACHE = "enableS3Cache";
         private static final String TLDB_DATA_CACHE_TTL = "tldbDataCacheTTL";
         private static final String ENABLE_TLDB_QUERY_CACHE = "enableTLDBQueryCache";
         private static final String TLDB_QUERY_CACHE_TTL = "tldbQueryCacheTTL";
@@ -61,6 +68,7 @@ public class WvCacheConfig implements DataCacheConfig, QueryCacheConfig {
         private Integer tldbDataCacheTTL;
         private boolean enableTLDBQueryCache;
         private Integer tldbQueryCacheTTL;
+        private boolean enableS3Cache;
         private boolean cacheTestMode = false;
 
         /**
@@ -74,6 +82,7 @@ public class WvCacheConfig implements DataCacheConfig, QueryCacheConfig {
             tldbDataCacheTTL = configMapAsJsonObject.getInteger(TLDB_DATA_CACHE_TTL,0);
             enableTLDBQueryCache = configMapAsJsonObject.getBoolean(ENABLE_TLDB_QUERY_CACHE,false);
             tldbQueryCacheTTL = configMapAsJsonObject.getInteger(TLDB_QUERY_CACHE_TTL,0);
+            enableS3Cache = configMapAsJsonObject.getBoolean(ENABLE_S3_CACHE, false);
             cacheTestMode = configMapAsJsonObject.getBoolean(ENABLE_TLDB_DATA_CACHE_TEST_MODE, false);
             return this;
         }
@@ -95,6 +104,11 @@ public class WvCacheConfig implements DataCacheConfig, QueryCacheConfig {
 
         public Builder withTldbQueryCacheTTL(Integer tldbQueryCacheTTL) {
             this.tldbQueryCacheTTL = tldbQueryCacheTTL;
+            return this;
+        }
+
+        public Builder withEnableS3Cache(boolean enableS3Cache) {
+            this.enableS3Cache = enableS3Cache;
             return this;
         }
 

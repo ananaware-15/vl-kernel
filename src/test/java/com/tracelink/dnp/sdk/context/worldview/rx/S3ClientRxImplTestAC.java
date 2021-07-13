@@ -157,7 +157,8 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 WvFactGenerationConfig.create(false, false),
                 wvAccessControls,
                 contextLogger,
-                moduleContext);
+                moduleContext,
+                cacheAdapterMock);
         clientUnderTest1 = PowerMockito.spy(client1);
 
         PowerMockito.doAnswer(invocation -> {
@@ -198,7 +199,8 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
                 WvFactGenerationConfig.create(false, false),
                 prometheusWvAccessControls,
                 contextLogger,
-                moduleContext);
+                moduleContext,
+                cacheAdapterMock);
         clientUnderTest2 = PowerMockito.spy(client2);
 
         PowerMockito.doAnswer(invocation -> false)

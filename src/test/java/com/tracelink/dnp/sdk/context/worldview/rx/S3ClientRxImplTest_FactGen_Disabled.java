@@ -109,7 +109,8 @@ public class S3ClientRxImplTest_FactGen_Disabled extends S3ClientTestBase {
                 Mockito.mock(MessageClientRx.class),
                 WvFactGenerationConfig.create(true, false),
                 wvAccessControls,
-                contextLogger, moduleContext);
+                contextLogger, moduleContext,
+                cacheAdapterMock);
 
         s3ClientRxUnderTest = spy(s3ClientRx);
 

@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
+import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
@@ -11,20 +12,25 @@ import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedReques
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetRequest;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToPutRequest;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
+import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.context.worldview.utils.ContextUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
@@ -76,15 +82,18 @@ import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
+import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKeys;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 
 @SuppressWarnings({"unused", "WeakerAccess"})
@@ -94,6 +103,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     private final PolicyClientRx policyClientRx;
     private final SolutionClient solutionClient;
     private final EventClientRx eventClientRx;
+    private final S3ClientRxCacheAdapter cacheAdapter;
 
     /**
      * Package-private Constructor. Use S3ClientRxBuilder with build() method
@@ -129,13 +139,15 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             WvFactGenerationConfig wvFactGenerationConfig,
             WvAccessControls wvAccessControls,
             ContextLogger contextLogger,
-            ModuleContext moduleContext) {
+            ModuleContext moduleContext,
+            S3ClientRxCacheAdapter cacheAdapter) {
         super(vertx, headers, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
                 worldviewMetricRegistry, messageClientRx, redisClient, wvFactGenerationConfig, wvAccessControls,
                 moduleContext);
         this.policyClientRx = policyClientRx;
         this.solutionClient = solutionClient;
         this.eventClientRx = eventClientRx;
+        this.cacheAdapter = cacheAdapter;
     }
 
     /**
@@ -174,7 +186,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 builder.getWvFactGenerationConfig(),
                 builder.getWvAccessControls(),
                 builder.getContextLogger(),
-                builder.getModuleContext());
+                builder.getModuleContext(),
+                builder.getCacheAdapter());
     }
 
     /**
@@ -370,15 +383,34 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
         String versionId = isVersioningSupported(s3TypeEnum) && Objects.nonNull(s3Options)
                 ? s3Options.getVersionId()
-                : null;
-        Maybe<JsonObject> action = getObjectMetadata(s3TypeEnum, keyRelative, versionId)
+                : latestVersionGuid;
+
+        var action = Maybe.<JsonObject>empty();
+        if (cacheAdapter.getGlobalCacheEnabled() && cacheAdapter.getWvCacheConfig().isEnableS3Cache()) {
+            action = cacheAdapter.getWithLoader(getCacheKey(s3TypeEnum, keyRelative, versionId),
+                    createDataLoader(),
+                    contextLogger
+            );
+        } else {
+            action = getModeledObject(getCacheKey(s3TypeEnum, keyRelative, versionId));
+        }
+        return wrapInMetricsMaybe(action, S3MetricsEnum.GET_MODELED_OBJECT);
+    }
+
+    private Maybe<JsonObject> getModeledObject(String fullKey) {
+
+        var s3PathComponents = getS3ObjectPathComponents(fullKey);
+        var s3TypeEnum = S3TypeEnum.valueOf(s3PathComponents.getLeft());
+        var keyRelative = s3PathComponents.getMiddle();
+        var versionId = latestVersionGuid.equals(s3PathComponents.getRight()) ? null : s3PathComponents.getRight();
+
+        var action = getObjectMetadata(s3TypeEnum, keyRelative, versionId)
                 .filter(metadata -> hasAccess(keyRelative, metadata))
                 .switchIfEmpty(Maybe.empty())
                 .flatMap(metadata -> getModeledObjectInternal(s3TypeEnum, keyRelative, versionId).toMaybe())
                 .onErrorResumeNext(ex -> {
                     return handleExceptionMaybe(ex, s3TypeEnum, keyRelative);
                 });
-
         return wrapInMetricsMaybe(action, S3MetricsEnum.GET_MODELED_OBJECT);
     }
 
@@ -1387,6 +1419,21 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             throw new WvClientException("SolutionClient passed to S3ClientRx is null");
         }
         return solutionClient.id();
+    }
+
+    private S3ObjectLoader createDataLoader() {
+        return new S3ObjectLoader(cacheAdapter.getWvCacheConfig()) {
+
+            ReadResult readResult;
+            @Override
+            public Single<Map<String, String>> load(Set<String> keys) {
+                contextLogger.debug("DataLoader: getting {} records from db", keys.size());
+                return Single.fromCallable(() -> keys.iterator().next())
+                        .flatMapMaybe(key -> getModeledObject(key)
+                        .map(s3MetadataAndObject -> Map.of(key, s3MetadataAndObject.toString())))
+                        .toSingle();
+            }
+        };
     }
 
 }

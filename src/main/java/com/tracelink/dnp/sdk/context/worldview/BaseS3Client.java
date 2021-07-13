@@ -21,6 +21,7 @@ import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
@@ -123,6 +124,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected Map<String, S3BucketConfiguration> bucketMap;
     protected Map<Class<? extends IS3Category>, List<String>> s3TypeToBucketMap;
     protected String defaultBucketName;
+    protected final String latestVersionGuid = "00000000-0000-0000-0000-000000000000";
 
     protected final S3Presigner presigner;
     protected final S3Configuration s3Configuration;
@@ -820,6 +822,17 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
     protected Single<Map<String, String>> getObjectMetadata(S3TypeEnum s3Type, String keyRelative) {
         return getObjectMetadata(getBucketByType(s3Type), generateKey(s3Type, keyRelative), null);
+    }
+
+    protected String getCacheKey(S3TypeEnum s3TypeEnum, String keyRelative, String version) {
+        return generateKey(s3TypeEnum, keyRelative) + "#" + version;
+    }
+
+    protected Triple<String, String, String> getS3ObjectPathComponents(String fullKeyWithVersion) {
+        var fullKey = fullKeyWithVersion.substring(0, fullKeyWithVersion.lastIndexOf("#"));
+        var bucket = fullKeyWithVersion.substring(0, fullKeyWithVersion.indexOf("/"));
+        var version = fullKeyWithVersion.substring(fullKeyWithVersion.lastIndexOf("#") + 1);
+        return Triple.of(bucket, fullKey, version);
     }
 
     protected Map<String, String> getObjectMetadataBlocking(String bucket, String fullKey) {

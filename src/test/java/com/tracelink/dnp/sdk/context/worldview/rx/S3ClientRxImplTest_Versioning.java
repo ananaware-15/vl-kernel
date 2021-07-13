@@ -160,7 +160,8 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                 WvFactGenerationConfig.create(false, false),
                 wvAccessControls,
                 contextLogger,
-                moduleContext);
+                moduleContext,
+                cacheAdapterMock);
 
         s3ClientRxUnderTest = PowerMockito.spy(s3ClientRx);
         unauthorizedS3ClientRxUnderTest = PowerMockito.spy(s3ClientRx);

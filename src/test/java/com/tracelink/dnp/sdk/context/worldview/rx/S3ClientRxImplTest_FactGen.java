@@ -125,7 +125,8 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
                 shouldFactGenerationFail ? messageClientRxFailingMock : messageClientRxMock,
                 WvFactGenerationConfig.create(false, skipFailingTxInCaseOfErrors),
                 wvAccessControls,
-                contextLogger, moduleContext);
+                contextLogger, moduleContext,
+                cacheAdapterMock);
 
         S3ClientRxImpl clientUnderTest = spy(client);
 

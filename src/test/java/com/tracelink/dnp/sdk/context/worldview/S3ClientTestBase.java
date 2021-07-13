@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.utils.TestUtils;
@@ -20,6 +21,7 @@ import org.junit.rules.TestName;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -96,6 +98,8 @@ public class S3ClientTestBase {
     public static ModuleContext moduleContext;
     public static ContextLogger contextLogger;
     public static AwsClientConfiguration awsClientConfiguration;
+
+    public static S3ClientRxCacheAdapter cacheAdapterMock = Mockito.mock(S3ClientRxCacheAdapter.class);
 
     // bucket names
     public static List<String> allBuckets = List.of(

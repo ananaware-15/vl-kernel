@@ -117,7 +117,8 @@ public class S3ClientRxImplTestAC_Disabled extends S3ClientTestBaseAC {
                 WvFactGenerationConfig.create(false, false),
                 wvAccessControls,
                 contextLogger,
-                moduleContext);
+                moduleContext,
+                cacheAdapterMock);
 
         S3ClientRxImpl clientUnderTest = Mockito.spy(s3ClientRx);
 

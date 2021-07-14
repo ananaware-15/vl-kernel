@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview.js.s3;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsProperty;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import io.vertx.core.json.JsonObject;
@@ -9,6 +10,7 @@ import io.vertx.core.json.JsonObject;
 import java.util.Map;
 import java.util.Optional;
 
+@JsClass(displayName = "S3Options", description = "S3 options")
 public class JsS3Options {
     private Map<String, String> metadataForUnmodeledObject;
     private int maxKeysToList;
@@ -35,7 +37,7 @@ public class JsS3Options {
         return this;
     }
 
-    @JsProperty(type = int.class,
+    @JsProperty(type = Integer.class,
             name = "maxKeysToList",
             description = "The maxKeysToList.")
     @JsonProperty("maxKeysToList")

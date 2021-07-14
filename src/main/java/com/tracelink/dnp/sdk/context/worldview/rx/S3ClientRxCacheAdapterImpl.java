@@ -36,6 +36,16 @@ public class S3ClientRxCacheAdapterImpl implements S3ClientRxCacheAdapter {
     }
 
     @Override
+    public CacheInvalidator getCacheInvalidator() {
+        return cacheInvalidator;
+    }
+
+    @Override
+    public MemcachedClientRx getMemcachedClient() {
+        return memcachedClient;
+    }
+
+    @Override
     public Maybe<JsonObject> getWithLoader(String fullKey, S3ObjectLoader loader, ContextLogger logger) {
         return ((MemcachedClientRxImpl) memcachedClient)
                 .getWithLoader(Set.of(fullKey), loader, logger)

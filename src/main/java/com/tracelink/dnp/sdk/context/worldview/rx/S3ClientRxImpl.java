@@ -383,11 +383,12 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
         String versionId = isVersioningSupported(s3TypeEnum) && Objects.nonNull(s3Options)
                 ? s3Options.getVersionId()
-                : latestVersionGuid;
+                : null;
 
         var action = Maybe.<JsonObject>empty();
         if (cacheAdapter.getGlobalCacheEnabled() && cacheAdapter.getWvCacheConfig().isEnableS3Cache()) {
-            action = cacheAdapter.getWithLoader(getCacheKey(s3TypeEnum, keyRelative, versionId),
+            action = cacheAdapter.getWithLoader(
+                    getCacheKey(s3TypeEnum, keyRelative, Objects.nonNull(versionId) ? versionId : latestVersionGuid),
                     createDataLoader(),
                     contextLogger
             );
@@ -1260,7 +1261,19 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
         CompletableFuture<PutObjectResponse> response =
                 s3AsyncClient.putObject(request, AsyncRequestBody.fromBytes(bytes));
-        return ScheduledRxUtils.singleFromFuture(response);
+        return ScheduledRxUtils.singleFromFuture(response)
+                .doOnSuccess(putObjectResponse -> {
+                    // invalidate the cache entry
+                    // cache key = <fullKey>#<versionId>
+                    String cacheKey = fullKey + "#" + latestVersionGuid;
+                    cacheAdapter.getCacheInvalidator().invalidateOne(cacheAdapter.getMemcachedClient(), cacheKey)
+                            .doOnSuccess(result -> {
+                                contextLogger.debug("S3Cache: Successfully invalidated cache with key = " + cacheKey);
+                            })
+                            .doOnError(ex -> {
+                                contextLogger.debug("S3Cache: Failed to invalidate cache with key = " + cacheKey, ex);
+                            });
+                });
     }
 
 
@@ -1281,6 +1294,24 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         return (isModeledObject
                 ? deleteModeledObjectInternal(s3TypeEnum, keyRelative, versionId)
                 : deleteUnmodeledObjectInternal(s3TypeEnum, keyRelative, versionId))
+                .doOnSuccess(deleteObjectResponse -> {
+                    // invalidate the cache entries
+                    // cache key = <fullKey>#<versionId>
+                    List<String> cacheKeys = new ArrayList<>();
+                    // invalidate cache key of the latest version
+                    cacheKeys.add(generateKey(s3TypeEnum, keyRelative) + "#" + latestVersionGuid);
+                    // invalidate cache key of the versionId that is passed in the args
+                    if (StringUtils.isNotEmpty(versionId)) {
+                        cacheKeys.add(generateKey(s3TypeEnum, keyRelative) + "#" + latestVersionGuid);
+                    }
+                    cacheAdapter.getCacheInvalidator().invalidateMany(cacheAdapter.getMemcachedClient(), cacheKeys)
+                            .doOnComplete(() -> {
+                                contextLogger.debug("S3Cache: Successfully invalidated cache with key = " + cacheKeys);
+                            })
+                            .doOnError(ex -> {
+                                contextLogger.debug("S3Cache: Failed to invalidate cache with key = " + cacheKeys, ex);
+                            });
+                })
                 .doOnError(e -> {
                     contextLogger.debug("Failed to deleted object with key: {}", keyRelative, e);
                 });
@@ -1423,14 +1454,12 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
     private S3ObjectLoader createDataLoader() {
         return new S3ObjectLoader(cacheAdapter.getWvCacheConfig()) {
-
-            ReadResult readResult;
             @Override
             public Single<Map<String, String>> load(Set<String> keys) {
-                contextLogger.debug("DataLoader: getting {} records from db", keys.size());
+                contextLogger.debug("DataLoader: getting {} records from S3", keys.size());
                 return Single.fromCallable(() -> keys.iterator().next())
                         .flatMapMaybe(key -> getModeledObject(key)
-                        .map(s3MetadataAndObject -> Map.of(key, s3MetadataAndObject.toString())))
+                                .map(s3MetadataAndObject -> Map.of(key, s3MetadataAndObject.toString())))
                         .toSingle();
             }
         };

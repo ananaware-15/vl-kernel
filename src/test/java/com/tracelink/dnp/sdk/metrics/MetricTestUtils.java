@@ -8,7 +8,6 @@ import io.micrometer.core.instrument.Timer;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
-
 import org.powermock.api.mockito.PowerMockito;
 
 import java.util.Map;

@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
-import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
@@ -17,20 +16,16 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
-import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.S3MetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
-import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
-import com.tracelink.dnp.sdk.context.worldview.utils.ContextUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
@@ -82,7 +77,6 @@ import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -93,7 +87,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
-import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKeys;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 
 @SuppressWarnings({"unused", "WeakerAccess"})
@@ -383,7 +376,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
         String versionId = isVersioningSupported(s3TypeEnum) && Objects.nonNull(s3Options)
                 ? s3Options.getVersionId()
-                : latestVersionGuid;
+                : LATEST_VERSION_GUID;
 
         var action = Maybe.<JsonObject>empty();
         if (cacheAdapter.getGlobalCacheEnabled() && cacheAdapter.getWvCacheConfig().isEnableS3Cache()) {
@@ -397,21 +390,20 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         return wrapInMetricsMaybe(action, S3MetricsEnum.GET_MODELED_OBJECT);
     }
 
-    private Maybe<JsonObject> getModeledObject(String fullKey) {
+    private Maybe<JsonObject> getModeledObject(String fullKeyWithVersion) {
 
-        var s3PathComponents = getS3ObjectPathComponents(fullKey);
-        var s3TypeEnum = S3TypeEnum.valueOf(s3PathComponents.getLeft());
+        var s3PathComponents = getS3ObjectPathComponents(fullKeyWithVersion);
+        var s3TypeEnum = s3PathComponents.getLeft();
         var keyRelative = s3PathComponents.getMiddle();
-        var versionId = latestVersionGuid.equals(s3PathComponents.getRight()) ? null : s3PathComponents.getRight();
+        var versionId = LATEST_VERSION_GUID.equals(s3PathComponents.getRight()) ? null : s3PathComponents.getRight();
 
-        var action = getObjectMetadata(s3TypeEnum, keyRelative, versionId)
+        return getObjectMetadata(s3TypeEnum, keyRelative, versionId)
                 .filter(metadata -> hasAccess(keyRelative, metadata))
                 .switchIfEmpty(Maybe.empty())
                 .flatMap(metadata -> getModeledObjectInternal(s3TypeEnum, keyRelative, versionId).toMaybe())
                 .onErrorResumeNext(ex -> {
                     return handleExceptionMaybe(ex, s3TypeEnum, keyRelative);
                 });
-        return wrapInMetricsMaybe(action, S3MetricsEnum.GET_MODELED_OBJECT);
     }
 
     /**

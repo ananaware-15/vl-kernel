@@ -57,7 +57,7 @@ public class WvCacheConfig implements DataCacheConfig, QueryCacheConfig {
      */
     public static class Builder {
         private static final String ENABLE_TLDB_DATA_CACHE = "enableTLDBDataCache";
-        private static final String ENABLE_S3_CACHE = "enableS3Cache";
+        private static final String ENABLE_S3_CACHE = "enableS3DataCache";
         private static final String TLDB_DATA_CACHE_TTL = "tldbDataCacheTTL";
         private static final String ENABLE_TLDB_QUERY_CACHE = "enableTLDBQueryCache";
         private static final String TLDB_QUERY_CACHE_TTL = "tldbQueryCacheTTL";

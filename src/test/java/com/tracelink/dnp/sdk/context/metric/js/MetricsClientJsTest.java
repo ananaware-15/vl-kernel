@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 
@@ -13,17 +14,23 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mockito;
+import org.mockito.internal.util.reflection.Whitebox;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 
+import java.util.OptionalInt;
 import java.util.concurrent.TimeUnit;
 
 import io.micrometer.core.instrument.FunctionCounter;
+import io.micrometer.core.instrument.Meter;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.micrometer.backends.BackendRegistries;
@@ -72,12 +79,11 @@ public class MetricsClientJsTest extends JsTestBase {
                 .doOnError(Throwable::printStackTrace)
                 .test()
                 .assertNoErrors();
-        Mockito.verify(handleEventSuccess, Mockito.times(1)).count();
     }
 
     @Test
     public void testCounterWithIncrements() throws InterruptedException {
-        int numIncrements = 5;
+        double numIncrements = 5;
         String testName = "testCounterWithIncrements";
         Single.just(testName)
                 .observeOn(Schedulers.io())
@@ -85,63 +91,53 @@ public class MetricsClientJsTest extends JsTestBase {
                 .flatMap(json -> JsonObject.fromJson(json).toSingle())
                 .map(res -> {
                     assertThat(res.containsKey("count"), is(true));
+                    assertThat(res.getDouble("count"),is(numIncrements));
                     return res;
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
                 .assertNoErrors();
-        Mockito.verify(handleEventSuccess, Mockito.times(1)).count();
-        Mockito.verify(handleEventSuccess, Mockito.times(numIncrements)).increment(1.0d);
     }
 
     @Test
     public void testFunctionalCounter() throws InterruptedException {
-        FunctionCounter counter = metricTestUtils.mockFunctionCounters();
+        double numIncrements = 5;
         String testName = "testFunctionalCounter";
         Single.just(testName)
                 .observeOn(Schedulers.io())
-                .flatMap(ign -> jsEntity.asyncExecute(createGenericEvent(testName)))
+                .flatMap(ign -> jsEntity.asyncExecute(createCounterEvent(testName, numIncrements)))
                 .flatMap(json -> JsonObject.fromJson(json).toSingle())
                 .map(res -> {
                     assertThat(res.containsKey("count"), is(true));
+                    assertThat(res.getDouble("count"), is(numIncrements));
                     return res;
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
                 .assertNoErrors();
-        Mockito.verify(counter, Mockito.times(1)).count();
     }
 
     @Test
     public void testSummary() throws InterruptedException {
         String testName = "testSummary";
+        int[] intArray = new int[]{1,2,3,4,5,6,7,8,9,10};
+        double totalAmount = Arrays.stream(intArray).sum();
+        double count = intArray.length;
+        double mean = totalAmount / count;
+        double max = Arrays.stream(intArray).max().getAsInt();
         Single.just(testName)
                 .observeOn(Schedulers.io())
-                .flatMap(ign -> jsEntity.asyncExecute(createGenericEvent(testName)))
+                .flatMap(ign -> jsEntity.asyncExecute(createEventWithRecords(testName, intArray)))
                 .flatMap(json -> JsonObject.fromJson(json).toSingle())
                 .map(res -> {
-                    assertThat(res.containsKey("summary"), is(true));
-                    return res;
-                })
-                .doOnError(Throwable::printStackTrace)
-                .test()
-                .assertNoErrors();
-        Mockito.verify(distributionSummary, Mockito.times(1)).count();
-        Mockito.verify(distributionSummary, Mockito.times(1)).mean();
-        Mockito.verify(distributionSummary, Mockito.times(1)).max();
-        Mockito.verify(distributionSummary, Mockito.times(1)).totalAmount();
-        Mockito.verify(distributionSummary, Mockito.times(1)).record(1.0d);
-    }
-
-    @Test
-    public void testGauge() throws InterruptedException {
-        String testName = "testGauge";
-        Single.just(testName)
-                .observeOn(Schedulers.io())
-                .flatMap(ign -> jsEntity.asyncExecute(createGenericEvent(testName)))
-                .flatMap(json -> JsonObject.fromJson(json).toSingle())
-                .map(res -> {
-                    assertThat(res.containsKey("gauge"), is(true));
+                    assertThat(res.containsKey("count"), is(true));
+                    assertThat(res.getDouble("count"), is(count));
+                    assertThat(res.containsKey("mean"), is(true));
+                    assertThat(res.getDouble("mean"), is(mean));
+                    assertThat(res.containsKey("totalAmount"), is(true));
+                    assertThat(res.getDouble("totalAmount"), is(totalAmount));
+                    assertThat(res.containsKey("max"), is(true));
+                    assertThat(res.getDouble("max"), is(max));
                     return res;
                 })
                 .doOnError(Throwable::printStackTrace)
@@ -152,23 +148,29 @@ public class MetricsClientJsTest extends JsTestBase {
     @Test
     public void testTimer() throws InterruptedException {
         String testName = "testTimer";
+        int[] intArray = new int[]{1,2,3,4,5,6,7,8,9,10};
+        double totalTime = Arrays.stream(intArray).sum();
+        double count = intArray.length;
+        double mean = totalTime / count;
+        double max = Arrays.stream(intArray).max().getAsInt();
         Single.just(testName)
                 .observeOn(Schedulers.io())
-                .flatMap(ign -> jsEntity.asyncExecute(createGenericEvent(testName)))
+                .flatMap(ign -> jsEntity.asyncExecute(createEventWithRecords(testName, intArray)))
                 .flatMap(json -> JsonObject.fromJson(json).toSingle())
                 .map(res -> {
-                    assertThat(res.containsKey("timer"), is(true));
+                    assertThat(res.containsKey("count"), is(true));
+                    assertThat(res.getDouble("count"), is(count));
+                    assertThat(res.containsKey("mean"), is(true));
+                    assertThat(res.getDouble("mean"), is(mean));
+                    assertThat(res.containsKey("totalTime"), is(true));
+                    assertThat(res.getDouble("totalTime"), is(totalTime));
+                    assertThat(res.containsKey("max"), is(true));
+                    assertThat(res.getDouble("max"), is(max));
                     return res;
                 })
                 .doOnError(Throwable::printStackTrace)
                 .test()
                 .assertNoErrors();
-
-        Mockito.verify(handleEventTimer, Mockito.times(1)).count();
-        Mockito.verify(handleEventTimer, Mockito.times(1)).totalTime(TimeUnit.MILLISECONDS);
-        Mockito.verify(handleEventTimer, Mockito.times(1)).max(TimeUnit.MILLISECONDS);
-        Mockito.verify(handleEventTimer, Mockito.times(1)).mean(TimeUnit.MILLISECONDS);
-        Mockito.verify(handleEventTimer, Mockito.times(1)).record(10,TimeUnit.MILLISECONDS);
     }
 
     private String createGenericEvent(String testName) {
@@ -179,7 +181,16 @@ public class MetricsClientJsTest extends JsTestBase {
         return Json.encode(event).orElse("");
     }
 
-    private String createCounterEvent(String testName, int numIncrements) {
+    private String createEventWithRecords(String testName, int[] intArray) {
+        Map<String, Object> event = Map.of(
+                "testName", testName,
+                "records" , intArray
+        );
+
+        return Json.encode(event).orElse("");
+    }
+
+    private String createCounterEvent(String testName, double numIncrements) {
         Map<String, Object> event = Map.of(
                 "testName", testName,
                 "numIncrements", numIncrements

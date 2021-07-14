@@ -16,8 +16,6 @@ function handleEvent(context, event) {
             return testFunctionalCounter(context, event);
         case 'testSummary':
             return testSummary(context, event);
-        case 'testGauge':
-            return testGauge(context, event);
         case 'testTimer':
             return testTimer(context, event);
         default:
@@ -26,14 +24,14 @@ function handleEvent(context, event) {
 }
 
 function testCounter(context, event) {
-    let counter = context.metric().counter("success");
+    let counter = context.metric().counter("test");
         return {
             'count': counter.count()
         };
 }
 
 function testCounterWithIncrements(context, event) {
-    let counter = context.metric().counter("success");
+    let counter = context.metric().counter("test");
     for (let i = 0; i < event.numIncrements; i++) {
             counter.increment(1)
     }
@@ -43,44 +41,41 @@ function testCounterWithIncrements(context, event) {
 }
 
 function testFunctionalCounter(context, event) {
-    const obj = {
-        'value' : 5
-    }
-    let counter = context.metric().counter("success", obj, o=>o.value);
-        return {
-            'count': counter.count()
-        };
-}
+    const testObj = {
+        'value' : 0,
+        incrementValue: function() {
+            this.value = this.value + 1;
+        }
+    };
 
-function testSummary(context, event) {
-    let summary = context.metric().summary("success");
-    summary.mean()
-    summary.max()
-    summary.totalAmount()
-    summary.record(1)
+    let counter = context.metric().counter("test", testObj, o=>o.value);
+    for (let i = 0; i < event.numIncrements; i++) {
+            testObj.incrementValue()
+    }
     return {
-        'summary': summary.count()
+        'count': counter.count()
     };
 }
 
-function testGauge(context, event) {
-    const obj = {
-        'value' : 5
-    }
-    let gauge = context.metric().gauge("test", obj, o => o.value);
+function testSummary(context, event) {
+    let summary = context.metric().summary("test");
+    event.records.forEach(element => summary.record(element))
+
     return {
-        'gauge': gauge.value
+        'count': summary.count(),
+        'mean': summary.mean(),
+        'max': summary.max(),
+        'totalAmount': summary.totalAmount(),
     };
 }
 
 function testTimer(context, event) {
-    let timer = context.metric().timer("handleEvent");
-    timer.record(10)
-    timer.totalTime()
-    timer.mean()
-    timer.max()
-
+    let timer = context.metric().timer("test");
+        event.records.forEach(element => timer.record(element))
     return {
-        'timer': timer.count()
+        'count' : timer.count(),
+        'totalTime' : timer.totalTime(),
+        'mean' : timer.mean(),
+        'max' : timer.max()
     };
 }

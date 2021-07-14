@@ -165,7 +165,7 @@ public class CoreHeadersJs implements CoreHeaders {
     @JsFunction(description = "The process network memberships",
             parameters = {},
             returnType = @JsReturnType(type = TLCollectionImpl.class,
-                    genericType = TLCollectionImpl.class,
+                    genericType = ProcessNetworkMembershipImpl.class,
                     description = "The ProcessNetworkMembershipImpl network memberships"))
     @Override
     @HostAccess.Export

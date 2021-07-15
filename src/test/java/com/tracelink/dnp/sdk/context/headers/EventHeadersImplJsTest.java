@@ -18,7 +18,7 @@ import com.tracelink.dnp.sdk.context.headers.membership.accessrole.AccessRoleImp
 import com.tracelink.dnp.sdk.context.headers.membership.accessrole.PermissionImpl;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.models.HelloRequest;
-import com.tracelink.dnp.sdk.utils.TLCollectionImpl;
+import com.tracelink.dnp.sdk.models.TLCollectionImpl;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;

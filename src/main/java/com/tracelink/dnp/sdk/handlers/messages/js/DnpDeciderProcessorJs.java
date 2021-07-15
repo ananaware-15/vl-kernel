@@ -59,8 +59,6 @@ public class DnpDeciderProcessorJs extends DnpBaseDeciderProcessor implements Dn
     protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermidateMessage mpfIntermidateMessage) {
         return verifyPolicy(moduleConfig, getName(), defaultLogger,
                 mpfIntermidateMessage, mpfIntermidateMessage.getPayload())
-                .filter(val -> val)
-                .switchIfEmpty(Single.error(new ForbiddenException("Unauthorized to execute the action")))
                 .flatMap(x -> getHandlerArguments(mpfIntermidateMessage))
                 .flatMap(handlerArgs -> messageHandler.processMessage(
                         handlerArgs.getLeft(),

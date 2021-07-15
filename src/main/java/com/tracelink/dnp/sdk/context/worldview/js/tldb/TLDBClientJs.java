@@ -607,7 +607,8 @@ public class TLDBClientJs {
                             description = "The record Id."
                     ),
                     @JsParameter(
-                            type = Set.class,
+                            type = String.class,
+                            isArray = true,
                             name = "schemaIds",
                             description = "Schema ids of the documents."
                     ),
@@ -642,7 +643,8 @@ public class TLDBClientJs {
                             description = "The record Id."
                     ),
                     @JsParameter(
-                            type = Set.class,
+                            type = String.class,
+                            isArray = true,
                             name = "schemaIds",
                             description = "Schema ids of the documents."
                     ),
@@ -681,7 +683,8 @@ public class TLDBClientJs {
                             description = "The record Id."
                     ),
                     @JsParameter(
-                            type = Set.class,
+                            type = String.class,
+                            isArray = true,
                             name = "schemaIds",
                             description = "Schema ids of the documents."
                     ),

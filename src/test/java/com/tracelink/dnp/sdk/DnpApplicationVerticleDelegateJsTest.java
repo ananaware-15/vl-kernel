@@ -143,11 +143,6 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
     public void beforeEach() throws Exception {
         super.beforeEach();
 
-        Counter tldbCounter = PowerMockito.mock(Counter.class);
-        Timer tldbTimer = PowerMockito.mock(Timer.class);
-        metricTestUtils.addCounter(tldbCounter, "_COUNTER");
-        metricTestUtils.addTimer(tldbTimer, "_TIMER");
-
         List<Class<? extends Annotation>> allowAccess = Collections.singletonList(HostExport.class);
         Whitebox.setInternalState(ContextPoolConductor.class, "ALLOW_ACCESS", allowAccess);
 

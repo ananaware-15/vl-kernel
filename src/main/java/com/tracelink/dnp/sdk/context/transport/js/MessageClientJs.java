@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.transport.js;
 
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
@@ -14,6 +15,7 @@ import org.graalvm.polyglot.Value;
 
 import java.util.concurrent.TimeUnit;
 
+@JsClass(displayName = "MessageClient")
 public class MessageClientJs {
 
     private final MessageClientRx delegate;

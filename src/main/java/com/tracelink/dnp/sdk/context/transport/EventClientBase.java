@@ -32,9 +32,7 @@ import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.redisclient.exception.KeyNotFoundException;
-import com.tracelink.redisclient.exception.TLRedisClientException;
 import io.reactivex.Flowable;
-import io.reactivex.MaybeSource;
 import io.reactivex.Single;
 import io.reactivex.functions.BiFunction;
 import io.reactivex.functions.Function;
@@ -499,7 +497,7 @@ public class EventClientBase {
                 .doOnSuccess(resp -> logger.debug("Retrieved TL Region from NOS: " + resp.getTlRegion()))
                 .flatMap(this::checkIfCurrentRegion)
                 .map(NetworkAdministrationGetTlRegionResponseV1::getTlRegion)
-                .map(EventUtils::prependFwdPrefix)
+                .map(EventUtils::formatFwdPrefix)
                 .map(prefix -> Pair.of(headerV2, prefix))
                 .doOnError(ex -> logger.debug(
                         "Failed to retrieve TL Region from NOS, will look for routes locally.", ex));

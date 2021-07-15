@@ -191,7 +191,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
                     })
                     // Check AWS Region -> TL Region mapping table to find associated TL Region
                     .flatMap(awsRegion -> redisClient.rxGetHashFieldValue(REDIS_REGION_MAPPINGS_HASH, awsRegion))
-                    .map(EventUtils::prependFwdPrefix)
+                    .map(EventUtils::formatFwdPrefix)
                     .map(prefix -> Pair.of(headerV2, prefix))
                     .doOnError(ex -> logger.debug("Separate AWS Region/TL Region not found in Redis.", ex));
         }
@@ -292,7 +292,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
                                         + DEFAULT_OLYMPUS_ENV);
                                 olympusEnv = DEFAULT_OLYMPUS_ENV;
                             }
-                            return Pair.of(headerV2, EventUtils.prependFwdPrefix(olympusEnv));
+                            return Pair.of(headerV2, EventUtils.formatFwdPrefix(olympusEnv));
                         } else {
                             throw new KeyNotFoundException(appName);
                         }

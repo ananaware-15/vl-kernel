@@ -520,8 +520,8 @@ public class EventUtils {
      * @param suffix - suffix
      * @return Forwarding event prefix
      */
-    public static String prependFwdPrefix(String suffix) {
-        return FORWARD_EVENT_PREFIX + suffix;
+    public static String formatFwdPrefix(String suffix) {
+        return FORWARD_EVENT_PREFIX + suffix + ":";
     }
 
     private Maybe<TLAuthzClient> createTLAuthzClient(ContextLogger contextLogger) {

@@ -6,13 +6,11 @@ import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Maybe;
 
-public interface S3ClientRxCacheAdapter {
+public interface S3ClientRxCacheAdapter extends CacheAdapter {
 
     static S3ClientRxCacheAdapterImpl.Builder builder() {
         return new S3ClientRxCacheAdapterImpl.Builder();
     }
-
-    WvCacheConfig getWvCacheConfig();
 
     boolean getGlobalCacheEnabled();
 

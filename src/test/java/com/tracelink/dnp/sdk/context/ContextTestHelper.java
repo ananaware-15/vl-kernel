@@ -113,18 +113,6 @@ public class ContextTestHelper {
     @Mock
     protected VaultClient vaultClient;
 
-    @Mock
-    protected Counter handleEventSuccess;
-
-    @Mock
-    protected Counter handleEventFailed;
-
-    @Mock
-    protected Timer handleEventTimer;
-
-    @Mock
-    protected Timer processEvent;
-
     @Before
     public void beforeEach() throws Exception {
         System.setProperty("local", "true");
@@ -150,6 +138,7 @@ public class ContextTestHelper {
         }).when(vertx).runOnContext(any());
 
         TestUtils.setupThreading();
+        MetricTestUtils.setupRegistry();
 
         mockAWSClient();
         mockAWSClientRx();
@@ -171,16 +160,6 @@ public class ContextTestHelper {
         when(vertx.eventBus()).thenReturn(eventBus);
 
         header = createRequestHeader("foo:foo-bar:v1");
-        handleEventSuccess = PowerMockito.mock(Counter.class);
-        handleEventFailed = PowerMockito.mock(Counter.class);
-        handleEventTimer = PowerMockito.mock(Timer.class);
-        processEvent = PowerMockito.mock(Timer.class);
-
-        metricTestUtils = new MetricTestUtils();
-        metricTestUtils.addCounter(handleEventSuccess, "success");
-        metricTestUtils.addCounter(handleEventFailed, "failed");
-        metricTestUtils.addTimer(handleEventTimer, "handleEvent");
-        metricTestUtils.addTimer(processEvent, "processEvent");
         MPFTestBaseHelper.initMocks();
     }
 

@@ -3,13 +3,17 @@ package com.tracelink.dnp.sdk.context.headers.membership.accessrole;
 import com.tracelink.dnp.api.context.headers.membership.accessrole.AccessRole;
 import com.tracelink.dnp.api.context.headers.membership.accessrole.Permission;
 import com.tracelink.dnp.api.util.TLCollection;
-import com.tracelink.dnp.sdk.utils.TLCollectionImpl;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
+import com.tracelink.dnp.sdk.annotations.js.JsFunction;
+import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
+import com.tracelink.dnp.sdk.models.TLCollectionImpl;
 import org.graalvm.polyglot.HostAccess;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
+@JsClass(displayName = "AccessRole", description = "Access role information")
 public class AccessRoleImpl implements AccessRole {
 
     private String id;
@@ -33,6 +37,9 @@ public class AccessRoleImpl implements AccessRole {
     }
 
     @Override
+    @JsFunction(description = "Get the role ID",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Role ID"))
     @HostAccess.Export
     public String id() {
         return id;
@@ -48,6 +55,9 @@ public class AccessRoleImpl implements AccessRole {
     }
 
     @Override
+    @JsFunction(description = "Get the role name",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Role name"))
     @HostAccess.Export
     public String name() {
         return name;
@@ -63,6 +73,9 @@ public class AccessRoleImpl implements AccessRole {
     }
 
     @Override
+    @JsFunction(description = "Get the Network Node ID associated with the role",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Network Node ID"))
     @HostAccess.Export
     public String networkNodeId() {
         return networkNodeId;
@@ -78,6 +91,11 @@ public class AccessRoleImpl implements AccessRole {
     }
 
     @Override
+    @JsFunction(description = "Get the role permissions",
+            parameters = {},
+            returnType = @JsReturnType(type = TLCollectionImpl.class,
+                    genericType = PermissionImpl.class,
+                    description = "Role permissions"))
     @HostAccess.Export
     public TLCollection<Permission> permissions() {
         return permissions;

@@ -55,7 +55,8 @@ public class TLDBWorkflowHelper {
     private static final String SCHEMA_ID = "schemaId";
     private static final String SCHEMA_CONNECTOR = "#";
     private static final String TRANSITION_MESSAGE = "workflow-manager:workflow-transition:v1";
-    private static final String CACHE_REBUILD_MESSAGE = "workflow-manager:rebuildCacheMessage:v1";
+    private static final String WORKFLOW_VERSION_CACHE_REBUILD_MESSAGE = "environment-manager:"
+            + "rebuildWorkflowVersionCacheMessage:v1";
     private static final String DOCUMENT_NOT_FOUND = "Document not found: ";
     private static final String KEY_NOT_FOUND = "Key not found";
     private static final String BEGIN_STATE = "Begin";
@@ -425,7 +426,7 @@ public class TLDBWorkflowHelper {
                         context.log().error("Failed to get workflow version for: " + workflowVersionKey
                                 + " Suspending workflow processing while cache is rebuilt");
                         return context.transport().messages()
-                                .publishFact(CACHE_REBUILD_MESSAGE,
+                                .publishFact(WORKFLOW_VERSION_CACHE_REBUILD_MESSAGE,
                                         buildCacheRebuildMessage(
                                                 com.tracelink.dnp.pojos.workflowmanager.rebuildcachemessagev1.Data
                                                         .RebuildType.WORKFLOW_VERSION))

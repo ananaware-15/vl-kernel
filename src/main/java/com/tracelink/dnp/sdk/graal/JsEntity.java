@@ -60,7 +60,6 @@ public class JsEntity {
         boolean requiresReload = false;
         if (sourceCode.getFiles().contains(name)) {
             reloadSourceFile();
-            sourceCode.setRefresh(true);
             requiresReload = true;
         }
 

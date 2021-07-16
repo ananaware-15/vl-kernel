@@ -2,12 +2,8 @@ package com.tracelink.dnp.sdk.graal;
 
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.sdk.utils.JsUtils;
-import com.tracelink.dnp.utils.functional.Try;
-import org.apache.commons.codec.binary.Hex;
 import org.graalvm.polyglot.Source;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.Objects;
 import java.util.Set;
 

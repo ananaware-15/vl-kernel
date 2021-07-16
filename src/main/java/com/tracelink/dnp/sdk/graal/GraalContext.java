@@ -115,16 +115,16 @@ public class GraalContext implements Closeable {
     }
 
     private static class CacheEntry {
-        private final GraalSource source;
+        private final String id;
         private final Value value;
 
         public CacheEntry(GraalSource source, Value value) {
-            this.source = source;
+            this.id = source.getId();
             this.value = value;
         }
 
         String getId() {
-            return source.getId();
+            return id;
         }
     }
 }

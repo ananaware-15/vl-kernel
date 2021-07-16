@@ -174,26 +174,32 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
             // Check home region routing table first to find home AWS Region of company
             return redisClient.rxGetHashFieldValue(REDIS_HOME_REGION_ROUTING_HASH, ownerId)
                     .observeOn(Schedulers.io())
-                    .map(awsRegion -> {
-                        String currentRegion = (String) moduleContext.getConfigMap().get(REGION_CONFIG_KEY);
-                        if (StringUtils.isEmpty(currentRegion)) {
+                    // Check TL Region -> AWS Region mapping table to find associated AWS Region
+                    .flatMap(tlRegion -> redisClient.rxGetHashFieldValue(REDIS_REGION_MAPPINGS_HASH, tlRegion)
+                            .doOnError(ex -> logger.warn(
+                                    "Failed to find AWS Region associated with TL Region " + tlRegion, ex))
+                            .map(awsRegion -> Pair.of(tlRegion, awsRegion)))
+                    .map(tlRegionAndAwsRegion -> {
+                        String tlRegion = tlRegionAndAwsRegion.getLeft();
+                        String awsRegion = tlRegionAndAwsRegion.getRight();
+                        String currentAwsRegion = (String) moduleContext.getConfigMap().get(REGION_CONFIG_KEY);
+
+                        if (StringUtils.isEmpty(currentAwsRegion)) {
                             logger.warn("App config for AWS Region not found, defaulting to " + DEFAULT_REGION);
-                            currentRegion = DEFAULT_REGION;
+                            currentAwsRegion = DEFAULT_REGION;
                         }
-                        if (currentRegion.equals(awsRegion)) {
+                        if (currentAwsRegion.equals(awsRegion)) {
                             String message =
                                     "Company is homed in current region, moving on to check for local event routes.";
                             logger.debug(message);
                             throw new NotFoundException(message);
                         } else {
-                            return awsRegion;
+                             return tlRegion;
                         }
                     })
-                    // Check AWS Region -> TL Region mapping table to find associated TL Region
-                    .flatMap(awsRegion -> redisClient.rxGetHashFieldValue(REDIS_REGION_MAPPINGS_HASH, awsRegion))
                     .map(EventUtils::formatFwdPrefix)
                     .map(prefix -> Pair.of(headerV2, prefix))
-                    .doOnError(ex -> logger.debug("Separate AWS Region/TL Region not found in Redis.", ex));
+                    .doOnError(ex -> logger.debug("Failed to resolve TL Region prefix.", ex));
         }
     }
 

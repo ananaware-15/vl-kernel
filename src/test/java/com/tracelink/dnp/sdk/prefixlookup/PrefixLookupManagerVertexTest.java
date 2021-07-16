@@ -28,7 +28,10 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -190,14 +193,15 @@ public class PrefixLookupManagerVertexTest {
         HeaderContextV2 headerCtx = new HeaderContextV2().withOwnerId(NON_PROMETHEUS_OWNER_ID);
         HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2().withContext(headerCtx);
 
-        redisClient.rxSetHashWithKeyValue(REDIS_HOME_REGION_ROUTING_HASH, NON_PROMETHEUS_OWNER_ID, AWS_EU_CENTRAL_1)
+        redisClient.rxSetHashWithKeyValue(REDIS_HOME_REGION_ROUTING_HASH, NON_PROMETHEUS_OWNER_ID, TL_EU_REGION)
                 .flatMap(ign -> redisClient.rxSetHashWithKeyValue(
-                        REDIS_REGION_MAPPINGS_HASH, AWS_EU_CENTRAL_1, TL_EU_REGION))
+                        REDIS_REGION_MAPPINGS_HASH, TL_EU_REGION, AWS_EU_CENTRAL_1))
                 .flatMap(ign -> prefixLookupManager.resolveTlRegionPrefixViaRedis(header, contextLogger))
                 .test()
                 .await()
                 .assertNoErrors()
-                .assertValue(headerAndPrefix -> (FWD_EVENT_PREFIX + TL_EU_REGION).equals(headerAndPrefix.getRight()));
+                .assertValue(headerAndPrefix ->
+                        (FWD_EVENT_PREFIX + TL_EU_REGION + ":").equals(headerAndPrefix.getRight()));
     }
 
     @Test
@@ -215,9 +219,9 @@ public class PrefixLookupManagerVertexTest {
         HeaderContextV2 headerCtx = new HeaderContextV2().withOwnerId(NON_PROMETHEUS_OWNER_ID);
         HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2().withContext(headerCtx);
 
-        redisClient.rxSetHashWithKeyValue(REDIS_HOME_REGION_ROUTING_HASH, NON_PROMETHEUS_OWNER_ID, AWS_US_EAST_1)
+        redisClient.rxSetHashWithKeyValue(REDIS_HOME_REGION_ROUTING_HASH, NON_PROMETHEUS_OWNER_ID, TL_US_REGION)
                 .flatMap(ign -> redisClient.rxSetHashWithKeyValue(
-                        REDIS_REGION_MAPPINGS_HASH, AWS_US_EAST_1, TL_US_REGION))
+                        REDIS_REGION_MAPPINGS_HASH, TL_US_REGION, AWS_US_EAST_1))
                 .flatMap(ign -> prefixLookupManager.resolveTlRegionPrefixViaRedis(header, contextLogger))
                 .test()
                 .await()
@@ -239,35 +243,13 @@ public class PrefixLookupManagerVertexTest {
         HeaderContextV2 headerCtx = new HeaderContextV2().withOwnerId(PROMETHEUS_OWNER_ID);
         HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2().withContext(headerCtx);
 
-        redisClient.rxSetHashWithKeyValue(REDIS_HOME_REGION_ROUTING_HASH, NON_PROMETHEUS_OWNER_ID, AWS_EU_CENTRAL_1)
+        redisClient.rxSetHashWithKeyValue(REDIS_HOME_REGION_ROUTING_HASH, NON_PROMETHEUS_OWNER_ID, TL_EU_REGION)
                 .flatMap(ign -> redisClient.rxSetHashWithKeyValue(
-                        REDIS_REGION_MAPPINGS_HASH, AWS_EU_CENTRAL_1, TL_EU_REGION))
+                        REDIS_REGION_MAPPINGS_HASH, TL_EU_REGION, AWS_EU_CENTRAL_1))
                 .flatMap(ign -> prefixLookupManager.resolveTlRegionPrefixViaRedis(header, contextLogger))
                 .test()
                 .await()
                 .assertError(ex -> ex instanceof NotFoundException);
-    }
-
-    @Test
-    public void testResolveTlRegionPrefixViaRedis_AwsRegionNotFound() throws Exception {
-        TLRedisClient redisClient = TLRedisClientVertxImpl.builder(vertx)
-                .withHost(SERVERADDR)
-                .withPort(PORT)
-                .withDatabase(1)
-                .build()
-                .rxInit()
-                .blockingGet();
-
-        redisClient.rxFlushDb().test().assertNoErrors();
-
-        HeaderContextV2 headerCtx = new HeaderContextV2().withOwnerId(NON_PROMETHEUS_OWNER_ID);
-        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2().withContext(headerCtx);
-
-        redisClient.rxSetHashWithKeyValue(REDIS_REGION_MAPPINGS_HASH, AWS_EU_CENTRAL_1, TL_EU_REGION)
-                .flatMap(ign -> prefixLookupManager.resolveTlRegionPrefixViaRedis(header, contextLogger))
-                .test()
-                .await()
-                .assertError(ex -> ex instanceof KeyNotFoundException);
     }
 
     @Test
@@ -285,7 +267,29 @@ public class PrefixLookupManagerVertexTest {
         HeaderContextV2 headerCtx = new HeaderContextV2().withOwnerId(NON_PROMETHEUS_OWNER_ID);
         HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2().withContext(headerCtx);
 
-        redisClient.rxSetHashWithKeyValue(REDIS_HOME_REGION_ROUTING_HASH, NON_PROMETHEUS_OWNER_ID, AWS_EU_CENTRAL_1)
+        redisClient.rxSetHashWithKeyValue(REDIS_REGION_MAPPINGS_HASH, TL_EU_REGION, AWS_EU_CENTRAL_1)
+                .flatMap(ign -> prefixLookupManager.resolveTlRegionPrefixViaRedis(header, contextLogger))
+                .test()
+                .await()
+                .assertError(ex -> ex instanceof KeyNotFoundException);
+    }
+
+    @Test
+    public void testResolveTlRegionPrefixViaRedis_AwsRegionNotFound() throws Exception {
+        TLRedisClient redisClient = TLRedisClientVertxImpl.builder(vertx)
+                .withHost(SERVERADDR)
+                .withPort(PORT)
+                .withDatabase(1)
+                .build()
+                .rxInit()
+                .blockingGet();
+
+        redisClient.rxFlushDb().test().assertNoErrors();
+
+        HeaderContextV2 headerCtx = new HeaderContextV2().withOwnerId(NON_PROMETHEUS_OWNER_ID);
+        HeadersInternalRequestHeaderV2 header = new HeadersInternalRequestHeaderV2().withContext(headerCtx);
+
+        redisClient.rxSetHashWithKeyValue(REDIS_HOME_REGION_ROUTING_HASH, NON_PROMETHEUS_OWNER_ID, TL_EU_REGION)
                 .flatMap(ign -> prefixLookupManager.resolveTlRegionPrefixViaRedis(header, contextLogger))
                 .test()
                 .await()
@@ -317,7 +321,7 @@ public class PrefixLookupManagerVertexTest {
                 .await()
                 .assertNoErrors()
                 .assertValue(headerAndPrefix ->
-                        (FWD_EVENT_PREFIX + OLYMPUS_ENV_NAME).equals(headerAndPrefix.getRight()));
+                        (FWD_EVENT_PREFIX + OLYMPUS_ENV_NAME + ":").equals(headerAndPrefix.getRight()));
     }
 
     @Test

@@ -13,6 +13,11 @@ public class TLKafkaListClusterSetRedis {
     private static final String REDIS_KAFKA_SUB_KEY = "bootstrapserveraddress";
     private static final Long KAFKA_LIST_CLUSTER_POLLING_TIME = 600000L;
 
+    /**
+     * Function for listing kafka clusters on periodic poller and storing the updates in redis
+     * @param vertx Vertx instance
+     * @param logger ContextLogger
+     */
     public void startKafkaListClusterPoller(Vertx vertx, ContextLogger logger) {
         TLRedisClientVertxImpl
                 .builder(vertx)

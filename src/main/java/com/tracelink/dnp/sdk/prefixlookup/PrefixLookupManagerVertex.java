@@ -194,7 +194,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
                             logger.debug(message);
                             throw new NotFoundException(message);
                         } else {
-                             return tlRegion;
+                            return tlRegion;
                         }
                     })
                     .map(EventUtils::formatFwdPrefix)

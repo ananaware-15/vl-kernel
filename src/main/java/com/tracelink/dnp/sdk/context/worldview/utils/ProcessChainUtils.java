@@ -199,7 +199,7 @@ public class ProcessChainUtils {
             return JsonUtils.toJsonString(objectNode);
         }).getOrElseGet(e -> {
             // exception will be trigger in rx chain
-            contextLogger.error("TLDBClientRxImpl: injectId and ownerId failed.");
+            contextLogger.error("TLDBClientRxImpl: injectId and ownerId failed.", e);
             return null;
         });
     }
@@ -233,7 +233,7 @@ public class ProcessChainUtils {
             return modifiedJson;
         }).getOrElseGet(e -> {
             // exception will be trigger in rx chain
-            contextLogger.error("TLDBClientRxImpl: injectId and ownerId failed.");
+            contextLogger.error("TLDBClientRxImpl: injectId and ownerId failed.", e);
             return null;
         });
     }
@@ -278,7 +278,7 @@ public class ProcessChainUtils {
             return tldbWriteBatch;
         }).getOrElseGet(e -> {
             // exception will be trigger in rx chain
-            contextLogger.error("TLDBClientRxImpl: injectId and ownerId failed.");
+            contextLogger.error("TLDBClientRxImpl: injectId and ownerId failed.", e);
             return null;
         });
     }

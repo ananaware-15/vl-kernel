@@ -4,16 +4,20 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
+import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.util.Guid;
 import com.tracelink.wv.common.util.json.JsonAttributes;
+import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.businessRule.BusinessRuleValidatorManager;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.util.json.JsonUtils;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 public class ProcessChainUtils {
     public static final String DATAMESH_FACT_MESSAGE_TYPE = "datamesh-pipeline-manager:datamesh-fact-messageType:v1";
@@ -168,6 +172,115 @@ public class ProcessChainUtils {
         } else {
             return jsonNode.get("data");
         }
+    }
+
+    /**
+     * inject ownerId and id into payload if missing
+     * @param json - json payload
+     * @param ownerId - ownerId from request
+     * @param contextLogger - logger
+     * @return - modified json
+     */
+    public static String injectIdAndOwnerId(String json, String ownerId, ContextLogger contextLogger) {
+        return Try.of(() -> {
+            JsonNode jsonNode = convertToJsonNode(json);
+            ObjectNode objectNode = (ObjectNode) jsonNode;
+            if (ownerId != null) {
+                objectNode.put(JsonAttributes.OWNER_ID, ownerId);
+            } else {
+                objectNode.remove(JsonAttributes.OWNER_ID);
+            }
+
+            JsonNode idNode = jsonNode.get(JsonAttributes.ID);
+            if (idNode == null) {
+                String id = Guid.type1();
+                objectNode.put(JsonAttributes.ID, id);
+            }
+            return JsonUtils.toJsonString(objectNode);
+        }).getOrElseGet(e -> {
+            // exception will be trigger in rx chain
+            contextLogger.error("TLDBClientRxImpl: injectId and ownerId failed.");
+            return null;
+        });
+    }
+
+    /**
+     * inject ownerId and id into payloads if missing
+     * @param jsons - json payloads
+     * @param ownerId - ownerId from request
+     * @param contextLogger - logger
+     * @return - modified jsons
+     */
+    public static List<String> injectIdAndOwnerId(List<String> jsons, String ownerId, ContextLogger contextLogger) {
+        return Try.of(() -> {
+            List<JsonNode> jsonNodes = convertToJsonNode(jsons);
+            List<String> modifiedJson = new ArrayList<>();
+            for (JsonNode jsonNode : jsonNodes) {
+                ObjectNode objectNode = (ObjectNode) jsonNode;
+                if (ownerId != null) {
+                    objectNode.put(JsonAttributes.OWNER_ID, ownerId);
+                } else {
+                    objectNode.remove(JsonAttributes.OWNER_ID);
+                }
+
+                JsonNode idNode = jsonNode.get(JsonAttributes.ID);
+                if (idNode == null) {
+                    String id = Guid.type1();
+                    objectNode.put(JsonAttributes.ID, id);
+                }
+                modifiedJson.add(JsonUtils.toJsonString(objectNode));
+            }
+            return modifiedJson;
+        }).getOrElseGet(e -> {
+            // exception will be trigger in rx chain
+            contextLogger.error("TLDBClientRxImpl: injectId and ownerId failed.");
+            return null;
+        });
+    }
+
+    /**
+     * inject id and ownerId to write batch
+     * @param batch - write batch
+     * @param ownerId - ownerId from request
+     * @param contextLogger - logger
+     * @return WriteBatchImpl
+     */
+    public static WriteBatchImpl injectIdAndOwnerIdToBatch(WriteBatch batch, String ownerId,
+                                                         ContextLogger contextLogger) {
+
+        return Try.of(() -> {
+            WriteBatchImpl tldbWriteBatch = (WriteBatchImpl) batch;
+            Map<FactGenerator.Action, List<String>> map = tldbWriteBatch.getJsonMap();
+            for (FactGenerator.Action action : map.keySet()) {
+                if (action.equals(FactGenerator.Action.DELETE)) {
+                    continue;
+                }
+                List<String> jsons = map.get(action);
+                List<JsonNode> jsonNodes = convertToJsonNode(jsons);
+                List<String> modifiedJson = new ArrayList<>();
+                for (JsonNode jsonNode : jsonNodes) {
+                    ObjectNode objectNode = (ObjectNode) jsonNode;
+                    if (ownerId != null) {
+                        objectNode.put(JsonAttributes.OWNER_ID, ownerId);
+                    } else {
+                        objectNode.remove(JsonAttributes.OWNER_ID);
+                    }
+
+                    JsonNode idNode = jsonNode.get(JsonAttributes.ID);
+                    if (idNode == null) {
+                        String id = Guid.type1();
+                        objectNode.put(JsonAttributes.ID, id);
+                    }
+                    modifiedJson.add(JsonUtils.toJsonString(objectNode));
+                }
+                map.put(action, modifiedJson);
+            }
+            return tldbWriteBatch;
+        }).getOrElseGet(e -> {
+            // exception will be trigger in rx chain
+            contextLogger.error("TLDBClientRxImpl: injectId and ownerId failed.");
+            return null;
+        });
     }
 }
 

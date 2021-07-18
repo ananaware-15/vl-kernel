@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxCacheAdapter;
+import com.tracelink.dnp.sdk.context.worldview.rx.WvCacheConfig;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.utils.TestUtils;
@@ -15,7 +16,6 @@ import io.vertx.reactivex.core.Vertx;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.ClassRule;
-import org.junit.Ignore;
 import org.junit.Rule;
 import org.junit.rules.TestName;
 import org.junit.runner.RunWith;
@@ -57,7 +57,7 @@ import static org.testcontainers.containers.localstack.LocalStackContainer.Servi
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*",
         "javax.management.*", "javax.net.ssl.*", "javax.crypto.*"})
 @PrepareForTest({Schedulers.class})
-@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
+//@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 public class S3ClientTestBase {
 
     // comment the below if running localstack container locally to run unit tests locally
@@ -65,10 +65,10 @@ public class S3ClientTestBase {
     public static LocalStackContainer localstack = new LocalStackContainer()
             .withServices(S3);
 
-    private static URI awsEndpointOverride = localstack.getEndpointOverride(S3);
-    private static String awsRegion = localstack.getRegion();
-    private static String accessKey = localstack.getAccessKey();
-    private static String secretKey = localstack.getSecretKey();
+    private static URI awsEndpointOverride;
+    private static String awsRegion;
+    private static String accessKey;
+    private static String secretKey;
 
     // uncomment the below (lines 73-76) if running localstack container locally
     // By default it runs on port 4566. If not, update the port accordingly.
@@ -92,14 +92,15 @@ public class S3ClientTestBase {
     public static final String FROM_METHOD = "fromMethod";
     public static final boolean IS_MOCK = true;
 
-    public static final Vertx vertx = mock(Vertx.class);
+    public static Vertx vertx = Vertx.vertx();;
 
     // these are used by each s3 client
     public static ModuleContext moduleContext;
     public static ContextLogger contextLogger;
     public static AwsClientConfiguration awsClientConfiguration;
 
-    public static S3ClientRxCacheAdapter cacheAdapterMock = Mockito.mock(S3ClientRxCacheAdapter.class);
+    public static S3ClientRxCacheAdapter cacheAdapterMock;
+    public static WvCacheConfig wvCacheConfigMock;
 
     // bucket names
     public static List<String> allBuckets = List.of(
@@ -133,9 +134,21 @@ public class S3ClientTestBase {
         System.out.println(format("**** Begin Test %s", S3ClientTestBase.class.getSimpleName()));
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
+
+        awsEndpointOverride = localstack.getEndpointOverride(S3);
+        awsRegion = localstack.getRegion();
+        accessKey = localstack.getAccessKey();
+        secretKey = localstack.getSecretKey();
+
         AwsCredentialsProvider awsCredsProvider = StaticCredentialsProvider.create(AwsBasicCredentials.create(
                 accessKey, secretKey
         ));
+
+        cacheAdapterMock = Mockito.mock(S3ClientRxCacheAdapter.class);
+        wvCacheConfigMock = Mockito.mock(WvCacheConfig.class);
+        Mockito.when(cacheAdapterMock.getGlobalCacheEnabled()).thenReturn(false);
+        Mockito.when(cacheAdapterMock.getWvCacheConfig()).thenReturn(wvCacheConfigMock);
+        Mockito.when(wvCacheConfigMock.isEnableS3DataCache()).thenReturn(false);
 
         //create an asynchronous AWS S3 Client that talks to LocalStack instance
         awsAsyncS3Client = S3AsyncClient

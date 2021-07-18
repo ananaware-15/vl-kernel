@@ -13,7 +13,7 @@ public class WvCacheConfig implements DataCacheConfig, QueryCacheConfig {
     private Integer tldbDataCacheTTL = 86400;
     private boolean enableTLDBQueryCache = true;
     private Integer tldbQueryCacheTTL = 86400;
-    private boolean enableS3Cache = true;
+    private boolean enableS3DataCache = true;
 
     private WvCacheConfig(Builder builder) {
         enableTLDBDataCache = builder.enableTLDBDataCache;
@@ -21,7 +21,7 @@ public class WvCacheConfig implements DataCacheConfig, QueryCacheConfig {
         enableTLDBQueryCache = builder.enableTLDBQueryCache;
         tldbQueryCacheTTL = builder.tldbQueryCacheTTL;
         cacheTestMode = builder.cacheTestMode;
-        enableS3Cache = builder.enableS3Cache;
+        enableS3DataCache = builder.enableS3Cache;
     }
 
     public boolean isCacheTestMode() {
@@ -44,8 +44,8 @@ public class WvCacheConfig implements DataCacheConfig, QueryCacheConfig {
         return tldbQueryCacheTTL;
     }
 
-    public boolean isEnableS3Cache() {
-        return enableS3Cache;
+    public boolean isEnableS3DataCache() {
+        return enableS3DataCache;
     }
 
     public static Builder builder() {

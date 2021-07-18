@@ -375,11 +375,12 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         }
 
         String versionId = isVersioningSupported(s3TypeEnum) && Objects.nonNull(s3Options)
+                && s3Options.getVersionId() != null
                 ? s3Options.getVersionId()
                 : LATEST_VERSION_GUID;
 
         var action = Maybe.<JsonObject>empty();
-        if (cacheAdapter.getGlobalCacheEnabled() && cacheAdapter.getWvCacheConfig().isEnableS3Cache()) {
+        if (cacheAdapter.getGlobalCacheEnabled() && cacheAdapter.getWvCacheConfig().isEnableS3DataCache()) {
             action = cacheAdapter.getWithLoader(getCacheKey(s3TypeEnum, keyRelative, versionId),
                     createDataLoader(),
                     contextLogger
@@ -1415,8 +1416,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
     private S3ObjectLoader createDataLoader() {
         return new S3ObjectLoader(cacheAdapter.getWvCacheConfig()) {
-
-            ReadResult readResult;
             @Override
             public Single<Map<String, String>> load(Set<String> keys) {
                 contextLogger.debug("DataLoader: getting {} records from db", keys.size());

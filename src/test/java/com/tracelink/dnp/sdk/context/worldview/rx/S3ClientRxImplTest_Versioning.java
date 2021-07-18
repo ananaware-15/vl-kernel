@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
+import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
@@ -11,15 +12,20 @@ import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetR
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.metric.js.MetricClientJs;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
+import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBase;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
+import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -29,6 +35,9 @@ import com.tracelink.wv.utils.schema.SchemaRegistryInfo;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.util.json.JsonAttributes;
+import com.tracelink.wvcache.WVCacheCompartment;
+import com.tracelink.wvcache.WVCacheConfigurationSettings;
+import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -38,15 +47,19 @@ import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.Assert;
 import org.junit.BeforeClass;
+import org.junit.ClassRule;
 import org.junit.Ignore;
 import org.junit.Test;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
+import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.shaded.com.fasterxml.jackson.databind.JsonNode;
 import org.testcontainers.shaded.com.fasterxml.jackson.databind.ObjectMapper;
+import org.testcontainers.utility.DockerImageName;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -62,7 +75,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 /**
  * Tests for the S3ClientRxImpl class
  */
-@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
+//@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
     static S3ClientRxImpl s3ClientRxUnderTest;
     static S3ClientRxImpl unauthorizedS3ClientRxUnderTest;
@@ -71,6 +84,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
     static String ownerId = "tracelink";
     static String solutionId = "solutionId";
     static String contextualOwnerId = "contextualOwnerId";
+    static String envName = "testEnv";
     static String partnerNodeId = "partnerNodeId";
     static String processNetworkId = "processNetworkId";
 
@@ -81,8 +95,23 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
     private static EventClientRx eventClientRxMock;
     private static SolutionClient solutionClientMock;
     private static S3ClientRxImpl s3ClientRx;
+    private static MemcachedClientDelegate memcachedClientDelegate;
 
     public static final String AWS_SERVICE_EXCEPTION = "aws service exception.";
+
+
+    public static final DockerImageName MEMCACHED_IMAGE = DockerImageName.parse("memcached:1.6.6");
+    public static final DockerImageName REDIS_IMAGE = DockerImageName.parse("redis:5.0.12");
+
+    @ClassRule
+    public static GenericContainer<?> memcached =
+            new GenericContainer<>(MEMCACHED_IMAGE)
+                    .withExposedPorts(11211);
+
+    @ClassRule
+    public static GenericContainer<?> redis =
+            new GenericContainer<>(REDIS_IMAGE)
+                    .withExposedPorts(6379);
 
     @Mock
     private S3Options s3OptionsMock = Mockito.mock(S3Options.class);
@@ -92,6 +121,12 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
      */
     @BeforeClass
     public static void createS3ClientUnderTest() throws Exception {
+
+        injectEnvironmentVariable("REDIS_ADDR", redis.getHost());
+        injectEnvironmentVariable("REDIS_PORT", redis.getFirstMappedPort().toString());
+        injectEnvironmentVariable("CACHE_ADDR", memcached.getHost());
+        injectEnvironmentVariable("CACHE_PORT", memcached.getFirstMappedPort().toString());
+
         registry = Mockito.mock(MeterRegistry.class);
         MicrometerMetricsOptions options = new MicrometerMetricsOptions();
         BackendRegistries.setupBackend(options);
@@ -144,6 +179,45 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     return Completable.complete();
                 });
 
+        var wvCacheConfigurationSettings = WVCacheConfigurationSettings
+                .WVCacheSettingBuilder
+                .builder(WVCacheCompartment.WVDataStoreType.S3)
+                .setAppName(appName)
+                .setDataspace(dataspace)
+                .setEnvName(envName)
+                .build();
+
+        MetricClient metricClient = DefaultMetricRegistry.instance(moduleContext);
+
+        memcachedClientDelegate = MemcachedClientDelegate.builder()
+                .withWvCacheConfigurationSettings(wvCacheConfigurationSettings)
+                .withVertx(vertx)
+                .withMetricClient(metricClient)
+                .build();
+
+        var memcachedClientRx = MemcachedClientRxImpl.getMemcacheClientRx(
+                contextLogger,
+                ModuleContext.builder().build(),
+                memcachedClientDelegate,
+                DnpHeaderDataAdapter.from(eventHeadersMock),
+                schemaValidator,
+                wvAccessControls);
+
+        moduleContext.getConfigMap().put("enableS3DataCache", true);
+        JsonObject config = JsonObject.of(moduleContext.getConfigMap());
+        WvCacheConfig cacheCfg = WvCacheConfig.builder().from(config).build();
+
+        var cacheAdapter = S3ClientRxCacheAdapterImpl.Builder.newInstance()
+                .withMemcachedClient(memcachedClientRx)
+                .withLogger(contextLogger)
+                .withWvCachingEnabled(true)
+                .withWvCacheConfig(cacheCfg)
+                .withMetricRegistry(new TLDBCacheMetricRegistry(
+                        TLDBClientRxCacheAdapterImpl.class,
+                        moduleContext))
+                .withCacheInvalidator(CacheInvalidator.newInstance(contextLogger))
+                .build();
+
         S3ClientRxImpl s3ClientRx = new S3ClientRxImpl(
                 Vertx.vertx(),
                 DnpHeaderDataAdapter.from(eventHeadersMock),
@@ -161,7 +235,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                 wvAccessControls,
                 contextLogger,
                 moduleContext,
-                cacheAdapterMock);
+                cacheAdapter);
 
         s3ClientRxUnderTest = PowerMockito.spy(s3ClientRx);
         unauthorizedS3ClientRxUnderTest = PowerMockito.spy(s3ClientRx);
@@ -653,7 +727,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                 .map(getObjectResponse1 -> {
                     Assert.assertNotNull(getObjectResponse1);
                     Assert.assertNotNull(getObjectResponse1.getMap());
-                    Assert.assertEquals(jsonObject.getMap(), getObjectResponse1.getMap());
+                    Assert.assertEquals(jsonObject.getMap().get("lastUpdatedDateTime"), getObjectResponse1.getMap().get("lastUpdatedDateTime"));
                     Assert.assertNotEquals(jsonObjectV2.getMap(), getObjectResponse1.getMap());
                     S3Options s3Options2 = S3Options.builder().withVersionId(versionId2.get()).build();
                     return s3ClientRxUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, s3Options2).blockingGet();
@@ -720,7 +794,6 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
 
     @Test
     public void testPutAndUpdateAndDeleteModeledObject() throws Exception {
-
         // mock metadata for a modeled object
         mockMetadataForAModeledObject();
 
@@ -1062,7 +1135,8 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                                 .put("country", "USA")
                                 .put("zip", 12345)
                         )
-                );
+                )
+                .put("lastUpdatedDateTime", 1610666955348L);
     }
 
     public static JsonObject getTestModeledObject2() {
@@ -1081,7 +1155,8 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                                 .put("country", "USA")
                                 .put("zip", 12345)
                         )
-                );
+                )
+                .put("lastUpdatedDateTime", 1610666955348L);
     }
 
     public static JsonObject getTestModeledObjectV2() {
@@ -1101,7 +1176,8 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                                 .put("country", "USA")
                                 .put("zip", 12345)
                         )
-                );
+                )
+                .put("lastUpdatedDateTime", 1610666955348L);
     }
 
     public static byte[] getTestUnmodeledObject() {
@@ -1127,4 +1203,36 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
         PowerMockito.doReturn(Single.just(metadata))
                 .when(s3ClientRxUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
     }
+
+    private static void injectEnvironmentVariable(String key, String value)
+            throws Exception {
+
+        Class<?> processEnvironment = Class.forName("java.lang.ProcessEnvironment");
+
+        Field unmodifiableMapField = getAccessibleField(processEnvironment, "theUnmodifiableEnvironment");
+        Object unmodifiableMap = unmodifiableMapField.get(null);
+        injectIntoUnmodifiableMap(key, value, unmodifiableMap);
+
+        Field mapField = getAccessibleField(processEnvironment, "theEnvironment");
+        Map<String, String> map = (Map<String, String>) mapField.get(null);
+        map.put(key, value);
+    }
+
+    private static Field getAccessibleField(Class<?> clazz, String fieldName)
+            throws NoSuchFieldException {
+
+        Field field = clazz.getDeclaredField(fieldName);
+        field.setAccessible(true);
+        return field;
+    }
+
+    private static void injectIntoUnmodifiableMap(String key, String value, Object map)
+            throws ReflectiveOperationException {
+
+        Class unmodifiableMap = Class.forName("java.util.Collections$UnmodifiableMap");
+        Field field = getAccessibleField(unmodifiableMap, "m");
+        Object obj = field.get(map);
+        ((Map<String, String>) obj).put(key, value);
+    }
+
 }

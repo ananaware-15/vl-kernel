@@ -727,7 +727,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                 .map(getObjectResponse1 -> {
                     Assert.assertNotNull(getObjectResponse1);
                     Assert.assertNotNull(getObjectResponse1.getMap());
-                    Assert.assertEquals(jsonObject.getMap().get("lastUpdatedDateTime"), getObjectResponse1.getMap().get("lastUpdatedDateTime"));
+                    Assert.assertEquals(jsonObject.getMap(), getObjectResponse1.getMap());
                     Assert.assertNotEquals(jsonObjectV2.getMap(), getObjectResponse1.getMap());
                     S3Options s3Options2 = S3Options.builder().withVersionId(versionId2.get()).build();
                     return s3ClientRxUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, s3Options2).blockingGet();

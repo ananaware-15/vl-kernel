@@ -40,7 +40,17 @@ public class S3ClientRxCacheAdapterImpl implements S3ClientRxCacheAdapter {
         return ((MemcachedClientRxImpl) memcachedClient)
                 .getWithLoader(Set.of(fullKey), loader, logger)
                 .flatMapMaybe(resultMap -> Maybe.fromCallable(() ->
-                        JsonObject.fromJson(resultMap.get(fullKey)).get()));
+                        JsonObject.fromJson(resultMap.get(fullKey))
+                                .map(fromCache -> {
+                                    JsonObject jsonObject = JsonObject.fromJson(resultMap.get(fullKey)).get();
+                                    jsonObject.put("data", fromCache.getJsonObject("data"));
+                                    if (this.wvCacheConfig.isCacheTestMode()) {
+                                        jsonObject.put("lastUpdatedDateTime",
+                                                Long.valueOf(fromCache.getString("lastUpdatedDateTime")));
+                                    }
+                                    return jsonObject;
+                                })
+                                .get()));
     }
 
 

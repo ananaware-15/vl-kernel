@@ -36,13 +36,15 @@ public class ProcessorTestHelper {
     private static PolicyVerifier policyVerifier;
     private static PrefixLookupManagerVertex prefixLookupManager;
     private static Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
+    private static ModuleContext moduleContext;
 
     static void init(Vertx vertx,
                      JsonObject config,
                      VaultKeyLoader vaultKeyLoader,
                      PolicyVerifier policyVerifier,
                      PrefixLookupManagerVertex prefixLookupManager,
-                     Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap) {
+                     Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap,
+                     ModuleContext moduleContext) {
 
         ProcessorTestHelper.vertx = vertx;
         ProcessorTestHelper.config = config;
@@ -50,6 +52,7 @@ public class ProcessorTestHelper {
         ProcessorTestHelper.policyVerifier = policyVerifier;
         ProcessorTestHelper.prefixLookupManager = prefixLookupManager;
         ProcessorTestHelper.memcachedClientDelegateMap = memcachedClientDelegateMap;
+        ProcessorTestHelper.moduleContext = moduleContext;
     }
 
     public static DnpEventProcessor buildProcessor(DnpEventHandler<HelloRequest, HelloResponse> handler) {
@@ -72,7 +75,7 @@ public class ProcessorTestHelper {
         return new DnpEventProcessorBuilder()
                 .withVertx(vertx)
                 .withModuleConfig(config)
-                .withModuleContext(buildModuleContext())
+                .withModuleContext(moduleContext)
                 .withLicensePlate("12345")
                 .withEventHandler(handler)
                 .withVaultKeyLoader(vaultKeyLoader)
@@ -104,7 +107,7 @@ public class ProcessorTestHelper {
         return new DnpEventProcessorBuilder()
                 .withVertx(vertx)
                 .withModuleConfig(config)
-                .withModuleContext(buildModuleContext())
+                .withModuleContext(moduleContext)
                 .withLicensePlate("12345")
                 .withEventHandler(handler)
                 .withVaultKeyLoader(vaultKeyLoader)
@@ -114,10 +117,6 @@ public class ProcessorTestHelper {
                 .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
                 .buildRx("test")
                 .blockingGet();
-    }
-
-    private static ModuleContext buildModuleContext() {
-        return ModuleContext.builder().withApplicationId(uuid()).withAppName("test").build();
     }
 
     public static class TLEventHandlerBad extends DnpEventHandler<HelloRequest, HelloResponse> {

@@ -1,6 +1,8 @@
 package com.tracelink.dnp.sdk.context.headers.membership;
 
 import com.tracelink.dnp.api.context.headers.membership.CompanyMembership;
+import com.tracelink.dnp.sdk.annotations.js.JsFunction;
+import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import org.graalvm.polyglot.HostAccess;
 
 public class CompanyMembershipImpl implements CompanyMembership {
@@ -24,6 +26,9 @@ public class CompanyMembershipImpl implements CompanyMembership {
     }
 
     @Override
+    @JsFunction(description = "Get the membership ID",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Membership ID"))
     @HostAccess.Export
     public String id() {
         return id;
@@ -39,6 +44,9 @@ public class CompanyMembershipImpl implements CompanyMembership {
     }
 
     @Override
+    @JsFunction(description = "Get the membership name",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Membership name"))
     @HostAccess.Export
     public String name() {
         return name;
@@ -54,6 +62,9 @@ public class CompanyMembershipImpl implements CompanyMembership {
     }
 
     @Override
+    @JsFunction(description = "Get the Network Node ID associated with the membership",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Network node ID"))
     @HostAccess.Export
     public String networkNodeId() {
         return networkNodeId;

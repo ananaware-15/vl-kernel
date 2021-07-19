@@ -28,7 +28,7 @@ public class WvAccessControls {
     private boolean isLinkingOn;
     private Set<String> linkingOffObjectTypes;
     private final ContextLogger contextLogger;
-    private final boolean isAccessControlsDisabled;
+    private boolean isAccessControlsDisabled;
 
     private WvAccessControls(TLAuthzTokenClient tokenClient,
                              boolean isLinkingOn,
@@ -91,6 +91,10 @@ public class WvAccessControls {
 
     public boolean isAccessControlsDisabled() {
         return isAccessControlsDisabled;
+    }
+
+    public void setAccessControlsDisabled(boolean accessControlsDisabled) {
+        this.isAccessControlsDisabled = accessControlsDisabled;
     }
 
     /**

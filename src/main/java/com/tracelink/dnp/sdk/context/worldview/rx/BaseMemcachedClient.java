@@ -9,9 +9,9 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.wv.common.util.WorldviewDatabaseUtils;
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
+import com.tracelink.wvcache.rx.datacache.DataLoader;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 
 import java.util.HashMap;
@@ -39,18 +39,23 @@ public class BaseMemcachedClient extends BaseWorldviewClient {
      * @param docs the cached documents, key=id of the doc, value is the doc as a string
      * @return access control validation results
      */
-    protected Map<String, Try<Boolean>> validateAccessControls(Map<String, String> docs) {
+    protected Map<String, Try<Boolean>> validateAccessControls(Map<String, String> docs, DataLoader dataLoader) {
         return docs.entrySet().stream()
             .collect(Collectors.toMap(
                 Map.Entry::getKey,
                 doc -> {
                     try {
-                        if (WorldviewDatabaseUtils.isEnableAccessControl()) {
+                        if (dataLoader.isAccessControlsEnabled()) {
+                            boolean wvAccessControlsIsAcDisabled = wvAccessControls.isAccessControlsDisabled();
+                            // setting the isAccessControlsDisabled in WvAccessControls based on the data loader
+                            wvAccessControls.setAccessControlsDisabled(!dataLoader.isAccessControlsEnabled());
                             Map<String, Object> docAsMap = Json.decodeValue(doc.getValue(), Map.class).get();
                             String payload = (String) docAsMap.get("payload");
                             var payloadAsMap = (Map<String, Object>) Json.decodeValue(payload, Map.class).get();
                             var accessControlFields = getAccessControlFields(payloadAsMap);
                             validateAccessControl(doc.getKey(), accessControlFields);
+                            // setting the isAccessControlsDisabled in WvAccessControls back to its original value
+                            wvAccessControls.setAccessControlsDisabled(wvAccessControlsIsAcDisabled);
                         }
                         return Try.of(() -> true);
                     } catch (Throwable t) {
@@ -64,7 +69,7 @@ public class BaseMemcachedClient extends BaseWorldviewClient {
      * Validate access controls based on the access control fields from an indexed document
      * These access control fields are used to check the credentials coming from authz token and {@link DnpHeaderData}
      *
-     * @param primaryKey primaryKey of the document
+     * @param primaryKey          primaryKey of the document
      * @param accessControlFields access control fields
      * @throws AccessDeniedException AccessDeniedException
      */

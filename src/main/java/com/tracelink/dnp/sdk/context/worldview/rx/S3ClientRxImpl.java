@@ -1422,9 +1422,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     }
 
     private S3ObjectLoader createDataLoader() {
-        return new S3ObjectLoader(cacheAdapter.getWvCacheConfig()) {
-
-            ReadResult readResult;
+        return new S3ObjectLoader(cacheAdapter.getWvCacheConfig(), !wvAccessControls.isAccessControlsDisabled()) {
             @Override
             public Single<Map<String, String>> load(Set<String> keys) {
                 contextLogger.debug("DataLoader: getting {} records from db", keys.size());

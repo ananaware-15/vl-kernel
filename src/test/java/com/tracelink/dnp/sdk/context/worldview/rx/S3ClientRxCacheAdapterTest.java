@@ -47,6 +47,8 @@ public class S3ClientRxCacheAdapterTest {
     static S3TypeEnum s3TypeEnum = S3TypeEnum.DYNAMIC;
     static String testKey = "test-json-object";
 
+    static Boolean isAccessControlEnabled = true;
+
     private final String s3Key = s3TypeEnum.toString().toLowerCase() + "/" + dataspace + "/" + appName + "/" + testKey;
     private final JsonObject s3Object = new JsonObject()
             .put("schemaId", "user-schema.json")
@@ -98,7 +100,7 @@ public class S3ClientRxCacheAdapterTest {
         when(cacheConfig.isEnableTLDBDataCache()).thenReturn(true);
         when(cacheConfig.isCacheTestMode()).thenReturn(true);
 
-        S3ObjectLoader mockS3ObjectLoader = new S3ObjectLoader(cacheConfig) {
+        S3ObjectLoader mockS3ObjectLoader = new S3ObjectLoader(cacheConfig, isAccessControlEnabled) {
             @Override
             public Single<Map<String, String>> load(Set<String> keys) {
                 return Single.just(Map.of(s3Key, s3Object.toString()));

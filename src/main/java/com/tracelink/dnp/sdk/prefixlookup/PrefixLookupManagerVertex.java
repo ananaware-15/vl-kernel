@@ -172,10 +172,10 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
             return Single.error(new NotFoundException(message));
         } else {
             // Check home region routing table first to find home AWS Region of company
-            return redisClient.rxGetHashFieldValue(REDIS_HOME_REGION_ROUTING_HASH, ownerId)
+            return redisClient.rxGetHashFieldValue(REDIS_HOME_REGION_ROUTING_HASH, ownerId, logger)
                     .observeOn(Schedulers.io())
                     // Check TL Region -> AWS Region mapping table to find associated AWS Region
-                    .flatMap(tlRegion -> redisClient.rxGetHashFieldValue(REDIS_REGION_MAPPINGS_HASH, tlRegion)
+                    .flatMap(tlRegion -> redisClient.rxGetHashFieldValue(REDIS_REGION_MAPPINGS_HASH, tlRegion, logger)
                             .doOnError(ex -> logger.warn(
                                     "Failed to find AWS Region associated with TL Region " + tlRegion, ex))
                             .map(awsRegion -> Pair.of(tlRegion, awsRegion)))
@@ -209,8 +209,8 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
      * @param awsRegion - the AWS Region
      * @return the TL Region
      */
-    public Single<String> getTlRegionFromRedis(String awsRegion) {
-        return redisClient.rxGetHashFieldValue(REDIS_REGION_MAPPINGS_HASH, awsRegion);
+    public Single<String> getTlRegionFromRedis(String awsRegion, ContextLogger logger) {
+        return redisClient.rxGetHashFieldValue(REDIS_REGION_MAPPINGS_HASH, awsRegion, logger);
     }
 
     /**
@@ -288,7 +288,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
                     "Currently in an Olympus environment. Bypassing Olympus prefix lookup."));
         } else {
             // Check to see if events should be forwarded to Olympus for appName in header
-            return redisClient.rxSetIsMember(REDIS_GLOBAL_OLYMPUS_APPS_HASH, appName)
+            return redisClient.rxSetIsMember(REDIS_GLOBAL_OLYMPUS_APPS_HASH, appName, logger)
                     .observeOn(Schedulers.io())
                     .map(isMember -> {
                         if (isMember) {

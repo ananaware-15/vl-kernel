@@ -44,7 +44,7 @@ import static org.mockito.Mockito.mock;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 @PrepareForTest(EnvironmentUtils.class)
-@Ignore
+//@Ignore
 // TODO Fix bug https://tracelink.jira.com/browse/TLNK-31413 and remove the ignore flag
 // The mock redis server does not support hello operation, whereas vertx redis client on initialization sends a hello
 // causing unsupported operation, we might have to look for another mock redis server

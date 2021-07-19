@@ -40,9 +40,10 @@
 
         <!--     Turn Off Your Kit Profiler -->
         <docker.cmd>wget -q http://storage.googleapis.com/kubernetes-helm/helm-v2.17.0-linux-amd64.tar.gz -O - | tar -xzO linux-amd64/helm > /usr/local/bin/helm;chmod +x /usr/local/bin/helm; \
+            JVM_MAX_HEAP="${JVM_MAX_HEAP:=2g}"; \
             java $JAVA_JVM_ARGS \
             -DIGNITE_QUIET=true -Djava.net.preferIPv4Stack=true -DIGNITE_NO_SHUTDOWN_HOOK=true -DIGNITE_SKIP_CONFIGURATION_CONSISTENCY_CHECK=true \
-            -XX:+UseG1GC -Xmx2g -Xms512m -XX:-UseAdaptiveSizePolicy -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/data/tmp \
+            -XX:+UseG1GC -Xmx${JVM_MAX_HEAP} -Xms512m -XX:-UseAdaptiveSizePolicy -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/data/tmp \
             -jar $VERTICLE_HOME/$VERTICLE_FILE \
             -cp /usr/src/app/config/ com.tracelink.dnp.sdk.TLLauncher run $VERTICLE_NAME
         </docker.cmd>
@@ -52,7 +53,7 @@
         <docker.helmclient>/usr/local/bin</docker.helmclient>
         <docker.verticle.file>${shadedServerJarName}-fat.jar</docker.verticle.file>
         <docker.container.port>8080</docker.container.port>
-        <lib-dnp-javasdk.version>2.34.1</lib-dnp-javasdk.version>
+        <lib-dnp-javasdk.version>2.35.0-SNAPSHOT</lib-dnp-javasdk.version>
     </properties>
 
     <reporting>

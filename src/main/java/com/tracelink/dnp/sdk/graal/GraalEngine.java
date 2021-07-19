@@ -32,7 +32,10 @@ import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URL;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -449,6 +452,12 @@ public class GraalEngine {
                 .map(bo -> bo.get("_additionalModuleLoadDirectory"))
                 .ifPresent(io::setAdditionalModuleLoadDirectory);
 
+        String[] deployedAtParts = deployedAt.split("/");
+        final String deployedAtDir = deployedAtParts[deployedAtParts.length - 1];
+        final String deployedAtCacheDir = deployedAtDir + "__cache";
+        final boolean enableHotReload = MapUtils.getBoolean(buildOptions, "_enableHotReload", false);
+        final boolean skipFileWrite = MapUtils.getBoolean(buildOptions, "_skipFileWrite", false);
+
         // Override the default load function to allow proper mapping of file for debugging
         bindings.putMember("load", new GraalFunction<Object, Value>() {
             @Override
@@ -478,7 +487,10 @@ public class GraalEngine {
                         // might be optional
                         final String name = (String) ((Map) value).get("name");
 
-                        if (name != null && name.length() > 0) {
+                        if (StringUtils.isEmpty(name) || JsUtils.CODE_NAME.equals(name) || skipFileWrite) {
+                            String sourceName = StringUtils.defaultIfEmpty(name, "<module-wrapper");
+                            source = Source.newBuilder("js", script, sourceName).cached(false).build();
+                        } else {
                             final URI uri;
                             if (name.charAt(0) != '/') {
                                 // relative uri
@@ -487,9 +499,23 @@ public class GraalEngine {
                                 // absolute uri
                                 uri = new File(name).toURI();
                             }
-                            source = Source.newBuilder("js", script, uri.getPath()).uri(uri).build();
-                        } else {
-                            source = Source.newBuilder("js", script, "<module-wrapper>").cached(false).build();
+
+                            // Write script contents to a temp file
+                            // Passing the File object to the Graal Source give a better debug experience as it will
+                            // update the debug window with new code as soon as it is detected
+                            Path tempFilePath = Path.of(uri.getPath().replace(deployedAtDir, deployedAtCacheDir));
+                            File tempFile = tempFilePath.toFile();
+                            if (!tempFile.exists() || enableHotReload) {
+                                Files.createDirectories(tempFilePath.getParent());
+                                Files.writeString(tempFilePath,
+                                        script,
+                                        StandardCharsets.UTF_8,
+                                        StandardOpenOption.CREATE,
+                                        StandardOpenOption.WRITE,
+                                        StandardOpenOption.TRUNCATE_EXISTING);
+                            }
+
+                            source = Source.newBuilder(JsUtils.LANG, tempFile).name(uri.getPath()).build();
                         }
                     } else {
                         throw new RuntimeException("TypeError: cannot load [" + value.getClass() + "]");

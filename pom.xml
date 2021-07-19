@@ -18,7 +18,7 @@
         <buildNumber>local</buildNumber>
         <jaeger.version>1.1.0</jaeger.version>
         <ignite.version>2.10.0</ignite.version>
-        <graalvm.version>20.1.0</graalvm.version>
+        <graalvm.version>20.3.2</graalvm.version>
         <fasterxml.jackson.version>2.11.1</fasterxml.jackson.version>
         <!--<schema.location>/repos/prometheus/data-schemas</schema.location>-->
         <!-- Only for debug, won't take effect unless force Plugin to load schema from local-->
@@ -120,6 +120,12 @@
                     <groupId>jackson-dataformat-yaml</groupId>
                 </exclusion>
             </exclusions>
+        </dependency>
+
+        <dependency>
+            <groupId>com.tracelink</groupId>
+            <artifactId>lib-system-debug</artifactId>
+            <version>1.0.0</version>
         </dependency>
 
         <dependency>

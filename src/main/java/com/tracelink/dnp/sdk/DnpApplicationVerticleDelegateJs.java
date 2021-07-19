@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk;
 
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.appregister.JsConditionEventScanRecord;
 import com.tracelink.dnp.sdk.appregister.JsEventScanRecord;
 import com.tracelink.dnp.sdk.appregister.JsMessageScanRecord;
@@ -12,6 +13,8 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.FileMonitor;
+import com.tracelink.dnp.sdk.graal.HotReloadControllerImpl;
+import com.tracelink.dnp.sdk.graal.HotReloadRegistry;
 import com.tracelink.dnp.sdk.graal.JsConfigOptions;
 import com.tracelink.dnp.sdk.graal.JsContextOptions;
 import com.tracelink.dnp.sdk.graal.JsEntitySet;
@@ -43,6 +46,7 @@ import java.util.Optional;
 public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegate {
 
     private final JsEntitySet jsEntities = new JsEntitySet();
+    private HotReloadControllerImpl hotReloadController = null;
     private FileMonitor fileMonitor = null;
 
     DnpApplicationVerticleDelegateJs(TLApplicationVerticle parent) {
@@ -52,21 +56,41 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
     @Override
     protected Completable onInitialize() {
         return super.onInitialize()
-                .andThen(Completable.fromAction(this::createFileMonitor))
+                .andThen(Completable.defer(this::initHotReload))
                 .andThen(Completable.fromAction(() -> processConfigChange(parent.moduleContext.getConfigMap())));
     }
 
-    private void createFileMonitor() {
-        FileMonitor.builder()
-                .withVertx(parent.getVertx())
-                .withRootDirectory(parent.moduleContext.getDeployedAt())
-                .withLogger(defaultLogger)
-                .withJsEntities(jsEntities)
-                .build()
-                .onSuccess(fm -> fileMonitor = fm)
-                .onSuccess(fm -> defaultLogger.info("Created FileMonitor for " + fm.getRootDirectory()))
-                .onFailure(ex -> defaultLogger.error("Failed to create FileMonitor for "
-                        + parent.moduleContext.getDeployedAt(), ex));
+    private Completable initHotReload() {
+        ModuleContext moduleContext = parent.moduleContext;
+        ContextLogger logger = defaultLogger;
+
+        return createStartupContext(moduleContext, new JsonObject(moduleContext.getConfigMap()))
+                .map(DnpContextJs.class::cast)
+                .flatMap(contextJs ->
+                        HotReloadControllerImpl.builder()
+                                .withContext(contextJs)
+                                .withJsEntities(jsEntities)
+                                .withMessenger(parent.getMessenger())
+                                .withRootDirectory(moduleContext.getDeployedAt())
+                                .withPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
+                                .build()
+                                .onFailure(ex -> logger.error("Failed to create HotReloadController", ex))
+                                .toMaybe())
+                .doOnSuccess(hrc -> hotReloadController = hrc)
+                .doOnSuccess(hrc -> HotReloadRegistry.registerController(moduleContext, hrc))
+                .flatMap(hrc ->
+                        FileMonitor.builder()
+                                .withVertx(parent.getVertx())
+                                .withRootDirectory(moduleContext.getDeployedAt())
+                                .withLogger(logger)
+                                .withMessenger(parent.getMessenger())
+                                .build()
+                                .onSuccess(fm -> fileMonitor = fm)
+                                .onSuccess(fm -> logger.info("Created FileMonitor for " + fm.getRootDirectory()))
+                                .onFailure(ex -> logger.error("Failed to create FileMonitor for "
+                                        + moduleContext.getDeployedAt(), ex))
+                                .toMaybe())
+                .ignoreElement();
     }
 
     @Override
@@ -185,6 +209,14 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                         .toMap(Pair::getLeft, Pair::getRight));
     }
 
+    @Override
+    Completable onStop() {
+        return super.onStop()
+                .andThen(Completable.fromAction(() ->
+                        Optional.ofNullable(hotReloadController).ifPresent(HotReloadControllerImpl::shutdown)))
+                .andThen(Completable.fromAction(() -> HotReloadRegistry.unregisterController(parent.moduleContext)));
+    }
+
     /**
      * Takes a single js condition info and adds it to the repo map.
      *
@@ -197,7 +229,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
         String location = StringUtils
                 .joinWith("/", moduleContext.getDeployedAt(), conditionInfo.getHandler());
         return Single.just(conditionInfo)
-                .map(condition -> new JsConditionHandlerEntity(moduleContext, location, conditionInfo,
+                .map(condition -> new JsConditionHandlerEntity(location, conditionInfo,
                         parent.getContextPoolConductor()::getPoolForHandler))
                 .doOnSuccess(jsEntities::add)
                 .map(handler -> Pair.of(new TransitionKey(conditionInfo.getFromState(), conditionInfo.getToState(),
@@ -226,7 +258,7 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
         String location = StringUtils
                 .joinWith("/", moduleContext.getDeployedAt(), transitionInfo.getHandler());
         return Single.just(transitionInfo)
-                .map(condition -> new JsTransitionActionHandlerEntity(moduleContext, location, transitionInfo,
+                .map(condition -> new JsTransitionActionHandlerEntity(location, transitionInfo,
                         parent.getContextPoolConductor()::getPoolForHandler))
                 .doOnSuccess(jsEntities::add)
                 .map(handler -> Pair.of(new TransitionKey(transitionInfo.getFromState(), transitionInfo.getToState(),

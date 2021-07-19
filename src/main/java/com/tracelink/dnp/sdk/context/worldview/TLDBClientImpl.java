@@ -143,9 +143,11 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
     @Override
     public Try<WriteResult> insertOne(String json, WriteContext writeContext) {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
-        return blockingTry(getDataMapWithActonType(FactGenerator.Action.CREATE, List.of(json))
+        String modifiedJson = ProcessChainUtils.injectIdAndOwnerId(json, packContext.getOwnerId(),
+                packContext.getContextLogger());
+        return blockingTry(getDataMapWithActonType(FactGenerator.Action.CREATE, List.of(modifiedJson))
                 .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
-                .flatMap(ctx -> dbRx.insertOne(json, packContext)));
+                .flatMap(ctx -> dbRx.insertOne(modifiedJson, packContext)));
     }
 
     @Override
@@ -184,9 +186,11 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
     @Override
     public Try<WriteResult> saveOne(String json, WriteContext writeContext) {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
-        return blockingTry(getDataMapWithActonType(FactGenerator.Action.UPDATE, List.of(json))
+        String modifiedJson = ProcessChainUtils.injectIdAndOwnerId(json, packContext.getOwnerId(),
+                packContext.getContextLogger());
+        return blockingTry(getDataMapWithActonType(FactGenerator.Action.UPDATE, List.of(modifiedJson))
                 .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
-                .flatMap(ctx -> dbRx.saveOne(json, packContext(writeContext))));
+                .flatMap(ctx -> dbRx.saveOne(modifiedJson, packContext(writeContext))));
     }
 
     @Override
@@ -200,17 +204,21 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
     @Override
     public Try<WriteResult> insertMany(List<String> jsons, WriteContext writeContext) {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
-        return blockingTry(getDataMapWithActonType(FactGenerator.Action.CREATE, jsons)
+        List<String> modifiedJsons = ProcessChainUtils.injectIdAndOwnerId(jsons, packContext.getOwnerId(),
+                packContext.getContextLogger());
+        return blockingTry(getDataMapWithActonType(FactGenerator.Action.CREATE, modifiedJsons)
                 .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
-                .flatMap(ctx -> dbRx.insertMany(jsons, packContext)));
+                .flatMap(ctx -> dbRx.insertMany(modifiedJsons, packContext)));
     }
 
     @Override
     public Try<WriteResult> saveMany(List<String> jsons, WriteContext writeContext) {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
-        return blockingTry(getDataMapWithActonType(FactGenerator.Action.UPDATE, jsons)
+        List<String> modifiedJsons = ProcessChainUtils.injectIdAndOwnerId(jsons, packContext.getOwnerId(),
+                packContext.getContextLogger());
+        return blockingTry(getDataMapWithActonType(FactGenerator.Action.UPDATE, modifiedJsons)
                 .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
-                .flatMap(ctx -> dbRx.saveMany(jsons, packContext)));
+                .flatMap(ctx -> dbRx.saveMany(modifiedJsons, packContext)));
     }
 
     @Override
@@ -224,7 +232,8 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
     @Override
     public Try<BatchWriteResult> batchWrite(WriteBatch batch, WriteContext writeContext) {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
-        WriteBatchImpl tldbWriteBatch = (WriteBatchImpl) batch;
+        WriteBatchImpl tldbWriteBatch = ProcessChainUtils.injectIdAndOwnerIdToBatch(batch, packContext.getOwnerId(),
+                packContext.getContextLogger());
         return blockingTry(
                 Single.just(packContext)
                 .flatMap(map -> requestProcessorChain(tldbWriteBatch.getJsonMap(), packContext, dbRx))

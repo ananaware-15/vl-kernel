@@ -45,6 +45,7 @@ import io.reactivex.Single;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang.StringUtils;
 import org.junit.Assert;
 import org.junit.BeforeClass;
 import org.junit.ClassRule;
@@ -79,6 +80,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
     static S3ClientRxImpl s3ClientRxUnderTest;
     static S3ClientRxImpl unauthorizedS3ClientRxUnderTest;
+    static S3ClientRxImpl s3ClientRxWithCacheUnderTest;
     static String appName = "s3ClientAppRx-Tester";
     static String dataspace = "default";
     static String ownerId = "tracelink";
@@ -95,10 +97,17 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
     private static EventClientRx eventClientRxMock;
     private static SolutionClient solutionClientMock;
     private static S3ClientRxImpl s3ClientRx;
+    private static S3ClientRxImpl s3ClientRxWithCache;
     private static MemcachedClientDelegate memcachedClientDelegate;
+    private static MemcachedClientRxImpl memcachedClientRx;
+    private static SchemaValidator schemaValidator;
+    private static WvAccessControls wvAccessControls;
+    private static WorldviewMetricRegistry worldviewMetricRegistry;
+    private static EventHeaders eventHeadersMock;
+    private static WVCacheConfigurationSettings wvCacheConfigurationSettings;
+    private static WvCacheConfig cacheCfg;
 
     public static final String AWS_SERVICE_EXCEPTION = "aws service exception.";
-
 
     public static final DockerImageName MEMCACHED_IMAGE = DockerImageName.parse("memcached:1.6.6");
     public static final DockerImageName REDIS_IMAGE = DockerImageName.parse("redis:5.0.12");
@@ -131,15 +140,14 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
         MicrometerMetricsOptions options = new MicrometerMetricsOptions();
         BackendRegistries.setupBackend(options);
 
-        EventHeaders eventHeadersMock = Mockito.mock(EventHeaders.class);
+        eventHeadersMock = Mockito.mock(EventHeaders.class);
         Mockito.when(eventHeadersMock.appName()).thenReturn(appName);
         Mockito.when(eventHeadersMock.dataSpace()).thenReturn(dataspace);
         Mockito.when(eventHeadersMock.ownerId()).thenReturn(ownerId);
         Mockito.when(eventHeadersMock.contextualOwner()).thenReturn(contextualOwnerId);
 
         // init s3 metric registry
-        WorldviewMetricRegistry worldviewMetricRegistry =
-                new WorldviewMetricRegistry(S3ClientImpl.class, moduleContext);
+        worldviewMetricRegistry = new WorldviewMetricRegistry(S3ClientImpl.class, moduleContext);
 
         // load schemas
         List<String> schemas = List.of(
@@ -147,7 +155,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                 ResourceUtils.loadResource("s3/schemas/user-schema-v2.json"),
                 ResourceUtils.loadResource("s3/schemas/user-schema-ext.json"));
 
-        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.S3);
+        schemaValidator = new SchemaValidator(SchemaType.S3);
 
         dnpContextRxMock = Mockito.mock(DnpContextRx.class);
         dnpPolicyClientRxImplMock = Mockito.mock(DnpPolicyClientRxImpl.class);
@@ -171,7 +179,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
         boolean isLinkingOn = false;
         Set<String> linkingOffObjectTypes = new HashSet<>();
 
-        WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn, linkingOffObjectTypes, contextLogger);
+        wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn, linkingOffObjectTypes, contextLogger);
 
         messageClientRxMock = Mockito.mock(MessageClientRx.class);
         PowerMockito.when(messageClientRxMock.publishFact(anyString(), any()))
@@ -179,7 +187,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     return Completable.complete();
                 });
 
-        var wvCacheConfigurationSettings = WVCacheConfigurationSettings
+        wvCacheConfigurationSettings = WVCacheConfigurationSettings
                 .WVCacheSettingBuilder
                 .builder(WVCacheCompartment.WVDataStoreType.S3)
                 .setAppName(appName)
@@ -195,7 +203,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                 .withMetricClient(metricClient)
                 .build();
 
-        var memcachedClientRx = MemcachedClientRxImpl.getMemcacheClientRx(
+        memcachedClientRx = MemcachedClientRxImpl.getMemcacheClientRx(
                 contextLogger,
                 ModuleContext.builder().build(),
                 memcachedClientDelegate,
@@ -204,40 +212,15 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                 wvAccessControls);
 
         moduleContext.getConfigMap().put("enableS3DataCache", true);
+        moduleContext.getConfigMap().put("enableTLDBDataCacheTestMode", true);
         JsonObject config = JsonObject.of(moduleContext.getConfigMap());
-        WvCacheConfig cacheCfg = WvCacheConfig.builder().from(config).build();
+        cacheCfg = WvCacheConfig.builder().from(config).build();
 
-        var cacheAdapter = S3ClientRxCacheAdapterImpl.Builder.newInstance()
-                .withMemcachedClient(memcachedClientRx)
-                .withLogger(contextLogger)
-                .withWvCachingEnabled(true)
-                .withWvCacheConfig(cacheCfg)
-                .withMetricRegistry(new TLDBCacheMetricRegistry(
-                        TLDBClientRxCacheAdapterImpl.class,
-                        moduleContext))
-                .withCacheInvalidator(CacheInvalidator.newInstance(contextLogger))
-                .build();
-
-        S3ClientRxImpl s3ClientRx = new S3ClientRxImpl(
-                Vertx.vertx(),
-                DnpHeaderDataAdapter.from(eventHeadersMock),
-                awsClientConfiguration,
-                awsS3Client,
-                awsAsyncS3Client,
-                worldviewMetricRegistry,
-                schemaValidator,
-                dnpPolicyClientRxImplMock,
-                solutionClientMock,
-                Mockito.mock(RedisClient.class),
-                eventClientRxMock,
-                messageClientRxMock,
-                WvFactGenerationConfig.create(false, false),
-                wvAccessControls,
-                contextLogger,
-                moduleContext,
-                cacheAdapter);
+        s3ClientRx = getS3Client(false);
+        s3ClientRxWithCache = getS3Client(true);
 
         s3ClientRxUnderTest = PowerMockito.spy(s3ClientRx);
+        s3ClientRxWithCacheUnderTest = PowerMockito.spy(s3ClientRxWithCache);
         unauthorizedS3ClientRxUnderTest = PowerMockito.spy(s3ClientRx);
 
         PowerMockito.doReturn(false)
@@ -247,26 +230,8 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                 .when((BaseS3Client) unauthorizedS3ClientRxUnderTest, "hasAccess", Mockito.any(),
                         Mockito.anyString(), Mockito.anyBoolean());
 
-        PowerMockito.doAnswer(invocation -> {
-            TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
-            String model = ResourceUtils.loadResource("s3/models/test-model.json");
-            customization.setModel(model);
-            String schemaId = invocation.getArgument(1);
-            ObjectMapper mapper = new ObjectMapper();
-            List<String> schemasMatched = new ArrayList<>();
-            for (String schemaStr : schemas) {
-                JsonNode schema = mapper.readTree(schemaStr);
-                if (schema.get(JsonAttributes.OBJECT_TYPE).asText().equals(schemaId.split(".json")[0])) {
-                    schemasMatched.add(schemaStr);
-                }
-            }
-            List<SchemaRegistryInfo> schemaRegistryInfoList = schemaValidator.toRegistryInfoList(schemasMatched).get();
-            schemaValidator.loadSchema(schemaRegistryInfoList);
-            customization.setSchemaRegistryInfo(schemaRegistryInfoList.get(0));
-            String rules = ResourceUtils.loadResource("s3/rules/test-rules.json");
-            customization.setBusinessRuleValidatorManager(new BusinessRuleValidatorManager(rules, contextLogger));
-            return Single.just(customization);
-        }).when((BaseS3Client) s3ClientRxUnderTest, "getLatestCustomizationFromRedis", anyString(), anyString());
+        mockGetLatestCustomizationFromRedis(s3ClientRxUnderTest, schemas);
+        mockGetLatestCustomizationFromRedis(s3ClientRxWithCacheUnderTest, schemas);
     }
 
     @Test
@@ -728,7 +693,6 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     Assert.assertNotNull(getObjectResponse1);
                     Assert.assertNotNull(getObjectResponse1.getMap());
                     Assert.assertEquals(jsonObject.getMap(), getObjectResponse1.getMap());
-                    Assert.assertNotEquals(jsonObjectV2.getMap(), getObjectResponse1.getMap());
                     S3Options s3Options2 = S3Options.builder().withVersionId(versionId2.get()).build();
                     return s3ClientRxUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, s3Options2).blockingGet();
                 })
@@ -738,6 +702,61 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     Assert.assertEquals(jsonObjectV2.getMap(), getObjectResponse2.getMap());
                     Assert.assertNotEquals(jsonObject.getMap(), getObjectResponse2.getMap());
                     return getObjectResponse2;
+                })
+                .doOnError(throwable -> {
+                    Assert.fail("Should not have failed");
+                })
+                .test().awaitCount(1).assertNoErrors();
+    }
+
+    @Test
+    public void testPutAndUpdateAndGetModeledObjectWithCache() throws Exception {
+
+        // mock metadata for a modeled object
+        mockMetadataForAModeledObject();
+
+        // add a test modeled json object
+        String testKey = "testPutAndUpdateAndGetModeledObjectWithCache";
+        JsonObject jsonObject = getTestModeledObject();
+        JsonObject jsonObjectV2 = getTestModeledObjectV2();
+
+        AtomicReference<String> versionId1 = new AtomicReference<>(null);
+        AtomicReference<String> versionId2 = new AtomicReference<>(null);
+
+        s3ClientRxWithCacheUnderTest.putModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObject, S3Options.builder().build())
+                .map(putObjectResponse -> {
+                    Assert.assertNotNull(putObjectResponse);
+                    Assert.assertNotNull(putObjectResponse.versionId());
+                    versionId1.set(putObjectResponse.versionId());
+                    return s3ClientRxWithCacheUnderTest.updateModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObjectV2).blockingGet();
+                })
+                .map(updateObjectResponse -> {
+                    Assert.assertNotNull(updateObjectResponse);
+                    Assert.assertNotNull(updateObjectResponse.versionId());
+                    versionId2.set(updateObjectResponse.versionId());
+                    S3Options s3Options1 = S3Options.builder().withVersionId(versionId1.get()).build();
+                    return s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, s3Options1).blockingGet();
+                })
+                .map(getObjectFromCache1 -> {
+                    Assert.assertNotNull(getObjectFromCache1);
+                    Assert.assertNotNull(getObjectFromCache1.getMap());
+                    var timestampToMatchCacheReturn = Long.valueOf(StringUtils.replace(
+                            jsonObject.getMap().get("lastUpdatedDateTime").toString(), "1", "2", 1));
+                    jsonObject.getMap().put("lastUpdatedDateTime", timestampToMatchCacheReturn);
+                    Assert.assertEquals(jsonObject.getMap(), getObjectFromCache1.getMap());
+                    Assert.assertNotEquals(jsonObjectV2.getMap(), getObjectFromCache1.getMap());
+                    S3Options s3Options2 = S3Options.builder().withVersionId(versionId2.get()).build();
+                    return s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, s3Options2).blockingGet();
+                })
+                .map(getObjectFromCache2 -> {
+                    Assert.assertNotNull(getObjectFromCache2);
+                    Assert.assertNotNull(getObjectFromCache2.getMap());
+                    var timestampToMatchCacheReturn = Long.valueOf(StringUtils.replace(
+                            jsonObjectV2.getMap().get("lastUpdatedDateTime").toString(), "1", "2", 1));
+                    jsonObjectV2.getMap().put("lastUpdatedDateTime", timestampToMatchCacheReturn);
+                    Assert.assertEquals(jsonObjectV2.getMap(), getObjectFromCache2.getMap());
+                    Assert.assertNotEquals(jsonObject.getMap(), getObjectFromCache2.getMap());
+                    return getObjectFromCache2;
                 })
                 .doOnError(throwable -> {
                     Assert.fail("Should not have failed");
@@ -1233,6 +1252,64 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
         Field field = getAccessibleField(unmodifiableMap, "m");
         Object obj = field.get(map);
         ((Map<String, String>) obj).put(key, value);
+    }
+
+    private static S3ClientRxImpl getS3Client(boolean enableCache) {
+
+        var cacheAdapter = S3ClientRxCacheAdapterImpl.Builder.newInstance()
+                .withMemcachedClient(memcachedClientRx)
+                .withLogger(contextLogger)
+                .withWvCachingEnabled(enableCache)
+                .withWvCacheConfig(cacheCfg)
+                .withMetricRegistry(new TLDBCacheMetricRegistry(
+                        TLDBClientRxCacheAdapterImpl.class,
+                        moduleContext))
+                .withCacheInvalidator(CacheInvalidator.newInstance(contextLogger))
+                .build();
+
+        return new S3ClientRxImpl(
+                Vertx.vertx(),
+                DnpHeaderDataAdapter.from(eventHeadersMock),
+                awsClientConfiguration,
+                awsS3Client,
+                awsAsyncS3Client,
+                worldviewMetricRegistry,
+                schemaValidator,
+                dnpPolicyClientRxImplMock,
+                solutionClientMock,
+                Mockito.mock(RedisClient.class),
+                eventClientRxMock,
+                messageClientRxMock,
+                WvFactGenerationConfig.create(false, false),
+                wvAccessControls,
+                contextLogger,
+                moduleContext,
+                cacheAdapter);
+    }
+
+    private static void mockGetLatestCustomizationFromRedis(S3ClientRxImpl s3ClientRxImpl, List<String> schemas) throws Exception{
+
+        PowerMockito.doAnswer(invocation -> {
+            TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
+            String model = ResourceUtils.loadResource("s3/models/test-model.json");
+            customization.setModel(model);
+            String schemaId = invocation.getArgument(1);
+            ObjectMapper mapper = new ObjectMapper();
+            List<String> schemasMatched = new ArrayList<>();
+            for (String schemaStr : schemas) {
+                JsonNode schema = mapper.readTree(schemaStr);
+                if (schema.get(JsonAttributes.OBJECT_TYPE).asText().equals(schemaId.split(".json")[0])) {
+                    schemasMatched.add(schemaStr);
+                }
+            }
+            List<SchemaRegistryInfo> schemaRegistryInfoList = schemaValidator.toRegistryInfoList(schemasMatched).get();
+            schemaValidator.loadSchema(schemaRegistryInfoList);
+            customization.setSchemaRegistryInfo(schemaRegistryInfoList.get(0));
+            String rules = ResourceUtils.loadResource("s3/rules/test-rules.json");
+            customization.setBusinessRuleValidatorManager(new BusinessRuleValidatorManager(rules, contextLogger));
+            return Single.just(customization);
+        }).when((BaseS3Client) s3ClientRxImpl, "getLatestCustomizationFromRedis", anyString(), anyString());
+
     }
 
 }

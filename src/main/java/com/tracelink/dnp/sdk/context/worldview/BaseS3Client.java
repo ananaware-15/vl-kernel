@@ -756,7 +756,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         }
 
         GetObjectRequest.Builder builder = GetObjectRequest.builder()
-                //.range("bytes=-1")
+                .range("bytes=-1")
                 .bucket(getBucketByType(s3TypeEnum))
                 .key(generateKey(s3TypeEnum, keyRelative));
 
@@ -793,7 +793,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected Single<Map<String, String>> getObjectMetadata(String bucket, String fullKey, String versionId) {
         if (!isEmpty(fullKey)) {
             GetObjectRequest.Builder builder = GetObjectRequest.builder()
-                    //.range("bytes=-1")
+                    .range("bytes=-1")
                     .bucket(bucket)
                     .key(fullKey);
 
@@ -1307,7 +1307,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             if (key.startsWith("schema-")) {
                 String keyWithoutPrefix = key.substring("schema-".length());
                 String valueAsString = metadata.get(key);
-                var value = Try.of(() -> (Object) Integer.parseInt(valueAsString)).orElse(valueAsString);
+                var value = Try.of(() -> (Object) Integer.parseInt(valueAsString))
+                        .orElse(Try.of(() -> (Object) Long.parseLong(valueAsString)))
+                        .orElse(valueAsString);
                 jsonObject.put(keyWithoutPrefix, value);
             }
         });

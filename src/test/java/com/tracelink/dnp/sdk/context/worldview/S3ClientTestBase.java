@@ -170,7 +170,7 @@ public class S3ClientTestBase {
         clearAllBuckets();
 
         //in the LocalStack instance create the bucket for these tests
-        createAllBuckets(awsAsyncS3Client);
+        createAllBuckets(awsS3Client);
 
         //load the s3 config
         String s3config = ResourceUtils.loadResource("/unittest-s3-config.json");
@@ -199,11 +199,11 @@ public class S3ClientTestBase {
         return testName.getMethodName();
     }
 
-    public static void createAllBuckets(S3AsyncClient awsAsyncS3Client) {
+    public static void createAllBuckets(S3Client awsS3Client) {
         allBuckets.forEach(bucket -> {
-            awsAsyncS3Client.createBucket(b -> b.bucket(bucket));
+            awsS3Client.createBucket(b -> b.bucket(bucket));
             if (bucketsWithVersioning.contains(bucket)) {
-                awsAsyncS3Client.putBucketVersioning(b -> b.bucket(bucket)
+                awsS3Client.putBucketVersioning(b -> b.bucket(bucket)
                         .versioningConfiguration(config -> {
                             config.status(BucketVersioningStatus.ENABLED);
                         }));

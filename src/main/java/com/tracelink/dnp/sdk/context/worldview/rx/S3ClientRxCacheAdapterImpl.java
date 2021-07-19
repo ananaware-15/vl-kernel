@@ -6,6 +6,7 @@ import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Maybe;
+import org.apache.commons.lang.StringUtils;
 
 import java.util.Set;
 
@@ -44,10 +45,11 @@ public class S3ClientRxCacheAdapterImpl implements S3ClientRxCacheAdapter {
                                 .map(fromCache -> {
                                     JsonObject jsonObject = JsonObject.fromJson(resultMap.get(fullKey)).get();
                                     jsonObject.put("data", fromCache.getJsonObject("data"));
+                                    var lastUpdatedDateTime = fromCache.getLong("lastUpdatedDateTime").toString();
                                     if (this.wvCacheConfig.isCacheTestMode()) {
-                                        jsonObject.put("lastUpdatedDateTime",
-                                                Long.valueOf(fromCache.getString("lastUpdatedDateTime")));
+                                        lastUpdatedDateTime = StringUtils.replace(lastUpdatedDateTime, "1", "2", 1);
                                     }
+                                    jsonObject.put("lastUpdatedDateTime", Long.valueOf(lastUpdatedDateTime));
                                     return jsonObject;
                                 })
                                 .get()));

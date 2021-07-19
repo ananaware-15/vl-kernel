@@ -2,7 +2,7 @@ package com.tracelink.dnp.kernel.awskafkalistcluster;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.redisclient.api.TLRedisClient;
-import com.tracelink.redisclient.impl.TLRedisClientLettuceImpl;
+import com.tracelink.redisclient.impl.TLRedisClientVertxImpl;
 import com.tracelink.redisclient.utils.RedisEnvironment;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -12,48 +12,34 @@ public class TLKafkaListClusterSetRedis {
     private static final String REDIS_KAFKA_HASH = "KAFKA_INFO";
     private static final String REDIS_KAFKA_SUB_KEY = "bootstrapserveraddress";
     private static final Long KAFKA_LIST_CLUSTER_POLLING_TIME = 600000L;
-    private AWSKafkaUtil awsKafkaInstance;
-    private TLRedisClient redisClient;
-    private ContextLogger logger;
-    private Vertx vertx;
 
     /**
-     * Constructor for Setting up operation for listing kafka clusters and saving the bootstrap addresses in Redis
-     * table
-     *
-     * @param vertx  Vertx instance
-     * @param logger logger
+     * Function for listing kafka clusters on periodic poller and storing the updates in redis
+     * @param vertx Vertx instance
+     * @param logger ContextLogger
      */
-    public TLKafkaListClusterSetRedis(Vertx vertx, ContextLogger logger) {
-        this.vertx = vertx;
-        this.logger = logger;
-        this.awsKafkaInstance = new AWSKafkaUtil(logger);
-        this.redisClient = TLRedisClientLettuceImpl.builder()
+    public void startKafkaListClusterPoller(Vertx vertx, ContextLogger logger) {
+        TLRedisClientVertxImpl
+                .builder(vertx)
                 .withHost(RedisEnvironment.getRedisAddr())
                 .withPort(RedisEnvironment.getRedisPort())
-                .withDatabase(1)
                 .build()
-                .initializeLettuce();
+                .rxInit(logger)
+                .doOnSuccess(tlRedisClient -> {
+                    vertx.setPeriodic(KAFKA_LIST_CLUSTER_POLLING_TIME,
+                            ar -> periodicPollAwsListKafkaCluster(logger, tlRedisClient)
+                                    .subscribe());
+                    periodicPollAwsListKafkaCluster(logger, tlRedisClient);
+                })
+                .doOnError(err -> logger.error("Failed to initialize Redis Client"))
+                .subscribe();
     }
 
-    /**
-     * Sets up a periodic poller to list kafka cluster from AWS
-     * @return Result of the periodic poller
-     */
-    public Single<String> listKafkaClusterAndSetBootStrapAddress() {
-        vertx.setPeriodic(KAFKA_LIST_CLUSTER_POLLING_TIME, ar -> periodicPollAwsListKafkaCluster()
-                .subscribe());
-        return periodicPollAwsListKafkaCluster();
-    }
-
-    private Single<String> periodicPollAwsListKafkaCluster() {
-        return awsKafkaInstance.refreshBootstrapServerAddresses()
+    private Single<String> periodicPollAwsListKafkaCluster(ContextLogger logger, TLRedisClient redisClient) {
+        return new AWSKafkaUtil(logger).refreshBootstrapServerAddresses()
                 .doOnSuccess(address -> logger.info("List of cluster addresses: {}", address))
-                .flatMap(this::setUpRedisTable);
-    }
-
-    private Single<String> setUpRedisTable(String address) {
-        return redisClient.rxSetHashWithKeyValue(REDIS_KAFKA_HASH, REDIS_KAFKA_SUB_KEY, address)
+                .flatMap(address -> redisClient
+                        .rxSetHashWithKeyValue(REDIS_KAFKA_HASH, REDIS_KAFKA_SUB_KEY, address, logger))
                 .doOnSuccess(response -> logger.info("REDIS_KAFKA_HASH: {} updated ? {}", REDIS_KAFKA_HASH,
                         response));
     }

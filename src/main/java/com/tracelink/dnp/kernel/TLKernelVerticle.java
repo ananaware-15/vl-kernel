@@ -159,12 +159,10 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private Single<JsonObject> setUpKafkaListCluster(JsonObject config) {
         var setUpKafkaListCluster = EnvironmentUtils.getValue("ENABLE_KAFKA_LIST_CLUSTER", false);
         if (setUpKafkaListCluster) {
-            TLKafkaListClusterSetRedis kafkaListCluster = new TLKafkaListClusterSetRedis(vertx, kernelLogger);
-            return kafkaListCluster.listKafkaClusterAndSetBootStrapAddress()
-                    .map(ign -> config);
-        } else {
-            return Single.just(config);
+            new TLKafkaListClusterSetRedis()
+                    .startKafkaListClusterPoller(vertx, kernelLogger);
         }
+        return Single.just(config);
     }
 
     @Override

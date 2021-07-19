@@ -207,6 +207,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
      * Retrieve the TL Region mapped to the provided AWS Region.
      *
      * @param awsRegion - the AWS Region
+     * @param logger   - the logger
      * @return the TL Region
      */
     public Single<String> getTlRegionFromRedis(String awsRegion, ContextLogger logger) {

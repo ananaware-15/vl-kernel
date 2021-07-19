@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
@@ -16,6 +17,7 @@ import com.tracelink.dnp.sdk.context.localization.js.LocalizationHelperJs;
 import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
 import com.tracelink.dnp.sdk.context.metric.js.MetricClientJs;
 import com.tracelink.dnp.sdk.context.policy.js.PolicyClientJs;
+import com.tracelink.dnp.sdk.context.secret.js.SecretClientJs;
 import com.tracelink.dnp.sdk.context.timer.js.TimerClientJs;
 import com.tracelink.dnp.sdk.context.transport.js.TransportClientJs;
 import com.tracelink.dnp.sdk.context.worldview.js.WorldviewClientJs;
@@ -25,12 +27,10 @@ import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.JsWrapper;
 import org.graalvm.polyglot.HostAccess;
-import org.graalvm.polyglot.Source;
 
 import java.util.Map;
 
-import static com.tracelink.dnp.utils.ResourceUtils.loadResource;
-
+@JsClass(displayName = "OpusContext", description = "Interface to the OPUS clients.")
 public class DnpContextJs implements TLContext {
 
     private final JsJava jsJava;
@@ -41,6 +41,7 @@ public class DnpContextJs implements TLContext {
     private final ContextLogger logger;
     private final MetricClientJs metricClient;
     private final PolicyClientJs policyClient;
+    private final SecretClientJs secretClient;
     private final TimerClientJs timerClient;
     private final TransportClientJs transportClient;
     private final WorldviewClientJs worldviewClient;
@@ -65,6 +66,7 @@ public class DnpContextJs implements TLContext {
         this.logger = new ContextLoggerJs(delegate.log());
         this.metricClient = new MetricClientJs(moduleContext, jsWrapper);
         this.policyClient = new PolicyClientJs(delegate.policy(), jsJava);
+        this.secretClient = new SecretClientJs(delegate.secret(), jsJava);
         this.timerClient = new TimerClientJs(delegate.timer(), this);
         this.transportClient = new TransportClientJs(delegate.transport(), jsJava);
         this.worldviewClient = new WorldviewClientJs(delegate.worldview(), jsJava);
@@ -88,6 +90,7 @@ public class DnpContextJs implements TLContext {
         this.logger = logger;
         this.metricClient = contextJs.metricClient;
         this.policyClient = contextJs.policyClient;
+        this.secretClient = contextJs.secretClient;
         this.timerClient = contextJs.timerClient;
         this.transportClient = contextJs.transportClient;
         this.worldviewClient = contextJs.worldviewClient;
@@ -215,6 +218,16 @@ public class DnpContextJs implements TLContext {
     @HostAccess.Export
     public PolicyClientJs policy() {
         return policyClient;
+    }
+
+    @JsFunction(description = "Returns the Secret client.",
+            parameters = {},
+            returnType = @JsReturnType(
+                    type = SecretClientJs.class,
+                    description = "The Secret client instance."))
+    @HostAccess.Export
+    public SecretClientJs secret() {
+        return secretClient;
     }
 
     @JsFunction(description = "Reutrns the Timer client.",

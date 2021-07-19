@@ -5,11 +5,10 @@ import com.tracelink.dnp.api.annotation.TLHandler;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
-import com.tracelink.dnp.sdk.authzclient.opa.PolicyNameNormalizer;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifyUtils;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
@@ -115,8 +114,6 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
                                                             T request,
                                                             String topic) {
         return verifyPolicy(input, request)
-                .filter(val -> val)
-                .switchIfEmpty(Single.error(new ForbiddenException("Unauthorized to execute the action")))
                 .flatMap(x -> getContext(input.context()))
                 .flatMap(ctx -> input.startTimer()
                         .flatMap(in -> handler.processEvent(ctx, request))
@@ -137,9 +134,10 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
         if (handlerEnforcement) {
             return getContext(input.context())
                     .flatMap(ctx -> ctx.policy().verify(
-                            PolicyNameNormalizer.normalizeForHandler(ctx.headers().event().eventTopic()), payload))
+                            PolicyVerifyUtils.normalizeForHandler(ctx.headers().event().eventTopic()), payload))
                     .doOnError(ex -> input.context().log().error("Policy verify failed ["
-                            + input.context().headers().event().eventTopic() + "]", ex));
+                            + input.context().headers().event().eventTopic() + "]", ex))
+                    .flatMap(this::toForbiddenExceptionIfDenied);
         } else {
             return Single.just(true);
         }

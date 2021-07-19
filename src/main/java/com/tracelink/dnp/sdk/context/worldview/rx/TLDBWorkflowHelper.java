@@ -9,8 +9,8 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
-import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
+import com.tracelink.dnp.api.exceptions.WorkflowProcessingException;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.pojos.common.conditionv1.Data;
@@ -396,7 +396,7 @@ public class TLDBWorkflowHelper {
                                                    Map<String, String> workflowVersionRedisMap) {
         return StringUtils.equals(workflowVersionRedisMap.get(REDIS_REBUILD_FLAG), "false")
                 ? Single.just(workflowVersionRedisMap.get(workflowVersionKey))
-                : Single.error(new ServiceTemporaryUnavailableException("Workflow Processing Suspended"));
+                : Single.error(new WorkflowProcessingException("Workflow Processing Suspended"));
     }
 
     /**
@@ -431,7 +431,7 @@ public class TLDBWorkflowHelper {
                                                         .RebuildType.WORKFLOW_VERSION))
                                 .doOnComplete(() -> context.log().info("Cache rebuild message sent."))
                                 .andThen(Single.error(
-                                        new ServiceTemporaryUnavailableException("Workflow Processing Suspended",
+                                        new WorkflowProcessingException("Workflow Processing Suspended",
                                                 err)));
                     }
                 });

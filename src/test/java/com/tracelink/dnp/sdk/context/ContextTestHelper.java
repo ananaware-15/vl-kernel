@@ -111,16 +111,7 @@ public class ContextTestHelper {
     protected VaultKeyLoader vaultKeyLoader;
 
     @Mock
-    protected Counter handleEventSuccess;
-
-    @Mock
-    protected Counter handleEventFailed;
-
-    @Mock
-    protected Timer handleEventTimer;
-
-    @Mock
-    protected Timer processEvent;
+    protected VaultClient vaultClient;
 
     @Before
     public void beforeEach() throws Exception {
@@ -147,11 +138,13 @@ public class ContextTestHelper {
         }).when(vertx).runOnContext(any());
 
         TestUtils.setupThreading();
+        MetricTestUtils.setupRegistry();
 
         mockAWSClient();
         mockAWSClientRx();
 
-        mockSecretClientRx();
+        vaultClient = PowerMockito.mock(VaultClient.class);
+        mockSecretClientRx(vaultClient);
         mockSolutionClient();
 
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(this.getClass()));
@@ -167,16 +160,6 @@ public class ContextTestHelper {
         when(vertx.eventBus()).thenReturn(eventBus);
 
         header = createRequestHeader("foo:foo-bar:v1");
-        handleEventSuccess = PowerMockito.mock(Counter.class);
-        handleEventFailed = PowerMockito.mock(Counter.class);
-        handleEventTimer = PowerMockito.mock(Timer.class);
-        processEvent = PowerMockito.mock(Timer.class);
-
-        metricTestUtils = new MetricTestUtils();
-        metricTestUtils.addCounter(handleEventSuccess, "success");
-        metricTestUtils.addCounter(handleEventFailed, "failed");
-        metricTestUtils.addTimer(handleEventTimer, "handleEvent");
-        metricTestUtils.addTimer(processEvent, "processEvent");
         MPFTestBaseHelper.initMocks();
     }
 

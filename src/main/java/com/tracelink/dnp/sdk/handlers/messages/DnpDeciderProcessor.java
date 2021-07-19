@@ -11,7 +11,6 @@ package com.tracelink.dnp.sdk.handlers.messages;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.messages.MPFContext;
-import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnError;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
@@ -62,25 +61,23 @@ public class DnpDeciderProcessor extends DnpBaseDeciderProcessor implements DnpM
         MPFContext mpfContext = mpfIntermidateMessage.getMpfContext();
 
         return verifyPolicy(moduleConfig, getName(), defaultLogger,
-            mpfIntermidateMessage, mpfIntermidateMessage.getPayload())
-            .filter(val -> val)
-            .switchIfEmpty(Single.error(new ForbiddenException("Unauthorized to execute the action")))
+                mpfIntermidateMessage, mpfIntermidateMessage.getPayload())
                 .flatMap(x -> Try.of(() -> mpfIntermidateMessage.getContext().blockingGet())
-                .mapException(Throwable::getCause)
-                .map(DnpContext.class::cast)
-                .map(dnpContext -> deciderMessageHandler
-                        .processMessage(dnpContext, mpfContext, mpfIntermidateMessage.getPayload()))
-                .mapException(err -> new MessageProcessException(err.getMessage(), err))
-                .flatMap(deciderMessageReturn -> {
-                    if (!deciderMessageReturn.isError()) {
-                        return Try.success(deciderMessageReturn)
-                                .map(TLDeciderMessageReturnSuccess.class::cast);
-                    } else {
-                        TLMessageErrorResponse errorResponse
-                                = ((TLDeciderMessageReturnError) deciderMessageReturn).getErrorResponse();
-                        return Try.failure(MPFErrorHandlingUtil
-                                .createDnpExceptionFromTLMessageErrorResponse((errorResponse)));
-                    }
-                }).toSingle());
+                        .mapException(Throwable::getCause)
+                        .map(DnpContext.class::cast)
+                        .map(dnpContext -> deciderMessageHandler
+                                .processMessage(dnpContext, mpfContext, mpfIntermidateMessage.getPayload()))
+                        .mapException(err -> new MessageProcessException(err.getMessage(), err))
+                        .flatMap(deciderMessageReturn -> {
+                            if (!deciderMessageReturn.isError()) {
+                                return Try.success(deciderMessageReturn)
+                                        .map(TLDeciderMessageReturnSuccess.class::cast);
+                            } else {
+                                TLMessageErrorResponse errorResponse
+                                        = ((TLDeciderMessageReturnError) deciderMessageReturn).getErrorResponse();
+                                return Try.failure(MPFErrorHandlingUtil
+                                        .createDnpExceptionFromTLMessageErrorResponse((errorResponse)));
+                            }
+                        }).toSingle());
     }
 }

@@ -6,7 +6,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import java.util.HashMap;
 import java.util.Map;
 
-@JsClass(displayName = "any")
+@JsClass(displayName = "object")
 public class GenericTLObject extends HashMap<String, Object> implements TLObject {
 
     public GenericTLObject() {

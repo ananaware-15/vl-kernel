@@ -27,11 +27,9 @@ import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.JsWrapper;
 import org.graalvm.polyglot.HostAccess;
-import org.graalvm.polyglot.Source;
 
 import java.util.Map;
 
-import static com.tracelink.dnp.utils.ResourceUtils.loadResource;
 @JsClass(displayName = "OpusContext", description = "Interface to the OPUS clients.")
 public class DnpContextJs implements TLContext {
 

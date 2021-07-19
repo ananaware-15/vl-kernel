@@ -32,6 +32,7 @@ import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.utils.EventUtils;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Counter;
 import io.reactivex.Maybe;
@@ -73,8 +74,6 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
-import static com.tracelink.dnp.sdk.utils.TestUtils.setupThreading;
-import static java.lang.String.format;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
@@ -104,16 +103,10 @@ public class TLEventProcessorTest {
     @Mock
     private ContextLogger contextLogger;
 
-    @Mock
-    private Counter processEventSuccess;
-
-    @Mock
-    private Counter processEventFailed;
-
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(format("**** Begin Test %s", TLEventProcessorTest.class.getSimpleName()));
+        System.out.println("**** Begin Test " + TLEventProcessorTest.class.getSimpleName());
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
@@ -121,7 +114,7 @@ public class TLEventProcessorTest {
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(format("**** End Test %s", TLEventProcessorTest.class.getSimpleName()));
+        System.out.println("**** End Test " + TLEventProcessorTest.class.getSimpleName());
         System.out.println("*************************************************************");
     }
 
@@ -132,20 +125,13 @@ public class TLEventProcessorTest {
         PowerMockito.when(ApplicationHealthCheck.isHealthy(anyInt())).thenReturn(true);
         contextLogger = PowerMockito.mock(ContextLogger.class);
 
-        processEventSuccess = PowerMockito.mock(Counter.class);
-        processEventFailed = PowerMockito.mock(Counter.class);
-
         vaultKeyLoader = mock(VaultKeyLoader.class);
-
-        MetricTestUtils metricTestUtils = new MetricTestUtils();
-        metricTestUtils.addCounter(processEventSuccess, "success");
-        metricTestUtils.addCounter(processEventFailed, "failed");
-        metricTestUtils.mockTimers();
 
         TLAuthzClient tlAuthzClient = PowerMockito.mock(TLAuthzClient.class);
         PowerMockito.whenNew(TLAuthzClient.class).withAnyArguments().thenReturn(tlAuthzClient);
 
-        setupThreading();
+        TestUtils.setupThreading();
+        MetricTestUtils.setupRegistry();
     }
 
     @Test
@@ -524,6 +510,10 @@ public class TLEventProcessorTest {
 
     @Test(timeout = TIMEOUT)
     public void testInvokeHandlerSuccess() {
+        DefaultMetricRegistry registry = DefaultMetricRegistry.instance(moduleContext);
+        Counter processEventSuccess = MetricTestUtils.setupCounter(registry, TLEventHandlerGood.class, "processEvent.success");
+        Counter processEventFailed = MetricTestUtils.setupCounter(registry, TLEventHandlerGood.class, "processEvent.failed");
+
         String configJson = "{"
                 + "\"s3bucket\":\"my-bucket\","
                 + "\"logging\":{"

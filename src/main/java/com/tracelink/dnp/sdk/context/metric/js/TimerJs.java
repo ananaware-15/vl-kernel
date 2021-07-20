@@ -90,27 +90,8 @@ public class TimerJs extends MeterJs {
         return delegate.max(TimeUnit.MILLISECONDS);
     }
 
-    @JsClass(displayName = "Sample", description = "A timing sample.")
-    static class SampleJs {
-
-        private final Timer.Sample delegate;
-
-        SampleJs(Timer.Sample delegate) {
-            this.delegate = delegate;
-        }
-
-        @JsFunction(description = "Records the duration of the operation.",
-                parameters = {
-                        @JsParameter(type = TimerJs.class,
-                                name = "timer",
-                                description = "The timer to record the sample to")
-                },
-                returnType = @JsReturnType(type = Long.class,
-                        description = "The total duration of the sample in nanoseconds"))
-        @HostAccess.Export
-        public long stop(TimerJs timer) {
-            return delegate.stop(timer.delegate);
-        }
+    Timer getDelegate() {
+        return delegate;
     }
 
     @JsClass(displayName = "() => any")

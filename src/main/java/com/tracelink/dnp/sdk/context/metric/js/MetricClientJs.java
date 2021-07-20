@@ -290,11 +290,11 @@ public class MetricClientJs {
      */
     @JsFunction(description = "Start a timing sample.",
             parameters = {},
-            returnType = @JsReturnType(type = TimerJs.SampleJs.class,
+            returnType = @JsReturnType(type = TimerSampleJs.class,
                     description = "A timing sample with start time recorded"))
     @HostAccess.Export
-    public TimerJs.SampleJs startTimer() {
-        return new TimerJs.SampleJs(Timer.start());
+    public TimerSampleJs startTimer() {
+        return new TimerSampleJs(Timer.start());
     }
 
     private List<Pair<String, String>> getTags(JsonObject tags) {

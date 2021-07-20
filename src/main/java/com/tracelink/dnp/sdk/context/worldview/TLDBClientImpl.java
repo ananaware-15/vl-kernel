@@ -18,13 +18,17 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
@@ -48,10 +52,12 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
 
     private final TLDBDelegator dbRx;
     private DnpContext dnpContext;
+    private ModuleContext moduleContext;
     private TLAuthzTokenClient tokenClient;
     private boolean linking;
     private Set<String> linkingOff;
     private RedisClient redisClient;
+    private WvFactGenerationConfig wvFactGenerationConfig;
 
     public TLDBClientImpl(TLDBDelegator dbRx) {
         this.dbRx = dbRx;
@@ -62,8 +68,18 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
         return this;
     }
 
+    public TLDBClientImpl setModuleContext(ModuleContext moduleContext) {
+        this.moduleContext = moduleContext;
+        return this;
+    }
+
     public TLDBClientImpl setRedisClient(RedisClient redisClient) {
         this.redisClient = redisClient;
+        return this;
+    }
+
+    public TLDBClientImpl setWvFactGenerationConfig(WvFactGenerationConfig wvFactGenerationConfig) {
+        this.wvFactGenerationConfig = wvFactGenerationConfig;
         return this;
     }
 
@@ -75,7 +91,7 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
         getContextLogger().info("TLDBClient: initializing ProcessorChain.");
         tlCustomizationCache = TLCustomizationCache.getInstance();
         writeRequestProcessorChain = new WriteRequestProcessorChain(getContextLogger());
-        tldbMetricRegistry = new TLDBMetricRegistry(TLDBClientImpl.class, getAppName());
+        tldbMetricRegistry = new TLDBMetricRegistry(TLDBClientImpl.class, moduleContext);
         getContextLogger().info("TLDBClient: ProcessorChain initialization is done.");
         return this;
     }
@@ -127,9 +143,11 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
     @Override
     public Try<WriteResult> insertOne(String json, WriteContext writeContext) {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
-        return blockingTry(getDataMapWithActonType(FactGenerator.Action.CREATE, List.of(json))
+        String modifiedJson = ProcessChainUtils.injectIdAndOwnerId(json, packContext.getOwnerId(),
+                packContext.getContextLogger());
+        return blockingTry(getDataMapWithActonType(FactGenerator.Action.CREATE, List.of(modifiedJson))
                 .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
-                .flatMap(ctx -> dbRx.insertOne(json, packContext)));
+                .flatMap(ctx -> dbRx.insertOne(modifiedJson, packContext)));
     }
 
     @Override
@@ -168,9 +186,11 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
     @Override
     public Try<WriteResult> saveOne(String json, WriteContext writeContext) {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
-        return blockingTry(getDataMapWithActonType(FactGenerator.Action.UPDATE, List.of(json))
+        String modifiedJson = ProcessChainUtils.injectIdAndOwnerId(json, packContext.getOwnerId(),
+                packContext.getContextLogger());
+        return blockingTry(getDataMapWithActonType(FactGenerator.Action.UPDATE, List.of(modifiedJson))
                 .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
-                .flatMap(ctx -> dbRx.saveOne(json, packContext(writeContext))));
+                .flatMap(ctx -> dbRx.saveOne(modifiedJson, packContext(writeContext))));
     }
 
     @Override
@@ -184,17 +204,21 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
     @Override
     public Try<WriteResult> insertMany(List<String> jsons, WriteContext writeContext) {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
-        return blockingTry(getDataMapWithActonType(FactGenerator.Action.CREATE, jsons)
+        List<String> modifiedJsons = ProcessChainUtils.injectIdAndOwnerId(jsons, packContext.getOwnerId(),
+                packContext.getContextLogger());
+        return blockingTry(getDataMapWithActonType(FactGenerator.Action.CREATE, modifiedJsons)
                 .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
-                .flatMap(ctx -> dbRx.insertMany(jsons, packContext)));
+                .flatMap(ctx -> dbRx.insertMany(modifiedJsons, packContext)));
     }
 
     @Override
     public Try<WriteResult> saveMany(List<String> jsons, WriteContext writeContext) {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
-        return blockingTry(getDataMapWithActonType(FactGenerator.Action.UPDATE, jsons)
+        List<String> modifiedJsons = ProcessChainUtils.injectIdAndOwnerId(jsons, packContext.getOwnerId(),
+                packContext.getContextLogger());
+        return blockingTry(getDataMapWithActonType(FactGenerator.Action.UPDATE, modifiedJsons)
                 .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
-                .flatMap(ctx -> dbRx.saveMany(jsons, packContext)));
+                .flatMap(ctx -> dbRx.saveMany(modifiedJsons, packContext)));
     }
 
     @Override
@@ -208,11 +232,12 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
     @Override
     public Try<BatchWriteResult> batchWrite(WriteBatch batch, WriteContext writeContext) {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
-        WriteBatchImpl tldbWriteBatch = (WriteBatchImpl) batch;
+        WriteBatchImpl tldbWriteBatch = ProcessChainUtils.injectIdAndOwnerIdToBatch(batch, packContext.getOwnerId(),
+                packContext.getContextLogger());
         return blockingTry(
                 Single.just(packContext)
-                .flatMap(map -> requestProcessorChain(tldbWriteBatch.getJsonMap(), packContext, dbRx))
-                .flatMap(ctx -> dbRx.batchWrite(batch, packContext)));
+                        .flatMap(map -> requestProcessorChain(tldbWriteBatch.getJsonMap(), packContext, dbRx))
+                        .flatMap(ctx -> dbRx.batchWrite(batch, packContext)));
     }
 
     @Override
@@ -364,16 +389,26 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
         return Single.just(contextPack)
                 .flatMap(pack -> Observable.fromIterable(pack.getPipelineRequestContextList())
                         .concatMapSingle(context -> {
-                            if (context.getDataMeshFactMessage() != null) {
-                                Try<Void> result = dnpContext.transport().messages()
-                                        .publishFact(ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE,
-                                                context.getDataMeshFactMessage());
-                                if (result.isSuccess()) {
-                                    contextPack.getContextLogger().info("TLDBClientImpl: "
-                                            + "Successfully published fact message");
-                                } else {
-                                    contextPack.getContextLogger().error("TLDBClientImpl: Failed to publish "
-                                            + "fact message");
+                            contextPack.getContextLogger().debug("TLDBClientImpl-factMessage: dataModel {}",
+                                    context.getDataModel());
+                            contextPack.getContextLogger().debug("TLDBClientImpl-factMessage: publishing fact "
+                                    + "message: {}", context.getDataMeshFactMessage());
+                            if (!wvFactGenerationConfig.isFactGenerationDisabled()) {
+                                if (context.getDataMeshFactMessage() != null) {
+                                    Try<Void> result = dnpContext.transport().messages()
+                                            .publishFact(ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE,
+                                                    context.getDataMeshFactMessage());
+                                    if (result.isSuccess()) {
+                                        contextPack.getContextLogger().info("TLDBClientImpl: "
+                                                + "Successfully published fact message");
+                                    } else {
+                                        contextPack.getContextLogger().error("TLDBClientImpl: Failed to publish "
+                                                + "fact message", result.getCause());
+                                        if (!wvFactGenerationConfig.skipFailingTxInCaseOfErrors()) {
+                                            throw new WvClientException("Failed to publish fact message",
+                                                    result.getCause());
+                                        }
+                                    }
                                 }
                             }
                             return Single.just(context);

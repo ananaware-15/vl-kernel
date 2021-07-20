@@ -3,8 +3,11 @@ package com.tracelink.dnp.sdk.graal;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
+import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.utils.TestUtils;
-import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.Handler;
 import io.vertx.core.Vertx;
@@ -27,6 +30,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Collections;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -43,10 +47,14 @@ import static org.mockito.ArgumentMatchers.anyLong;
 public class FileMonitorTest {
 
     private static final Path targetDirectory = Paths.get("target/unit-test/FileMonitorTest").toAbsolutePath();
+    private static final VerticleMessenger MESSENGER = new VerticleMessenger();
 
     private final long timerId = 12345L;
+    private final AtomicInteger triggerCount = new AtomicInteger();
+    private final AtomicInteger noopCount = new AtomicInteger();
     private Handler<Long> fileMonitorPoller;
     private Path filePath;
+    private HotReloadControllerImpl controller;
     private FileMonitor fileMonitor;
 
     @BeforeClass
@@ -62,6 +70,8 @@ public class FileMonitorTest {
     @Before
     public void beforeEach() throws Throwable {
         TestUtils.setupThreading();
+        triggerCount.set(0);
+        noopCount.set(0);
 
         // Setup mocks
         Vertx vertx = PowerMockito.mock(Vertx.class);
@@ -83,6 +93,20 @@ public class FileMonitorTest {
         Files.createFile(filePath);
         Files.writeString(filePath, "Hello from FileMonitorTest");
 
+        // Setup JsEntity
+        JsEntity jsEntity = new FileMonitorJsEntity(filePath.normalize().toString(), triggerCount, noopCount);
+        JsEntitySet jsEntities = new JsEntitySet();
+        jsEntities.add(jsEntity);
+
+        controller = HotReloadControllerImpl.builder()
+                .withContext(PowerMockito.mock(DnpContextJs.class))
+                .withJsEntities(jsEntities)
+                .withMessenger(MESSENGER)
+                .withRootDirectory(".")
+                .withPoolSupplier((str) -> null)
+                .build()
+                .orElseThrow(ex -> ex);
+
         // Init monitor
         ModuleContext moduleContext = ModuleContext.builder().withDeployedAt(targetDirectory.toString()).build();
         ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
@@ -90,6 +114,7 @@ public class FileMonitorTest {
                 .withVertx(vertx)
                 .withRootDirectory(moduleContext.getDeployedAt())
                 .withLogger(logger)
+                .withMessenger(MESSENGER)
                 .build()
                 .orElseThrow(ex -> ex);
 
@@ -98,15 +123,12 @@ public class FileMonitorTest {
 
     @After
     public void afterEach() {
+        controller.shutdown();
         fileMonitor.shutdown();
     }
 
     @Test
     public void testNotify() throws IOException {
-
-        // Setup notification
-        AtomicInteger triggerCount = new AtomicInteger();
-        fileMonitor.notifyOnUpdate(filePath.toString(), triggerCount::incrementAndGet);
 
         // Update file
         Files.writeString(filePath, "Another hello");
@@ -116,14 +138,11 @@ public class FileMonitorTest {
 
         // Verify callback was invoked
         assertThat(triggerCount.get(), is(1));
+        assertThat(noopCount.get(), is(1));
     }
 
     @Test
     public void testMultipleUpdates() throws IOException {
-
-        // Setup notification
-        AtomicInteger triggerCount = new AtomicInteger();
-        fileMonitor.notifyOnUpdate(filePath.toString(), triggerCount::incrementAndGet);
 
         // Update file
         Files.writeString(filePath, "Another hello");
@@ -137,15 +156,44 @@ public class FileMonitorTest {
         // Manually trigger (this will pick up the update
         triggerVertxPeriodic();
 
-
         // Verify callback was invoked
         assertThat(triggerCount.get(), is(2));
+        assertThat(noopCount.get(), is(2));
     }
 
     private void triggerVertxPeriodic() {
-        // Need to manually wait 2 seconds for the WatchService to poll
         Optional.ofNullable(fileMonitorPoller)
                 .ifPresent(poller -> poller.handle(0L));
         TestUtils.sleep(100);
+    }
+
+    private static class FileMonitorJsEntity extends JsEntity {
+
+        private final String sourceCodeLocation;
+        private final AtomicInteger triggerCount;
+        private final AtomicInteger noopCount;
+
+        FileMonitorJsEntity(String sourceCodeLocation, AtomicInteger triggerCount, AtomicInteger noopCount) {
+            super(sourceCodeLocation, Collections.emptyList());
+            this.sourceCodeLocation = sourceCodeLocation;
+            this.triggerCount = triggerCount;
+            this.noopCount = noopCount;
+            this.name = "";
+        }
+
+        @Override
+        public boolean onFileChange(String name) {
+            if (name.equals(sourceCodeLocation)) {
+                triggerCount.incrementAndGet();
+            }
+
+            return true;
+        }
+
+        @Override
+        public Completable performNOOP(GenericReferencedObjectPool<GraalContext> contextPool, DnpContextJs dnpContextJs) {
+            noopCount.incrementAndGet();
+            return Completable.complete();
+        }
     }
 }

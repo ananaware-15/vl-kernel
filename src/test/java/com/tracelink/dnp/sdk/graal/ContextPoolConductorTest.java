@@ -34,6 +34,7 @@ import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -53,7 +54,7 @@ public class ContextPoolConductorTest {
 
         DefaultMetricRegistry metricRegistry = PowerMockito.mock(DefaultMetricRegistry.class);
         PowerMockito.mockStatic(DefaultMetricRegistry.class);
-        PowerMockito.when(DefaultMetricRegistry.instance()).thenReturn(metricRegistry);
+        PowerMockito.when(DefaultMetricRegistry.instance(any(ModuleContext.class))).thenReturn(metricRegistry);
     }
 
     @Test
@@ -70,11 +71,7 @@ public class ContextPoolConductorTest {
         assertThat(debugPool, is(nullValue()));
 
         // Verify bottomless pool was created with correct values
-        verifyPool(bottomlessPool, "_bottomless");
-
-        // Verify hot reload is turned off
-        boolean enableHotReload = Whitebox.getInternalState(conductor, "enableHotReload");
-        assertThat(enableHotReload, is(false));
+        verifyBottomlessPool(bottomlessPool);
     }
 
     @Test
@@ -96,12 +93,8 @@ public class ContextPoolConductorTest {
         assertThat(debugPool, is(nullValue()));
 
         // Verify pools were created with correct values
-        verifyPool(standardPool, jsPoolOptions);
-        verifyPool(bottomlessPool, "_bottomless");
-
-        // Verify hot reload is turned on
-        boolean enableHotReload = Whitebox.getInternalState(conductor, "enableHotReload");
-        assertThat(enableHotReload, is(true));
+        verifyStandardPool(standardPool, jsPoolOptions);
+        verifyBottomlessPool(bottomlessPool);
     }
 
     @Test
@@ -120,13 +113,9 @@ public class ContextPoolConductorTest {
         assertThat(debugPool, is(notNullValue()));
 
         // Verify pools were created with correct values
-        verifyPool(standardPool, jsPoolOptions);
-        verifyPool(bottomlessPool, "_bottomless");
-        verifyPool(debugPool, "_debug");
-
-        // Verify hot reload is turned off
-        boolean enableHotReload = Whitebox.getInternalState(conductor, "enableHotReload");
-        assertThat(enableHotReload, is(false));
+        verifyStandardPool(standardPool, jsPoolOptions);
+        verifyBottomlessPool(bottomlessPool);
+        verifyDebugPool(debugPool);
     }
 
     @Test
@@ -196,11 +185,11 @@ public class ContextPoolConductorTest {
     }
 
     /**
-     * Verify bottomless and debug pools.
+     * Verify bottomless pool.
      */
-    private void verifyPool(GenericReferencedObjectPool<GraalContext> pool, String suffix) {
+    private void verifyBottomlessPool(GenericReferencedObjectPool<GraalContext> pool) {
         String name = Whitebox.getInternalState(pool, "name");
-        assertThat(name, endsWith(suffix));
+        assertThat(name, endsWith("_bottomless"));
 
         var objectPool = getObjectPool(pool);
 
@@ -211,9 +200,24 @@ public class ContextPoolConductorTest {
     }
 
     /**
+     * Verify debug pool.
+     */
+    private void verifyDebugPool(GenericReferencedObjectPool<GraalContext> pool) {
+        String name = Whitebox.getInternalState(pool, "name");
+        assertThat(name, endsWith("_debug"));
+
+        var objectPool = getObjectPool(pool);
+
+        assertThat(objectPool, is(notNullValue()));
+        assertThat(objectPool.getMinIdle(), is(0));
+        assertThat(objectPool.getMaxIdle(), is(1));
+        assertThat(objectPool.getMaxTotal(), is(1));
+    }
+
+    /**
      * Verify standard pool.
      */
-    private void verifyPool(GenericReferencedObjectPool<GraalContext> pool, JsPoolOptions jsPoolOptions) {
+    private void verifyStandardPool(GenericReferencedObjectPool<GraalContext> pool, JsPoolOptions jsPoolOptions) {
         String name = Whitebox.getInternalState(pool, "name");
         assertThat(name, endsWith("_standard"));
 

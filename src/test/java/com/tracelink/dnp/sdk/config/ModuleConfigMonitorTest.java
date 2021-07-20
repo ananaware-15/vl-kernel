@@ -1,9 +1,11 @@
 package com.tracelink.dnp.sdk.config;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import io.reactivex.Completable;
 import org.junit.Before;
 import org.junit.Test;
+import org.mockito.Mockito;
 
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -35,7 +37,7 @@ public class ModuleConfigMonitorTest {
 
         // Notify config change for module 1, should invoke handler twice
         Map<String, Object> config = Map.of(configNameKey, moduleName1);
-        ModuleConfigMonitor.notify(moduleContext1, config)
+        ModuleConfigMonitor.notify(moduleContext1, config, Mockito.mock(ContextLogger.class))
                 .test()
                 .assertNoErrors();
 

@@ -64,10 +64,13 @@
                 break;
         }
 
+        // Clear require cache before loading module
+        Require.cache = {};
+
         // wrap the module with a eval statement instead of Function object so we
         // can preserve the correct line numbering during exceptions
         const func = load({
-            script: '(function (exports, require, module, __filename, __dirname) { ' + body + '\n});',
+            script: '(function (exports, require, module, __filename, __dirname) {\n' + body + '\n});',
             name: sourceURL
         });
 
@@ -82,7 +85,7 @@
         // wrap the module with a eval statement instead of Function object so we
         // can preserve the correct line numbering during exceptions
         const func = load({
-            script: '(function (exports, require, module, __filename, __dirname) { ' + body + '\n});',
+            script: '(function (exports, require, module, __filename, __dirname) {\n' + body + '\n});',
             name: name
         });
 

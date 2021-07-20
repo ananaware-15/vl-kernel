@@ -9,56 +9,44 @@ package com.tracelink.dnp.sdk.handlers.transitions;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.annotation.TLTransitionEventHandler;
 import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.graal.FileMonitor;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.models.js.TransitionEventHandlerInfo;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
-import com.tracelink.dnp.sdk.utils.JsUtils;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 
 import java.lang.annotation.Annotation;
 import java.util.List;
-import java.util.Optional;
 import java.util.function.Function;
 
 /**
  * Implemented by a javascript class that handles condition checking.
  */
-public class JsTransitionActionHandler extends JsEntity {
+public class JsTransitionActionHandlerEntity extends JsEntity {
+    private static final String TRIGGER_FUNC = "triggerTransition";
+    private static final List<String> DEFAULT_FUNC_EXPORTS = Lists.newArrayList(TRIGGER_FUNC);
+
     private final TransitionEventHandlerInfo transitionHandlerInfo;
-    private final String name;
     private final Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier;
     private final TLTransitionEventHandler annotationData;
-    private static final String TRIGGER_FUNC = "triggerTransition";
-    private static final List<String> DEFAULT_FUNC_EXPORTS =
-            Lists.newArrayList(TRIGGER_FUNC);
 
     /**
      * Instantiates a new Js condition handler.
      *
-     * @param moduleContext         Module information
      * @param sourceCodeLocation    the source code location
      * @param transitionHandlerInfo the condition handler info
      * @param poolSupplier          the graal context pool
-     * @param fileMonitor           Detects changes to file and applies them in runtime
      */
-    public JsTransitionActionHandler(ModuleContext moduleContext,
-                                     String sourceCodeLocation,
-                                     TransitionEventHandlerInfo transitionHandlerInfo,
-                                     Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier,
-                                     FileMonitor fileMonitor) {
-        super(sourceCodeLocation, DEFAULT_FUNC_EXPORTS, moduleContext);
+    public JsTransitionActionHandlerEntity(String sourceCodeLocation,
+                                           TransitionEventHandlerInfo transitionHandlerInfo,
+                                           Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
+        super(sourceCodeLocation, DEFAULT_FUNC_EXPORTS);
         this.name = StringUtils.joinWith(":", transitionHandlerInfo.getFromState(), transitionHandlerInfo.toString(),
                 transitionHandlerInfo.getObjectType());
         this.transitionHandlerInfo = transitionHandlerInfo;
         this.poolSupplier = poolSupplier;
-
-        Optional.ofNullable(fileMonitor)
-                .ifPresent(fm -> fm.notifyOnUpdate(sourceCodeLocation, this::reloadSourceFile));
 
         this.annotationData = new TLTransitionEventHandler() {
 
@@ -122,8 +110,7 @@ public class JsTransitionActionHandler extends JsEntity {
     public Single<Boolean> triggerTransition(DnpContextJs context, CommonTransitionV1 transition) {
         return Single.just(name)
                 .map(poolSupplier::apply)
-                .flatMap(pool -> asyncExecute(pool, context, TRIGGER_FUNC, context,
-                        JsUtils.wrapAnyObjectForJavaScript(transition)))
+                .flatMap(pool -> asyncExecute(pool, context, TRIGGER_FUNC, context, transition))
                 .map(Boolean::valueOf);
     }
 }

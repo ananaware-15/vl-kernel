@@ -138,7 +138,8 @@ public class TLDBReadContext {
     @JsFunction(description = "Gets the result fields.",
             parameters = {},
             returnType = @JsReturnType(
-                    type = Set.class,
+                    type = String.class,
+                    isArray = true,
                     description = "The result fields."))
     @HostAccess.Export
     public Set<String> getResultFields() {
@@ -151,7 +152,8 @@ public class TLDBReadContext {
      */
     @JsFunction(description = "Sets the result fields.", parameters = {
             @JsParameter(
-                    type = Set.class,
+                    type = String.class,
+                    isArray = true,
                     name = "resultFields",
                     description = "The result fields to set."
             )
@@ -170,7 +172,8 @@ public class TLDBReadContext {
     @JsFunction(description = "Builds TraceLink database read context with the result fields.",
             parameters = {
                     @JsParameter(
-                            type = Set.class,
+                            type = String.class,
+                            isArray = true,
                             name = "resultFields",
                             description = "The result fields to set."
                     )

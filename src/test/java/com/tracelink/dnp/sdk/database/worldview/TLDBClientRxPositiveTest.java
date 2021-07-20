@@ -36,7 +36,7 @@ import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsv1.WorkflowMa
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1.CodeSnippetTypeDefinition;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1.GetTransitionConditionsResponseData;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1.WorkflowManagerGetTransitionConditionsResponseV1;
-import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv1.WorkflowManagerGetTransitionConditionsV1;
+import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.WorkflowManagerGetTransitionConditionsV2;
 import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.WorkflowManagerReadWorkflowVersionResponseV1;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -218,7 +218,7 @@ public class TLDBClientRxPositiveTest {
                 any(WorkflowManagerGetNextWorkflowStateTransitionsV2.class),
                 eq(WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class))).thenReturn(mockGetNextState());
         when(dnpContext.transport().events().send(anyString(), anyString(),
-                any(WorkflowManagerGetTransitionConditionsV1.class),
+                any(WorkflowManagerGetTransitionConditionsV2.class),
                 eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
         when(dnpContext.transport().events().send(anyString(), anyString(),
                 any(WorkflowManagerGetTransitionActionsV1.class),
@@ -322,7 +322,7 @@ public class TLDBClientRxPositiveTest {
                 any(WorkflowManagerGetNextWorkflowStateTransitionsV2.class),
                 eq(WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class))).thenReturn(mockGetNextState());
         when(dnpContext.transport().events().send(anyString(), anyString(),
-                any(WorkflowManagerGetTransitionConditionsV1.class),
+                any(WorkflowManagerGetTransitionConditionsV2.class),
                 eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
         when(dnpContext.transport().events().send(anyString(), anyString(),
                 any(WorkflowManagerGetTransitionActionsV1.class),

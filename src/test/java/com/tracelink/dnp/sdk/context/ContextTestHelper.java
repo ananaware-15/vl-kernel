@@ -55,6 +55,7 @@ import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
+import org.apache.commons.lang3.RandomUtils;
 import org.junit.Before;
 import org.mockito.Mock;
 import org.mockito.Spy;
@@ -63,6 +64,7 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 
 import java.util.Map;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
@@ -109,16 +111,7 @@ public class ContextTestHelper {
     protected VaultKeyLoader vaultKeyLoader;
 
     @Mock
-    protected Counter handleEventSuccess;
-
-    @Mock
-    protected Counter handleEventFailed;
-
-    @Mock
-    protected Timer handleEventTimer;
-
-    @Mock
-    protected Timer processEvent;
+    protected VaultClient vaultClient;
 
     @Before
     public void beforeEach() throws Exception {
@@ -145,11 +138,13 @@ public class ContextTestHelper {
         }).when(vertx).runOnContext(any());
 
         TestUtils.setupThreading();
+        MetricTestUtils.setupRegistry();
 
         mockAWSClient();
         mockAWSClientRx();
 
-        mockSecretClientRx();
+        vaultClient = PowerMockito.mock(VaultClient.class);
+        mockSecretClientRx(vaultClient);
         mockSolutionClient();
 
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(this.getClass()));
@@ -165,16 +160,6 @@ public class ContextTestHelper {
         when(vertx.eventBus()).thenReturn(eventBus);
 
         header = createRequestHeader("foo:foo-bar:v1");
-        handleEventSuccess = PowerMockito.mock(Counter.class);
-        handleEventFailed = PowerMockito.mock(Counter.class);
-        handleEventTimer = PowerMockito.mock(Timer.class);
-        processEvent = PowerMockito.mock(Timer.class);
-
-        metricTestUtils = new MetricTestUtils();
-        metricTestUtils.addCounter(handleEventSuccess, "success");
-        metricTestUtils.addCounter(handleEventFailed, "failed");
-        metricTestUtils.addTimer(handleEventTimer, "handleEvent");
-        metricTestUtils.addTimer(processEvent, "processEvent");
         MPFTestBaseHelper.initMocks();
     }
 
@@ -282,6 +267,53 @@ public class ContextTestHelper {
         PowerMockito.when(TLDBDelegatorsCache.getInstance()).thenReturn(tldbDelegatorsCache);
 
         return tldbDelegator;
+    }
+
+    private final Map<Long, ScheduledFuture<?>> timerMap = Maps.newHashMap();
+
+    protected void setupVertxTimerMocks(ScheduledExecutorService executorService) {
+        PowerMockito.when(vertx.setTimer(anyLong(), any())).thenAnswer(inv -> {
+            long timerId = RandomUtils.nextLong();
+            Long delay = inv.getArgument(0);
+            Handler<Long> handler = inv.getArgument(1);
+            var future = executorService.schedule(() -> {
+                handler.handle(timerId);
+                timerMap.remove(timerId);
+            }, delay, TimeUnit.MILLISECONDS);
+
+            timerMap.put(timerId, future);
+            return timerId;
+        });
+
+        PowerMockito.when(vertx.setPeriodic(anyLong(), any())).thenAnswer(inv -> {
+            long timerId = RandomUtils.nextLong();
+            Long delay = inv.getArgument(0);
+            Handler<Long> handler = inv.getArgument(1);
+            var future = executorService.scheduleAtFixedRate(() -> handler.handle(timerId),
+                    delay,
+                    delay,
+                    TimeUnit.MILLISECONDS);
+
+            timerMap.put(timerId, future);
+            return timerId;
+        });
+
+        PowerMockito.doAnswer(inv -> {
+            Handler<Void> handler = inv.getArgument(0);
+            executorService.submit(() -> handler.handle(null));
+            return null;
+        }).when(vertx).runOnContext(any());
+
+        PowerMockito.when(vertx.cancelTimer(anyLong())).thenAnswer(inv -> {
+            Long timerId = inv.getArgument(0);
+            if (timerMap.containsKey(timerId)) {
+                timerMap.get(timerId).cancel(true);
+                timerMap.remove(timerId);
+                return true;
+            } else {
+                return false;
+            }
+        });
     }
 
     protected void mockVertxTimer(long timerId) {

@@ -11,6 +11,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPipelineManagerDataMeshFactV1;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
@@ -87,7 +88,7 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
         initMocks();
 
         // init s3 metric registry
-        worldviewMetricRegistry = new WorldviewMetricRegistry(S3ClientImpl.class, appName);
+        worldviewMetricRegistry = new WorldviewMetricRegistry(S3ClientImpl.class, ModuleContext.builder().build());
 
         // load schemas
         schemas = List.of(
@@ -315,6 +316,42 @@ public class S3ClientRxImplTest_FactGen extends S3ClientTestBase {
                 .test().awaitCount(1).assertNoErrors();
 
         int expectedFactMessagesPublishedInThisTest = 2;
+        Assert.assertEquals(factMessagesPublishedPriorToThisTest + expectedFactMessagesPublishedInThisTest, totalFactMessagesPublished);
+    }
+
+    @Test
+    public void testPutAndUpdateWithSameObject() {
+        String testKey = "testPutAndUpdateWithSameObject";
+        int factMessagesPublishedPriorToThisTest = totalFactMessagesPublished;
+
+        mockMessageClient();
+
+        JsonObject jsonObject = getTestObject();
+
+        // put the object
+        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
+                .doOnSuccess(response -> {
+                    Assert.assertNotNull(response);
+                })
+                .doOnError(throwable -> {
+                    Assert.fail();
+                })
+                .test().awaitCount(1).assertNoErrors();
+
+        // update using the same object
+        // this will result in no delta changes
+        // in such case fact message should not be generated and published
+        s3ClientRxUnderTest.updateModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
+                .doOnSuccess(response -> {
+                    Assert.assertNotNull(response);
+                })
+                .doOnError(throwable -> {
+                    Assert.fail();
+                })
+                .test().awaitCount(1).assertNoErrors();
+
+        // expecting only one fact message generated and published during "put" object
+        int expectedFactMessagesPublishedInThisTest = 1;
         Assert.assertEquals(factMessagesPublishedPriorToThisTest + expectedFactMessagesPublishedInThisTest, totalFactMessagesPublished);
     }
 

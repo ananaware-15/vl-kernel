@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.authzclient.opa;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -12,6 +13,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
+import static org.powermock.api.mockito.PowerMockito.mock;
 
 public class DnpOpaInputTest {
     private final String authzToken =
@@ -70,63 +72,64 @@ public class DnpOpaInputTest {
                     "    \"timezone\": \"PST\"\n" +
                     "  }\n" +
                     "}";
+    ContextLogger logger = mock(ContextLogger.class);
 
     @Test
     public void appOwnedByPrometheus() {
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2();
         headers.withFromMethod("olymtest03:eventgateway:events:v1");
         headers.withContextualOwner("55555efa-80c0-11ea-90af-0242ac110018");
-        DnpOpaInput input = DnpOpaInput.generate(JsonObject.fromJson(authzToken).get(), headers, Map.of());
+        DnpOpaInput input = DnpOpaInput.generate(JsonObject.fromJson(authzToken).get(), headers, Map.of(), logger);
         assertFalse(input.isAppOwnedByPrometheus());
 
         JsonObject tokenWithPrometheusOwner = JsonObject.fromJson(authzToken).get();
         headers.getContext().withOwnerId("00000000-0000-0000-0000-000000000000");
-        DnpOpaInput input2 = DnpOpaInput.generate(tokenWithPrometheusOwner, headers, Map.of());
+        DnpOpaInput input2 = DnpOpaInput.generate(tokenWithPrometheusOwner, headers, Map.of(), logger);
         assertTrue(input2.isAppOwnedByPrometheus());
     }
 
     @Test
-    public void userBelongsToPrometheusCompany(){
+    public void userBelongsToPrometheusCompany() {
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2();
         headers.withFromMethod("olymtest03:eventgateway:events:v1");
         headers.withContextualOwner("55555efa-80c0-11ea-90af-0242ac110018");
         JsonObject authzTokenJson1 = new JsonObject();
         JsonArray companies1 = new JsonArray();
         JsonObject company1 = new JsonObject();
-        company1.put("name","PROMETHEUS_APPLICATION");
-        company1.put("networkNodeId","00000000-0000-0000-0000-000000000000");
+        company1.put("name", "PROMETHEUS_APPLICATION");
+        company1.put("networkNodeId", "00000000-0000-0000-0000-000000000000");
         companies1.add(company1);
-        authzTokenJson1.put("CompanyMemberships",companies1);
-        DnpOpaInput input = DnpOpaInput.generate(authzTokenJson1, headers, Map.of());
+        authzTokenJson1.put("CompanyMemberships", companies1);
+        DnpOpaInput input = DnpOpaInput.generate(authzTokenJson1, headers, Map.of(), logger);
         assertTrue(input.userBelongsToPrometheusCompany());
 
 
         JsonObject authzTokenJson2 = new JsonObject();
         JsonArray companies2 = new JsonArray();
         JsonObject company2 = new JsonObject();
-        company2.put("name","NON_PROMETHEUS_APPLICATION");
-        company2.put("networkNodeId","00000000-0000-0000-0000-000000000001");
+        company2.put("name", "NON_PROMETHEUS_APPLICATION");
+        company2.put("networkNodeId", "00000000-0000-0000-0000-000000000001");
         companies2.add(company2);
-        authzTokenJson2.put("CompanyMemberships",companies2);
-        DnpOpaInput input2 = DnpOpaInput.generate(authzTokenJson2, headers, Map.of());
+        authzTokenJson2.put("CompanyMemberships", companies2);
+        DnpOpaInput input2 = DnpOpaInput.generate(authzTokenJson2, headers, Map.of(), logger);
         assertFalse(input2.userBelongsToPrometheusCompany());
 
         JsonObject authzTokenJson3 = new JsonObject();
-        DnpOpaInput input3 = DnpOpaInput.generate(authzTokenJson3, headers, Map.of());
+        DnpOpaInput input3 = DnpOpaInput.generate(authzTokenJson3, headers, Map.of(), logger);
         assertFalse(input3.userBelongsToPrometheusCompany());
 
         JsonObject authzTokenJson4 = new JsonObject();
         JsonArray companies4 = new JsonArray();
-        authzTokenJson4.put("CompanyMemberships",companies4);
-        DnpOpaInput input4 = DnpOpaInput.generate(authzTokenJson4, headers, Map.of());
+        authzTokenJson4.put("CompanyMemberships", companies4);
+        DnpOpaInput input4 = DnpOpaInput.generate(authzTokenJson4, headers, Map.of(), logger);
         assertFalse(input4.userBelongsToPrometheusCompany());
 
         JsonObject authzTokenJson5 = new JsonObject();
         JsonArray companies5 = new JsonArray();
         JsonObject company5 = new JsonObject();
         companies5.add(company5);
-        authzTokenJson5.put("CompanyMemberships",companies5);
-        DnpOpaInput input5 = DnpOpaInput.generate(authzTokenJson5, headers, Map.of());
+        authzTokenJson5.put("CompanyMemberships", companies5);
+        DnpOpaInput input5 = DnpOpaInput.generate(authzTokenJson5, headers, Map.of(), logger);
         assertFalse(input5.userBelongsToPrometheusCompany());
     }
 
@@ -134,28 +137,31 @@ public class DnpOpaInputTest {
     public void testGenerate() {
         String randomKey = RandomStringUtils.randomAlphanumeric(10);
         String randomVal = RandomStringUtils.randomAlphanumeric(10);
+        String processNetworkId = "0e3a4f40-80c0-11ea-90af-0242ac110018";
         JsonObject extraData = new JsonObject(Map.of(randomKey, randomVal));
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2();
-        Map<String, Object> configMap = Map.of("appName", "application-manager");
-        Map<String, Object> stackInfo = Map
-                .of("0", "prod|eventgateway|eventgateway|authorization-manager:create-policy:v1",
-                        "1", "prod|solution-builder|solution-builder|authorization-manager:create-policy:v1");
+        headers.getContext().withOwnerId("00000000-0000-0000-0000-000000000000");
+        Map<String, Object> stackInfo = Map.of("0", "prod|eventgateway|eventgateway|authorization-manager:create-policy:v1",
+                "1", "prod|solution-builder|solution-builder|authorization-manager:create-policy:v1");
         headers.withDataspace("default")
                 .withFromMethod("olymtest03:eventgateway:eventgateway:events:v1")
                 .withEventName("application-manager:create-dataspace:v1")
-                .withStack(stackInfo);
-        DnpOpaInput inputWithoutData = DnpOpaInput.generate(JsonObject.fromJson(authzToken).get(), headers, configMap);
+                .withStack(stackInfo)
+                .withContextualOwner("11111111-0000-0000-0000-000000000000")
+                .withProcessNetworkId(processNetworkId);
+        Map<String, Object> configMap = Map.of("appName", "application-manager");
+        DnpOpaInput inputWithoutData = DnpOpaInput.generate(JsonObject.fromJson(authzToken).get(), headers, configMap, logger);
         DnpOpaInput input = DnpOpaInput.generate(inputWithoutData, extraData);
         JsonObject inputJson = input.toJson();
         assertNotNull(inputJson.getJsonObject("input"));
         assertNotNull(inputJson.at("input.authorization", JsonObject.class));
         assertNotNull(inputJson.at("input.data", JsonObject.class));
-
-
         assertEquals(randomVal, inputJson.at("input.data." + randomKey, String.class));
-
-        assertEquals("application-manager:create-dataspace:v1", inputJson.at("input.authorization.action.currentMethod", String.class));
         assertEquals("application-manager", inputJson.at("input.authorization.environment.applicationName", String.class));
+        assertEquals("00000000-0000-0000-0000-000000000000", inputJson.at("input.authorization.environment.ownerId", String.class));
+        assertEquals("11111111-0000-0000-0000-000000000000", inputJson.at("input.authorization.environment.contextualOwnerId", String.class));
+        assertEquals(processNetworkId, inputJson.at("input.authorization.environment.processNetworkId", String.class));
+        assertEquals("application-manager:create-dataspace:v1", inputJson.at("input.authorization.action.currentMethod", String.class));
         assertEquals("eventgateway:events:v1", inputJson.at("input.authorization.origin.fromMethod", String.class));
         assertEquals("1234", inputJson.at("input.authorization.principal.ApplicationMemberships[0].roles[0].Id", String.class));
         assertEquals("Tracelink", inputJson.at("input.authorization.principal.CompanyMemberships[0].name", String.class));

@@ -28,6 +28,8 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.util.Map;
+
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.ArgumentMatchers.any;
@@ -46,8 +48,6 @@ public class JsTestBase extends ContextTestHelper {
     protected ModuleContext moduleContext;
     protected MPFS3HelperImpl mpfs3Helper;
 
-    @SuppressWarnings({"FieldCanBeLocal", "unused"})
-    private static MetricTestUtils metricTestUtils;
     protected final String sourceCodeLocation;
 
     public JsTestBase() {
@@ -56,11 +56,6 @@ public class JsTestBase extends ContextTestHelper {
 
     protected JsTestBase(String sourceCodeLocation) {
         this.sourceCodeLocation = sourceCodeLocation;
-    }
-
-    @BeforeClass
-    public static void beforeAll() {
-        metricTestUtils = new MetricTestUtils();
     }
 
     @Before
@@ -119,11 +114,11 @@ public class JsTestBase extends ContextTestHelper {
     }
 
     protected JsTestEntity createEntity(DnpContextJs dnpContext) {
-        return new JsTestEntity(sourceCodeLocation, ContextPoolHelper.getGraalContextPoolForHandler(), dnpContext, moduleContext);
+        return new JsTestEntity(sourceCodeLocation, ContextPoolHelper.getGraalContextPoolForHandler(), dnpContext);
     }
 
     protected JsTestEntity createEntity(DnpContextJs dnpContext, String funcName) {
-        return new JsTestEntity(sourceCodeLocation, ContextPoolHelper.getGraalContextPoolForHandler(funcName), dnpContext, funcName, moduleContext);
+        return new JsTestEntity(sourceCodeLocation, ContextPoolHelper.getGraalContextPoolForHandler(funcName), dnpContext, funcName);
     }
 
     protected HeadersInternalRequestHeaderV2 createRequestHeader() {
@@ -133,8 +128,16 @@ public class JsTestBase extends ContextTestHelper {
                 .withDataspace("default")
                 .withEventName("foo:foo-bar:v1")
                 .withLicensePlate("XXYY")
+                .withLocalizationCode("en-US")
                 .withFromMethod("pre-foo:pre-foo-bar:v1")
-                .withProcessNetworkId("xyz");
+                .withProcessNetworkId("xyz")
+                .withPartnerNetworkNodeId(uuid())
+                .withBusinessObjectTypeId(uuid())
+                .withStack(Map.of(
+                        "0", "local|pre-foo|module-pre-foo|pre-foo-bar:v0",
+                        "1", "local|pre-foo|module-pre-foo|pre-foo-bar:v1",
+                        "2", "local|foo|module-foo|foo:foo-bar:v1"
+                ));
     }
 
     protected HeadersInternalResponseHeaderV2 createResponseHeader(String appName) {

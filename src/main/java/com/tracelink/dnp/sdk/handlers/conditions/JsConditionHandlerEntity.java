@@ -9,56 +9,44 @@ package com.tracelink.dnp.sdk.handlers.conditions;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.annotation.TLConditionHandler;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.graal.FileMonitor;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.models.js.ConditionEventHandlerInfo;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
-import com.tracelink.dnp.sdk.utils.JsUtils;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 
 import java.lang.annotation.Annotation;
 import java.util.List;
-import java.util.Optional;
 import java.util.function.Function;
 
 /**
  * Implemented by a javascript class that handles condition checking.
  */
-public class JsConditionHandler extends JsEntity {
+public class JsConditionHandlerEntity extends JsEntity {
+    private static final String EVAL_COND_FUNC = "evaluateCondition";
+    private static final List<String> DEFAULT_FUNC_EXPORTS = Lists.newArrayList(EVAL_COND_FUNC);
+
     private final ConditionEventHandlerInfo conditionHandlerInfo;
-    private final String name;
     private final Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier;
     private final TLConditionHandler annotationData;
-    private static final String EVAL_COND_FUNC = "evaluateCondition";
-    private static final List<String> DEFAULT_FUNC_EXPORTS =
-            Lists.newArrayList(EVAL_COND_FUNC);
 
     /**
      * Instantiates a new Js condition handler.
      *
-     * @param moduleContext        Module information
      * @param sourceCodeLocation   the source code location
      * @param conditionHandlerInfo the condition handler info
      * @param poolSupplier         the graal context pool
-     * @param fileMonitor          Detects changes to file and applies them in runtime
      */
-    public JsConditionHandler(ModuleContext moduleContext,
-                              String sourceCodeLocation,
-                              ConditionEventHandlerInfo conditionHandlerInfo,
-                              Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier,
-                              FileMonitor fileMonitor) {
-        super(sourceCodeLocation, DEFAULT_FUNC_EXPORTS, moduleContext);
+    public JsConditionHandlerEntity(String sourceCodeLocation,
+                                    ConditionEventHandlerInfo conditionHandlerInfo,
+                                    Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
+        super(sourceCodeLocation, DEFAULT_FUNC_EXPORTS);
         this.name = StringUtils.joinWith(":", conditionHandlerInfo.getFromState(), conditionHandlerInfo.toString(),
                 conditionHandlerInfo.getObjectType());
         this.conditionHandlerInfo = conditionHandlerInfo;
         this.poolSupplier = poolSupplier;
-
-        Optional.ofNullable(fileMonitor)
-                .ifPresent(fm -> fm.notifyOnUpdate(sourceCodeLocation, this::reloadSourceFile));
 
         this.annotationData = new TLConditionHandler() {
 
@@ -122,8 +110,7 @@ public class JsConditionHandler extends JsEntity {
     public Single<Boolean> evaluateCondition(DnpContextJs context, CommonConditionV1 condition) {
         return Single.just(name)
                 .map(poolSupplier::apply)
-                .flatMap(pool -> asyncExecute(pool, context, EVAL_COND_FUNC, context,
-                        JsUtils.wrapAnyObjectForJavaScript(condition)))
+                .flatMap(pool -> asyncExecute(pool, context, EVAL_COND_FUNC, context, condition))
                 .map(Boolean::valueOf);
     }
 }

@@ -5,7 +5,6 @@ import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
-import com.tracelink.dnp.sdk.utils.JsUtils;
 import io.reactivex.Single;
 
 import java.util.List;
@@ -18,21 +17,20 @@ public class JsTestEntity extends JsEntity {
 
     public JsTestEntity(String sourceCodeLocation,
                         GenericReferencedObjectPool<GraalContext> contextPool,
-                        DnpContextJs dnpContextJs,
-                        ModuleContext moduleContext) {
-        this(sourceCodeLocation, contextPool, dnpContextJs, "handleEvent", moduleContext);
+                        DnpContextJs dnpContextJs) {
+        this(sourceCodeLocation, contextPool, dnpContextJs, "handleEvent");
     }
 
     public JsTestEntity(String sourceCodeLocation,
                         GenericReferencedObjectPool<GraalContext> contextPool,
                         DnpContextJs dnpContextJs,
-                        String funcName,
-                        ModuleContext moduleContext) {
-        super(sourceCodeLocation, Lists.newArrayList(funcName), moduleContext);
+                        String funcName) {
+        super(sourceCodeLocation, Lists.newArrayList(funcName));
 
         this.contextPool = contextPool;
         this.dnpContextJs = dnpContextJs;
         this.funcName = funcName;
+        this.name = funcName;
     }
 
     public Single<String> asyncExecute() {
@@ -42,7 +40,7 @@ public class JsTestEntity extends JsEntity {
     public Single<String> asyncExecute(String jsonInputEvent) {
         List<Object> args = Lists.newArrayList();
         args.add(dnpContextJs);
-        args.add(JsUtils.wrapObjectForJavaScript(jsonInputEvent));
+        args.add(jsonInputEvent);
 
         return super.asyncExecute(contextPool, dnpContextJs, funcName, args.toArray());
     }

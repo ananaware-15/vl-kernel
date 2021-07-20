@@ -6,7 +6,6 @@
 
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
-import com.tracelink.dnp.adminutils.WorkflowUtils;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
@@ -28,10 +27,10 @@ import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsv1.ActionGetT
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsv1.WorkflowManagerGetTransitionActionsV1;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1.CodeSnippetTypeDefinition;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1.WorkflowManagerGetTransitionConditionsResponseV1;
-import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv1.GetTransitionConditionsData;
-import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv1.TransitionFromStateTypeDefinition;
-import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv1.TransitionToStateTypeDefinition;
-import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv1.WorkflowManagerGetTransitionConditionsV1;
+import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.GetTransitionConditionsData;
+import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.TransitionFromStateTypeDefinition;
+import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.TransitionToStateTypeDefinition;
+import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.WorkflowManagerGetTransitionConditionsV2;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.redisclient.exception.KeyNotFoundException;
@@ -59,7 +58,7 @@ public class TLDBWorkflowHelper {
     private static final String WORKFLOW_MANAGER_APP_NAME = "workflow-manager";
     private static final String GET_NEXT_STATE = "workflow-manager:get-next-workflow-state-transitions:v2";
     private static final String NO_WORKFLOW_VERSION_FOUND_IN_CACHE = "No Workflow Version found in cache";
-    private static final String GET_CONDITION_JS = "workflow-manager:get-transition-conditions:v1";
+    private static final String GET_CONDITION_JS = "workflow-manager:get-transition-conditions:v2";
     private static final String GET_TRANSITION_JS = "workflow-manager:get-transition-actions:v1";
     private static final String INVALID_TRANSITION = "Invalid transition";
     private static final String REDIS_WORKFLOW_VERSION_HASH = "GLOBAL_WORKFLOW_VERSION";
@@ -247,13 +246,45 @@ public class TLDBWorkflowHelper {
                                                                       DnpContextRx context,
                                                                       WriteResult result) {
         condition.getData().setPayloadRef(result.documents().get(0).payload());
-        WorkflowUtils.TransitionMessageInfo info = new WorkflowUtils.TransitionMessageInfo(
-                condition.getData().getObjectType(), condition.getData().getPayloadRef(),
-                condition.getData().getFromState().getBaseState(), condition.getData().getFromState().getSubState(),
-                condition.getData().getToState().getBaseState(), condition.getData().getToState().getSubState());
-        return WorkflowUtils.invokeTransitionMessage(info, context)
+        return invokeTransitionMessage(condition, context)
                 .andThen(executeTransitionActionJavaScript(condition, context))
                 .andThen(invokeTransitionHandler(condition, context, result));
+    }
+
+    /**
+     * Publish the transition message notification to the transition topic
+     *
+     * @param context   write context
+     * @param condition Condition request to be populated
+     * @return Completable Status of publishing the transition
+     */
+    private static Completable invokeTransitionMessage(CommonConditionV1 condition, DnpContextRx context) {
+        WorkflowManagerActionTransitionMessageV1 transitionMessage = new WorkflowManagerActionTransitionMessageV1()
+                .withData(new com.tracelink.dnp.pojos.workflowmanager.actiontransitionmessagev1.Data()
+                        .withTransitionDateTimeMillis(Instant.now().toEpochMilli())
+                        .withObjectType(condition.getData().getObjectType())
+                        .withTransitionPayload(condition.getData().getPayloadRef())
+                        .withTransitionFromState(new com.tracelink.dnp.pojos.workflowmanager
+                                .actiontransitionmessagev1.TransitionFromStateTypeDefinition()
+                                .withBaseStateName(condition.getData().getFromState().getBaseState()))
+                        .withTransitionToState(new com.tracelink.dnp.pojos.workflowmanager
+                                .actiontransitionmessagev1.TransitionToStateTypeDefinition()
+                                .withBaseStateName(condition.getData().getToState().getBaseState())));
+
+        if (StringUtils.isNotBlank(condition.getData().getFromState().getSubState())) {
+            transitionMessage.getData().getTransitionFromState()
+                    .setSubStateName(condition.getData().getFromState().getSubState());
+        }
+
+        if (StringUtils.isNotBlank(condition.getData().getToState().getSubState())) {
+            transitionMessage.getData().getTransitionToState()
+                    .setSubStateName(condition.getData().getToState().getSubState());
+        }
+
+        context.log().debug("Workflow TLDBClientRxImpl invoking the transition message notification"
+                + "for transition from " + condition.getData().getFromState().getBaseState()
+                + " to " + condition.getData().getToState().getBaseState());
+        return context.transport().messages().publishFact(TRANSITION_MESSAGE, transitionMessage);
     }
 
     /**
@@ -609,9 +640,8 @@ public class TLDBWorkflowHelper {
      */
     private static Single<WorkflowManagerGetTransitionConditionsResponseV1> getConditionJavascriptSnippet(
             JsonObject newObject, JsonObject existingObject, DnpContextRx context) {
-        WorkflowManagerGetTransitionConditionsV1 request = new WorkflowManagerGetTransitionConditionsV1()
+        WorkflowManagerGetTransitionConditionsV2 request = new WorkflowManagerGetTransitionConditionsV2()
                 .withData(new GetTransitionConditionsData()
-                .withCompanyId(context.headers().event().ownerId())
                 .withObjectTypeFqn(newObject.getString(JsonAttributes.OBJECT_TYPE))
                 .withFromState(new TransitionFromStateTypeDefinition()
                     .withBaseStateName(existingObject.getString(JsonAttributes.WORKFLOW_BASE_STATE)))

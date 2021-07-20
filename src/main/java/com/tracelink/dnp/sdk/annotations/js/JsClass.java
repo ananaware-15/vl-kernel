@@ -17,9 +17,23 @@ public @interface JsClass {
     String displayName() default "";
 
     /**
+     * This class extends another.
+     *
+     * @return Extended class; <code>Void.class</code> if not used
+     */
+    Class<?> extend() default Void.class;
+
+    /**
      * Description of the class.
      *
      * @return Description
      */
     String description() default "";
+
+    /**
+     * True if the class utilizes generics; false otherwise.
+     *
+     * @return Whether the class utilizes generics.
+     */
+    boolean isGeneric() default false;
 }

@@ -26,6 +26,7 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifyUtils;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -129,7 +130,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         this.vaultKeyLoader = builder.getVaultKeyLoader();
         this.memcachedClientDelegateMap = builder.getMemcachedClientDelegateMap();
         this.policyVerifier = builder.getPolicyVerifier();
-        this.prefixLookupManagerVertex =  builder.getPrefixLookupManager();
+        this.prefixLookupManagerVertex = builder.getPrefixLookupManager();
 
         this.className = getClass().getSimpleName();
         this.eventBus = vertx.eventBus();
@@ -145,7 +146,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .withPolicyVerifier(policyVerifier)
                 .withPrefixLookupManager(prefixLookupManagerVertex);
         this.eventUtils = new EventUtils(ctxBuilder);
-
 
         ModuleConfigMonitor.register(moduleContext, this::onConfigChange);
     }
@@ -196,7 +196,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     }
 
     protected void setupMetrics(String handlerClass) {
-        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance();
+        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
 
         this.handleEventSuccess = metricRegistry.counter(handlerClass, "handleEvent.success");
         this.handleEventFailed = metricRegistry.counter(handlerClass, "handleEvent.failed");
@@ -209,10 +209,11 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     }
 
     protected Completable baseUnregister() {
-        return Completable.fromAction(() -> this.consumerDisposable.dispose())
-                .andThen(Completable.defer(messageConsumer::rxUnregister))
-                .doOnError(err -> defaultLogger.error("Error While Unregistering Consumer:", err))
-                .doOnComplete(() -> defaultLogger.info("Handler unregistered successfully :{}",
+        return Maybe.fromAction(() -> this.consumerDisposable.dispose())
+                .doOnError(err -> defaultLogger.error("Error while disposing event consumer:", err))
+                .flatMapCompletable(ign -> messageConsumer.rxUnregister())
+                .doOnError(err -> defaultLogger.error("Error while unregistering event consumer:", err))
+                .doOnComplete(() -> defaultLogger.info("Event handler unregistered successfully :{}",
                         this.messageConsumer.address()));
     }
 
@@ -661,5 +662,10 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private static String getTypeClassName(TypeReferenceWrapper<?> type) {
         String[] parts = type.getType().getTypeName().split("\\.");
         return parts[parts.length - 1].replaceAll("^(.*)(V\\d)$", "$1");
+    }
+
+    protected Single<Boolean> toForbiddenExceptionIfDenied(boolean verificationResult) {
+        return PolicyVerifyUtils.toForbiddenExceptionIfDenied(
+                verificationResult, moduleContext.getAppName(), this.getInput(), true);
     }
 }

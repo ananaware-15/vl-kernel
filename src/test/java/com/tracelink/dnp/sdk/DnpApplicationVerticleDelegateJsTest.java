@@ -55,6 +55,8 @@ import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -148,7 +150,9 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
         tldbClientRx = PowerMockito.mock(TLDBClientRxImpl.class);
         PowerMockito.whenNew(TLDBClientRxImpl.class).withAnyArguments().thenReturn(tldbClientRx);
         PowerMockito.when(tldbClientRx.setContext(any())).thenReturn(tldbClientRx);
+        PowerMockito.when(tldbClientRx.setModuleContext(any())).thenReturn(tldbClientRx);
         PowerMockito.when(tldbClientRx.setRedisClient(any())).thenReturn(tldbClientRx);
+        PowerMockito.when(tldbClientRx.setWvFactGenerationConfig(any())).thenReturn(tldbClientRx);
         PowerMockito.when(tldbClientRx.setAccessControlContext(any(TLAuthzTokenClient.class), anyBoolean(), anySet())).thenReturn(tldbClientRx);
         PowerMockito.when(tldbClientRx.initProcessorChain()).thenReturn(tldbClientRx);
 
@@ -344,13 +348,20 @@ public class DnpApplicationVerticleDelegateJsTest extends JsTestBase {
                 .test()
                 .awaitDone(10, TimeUnit.SECONDS);
 
-        // the /src/test/resources/js/module-qe directory is a module with 2 handlers
+        // the /src/test/resources/js/module-qe directory is a module with 2 event handlers
         assertEquals(2, jsVerticleDelegate.eventProcessors.size());
+
+        // the /src/test/resources/js/module-qe directory is a module with 3 message handlers
+        assertEquals(3, jsVerticleDelegate.messageProcessors.size());
 
         jsVerticleDelegate.rxUnRegisterConsumers()
                 .doOnError(err -> fail(err.getMessage()))
                 .test()
                 .awaitDone(10, TimeUnit.SECONDS);
+
+        // after unregister consumers is called the processors should be cleared
+        assertEquals(0, jsVerticleDelegate.eventProcessors.size());
+        assertEquals(0, jsVerticleDelegate.messageProcessors.size());
 
         // the jsVerticleDelegate.rxUnRegisterConsumers has to call the preDestroy method of each handler.
         // One of the handlers invokes context.transport() in its preDestroy function, so to verify preDestroy was

@@ -1,12 +1,12 @@
 package com.tracelink.dnp.sdk.authzclient.opa;
 
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import org.apache.commons.lang3.StringUtils;
 
@@ -25,7 +25,7 @@ public class DnpOpaInput {
     private final JsonObject authorizationSection;
     private final JsonObject dataSection;
     private final String ownerId;
-
+    private final ContextLogger logger;
 
     /**
      * DnpOpaInput constructor
@@ -34,10 +34,15 @@ public class DnpOpaInput {
      * @param dataSection          The external data that will be used in verification
      * @param ownerId              The application owner id
      */
-    private DnpOpaInput(JsonObject authorizationSection, JsonObject dataSection, String ownerId) {
+    private DnpOpaInput(JsonObject authorizationSection, JsonObject dataSection, String ownerId, ContextLogger logger) {
         this.authorizationSection = authorizationSection;
         this.dataSection = dataSection;
         this.ownerId = ownerId;
+        this.logger = logger;
+    }
+
+    public ContextLogger getLogger() {
+        return logger;
     }
 
     /**
@@ -56,7 +61,7 @@ public class DnpOpaInput {
                 .filter(companies -> companies.size() == 1)
                 .map(companies -> companies.getJsonObject(0))
                 .map(company -> company.getString("networkNodeId"))
-                .map(networkNodeId -> GlobalConstants.PROMETHEUS_OWNER_ID.equals(networkNodeId))
+                .map(GlobalConstants.PROMETHEUS_OWNER_ID::equals)
                 .orElse(false);
     }
 
@@ -75,25 +80,32 @@ public class DnpOpaInput {
             inputPayload.put(DATA_KEY, dataSection);
         }
 
+        if (this.logger.getLicensePlate() != null) {
+            inputPayload.put("licensePlate", this.logger.getLicensePlate());
+        }
+
         return new JsonObject().put("input", inputPayload);
     }
 
     public static DnpOpaInput generate(DnpOpaInput dnpOpaInput, JsonObject data) {
-        return new DnpOpaInput(dnpOpaInput.authorizationSection, data, dnpOpaInput.ownerId);
+        return new DnpOpaInput(dnpOpaInput.authorizationSection, data, dnpOpaInput.ownerId, dnpOpaInput.logger);
     }
 
     /**
      * @param authzToken the authz token
      * @param headers    teh headers
      * @param configMap  the config map
+     * @param logger     the context logger
      * @return a DnpOpaInput
      */
     public static DnpOpaInput generate(JsonObject authzToken,
                                        HeadersInternalRequestHeaderV2 headers,
-                                       Map<String, Object> configMap) {
+                                       Map<String, Object> configMap,
+                                       ContextLogger logger) {
         return new DnpOpaInput(generateAuthorizationSection(authzToken, headers, configMap),
                 null,
-                headers.getContext().getOwnerId());
+                headers.getContext().getOwnerId(),
+                logger);
     }
 
     /**
@@ -136,6 +148,9 @@ public class DnpOpaInput {
         envJson.put("dataspace", headers.getDataspace());
         envJson.put("currentTimeMillis", System.currentTimeMillis());
         envJson.put("applicationId", Optional.ofNullable(config.get(APPLICATION_ID)).orElse(EMPTY).toString());
+        envJson.put("ownerId", headers.getContext().getOwnerId());
+        envJson.put("contextualOwnerId", headers.getContextualOwner());
+        envJson.put("processNetworkId", headers.getProcessNetworkId());
         return envJson;
 
     }

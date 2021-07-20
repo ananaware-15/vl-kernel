@@ -39,6 +39,9 @@ import org.elasticsearch.index.query.Operator;
 import org.elasticsearch.index.query.QueryStringQueryBuilder;
 import org.elasticsearch.search.SearchModule;
 import org.elasticsearch.search.builder.SearchSourceBuilder;
+import org.elasticsearch.search.sort.FieldSortBuilder;
+import org.elasticsearch.search.sort.SortBuilder;
+import org.elasticsearch.search.sort.SortOrder;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -80,18 +83,22 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      * @return the IndexRequest
      */
     protected IndexRequest toIndexRequest(String indexName, Map<String, Object> doc, DocWriteRequest.OpType opType) {
+
         if (!doc.containsKey("id")
-                || (doc.containsKey("id") && StringUtils.isEmpty((String) doc.get("id")))) {
-            doc.put("id", Guid.type1());
+                || (doc.containsKey("id") && StringUtils.isEmpty((String) doc.get(ID)))) {
+            doc.put(ID, Guid.type1());
         }
+        var docId = generateDocId(doc.get(SCHEMA_ID).toString(), doc.get(ID).toString());
+        doc.put(TIEBREAKER_ID, docId);
         return new IndexRequest(indexName)
                 .source(doc)
-                .id(generateDocId(doc.get(SCHEMA_ID).toString(), doc.get("id").toString()))
+                .id(docId)
                 .opType(opType);
     }
 
     protected UpdateRequest toUpdateRequest(String indexName, Map<String, Object> doc) {
-        String docId = generateDocId(doc.get(SCHEMA_ID).toString(), doc.get("id").toString());
+        String docId = generateDocId(doc.get(SCHEMA_ID).toString(), doc.get(ID).toString());
+        doc.put(TIEBREAKER_ID, docId);
         return new UpdateRequest(indexName, docId).doc(doc);
     }
 
@@ -703,14 +710,27 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         handleValidationFailures(failures);
     }
 
-    protected void parseQuery(SearchSourceBuilder searchSourceBuilder, String query) throws IOException {
+    protected void parseQuery(SearchSourceBuilder searchSourceBuilder,
+                              String query,
+                              boolean isSortQuery) throws IOException {
         SearchModule searchModule = new SearchModule(Settings.EMPTY, false, Collections.emptyList());
         XContentParser parser = XContentFactory
                 .xContent(XContentType.JSON)
                 .createParser(new NamedXContentRegistry(searchModule.getNamedXContents()),
                         null,
                         query);
-        searchSourceBuilder.parseXContent(parser);
+        if (isSortQuery) {
+            // To maintain API consistency with aggregation query, we require user to pass the sort field name
+            // Prior to passing it to the builder, we have to skip the first three tokens
+            parser.nextToken();
+            parser.nextToken();
+            parser.nextToken();
+            var sortBuilders = SortBuilder.fromXContent(parser);
+            sortBuilders.forEach(searchSourceBuilder::sort);
+            searchSourceBuilder.sort(new FieldSortBuilder(TIEBREAKER_ID).order(SortOrder.ASC));
+        } else {
+            searchSourceBuilder.parseXContent(parser);
+        }
     }
 
     protected Set<String> getIndexNamesForReadAlias(RestHighLevelClient restHighLevelClient, ESIndexTypeEnum indexType)

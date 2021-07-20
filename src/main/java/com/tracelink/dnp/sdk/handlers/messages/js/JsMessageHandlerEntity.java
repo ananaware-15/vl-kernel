@@ -25,7 +25,6 @@ import com.tracelink.dnp.sdk.mpf.message.history.MPFHistoryImpl;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackEntryImpl;
 import com.tracelink.dnp.sdk.mpf.message.stack.MPFStackImpl;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
-import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
@@ -38,24 +37,23 @@ import java.util.function.Function;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PAYLOAD_KEY;
 
-class MessageHandlerJs<T> extends JsEntity {
-    private final String name;
+class JsMessageHandlerEntity<T> extends JsEntity {
+    private static final String HANDLER_FUNC = "handleMessage";
+    private static final List<String> DEFAULT_FUNC_EXPORTS = Lists.newArrayList(HANDLER_FUNC);
+
     private final Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier;
     private final TLMessageHandler annotationInformation;
-    private static final String HANDLER_FUNC = "handleMessage";
-    private static final List<String> DEFAULT_FUNC_EXPORTS =
-            Lists.newArrayList(HANDLER_FUNC);
 
     static {
         registerTLObjectDeserializer();
         registerTlMPFContextSerializer();
     }
 
-    public MessageHandlerJs(ModuleContext moduleContext,
-                            MessageHandler handlerInfo,
-                            Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
+    public JsMessageHandlerEntity(ModuleContext moduleContext,
+                                  MessageHandler handlerInfo,
+                                  Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
         super(StringUtils.joinWith("/", moduleContext.getDeployedAt(), handlerInfo.getHandler()),
-                DEFAULT_FUNC_EXPORTS, moduleContext);
+                DEFAULT_FUNC_EXPORTS);
         this.poolSupplier = poolSupplier;
         this.name = createName(handlerInfo);
         this.annotationInformation = handlerInfo.toTlMessageHandler();
@@ -82,7 +80,7 @@ class MessageHandlerJs<T> extends JsEntity {
                         HANDLER_FUNC,
                         dnpContextJs,
                         mpfContextJs,
-                        JsUtils.wrapObjectForJavaScript(((String) ((GenericTLObject) tlObject).get(PAYLOAD_KEY)))))
+                        ((GenericTLObject) tlObject).get(PAYLOAD_KEY)))
                 .flatMap(json -> this.toMessageReturn(json, successReturnClass, errorReturnClass))
                 .onErrorResumeNext(err -> Single.error(new MessageProcessException(err.getMessage(), err)));
     }

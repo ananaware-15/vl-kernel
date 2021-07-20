@@ -136,7 +136,7 @@ public class CommonTransitionEventHandler
         @Override
         public Single<Boolean> handleTransition(DnpContextRx context, TransitionKey key, CommonTransitionV1 event) {
             context.log().debug("Workflow: CommonTransitionEventHandlerJs Map contains key");
-            JsTransitionActionHandler handler = (JsTransitionActionHandler) transitionMap.get(key);
+            JsTransitionActionHandlerEntity handler = (JsTransitionActionHandlerEntity) transitionMap.get(key);
             return handler.triggerTransition(new DnpContextJs(context, moduleContext), event);
         }
     }

@@ -1,8 +1,13 @@
 package com.tracelink.dnp.sdk.context.metric.js;
 
 import com.google.common.collect.Lists;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
+import com.tracelink.dnp.sdk.annotations.js.JsFunction;
+import com.tracelink.dnp.sdk.annotations.js.JsParameter;
+import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.utils.JsWrapper;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -22,6 +27,7 @@ import java.util.Map;
 import java.util.function.ToDoubleFunction;
 import java.util.stream.Collectors;
 
+@JsClass(displayName = "MetricClient", description = "Client interface to performance metrics")
 public class MetricClientJs {
 
     private final DefaultMetricRegistry metricRegistry;
@@ -46,6 +52,13 @@ public class MetricClientJs {
      * @param name - The name of the metric
      * @return A new or existing counter
      */
+    @JsFunction(description = "Tracks a monotonically increasing value.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "name",
+                            description = "Metric name")
+            },
+            returnType = @JsReturnType(type = CounterJs.class, description = "Counter metric"))
     @HostAccess.Export
     public CounterJs counter(String name) {
         return counter(name, null);
@@ -58,6 +71,17 @@ public class MetricClientJs {
      * @param tags - Sequence of dimensions for breaking down the name
      * @return A new or existing counter
      */
+    @JsFunction(description = "Tracks a monotonically increasing value.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "name",
+                            description = "Metric name"),
+                    @JsParameter(type = GenericTLObject.class,
+                            name = "tags",
+                            description = "Sequence of dimensions for breaking down the name")
+            },
+            returnType = @JsReturnType(type = CounterJs.class,
+                    description = "A new or existing counter metric"))
     @HostAccess.Export
     public CounterJs counter(String name, JsonObject tags) {
         List<Pair<String, String>> tagsList = getTags(tags);
@@ -73,6 +97,21 @@ public class MetricClientJs {
      * @param countFunction - Function that produces a monotonically increasing counter value from the state object
      * @return A new or existing counter
      */
+    @JsFunction(description = "A counter that tracks a monotonically increasing function.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "name",
+                            description = "Metric name"),
+                    @JsParameter(type = GenericTLObject.class,
+                            name = "stateObject",
+                            description = "State object used to compute a value"),
+                    @JsParameter(type = ToDoubleFunctionJs.class,
+                            name = "countFunction",
+                            description = "Function that produces a monotonically increasing counter value from the "
+                                    + "state object")
+            },
+            returnType = @JsReturnType(type = FunctionCounterJs.class,
+                    description = "A new or existing function counter"))
     @HostAccess.Export
     public FunctionCounterJs counter(String name, Value obj, ToDoubleFunction<Value> countFunction) {
         return counter(name, obj, countFunction, null);
@@ -87,6 +126,24 @@ public class MetricClientJs {
      * @param tags          - Sequence of dimensions for breaking down the name
      * @return A new or existing counter
      */
+    @JsFunction(description = "A counter that tracks a monotonically increasing function.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "name",
+                            description = "Metric name"),
+                    @JsParameter(type = GenericTLObject.class,
+                            name = "stateObject",
+                            description = "State object used to compute a value"),
+                    @JsParameter(type = ToDoubleFunctionJs.class,
+                            name = "countFunction",
+                            description = "Function that produces a monotonically increasing counter value from the "
+                                    + "state object"),
+                    @JsParameter(type = GenericTLObject.class,
+                            name = "tags",
+                            description = "Sequence of dimensions for breaking down the name")
+            },
+            returnType = @JsReturnType(type = FunctionCounterJs.class,
+                    description = "A new or existing function counter"))
     @HostAccess.Export
     public FunctionCounterJs counter(String name, Value obj, ToDoubleFunction<Value> countFunction, JsonObject tags) {
         List<Pair<String, String>> tagsList = getTags(tags);
@@ -110,7 +167,7 @@ public class MetricClientJs {
      * @param valueFunction - Function that produces an instantaneous gauge value from the state object
      * @return The object that was passed in so the registration can be done as part of an assignment statement
      */
-    @HostAccess.Export
+    // @HostAccess.Export - Temporarily removing from exported interface
     public Value gauge(String name, Value obj, ToDoubleFunction<Value> valueFunction) {
         return gauge(name, obj, valueFunction, null);
     }
@@ -132,7 +189,7 @@ public class MetricClientJs {
      * @param tags          - Sequence of dimensions for breaking down the name
      * @return The object that was passed in so the registration can be done as part of an assignment statement
      */
-    @HostAccess.Export
+    // @HostAccess.Export - Temporarily removing from exported interface
     public Value gauge(String name, Value obj, ToDoubleFunction<Value> valueFunction, JsonObject tags) {
         List<Pair<String, String>> tagsList = getTags(tags);
         return metricRegistry.gauge(moduleName, name, obj, valueFunction, tagsList);
@@ -144,6 +201,14 @@ public class MetricClientJs {
      * @param name - The name of the metric
      * @return A new or existing counter
      */
+    @JsFunction(description = "Measures the distribution of samples.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "name",
+                            description = "Metric name")
+            },
+            returnType = @JsReturnType(type = DistributionSummaryJs.class,
+                    description = "A new or existing distribution summary counter"))
     @HostAccess.Export
     public DistributionSummaryJs summary(String name) {
         return summary(name, null);
@@ -156,6 +221,17 @@ public class MetricClientJs {
      * @param tags - Sequence of dimensions for breaking down the name
      * @return A new or existing counter
      */
+    @JsFunction(description = "Measures the distribution of samples.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "name",
+                            description = "Metric name"),
+                    @JsParameter(type = GenericTLObject.class,
+                            name = "tags",
+                            description = "Sequence of dimensions for breaking down the name")
+            },
+            returnType = @JsReturnType(type = DistributionSummaryJs.class,
+                    description = "A new or existing distribution summary counter"))
     @HostAccess.Export
     public DistributionSummaryJs summary(String name, JsonObject tags) {
         List<Pair<String, String>> tagsList = getTags(tags);
@@ -169,6 +245,14 @@ public class MetricClientJs {
      * @param name - The name of the metric
      * @return A new or existing counter
      */
+    @JsFunction(description = "Measures the time taken for short tasks and the count of these tasks.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "name",
+                            description = "Metric name")
+            },
+            returnType = @JsReturnType(type = TimerJs.class,
+                    description = "A new or existing timer"))
     @HostAccess.Export
     public TimerJs timer(String name) {
         return timer(name, null);
@@ -181,6 +265,17 @@ public class MetricClientJs {
      * @param tags - Sequence of dimensions for breaking down the name
      * @return A new or existing counter
      */
+    @JsFunction(description = "Measures the time taken for short tasks and the count of these tasks.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "name",
+                            description = "Metric name"),
+                    @JsParameter(type = GenericTLObject.class,
+                            name = "tags",
+                            description = "Sequence of dimensions for breaking down the name")
+            },
+            returnType = @JsReturnType(type = TimerJs.class,
+                    description = "A new or existing timer"))
     @HostAccess.Export
     public TimerJs timer(String name, JsonObject tags) {
         List<Pair<String, String>> tagsList = getTags(tags);
@@ -193,6 +288,10 @@ public class MetricClientJs {
      *
      * @return A timing sample with start time recorded
      */
+    @JsFunction(description = "Start a timing sample.",
+            parameters = {},
+            returnType = @JsReturnType(type = TimerJs.SampleJs.class,
+                    description = "A timing sample with start time recorded"))
     @HostAccess.Export
     public TimerJs.SampleJs startTimer() {
         return new TimerJs.SampleJs(Timer.start());
@@ -214,5 +313,9 @@ public class MetricClientJs {
 
     private static boolean pairNoneEmpty(Pair<String, String> pair) {
         return StringUtils.isNoneEmpty(pair.getLeft(), pair.getRight());
+    }
+
+    @JsClass(displayName = "(stateObject: object) => number")
+    private static class ToDoubleFunctionJs {
     }
 }

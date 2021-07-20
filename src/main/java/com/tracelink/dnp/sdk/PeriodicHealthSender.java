@@ -40,14 +40,14 @@ public class PeriodicHealthSender {
      * @return Completable
      */
     public Completable schedulePeriodicHealthCheck() {
-        System.out.println("Scheduling publishHealthEnabled : " + EnvironmentUtils.isPublishHealthEnabled());
+        logger.info("Scheduling publishHealthEnabled : " + EnvironmentUtils.isPublishHealthEnabled());
         return findDelegateRx()
                 .map(rxDelegate -> rxDelegate.startupContext)
                 .map(DnpContextRx.class::cast)
                 .map(ctx -> EnvironmentUtils.isPublishHealthEnabled() ? ctx.timer()
                         .schedulePeriodicTask(getPublishHealthTimerDelay(ctx), this::publishModuleHealths) : null)
                 .onSuccess(timerId -> this.timerId = timerId)
-                .onFailure(e -> System.out.println("Error" + e))
+                .onFailure(e -> logger.error("Error scheduling periodic health check" + e))
                 .toMaybe()
                 .ignoreElement();
     }
@@ -64,7 +64,7 @@ public class PeriodicHealthSender {
 
     private Completable publishModuleHealth(DnpContextRx context, ModuleHealthCheck moduleHealthCheck) {
         JsonObject moduleHealthStatus = moduleHealthCheck.getHealthCheckStatus();
-        System.out.println("Sending periodic health check " + moduleHealthStatus);
+        logger.debug("Sending periodic health check " + moduleHealthStatus);
 
         HealthMonitorModuleHealthDataV1 healthMonitorModuleHealthDataV1 = new HealthMonitorModuleHealthDataV1()
                 .withData(new Data()
@@ -96,10 +96,8 @@ public class PeriodicHealthSender {
     }
 
     private Integer getPublishHealthTimerDelay(DnpContextRx dnpContextRx) {
-        System.out.println("Inside getPublishHealthTimerDelay ");
         Integer publishHealthTimerDelay =
                 dnpContextRx.configuration().getValue("publishHealthTimerDelay", 60000, Integer.class);
-        System.out.println("publishHealthTimerDelay " + publishHealthTimerDelay);
         return publishHealthTimerDelay;
     }
 

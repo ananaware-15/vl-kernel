@@ -26,6 +26,7 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifyUtils;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -129,7 +130,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         this.vaultKeyLoader = builder.getVaultKeyLoader();
         this.memcachedClientDelegateMap = builder.getMemcachedClientDelegateMap();
         this.policyVerifier = builder.getPolicyVerifier();
-        this.prefixLookupManagerVertex =  builder.getPrefixLookupManager();
+        this.prefixLookupManagerVertex = builder.getPrefixLookupManager();
 
         this.className = getClass().getSimpleName();
         this.eventBus = vertx.eventBus();
@@ -661,5 +662,10 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private static String getTypeClassName(TypeReferenceWrapper<?> type) {
         String[] parts = type.getType().getTypeName().split("\\.");
         return parts[parts.length - 1].replaceAll("^(.*)(V\\d)$", "$1");
+    }
+
+    protected Single<Boolean> toForbiddenExceptionIfDenied(boolean verificationResult) {
+        return PolicyVerifyUtils.toForbiddenExceptionIfDenied(
+                verificationResult, moduleContext.getAppName(), this.getInput(), true);
     }
 }

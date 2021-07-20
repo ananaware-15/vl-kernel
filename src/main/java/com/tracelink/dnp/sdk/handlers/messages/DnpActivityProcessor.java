@@ -11,7 +11,6 @@ package com.tracelink.dnp.sdk.handlers.messages;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.messages.MPFContext;
-import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnError;
 import com.tracelink.dnp.api.messages.TLActivityMessageReturnSuccess;
@@ -64,25 +63,23 @@ public class DnpActivityProcessor extends DnpBaseActivityProcessor implements Dn
 
         return verifyPolicy(moduleConfig, getName(), defaultLogger,
                 mpfIntermidateMessage, mpfIntermidateMessage.getPayload())
-            .filter(val -> val)
-            .switchIfEmpty(Single.error(new ForbiddenException("Unauthorized to execute the action")))
-            .flatMap(x -> Try.of(() -> mpfIntermidateMessage.getContext().blockingGet())
-             .mapException(Throwable::getCause)
-             .map(DnpContext.class::cast)
-             .map(dnpContext -> activityMessageHandler
-                 .processMessage(dnpContext, mpfContext, mpfIntermidateMessage.getPayload()))
-             .mapException(err -> new MessageProcessException(err.getMessage(), err))
-             .flatMap(activityMessageReturn -> {
-                 if (!activityMessageReturn.isError()) {
-                     return Try.success(activityMessageReturn)
-                         .map(TLActivityMessageReturnSuccess.class::cast);
-                 } else {
-                     TLMessageErrorResponse errorResponse =
-                             ((TLActivityMessageReturnError) activityMessageReturn).getErrorResponse();
-                     return Try.failure(MPFErrorHandlingUtil
-                         .createDnpExceptionFromTLMessageErrorResponse((errorResponse)));
-                 }
-             })
-             .toSingle());
+                .flatMap(x -> Try.of(() -> mpfIntermidateMessage.getContext().blockingGet())
+                        .mapException(Throwable::getCause)
+                        .map(DnpContext.class::cast)
+                        .map(dnpContext -> activityMessageHandler
+                                .processMessage(dnpContext, mpfContext, mpfIntermidateMessage.getPayload()))
+                        .mapException(err -> new MessageProcessException(err.getMessage(), err))
+                        .flatMap(activityMessageReturn -> {
+                            if (!activityMessageReturn.isError()) {
+                                return Try.success(activityMessageReturn)
+                                        .map(TLActivityMessageReturnSuccess.class::cast);
+                            } else {
+                                TLMessageErrorResponse errorResponse =
+                                        ((TLActivityMessageReturnError) activityMessageReturn).getErrorResponse();
+                                return Try.failure(MPFErrorHandlingUtil
+                                        .createDnpExceptionFromTLMessageErrorResponse((errorResponse)));
+                            }
+                        })
+                        .toSingle());
     }
 }

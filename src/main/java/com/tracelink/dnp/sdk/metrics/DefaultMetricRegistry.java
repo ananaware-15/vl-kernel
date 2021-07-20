@@ -339,11 +339,11 @@ public class DefaultMetricRegistry implements MetricClient {
         return theTags;
     }
 
-    private static String name(Class<?> owningClass, String name) {
+    private String name(Class<?> owningClass, String name) {
         return owningClass.getName() + "." + name;
     }
 
-    private static String name(String className, String name) {
+    private String name(String className, String name) {
         return className + "." + name;
     }
 }

@@ -2,17 +2,12 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
-import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
-import com.tracelink.dnp.api.context.worldview.tldb.request.WriteOptions;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
-import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
+import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
-import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultEntryImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
-import com.tracelink.wv.client.api.TLDatabaseRx;
-import com.tracelink.wv.common.util.schema.SchemaUtils;
 import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
 import com.tracelink.wvcache.rx.querycache.QueryLoader;
 import io.reactivex.Observable;
@@ -21,9 +16,9 @@ import io.vertx.core.json.Json;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_DELETE_ERROR;
 import static com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry.TLDBCacheMetricsEnum.CACHE_DELETE_HIT;
@@ -78,11 +73,15 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
                                             ContextLogger logger) {
         return ((MemcachedClientRxImpl) memcachedClient)
                 .getWithLoader(ids, loader, logger)
-                .map(rmap -> rmap.values().stream().map(this::toReadResultEntry).collect(Collectors.toList()))
-                .flatMap(list -> {
+                .flatMap(rmap -> {
+                    List<ReadResultEntry> docList = new ArrayList<>();
                     ReadResult rr = loader.getReadResult() != null ? loader.getReadResult() : newReadResult();
+                    //ensure docs are added to result list in same order as requested
+                    ids.stream().filter(rmap::containsKey)
+                            .map(k -> this.toReadResultEntry(rmap.get(k)))
+                            .forEachOrdered(docList::add);
                     rr.documents().clear();
-                    rr.documents().addAll(list);
+                    rr.documents().addAll(docList);
                     return Single.just(rr);
                 });
     }

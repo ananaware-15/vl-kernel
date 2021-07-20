@@ -45,7 +45,6 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 @PrepareForTest({BackendRegistries.class, DefaultMetricRegistry.class})
 public class DnpEventProcessorBuilderTest {
-    private MetricTestUtils metricTestUtils;
     private VaultKeyLoader vaultKeyLoader;
 
     @Mock
@@ -57,20 +56,12 @@ public class DnpEventProcessorBuilderTest {
         EventBus eventBus = mock(EventBus.class);
         when(vertx.eventBus()).thenReturn(eventBus);
         vaultKeyLoader = mock(VaultKeyLoader.class);
-        metricTestUtils = new MetricTestUtils();
+        MetricTestUtils.setupRegistry();
     }
 
     @Test
     public void testMissing() {
-        io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject();
-        jsonObject.put("deploymentName", "dep1");
-        jsonObject.put("provider", "tracelink");
-        jsonObject.put("moduleName", "module-unit-test");
-        jsonObject.put("buildName", "build1");
-        jsonObject.put("appName", "app1");
-        jsonObject.put("manifestId", "manifest1");
-
-        ModuleContext moduleContext = ModuleContext.fromConfig(jsonObject);
+        ModuleContext moduleContext = genModuleContext(false);
 
         new DnpEventProcessorBuilder()
                 .withVertx(null)
@@ -86,17 +77,7 @@ public class DnpEventProcessorBuilderTest {
     @Test
     public void testSuccessSync() {
         AtomicReference<DnpEventProcessor> processorRef = new AtomicReference<>();
-
-        io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject();
-        jsonObject.put("deploymentName", "dep1");
-        jsonObject.put("provider", "tracelink");
-        jsonObject.put("moduleName", "module-unit-test");
-        jsonObject.put("buildName", "build1");
-        jsonObject.put("appName", "app1");
-        // Test with manifestId
-        jsonObject.put("manifestId", "manifest1");
-
-        ModuleContext moduleContext = ModuleContext.fromConfig(jsonObject);
+        ModuleContext moduleContext = genModuleContext(false);
         String prefix = moduleContext.getPrefix();
 
         DnpEventProcessorBuilder.forHandler(new MyDnpEventHandler())
@@ -118,17 +99,7 @@ public class DnpEventProcessorBuilderTest {
     @Test
     public void testSuccessRx() {
         AtomicReference<DnpEventProcessorRx> processorRef = new AtomicReference<>();
-
-        io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject();
-        jsonObject.put("deploymentName", "dep1");
-        jsonObject.put("provider", "tracelink");
-        jsonObject.put("moduleName", "module-unit-test");
-        jsonObject.put("buildName", "build1");
-        jsonObject.put("appName", "app1");
-        // Test with appversionId
-        jsonObject.put("appversionId", "appversion1");
-
-        ModuleContext moduleContext = ModuleContext.fromConfig(jsonObject);
+        ModuleContext moduleContext = genModuleContext(true);
         String prefix = moduleContext.getPrefix();
 
         DnpEventProcessorBuilder.forHandler(new MyDnpEventHandlerRx())
@@ -150,16 +121,7 @@ public class DnpEventProcessorBuilderTest {
     @Test
     public void testSuccessGeneric() {
         AtomicReference<TLEventProcessor> processorRef = new AtomicReference<>();
-
-        io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject();
-        jsonObject.put("deploymentName", "dep1");
-        jsonObject.put("provider", "tracelink");
-        jsonObject.put("moduleName", "module-unit-test");
-        jsonObject.put("buildName", "build1");
-        jsonObject.put("appName", "app1");
-        jsonObject.put("appversionId", "appversion1");
-
-        ModuleContext moduleContext = ModuleContext.fromConfig(jsonObject);
+        ModuleContext moduleContext = genModuleContext(true);
         String prefix = moduleContext.getPrefix();
 
         DnpEventProcessorBuilder.forHandler(new MyDnpEventHandlerRx())
@@ -182,16 +144,7 @@ public class DnpEventProcessorBuilderTest {
     @Test
     public void testSuccessUnknown() {
         AtomicReference<TLEventProcessor> processorRef = new AtomicReference<>();
-        io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject();
-        jsonObject.put("deploymentName", "dep1");
-        jsonObject.put("provider", "tracelink");
-        jsonObject.put("moduleName", "module-unit-test");
-        jsonObject.put("buildName", "build1");
-        jsonObject.put("appName", "app1");
-        // Test with manifestId
-        jsonObject.put("manifestId", "manifest1");
-
-        ModuleContext moduleContext = ModuleContext.fromConfig(jsonObject);
+        ModuleContext moduleContext = genModuleContext(true);
         String prefix = moduleContext.getPrefix();
 
         Object handler = new MyDnpEventHandlerRx();
@@ -210,7 +163,23 @@ public class DnpEventProcessorBuilderTest {
         TLEventProcessor processor = processorRef.get();
         assertThat(processor, is(not(nullValue())));
         assertThat(processor, is(instanceOf(DnpEventProcessorRx.class)));
-        assertThat(processor.getPrefix(), is("dep1:manifest1:tracelink:module-unit-test:build1:app1:"));
+        assertThat(processor.getPrefix(), is("dep1:appversion1:tracelink:module-unit-test:build1:app1:"));
+    }
+
+    private ModuleContext genModuleContext(boolean rx) {
+        io.vertx.core.json.JsonObject jsonObject = new io.vertx.core.json.JsonObject();
+        jsonObject.put("deploymentName", "dep1");
+        jsonObject.put("provider", "tracelink");
+        jsonObject.put("moduleName", "module-unit-test");
+        jsonObject.put("buildName", "build1");
+        jsonObject.put("appName", "app1");
+        if (rx) {
+            jsonObject.put("appversionId", "appversion1");
+        } else {
+            jsonObject.put("manifestId", "manifest1");
+        }
+
+        return ModuleContext.fromConfig(jsonObject);
     }
 
     public static class MyDnpEventHandler

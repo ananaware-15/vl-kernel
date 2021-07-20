@@ -1,5 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
@@ -53,7 +55,6 @@ import com.tracelink.wv.common.model.misc.ConsistencyMode;
 import com.tracelink.wv.common.model.query.QueryWithScope;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.WorldviewDatabaseUtils;
-import com.tracelink.wv.common.util.schema.SchemaUtils;
 import com.tracelink.wvcache.CacheException;
 import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
 import com.tracelink.wvcache.rx.querycache.QueryLoader;
@@ -71,6 +72,7 @@ import javax.persistence.PersistenceException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -96,6 +98,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private TLDatabaseRx internalDatabase;
     private TLDBClientRxCacheAdapter cacheAdapter;
     private static final TLDBClientRxCacheAdapter DEFAULT_CACHE_ADAPTER = new NoOpRxCacheAdapter();
+    private static final ObjectMapper OBJ_MAPPER = new ObjectMapper();
 
     /**
      * Constructor for TLDBDelegator.
@@ -246,6 +249,18 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 .toList();
     }
 
+    private static String getNewQueryCacheScopeObject(String schemaId, String id) {
+        //TODO: use SchemaUtils.getNewQueryCacheScopeObject(WvUtils.QUERY_SCOPE_SCHEMA_ID, pk); when updated
+        ObjectNode objectNode = OBJ_MAPPER.createObjectNode();
+        objectNode.put("schemaId", schemaId);
+        objectNode.put("schemaVersion", 1);
+        objectNode.put("dataVersion", 0);
+        objectNode.put("id", id);
+        objectNode.put("objectType", schemaId);
+        objectNode.putObject("data");
+        return objectNode.toString();
+    }
+
     private Single<WriteBatch> addScopeKeyUpdates(WriteBatch batch, List<String> scopeKeys) {
         if (CollectionUtils.isNotEmpty(scopeKeys)) {
             WriteOptions writeOptions = new WriteOptions();
@@ -254,7 +269,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
             return Observable.fromIterable(scopeKeys)
                     .flatMap(qsk -> {
                         String pk = qsk.replaceAll(":v[0-9]+.json:",":");
-                        String qcso = SchemaUtils.getNewQueryCacheScopeObject(WvUtils.QUERY_SCOPE_SCHEMA_ID, pk);
+                        String qcso = getNewQueryCacheScopeObject(WvUtils.QUERY_SCOPE_SCHEMA_ID, pk);
                         return Observable.just(qcso);
                     }).distinct()
                     .toList()
@@ -683,13 +698,12 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                  return blender;
                              }))
                      //now we have keys, pagingInfo, and facets - get docs from cache (or use loader to get from db)
-                     .flatMap(blender -> cacheAdapter.getWithLoader(Set.copyOf(blender.getRequestedPks()),
+                     .flatMap(blender -> cacheAdapter.getWithLoader(blender.getRequestedPks(),
                                                                     loader,
                                                                     defaultLogger)
                              .doOnError(t -> defaultLogger.error("getWithLoader err", t))
                              .flatMap(rr -> {
-                                 // to ensure we retain the pagingInfo and facets, inject the documents found
-                                 // in the cache into the "keyOnly" readResult
+                                 // use the "keyOnly" readResult so the pagingInfo and facets are retained
                                  return Single.<ReadResult>just(blender.dbReadResult.setDocuments(rr.documents()));
                              }))
                      .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
@@ -1559,8 +1573,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
      * ReadRequest. Note that usage of this is now for Query use-case only.
      */
     static class ReadResultBlender {
-        //the full list of requested primary keys
-        List<String> requestedPks;
+        //the full list of requested primary keys as a LinkedHashSet
+        LinkedHashSet<String> requestedPksSet;
         //the query object, if request is a query
         com.tracelink.wv.common.model.query.QueryWithScope queryWithScope;
         //the readContext
@@ -1594,12 +1608,17 @@ public class TLDBDelegator implements SchemaRepoObserver {
             return databaseEntries;
         }
 
-        List<String> getRequestedPks() {
-            return this.requestedPks;
+        /**
+         * Returns a unique Set of the keys requested in the same order as
+         * was requested.
+         * @return a Set of the keys sorted as originally requested (LinkedHashSet)
+         */
+        Set<String> getRequestedPks() {
+            return this.requestedPksSet;
         }
 
         void setRequestedPks(List<String> requestedPks) {
-            this.requestedPks = requestedPks;
+            this.requestedPksSet = new LinkedHashSet<>(requestedPks);
         }
 
         com.tracelink.wv.common.model.context.ReadContext getReadContext() {

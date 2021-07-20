@@ -9,6 +9,7 @@ import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
@@ -78,7 +79,7 @@ public class S3ClientRxImplTest_FactGen_Disabled extends S3ClientTestBase {
         initMocks();
 
         // init s3 metric registry
-        WorldviewMetricRegistry worldviewMetricRegistry = new WorldviewMetricRegistry(S3ClientImpl.class, appName);
+        WorldviewMetricRegistry worldviewMetricRegistry = new WorldviewMetricRegistry(S3ClientImpl.class, ModuleContext.builder().build());
 
         // load schemas
         List<String> schemas = List.of(

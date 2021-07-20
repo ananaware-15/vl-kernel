@@ -16,7 +16,6 @@ import java.util.function.Function;
 class JsAppModuleEntity extends JsEntity {
 
     private final Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier;
-    private final String name;
 
     private static final String ON_START_FUNC = "onStart";
     private static final String ON_CONFIG_FUNC = "onConfigChange";
@@ -36,7 +35,7 @@ class JsAppModuleEntity extends JsEntity {
                              String moduleFilename,
                              Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
         super(StringUtils.join(moduleContext.getDeployedAt(), "/", moduleFilename),
-                DEFAULT_FUNC_EXPORTS, moduleContext);
+                DEFAULT_FUNC_EXPORTS);
         this.poolSupplier = poolSupplier;
         this.name = createName(moduleFilename);
     }

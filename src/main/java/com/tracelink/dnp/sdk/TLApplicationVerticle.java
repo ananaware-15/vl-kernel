@@ -158,7 +158,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     @Override
     public Completable registerConsumers() {
-        policyVerifier = new PolicyVerifier(vertx, baseLogger);
+        policyVerifier = new PolicyVerifier(vertx);
 
         baseLogger.info("Creating ContextPoolConductor");
         contextPoolConductor = new ContextPoolConductor(vertx, moduleContext, baseLogger);
@@ -175,8 +175,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     @Override
     protected Completable onConfigChange(Map<String, Object> configMap) {
         Completable conductorWork = contextPoolConductor == null
-                ? Completable.complete()
-                : contextPoolConductor.onConfigChange(configMap);
+                                    ? Completable.complete()
+                                    : contextPoolConductor.onConfigChange(configMap);
 
         Completable configWork = Single.just(internalDelegates)
                 .flatMapCompletable(delegates -> Observable.fromIterable(delegates)

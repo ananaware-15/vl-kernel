@@ -28,6 +28,7 @@ public class ContextPoolConductor {
     private static final List<Class<? extends Annotation>> ALLOW_ACCESS = null;
 
     private final Vertx vertx;
+    private final ModuleContext moduleContext;
     private final ModuleType moduleType;
     private final String deployedAt;
     private final ContextLogger logger;
@@ -50,6 +51,7 @@ public class ContextPoolConductor {
                                 ModuleContext moduleContext,
                                 ContextLogger logger) {
         this.vertx = vertx;
+        this.moduleContext = moduleContext;
         this.moduleType = moduleContext.getModuleType();
         this.deployedAt = moduleContext.getDeployedAt();
         this.logger = logger;
@@ -217,6 +219,7 @@ public class ContextPoolConductor {
                 .withName(name)
                 .withType(GraalContext.class)
                 .withLogger(logger)
+                .withModuleContext(moduleContext)
                 .withObjectSupplier(() -> graalEngine.newContext(getBuildOptions(), deployedAt))
                 .withPoolConfig(poolConfig)
                 .build();
@@ -250,6 +253,8 @@ public class ContextPoolConductor {
             poolOptions = jsConfigOptions.getPoolOptions();
             handlers = contextOptions.getHandlers();
             enableHotReload = jsConfigOptions.isEnableHotReload();
+
+            contextOptions.setAdditionalProperty("_enableHotReload", enableHotReload);
             return this;
         }
 

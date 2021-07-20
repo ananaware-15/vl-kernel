@@ -1,6 +1,9 @@
 package com.tracelink.dnp.sdk.metrics;
 
+import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.metric.MetricClient;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.FunctionCounter;
@@ -8,23 +11,39 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tags;
 import io.micrometer.core.instrument.Timer;
 import io.vertx.micrometer.backends.BackendRegistries;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.function.ToDoubleFunction;
 
 public class DefaultMetricRegistry implements MetricClient {
 
-    private static final DefaultMetricRegistry INSTANCE = new DefaultMetricRegistry();
+    private static final Map<Integer, DefaultMetricRegistry> INSTANCES = Maps.newConcurrentMap();
+    private final List<Pair<String, String>> defaultTags = Lists.newArrayList();
     private final MeterRegistry registry;
 
-    private DefaultMetricRegistry() {
+    private DefaultMetricRegistry(ModuleContext moduleContext) {
         this.registry = BackendRegistries.getDefaultNow();
+
+        addDefaultTag("applicationName", moduleContext.getAppName());
+        addDefaultTag("applicationId", moduleContext.getApplicationId());
+        addDefaultTag("buildName", moduleContext.getBuildName());
+        addDefaultTag("moduleName", moduleContext.getModuleName());
+        addDefaultTag("manifestId", moduleContext.getManifestId());
+        addDefaultTag("appVersionId", moduleContext.getAppversionId());
     }
 
-    public static DefaultMetricRegistry instance() {
-        return INSTANCE;
+    private void addDefaultTag(String tagName, String value) {
+        if (StringUtils.isNotEmpty(value)) {
+            defaultTags.add(Pair.of(tagName, value));
+        }
+    }
+
+    public static DefaultMetricRegistry instance(ModuleContext moduleContext) {
+        return INSTANCES.computeIfAbsent(moduleContext.moduleHash(), hash -> new DefaultMetricRegistry(moduleContext));
     }
 
     /**
@@ -304,8 +323,15 @@ public class DefaultMetricRegistry implements MetricClient {
         return registry.timer(name(owningClass, name), tags(tags));
     }
 
-    private static Tags tags(List<Pair<String, String>> tags) {
-        Tags theTags = Tags.empty();
+    private Tags tags(List<Pair<String, String>> tags) {
+        // First add all the default tags
+        Tags theTags = tags(defaultTags, Tags.empty());
+
+        // Then add the user-supplied tags
+        return tags(tags, theTags);
+    }
+
+    private Tags tags(List<Pair<String, String>> tags, Tags theTags) {
         for (Pair<String, String> tag : tags) {
             theTags = theTags.and(tag.getKey(), tag.getValue());
         }
@@ -313,11 +339,11 @@ public class DefaultMetricRegistry implements MetricClient {
         return theTags;
     }
 
-    private static String name(Class<?> owningClass, String name) {
+    private String name(Class<?> owningClass, String name) {
         return owningClass.getName() + "." + name;
     }
 
-    private static String name(String className, String name) {
+    private String name(String className, String name) {
         return className + "." + name;
     }
 }

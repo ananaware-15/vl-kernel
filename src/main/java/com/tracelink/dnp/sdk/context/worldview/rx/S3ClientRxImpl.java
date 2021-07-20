@@ -32,6 +32,7 @@ import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.util.json.JsonAttributes;
+import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -978,26 +979,21 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                         return putObjectInternal(s3TypeEnum, keyRelative, bytes,
                                                 "application/octet-stream", metadataToS3, update);
                                     } else {
-                                        AtomicBoolean isFactMessagePublished = new AtomicBoolean(false);
-                                        publishFactMessageRx(factMessage)
-                                                .doOnError(e -> {
-                                                    isFactMessagePublished.set(false);
-                                                    contextLogger.info("Failed to publish fact message"
-                                                            + ", error = {}", e.getMessage(), e);
-                                                })
-                                                .doOnComplete(() -> {
-                                                    isFactMessagePublished.set(true);
-                                                    contextLogger.info("Successfully published "
-                                                            + "fact message");
-                                                }).subscribe();
-                                        if (!isFactMessagePublished.get()) {
-                                            if (!skipFailingTxInCaseOfErrorsWhileFactGeneration()) {
-                                                return Single.error(new BadRequestException("Failed to publish "
-                                                        + "fact message and hence failing the transaction"));
+                                        return publishFactMessageRx(factMessage).onErrorResumeNext(e -> {
+                                            contextLogger.error("Failed to publish fact message"
+                                                    + ", error = " + e.getMessage(), e);
+                                            if (skipFailingTxInCaseOfErrorsWhileFactGeneration()) {
+                                                return Completable.fromSingle(putObjectInternal(
+                                                        s3TypeEnum, keyRelative, bytes,
+                                                        "application/octet-stream", metadataToS3, update));
+                                            } else {
+                                                return Completable.fromSingle(Single.error(
+                                                        new BadRequestException("Failed to publish fact message"
+                                                                + " and hence failing the transaction", e)));
                                             }
-                                        }
-                                        return putObjectInternal(s3TypeEnum, keyRelative, bytes,
-                                                "application/octet-stream", metadataToS3, update);
+                                        })
+                                                .andThen(putObjectInternal(s3TypeEnum, keyRelative, bytes,
+                                                        "application/octet-stream", metadataToS3, update));
                                     }
                                 });
                     } else {
@@ -1119,26 +1115,21 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                             return ScheduledRxUtils
                                                     .singleFromFuture(s3AsyncClient.deleteObject(request));
                                         } else {
-                                            AtomicBoolean isFactMessagePublished = new AtomicBoolean(false);
-                                            publishFactMessageRx(factMessage)
-                                                    .doOnError(e -> {
-                                                        isFactMessagePublished.set(false);
-                                                        contextLogger.error("Failed to publish fact message"
-                                                                + ", error = {}", e.getMessage(), e);
-                                                    })
-                                                    .doOnComplete(() -> {
-                                                        isFactMessagePublished.set(true);
-                                                        contextLogger.info("Successfully published "
-                                                                + "fact message");
-                                                    }).subscribe();
-                                            if (!isFactMessagePublished.get()) {
-                                                if (!skipFailingTxInCaseOfErrorsWhileFactGeneration()) {
-                                                    return Single.error(new BadRequestException("Failed to publish "
-                                                            + "fact message and hence failing the transaction"));
+                                            return publishFactMessageRx(factMessage).onErrorResumeNext(e -> {
+                                                contextLogger.error("Failed to publish fact message"
+                                                        + ", error = " + e.getMessage(), e);
+                                                if (skipFailingTxInCaseOfErrorsWhileFactGeneration()) {
+                                                    return Completable.fromSingle(
+                                                            ScheduledRxUtils.singleFromFuture(
+                                                                    s3AsyncClient.deleteObject(request)));
+                                                } else {
+                                                    return Completable.fromSingle(Single.error(
+                                                            new BadRequestException("Failed to publish fact message"
+                                                                    + " and hence failing the transaction", e)));
                                                 }
-                                            }
-                                            return ScheduledRxUtils
-                                                    .singleFromFuture(s3AsyncClient.deleteObject(request));
+                                            })
+                                                    .andThen(ScheduledRxUtils.singleFromFuture(
+                                                            s3AsyncClient.deleteObject(request)));
                                         }
                                     });
                         } else {

@@ -8,16 +8,18 @@ import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Source;
 import org.graalvm.polyglot.Value;
 
+import java.io.Closeable;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.locks.ReentrantLock;
 
-public class GraalContext {
+public class GraalContext implements Closeable {
 
     private final Context context;
     private final ESModuleIO moduleIO;
     private final ContextLogger logger;
-    private final Map<Integer, Value> cachedSource = Maps.newConcurrentMap();
+    private final Map<String, CacheEntry> cachedSource = Maps.newConcurrentMap();
     private final ReentrantLock contextLock = new ReentrantLock();
 
     GraalContext(Context context, ESModuleIO moduleIO, ContextLogger logger) {
@@ -33,15 +35,9 @@ public class GraalContext {
      * @return The evaluation result
      */
     public Value eval(GraalSource source) {
-        if (source.isRefresh()) {
-            logger.info("Refreshing file [{}]", source.getSimpleName());
-            cachedSource.remove(source.hashCode());
-            source.setRefresh(false);
-        }
-
         return source.getName().equals(JsUtils.CODE_NAME)
                 ? evalSource(source)
-                : cachedSource.computeIfAbsent(source.hashCode(), hash -> evalSource(source));
+                : cachedSource.compute(source.getName(), (name, existing) -> evalSource(existing, source)).value;
     }
 
     public Value uncachedEval(GraalSource source) {
@@ -76,9 +72,18 @@ public class GraalContext {
     /**
      * Closes this context and frees up potentially allocated native resources.
      */
+    @Override
     public void close() {
-        context.close();
+        context.close(true);
         cachedSource.clear();
+    }
+
+    private CacheEntry evalSource(CacheEntry existing, GraalSource source) {
+        if (Objects.isNull(existing) || !existing.getId().equals(source.getId())) {
+            return new CacheEntry(source, evalSource(source));
+        } else {
+            return existing;
+        }
     }
 
     private Value evalSource(GraalSource source) {
@@ -106,6 +111,20 @@ public class GraalContext {
         } finally {
             moduleIO.setCwd(cwd);
             moduleIO.setImportedFiles(Sets.newHashSet());
+        }
+    }
+
+    private static class CacheEntry {
+        private final String id;
+        private final Value value;
+
+        public CacheEntry(GraalSource source, Value value) {
+            this.id = source.getId();
+            this.value = value;
+        }
+
+        String getId() {
+            return id;
         }
     }
 }

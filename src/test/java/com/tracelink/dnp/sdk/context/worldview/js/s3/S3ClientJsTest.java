@@ -77,7 +77,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*",
+        "javax.net.ssl.*", "javax.crypto.*"})
 public class S3ClientJsTest extends JsTestBase {
 
     private static final String scriptLocation = "src/test/resources/js/context/worldview/s3/s3ClientTest.js";

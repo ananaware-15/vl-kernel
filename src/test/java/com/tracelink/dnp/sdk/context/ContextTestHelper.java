@@ -14,6 +14,7 @@ import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.ElasticsearchClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -235,6 +236,7 @@ public class ContextTestHelper {
                     any(ModuleContext.class),
                     any(TLAuthzTokenClient.class),
                     any(RedisClient.class),
+                    any(MemcachedClientRx.class),
                     any(DnpContextRx.class));
             PowerMockito.doReturn(elasticsearchClientRx).when(DnpContextRxImpl.class,
                     "getElasticsearch",

@@ -1307,7 +1307,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             if (key.startsWith("schema-")) {
                 String keyWithoutPrefix = key.substring("schema-".length());
                 String valueAsString = metadata.get(key);
-                var value = Try.of(() -> (Object) Integer.parseInt(valueAsString)).orElse(valueAsString);
+                var value = Try.of(() -> (Object) Integer.parseInt(valueAsString))
+                        .orElse(Try.of(() -> (Object) Long.parseLong(valueAsString)))
+                        .orElse(valueAsString);
                 jsonObject.put(keyWithoutPrefix, value);
             }
         });

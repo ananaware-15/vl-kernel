@@ -712,9 +712,6 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
     @Test
     public void testPutAndUpdateAndGetModeledObjectWithCache() throws Exception {
 
-        // mock metadata for a modeled object
-        mockMetadataForAModeledObject();
-
         // add a test modeled json object
         String testKey = "testPutAndUpdateAndGetModeledObjectWithCache";
         JsonObject jsonObject = getTestModeledObject();
@@ -757,6 +754,25 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     Assert.assertEquals(jsonObjectV2.getMap(), getObjectFromCache2.getMap());
                     Assert.assertNotEquals(jsonObject.getMap(), getObjectFromCache2.getMap());
                     return getObjectFromCache2;
+                })
+                .doOnError(throwable -> {
+                    Assert.fail("Should not have failed");
+                })
+                .test().awaitCount(1).assertNoErrors();
+    }
+
+    @Test
+    public void testGetModeledObjectNotFoundWithCache() throws Exception {
+
+        // add a test modeled json object
+        String testKey = "testPutAndUpdateAndGetModeledObjectNotFoundWithCache";
+        S3Options s3Options1 = S3Options.builder().withVersionId(BaseS3Client.LATEST_VERSION_GUID).build();
+
+        s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, s3Options1)
+                .defaultIfEmpty(new JsonObject())
+                .map(result -> {
+                    Assert.assertTrue(result.isEmpty());
+                    return result;
                 })
                 .doOnError(throwable -> {
                     Assert.fail("Should not have failed");

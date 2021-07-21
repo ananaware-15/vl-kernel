@@ -15,6 +15,7 @@ import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheck;
+import com.tracelink.dnp.sdk.health.check.OpaHealthCheck;
 import com.tracelink.dnp.sdk.health.check.TldbHealthCheck;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
@@ -40,6 +41,7 @@ import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.ArrayList;
@@ -318,6 +320,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         ApplicationHealthCheck.init(getVertx(), baseLogger, 1000L);
         if (EnvironmentUtils.isWvEnabled() && !PropertiesUtils.isLocal()) {
             ApplicationHealthCheck.register(new TldbHealthCheck(getVertx(), baseLogger));
+        }
+        if (MapUtils.getBoolean(moduleContext.getConfigMap(), "enableHandlerEnforcement", false)) {
+            ApplicationHealthCheck.register(new OpaHealthCheck(getVertx(), baseLogger));
         }
         return Completable.complete();
     }

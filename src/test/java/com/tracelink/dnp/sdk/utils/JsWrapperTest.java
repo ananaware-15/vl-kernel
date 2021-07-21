@@ -5,6 +5,7 @@ import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.policy.js.PolicyClientJs;
 import com.tracelink.dnp.sdk.graal.GraalContext;
+import com.tracelink.dnp.sdk.graal.TLProxyArray;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.vertx.core.json.Json;
@@ -56,7 +57,7 @@ public class JsWrapperTest extends JsTestBase {
 
         ContextPoolHelper.initGraalContextPool(contextLogger);
         contextRef = ContextPoolHelper.borrowContext();
-        jsWrapper = new JsWrapper().init(contextRef);
+        jsWrapper = new JsWrapper();
     }
 
     @After
@@ -102,7 +103,6 @@ public class JsWrapperTest extends JsTestBase {
         assertThat(message, is(myPojo.message));
     }
 
-    @SuppressWarnings("unchecked")
     @Test
     public void testWrapListForJavaScript() {
         List<MyPojo> myPojos = IntStream.range(1, RandomUtils.nextInt(3, 5))
@@ -112,16 +112,16 @@ public class JsWrapperTest extends JsTestBase {
         Value value = jsWrapper.wrapListForJavaScript(myPojos, true);
         assertThat(value, is(notNullValue()));
 
-        List<?> list = value.as(List.class);
+        List<Object> list = value.as(TLProxyArray.class).raw();
         assertThat(list.size(), is(myPojos.size()));
         for (int i = 0; i < list.size(); i++) {
-            Map<String, Object> pojoMap = (Map<String, Object>) list.get(i);
-            assertThat(pojoMap.get("index"), is(Integer.valueOf(myPojos.get(i).index).longValue()));
-            assertThat(pojoMap.get("message"), is(myPojos.get(i).message));
+            Value val = (Value) list.get(i);
+            ProxyObject proxyObject = val.as(ProxyObject.class);
 
-            List<Integer> stuff = ((List<Long>) pojoMap.get("stuff")).stream()
-                    .map(Long::intValue)
-                    .collect(Collectors.toList());
+            assertThat(proxyObject.getMember("index"), is(myPojos.get(i).index));
+            assertThat(proxyObject.getMember("message"), is(myPojos.get(i).message));
+
+            List<Object> stuff = ((Value) (proxyObject.getMember("stuff"))).as(TLProxyArray.class).raw();
             assertThat(stuff, is(myPojos.get(i).stuff));
         }
     }

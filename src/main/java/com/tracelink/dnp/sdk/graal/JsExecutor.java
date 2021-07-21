@@ -16,7 +16,6 @@ import hu.akarnokd.rxjava2.interop.SingleInterop;
 import io.reactivex.Single;
 import org.apache.commons.collections4.MapUtils;
 import org.graalvm.polyglot.PolyglotException;
-import org.graalvm.polyglot.Source;
 import org.graalvm.polyglot.Value;
 import org.graalvm.polyglot.proxy.ProxyExecutable;
 
@@ -80,7 +79,6 @@ public class JsExecutor {
         JsWrapper jsWrapper = new JsWrapper();
         return contextPool.borrowObject(logger).toSingle()
                 .doOnSuccess(dnpContextJs::init)
-                .doOnSuccess(jsWrapper::init)
                 .flatMap(ctxRef -> asyncExecute(logger, sourceCode, ctxRef.data(), funcName, wrap(jsWrapper, funcArgs))
                         .doOnEvent((val, ex) -> {
                             if (forceReleaseContext) {

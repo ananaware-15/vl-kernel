@@ -408,7 +408,8 @@ public class GraalEngine {
         builder.engine(engine);
 
         // Allow specifying the custom ecma version
-        builder.option("js.ecmascript-version", System.getProperty("js.ecmascript-version", "2020"));
+        builder.option("js.ecmascript-version", "2020");
+        builder.option("js.foreign-object-prototype", "true");
 
         // Set any custom options
         Optional.ofNullable(buildOptions)

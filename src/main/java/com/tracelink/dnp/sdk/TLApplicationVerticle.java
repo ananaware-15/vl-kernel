@@ -122,6 +122,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     protected Completable onStartup() {
         return Completable.defer(this::startAppHealthChecks)
                 .andThen(Observable.fromIterable(internalDelegates).flatMapCompletable(InternalDelegate::onStartup))
+                .andThen(Completable.defer(this::sendHealthCheckPeriodically))
                 .andThen(Completable.fromAction(() -> baseLogger.info("Application module onStartup complete")));
     }
 
@@ -350,6 +351,11 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .onErrorComplete();
     }
 
+    private Completable sendHealthCheckPeriodically() {
+        PeriodicHealthSender periodicHealthSender = new PeriodicHealthSender(internalDelegates,baseLogger);
+        return periodicHealthSender.schedulePeriodicHealthCheck();
+    }
+
     abstract static class InternalDelegate {
         final TLApplicationVerticle parent;
         final ContextLogger defaultLogger;
@@ -465,5 +471,11 @@ public class TLApplicationVerticle extends TLBaseVerticle {
          * @return Completable
          */
         abstract Completable rxUnRegisterConsumers();
+
+        /**
+         *  This method is implemented by delegates to return their Module Health
+         * @return List
+         */
+        abstract List<ModuleHealthCheck> getModuleHealthChecks();
     }
 }

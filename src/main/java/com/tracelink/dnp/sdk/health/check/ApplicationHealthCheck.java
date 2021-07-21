@@ -10,12 +10,14 @@ import io.vertx.core.json.JsonObject;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 public class ApplicationHealthCheck {
     private static ApplicationHealthCheck INSTANCE;
@@ -23,7 +25,8 @@ public class ApplicationHealthCheck {
     private final Map<Integer, HealthCheck<?>> healthChecksMap = Maps.newHashMap();
     private final HealthCheck<Boolean> appAndModulesHealthChecksManager;
     private final HealthCheck<Boolean> appHealthChecksManager;
-    private static final List<Integer> APP_HEALTH_CHECKS_IDS = Lists.newArrayList(TldbHealthCheck.NAME.hashCode());
+    private static final List<Integer> APP_HEALTH_CHECKS_IDS = Lists.newArrayList(TldbHealthCheck.NAME.hashCode(),
+            OpaHealthCheck.NAME.hashCode());
 
     private ApplicationHealthCheck(Vertx vertx,
                                    ContextLogger logger,
@@ -128,6 +131,7 @@ public class ApplicationHealthCheck {
 
     /**
      * Gets the application health check status and all associated health check statuses.
+     * <pre>
      *                     {
      *                         "appIsHealthy": true,
      *                         "healthCheckStatuses": {
@@ -136,9 +140,11 @@ public class ApplicationHealthCheck {
      *                                 "isHealthy": true,
      *                                 "failureReason": "",
      *                                 // module metadata
+     *                             }
      *                         }
      *                     }
-     *                     }
+     * </pre>
+     *
      * @return Json string of health check status.
      */
     public static String getHealthCheckStatus() {
@@ -156,6 +162,7 @@ public class ApplicationHealthCheck {
 
     /**
      * Gets the application health check status and a specific health check's status by id.
+     *
      * @param healthCheckId - The health check id.
      * @return Json string of health check status.
      */
@@ -172,6 +179,31 @@ public class ApplicationHealthCheck {
 
         JsonObject healthStatus = getAppHealthCheckStatusJson(healthCheckStatus);
         return healthStatus.toString();
+    }
+
+    private static Stream<HealthCheck<?>> getFailedHealthChecksStream() {
+        if (Objects.nonNull(INSTANCE)) {
+            return INSTANCE.healthChecksMap.values().stream()
+                    .filter(hc -> !hc.isHealthy());
+        }
+        return Stream.empty();
+    }
+
+    /**
+     * @return a list of failed health checks
+     */
+    public static List<HealthCheck<?>> getFailedHealthChecks() {
+        return getFailedHealthChecksStream()
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * @return a list of failed health checks names and reasons
+     */
+    public static List<Pair<String, String>> getFailedHealthChecksNamesAndReasons() {
+        return getFailedHealthChecks().stream()
+                .map(hc -> Pair.of(hc.name, hc.getFailureReason()))
+                .collect(Collectors.toList());
     }
 
     /**

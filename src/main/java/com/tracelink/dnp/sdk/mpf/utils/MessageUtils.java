@@ -179,7 +179,7 @@ public class MessageUtils {
 
         // TODO Check if DNPMessageHeaderInternal can be totally replaced by HeadersInternalRequestHeaderV2
         return new HeadersInternalRequestHeaderV2()
-                .withEventName(StringUtils.EMPTY)
+                .withEventName(dnpMessageHeaderInternal.getEventName())
                 .withCorrelationId(StringUtils.EMPTY)
                 .withLicensePlate(logLicensePlate.generateChildLicensePlate())
                 .withLocalizationCode(dnpMessageHeaderInternal.getLocalizationCode())
@@ -222,6 +222,7 @@ public class MessageUtils {
         dnpMessageHeaderInternal.setTraceId(headerV2.getTraceId());
         dnpMessageHeaderInternal.setStack(headerV2.getStack());
         dnpMessageHeaderInternal.setProcessNetworkId(headerV2.getProcessNetworkId());
+        dnpMessageHeaderInternal.setEventName(headerV2.getEventName());
         return dnpMessageHeaderInternal;
     }
 

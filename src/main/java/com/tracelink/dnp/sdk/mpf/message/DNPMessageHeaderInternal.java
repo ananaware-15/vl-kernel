@@ -30,6 +30,7 @@ public class DNPMessageHeaderInternal {
     private String authzToken;
     private String spanId;
     private String traceId;
+    private String eventName;
     private Map<String, Object> stack;
 
     public String getLicensePlate() {
@@ -139,6 +140,14 @@ public class DNPMessageHeaderInternal {
 
     public void setTraceId(String traceId) {
         this.traceId = traceId;
+    }
+
+    public String getEventName() {
+        return eventName;
+    }
+
+    public void setEventName(String eventName) {
+        this.eventName = eventName;
     }
 
     public Map<String, Object> getStack() {

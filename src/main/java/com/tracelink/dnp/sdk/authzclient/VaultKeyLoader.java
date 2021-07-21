@@ -1,12 +1,9 @@
 package com.tracelink.dnp.sdk.authzclient;
 
-import com.tracelink.dnp.api.context.Context;
-import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
+import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
-import com.tracelink.dnp.api.context.transport.EventClient;
-import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
-import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sm.VaultAdminClient;
 import com.tracelink.dnp.sm.VaultClient;
@@ -35,56 +32,48 @@ public class VaultKeyLoader {
     private ContextLogger logger;
 
     /**
-     * Constructor for legacy context
-     * @param vertx - vertx instance
-     * @param context - legacy context
+     * Constructor for rx context.
+     *
+     * @param vertx   - vertx instance
+     * @param context - DNP RX context
      */
-    public VaultKeyLoader(Vertx vertx, Context context) {
-        logger = context.log();
-        String app = ApplicationContext.getAppName().orElse("");
-        logger.info("Creating VaultKeyLoader with legacy context, app: {}", app);
-        if (ENV_MANAGER_APP_NAME.equalsIgnoreCase(app) || AUTHZ_MANAGER_APP_NAME.equalsIgnoreCase(app)) {
-            secretClient = new VaultAdminClient(vertx, context, context.configuration(), context.log());
-        } else {
-            secretClient = new VaultClient(vertx, context, context.configuration(), context.log());
-        }
-    }
-
-    /**
-     * Constructor for rx context
-     * @param vertx - vertx instance
-     * @param eventClient - the rx event client
-     * @param configuration - the dnp configuration client
-     * @param logger - the logger
-     */
-    public VaultKeyLoader(Vertx vertx, EventClientRx eventClient,
-                ConfigurationClient configuration, ContextLogger logger) {
-        this.logger = logger;
-        String app = ApplicationContext.getAppName().orElse("");
+    public VaultKeyLoader(Vertx vertx, DnpContextRx context) {
+        this.logger = context.log();
+        String app = context.headers().event().appName();
         logger.info("Creating VaultKeyLoader with EventClientRx, app: {}", app);
         if (ENV_MANAGER_APP_NAME.equalsIgnoreCase(app) || AUTHZ_MANAGER_APP_NAME.equalsIgnoreCase(app)) {
-            secretClient = new VaultAdminClient(vertx, eventClient, configuration, logger);
+            secretClient = new VaultAdminClient(vertx,
+                    context.transport().events(),
+                    context.configuration(),
+                    logger);
         } else {
-            secretClient = new VaultClient(vertx, eventClient, configuration, logger);
+            secretClient = new VaultClient(vertx,
+                    context.transport().events(),
+                    context.configuration(),
+                    logger);
         }
     }
 
     /**
-     * Constructor for context
-     * @param vertx - vertx instance
-     * @param eventClient - the event client
-     * @param configuration - the dnp configuration client
-     * @param logger - the logger
+     * Constructor for non-rx context.
+     *
+     * @param vertx   - vertx instance
+     * @param context - DNP context
      */
-    public VaultKeyLoader(Vertx vertx, EventClient eventClient,
-                ConfigurationClient configuration, ContextLogger logger) {
-        this.logger = logger;
-        String app = ApplicationContext.getAppName().orElse("");
+    public VaultKeyLoader(Vertx vertx, DnpContext context) {
+        this.logger = context.log();
+        String app = context.headers().event().appName();
         logger.info("Creating VaultKeyLoader with EventClient, app: {}", app);
         if (ENV_MANAGER_APP_NAME.equalsIgnoreCase(app) || AUTHZ_MANAGER_APP_NAME.equalsIgnoreCase(app)) {
-            secretClient = new VaultAdminClient(vertx, eventClient, configuration, logger);
+            secretClient = new VaultAdminClient(vertx,
+                    context.transport().events(),
+                    context.configuration(),
+                    logger);
         } else {
-            secretClient = new VaultClient(vertx, eventClient, configuration, logger);
+            secretClient = new VaultClient(vertx,
+                    context.transport().events(),
+                    context.configuration(),
+                    logger);
         }
     }
 
@@ -96,17 +85,18 @@ public class VaultKeyLoader {
 
     /**
      * Loader initialization, must be called before any other
+     *
      * @return Public key
      */
     public Single<PublicKey> initialize() {
         return secretClient.initialize()
-                    .doOnError(err -> {
-                        logger.error("failed to get vaultAdminClient", err);
-                        LivenessManager.getInstance().setAliveStatusFalse("Initializing Secret Client Failed");
-                    })
-                    .toSingleDefault("")
-                    .flatMap(ign -> getKey(secretClient, logger))
-                    .doOnSuccess(pubKey -> this.publicKey = pubKey);
+                .doOnError(err -> {
+                    logger.error("failed to get vaultAdminClient", err);
+                    LivenessManager.getInstance().setAliveStatusFalse("Initializing Secret Client Failed");
+                })
+                .toSingleDefault("")
+                .flatMap(ign -> getKey(secretClient, logger))
+                .doOnSuccess(pubKey -> this.publicKey = pubKey);
     }
 
     /**

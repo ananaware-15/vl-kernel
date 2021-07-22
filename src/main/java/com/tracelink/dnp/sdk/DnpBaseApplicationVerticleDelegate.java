@@ -35,15 +35,12 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.circuitbreaker.CircuitBreakerOptions;
-import io.vertx.core.Handler;
-import io.vertx.core.Promise;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.utils.AccessControlUtils.initModuleAccessControlContext;
@@ -51,7 +48,7 @@ import static com.tracelink.dnp.sdk.utils.AccessControlUtils.initModuleAccessCon
 abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     TLContext startupContext;
     private final TLMessagePipelineManager messagePipelineManager;
-    private List<ModuleHealthCheck> moduleHealthChecks = new ArrayList<ModuleHealthCheck>();
+    private List<ModuleHealthCheck> moduleHealthChecks = new ArrayList<>();
 
     DnpBaseApplicationVerticleDelegate(TLApplicationVerticle parent) {
         super(parent);
@@ -437,11 +434,11 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .flatMapCompletable(processors -> Observable.fromIterable(processors)
                         .flatMapCompletable(processor ->
                                 processor.unregister(startupContext, parent.getMessageHandlerRegistry())
-                                .doOnComplete(() -> defaultLogger.info("Unregistered {} message handler [{}]",
-                                        getType(), processor.getName()))
-                                .doOnError(ex -> defaultLogger.error("Failed to unregister " + getType()
-                                        + " message handler [" + processor.getName() + "]", ex))
-                                .onErrorComplete()))
+                                        .doOnComplete(() -> defaultLogger.info("Unregistered {} message handler [{}]",
+                                                getType(), processor.getName()))
+                                        .doOnError(ex -> defaultLogger.error("Failed to unregister " + getType()
+                                                + " message handler [" + processor.getName() + "]", ex))
+                                        .onErrorComplete()))
                 .doOnComplete(() -> {
                     defaultLogger.info("Unregistered ({}) {} message handlers and processors",
                             messageProcessors.size(), getType());
@@ -494,7 +491,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                     .withMillisecondsFrequency(parent.moduleContext.getModuleHealthcheck().getMilliSecondFrequency())
                     .withCircuitBreakerOptions(circuitBreakerOptions)
                     .withModuleContext(parent.moduleContext)
-                    .withVertx(parent.getVertx());
+                    .withVertx(parent.getVertx())
+                    .withLogger(defaultLogger);
             ModuleHealthCheck moduleHealthCheck =
                     new ModuleHealthCheck(configs, startupContext, parent.moduleContext, moduleHolder);
             ApplicationHealthCheck.register(moduleHealthCheck);
@@ -505,7 +503,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     private Completable unregisterModuleHealthCheck() {
         return Completable.fromRunnable(() -> {
             if (!moduleHealthChecks.isEmpty()) {
-                moduleHealthChecks.forEach(moduleHealthCheck -> ApplicationHealthCheck.unregister(moduleHealthCheck));
+                moduleHealthChecks.forEach(ApplicationHealthCheck::unregister);
                 moduleHealthChecks.clear();
             }
         });
@@ -586,5 +584,4 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     protected boolean transitionMapsEmpty(CommonEventHandlerHelper helper) {
         return helper.getTransitions().isEmpty();
     }
-
 }

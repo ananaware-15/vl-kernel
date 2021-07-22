@@ -29,6 +29,7 @@ import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.WorkflowManagerGetTransitionConditionsV2;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLDBWorkflowHelper;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBProcessorChainRxBase;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxNegativeTestImp;
@@ -47,6 +48,7 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.Mockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -56,6 +58,7 @@ import org.powermock.reflect.Whitebox;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.generateRandomDnpUsers;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils.randomDnpUser;
@@ -63,6 +66,7 @@ import static com.tracelink.dnp.sdk.utils.TestUtils.setupThreading;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -105,6 +109,8 @@ public class TLDBClientRxNegativeTest {
     private DnpContextRx dnpContext = spy(DnpContextRx.class);
     private SolutionClient solutionClient = spy(SolutionClient.class);
     private RedisClient redisClient = mock(RedisClient.class);
+    private EventHeaders eventHeaders = mock(EventHeaders.class);
+    private Headers headers = mock(Headers.class);
 
     @Before
     public void before() {
@@ -138,6 +144,9 @@ public class TLDBClientRxNegativeTest {
         when(mockedConfigurationClient.getValue(anyString(), any(), any())).thenReturn(true);
         when(dnpContext.configuration()).thenReturn(mockedConfigurationClient);
         when(redisClient.rxGetHashFieldValue(anyString(), anyString())).thenReturn(Single.just("mockWorkflowVersionId"));
+        when(redisClient.rxGetMultiHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH), anyList()))
+                .thenReturn(Single.just(Map.of("mockContextualOwnerId:owner:type:v1", "mockWorkflowVersionId",
+                        TLDBWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
         Whitebox.setInternalState(clientRx, "redisClient", redisClient);
 
         doReturn(Single.just(new PipelineRequestContextPack()))
@@ -145,6 +154,9 @@ public class TLDBClientRxNegativeTest {
                 .requestProcessorChain(anyMap(), any(TLDBDelegator.WriteContextPack.class),
                         any(TLDBDelegator.class));
 
+        doReturn(headers).when(dnpContext).headers();
+        doReturn(eventHeaders).when(headers).event();
+        doReturn("mockContextualOwnerId").when(eventHeaders).contextualOwner();
         doReturn(solutionClient).when(dnpContext).solution();
         doReturn("solutionId").when(solutionClient).id();
 
@@ -295,6 +307,9 @@ public class TLDBClientRxNegativeTest {
 
     @Test
     public void insertOneValidationFailedNegativeTest() {
+        when(redisClient.rxGetMultiHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH), anyList()))
+                .thenReturn(Single.just(Map.of("mockContextualOwnerId:workflow:object:v1", "mockWorkflowVersionId",
+                        TLDBWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
         com.tracelink.wv.client.result.ReadResult result = TLDBTestUtils
                 .getMockInternalReadResult(TLDBTestUtils.jsonWithState("Begin", "sub"));
         doReturn(Single.just(result)).when(internalTLDB).getOne(any(), any());
@@ -575,6 +590,21 @@ public class TLDBClientRxNegativeTest {
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
             assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.SAVE_MANY_ERROR_MSG));
+        }
+    }
+
+
+    @Test
+    public void testWorkflowSuspended() {
+        String exceptionMessage = "Test exception";
+        when(redisClient.rxGetMultiHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH), anyList()))
+                .thenReturn(Single.error(new InternalServerErrorException(exceptionMessage)));
+        WriteContext mockContext = mockWriteContext();
+
+        try {
+            clientRx.insertOne(TLDBTestUtils.jsonWithState("new", "newSub"), mockContext);
+        } catch (Exception e) {
+            assertTrue(e.getMessage().contains("Workflow Processing Suspended"));
         }
     }
 

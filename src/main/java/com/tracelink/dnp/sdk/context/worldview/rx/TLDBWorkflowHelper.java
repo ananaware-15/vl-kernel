@@ -9,8 +9,8 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
-import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
+import com.tracelink.dnp.api.exceptions.WorkflowProcessingException;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.pojos.common.conditionv1.Data;
@@ -31,6 +31,7 @@ import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.GetTran
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.TransitionFromStateTypeDefinition;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.TransitionToStateTypeDefinition;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.WorkflowManagerGetTransitionConditionsV2;
+import com.tracelink.dnp.pojos.workflowmanager.rebuildcachemessagev1.WorkflowManagerRebuildCacheMessageV1;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.redisclient.exception.KeyNotFoundException;
@@ -42,6 +43,8 @@ import org.jetbrains.annotations.NotNull;
 
 import java.time.Instant;
 
+import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 import io.reactivex.Completable;
@@ -52,6 +55,7 @@ public class TLDBWorkflowHelper {
     private static final String SCHEMA_ID = "schemaId";
     private static final String SCHEMA_CONNECTOR = "#";
     private static final String TRANSITION_MESSAGE = "workflow-manager:workflow-transition:v1";
+    private static final String CACHE_REBUILD_MESSAGE = "workflow-manager:rebuildCacheMessage:v1";
     private static final String DOCUMENT_NOT_FOUND = "Document not found: ";
     private static final String KEY_NOT_FOUND = "Key not found";
     private static final String BEGIN_STATE = "Begin";
@@ -61,8 +65,11 @@ public class TLDBWorkflowHelper {
     private static final String GET_CONDITION_JS = "workflow-manager:get-transition-conditions:v2";
     private static final String GET_TRANSITION_JS = "workflow-manager:get-transition-actions:v1";
     private static final String INVALID_TRANSITION = "Invalid transition";
-    private static final String REDIS_WORKFLOW_VERSION_HASH = "GLOBAL_WORKFLOW_VERSION";
     private static final int GUID_SIZE = 36;
+    public static final String REDIS_WORKFLOW_VERSION_HASH = "GLOBAL_WORKFLOW_VERSION";
+    public static final String REBUID_TYPE_WORKFLOW_VERSION = "WORKFLOW_VERSION";
+    public static final String REDIS_REBUILD_FLAG = "redisRebuildFlag";
+
 
 
     /**
@@ -372,22 +379,24 @@ public class TLDBWorkflowHelper {
                                                         CommonConditionV1 condition,
                                                         RedisClient redisClient) {
         return JsonObject.fromJson(json).toSingle()
-            .flatMap(newObject -> workflowExistsInRedis(context, redisClient, newObject)
-                .onErrorResumeNext(err -> {
-                    String cacheKey = newObject.getString(JsonAttributes.CONTEXTUAL_OWNER_ID) + ":"
-                            + newObject.getString(JsonAttributes.OBJECT_TYPE);
-                    if (err instanceof KeyNotFoundException) {
-                        context.log().debug("Workflow not found in cache, skipping workflow processing for: "
-                                + cacheKey);
-                        return Single.just("");
-                    } else {
-                        context.log().error("Failed to get workflow version for: " + cacheKey);
-                        return Single.error(
-                            new InternalServerErrorException("Failed to retrieve workflow version from redis"));
-                    }
-                })
-                .flatMap(workflowVersion -> StringUtils.isEmpty(workflowVersion)
-                    ? Single.just(json) : populateFirstTransition(json, newObject, context, condition)));
+                .flatMap(newObject -> workflowExistsInRedis(context, redisClient, newObject)
+                        .flatMap(workflowVersion -> StringUtils.isEmpty(workflowVersion)
+                                ? Single.just(json) : populateFirstTransition(json, newObject, context, condition)));
+    }
+
+    /**
+     * Checks if redis is in the process of being rebuilt.
+     * True is redis is in the process of being rebuilt, false otherwise.
+     *
+     * @param workflowVersionKey      Key for getting the workflow version from the map
+     * @param workflowVersionRedisMap map of values we got back from reading the workflow version and redisRebuildFlag
+     * @return Return the workflow version from the redis map or throw ex workflow processing is suspended.
+     */
+    private static Single<String> checkRebuildFlag(String workflowVersionKey,
+                                                   Map<String, String> workflowVersionRedisMap) {
+        return StringUtils.equals(workflowVersionRedisMap.get(REDIS_REBUILD_FLAG), "false")
+                ? Single.just(workflowVersionRedisMap.get(workflowVersionKey))
+                : Single.error(new WorkflowProcessingException("Workflow Processing Suspended"));
     }
 
     /**
@@ -401,14 +410,46 @@ public class TLDBWorkflowHelper {
     private static Single<String> workflowExistsInRedis(DnpContextRx context,
                                                         RedisClient redisClient,
                                                         JsonObject newObject) {
-        context.log().debug("Searching for workflow version in cache for: "
-                + newObject.getString(JsonAttributes.CONTEXTUAL_OWNER_ID) + ":"
-                + newObject.getString(JsonAttributes.OBJECT_TYPE));
-        return redisClient.rxGetHashFieldValue(REDIS_WORKFLOW_VERSION_HASH,
-            context.headers().event().contextualOwner() + ":" + newObject
-                .getString(JsonAttributes.OBJECT_TYPE));
+        String workflowVersionKey = context.headers().event().contextualOwner() + ":" + newObject
+                .getString(JsonAttributes.OBJECT_TYPE);
+        context.log().debug("Searching for workflow version in cache for: {}", workflowVersionKey);
+        return redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_VERSION_HASH,
+                List.of(workflowVersionKey, REDIS_REBUILD_FLAG))
+                .flatMap(workflowVersionRedisMap -> checkRebuildFlag(workflowVersionKey, workflowVersionRedisMap))
+                .onErrorResumeNext(err -> {
+                    if (err instanceof KeyNotFoundException) {
+                        context.log().debug("Workflow not found in cache, skipping workflow processing for: {}",
+                                workflowVersionKey);
+                        return Single.just("");
+                    } else {
+                        context.log().error("Failed to get workflow version for: " + workflowVersionKey
+                                + " Suspending workflow processing while cache is rebuilt");
+                        return context.transport().messages()
+                                .publishFact(CACHE_REBUILD_MESSAGE,
+                                        buildCacheRebuildMessage(
+                                                com.tracelink.dnp.pojos.workflowmanager.rebuildcachemessagev1.Data
+                                                        .RebuildType.WORKFLOW_VERSION))
+                                .doOnComplete(() -> context.log().info("Cache rebuild message sent."))
+                                .andThen(Single.error(
+                                        new WorkflowProcessingException("Workflow Processing Suspended",
+                                                err)));
+                    }
+                });
     }
 
+    /**
+     * Build the cache rebuld message with the initiation time and type of rebuild.
+     *
+     * @param rebuildType The table to be rebuilt.
+     * @return Rebuild Cache Message
+     */
+    private static WorkflowManagerRebuildCacheMessageV1 buildCacheRebuildMessage(
+            com.tracelink.dnp.pojos.workflowmanager.rebuildcachemessagev1.Data.RebuildType rebuildType) {
+        return new WorkflowManagerRebuildCacheMessageV1()
+                .withData(new com.tracelink.dnp.pojos.workflowmanager.rebuildcachemessagev1.Data()
+                    .withRebuildInitiationTime(Instant.now().toEpochMilli())
+                    .withRebuildType(rebuildType));
+    }
 
     /**
      * Populate transition information from the Begin state, save the first state on the object.

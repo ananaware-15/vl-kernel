@@ -32,6 +32,7 @@ import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.Transit
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.TransitionToStateTypeDefinition;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.WorkflowManagerGetTransitionConditionsV2;
 import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.redisclient.exception.KeyNotFoundException;
 import com.tracelink.wv.common.util.json.JsonAttributes;
@@ -401,12 +402,21 @@ public class TLDBWorkflowHelper {
     private static Single<String> workflowExistsInRedis(DnpContextRx context,
                                                         RedisClient redisClient,
                                                         JsonObject newObject) {
-        context.log().debug("Searching for workflow version in cache for: "
-                + newObject.getString(JsonAttributes.CONTEXTUAL_OWNER_ID) + ":"
-                + newObject.getString(JsonAttributes.OBJECT_TYPE));
-        return redisClient.rxGetHashFieldValue(REDIS_WORKFLOW_VERSION_HASH,
-            context.headers().event().contextualOwner() + ":" + newObject
-                .getString(JsonAttributes.OBJECT_TYPE));
+        context.log().debug("Searching for workflow version in cache for: {}:{}",
+                newObject.getString(JsonAttributes.CONTEXTUAL_OWNER_ID),
+                newObject.getString(JsonAttributes.OBJECT_TYPE));
+        String contextualOwner = context.headers().event().contextualOwner();
+        return redisClient.rxGetHashFieldValue(REDIS_WORKFLOW_VERSION_HASH, contextualOwner + ":"
+                + newObject.getString(JsonAttributes.OBJECT_TYPE))
+                .onErrorResumeNext(err -> {
+                    context.log().debug(
+                            "workflowExistsInRedis failed with contextualOwner: {}. Trying with Prometheus...",
+                            contextualOwner);
+                    return StringUtils.equals(GlobalConstants.PROMETHEUS_OWNER_ID, contextualOwner) ? Single.error(err)
+                            : redisClient.rxGetHashFieldValue(REDIS_WORKFLOW_VERSION_HASH,
+                            GlobalConstants.PROMETHEUS_OWNER_ID + ":"
+                                    + newObject.getString(JsonAttributes.OBJECT_TYPE));
+                });
     }
 
 

@@ -253,6 +253,8 @@ public class ContextPoolConductor {
             poolOptions = jsConfigOptions.getPoolOptions();
             handlers = contextOptions.getHandlers();
             enableHotReload = jsConfigOptions.isEnableHotReload();
+
+            contextOptions.setAdditionalProperty("_enableHotReload", enableHotReload);
             return this;
         }
 

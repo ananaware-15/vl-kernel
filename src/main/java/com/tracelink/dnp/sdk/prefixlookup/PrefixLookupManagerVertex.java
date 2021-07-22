@@ -65,7 +65,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
                 .withHost(redisServerAddr)
                 .withPort(redisServerPort)
                 .build()
-                .rxInit()
+                .rxInit(contextLogger)
                 .doOnSuccess(client -> {
                     initialized = true;
                     redisClient = client;
@@ -107,7 +107,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
 
     private Single<String> getPrefix(String key, ContextLogger contextLogger) {
         contextLogger.debug("looking up prefix for key: {}", key);
-        return redisClient.rxGetHashFieldValue(REDIS_ROUTERING_HASH, key)
+        return redisClient.rxGetHashFieldValue(REDIS_ROUTERING_HASH, key, contextLogger)
                 .doOnSuccess(res -> contextLogger.debug("found key {} mapped to {}", key, res));
     }
 
@@ -152,7 +152,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
         logger.debug("looking up prefix for key: {}", key);
         var oldHeader =
                 Single.fromCallable(() -> Triple.of(headerV2, key, prometheusKey));
-        return Single.zip(oldHeader, redisClient.rxGetMultiHashFieldValue(REDIS_ROUTERING_HASH, keys), Pair::of)
+        return Single.zip(oldHeader, redisClient.rxGetMultiHashFieldValue(REDIS_ROUTERING_HASH, keys, logger), Pair::of)
                 .observeOn(Schedulers.io())
                 .doOnSuccess(pair -> {
                     var response = pair.getValue();
@@ -185,13 +185,14 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
     /**
      * Helper method to return all keys and values for debugging
      *
+     * @param contextLogger Logger Instance
      * @return List of keys and values for REDIS_ROUTERING_HASH
      */
-    public Single<List<String>> getAllKeysAndValues() {
+    public Single<List<String>> getAllKeysAndValues(ContextLogger contextLogger) {
         if (!initialized) {
             return Single.error(new TLRedisClientException("Prefix Lookup Manager not initialized."));
         }
-        return redisClient.rxHashGetAllKeyValues(REDIS_ROUTERING_HASH);
+        return redisClient.rxHashGetAllKeyValues(REDIS_ROUTERING_HASH, contextLogger);
     }
 
     /**

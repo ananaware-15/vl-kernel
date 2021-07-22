@@ -28,7 +28,6 @@ class JsEventHandlerEntity<T extends TLObject, V extends TLObject> extends JsEnt
     private static final List<String> DEFAULT_FUNC_EXPORTS =
             Lists.newArrayList(HANDLER_FUNC, PRE_REG_FUNC, PRE_DEST_FUNC);
 
-    private final String name;
     private final String loggerName;
     private final Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier;
     private final TLHandler annotationData;
@@ -40,7 +39,7 @@ class JsEventHandlerEntity<T extends TLObject, V extends TLObject> extends JsEnt
                                 EventHandler handlerInfo,
                                 Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
         super(StringUtils.joinWith("/", moduleContext.getDeployedAt(), handlerInfo.getHandler()),
-                DEFAULT_FUNC_EXPORTS, moduleContext);
+                DEFAULT_FUNC_EXPORTS);
 
         this.name = createName(handlerInfo);
         this.loggerName = createLoggerName(handlerInfo);

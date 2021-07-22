@@ -77,6 +77,7 @@ import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -405,6 +406,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 .onErrorResumeNext(ex -> {
                     return handleExceptionMaybe(ex, s3TypeEnum, keyRelative);
                 });
+
     }
 
     /**
@@ -1421,10 +1423,16 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 contextLogger.debug("DataLoader: getting {} records from db", keys.size());
                 return Single.fromCallable(() -> keys.iterator().next())
                         .flatMapMaybe(key -> getModeledObject(key)
-                        .map(s3MetadataAndObject -> Map.of(key, s3MetadataAndObject.toString())))
+                                .defaultIfEmpty(new JsonObject())
+                                .map(s3MetadataAndObject -> {
+                                    if (s3MetadataAndObject.isEmpty()) {
+                                        return Collections.<String, String>emptyMap();
+                                    } else {
+                                        return Map.of(key, s3MetadataAndObject.toString());
+                                    }
+                                }))
                         .toSingle();
             }
         };
     }
-
 }

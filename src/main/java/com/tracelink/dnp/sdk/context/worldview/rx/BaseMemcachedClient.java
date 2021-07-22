@@ -41,28 +41,34 @@ public class BaseMemcachedClient extends BaseWorldviewClient {
      */
     protected Map<String, Try<Boolean>> validateAccessControls(Map<String, String> docs, DataLoader dataLoader) {
         return docs.entrySet().stream()
-            .collect(Collectors.toMap(
-                Map.Entry::getKey,
-                doc -> {
-                    try {
-                        if (dataLoader.isAccessControlsEnabled()) {
-                            boolean wvAccessControlsIsAcDisabled = wvAccessControls.isAccessControlsDisabled();
-                            // setting the isAccessControlsDisabled in WvAccessControls based on the data loader
-                            wvAccessControls.setAccessControlsDisabled(!dataLoader.isAccessControlsEnabled());
-                            Map<String, Object> docAsMap = Json.decodeValue(doc.getValue(), Map.class).get();
-                            String payload = (String) docAsMap.get("payload");
-                            var payloadAsMap = (Map<String, Object>) Json.decodeValue(payload, Map.class).get();
-                            var accessControlFields = getAccessControlFields(payloadAsMap);
-                            validateAccessControl(doc.getKey(), accessControlFields);
-                            // setting the isAccessControlsDisabled in WvAccessControls back to its original value
-                            wvAccessControls.setAccessControlsDisabled(wvAccessControlsIsAcDisabled);
+                .collect(Collectors.toMap(
+                        Map.Entry::getKey,
+                        doc -> {
+                            try {
+                                if (dataLoader.isAccessControlsEnabled()) {
+                                    boolean wvAccessControlsIsAcDisabled = wvAccessControls.isAccessControlsDisabled();
+                                    // setting the isAccessControlsDisabled in WvAccessControls based on the data loader
+                                    wvAccessControls.setAccessControlsDisabled(!dataLoader.isAccessControlsEnabled());
+                                    Map<String, Object> docAsMap = Json.decodeValue(doc.getValue(), Map.class).get();
+                                    Map<String, Object> accessControlFields = new HashMap<>();
+                                    // in case of S3, the access control fields will not be under "payload" attribute
+                                    if (dataLoader instanceof S3ObjectLoader) {
+                                        accessControlFields = getAccessControlFields(docAsMap);
+                                    } else {
+                                        String payload = (String) docAsMap.get("payload");
+                                        var payloadAsMap = (Map<String, Object>) Json.decodeValue(payload, Map.class).get();
+                                        accessControlFields = getAccessControlFields(payloadAsMap);
+                                    }
+                                    validateAccessControl(doc.getKey(), accessControlFields);
+                                    // setting the isAccessControlsDisabled in WvAccessControls back to its original value
+                                    wvAccessControls.setAccessControlsDisabled(wvAccessControlsIsAcDisabled);
+                                }
+                                return Try.of(() -> true);
+                            } catch (Throwable t) {
+                                return Try.failure(t);
+                            }
                         }
-                        return Try.of(() -> true);
-                    } catch (Throwable t) {
-                        return Try.failure(t);
-                    }
-                }
-            ));
+                ));
     }
 
     /**
@@ -82,12 +88,17 @@ public class BaseMemcachedClient extends BaseWorldviewClient {
 
 
     private Map<String, Object> getAccessControlFields(Map<String, Object> cachedDoc) {
-        Map<String, Object> accessControlFields =
-                new HashMap<>(Map.of(OWNER_ID, cachedDoc.get(OWNER_ID).toString(),
-                        SCHEMA_ID, cachedDoc.get(SCHEMA_ID).toString(),
-                        SCHEMA_VERSION, cachedDoc.get(SCHEMA_VERSION)));
+        String ownerId = cachedDoc.get(OWNER_ID).toString();
+        String schemaId = cachedDoc.containsKey(SCHEMA_ID)
+                ? cachedDoc.get(SCHEMA_ID).toString()
+                : cachedDoc.get("schema-" + SCHEMA_ID).toString();
+        String schemaVersion = cachedDoc.containsKey(SCHEMA_VERSION)
+                ? cachedDoc.get(SCHEMA_VERSION).toString()
+                : cachedDoc.get("schema-" + SCHEMA_VERSION).toString();
 
-        var schemaId = cachedDoc.get(SCHEMA_ID).toString();
+        Map<String, Object> accessControlFields =
+                new HashMap<>(Map.of(OWNER_ID, ownerId, SCHEMA_ID, schemaId, SCHEMA_VERSION, schemaVersion));
+
         var dataMap = (HashMap<String, String>) (cachedDoc.get("data"));
         if (dataMap.get(PARTNER_NETWORK_NODE_ID) != null) {
             accessControlFields.put(PARTNER_NETWORK_NODE_ID, dataMap.get(PARTNER_NETWORK_NODE_ID));

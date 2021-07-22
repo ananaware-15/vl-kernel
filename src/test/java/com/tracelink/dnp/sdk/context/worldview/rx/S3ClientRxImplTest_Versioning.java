@@ -13,13 +13,13 @@ import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.metric.js.MetricClientJs;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientTestBase;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestUtil;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
@@ -48,13 +48,10 @@ import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang.StringUtils;
 import org.junit.Assert;
 import org.junit.BeforeClass;
-import org.junit.ClassRule;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
-import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.shaded.com.fasterxml.jackson.databind.JsonNode;
 import org.testcontainers.shaded.com.fasterxml.jackson.databind.ObjectMapper;
 import org.testcontainers.utility.DockerImageName;
@@ -81,6 +78,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
     static S3ClientRxImpl s3ClientRxUnderTest;
     static S3ClientRxImpl unauthorizedS3ClientRxUnderTest;
     static S3ClientRxImpl s3ClientRxWithCacheUnderTest;
+    static S3ClientRxImpl unauthorizedS3ClientRxWithCacheUnderTest;
     static String appName = "s3ClientAppRx-Tester";
     static String dataspace = "default";
     static String ownerId = "tracelink";
@@ -98,14 +96,19 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
     private static SolutionClient solutionClientMock;
     private static S3ClientRxImpl s3ClientRx;
     private static S3ClientRxImpl s3ClientRxWithCache;
+    private static S3ClientRxImpl unauthorizedS3ClientRx;
+    private static S3ClientRxImpl unauthorizedS3ClientRxWithCache;
     private static MemcachedClientDelegate memcachedClientDelegate;
     private static MemcachedClientRxImpl memcachedClientRx;
     private static SchemaValidator schemaValidator;
     private static WvAccessControls wvAccessControls;
+    private static WvAccessControls wvAccessControlsUnauthorized;
     private static WorldviewMetricRegistry worldviewMetricRegistry;
     private static EventHeaders eventHeadersMock;
     private static WVCacheConfigurationSettings wvCacheConfigurationSettings;
     private static WvCacheConfig cacheCfg;
+
+    public static final String LATEST_VERSION_GUID = "00000000-0000-0000-0000-000000000000";
 
     public static final String AWS_SERVICE_EXCEPTION = "aws service exception.";
 
@@ -180,6 +183,9 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
         Set<String> linkingOffObjectTypes = new HashSet<>();
 
         wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn, linkingOffObjectTypes, contextLogger);
+        wvAccessControlsUnauthorized = Mockito.mock(WvAccessControls.class);
+        Mockito.when(wvAccessControlsUnauthorized.hasAccess(anyString(), any(Map.class), any(DnpHeaderData.class), anyBoolean(), any(SchemaValidator.class)))
+                .thenReturn(false);
 
         messageClientRxMock = Mockito.mock(MessageClientRx.class);
         PowerMockito.when(messageClientRxMock.publishFact(anyString(), any()))
@@ -216,12 +222,17 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
         JsonObject config = JsonObject.of(moduleContext.getConfigMap());
         cacheCfg = WvCacheConfig.builder().from(config).build();
 
-        s3ClientRx = getS3Client(false);
-        s3ClientRxWithCache = getS3Client(true);
+        s3ClientRx = getS3Client(false, false);
+        unauthorizedS3ClientRx = getS3Client(false, true);
+
+        s3ClientRxWithCache = getS3Client(true, false);
+        unauthorizedS3ClientRxWithCache = getS3Client(true, true);
 
         s3ClientRxUnderTest = PowerMockito.spy(s3ClientRx);
         s3ClientRxWithCacheUnderTest = PowerMockito.spy(s3ClientRxWithCache);
+
         unauthorizedS3ClientRxUnderTest = PowerMockito.spy(s3ClientRx);
+        unauthorizedS3ClientRxWithCacheUnderTest = PowerMockito.spy(s3ClientRxWithCache);
 
         PowerMockito.doReturn(false)
                 .when((BaseS3Client) unauthorizedS3ClientRxUnderTest, "hasAccess", Mockito.anyString(),
@@ -756,6 +767,53 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     return getObjectFromCache2;
                 })
                 .doOnError(throwable -> {
+                    throwable.printStackTrace();
+                    Assert.fail("Should not have failed");
+                })
+                .test().awaitCount(1).assertNoErrors();
+    }
+
+    @Test
+    public void testPutAndUpdateAndGetModeledObjectWithAccessControls() throws Exception {
+
+        // mock metadata for a modeled object
+        mockMetadataForAModeledObject();
+
+        // add a test modeled json object
+        String testKey = "testPutAndUpdateAndGetModeledObjectWithAccessControls";
+        JsonObject jsonObject = getTestModeledObject();
+        JsonObject jsonObjectV2 = getTestModeledObjectV2();
+
+        AtomicReference<String> versionId1 = new AtomicReference<>(null);
+        AtomicReference<String> versionId2 = new AtomicReference<>(null);
+
+        AtomicReference<String> cacheKey1 = new AtomicReference<>(null);
+        AtomicReference<String> cacheKey2 = new AtomicReference<>(null);
+
+        s3ClientRxWithCacheUnderTest.putModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObject, S3Options.builder().build())
+                .map(putObjectResponse -> {
+                    Assert.assertNotNull(putObjectResponse);
+                    Assert.assertNotNull(putObjectResponse.versionId());
+                    versionId1.set(putObjectResponse.versionId());
+                    String versionId = StringUtils.isNotEmpty(putObjectResponse.versionId()) ? putObjectResponse.versionId() : LATEST_VERSION_GUID;
+                    String cacheKey = S3TypeEnum.VERSIONED.toString().toLowerCase() + "/" + dataspace + "/" + appName + testKey + "#" + versionId;
+                    S3Options s3Options1 = S3Options.builder().withVersionId(versionId1.get()).build();
+                    return unauthorizedS3ClientRxWithCache.getModeledObject(S3TypeEnum.VERSIONED, testKey, s3Options1).blockingGet();
+                })
+                .map(getObjectFromCache1 -> {
+                    Assert.assertNotNull(getObjectFromCache1);
+                    Assert.assertNotNull(getObjectFromCache1.getMap());
+                    S3Options s3Options1 = S3Options.builder().withVersionId(versionId1.get()).build();
+                    return unauthorizedS3ClientRxWithCache.getModeledObject(S3TypeEnum.VERSIONED, testKey, s3Options1).blockingGet();
+                })
+                .map(getObjectFromCache2 -> {
+                    // TODO: 7/22/21 Vivek - Need to work on this test case
+                    Assert.assertNotNull(getObjectFromCache2);
+                    Assert.assertNotNull(getObjectFromCache2.getMap());
+                    return getObjectFromCache2;
+                })
+                .doOnError(throwable -> {
+                    throwable.printStackTrace();
                     Assert.fail("Should not have failed");
                 })
                 .test().awaitCount(1).assertNoErrors();
@@ -1270,7 +1328,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
         ((Map<String, String>) obj).put(key, value);
     }
 
-    private static S3ClientRxImpl getS3Client(boolean enableCache) {
+    private static S3ClientRxImpl getS3Client(boolean enableCache, boolean unauthorized) throws Exception {
 
         var cacheAdapter = S3ClientRxCacheAdapterImpl.Builder.newInstance()
                 .withMemcachedClient(memcachedClientRx)
@@ -1297,13 +1355,13 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                 eventClientRxMock,
                 messageClientRxMock,
                 WvFactGenerationConfig.create(false, false),
-                wvAccessControls,
+                unauthorized ? wvAccessControlsUnauthorized : wvAccessControls,
                 contextLogger,
                 moduleContext,
                 cacheAdapter);
     }
 
-    private static void mockGetLatestCustomizationFromRedis(S3ClientRxImpl s3ClientRxImpl, List<String> schemas) throws Exception{
+    private static void mockGetLatestCustomizationFromRedis(S3ClientRxImpl s3ClientRxImpl, List<String> schemas) throws Exception {
 
         PowerMockito.doAnswer(invocation -> {
             TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();

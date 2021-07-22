@@ -52,24 +52,37 @@ public class S3ClientRxCacheAdapterImpl implements S3ClientRxCacheAdapter {
                 .getWithLoader(Set.of(fullKey), loader, logger)
                 .flatMapMaybe(resultMap -> {
                     if (resultMap.get(fullKey) != null) {
-                        return Maybe.fromCallable(() ->
-                                JsonObject.fromJson(resultMap.get(fullKey))
-                                        .map(fromCache -> {
-                                            JsonObject jsonObject = JsonObject.fromJson(resultMap.get(fullKey)).get();
-                                            jsonObject.put("data", fromCache.getJsonObject("data"));
-                                            var lastUpdatedDateTime = fromCache.getLong("lastUpdatedDateTime").toString();
-                                            if (this.wvCacheConfig.isCacheTestMode()) {
-                                                lastUpdatedDateTime = StringUtils.replace(lastUpdatedDateTime, "1", "2", 1);
-                                            }
-                                            jsonObject.put("lastUpdatedDateTime", Long.valueOf(lastUpdatedDateTime));
-                                            return jsonObject;
-                                        })
-                                        .get());
+                        return Maybe.just(JsonObject.fromJson(resultMap.get(fullKey))
+                                .map(json -> {
+                                    JsonObject jsonObject = new JsonObject();
+
+                                    // add only schema-defined attributes
+                                    // schema-defined attributes will have "schema" prefix
+                                    json.getMap().keySet().forEach(_key -> {
+                                        if (_key.startsWith("schema-")) {
+                                            jsonObject.put(_key.substring("schema-".length()), json.getValue(_key));
+                                        }
+                                    });
+
+                                    // add data
+                                    var data = json.getJsonObject("data");
+                                    jsonObject.put("data", data);
+
+                                    // if in test mode
+                                    if (this.wvCacheConfig.isCacheTestMode()) {
+                                        var lastUpdatedDateTime = jsonObject.getLong("lastUpdatedDateTime").toString();
+                                        lastUpdatedDateTime = StringUtils.replace(lastUpdatedDateTime, "1", "2", 1);
+                                        jsonObject.put("lastUpdatedDateTime", Long.valueOf(lastUpdatedDateTime));
+                                    }
+
+                                    return jsonObject;
+                                }).get());
                     } else {
                         return Maybe.empty();
                     }
                 });
     }
+
 
     public static class Builder {
         private MemcachedClientRx memcachedClient;
@@ -79,7 +92,8 @@ public class S3ClientRxCacheAdapterImpl implements S3ClientRxCacheAdapter {
         private WvCacheConfig wvCacheConfig;
         private CacheInvalidator cacheInvalidator;
 
-        public Builder() {}
+        public Builder() {
+        }
 
         public static S3ClientRxCacheAdapterImpl.Builder newInstance() {
             return new S3ClientRxCacheAdapterImpl.Builder();

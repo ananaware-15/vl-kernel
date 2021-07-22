@@ -269,7 +269,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     }
 
                     // construct and return the json object (with metadata and data)
-                    return constructJsonObjectInternal(metadata, getObjectResponse.asUtf8String());
+                    return constructJsonObjectInternal(metadata, getObjectResponse.asUtf8String(), true);
                 }));
     }
 

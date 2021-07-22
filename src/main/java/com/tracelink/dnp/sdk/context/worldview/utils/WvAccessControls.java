@@ -153,7 +153,7 @@ public class WvAccessControls {
         if (accessControlFields.get(SCHEMA_ID) == null) {
             dataAccessControlBuilder = DataAccessControl.builder(accessControlFields.get(OWNER_ID).toString());
         } else {
-            var schemaVersion = (Integer) accessControlFields.get(SCHEMA_VERSION);
+            int schemaVersion = Integer.parseInt(accessControlFields.get(SCHEMA_VERSION).toString());
             dataAccessControlBuilder =
                     DataAccessControl.builder(accessControlFields.get(OWNER_ID).toString(),
                             accessControlFields.get(SCHEMA_ID).toString());

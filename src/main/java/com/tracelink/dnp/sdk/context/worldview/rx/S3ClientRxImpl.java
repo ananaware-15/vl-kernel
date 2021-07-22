@@ -25,6 +25,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.factgen.FactGenerator;
@@ -392,8 +393,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         return wrapInMetricsMaybe(action, S3MetricsEnum.GET_MODELED_OBJECT);
     }
 
-    private Maybe<JsonObject> getModeledObject(String fullKeyWithVersion) {
-
+    private Maybe<JsonObject> getModeledObject(String fullKeyWithVersion, boolean stripOffNonSchemaMetadata) {
         var s3PathComponents = getS3ObjectPathComponents(fullKeyWithVersion);
         var s3TypeEnum = s3PathComponents.getLeft();
         var keyRelative = s3PathComponents.getMiddle();
@@ -402,11 +402,15 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         return getObjectMetadata(s3TypeEnum, keyRelative, versionId)
                 .filter(metadata -> hasAccess(keyRelative, metadata))
                 .switchIfEmpty(Maybe.empty())
-                .flatMap(metadata -> getModeledObjectInternal(s3TypeEnum, keyRelative, versionId).toMaybe())
+                .flatMap(metadata -> getModeledObjectInternal(
+                        s3TypeEnum, keyRelative, versionId, stripOffNonSchemaMetadata).toMaybe())
                 .onErrorResumeNext(ex -> {
                     return handleExceptionMaybe(ex, s3TypeEnum, keyRelative);
                 });
+    }
 
+    private Maybe<JsonObject> getModeledObject(String fullKeyWithVersion) {
+        return getModeledObject(fullKeyWithVersion, true);
     }
 
     /**
@@ -1046,20 +1050,30 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * @param keyRelative keyRelative
      * @return JsonObject
      */
-    private Single<JsonObject> getModeledObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative, String versionId) {
+    private Single<JsonObject> getModeledObjectInternal(
+            S3TypeEnum s3TypeEnum, String keyRelative, String versionId, boolean stripOffNonSchemaMetadata) {
         return getObjectInternal(s3TypeEnum, keyRelative, versionId)
                 .map(getObjectResponse -> {
                     // access control
                     Map<String, String> metadata = getObjectResponse.response().metadata();
                     // construct and return the json object (with metadata and data)
                     JsonObject jsonObject = constructJsonObjectInternal(convertMetadataKeysToCamelCase(metadata),
-                            getObjectResponse.asUtf8String());
+                            getObjectResponse.asUtf8String(), stripOffNonSchemaMetadata);
                     return jsonObject;
                 });
     }
 
+    private Single<JsonObject> getModeledObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative, String versionId) {
+        return getModeledObjectInternal(s3TypeEnum, keyRelative, versionId, true);
+    }
+
     private Single<JsonObject> getModeledObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
-        return getModeledObjectInternal(s3TypeEnum, keyRelative, null);
+        return getModeledObjectInternal(s3TypeEnum, keyRelative, null, true);
+    }
+
+    private Single<JsonObject> getModeledObjectInternal(
+            S3TypeEnum s3TypeEnum, String keyRelative, boolean stripOffNonSchemaMetadata) {
+        return getModeledObjectInternal(s3TypeEnum, keyRelative, null, stripOffNonSchemaMetadata);
     }
 
     /**
@@ -1211,6 +1225,14 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         return putObjectInternal(s3TypeEnum, keyRelative, bytes,
                                 "application/octet-stream", metadataToS3, update);
                     }
+                })
+                .doOnSuccess(putObjectResponse -> {
+                    // invalidate the cache key
+                    String cacheKey = getCacheKey(s3TypeEnum, keyRelative, LATEST_VERSION_GUID);
+                    cacheAdapter.getCacheInvalidator().invalidateOne(cacheAdapter.getMemcachedClient(), cacheKey)
+                            .doOnError(throwable -> {
+                                contextLogger.debug("Failed to invalidate cache key: " + cacheKey);
+                            });
                 });
     }
 
@@ -1375,6 +1397,26 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             return ScheduledRxUtils.singleFromFuture(s3AsyncClient.deleteObject(builder.build()));
                         }
                     });
+        }).doOnSuccess(putObjectResponse -> {
+            // invalidate the cache keys
+            // 1. cacheKey of the versioned object if versionId is not empty
+            // 2. cacheKey of the latest version of the object (i.e, versionId = LATEST_VERSION_GUID)
+            if (StringUtils.isNotEmpty(versionId)) {
+                String cacheKey = getCacheKey(s3TypeEnum, keyRelative, versionId);
+                cacheAdapter.getCacheInvalidator().invalidateOne(cacheAdapter.getMemcachedClient(), cacheKey)
+                        .doOnError(throwable -> {
+                            contextLogger.debug("Failed to invalidate cache key: " + cacheKey);
+                        });
+            }
+            String cacheKey = getCacheKey(s3TypeEnum, keyRelative, LATEST_VERSION_GUID);
+            cacheAdapter.getCacheInvalidator().invalidateOne(cacheAdapter.getMemcachedClient(), cacheKey)
+                    .doOnError(throwable -> {
+                        contextLogger.debug("Failed to invalidate cache key: " + cacheKey);
+                    });
+            cacheAdapter.getCacheInvalidator().invalidateOne(cacheAdapter.getMemcachedClient(), cacheKey)
+                    .doOnError(throwable -> {
+                        contextLogger.debug("Failed to invalidate cache key: " + cacheKey);
+                    });
         });
     }
 
@@ -1422,7 +1464,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             public Single<Map<String, String>> load(Set<String> keys) {
                 contextLogger.debug("DataLoader: getting {} records from db", keys.size());
                 return Single.fromCallable(() -> keys.iterator().next())
-                        .flatMapMaybe(key -> getModeledObject(key)
+                        .flatMapMaybe(key -> getModeledObject(key, false)
                                 .defaultIfEmpty(new JsonObject())
                                 .map(s3MetadataAndObject -> {
                                     if (s3MetadataAndObject.isEmpty()) {

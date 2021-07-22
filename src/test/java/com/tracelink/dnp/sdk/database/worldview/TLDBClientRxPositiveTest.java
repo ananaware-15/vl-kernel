@@ -50,8 +50,10 @@ import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.redisclient.exception.KeyNotFoundException;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.Guid;
@@ -112,6 +114,7 @@ import static org.mockito.Mockito.when;
 /**
  * This class includes all positive unit tests for TLDBClientRxImpl.java
  */
+@SuppressWarnings("unchecked")
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
@@ -165,6 +168,7 @@ public class TLDBClientRxPositiveTest {
         when(dnpContext.transport().events()).thenReturn(spy(EventClientRx.class));
         when(dnpContext.transport().messages()).thenReturn(spy(MessageClientRx.class));
         when(dnpContext.headers().event()).thenReturn(spy(EventHeaders.class));
+        when(dnpContext.headers().event().contextualOwner()).thenReturn("contextualOwner");
         when(dnpContext.javaScript()).thenReturn(spy(JavaScriptClientRx.class));
         when(dnpContext.log()).thenReturn(logger);
         ConfigurationClient mockedConfigurationClient = mock(ConfigurationClient.class);
@@ -244,6 +248,61 @@ public class TLDBClientRxPositiveTest {
         verify(dnpContext.javaScript()).execute(anyString(), anyString(), any(), argument.capture());
         assertNull(argument.getValue().getData().getFromState().getSubState());
         assertEquals("newSub", argument.getValue().getData().getToState().getSubState());
+
+        ArgumentCaptor<String> companyArg = ArgumentCaptor.forClass(String.class);
+        verify(redisClient, times(1)).rxGetHashFieldValue(anyString(), anyString());
+        verify(redisClient).rxGetHashFieldValue(anyString(), companyArg.capture());
+        assertTrue(companyArg.getValue().contains("contextualOwner"));
+    }
+
+    @Test
+    public void insertOnePositiveTestDefaultToPrometheus() {
+        when(redisClient.rxGetHashFieldValue(anyString(), anyString())).thenReturn(
+                Single.error(new KeyNotFoundException()), Single.just("mockWorkflowVersionId"));
+        doReturn(Single.just(MOCKING_SINGLE_BATCH_WRITE_RESULT)).when(internalTLDB).saveMany(any(),any());
+        WriteResult expectedResult = new WorldviewWriteResultImpl(MOCKING_SINGLE_BATCH_WRITE_RESULT, true);
+
+        CommonTransitionResponseV1 response2 = new CommonTransitionResponseV1()
+                .withData(new com.tracelink.dnp.pojos.common.transitionresponsev1.Data().withIsTransitionSuccess(true));
+        WriteContext mockContext = mockWriteContext();
+        when(dnpContext.transport().events()
+                .sendTransition(any())).thenReturn(Single.just(response2));
+        when(dnpContext.transport().messages().publishFact(anyString(), any())).thenReturn(Completable.complete());
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+                any(WorkflowManagerGetNextWorkflowStateTransitionsV2.class),
+                eq(WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class))).thenReturn(mockGetNextState());
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+                any(WorkflowManagerGetTransitionConditionsV2.class),
+                eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
+        when(dnpContext.transport().events().send(anyString(), anyString(),
+                any(WorkflowManagerGetTransitionActionsV1.class),
+                eq(WorkflowManagerGetTransitionActionsResponseV1.class))).thenReturn(mockGetTransitionActionSnippetResponse());
+        when(dnpContext.javaScript().execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(
+                true));
+
+        WriteResult actualResult = clientRx
+                .insertOne(TLDBTestUtils.jsonWithState("", ""), mockContext).blockingGet();
+
+        assertEquals(expectedResult, actualResult);
+
+        verify(dnpContext.transport().events(), never()).send(anyString(), any(), eq(CommonConditionResponseV1.class));
+        verify(dnpContext.transport().events(), times(1)).sendTransition(any());
+        String writeJson = JsonObject.fromJson(TLDBTestUtils.jsonWithState("TestSecondState", "newSub"))
+                .get().toString();
+        verify(delegator, times(1)).insertOne(eq(writeJson), any());
+        ArgumentCaptor<CommonTransitionV1> argument = ArgumentCaptor.forClass(CommonTransitionV1.class);
+        verify(dnpContext.transport().events()).sendTransition(argument.capture());
+        assertNull(argument.getValue().getData().getFromState().getSubState());
+        assertEquals("newSub", argument.getValue().getData().getToState().getSubState());
+
+        verify(dnpContext.javaScript()).execute(anyString(), anyString(), any(), argument.capture());
+        assertNull(argument.getValue().getData().getFromState().getSubState());
+        assertEquals("newSub", argument.getValue().getData().getToState().getSubState());
+
+        ArgumentCaptor<String> companyArg = ArgumentCaptor.forClass(String.class);
+        verify(redisClient, times(2)).rxGetHashFieldValue(anyString(), companyArg.capture());
+        assertTrue(companyArg.getAllValues().get(0).contains("contextualOwner"));
+        assertTrue(companyArg.getAllValues().get(1).contains(GlobalConstants.PROMETHEUS_OWNER_ID));
     }
 
     @Test

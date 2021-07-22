@@ -16,7 +16,7 @@ public class OpaHealthCheck extends HttpHealthCheck {
                 .withName(NAME)
                 .withVertx(vertx)
                 .withRequestOptions(new RequestOptions().setHost("localhost").setPort(8181).setURI("/health"))
-                .withMillisecondsFrequency(60000L)
+                .withMillisecondsFrequency(30000L)
                 .withRequestTimeout(30000L)
                 .withLogger(logger));
     }

@@ -36,6 +36,9 @@ public class ApplicationHealthCheck {
         HealthCheck.HealthCheckConfigs<?> appAndModulesHealthCheckConfigs = new HealthCheck.HealthCheckConfigs<>()
                 .withName("GeneralHealthCheck")
                 .withVertx(vertx)
+                .withLogger(logger)
+                //log failures every 5 minutes
+                .withFailsLoggingPeriod((int) Math.max(300L, (300L / (aggregateChecksUpdateFrequency / 1000L))))
                 .withMillisecondsFrequency(aggregateChecksUpdateFrequency);
 
         appAndModulesHealthChecksManager = new HealthCheck<>(appAndModulesHealthCheckConfigs) {
@@ -62,6 +65,8 @@ public class ApplicationHealthCheck {
         HealthCheck.HealthCheckConfigs<?> appHealthCheckConfigs = new HealthCheck.HealthCheckConfigs<>()
                 .withName("AppDefaultHealthCheck")
                 .withVertx(vertx)
+                .withLogger(logger)
+                .withFailsLoggingPeriod(Integer.MAX_VALUE)//never log for this health check. The General one will do.
                 .withMillisecondsFrequency(aggregateChecksUpdateFrequency);
         appHealthChecksManager = new HealthCheck<>(appHealthCheckConfigs) {
             @Override

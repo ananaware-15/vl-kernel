@@ -436,11 +436,11 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .flatMapCompletable(processors -> Observable.fromIterable(processors)
                         .flatMapCompletable(processor ->
                                 processor.unregister(startupContext, parent.getMessageHandlerRegistry())
-                                .doOnComplete(() -> defaultLogger.info("Unregistered {} message handler [{}]",
-                                        getType(), processor.getName()))
-                                .doOnError(ex -> defaultLogger.error("Failed to unregister " + getType()
-                                        + " message handler [" + processor.getName() + "]", ex))
-                                .onErrorComplete()))
+                                        .doOnComplete(() -> defaultLogger.info("Unregistered {} message handler [{}]",
+                                                getType(), processor.getName()))
+                                        .doOnError(ex -> defaultLogger.error("Failed to unregister " + getType()
+                                                + " message handler [" + processor.getName() + "]", ex))
+                                        .onErrorComplete()))
                 .doOnComplete(() -> {
                     defaultLogger.info("Unregistered ({}) {} message handlers and processors",
                             messageProcessors.size(), getType());
@@ -488,7 +488,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                     .withMillisecondsFrequency(parent.moduleContext.getModuleHealthcheck().getMilliSecondFrequency())
                     .withCircuitBreakerOptions(circuitBreakerOptions)
                     .withModuleContext(parent.moduleContext)
-                    .withVertx(parent.getVertx());
+                    .withVertx(parent.getVertx())
+                    .withLogger(defaultLogger);
             moduleHealthCheck = new ModuleHealthCheck(configs, startupContext, parent.moduleContext, moduleHolder);
             ApplicationHealthCheck.register(moduleHealthCheck);
         });
@@ -598,6 +599,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
         /**
          * Gets the health check status.
+         *
          * @return Json Object containing the health check status information.
          */
         @Override

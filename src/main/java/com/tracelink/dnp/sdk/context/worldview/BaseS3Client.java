@@ -1305,19 +1305,19 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         metadata.keySet().forEach(key -> {
             // add only schema-defined attributes if stripOffNonSchemaMetdata == true
             // schema-defined attributes will have "schema" prefix
-            String _key = key;
+            String key1 = key;
             String valueAsString = metadata.get(key);
-            var _value = Try.of(() -> (Object) Integer.parseInt(valueAsString))
+            var value = Try.of(() -> (Object) Integer.parseInt(valueAsString))
                     .orElse(Try.of(() -> (Object) Long.parseLong(valueAsString)))
                     .orElse(valueAsString);
 
             if (stripOffNonSchemaMetadata) {
                 if (key.startsWith("schema-")) {
-                    _key = key.substring("schema-".length());
-                    jsonObject.put(_key, _value);
+                    key1 = key.substring("schema-".length());
+                    jsonObject.put(key1, value);
                 }
             } else {
-                jsonObject.put(_key, _value);
+                jsonObject.put(key1, value);
             }
         });
 

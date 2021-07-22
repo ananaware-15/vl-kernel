@@ -46,7 +46,8 @@ public class BaseMemcachedClient extends BaseWorldviewClient {
                         doc -> {
                             try {
                                 if (dataLoader.isAccessControlsEnabled()) {
-                                    boolean wvAccessControlsIsAcDisabled = wvAccessControls.isAccessControlsDisabled();
+                                    final boolean wvAccessControlsIsAcDisabled =
+                                            wvAccessControls.isAccessControlsDisabled();
                                     // setting the isAccessControlsDisabled in WvAccessControls based on the data loader
                                     wvAccessControls.setAccessControlsDisabled(!dataLoader.isAccessControlsEnabled());
                                     Map<String, Object> docAsMap = Json.decodeValue(doc.getValue(), Map.class).get();
@@ -56,11 +57,12 @@ public class BaseMemcachedClient extends BaseWorldviewClient {
                                         accessControlFields = getAccessControlFields(docAsMap);
                                     } else {
                                         String payload = (String) docAsMap.get("payload");
-                                        var payloadAsMap = (Map<String, Object>) Json.decodeValue(payload, Map.class).get();
+                                        var payloadAsMap = (Map<String, Object>) Json.decodeValue(payload, Map.class)
+                                                .get();
                                         accessControlFields = getAccessControlFields(payloadAsMap);
                                     }
                                     validateAccessControl(doc.getKey(), accessControlFields);
-                                    // setting the isAccessControlsDisabled in WvAccessControls back to its original value
+                                    // setting the isAccessControlsDisabled in WvAccessControls to its original value
                                     wvAccessControls.setAccessControlsDisabled(wvAccessControlsIsAcDisabled);
                                 }
                                 return Try.of(() -> true);

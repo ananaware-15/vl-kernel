@@ -6,6 +6,7 @@ import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.js.JsError;
 import com.tracelink.dnp.sdk.context.js.JsPromiseBase;
+import com.tracelink.dnp.sdk.mpf.message.MPFContextJs;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.JsWrapper;
@@ -22,6 +23,7 @@ import org.graalvm.polyglot.proxy.ProxyExecutable;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
@@ -182,8 +184,18 @@ public class JsExecutor {
 
     private static Object[] wrap(JsWrapper jsWrapper, Object... funcArgs) {
         return Arrays.stream(funcArgs)
-                .map(obj -> obj instanceof DnpContextJs ? obj : jsWrapper.wrapForJavaScript(obj))
+                .map(obj -> wrapObject(jsWrapper, obj))
                 .toArray();
+    }
+
+    private static Object wrapObject(JsWrapper jsWrapper, Object obj) {
+        if (Objects.isNull(obj)) {
+            return null;
+        } else if (obj instanceof DnpContextJs || obj instanceof MPFContextJs) {
+            return obj;
+        } else {
+            return jsWrapper.wrapForJavaScript(obj);
+        }
     }
 
     /**
@@ -236,13 +248,7 @@ public class JsExecutor {
      */
     private static Try<Throwable> getJavaScriptError(Value arg) {
         return Try.of(() -> {
-            // Map host exceptions to js error
             if (arg.isException()) {
-                return arg.asHostObject();
-            }
-
-            // See if it is a JavaScript Error
-            if (arg.hasMember("name") && arg.hasMember("message")) {
                 return JsUtils.jsErrorToException(arg);
             } else {
                 return Try.of(arg::asString)

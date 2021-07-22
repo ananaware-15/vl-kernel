@@ -4,16 +4,13 @@ import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.policy.js.PolicyClientJs;
-import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.TLProxyArray;
-import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.vertx.core.json.Json;
 import io.vertx.micrometer.backends.BackendRegistries;
 import org.apache.commons.lang3.RandomUtils;
 import org.graalvm.polyglot.Value;
 import org.graalvm.polyglot.proxy.ProxyObject;
-import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -26,7 +23,6 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -44,7 +40,6 @@ public class JsWrapperTest extends JsTestBase {
 
     private static final String scriptLocation = "src/test/resources/js/utils/wrapperTest.js";
 
-    private ReferencedObject<GraalContext> contextRef;
     private JsWrapper jsWrapper;
 
     public JsWrapperTest() {
@@ -55,16 +50,7 @@ public class JsWrapperTest extends JsTestBase {
     public void beforeEach() throws Exception {
         super.beforeEach();
 
-        ContextPoolHelper.initGraalContextPool(contextLogger);
-        contextRef = ContextPoolHelper.borrowContext();
         jsWrapper = new JsWrapper();
-    }
-
-    @After
-    public void afterEach() {
-        Optional.ofNullable(contextRef).ifPresent(ReferencedObject::release);
-
-        super.afterEach();
     }
 
     @Test

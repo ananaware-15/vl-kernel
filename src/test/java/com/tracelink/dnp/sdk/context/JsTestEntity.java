@@ -44,4 +44,12 @@ public class JsTestEntity extends JsEntity {
 
         return super.asyncExecute(contextPool, dnpContextJs, funcName, args.toArray());
     }
+
+    public Single<String> asyncExecute(Object data) {
+        List<Object> args = Lists.newArrayList();
+        args.add(dnpContextJs);
+        args.add(data);
+
+        return super.asyncExecute(contextPool, dnpContextJs, funcName, args.toArray());
+    }
 }

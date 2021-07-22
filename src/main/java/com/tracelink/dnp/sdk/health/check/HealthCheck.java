@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.health.check;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -24,10 +25,12 @@ public abstract class HealthCheck<T> {
     private static final long DEFAULT_FREQUENCY = 5000L;
     protected final String name;
     protected final Vertx vertx;
+    protected final ContextLogger logger;
     private final AtomicInteger failsCounter;
     private final AtomicReference<String> failureReason = new AtomicReference<>();
     private final Long millisecondsFrequency;
     private final CircuitBreaker circuitBreaker;
+    private final int failsLoggingPeriod;
     private Long taskId;
     protected Integer id;
 
@@ -41,9 +44,17 @@ public abstract class HealthCheck<T> {
         if (Objects.isNull(configs.vertx)) {
             throw new IllegalArgumentException("vertx cannot be null");
         }
+        if (Objects.isNull(configs.logger)) {
+            throw new IllegalArgumentException("logger cannot be null");
+        }
+        if (configs.failsLoggingPeriod < 1) {
+            throw new IllegalArgumentException("failsLoggingPeriod must be greater than 0");
+        }
         this.name = configs.name;
         this.id = ObjectUtils.defaultIfNull(configs.id, configs.name.hashCode());
         this.vertx = configs.vertx;
+        this.logger = configs.logger;
+        this.failsLoggingPeriod = configs.getFailsLoggingPeriod();
 
         String appName = ApplicationContext.getAppName().orElse("");
         String hostName = Try.of(InetAddress::getLocalHost).map(InetAddress::getHostName).orElse("");
@@ -78,6 +89,7 @@ public abstract class HealthCheck<T> {
 
     /**
      * Gets the health check status.
+     *
      * @return Json Object containing the health check status information.
      */
     public JsonObject getHealthCheckStatus() {
@@ -143,6 +155,10 @@ public abstract class HealthCheck<T> {
             if (event.failed()) {
                 failsCounter.incrementAndGet();
                 this.failureReason.set(event.cause().getLocalizedMessage());
+                if (this.failsCounter.get() % this.failsLoggingPeriod == 0) {
+                    logger.warn("{} failed. Failures count {}, last failure reason {}",
+                            this.name, this.failsCounter.get(), this.failureReason);
+                }
             } else {
                 //resetting the counter and failure reason on success
                 failsCounter.set(0);
@@ -159,10 +175,12 @@ public abstract class HealthCheck<T> {
     public static class HealthCheckConfigs<C extends HealthCheckConfigs<C>> {
         private String name;
         private Vertx vertx;
+        private ContextLogger logger;
         private ModuleContext moduleContext;
         private CircuitBreakerOptions circuitBreakerOptions;
         private Long millisecondsFrequency;
         private Integer id;
+        private int failsLoggingPeriod = 1;
 
         public String getName() {
             return name;
@@ -179,6 +197,15 @@ public abstract class HealthCheck<T> {
 
         public C withVertx(Vertx vertx) {
             this.vertx = vertx;
+            return self();
+        }
+
+        public ContextLogger getLogger() {
+            return logger;
+        }
+
+        public C withLogger(ContextLogger logger) {
+            this.logger = logger;
             return self();
         }
 
@@ -215,6 +242,15 @@ public abstract class HealthCheck<T> {
 
         public C withId(Integer id) {
             this.id = id;
+            return self();
+        }
+
+        public int getFailsLoggingPeriod() {
+            return failsLoggingPeriod;
+        }
+
+        public C withFailsLoggingPeriod(int failsLoggingPeriod) {
+            this.failsLoggingPeriod = failsLoggingPeriod;
             return self();
         }
 

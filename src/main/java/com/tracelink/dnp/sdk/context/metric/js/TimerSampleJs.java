@@ -8,7 +8,7 @@ import io.micrometer.core.instrument.Timer;
 import org.graalvm.polyglot.HostAccess;
 
 @JsClass(displayName = "TimerSample", description = "A timing sample.")
-class TimerSampleJs {
+public class TimerSampleJs {
 
     private final Timer.Sample delegate;
 

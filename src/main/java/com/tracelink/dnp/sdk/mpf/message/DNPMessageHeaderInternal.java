@@ -178,6 +178,7 @@ public class DNPMessageHeaderInternal {
                 + ", contextualOwner='" + contextualOwner + '\''
                 + ", spanId='" + spanId + '\''
                 + ", traceId='" + traceId + '\''
+                + ", eventName='" + eventName + '\''
                 + '}';
     }
 

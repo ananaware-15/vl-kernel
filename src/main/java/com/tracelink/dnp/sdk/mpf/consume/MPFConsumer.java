@@ -539,7 +539,10 @@ public class MPFConsumer {
                     MPFHeaderInternal mpfHeader = mpfMessageInternal.getMpfHeaderInternal();
                     DNPMessageHeaderInternal messageHeader = mpfMessageInternal.getDnpMessageHeaderInternal();
                     MPFMessageClass messageClass = mpfHeader.getMessageClass();
-
+                    if (null != messageHeader) {
+                        contextLogger.debug("Building MPF Message Controllers with DNPMessageHeaderInternal: "
+                                + messageHeader.toString());
+                    }
                     return getMessageHandlerFQNs(mpfHeader, messageHeader)
                             .flatMap(msgHandlerFQNs -> {
                                 TLMessageHandlersRepo repository;

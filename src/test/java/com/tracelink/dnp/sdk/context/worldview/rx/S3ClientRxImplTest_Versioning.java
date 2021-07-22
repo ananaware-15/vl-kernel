@@ -721,6 +721,34 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
     }
 
     @Test
+    public void testPutAndGetModeledObjectNoVersionIdWithCache() throws Exception {
+
+        // add a test modeled json object
+        String testKey = "testPutAndGetModeledObjectNoVersionIdWithCache";
+        JsonObject jsonObject = getTestModeledObject();
+
+        s3ClientRxWithCacheUnderTest.putModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObject, S3Options.builder().build())
+                .map(getObjectResponse -> {
+                    Assert.assertNotNull(getObjectResponse);
+                    Assert.assertNotNull(getObjectResponse.versionId());
+                    return s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, S3Options.builder().build()).blockingGet();
+                })
+                .map(getObjectFromCache -> {
+                    Assert.assertNotNull(getObjectFromCache);
+                    Assert.assertNotNull(getObjectFromCache.getMap());
+                    var timestampToMatchCacheReturn = Long.valueOf(StringUtils.replace(
+                            jsonObject.getMap().get("lastUpdatedDateTime").toString(), "1", "2", 1));
+                    jsonObject.getMap().put("lastUpdatedDateTime", timestampToMatchCacheReturn);
+                    Assert.assertEquals(jsonObject.getMap(), getObjectFromCache.getMap());
+                    return getObjectFromCache;
+                })
+                .doOnError(throwable -> {
+                    Assert.fail("Should not have failed");
+                })
+                .test().awaitCount(1).assertNoErrors();
+    }
+
+    @Test
     public void testPutAndUpdateAndGetModeledObjectWithCache() throws Exception {
 
         // add a test modeled json object

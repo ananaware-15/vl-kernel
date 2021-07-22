@@ -38,7 +38,8 @@ public class ApplicationHealthCheck {
                 .withVertx(vertx)
                 .withLogger(logger)
                 //log failures every 5 minutes
-                .withFailsLoggingPeriod((int) Math.max(300L, (300L / (aggregateChecksUpdateFrequency / 1000L))))
+                .withFailsLoggingPeriod(
+                        (int) Math.max(300L, (300L / Math.max(1L, aggregateChecksUpdateFrequency / 1000L))))
                 .withMillisecondsFrequency(aggregateChecksUpdateFrequency);
 
         appAndModulesHealthChecksManager = new HealthCheck<>(appAndModulesHealthCheckConfigs) {

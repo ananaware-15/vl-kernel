@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.appregister.TLAppScanner;
@@ -59,7 +60,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private final Map<WVCacheConfigurationSettings, MemcachedClientDelegate>
             memcachedClientDelegateMap = Maps.newConcurrentMap();
 
-    private LegacyApplicationVerticleDelegate legacyDelegate;
+    private DnpApplicationVerticleDelegateRx rxDelegate;
     private MPFMessagePipelineManagerRegistry pipelineManagerRegistry = new MPFMessagePipelineManagerRegistry();
     private TLMessageHandlerRegistry messageHandlerRegistry = new TLMessageHandlerRegistry();
     private ContextPoolConductor contextPoolConductor;
@@ -122,6 +123,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     protected Completable onStartup() {
         return Completable.defer(this::startAppHealthChecks)
                 .andThen(Observable.fromIterable(internalDelegates).flatMapCompletable(InternalDelegate::onStartup))
+                .andThen(Completable.defer(this::sendHealthCheckPeriodically))
                 .andThen(Completable.fromAction(() -> baseLogger.info("Application module onStartup complete")));
     }
 
@@ -169,9 +171,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
         return createDelegatesAndRegisterConsumers()
                 .doOnError(err -> baseLogger.error("Failed to register handlers and modules", err))
-                .andThen(Completable.fromAction(() -> new VerticleHelper(legacyDelegate.defaultLogger,
-                        legacyDelegate.getVertex(),
-                        legacyDelegate.initialSettings)));
+                .andThen(Completable.fromAction(() -> new VerticleHelper(rxDelegate.defaultLogger,
+                        rxDelegate.getVertex(),
+                        rxDelegate.initialSettings)));
     }
 
     @Override
@@ -205,10 +207,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         // Legacy and DnpRx delegates needed for all module types
         baseLogger.info("Creating Delegates");
         baseLogger.info("Creating Legacy Delegate");
-        legacyDelegate = new LegacyApplicationVerticleDelegate(this);
-        this.internalDelegates.add(legacyDelegate);
+        this.internalDelegates.add(new LegacyApplicationVerticleDelegate(this));
         baseLogger.info("Creating Rx Delegate");
-        this.internalDelegates.add(new DnpApplicationVerticleDelegateRx(this));
+        rxDelegate = new DnpApplicationVerticleDelegateRx(this);
+        this.internalDelegates.add(rxDelegate);
 
         if (moduleContext.getModuleType() == ModuleType.JAVASCRIPT) {
             // DnpJs delegate only needed for JavaScript modules
@@ -270,6 +272,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             return Completable.complete();
         }
 
+        JsonObject config = JsonObject.of(moduleContext.getConfigMap());
         TitleBanner.logAlert(baseLogger, "SKIP VAULT INIT ["
                 + (propertiesUtils.skipVaultInit() ? "ENABLED" : "DISABLED") + "]");
         if (propertiesUtils.debugVaultInst()) {
@@ -278,7 +281,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             return vaultKeyLoader.loadSecretFromVault()
                     .ignoreElement();
         } else if (!propertiesUtils.skipVaultInit()) {
-            return legacyDelegate.createContext()
+            return rxDelegate.createStartupContext(moduleContext, config)
+                    .toSingle()
+                    .map(DnpContextRx.class::cast)
                     .map(context -> vaultKeyLoader = new VaultKeyLoader(vertx, context))
                     .doOnSuccess(ign -> baseLogger.info("Vault Key Loader Created!"))
                     .flatMap(VaultKeyLoader::initialize)
@@ -287,7 +292,9 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                     .doOnSuccess(ign -> baseLogger.info("Vault Key Loadeded!"))
                     .ignoreElement();
         } else {
-            return legacyDelegate.createContext()
+            return rxDelegate.createStartupContext(moduleContext, config)
+                    .toSingle()
+                    .map(DnpContextRx.class::cast)
                     .map(context -> vaultKeyLoader = new VaultKeyLoader(vertx, context))
                     .doOnSuccess(ign -> baseLogger.info("Vault Key Loader Created!"))
                     .ignoreElement();
@@ -348,6 +355,11 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .doOnError(ex -> baseLogger.error("Failed to find schemas for application '" + appName + "'", ex))
                 .ignoreElement()
                 .onErrorComplete();
+    }
+
+    private Completable sendHealthCheckPeriodically() {
+        PeriodicHealthSender periodicHealthSender = new PeriodicHealthSender(internalDelegates,baseLogger);
+        return periodicHealthSender.schedulePeriodicHealthCheck();
     }
 
     abstract static class InternalDelegate {
@@ -465,5 +477,11 @@ public class TLApplicationVerticle extends TLBaseVerticle {
          * @return Completable
          */
         abstract Completable rxUnRegisterConsumers();
+
+        /**
+         *  This method is implemented by delegates to return their Module Health
+         * @return List
+         */
+        abstract List<ModuleHealthCheck> getModuleHealthChecks();
     }
 }

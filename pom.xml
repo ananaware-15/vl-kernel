@@ -707,6 +707,8 @@
                         <param>schemas/types/message-service-manager:timerMessagePayload:v1</param>
                         <param>schemas/events/message-service-manager:cancel-message-timer:v1</param>
                         <param>schemas/events/message-service-manager:cancel-message-timer-response:v1</param>
+
+                        <param>schemas/types/health-monitor:moduleHealthData:v1</param>
                     </schemas>
                 </configuration>
                 <executions>

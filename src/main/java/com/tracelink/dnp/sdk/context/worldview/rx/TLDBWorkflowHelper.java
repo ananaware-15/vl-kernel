@@ -409,7 +409,8 @@ public class TLDBWorkflowHelper {
         return redisClient.rxGetHashFieldValue(REDIS_WORKFLOW_VERSION_HASH, contextualOwner + ":"
                 + newObject.getString(JsonAttributes.OBJECT_TYPE))
                 .onErrorResumeNext(err -> {
-                    context.log().debug("workflowExistsInRedis failed with contextualOwner: {}. Trying with Prometheus...",
+                    context.log().debug(
+                            "workflowExistsInRedis failed with contextualOwner: {}. Trying with Prometheus...",
                             contextualOwner);
                     return StringUtils.equals(GlobalConstants.PROMETHEUS_OWNER_ID, contextualOwner) ? Single.error(err)
                             : redisClient.rxGetHashFieldValue(REDIS_WORKFLOW_VERSION_HASH,

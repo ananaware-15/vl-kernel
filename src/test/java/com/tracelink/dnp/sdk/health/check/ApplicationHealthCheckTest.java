@@ -143,6 +143,7 @@ public class ApplicationHealthCheckTest {
         HealthCheck.HealthCheckConfigs<?> configs = new HealthCheck.HealthCheckConfigs<>()
                 .withName(name)
                 .withVertx(vertx)
+                .withLogger(logger)
                 .withMillisecondsFrequency(updateFrequency);
         return new HealthCheck<Boolean>(configs) {
             private final boolean isGood = goodOne;

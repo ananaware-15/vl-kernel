@@ -84,7 +84,7 @@ public class RedisClient {
      * @param fields  the keys of the hash
      * @return the values associated with fields
      */
-    Single<Map<String, String>> rxGetMultiHashFieldValue(String hashKey, List<String> fields) {
+    public Single<Map<String, String>> rxGetMultiHashFieldValue(String hashKey, List<String> fields) {
         return init()
                 .flatMap(client -> client.rxGetMultiHashFieldValue(hashKey, fields));
     }

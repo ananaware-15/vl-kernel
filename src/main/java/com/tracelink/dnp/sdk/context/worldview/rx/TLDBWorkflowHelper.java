@@ -9,8 +9,8 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
-import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
+import com.tracelink.dnp.api.exceptions.WorkflowProcessingException;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.pojos.common.conditionv1.Data;
@@ -33,6 +33,7 @@ import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.Transit
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.WorkflowManagerGetTransitionConditionsV2;
 import com.tracelink.dnp.pojos.workflowmanager.rebuildcachemessagev1.WorkflowManagerRebuildCacheMessageV1;
 import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.redisclient.exception.KeyNotFoundException;
 import com.tracelink.wv.common.util.json.JsonAttributes;
@@ -397,7 +398,7 @@ public class TLDBWorkflowHelper {
                                                    Map<String, String> workflowVersionRedisMap) {
         return StringUtils.equals(workflowVersionRedisMap.get(REDIS_REBUILD_FLAG), "false")
                 ? Single.just(workflowVersionRedisMap.get(workflowVersionKey))
-                : Single.error(new ServiceTemporaryUnavailableException("Workflow Processing Suspended"));
+                : Single.error(new WorkflowProcessingException("Workflow Processing Suspended"));
     }
 
     /**
@@ -411,12 +412,13 @@ public class TLDBWorkflowHelper {
     private static Single<String> workflowExistsInRedis(DnpContextRx context,
                                                         RedisClient redisClient,
                                                         JsonObject newObject) {
-        String workflowVersionKey = context.headers().event().contextualOwner() + ":" + newObject
+        String contextualOwner = context.headers().event().contextualOwner();
+        String workflowVersionKey = contextualOwner + ":" + newObject
                 .getString(JsonAttributes.OBJECT_TYPE);
         context.log().debug("Searching for workflow version in cache for: {}", workflowVersionKey);
-        return redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_VERSION_HASH,
-                List.of(workflowVersionKey, REDIS_REBUILD_FLAG))
-                .flatMap(workflowVersionRedisMap -> checkRebuildFlag(workflowVersionKey, workflowVersionRedisMap))
+        return getWorkflowRedisResults(context, redisClient, newObject, contextualOwner, workflowVersionKey)
+                .flatMap(workflowVersionRedisMapPair -> checkRebuildFlag(workflowVersionRedisMapPair.getLeft(),
+                        workflowVersionRedisMapPair.getRight()))
                 .onErrorResumeNext(err -> {
                     if (err instanceof KeyNotFoundException) {
                         context.log().debug("Workflow not found in cache, skipping workflow processing for: {}",
@@ -432,9 +434,38 @@ public class TLDBWorkflowHelper {
                                                         .RebuildType.WORKFLOW_VERSION))
                                 .doOnComplete(() -> context.log().info("Cache rebuild message sent."))
                                 .andThen(Single.error(
-                                        new ServiceTemporaryUnavailableException("Workflow Processing Suspended",
+                                        new WorkflowProcessingException("Workflow Processing Suspended",
                                                 err)));
                     }
+                });
+    }
+
+    /**
+     * Gets the redis key map with contextual owner, if that fails, then prometheus company.
+     *
+     * @param context DNP Context
+     * @param redisClient Access to redis
+     * @param newObject Object type data
+     * @param contextualOwner caller company
+     * @param workflowVersionKey original key to use for contextual owner
+     * @return Pair of workflow version key and redis result map
+     */
+    private static Single<Pair<String, Map<String, String>>> getWorkflowRedisResults(
+            DnpContextRx context, RedisClient redisClient, JsonObject newObject, String contextualOwner,
+            String workflowVersionKey) {
+        return redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_VERSION_HASH,
+                List.of(workflowVersionKey, REDIS_REBUILD_FLAG))
+                .map(redisMap -> Pair.of(workflowVersionKey, redisMap))
+                .onErrorResumeNext(err -> {
+                    String workflowPrometheusKey = GlobalConstants.PROMETHEUS_OWNER_ID + ":"
+                            + newObject.getString(JsonAttributes.OBJECT_TYPE);
+                    context.log().debug(
+                            "workflowExistsInRedis failed with contextualOwner: {}. Trying with Prometheus...",
+                            contextualOwner);
+                    return StringUtils.equals(GlobalConstants.PROMETHEUS_OWNER_ID, contextualOwner) ? Single.error(err)
+                            : redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_VERSION_HASH,
+                            List.of(workflowPrometheusKey, REDIS_REBUILD_FLAG))
+                            .map(redisMap -> Pair.of(workflowPrometheusKey, redisMap));
                 });
     }
 

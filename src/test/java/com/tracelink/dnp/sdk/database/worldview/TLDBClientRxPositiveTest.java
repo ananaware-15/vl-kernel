@@ -130,6 +130,7 @@ public class TLDBClientRxPositiveTest {
 
     private final String APP_NAME = "TLDBClientRxImplTest";
     private final String DATASPACE = "default";
+    private final String CONTEXTUAL_OWNER = "mockContextualOwnerId";
     private final String DB_NAME = String.format("%s-%s-db", APP_NAME, DATASPACE);
 
     private DbConfig dbConfig;
@@ -173,7 +174,7 @@ public class TLDBClientRxPositiveTest {
         when(dnpContext.transport().events()).thenReturn(spy(EventClientRx.class));
         when(dnpContext.transport().messages()).thenReturn(spy(MessageClientRx.class));
         when(dnpContext.headers().event()).thenReturn(eventHeadersMock);
-        when(dnpContext.headers().event().contextualOwner()).thenReturn("contextualOwner");
+        when(dnpContext.headers().event().contextualOwner()).thenReturn(CONTEXTUAL_OWNER);
         when(dnpContext.javaScript()).thenReturn(spy(JavaScriptClientRx.class));
         when(dnpContext.log()).thenReturn(logger);
         ConfigurationClient mockedConfigurationClient = mock(ConfigurationClient.class);
@@ -181,7 +182,7 @@ public class TLDBClientRxPositiveTest {
         when(dnpContext.configuration()).thenReturn(mockedConfigurationClient);
         when(redisClient.rxGetHashFieldValue(anyString(), anyString())).thenReturn(Single.just("mockWorkflowVersionId"));
         when(redisClient.rxGetMultiHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH), anyList()))
-                .thenReturn(Single.just(Map.of("mockContextualOwnerId:workflow:object:v1", "mockWorkflowVersionId",
+                .thenReturn(Single.just(Map.of(CONTEXTUAL_OWNER + ":workflow:object:v1", "mockWorkflowVersionId",
                         TLDBWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
         Whitebox.setInternalState(clientRx, "redisClient", redisClient);
 
@@ -257,16 +258,19 @@ public class TLDBClientRxPositiveTest {
         assertNull(argument.getValue().getData().getFromState().getSubState());
         assertEquals("newSub", argument.getValue().getData().getToState().getSubState());
 
-        ArgumentCaptor<String> companyArg = ArgumentCaptor.forClass(String.class);
-        verify(redisClient, times(1)).rxGetHashFieldValue(anyString(), anyString());
-        verify(redisClient).rxGetHashFieldValue(anyString(), companyArg.capture());
-        assertTrue(companyArg.getValue().contains("contextualOwner"));
+        ArgumentCaptor<List<String>> companyArg = ArgumentCaptor.forClass(List.class);
+        verify(redisClient, times(1)).rxGetMultiHashFieldValue(anyString(), companyArg.capture());
+        assertTrue(companyArg.getAllValues().get(0).get(0).contains(CONTEXTUAL_OWNER));
     }
 
     @Test
     public void insertOnePositiveTestDefaultToPrometheus() {
         when(redisClient.rxGetHashFieldValue(anyString(), anyString())).thenReturn(
                 Single.error(new KeyNotFoundException()), Single.just("mockWorkflowVersionId"));
+        when(redisClient.rxGetMultiHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH), anyList()))
+                .thenReturn(Single.error(new KeyNotFoundException()),
+                        Single.just(Map.of(GlobalConstants.PROMETHEUS_OWNER_ID + ":workflow:object:v1",
+                                "mockWorkflowVersionId", TLDBWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
         doReturn(Single.just(MOCKING_SINGLE_BATCH_WRITE_RESULT)).when(internalTLDB).saveMany(any(),any());
         WriteResult expectedResult = new WorldviewWriteResultImpl(MOCKING_SINGLE_BATCH_WRITE_RESULT, true);
 
@@ -307,10 +311,10 @@ public class TLDBClientRxPositiveTest {
         assertNull(argument.getValue().getData().getFromState().getSubState());
         assertEquals("newSub", argument.getValue().getData().getToState().getSubState());
 
-        ArgumentCaptor<String> companyArg = ArgumentCaptor.forClass(String.class);
-        verify(redisClient, times(2)).rxGetHashFieldValue(anyString(), companyArg.capture());
-        assertTrue(companyArg.getAllValues().get(0).contains("contextualOwner"));
-        assertTrue(companyArg.getAllValues().get(1).contains(GlobalConstants.PROMETHEUS_OWNER_ID));
+        ArgumentCaptor<List<String>> companyArg = ArgumentCaptor.forClass(List.class);
+        verify(redisClient, times(2)).rxGetMultiHashFieldValue(anyString(), companyArg.capture());
+        assertTrue(companyArg.getAllValues().get(0).get(0).contains(CONTEXTUAL_OWNER));
+        assertTrue(companyArg.getAllValues().get(1).get(0).contains(GlobalConstants.PROMETHEUS_OWNER_ID));
     }
 
     @Test

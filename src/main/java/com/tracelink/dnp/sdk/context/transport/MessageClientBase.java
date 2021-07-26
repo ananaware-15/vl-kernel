@@ -163,10 +163,10 @@ public class MessageClientBase {
                 .doOnComplete(() -> {
                     totalTime.set(System.currentTimeMillis() - totalTime.get());
                     logger.info("publishFactBase Time in ms"
-                            + "[ Total=" + totalTime
-                            + ", Prep= " + preparationTime
-                            + ", S3= " + s3PublishTime
-                            + ", Kafka= " + kafkaPublishTime
+                            + "[Total=" + totalTime
+                            + ", Prep=" + preparationTime
+                            + ", S3=" + s3PublishTime
+                            + ", Kafka=" + kafkaPublishTime
                             + " ]");
                 }
                 );

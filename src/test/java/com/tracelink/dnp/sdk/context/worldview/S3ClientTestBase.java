@@ -16,6 +16,7 @@ import io.vertx.reactivex.core.Vertx;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.ClassRule;
+import org.junit.Ignore;
 import org.junit.Rule;
 import org.junit.rules.TestName;
 import org.junit.runner.RunWith;
@@ -27,6 +28,7 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.testcontainers.containers.localstack.LocalStackContainer;
+import org.testcontainers.utility.DockerImageName;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
@@ -57,12 +59,13 @@ import static org.testcontainers.containers.localstack.LocalStackContainer.Servi
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*",
         "javax.management.*", "javax.net.ssl.*", "javax.crypto.*"})
 @PrepareForTest({Schedulers.class})
-//@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
+@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 public class S3ClientTestBase {
 
+    static DockerImageName localstackImage = DockerImageName.parse("localstack/localstack:0.12.0");
     // comment the below if running localstack container locally to run unit tests locally
     @ClassRule
-    public static LocalStackContainer localstack = new LocalStackContainer()
+    public static LocalStackContainer localstack = new LocalStackContainer(localstackImage)
             .withServices(S3);
 
     private static URI awsEndpointOverride;

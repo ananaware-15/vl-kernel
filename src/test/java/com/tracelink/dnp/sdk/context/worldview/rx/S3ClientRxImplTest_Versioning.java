@@ -106,6 +106,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
     private static EventHeaders eventHeadersMock;
     private static WVCacheConfigurationSettings wvCacheConfigurationSettings;
     private static WvCacheConfig cacheCfg;
+    private static List<String> schemas;
 
     public static final String AWS_SERVICE_EXCEPTION = "aws service exception.";
 
@@ -150,7 +151,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
         worldviewMetricRegistry = new WorldviewMetricRegistry(S3ClientImpl.class, moduleContext);
 
         // load schemas
-        List<String> schemas = List.of(
+        schemas = List.of(
                 ResourceUtils.loadResource("s3/schemas/user-schema.json"),
                 ResourceUtils.loadResource("s3/schemas/user-schema-v2.json"),
                 ResourceUtils.loadResource("s3/schemas/user-schema-ext.json"));
@@ -213,6 +214,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
 
         moduleContext.getConfigMap().put("enableS3DataCache", true);
         moduleContext.getConfigMap().put("enableTLDBDataCacheTestMode", true);
+        moduleContext.getConfigMap().put("cacheMaxValueSize", 5242880);
         JsonObject config = JsonObject.of(moduleContext.getConfigMap());
         cacheCfg = WvCacheConfig.builder().from(config).build();
 
@@ -717,9 +719,15 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
         JsonObject jsonObject = getTestModeledObject();
 
         s3ClientRxWithCacheUnderTest.putModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObject, S3Options.builder().build())
-                .map(getObjectResponse -> {
-                    Assert.assertNotNull(getObjectResponse);
-                    Assert.assertNotNull(getObjectResponse.versionId());
+                .map(putObjectResponse -> {
+                    Assert.assertNotNull(putObjectResponse);
+                    Assert.assertNotNull(putObjectResponse.versionId());
+                    return s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, S3Options.builder().build()).blockingGet();
+                })
+                .map(getObjectFromS3 -> {
+                    Assert.assertNotNull(getObjectFromS3);
+                    Assert.assertNotNull(getObjectFromS3.getMap());
+                    Assert.assertEquals(jsonObject.getMap(), getObjectFromS3.getMap());
                     return s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, S3Options.builder().build()).blockingGet();
                 })
                 .map(getObjectFromCache -> {
@@ -762,26 +770,42 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                     S3Options s3Options1 = S3Options.builder().withVersionId(versionId1.get()).build();
                     return s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, s3Options1).blockingGet();
                 })
-                .map(getObjectFromCache1 -> {
-                    Assert.assertNotNull(getObjectFromCache1);
-                    Assert.assertNotNull(getObjectFromCache1.getMap());
+                .map(getObjectFromS3Version1 -> {
+                    Assert.assertNotNull(getObjectFromS3Version1);
+                    Assert.assertNotNull(getObjectFromS3Version1.getMap());
+                    Assert.assertEquals(jsonObject.getMap(), getObjectFromS3Version1.getMap());
+                    Assert.assertNotEquals(jsonObjectV2.getMap(), getObjectFromS3Version1.getMap());
+                    S3Options s3Options1 = S3Options.builder().withVersionId(versionId1.get()).build();
+                    return s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, s3Options1).blockingGet();
+                })
+                .map(getObjectFromCacheVersion1 -> {
+                    Assert.assertNotNull(getObjectFromCacheVersion1);
+                    Assert.assertNotNull(getObjectFromCacheVersion1.getMap());
                     var timestampToMatchCacheReturn = Long.valueOf(StringUtils.replace(
                             jsonObject.getMap().get("lastUpdatedDateTime").toString(), "1", "2", 1));
                     jsonObject.getMap().put("lastUpdatedDateTime", timestampToMatchCacheReturn);
-                    Assert.assertEquals(jsonObject.getMap(), getObjectFromCache1.getMap());
-                    Assert.assertNotEquals(jsonObjectV2.getMap(), getObjectFromCache1.getMap());
+                    Assert.assertEquals(jsonObject.getMap(), getObjectFromCacheVersion1.getMap());
+                    Assert.assertNotEquals(jsonObjectV2.getMap(), getObjectFromCacheVersion1.getMap());
                     S3Options s3Options2 = S3Options.builder().withVersionId(versionId2.get()).build();
                     return s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, s3Options2).blockingGet();
                 })
-                .map(getObjectFromCache2 -> {
-                    Assert.assertNotNull(getObjectFromCache2);
-                    Assert.assertNotNull(getObjectFromCache2.getMap());
+                .map(getObjectFromS3Version2 -> {
+                    Assert.assertNotNull(getObjectFromS3Version2);
+                    Assert.assertNotNull(getObjectFromS3Version2.getMap());
+                    Assert.assertEquals(jsonObjectV2.getMap(), getObjectFromS3Version2.getMap());
+                    Assert.assertNotEquals(jsonObject.getMap(), getObjectFromS3Version2.getMap());
+                    S3Options s3Options2 = S3Options.builder().withVersionId(versionId2.get()).build();
+                    return s3ClientRxWithCacheUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, s3Options2).blockingGet();
+                })
+                .map(getObjectFromCacheVersion2 -> {
+                    Assert.assertNotNull(getObjectFromCacheVersion2);
+                    Assert.assertNotNull(getObjectFromCacheVersion2.getMap());
                     var timestampToMatchCacheReturn = Long.valueOf(StringUtils.replace(
                             jsonObjectV2.getMap().get("lastUpdatedDateTime").toString(), "1", "2", 1));
                     jsonObjectV2.getMap().put("lastUpdatedDateTime", timestampToMatchCacheReturn);
-                    Assert.assertEquals(jsonObjectV2.getMap(), getObjectFromCache2.getMap());
-                    Assert.assertNotEquals(jsonObject.getMap(), getObjectFromCache2.getMap());
-                    return getObjectFromCache2;
+                    Assert.assertEquals(jsonObjectV2.getMap(), getObjectFromCacheVersion2.getMap());
+                    Assert.assertNotEquals(jsonObject.getMap(), getObjectFromCacheVersion2.getMap());
+                    return getObjectFromCacheVersion2;
                 })
                 .doOnError(throwable -> {
                     Assert.fail("Should not have failed");
@@ -789,6 +813,47 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                 .test().awaitCount(1).assertNoErrors();
     }
 
+    @Test
+    public void testLargeGetModeledObjectLoadedFromS3() throws Exception {
+
+        // Set the max size to a very small size
+        moduleContext.getConfigMap().put("cacheMaxValueSize", 100);
+        JsonObject config = JsonObject.of(moduleContext.getConfigMap());
+        cacheCfg = WvCacheConfig.builder().from(config).build();
+
+        var s3ClientRxLargeObject = getS3Client(true);
+        var s3ClientRxLargeObjectUnderTest = PowerMockito.spy(s3ClientRxLargeObject);
+        mockGetLatestCustomizationFromRedis(s3ClientRxLargeObjectUnderTest, schemas);
+
+        // add a test modeled json object
+        String testKey = "testLargeGetModeledObjectLoadedFromS3";
+        JsonObject jsonObject = getTestModeledObject();
+
+        s3ClientRxLargeObjectUnderTest.putModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObject, S3Options.builder().build())
+                .map(putObjectResponse -> {
+                    Assert.assertNotNull(putObjectResponse);
+                    Assert.assertNotNull(putObjectResponse.versionId());
+                    return s3ClientRxLargeObjectUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, S3Options.builder().build()).blockingGet();
+                })
+                .map(getObjectFromS3 -> {
+                    Assert.assertNotNull(getObjectFromS3);
+                    Assert.assertNotNull(getObjectFromS3.getMap());
+                    Assert.assertEquals(jsonObject.getMap(), getObjectFromS3.getMap());
+                    return s3ClientRxLargeObjectUnderTest.getModeledObject(S3TypeEnum.VERSIONED, testKey, S3Options.builder().build()).blockingGet();
+                })
+                .map(getObjectFromS3SkipCache -> {
+                    Assert.assertNotNull(getObjectFromS3SkipCache);
+                    Assert.assertNotNull(getObjectFromS3SkipCache.getMap());
+                    Assert.assertEquals(jsonObject.getMap(), getObjectFromS3SkipCache.getMap());
+                    return getObjectFromS3SkipCache;
+                })
+                .doOnError(throwable -> {
+                    Assert.fail("Should not have failed");
+                })
+                .test().awaitCount(1).assertNoErrors();
+
+
+    }
     @Test
     public void testGetModeledObjectNotFoundWithCache() throws Exception {
 

@@ -47,11 +47,6 @@ public class S3ClientRxCacheAdapterImpl implements S3ClientRxCacheAdapter {
                                         .map(fromCache -> {
                                             JsonObject jsonObject = JsonObject.fromJson(resultMap.get(fullKey)).get();
                                             jsonObject.put("data", fromCache.getJsonObject("data"));
-                                            var lastUpdatedDateTime = fromCache.getLong("lastUpdatedDateTime").toString();
-                                            if (this.wvCacheConfig.isCacheTestMode()) {
-                                                lastUpdatedDateTime = StringUtils.replace(lastUpdatedDateTime, "1", "2", 1);
-                                            }
-                                            jsonObject.put("lastUpdatedDateTime", Long.valueOf(lastUpdatedDateTime));
                                             return jsonObject;
                                         })
                                         .get());

@@ -54,7 +54,6 @@ import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.redisclient.exception.KeyNotFoundException;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.Guid;
@@ -265,12 +264,11 @@ public class TLDBClientRxPositiveTest {
 
     @Test
     public void insertOnePositiveTestDefaultToPrometheus() {
-        when(redisClient.rxGetHashFieldValue(anyString(), anyString())).thenReturn(
-                Single.error(new KeyNotFoundException()), Single.just("mockWorkflowVersionId"));
         when(redisClient.rxGetMultiHashFieldValue(eq(TLDBWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH), anyList()))
-                .thenReturn(Single.error(new KeyNotFoundException()),
-                        Single.just(Map.of(GlobalConstants.PROMETHEUS_OWNER_ID + ":workflow:object:v1",
-                                "mockWorkflowVersionId", TLDBWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+                .thenReturn(Single.just(Map.of(CONTEXTUAL_OWNER + ":workflow:object:v1", "",
+                        TLDBWorkflowHelper.REDIS_REBUILD_FLAG, "false")),
+                        Single.just(Map.of(GlobalConstants.PROMETHEUS_OWNER_ID + ":workflow:object:v1", "mockWorkflowVersionId",
+                                TLDBWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
         doReturn(Single.just(MOCKING_SINGLE_BATCH_WRITE_RESULT)).when(internalTLDB).saveMany(any(),any());
         WriteResult expectedResult = new WorldviewWriteResultImpl(MOCKING_SINGLE_BATCH_WRITE_RESULT, true);
 

@@ -397,8 +397,23 @@ public class TLDBWorkflowHelper {
     private static Single<String> checkRebuildFlag(String workflowVersionKey,
                                                    Map<String, String> workflowVersionRedisMap) {
         return StringUtils.equals(workflowVersionRedisMap.get(REDIS_REBUILD_FLAG), "false")
-                ? Single.just(workflowVersionRedisMap.get(workflowVersionKey))
+                ? pullWorkflowVersionFromMap(workflowVersionKey, workflowVersionRedisMap)
                 : Single.error(new WorkflowProcessingException("Workflow Processing Suspended"));
+    }
+
+    /**
+     * Pulls the workflow version from the map, or returns an error that it wasn't found.
+     *
+     * @param workflowVersionKey      Key for getting the workflow version from the map
+     * @param workflowVersionRedisMap map of values we got back from reading the workflow version
+     * @return workflow version or "not found" error
+     */
+    private static Single<String> pullWorkflowVersionFromMap(String workflowVersionKey,
+                                                             Map<String, String> workflowVersionRedisMap) {
+        String version = workflowVersionRedisMap.get(workflowVersionKey);
+        return StringUtils.isEmpty(version)
+                ? Single.error(new KeyNotFoundException("Workflow version not found for: " + workflowVersionKey))
+                : Single.just(version);
     }
 
     /**
@@ -455,7 +470,10 @@ public class TLDBWorkflowHelper {
             String workflowVersionKey) {
         return redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_VERSION_HASH,
                 List.of(workflowVersionKey, REDIS_REBUILD_FLAG))
-                .map(redisMap -> Pair.of(workflowVersionKey, redisMap))
+                .flatMap(redisMap -> StringUtils.isEmpty(redisMap.get(workflowVersionKey))
+                        ? Single.error(
+                                new KeyNotFoundException("Workflow version not found for: " + workflowVersionKey))
+                        : Single.just(Pair.of(workflowVersionKey, redisMap)))
                 .onErrorResumeNext(err -> {
                     String workflowPrometheusKey = GlobalConstants.PROMETHEUS_OWNER_ID + ":"
                             + newObject.getString(JsonAttributes.OBJECT_TYPE);

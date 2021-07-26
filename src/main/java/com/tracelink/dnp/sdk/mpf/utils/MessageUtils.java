@@ -179,7 +179,8 @@ public class MessageUtils {
 
         // TODO Check if DNPMessageHeaderInternal can be totally replaced by HeadersInternalRequestHeaderV2
         return new HeadersInternalRequestHeaderV2()
-                .withEventName(dnpMessageHeaderInternal.getEventName())
+                .withEventName(mpfHeaderInternal.getDestinationMessageService()
+                        + mpfHeaderInternal.getInputMessageType())
                 .withCorrelationId(StringUtils.EMPTY)
                 .withLicensePlate(logLicensePlate.generateChildLicensePlate())
                 .withLocalizationCode(dnpMessageHeaderInternal.getLocalizationCode())

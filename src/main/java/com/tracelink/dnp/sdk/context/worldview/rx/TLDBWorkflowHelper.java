@@ -332,7 +332,9 @@ public class TLDBWorkflowHelper {
                     if (((CommonTransitionResponseV1) response).getData().getIsTransitionSuccess()) {
                         return Single.just(Pair.of(true, result));
                     } else {
-                        return Single.error(new ValidationException("TLDB Write succeeded, but transition failed."));
+                        return Single.error(new ValidationException(
+                                "The event saved changes to your object and transitioned, "
+                                        + "but post-transition events failed."));
                     }
                 });
     }
@@ -717,7 +719,12 @@ public class TLDBWorkflowHelper {
                 .flatMapCompletable(response -> Completable.merge(response.getData()
                         .getCustomTransitionActionSnippets().stream().map(snippet -> Completable
                                 .fromSingle(context.javaScript().execute(snippet.getCodeSnippet(), "triggerTransition",
-                                        context, transition))).collect(Collectors.toList())))
+                                        context, transition))
+                                .onErrorResumeNext(err ->
+                                        Completable.error(new ValidationException("The event saved changes to "
+                                                + "your object and transitioned, but "
+                                                + "post-transition events failed: " + err))))
+                        .collect(Collectors.toList())))
                 : Completable.complete();
     }
 

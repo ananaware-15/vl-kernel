@@ -1,20 +1,21 @@
 package com.tracelink.dnp.sdk.context.headers.membership;
 
-import com.tracelink.dnp.api.context.headers.membership.accessrole.AccessRole;
 import com.tracelink.dnp.api.context.headers.membership.ApplicationMembership;
+import com.tracelink.dnp.api.context.headers.membership.accessrole.AccessRole;
 import com.tracelink.dnp.api.util.TLCollection;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.headers.membership.accessrole.AccessRoleImpl;
-import com.tracelink.dnp.sdk.context.headers.membership.accessrole.PermissionImpl;
-import com.tracelink.dnp.sdk.utils.JsWrapper;
 import com.tracelink.dnp.sdk.models.TLCollectionImpl;
+import com.tracelink.dnp.sdk.utils.JsWrapper;
 import org.graalvm.polyglot.HostAccess;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
+@JsClass(displayName = "ApplicationMembership")
 public class ApplicationMembershipImpl implements ApplicationMembership {
 
     private String id;

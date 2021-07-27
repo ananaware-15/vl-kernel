@@ -2,7 +2,9 @@ package com.tracelink.dnp.sdk.context.worldview.js.s3;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedRequest;
+import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedUrlParams;
 import com.tracelink.dnp.sdk.annotations.js.JsProperty;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
 import io.vertx.core.json.JsonObject;
 
 import java.util.Optional;
@@ -13,6 +15,7 @@ public class JsS3PresignedRequest {
     protected String s3Type;
     protected String keyRelative;
     protected int signatureValidityInMins;
+    protected S3PresignedUrlParams urlParams;
 
     /**
      * @param json the json to be converted.
@@ -58,6 +61,19 @@ public class JsS3PresignedRequest {
 
     public JsS3PresignedRequest withSignatureValidityInMins(int signatureValidityInMins) {
         this.signatureValidityInMins = signatureValidityInMins;
+        return this;
+    }
+
+    @JsProperty(type = GenericTLObject.class,
+            name = "urlParams",
+            description = "The urlParams")
+    @JsonProperty("urlParams")
+    public S3PresignedUrlParams getUrlParams() {
+        return urlParams;
+    }
+
+    public JsS3PresignedRequest withUrlParams(S3PresignedUrlParams urlParams) {
+        this.urlParams = urlParams;
         return this;
     }
 }

@@ -3,12 +3,10 @@ package com.tracelink.dnp.sdk.health.check;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.circuitbreaker.CircuitBreaker;
 import io.vertx.circuitbreaker.CircuitBreakerOptions;
-import io.vertx.core.AsyncResult;
 import io.vertx.core.Handler;
 import io.vertx.core.Promise;
 import io.vertx.core.Vertx;
@@ -33,7 +31,6 @@ public abstract class HealthCheck<T> {
     private final Long millisecondsFrequency;
     private final CircuitBreaker circuitBreaker;
     private final int failsLoggingPeriod;
-    private final Integer livenessNotificationFailCount;
     private Long taskId;
     protected Integer id;
 
@@ -58,7 +55,6 @@ public abstract class HealthCheck<T> {
         this.vertx = configs.vertx;
         this.logger = configs.logger;
         this.failsLoggingPeriod = configs.getFailsLoggingPeriod();
-        this.livenessNotificationFailCount = configs.getLivenessNotificationFailCount();
 
         String appName = ApplicationContext.getAppName().orElse("");
         String hostName = Try.of(InetAddress::getLocalHost).map(InetAddress::getHostName).orElse("");
@@ -157,31 +153,18 @@ public abstract class HealthCheck<T> {
     private void setPromiseResultHandler(Promise<T> promisedResult) {
         promisedResult.future().onComplete(event -> {
             if (event.failed()) {
-                doOnFailure(event);
+                failsCounter.incrementAndGet();
+                this.failureReason.set(event.cause().getLocalizedMessage());
+                if (this.failsCounter.get() % this.failsLoggingPeriod == 0) {
+                    logger.warn("{} failed. Failures count {}, last failure reason {}",
+                            this.name, this.failsCounter.get(), this.failureReason);
+                }
             } else {
                 //resetting the counter and failure reason on success
                 failsCounter.set(0);
                 this.failureReason.set(null);
             }
         });
-    }
-
-    private void doOnFailure(AsyncResult<T> result) {
-        failsCounter.incrementAndGet();
-        this.failureReason.set(result.cause().getLocalizedMessage());
-        if (this.failsCounter.get() % this.failsLoggingPeriod == 0) {
-            logger.warn("{} failed. Failures count {}, last failure reason {}",
-                    this.name, this.failsCounter.get(), this.failureReason);
-        }
-        if (Objects.nonNull(this.livenessNotificationFailCount)
-                && this.failsCounter.get() >= this.livenessNotificationFailCount) {
-            if (LivenessManager.getInstance().getLivenessStatus().getIsAlive()) {
-                logger.warn("{} has reached the critical number of failures {} to notify the Liveness Manager. "
-                                + "The last failure reason was: '{}'. The app will restart shortly",
-                        this.name, this.failsCounter.get(), this.failureReason);
-                LivenessManager.getInstance().setAliveStatusFalse(this.failureReason.get());
-            }
-        }
     }
 
     @Override
@@ -198,7 +181,6 @@ public abstract class HealthCheck<T> {
         private Long millisecondsFrequency;
         private Integer id;
         private int failsLoggingPeriod = 1;
-        private Integer livenessNotificationFailCount;
 
         public String getName() {
             return name;
@@ -269,15 +251,6 @@ public abstract class HealthCheck<T> {
 
         public C withFailsLoggingPeriod(int failsLoggingPeriod) {
             this.failsLoggingPeriod = failsLoggingPeriod;
-            return self();
-        }
-
-        public Integer getLivenessNotificationFailCount() {
-            return livenessNotificationFailCount;
-        }
-
-        public C withLivenessNotificationFailCount(Integer livenessNotificationFailCount) {
-            this.livenessNotificationFailCount = livenessNotificationFailCount;
             return self();
         }
 

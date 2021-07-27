@@ -129,14 +129,16 @@ public class MessageUtils {
      *
      * @param messageInternal - Internal message
      * @param moduleContext   - Module context
+     * @param messageServiceAndType - handler service and type
      * @return HeadersInternalRequestHeaderV2
      */
     public static HeadersInternalRequestHeaderV2 getHeadersFromMessage(MessageInternal messageInternal,
-                                                                       ModuleContext moduleContext) {
+                                                                       ModuleContext moduleContext,
+                                                                       String messageServiceAndType) {
         return getHeadersFromMessage(
                 messageInternal.getDnpMessageHeaderInternal(),
                 messageInternal.getMpfHeaderInternal(),
-                moduleContext);
+                moduleContext, messageServiceAndType);
     }
 
     /**
@@ -151,7 +153,7 @@ public class MessageUtils {
         return getHeadersFromMessage(
                 messageInternal.getDnpMessageHeaderInternal(),
                 messageInternal.getMpfHeaderInternal(),
-                moduleContext);
+                moduleContext, StringUtils.EMPTY);
     }
 
     /**
@@ -160,12 +162,14 @@ public class MessageUtils {
      * @param dnpMessageHeaderInternal - dnp message header
      * @param mpfHeaderInternal        - MPF header
      * @param moduleContext            - module context
+     * @param messageServiceAndType - handler service and type
      * @return HeadersInternalRequestHeaderV2
      */
     private static HeadersInternalRequestHeaderV2 getHeadersFromMessage(
             DNPMessageHeaderInternal dnpMessageHeaderInternal,
             MPFHeaderInternal mpfHeaderInternal,
-            ModuleContext moduleContext) {
+            ModuleContext moduleContext,
+            String messageServiceAndType) {
 
         HeaderContextV2 contextV2 = new HeaderContextV2()
                 .withAuthzToken(dnpMessageHeaderInternal.getAuthzToken())
@@ -179,8 +183,7 @@ public class MessageUtils {
 
         // TODO Check if DNPMessageHeaderInternal can be totally replaced by HeadersInternalRequestHeaderV2
         return new HeadersInternalRequestHeaderV2()
-                .withEventName(mpfHeaderInternal.getDestinationMessageService()
-                        + mpfHeaderInternal.getInputMessageType())
+                .withEventName(messageServiceAndType)
                 .withCorrelationId(StringUtils.EMPTY)
                 .withLicensePlate(logLicensePlate.generateChildLicensePlate())
                 .withLocalizationCode(dnpMessageHeaderInternal.getLocalizationCode())
@@ -223,7 +226,6 @@ public class MessageUtils {
         dnpMessageHeaderInternal.setTraceId(headerV2.getTraceId());
         dnpMessageHeaderInternal.setStack(headerV2.getStack());
         dnpMessageHeaderInternal.setProcessNetworkId(headerV2.getProcessNetworkId());
-        dnpMessageHeaderInternal.setEventName(headerV2.getEventName());
         return dnpMessageHeaderInternal;
     }
 

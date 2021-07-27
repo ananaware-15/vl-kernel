@@ -17,6 +17,7 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
+import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseMessageProcessor;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
@@ -34,7 +35,6 @@ import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
-import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.kafka.client.config.TLKafkaConsumerConfig;
 import com.tracelink.kafka.client.config.TLKafkaProducerConfig;
 import io.reactivex.Completable;
@@ -525,7 +525,7 @@ public class MPFConsumer {
                 .builder()
                 .withTLMessageProcessor(messageProcessor)
                 .withMPFMessageInternal(messageInternal)
-                .withModuleContext(moduleContext)
+                .withModuleContext(((DnpBaseMessageProcessor) messageProcessor).getModuleContext())
                 .withVertx(vertx)
                 .withContextReqs(contextReqs)
                 .build();

@@ -27,9 +27,6 @@ import com.tracelink.dnp.sdk.handlers.messages.rx.DnpDeciderProcessorRx;
 import com.tracelink.dnp.sdk.handlers.messages.rx.DnpNotificationProcessorRx;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
-
-import org.apache.commons.lang3.StringUtils;
-
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;

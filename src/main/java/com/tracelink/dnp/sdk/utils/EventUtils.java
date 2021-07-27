@@ -45,9 +45,11 @@ import io.reactivex.functions.Function;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.eventbus.Message;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Date;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DISABLE_SOLUTION_ID_LOOKUP_KEY;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.SOLUTION_ID_KEY;
@@ -507,16 +509,23 @@ public class EventUtils {
      *         Otherwise throws a ServiceUnavailableException.
      */
     public <T> Try<T> verifyHealthCheck(T input, ModuleContext moduleContext) {
-        return ApplicationHealthCheck.isHealthy(moduleContext.moduleHash())
-                ? Try.success(input)
-                : Try.failure(new ServiceTemporaryUnavailableException(
-                "The " + moduleContext.getAppName() + " service is unavailable at this time. Please try again later"));
+        if (ApplicationHealthCheck.isHealthy(moduleContext.moduleHash())) {
+            return Try.success(input);
+        } else {
+            var failedHC = ApplicationHealthCheck.getFailedHealthChecksNamesAndReasons();
+            defaultLogger.warn("The following Health Checks are not healthy: {}", failedHC);
+            var failedHCNames = failedHC.stream().map(Pair::getLeft).collect(Collectors.toList());
+            return Try.failure(
+                    new ServiceTemporaryUnavailableException("The " + moduleContext.getAppName()
+                            + " service is unavailable at this time. Please try again later. "
+                            + "Failed health checks " + failedHCNames));
+        }
     }
 
     private Maybe<TLAuthzClient> createTLAuthzClient(ContextLogger contextLogger) {
         return Maybe.defer(() -> TLAuthzTokenFactory.getInstance().getTokenClient(builder)
                 .flatMapMaybe(tokenClient -> createSolutionClient(contextLogger).flatMap(solutionClient ->
-                            new TLAuthzClient(contextLogger, this.builder, tokenClient, solutionClient).initialize()))
+                        new TLAuthzClient(contextLogger, this.builder, tokenClient, solutionClient).initialize()))
                 .doOnError(e -> contextLogger.error("Failed to construct authz client", e)));
     }
 

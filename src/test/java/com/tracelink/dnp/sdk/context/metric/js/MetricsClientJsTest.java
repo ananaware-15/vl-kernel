@@ -35,6 +35,7 @@ import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.micrometer.backends.BackendRegistries;
 
+import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
 
@@ -64,7 +65,7 @@ public class MetricsClientJsTest extends JsTestBase {
     }
 
     @Test
-    public void testCounter() throws InterruptedException {
+    public void testCounter() {
 
         String testName = "testCounter";
         Single.just(testName)
@@ -82,7 +83,7 @@ public class MetricsClientJsTest extends JsTestBase {
     }
 
     @Test
-    public void testCounterWithIncrements() throws InterruptedException {
+    public void testCounterWithIncrements() {
         double numIncrements = 5;
         String testName = "testCounterWithIncrements";
         Single.just(testName)
@@ -100,7 +101,7 @@ public class MetricsClientJsTest extends JsTestBase {
     }
 
     @Test
-    public void testFunctionalCounter() throws InterruptedException {
+    public void testFunctionalCounter() {
         double numIncrements = 5;
         String testName = "testFunctionalCounter";
         Single.just(testName)
@@ -118,7 +119,7 @@ public class MetricsClientJsTest extends JsTestBase {
     }
 
     @Test
-    public void testSummary() throws InterruptedException {
+    public void testSummary() {
         String testName = "testSummary";
         int[] intArray = new int[]{1,2,3,4,5,6,7,8,9,10};
         double totalAmount = Arrays.stream(intArray).sum();
@@ -146,7 +147,7 @@ public class MetricsClientJsTest extends JsTestBase {
     }
 
     @Test
-    public void testTimer() throws InterruptedException {
+    public void testTimer() {
         String testName = "testTimer";
         int[] intArray = new int[]{1,2,3,4,5,6,7,8,9,10};
         double totalTime = Arrays.stream(intArray).sum();
@@ -166,6 +167,15 @@ public class MetricsClientJsTest extends JsTestBase {
                     assertThat(res.getDouble("totalTime"), is(totalTime));
                     assertThat(res.containsKey("max"), is(true));
                     assertThat(res.getDouble("max"), is(max));
+
+                    assertThat(res.containsKey("count2"), is(true));
+                    assertThat(res.getDouble("count2"), is(1.0));
+                    assertThat(res.containsKey("totalTime2"), is(true));
+                    assertThat(res.getDouble("totalTime2"), is(greaterThan(0.0)));
+                    assertThat(res.containsKey("mean2"), is(true));
+                    assertThat(res.getDouble("mean2"), is(greaterThan(0.0)));
+                    assertThat(res.containsKey("max2"), is(true));
+                    assertThat(res.getDouble("max2"), is(greaterThan(0.0)));
                     return res;
                 })
                 .doOnError(Throwable::printStackTrace)

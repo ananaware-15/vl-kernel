@@ -70,12 +70,20 @@ function testSummary(context, event) {
 }
 
 function testTimer(context, event) {
+    let sample = context.metric().startTimer();
     let timer = context.metric().timer("test");
         event.records.forEach(element => timer.record(element))
+    let timer2 = context.metric().timer("test2");
+    sample.stop(timer2);
+
     return {
         'count' : timer.count(),
         'totalTime' : timer.totalTime(),
         'mean' : timer.mean(),
-        'max' : timer.max()
+        'max' : timer.max(),
+        'count2' : timer2.count(),
+        'totalTime2' : timer2.totalTime(),
+        'mean2' : timer2.mean(),
+        'max2' : timer2.max()
     };
 }

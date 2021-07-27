@@ -10,8 +10,12 @@ function testBasicTranslateOperations(context, event) {
     let k1 = "i8n.apt.hello.i8n";
     let k2 = "i8n.apt.bye.i8n";
     console.log('** Performing Translation: ');
-    let translationResult = context.translate([k1, k2]);
-    console.log('** Performing Translation: ' + translationResult);
+    keys = [k1, k2];
+    const translationResult = context.translate().translate(keys);
+    v1 = translationResult.get(k1)
+    v2 = translationResult.get(k2)
+    console.log('* v1 * ' + v1)
+    console.log('* v2 * ' + v2)
     return {
         'k1': translationResult.get(k1),
         'k2': translationResult.get(k2),

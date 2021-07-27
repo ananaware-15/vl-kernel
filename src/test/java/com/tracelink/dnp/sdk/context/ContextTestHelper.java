@@ -92,6 +92,8 @@ public class ContextTestHelper {
     protected HeadersInternalRequestHeaderV2 header;
     protected ModuleContext moduleContext;
     protected MetricTestUtils metricTestUtils;
+    protected DnpContextBuilder dnpContextBuilder;
+
 
     protected static final String SOLUTION_ID = "xyz";
 

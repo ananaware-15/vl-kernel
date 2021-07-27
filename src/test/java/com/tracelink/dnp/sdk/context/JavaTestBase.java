@@ -55,7 +55,6 @@ public class JavaTestBase extends ContextTestHelper {
     protected ContextLogger contextLogger;
     protected DnpContextRx dnpContext;
     protected ModuleContext moduleContext;
-    protected DnpContextBuilder dnpContextBuilder;
 
     @BeforeClass
     public static void beforeAll() {

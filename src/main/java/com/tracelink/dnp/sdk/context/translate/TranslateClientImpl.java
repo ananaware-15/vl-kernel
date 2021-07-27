@@ -6,16 +6,22 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
+import com.tracelink.dnp.sdk.annotations.js.JsFunction;
+import com.tracelink.dnp.sdk.annotations.js.JsParameter;
+import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.graalvm.polyglot.HostAccess;
-import org.jetbrains.annotations.NotNull;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -24,6 +30,7 @@ import java.util.stream.Collectors;
 
 public class TranslateClientImpl implements TranslateClient {
     private static final String RESOURCE_REDIS_KEY = "RESOURCE_MANAGER_TABLE";
+    private static final String DELIMITER = ".";
     private final RedisClient redisClient;
     private final DnpContextBuilder dnpContextBuilder;
     private final ContextLogger logger;
@@ -45,6 +52,14 @@ public class TranslateClientImpl implements TranslateClient {
     }
 
     @Override
+    @JsFunction(description = "perform translate operation on the passed in keys",
+            parameters = {
+                    @JsParameter(
+                            type = Arrays.class,
+                            name = "keys",
+                            description = "resource Keys"
+                    )},
+            returnType = @JsReturnType(type = Map.class, description = "Map of keys, translated values"))
     @HostAccess.Export
     public Map<String, String> translate(String... keys) {
         return applyTranslation(keys);
@@ -75,6 +90,7 @@ public class TranslateClientImpl implements TranslateClient {
         return null;
     }
 
+
     @Override
     @HostAccess.Export
     public Map<String, String> translate(String solutionId, String applicationName, String language, String locale,
@@ -92,14 +108,42 @@ public class TranslateClientImpl implements TranslateClient {
     }
 
     private Map<String, String> getTranslations(String[] keys, Map<String, String> resourceKeyValueMap,
-                                           String applicationName, String language, String solutionId) {
+                                                String applicationName, String language, String solutionId) {
         return Arrays.stream(keys)
                 .map(key -> {
-                    String redisKey = StringUtils.join(solutionId, ".", applicationName, ".", key, ".",
-                            language);
-                    return Pair.of(key, resourceKeyValueMap.get(redisKey));
+                    String redisKey = StringUtils.join(solutionId, DELIMITER, applicationName, DELIMITER, key);
+                    String translatedValue = resourceKeyValueMap.containsKey(redisKey)
+                            ? resolveRedisTranslation(resourceKeyValueMap.get(redisKey), key, language)
+                            : logWarningReturnKey(key);
+                    return Pair.of(key, translatedValue);
                 }).collect(Collectors.toMap(Pair::getKey, Pair::getValue));
     }
+
+    private String logWarningReturnKey(String key) {
+        logger.warn("Resource Key {} not present in the redis table, skipping translation", key);
+        return key;
+    }
+
+    private String resolveRedisTranslation(String encodedResourceValue, String key, String language) {
+        return Json.decodeValue(encodedResourceValue,
+                TypeReferences.LIST_STRING)
+                .onFailure(err -> logger.error("Error while decoding value to LocalizedValueTypeDefinition", err))
+                .getOrElseGet(ign -> new ArrayList<>())
+                .stream()
+                .map(value -> Json.decodeValue(value, LocalizedValueTypeDefinition.class)
+                        .onFailure(err -> logger.error("Error while decoding value to LocalizedValueTypeDefinition",
+                                err))
+                        .getOrElseGet(err -> new LocalizedValueTypeDefinition()))
+                .filter(localizedValueTypeDefinition -> localizedValueTypeDefinition.getLanguage().equals(language))
+                .map(LocalizedValueTypeDefinition::getValue)
+                .findFirst()
+                .orElseGet(() -> {
+                    logger.warn("language {} not present in the redis table, skipping translation for key {}",
+                            language, key);
+                    return key;
+                });
+    }
+
 
     private Map<String, String> applyTranslationWithSubstitution(String[] keys,
                                                                  Map<String, Object> payload) {

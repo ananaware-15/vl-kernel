@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.translate.js;
 
+import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
@@ -28,6 +29,7 @@ import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.when;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -38,8 +40,8 @@ public class TranslateClientJsImplTest extends JsTestBase {
     public TranslateClientJsImplTest() {
         super(scriptLocation);
     }
-    @Spy
-    TranslateClientImpl translateClient;
+    private TranslateClientImpl translateClient;
+    private SolutionClient solutionClient;
 
     @Before
     public void beforeEach()
@@ -48,8 +50,11 @@ public class TranslateClientJsImplTest extends JsTestBase {
         PowerMockito.mockStatic(RedisClientHolder.class);
         PowerMockito.when(RedisClientHolder.getInstance(vertx))
                 .thenReturn(redisClient);
-//        translateClient = (TranslateClientImpl) Mockito.spy(dnpContext.translate());
-//        Whitebox.setInternalState(translateClient, "redisClient", redisClient);
+        solutionClient = PowerMockito.mock(SolutionClient.class);
+        when(solutionClient.id()).thenReturn("xyz");
+        translateClient = new TranslateClientImpl(dnpContextBuilder, this.solutionClient);
+        Whitebox.setInternalState(translateClient, "redisClient", redisClient);
+        Whitebox.setInternalState(dnpContextJs, "translateClient", translateClient);
     }
 
     @Test
@@ -59,12 +64,11 @@ public class TranslateClientJsImplTest extends JsTestBase {
         String v1 = "hello apt";
         String v2 = "buye apt";
         Single<Map<String, String>> allKeysAndValues =
-                Single.fromCallable(() -> Map.of("xyz.foo." + k1 + ".en-US", v1, "xyz.foo." + k2 + ".en-US", v2));
+                Single.fromCallable(() -> Map.of("xyz.foo." + k1 , v1, "xyz.foo." + k2, v2));
         doReturn(allKeysAndValues)
                 .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
         final String message = "getValue";
         HelloRequest request = new HelloRequest(message);
-        System.out.println(dnpContextJs.translate().translate("dd"));
 
         final String funcName = "testBasicTranslateOperations";
         JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
@@ -73,6 +77,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
                 .doOnSuccess(res -> JsonObject.fromJson(res)
                         .onSuccess((Consumer<JsonObject>) System.out::println)
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
+                .doOnError(Throwable::printStackTrace)
                 .test()
                 .assertNoErrors();
     }

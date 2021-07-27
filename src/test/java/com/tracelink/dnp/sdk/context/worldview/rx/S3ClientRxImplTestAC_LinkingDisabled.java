@@ -164,7 +164,8 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
         metadata.put("ownerId", "wrong-owner-id");
 
         PowerMockito.doReturn(Single.just(metadata))
-                .when((BaseS3Client)clientUnderTest, "getObjectMetadata", any(S3TypeEnum.class), Mockito.anyString(), Mockito.nullable(String.class));
+                .when((BaseS3Client)clientUnderTest, "getObjectMetadata", any(S3TypeEnum.class),
+                        Mockito.anyString(), Mockito.nullable(String.class));
 
         TestResult testResult2 = getModeledObject(clientUnderTest, testKey);
         Assert.assertTrue(testResult2.getEmpty());

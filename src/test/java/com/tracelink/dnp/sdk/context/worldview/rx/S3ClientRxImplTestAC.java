@@ -56,6 +56,7 @@ import java.util.Set;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.isNull;
 
 /**
  * Tests for the S3ClientImpl class with Access Controls enabled
@@ -211,10 +212,10 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
 
         PowerMockito.doAnswer(invocation -> Single.just(false))
                 .when((BaseS3Client) clientUnderTest2, "hasAccess",
-                        any(S3TypeEnum.class), anyString(), anyBoolean());
+                        any(S3TypeEnum.class), anyString(), anyString(), anyBoolean());
         PowerMockito.doAnswer(invocation -> Single.just(false))
                 .when((BaseS3Client) clientUnderTest2, "hasAccess",
-                        any(S3TypeEnum.class), anyString(), anyString(), anyBoolean());
+                        any(S3TypeEnum.class), anyString(), isNull(), anyBoolean());
 
         PowerMockito.doAnswer(invocation -> {
             TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();

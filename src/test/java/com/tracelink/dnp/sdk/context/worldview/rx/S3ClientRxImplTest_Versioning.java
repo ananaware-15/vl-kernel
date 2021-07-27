@@ -814,7 +814,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
     }
 
     @Test
-    public void testLargeGetModeledObjectLoadedFromS3() throws Exception {
+    public void testGetLargeModeledObjectLoadedFromS3() throws Exception {
 
         // Set the max size to a very small size
         moduleContext.getConfigMap().put("cacheMaxValueSize", 100);
@@ -826,7 +826,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
         mockGetLatestCustomizationFromRedis(s3ClientRxLargeObjectUnderTest, schemas);
 
         // add a test modeled json object
-        String testKey = "testLargeGetModeledObjectLoadedFromS3";
+        String testKey = "testGetLargeModeledObjectLoadedFromS3";
         JsonObject jsonObject = getTestModeledObject();
 
         s3ClientRxLargeObjectUnderTest.putModeledObject(S3TypeEnum.VERSIONED, testKey, jsonObject, S3Options.builder().build())

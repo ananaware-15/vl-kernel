@@ -18,7 +18,7 @@ import com.google.common.base.Strings;
  */
 public class TLSystemUtils {
     public static final String LOCALHOST = "127.0.0.1:9092";
-    public static final String REGION = "region";
+    public static final String REGION = "REGION";
     public static final String DEFAULT_REGION = "us-east-1";
     public static final String KAFKA_CLUSTER_NAME = "KAFKA_CLUSTER_NAME";
 

@@ -12,7 +12,6 @@ import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.cache.js.InstanceCacheClientJS;
 import com.tracelink.dnp.sdk.context.configuration.js.ConfigurationClientJs;
-import com.tracelink.dnp.sdk.context.headers.js.HeadersJs;
 import com.tracelink.dnp.sdk.context.localization.js.LocalizationHelperJs;
 import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
 import com.tracelink.dnp.sdk.context.metric.js.MetricClientJs;
@@ -61,7 +60,7 @@ public class DnpContextJs implements TLContext {
         this.jsJava = new JsJava();
         this.jsWrapper = new JsWrapper();
         this.configuration = new ConfigurationClientJs(delegate.configuration(), jsWrapper);
-        this.headers = new HeadersJs(delegate.headers(), jsWrapper);
+        this.headers = delegate.headers();
         this.instanceCacheClient = new InstanceCacheClientJS(delegate.instanceCache());
         this.logger = new ContextLoggerJs(delegate.log());
         this.metricClient = new MetricClientJs(moduleContext, jsWrapper);

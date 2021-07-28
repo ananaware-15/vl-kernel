@@ -8,7 +8,6 @@ import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.headers.membership.accessrole.AccessRoleImpl;
 import com.tracelink.dnp.sdk.models.TLCollectionImpl;
-import com.tracelink.dnp.sdk.utils.JsWrapper;
 import org.graalvm.polyglot.HostAccess;
 
 import java.util.ArrayList;
@@ -41,24 +40,6 @@ public class ApplicationMembershipImpl implements ApplicationMembership {
                 .withApplicationOwnerNetworkNodeId(authzAppMembership.getApplicationOwnerNetworkNodeId())
                 .withRoles(authzAppMembership.getRoles()
                         .stream().map(AccessRoleImpl::from).collect(Collectors.toList()));
-    }
-
-    /**
-     * Create a new ApplicationMembership from an existing but with a TLCollection that uses a JS wrapper.
-     *
-     * @param source    - Source membership
-     * @param jsWrapper - JS wrapper
-     * @return New ApplicationMembership
-     */
-    public static ApplicationMembership from(ApplicationMembership source, JsWrapper jsWrapper) {
-        TLCollectionImpl<AccessRole> roles = (TLCollectionImpl<AccessRole>) source.roles();
-        return new ApplicationMembershipImpl()
-                .withId(source.id())
-                .withServiceId(source.serviceId())
-                .withNetworkNodeId(source.networkNodeId())
-                .withApplicationName(source.applicationName())
-                .withApplicationOwnerNetworkNodeId(source.applicationOwnerNetworkNodeId())
-                .withRoles(new TLCollectionImpl<>(roles, jsWrapper));
     }
 
     @Override

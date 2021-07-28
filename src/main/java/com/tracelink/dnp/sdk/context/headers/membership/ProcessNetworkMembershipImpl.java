@@ -1,13 +1,12 @@
 package com.tracelink.dnp.sdk.context.headers.membership;
 
-import com.tracelink.dnp.api.context.headers.membership.accessrole.AccessRole;
 import com.tracelink.dnp.api.context.headers.membership.ProcessNetworkMembership;
+import com.tracelink.dnp.api.context.headers.membership.accessrole.AccessRole;
 import com.tracelink.dnp.api.util.TLCollection;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.headers.membership.accessrole.AccessRoleImpl;
-import com.tracelink.dnp.sdk.utils.JsWrapper;
 import com.tracelink.dnp.sdk.models.TLCollectionImpl;
 import org.graalvm.polyglot.HostAccess;
 
@@ -41,24 +40,6 @@ public class ProcessNetworkMembershipImpl implements ProcessNetworkMembership {
                 .withProcessNetworkOwnerNetworkNodeId(authzPnMembership.getProcessNetworkOwnerNetworkNodeId())
                 .withRoles(authzPnMembership.getRoles()
                         .stream().map(AccessRoleImpl::from).collect(Collectors.toList()));
-    }
-
-    /**
-     * Create a new ApplicationMembership from an existing but with a TLCollection that uses a JS wrapper.
-     *
-     * @param source    - Source membership
-     * @param jsWrapper - JS wrapper
-     * @return New ProcessNetworkMembership
-     */
-    public static ProcessNetworkMembership from(ProcessNetworkMembership source, JsWrapper jsWrapper) {
-        TLCollectionImpl<AccessRole> roles = (TLCollectionImpl<AccessRole>) source.roles();
-        return new ProcessNetworkMembershipImpl()
-                .withId(source.id())
-                .withProcessNetworkId(source.processNetworkId())
-                .withProcessNetworkName(source.processNetworkName())
-                .withNetworkNodeId(source.networkNodeId())
-                .withProcessNetworkOwnerNetworkNodeId(source.processNetworkOwnerNetworkNodeId())
-                .withRoles(new TLCollectionImpl<>(roles, jsWrapper));
     }
 
     @Override

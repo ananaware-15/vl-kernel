@@ -57,26 +57,26 @@ import static org.testcontainers.containers.localstack.LocalStackContainer.Servi
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*",
         "javax.management.*", "javax.net.ssl.*", "javax.crypto.*"})
 @PrepareForTest({Schedulers.class})
-@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
+//@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 public class S3ClientTestBaseAC {
 
-    static DockerImageName localstackImage = DockerImageName.parse("localstack/localstack:0.12.0");
-
-    // comment the below if running localstack container locally to run unit tests locally
-    @ClassRule
-    public static LocalStackContainer localstack = new LocalStackContainer(localstackImage)
-            .withServices(S3);
-
-    private static URI awsEndpointOverride;
-    private static String awsRegion;
-    private static String accessKey;
-    private static String secretKey;
+//    static DockerImageName localstackImage = DockerImageName.parse("localstack/localstack:0.12.0");
+//
+//    // comment the below if running localstack container locally to run unit tests locally
+//    @ClassRule
+//    public static LocalStackContainer localstack = new LocalStackContainer(localstackImage)
+//            .withServices(S3);
+//
+//    private static URI awsEndpointOverride;
+//    private static String awsRegion;
+//    private static String accessKey;
+//    private static String secretKey;
 
     // uncomment the below if running localstack container locally
-//    private static URI awsEndpointOverride = URI.create("http://localhost:4566");
-//    private static String awsRegion = "us-east-1";
-//    private static String accessKey = "test";
-//    private static String secretKey = "test";
+    private static URI awsEndpointOverride = URI.create("http://localhost:4566");
+    private static String awsRegion = "us-east-1";
+    private static String accessKey = "test";
+    private static String secretKey = "test";
 
     //these are used by each s3 client
     public static ModuleContext moduleContext;
@@ -122,10 +122,10 @@ public class S3ClientTestBaseAC {
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
 
-        awsEndpointOverride = localstack.getEndpointOverride(S3);
-        awsRegion = localstack.getRegion();
-        accessKey = localstack.getAccessKey();
-        secretKey = localstack.getSecretKey();
+//        awsEndpointOverride = localstack.getEndpointOverride(S3);
+//        awsRegion = localstack.getRegion();
+//        accessKey = localstack.getAccessKey();
+//        secretKey = localstack.getSecretKey();
 
         AwsCredentialsProvider awsCredsProvider = StaticCredentialsProvider.create(AwsBasicCredentials.create(
                 accessKey, secretKey

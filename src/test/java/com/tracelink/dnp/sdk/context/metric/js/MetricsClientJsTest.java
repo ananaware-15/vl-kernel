@@ -46,7 +46,6 @@ import static org.junit.Assert.assertThat;
 public class MetricsClientJsTest extends JsTestBase {
     private static final String SCRIPT_LOCATION = "src/test/resources/js/context/metrics/metricsClientTest.js";
 
-    private ContextLogger childLogger;
     private JsTestEntity jsEntity;
 
 
@@ -58,7 +57,7 @@ public class MetricsClientJsTest extends JsTestBase {
     public void beforeEach() throws Exception {
         super.beforeEach();
 
-        childLogger = PowerMockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
+        ContextLogger childLogger = PowerMockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
         PowerMockito.when(contextLogger.createChildLogger()).thenReturn(childLogger);
 
         jsEntity = createEntity();

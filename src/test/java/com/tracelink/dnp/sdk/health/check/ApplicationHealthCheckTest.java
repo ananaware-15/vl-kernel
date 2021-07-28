@@ -2,6 +2,8 @@ package com.tracelink.dnp.sdk.health.check;
 
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
+import com.tracelink.dnp.sdk.health.liveness.LivenessStatus;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.Handler;
@@ -74,6 +76,10 @@ public class ApplicationHealthCheckTest {
         String actualBadHealthCheckHealthStatusSingle = ApplicationHealthCheck.getHealthCheckStatus(badHealthCheck.id);
         assertEquals(expectedBadHealthCheckHealthStatus.toString(), actualBadHealthCheckHealthStatusSingle);
 
+        LivenessStatus livenessStatus = LivenessManager.getInstance().getLivenessStatus();
+        assertFalse(livenessStatus.getIsAlive());
+        assertEquals(badHealthCheck.getFailureReason(), livenessStatus.getReasonCode());
+
         HealthCheck<?> goodHealthCheck = createHealthCheck(vertx, true, TldbHealthCheck.NAME);
         ApplicationHealthCheck.register(goodHealthCheck);
 
@@ -144,7 +150,8 @@ public class ApplicationHealthCheckTest {
                 .withName(name)
                 .withVertx(vertx)
                 .withLogger(logger)
-                .withMillisecondsFrequency(updateFrequency);
+                .withMillisecondsFrequency(updateFrequency)
+                .withLivenessNotificationFailCount(10);
         return new HealthCheck<Boolean>(configs) {
             private final boolean isGood = goodOne;
 

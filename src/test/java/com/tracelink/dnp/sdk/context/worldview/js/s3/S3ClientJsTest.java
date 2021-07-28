@@ -664,7 +664,12 @@ public class S3ClientJsTest extends JsTestBase {
         JsS3PresignedToGetRequest request = (JsS3PresignedToGetRequest) new JsS3PresignedToGetRequest()
                 .withS3Type("DYNAMIC")
                 .withKeyRelative("testObject")
-                .withSignatureValidityInMins(10);
+                .withSignatureValidityInMins(10)
+                .withUrlParams(
+                        new JsS3PresignedUrlParams()
+                                .withContentDisposition("contentDisposition")
+                                .withContentType("contentType")
+                );
 
         String mockPresignedUrl = "mock-presigned-url-to-get-object";
         PowerMockito.when(s3Client.generatePresignedUrl(any())).thenAnswer(inv -> {

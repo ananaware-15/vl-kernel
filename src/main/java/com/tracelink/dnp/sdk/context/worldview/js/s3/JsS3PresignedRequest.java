@@ -15,7 +15,7 @@ public class JsS3PresignedRequest {
     protected String s3Type;
     protected String keyRelative;
     protected int signatureValidityInMins;
-    protected S3PresignedUrlParams urlParams;
+    protected JsS3PresignedUrlParams urlParams;
 
     /**
      * @param json the json to be converted.
@@ -64,15 +64,15 @@ public class JsS3PresignedRequest {
         return this;
     }
 
-    @JsProperty(type = GenericTLObject.class,
+    @JsProperty(type = JsS3PresignedUrlParams.class,
             name = "urlParams",
             description = "The urlParams")
     @JsonProperty("urlParams")
-    public S3PresignedUrlParams getUrlParams() {
+    public JsS3PresignedUrlParams getUrlParams() {
         return urlParams;
     }
 
-    public JsS3PresignedRequest withUrlParams(S3PresignedUrlParams urlParams) {
+    public JsS3PresignedRequest withUrlParams(JsS3PresignedUrlParams urlParams) {
         this.urlParams = urlParams;
         return this;
     }

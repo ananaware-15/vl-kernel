@@ -2,9 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview.js.s3;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedRequest;
-import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedUrlParams;
 import com.tracelink.dnp.sdk.annotations.js.JsProperty;
-import com.tracelink.dnp.sdk.models.GenericTLObject;
 import io.vertx.core.json.JsonObject;
 
 import java.util.Optional;

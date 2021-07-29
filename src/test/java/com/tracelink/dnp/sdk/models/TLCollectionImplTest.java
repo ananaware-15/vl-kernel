@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.models;
 
+import com.google.common.collect.Lists;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.headers.membership.accessrole.Permission;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -100,6 +101,29 @@ public class TLCollectionImplTest extends JsTestBase {
                 .doOnError(Throwable::printStackTrace)
                 .test()
                 .assertNoErrors();
+    }
+
+    @Test
+    public void testJava() {
+        List<String> perms = Lists.newArrayList();
+
+        for (var membership : dnpContext.headers().event().applicationMemberships()) {
+            for (var role : membership.roles()) {
+                for (var permission : role.permissions()) {
+                    perms.add(permission.displayName());
+                }
+            }
+        }
+
+        for (var membership : dnpContext.headers().event().processNetworkMemberships()) {
+            for (var role : membership.roles()) {
+                for (var permission : role.permissions()) {
+                    perms.add(permission.displayName());
+                }
+            }
+        }
+
+        assertThat(perms, is(permissions));
     }
 
     private String createEvent(String testName) {

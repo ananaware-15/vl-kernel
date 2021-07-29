@@ -536,7 +536,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     contextLogger.error("Error in putModeledObject: {}", e.getMessage(), e);
                     return Single.error(e);
                 });
-        return wrapInMetricsSingle(action, S3MetricsEnum.PUT_MODELED_OBJECT);
+
+        return wrapInMetricsSingle(action, S3MetricsEnum.PUT_MODELED_OBJECT, getCacheKey(s3TypeEnum,
+                keyRelative, LATEST_VERSION_GUID));
     }
 
     /**

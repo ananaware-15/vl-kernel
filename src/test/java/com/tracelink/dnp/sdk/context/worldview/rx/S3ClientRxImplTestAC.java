@@ -212,10 +212,7 @@ public class S3ClientRxImplTestAC extends S3ClientTestBaseAC {
 
         PowerMockito.doAnswer(invocation -> Single.just(false))
                 .when((BaseS3Client) clientUnderTest2, "hasAccess",
-                        any(S3TypeEnum.class), anyString(), anyString(), anyBoolean());
-        PowerMockito.doAnswer(invocation -> Single.just(false))
-                .when((BaseS3Client) clientUnderTest2, "hasAccess",
-                        any(S3TypeEnum.class), anyString(), isNull(), anyBoolean());
+                        any(S3TypeEnum.class), anyString(), Mockito.nullable(String.class), anyBoolean());
 
         PowerMockito.doAnswer(invocation -> {
             TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();

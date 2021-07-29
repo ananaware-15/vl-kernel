@@ -13,7 +13,6 @@ import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.metric.js.MetricClientJs;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
@@ -714,7 +713,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
     }
 
     @Test
-    public void testPutAndGetModeledObjectNoVersionIdWithCache() throws Exception {
+    public void testPutAndGetModeledObjectNoVersionIdWithCache() {
 
         // add a test modeled json object
         String testKey = "testPutAndGetModeledObjectNoVersionIdWithCache";
@@ -747,8 +746,12 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                 .test().awaitCount(1).assertNoErrors();
     }
 
+    /**
+     * Test loading data from cache. When data is loading from the cache and test mode is set,
+     * The first digit of the timestamp is changed from `1` to `2`
+     */
     @Test
-    public void testPutAndUpdateAndGetModeledObjectWithCache() throws Exception {
+    public void testPutAndUpdateAndGetModeledObjectWithCache() {
 
         // add a test modeled json object
         String testKey = "testPutAndUpdateAndGetModeledObjectWithCache";
@@ -815,6 +818,9 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                 .test().awaitCount(1).assertNoErrors();
     }
 
+    /**
+     * When the key is larger than the key max size, the object is loaded directly from s3
+     */
     @Test
     public void testObjectWithLargeKeyLoadedFromS3() {
 
@@ -846,6 +852,9 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
                 .test().awaitCount(1).assertNoErrors();
     }
 
+    /**
+     * When the object is larger than the value max size, the object is loaded directly from s3
+     */
     @Test
     public void testGetLargeModeledObjectLoadedFromS3() throws Exception {
 
@@ -887,7 +896,7 @@ public class S3ClientRxImplTest_Versioning extends S3ClientTestBase {
     }
 
     @Test
-    public void testGetModeledObjectNotFoundWithCache() throws Exception {
+    public void testGetModeledObjectNotFoundWithCache() {
 
         // add a test modeled json object
         String testKey = "testPutAndUpdateAndGetModeledObjectNotFoundWithCache";

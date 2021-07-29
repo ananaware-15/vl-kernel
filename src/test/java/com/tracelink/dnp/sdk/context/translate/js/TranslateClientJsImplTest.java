@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.translate.js;
 
 import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
@@ -22,9 +23,11 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
+import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -62,9 +65,45 @@ public class TranslateClientJsImplTest extends JsTestBase {
         String k1 = "i8n.apt.hello.i8n";
         String k2 = "i8n.apt.bye.i8n";
         String v1 = "hello apt";
-        String v2 = "buye apt";
+        String v2 = "bye apt";
+
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = new LocalizedValueTypeDefinition()
+                .withRequestIdentifier("")
+                .withIsDefault(true)
+                .withValue("hello apt")
+                .withLanguage("en-US")
+                .withIsRef(false);
+
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv2 = new LocalizedValueTypeDefinition()
+                .withRequestIdentifier("")
+                .withIsDefault(true)
+                .withValue("Hallo apt")
+                .withLanguage("de")
+                .withIsRef(false);
+
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv3 = new LocalizedValueTypeDefinition()
+                .withRequestIdentifier("")
+                .withIsDefault(true)
+                .withValue("bye apt")
+                .withLanguage("en-US")
+                .withIsRef(false);
+
+        LocalizedValueTypeDefinition localizedValueTypeDefinitionv4 = new LocalizedValueTypeDefinition()
+                .withRequestIdentifier("")
+                .withIsDefault(true)
+                .withValue("Tschüss apt")
+                .withLanguage("de")
+                .withIsRef(false);
+        List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List.of(localizedValueTypeDefinitionv1,
+                localizedValueTypeDefinitionv2);
+
+
+        List<LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv2 = List.of(localizedValueTypeDefinitionv3,
+                localizedValueTypeDefinitionv4);
         Single<Map<String, String>> allKeysAndValues =
-                Single.fromCallable(() -> Map.of("xyz.foo." + k1 , v1, "xyz.foo." + k2, v2));
+                Single.fromCallable(() -> Map.of("xyz.foo." + k1, io.vertx.core.json.Json.encode(localizedValueTypeDefinitionsv1), "xyz" +
+                                ".foo." + k2,
+                        io.vertx.core.json.Json.encode(localizedValueTypeDefinitionsv2)));
         doReturn(allKeysAndValues)
                 .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
         final String message = "getValue";
@@ -75,7 +114,10 @@ public class TranslateClientJsImplTest extends JsTestBase {
 
         asyncExecute(request, jsEntity)
                 .doOnSuccess(res -> JsonObject.fromJson(res)
-                        .onSuccess((Consumer<JsonObject>) System.out::println)
+                        .onSuccess(x -> {
+                            assertEquals(x.getString(k1), v1);
+                            assertEquals(x.getString(k2), v2);
+                        })
                         .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
                 .doOnError(Throwable::printStackTrace)
                 .test()

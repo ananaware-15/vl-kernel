@@ -23,9 +23,11 @@ import org.graalvm.polyglot.HostAccess;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 public class TranslateClientImpl implements TranslateClient {
@@ -62,32 +64,37 @@ public class TranslateClientImpl implements TranslateClient {
             returnType = @JsReturnType(type = Map.class, description = "Map of keys, translated values"))
     @HostAccess.Export
     public Map<String, String> translate(String... keys) {
-        return applyTranslation(keys);
+        return applyTranslation(keys, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Collections.emptyMap());
     }
 
     @Override
     @HostAccess.Export
     public Map<String, String> translate(Map<String, Object> payload, String... keys) {
-        return applyTranslationWithSubstitution(keys, payload);
+        return applyTranslation(keys, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                payload);
     }
 
     @Override
     @HostAccess.Export
     public Map<String, String> translate(String language, String locale, String... keys) {
-        return null;
+        return applyTranslation(keys, Optional.empty(), Optional.ofNullable(language),
+                Optional.empty(), Optional.ofNullable(locale), Collections.emptyMap());
     }
 
     @Override
     @HostAccess.Export
     public Map<String, String> translate(String language, String locale, Map<String, Object> payload, String... keys) {
-        return null;
+        return applyTranslation(keys, Optional.empty(), Optional.ofNullable(language),
+                Optional.empty(), Optional.ofNullable(locale), payload);
     }
 
     @Override
     @HostAccess.Export
     public Map<String, String> translate(String solutionId, String applicationName, String language, String locale,
                                          String... keys) {
-        return null;
+        return applyTranslation(keys, Optional.ofNullable(applicationName), Optional.ofNullable(language),
+                Optional.ofNullable(solutionId), Optional.ofNullable(locale), Collections.emptyMap());
     }
 
 
@@ -95,26 +102,35 @@ public class TranslateClientImpl implements TranslateClient {
     @HostAccess.Export
     public Map<String, String> translate(String solutionId, String applicationName, String language, String locale,
                                          Map<String, Object> payload, String... keys) {
-        return null;
+        return applyTranslation(keys, Optional.ofNullable(applicationName), Optional.ofNullable(language),
+                Optional.ofNullable(solutionId), Optional.ofNullable(locale), payload);
     }
 
-    private Map<String, String> applyTranslation(String[] keys) {
+    private Map<String, String> applyTranslation(String[] keys, Optional<String> appName, Optional<String> lang,
+                                                 Optional<String> solId, Optional<String> local,
+                                                 Map<String, Object> payload) {
         Map<String, String> resourceKeyValueMap = getResourceValuesFromRedis(List.of(keys));
-        String applicationName = headerV2.getContext().getAppName();
-        String language = headerV2.getLocalizationCode();
-        String solutionId = solutionClient.id();
-        return Try.ofNullable(getTranslations(keys, resourceKeyValueMap, applicationName, language, solutionId))
+        String applicationName = appName.isEmpty() ? headerV2.getContext().getAppName() : appName.get();
+        String language = lang.isEmpty() ? headerV2.getLocalizationCode() : lang.get();
+        String locale = lang.isEmpty() ? headerV2.getContext().getAuthzToken() : lang.get();
+        String solutionId = solId.isEmpty() ? solutionClient.id() : solId.get();
+        return Try
+                .ofNullable(getTranslations(keys, resourceKeyValueMap, applicationName, language, solutionId, payload))
                 .getOrElseGet(ign -> new HashMap<>());
     }
 
     private Map<String, String> getTranslations(String[] keys, Map<String, String> resourceKeyValueMap,
-                                                String applicationName, String language, String solutionId) {
+                                                String applicationName, String language, String solutionId,
+                                                Map<String, Object> payload) {
         return Arrays.stream(keys)
                 .map(key -> {
                     String redisKey = StringUtils.join(solutionId, DELIMITER, applicationName, DELIMITER, key);
                     String translatedValue = resourceKeyValueMap.containsKey(redisKey)
                             ? resolveRedisTranslation(resourceKeyValueMap.get(redisKey), key, language)
                             : logWarningReturnKey(key);
+                    if (!payload.isEmpty()) {
+                        translatedValue = payloadSubstitution(translatedValue, payload);
+                    }
                     return Pair.of(key, translatedValue);
                 }).collect(Collectors.toMap(Pair::getKey, Pair::getValue));
     }
@@ -125,14 +141,15 @@ public class TranslateClientImpl implements TranslateClient {
     }
 
     private String resolveRedisTranslation(String encodedResourceValue, String key, String language) {
-        return Json.decodeValue(encodedResourceValue,
-                TypeReferences.LIST_STRING)
+        return Json.decodeValue(encodedResourceValue, TypeReferences.LIST_OBJECT)
                 .onFailure(err -> logger.error("Error while decoding value to LocalizedValueTypeDefinition", err))
                 .getOrElseGet(ign -> new ArrayList<>())
                 .stream()
-                .map(value -> Json.decodeValue(value, LocalizedValueTypeDefinition.class)
-                        .onFailure(err -> logger.error("Error while decoding value to LocalizedValueTypeDefinition",
-                                err))
+                .map(localizedValue -> Json.encode(localizedValue)
+                        .flatMap(localizedValTypeDef -> Json.decodeValue(localizedValTypeDef,
+                                LocalizedValueTypeDefinition.class)
+                                .onFailure(err -> logger
+                                        .error("Error while decoding value to LocalizedValueTypeDefinition", err)))
                         .getOrElseGet(err -> new LocalizedValueTypeDefinition()))
                 .filter(localizedValueTypeDefinition -> localizedValueTypeDefinition.getLanguage().equals(language))
                 .map(LocalizedValueTypeDefinition::getValue)
@@ -144,20 +161,6 @@ public class TranslateClientImpl implements TranslateClient {
                 });
     }
 
-
-    private Map<String, String> applyTranslationWithSubstitution(String[] keys,
-                                                                 Map<String, Object> payload) {
-        Map<String, String> resourceKeyValueMap = getResourceValuesFromRedis(List.of(keys));
-        String applicationName = headerV2.getContext().getAppName();
-        String language = headerV2.getLocalizationCode();
-        String solutionId = solutionClient.id();
-        return Arrays.stream(keys)
-                .map(key -> {
-                    String redisKey = StringUtils.join(solutionId, ".", applicationName, ".", key, ".",
-                            language);
-                    return Pair.of(key, payloadSubstitution(resourceKeyValueMap.get(redisKey), payload));
-                }).collect(Collectors.toMap(Pair::getKey, Pair::getValue));
-    }
 
     private String payloadSubstitution(String value, Map<String, Object> payload) {
         Handlebars handleBars = new Handlebars();

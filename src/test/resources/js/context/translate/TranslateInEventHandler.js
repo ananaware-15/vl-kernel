@@ -12,14 +12,7 @@ function testBasicTranslateOperations(context, event) {
     console.log('** Performing Translation: ');
     keys = [k1, k2];
     const translationResult = context.translate().translate(keys);
-    v1 = translationResult.get(k1)
-    v2 = translationResult.get(k2)
-    console.log('* v1 * ' + v1)
-    console.log('* v2 * ' + v2)
-    return {
-        'k1': translationResult.get(k1),
-        'k2': translationResult.get(k2),
-        'endingSize': translationResult.size
-    };
+    console.log('* translationResult * ' + translationResult)
+    return translationResult;
 }
 

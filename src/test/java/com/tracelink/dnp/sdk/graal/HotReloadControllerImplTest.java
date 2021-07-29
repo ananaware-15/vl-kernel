@@ -1,0 +1,167 @@
+package com.tracelink.dnp.sdk.graal;
+
+import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
+import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
+import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
+import com.tracelink.dnp.sdk.utils.TestUtils;
+import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Completable;
+import io.reactivex.schedulers.Schedulers;
+import org.apache.commons.io.FileUtils;
+import org.apache.commons.lang3.RandomUtils;
+import org.junit.After;
+import org.junit.AfterClass;
+import org.junit.Before;
+import org.junit.BeforeClass;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
+import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Collections;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
+
+import static org.hamcrest.Matchers.is;
+import static org.junit.Assert.assertThat;
+
+@RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
+@PrepareForTest({Schedulers.class})
+public class HotReloadControllerImplTest {
+
+    private static final String TARGET_DIRECTORY = Path.of("target/unit-test/FileMonitorTest").toAbsolutePath().toString();
+    private static final Path SCRIPT_LOCATION = Path.of("src/test/resources/js/context/configuration/configClientTest.js");
+    private static final int ENTITY_COUNT = 3;
+    private static final String FILENAME_FORMAT = "my-file-%d.js";
+    private static final VerticleMessenger MESSENGER = new VerticleMessenger();
+
+    private final AtomicInteger onChangeCount = new AtomicInteger();
+    private final AtomicInteger noopCount = new AtomicInteger();
+    private HotReloadControllerImpl controller;
+
+    @BeforeClass
+    public static void beforeAll() throws IOException {
+        Files.createDirectories(Path.of(TARGET_DIRECTORY));
+    }
+
+    @AfterClass
+    public static void afterAll() {
+        FileUtils.deleteQuietly(new File(TARGET_DIRECTORY));
+    }
+
+    @Before
+    public void beforeEach() {
+        TestUtils.setupThreading();
+        onChangeCount.set(0);
+        noopCount.set(0);
+
+        JsEntitySet jsEntities = new JsEntitySet();
+        IntStream.range(0, ENTITY_COUNT)
+                .mapToObj(i -> createEntity(String.format(FILENAME_FORMAT, i)))
+                .forEach(jsEntities::add);
+
+        controller = HotReloadControllerImpl.builder()
+                .withContext(PowerMockito.mock(DnpContextJs.class))
+                .withJsEntities(jsEntities)
+                .withMessenger(MESSENGER)
+                .withRootDirectory(TARGET_DIRECTORY)
+                .withPoolSupplier((str) -> null)
+                .build()
+                .get();
+    }
+
+    @After
+    public void afterEach() {
+        controller.shutdown();
+    }
+
+    @Test
+    public void testWriteFile() throws Exception {
+        String relativeName = String.format("path/to/file/" + FILENAME_FORMAT, ENTITY_COUNT + 1);
+        String contents = Files.readString(SCRIPT_LOCATION);
+
+        // Write file
+        controller.writeFile(relativeName, contents, false)
+                .test()
+                .assertNoErrors();
+
+        // Read it back
+        String read = Files.readString(Path.of(TARGET_DIRECTORY, relativeName));
+        assertThat(read, is(contents));
+    }
+
+    @Test
+    public void testWriteFileInvalidName() {
+        // Don't allow paths that try to escape root directory
+        String relativeName = "../../myFileName.js";
+        String contents = "file contents";
+
+        controller.writeFile(relativeName, contents, false)
+                .test()
+                .assertError(BadRequestException.class)
+                .assertError(ex -> ex.getMessage().equals("File not found [" + relativeName + "]"));
+
+        // Don't allow non-JavaScript files to be overwritten
+        controller.writeFile("myFileName.class", contents, false)
+                .test()
+                .assertError(BadRequestException.class)
+                .assertError(ex -> ex.getMessage().equals("File type not supported [.class]"));
+    }
+
+    @Test
+    public void testOnFileChange() {
+        int filenum = RandomUtils.nextInt(0, ENTITY_COUNT);
+        String filename = String.format(FILENAME_FORMAT, filenum);
+
+        MESSENGER.publish(VerticleTopic.FILE_CONTENTS_CHANGE, new JsonObject().put("filename", filename));
+        assertThat(onChangeCount.get(), is(ENTITY_COUNT));
+        assertThat(noopCount.get(), is(1));
+    }
+
+    private JsEntity createEntity(String name) {
+        return new HotReloadControllerJsEntity(name, onChangeCount, noopCount);
+    }
+
+    private static class HotReloadControllerJsEntity extends JsEntity {
+
+        private final AtomicInteger onChangeCount;
+        private final AtomicInteger noopCount;
+
+        HotReloadControllerJsEntity(String name, AtomicInteger onChangeCount, AtomicInteger noopCount) {
+            super(name, Collections.emptyList());
+            this.name = name;
+            this.onChangeCount = onChangeCount;
+            this.noopCount = noopCount;
+        }
+
+        @Override
+        public boolean onFileChange(String name) {
+            onChangeCount.incrementAndGet();
+            return name.equals(this.name);
+        }
+
+        @Override
+        public Completable performNOOP(GenericReferencedObjectPool<GraalContext> contextPool,
+                                       DnpContextJs dnpContextJs) {
+            noopCount.incrementAndGet();
+            return Completable.complete();
+        }
+
+        @Override
+        void reloadSourceFile() {
+            // Do nothing
+        }
+    }
+}

@@ -4,7 +4,6 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
-import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 
 import java.util.Optional;
@@ -21,8 +20,7 @@ public class TLAuthzTokenFactory {
      * Construct TLAuthzTokenFactory.
      */
     TLAuthzTokenFactory() {
-        PropertiesUtils propertiesUtils = new PropertiesUtils();
-        clientFactory = propertiesUtils.isLocal()
+        clientFactory = PropertiesUtils.isLocal()
                 ? new LocalAuthzTokenClientFactory()
                 : new RemoteAuthzTokenClientFactory();
     }

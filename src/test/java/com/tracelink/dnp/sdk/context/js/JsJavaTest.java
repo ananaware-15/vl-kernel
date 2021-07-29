@@ -25,7 +25,10 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import java.nio.ByteBuffer;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
-import static org.junit.Assert.assertTrue;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.notNullValue;
+import static org.junit.Assert.assertThat;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -33,16 +36,20 @@ import static org.junit.Assert.assertTrue;
 public class JsJavaTest extends JsTestBase {
 
     private ReferencedObject<GraalContext> contextRef;
+    private Vertx testVertx;
 
     @Before
     public void beforeEach() throws Exception {
         super.beforeEach();
 
         contextRef = ContextPoolHelper.borrowContext();
+        testVertx = Vertx.vertx();
     }
 
     @After
     public void afterEach() {
+        testVertx.close();
+
         if (contextRef != null) {
             contextRef.release();
             contextRef = null;
@@ -65,7 +72,6 @@ public class JsJavaTest extends JsTestBase {
                 .build();
 
         ContextLogger logger = Utils.createStartUpLogger(this.getClass(), moduleContext);
-        Vertx testVertx = Vertx.vertx();
 
         //adding custom Computation and IO thread pools so the "then" implementation of a promise can switch to an IO thread
         var vertxEventLoopScheduler = RxHelper.scheduler(testVertx.getDelegate());
@@ -75,7 +81,7 @@ public class JsJavaTest extends JsTestBase {
         JsJava jsJava = new JsJava();
         jsJava.init(context, moduleContext, logger);
 
-        String expectedValue = "Hello";
+        String expectedValue = "Hello this is only a test";
         ByteBuffer byteBuffer = ByteBuffer.wrap(expectedValue.getBytes());
         Value val = jsJava.toPromiseArrayBuffer(Single.just(byteBuffer));
 
@@ -87,12 +93,11 @@ public class JsJavaTest extends JsTestBase {
             return res.asString();
         };
 
-        Value thenResult = val.invokeMember("then", onResolve);
-        String thenResultString = thenResult.toString();
-        assertTrue(thenResultString.contains("Promise"));
-        assertTrue(thenResultString.contains("resolved"));
-        assertTrue(thenResultString.contains(expectedValue));
-
-        testVertx.close();
+        Value result = val.invokeMember("then", onResolve);
+        assertThat(result, is(notNullValue()));
+        String resultStr = result.toString();
+        assertThat(resultStr, containsString("Promise"));
+        assertThat(resultStr, containsString("resolved"));
+        assertThat(resultStr, containsString(expectedValue));
     }
 }

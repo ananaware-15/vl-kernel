@@ -7,9 +7,8 @@ import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.models.js.JsGeneric;
-import com.tracelink.dnp.sdk.utils.JsWrapper;
+import com.tracelink.dnp.sdk.models.js.JsIterableT;
 import org.graalvm.polyglot.HostAccess;
-import org.graalvm.polyglot.Value;
 
 import java.util.Iterator;
 import java.util.List;
@@ -20,24 +19,14 @@ import java.util.stream.Stream;
 
 @JsClass(displayName = "TLCollection",
         isGeneric = true,
+        extend = JsIterableT.class,
         description = "An ordered collection of items")
-public class TLCollectionImpl<T> implements TLCollection<T> {
+public class TLCollectionImpl<T> implements TLCollection<T>, Iterable<T> {
 
     private final List<T> source;
-    private final JsWrapper jsWrapper;
 
     public TLCollectionImpl(List<T> source) {
-        this(source, null);
-    }
-
-    public TLCollectionImpl(List<T> source, JsWrapper jsWrapper) {
         this.source = ImmutableList.copyOf(source);
-        this.jsWrapper = jsWrapper;
-    }
-
-    public TLCollectionImpl(TLCollectionImpl<T> sourceCollection, JsWrapper jsWrapper) {
-        this.source = sourceCollection.source;
-        this.jsWrapper = jsWrapper;
     }
 
     @JsFunction(description = "Get the collection size",
@@ -118,8 +107,8 @@ public class TLCollectionImpl<T> implements TLCollection<T> {
                     isArray = true,
                     description = "Collection as an array"))
     @HostAccess.Export
-    public Value toArray() {
-        return jsWrapper.wrapForJavaScript(source, false);
+    public List<T> toArray() {
+        return source;
     }
 
     @Override

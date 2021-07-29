@@ -9,6 +9,7 @@
 package com.tracelink.dnp.sdk.mpf.message;
 
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
@@ -150,13 +151,18 @@ public class MPFMessageControllerBuilder {
      * @return Built DNPContext stored in a Maybe
      */
     private Maybe<TLContext> buildTlContextMaybe(DnpContextBuilder.BuilderType type) {
-        var headers = MessageUtils.getHeadersFromMessage(messageInternal, moduleContext);
+        var headers = MessageUtils.getHeadersFromMessage(messageInternal,
+                moduleContext, messageProcessor.getName());
+        ContextLogger logger = createLoggerForHandler(headers,
+                messageProcessor.getClass().getSimpleName(),
+                moduleContext);
+        if (null != headers) {
+            logger.debug("Message Service and Type: " + headers.getEventName());
+        }
         return DnpContextBuilder.ofType(type)
                 .withConfig(moduleConfig)
                 .withHeader(headers)
-                .withLogger(createLoggerForHandler(headers,
-                        messageProcessor.getClass().getSimpleName(),
-                        moduleContext))
+                .withLogger(logger)
                 .withModuleContext(moduleContext)
                 .withVertx(vertx)
                 .withVaultKeyLoader(contextReqs.getVaultKeyLoader())

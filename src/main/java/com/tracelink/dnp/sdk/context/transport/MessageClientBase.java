@@ -162,7 +162,7 @@ public class MessageClientBase {
                 .flatMapCompletable(mi -> sendKafkaMessageWithTimer(mi, kafkaPublishTime, s3PublishTime))
                 .doOnComplete(() -> {
                     totalTime.set(System.currentTimeMillis() - totalTime.get());
-                    logger.info("publishFactBase Time in ms"
+                    logger.info("publishFact Time in ms"
                             + "[Total=" + totalTime
                             + ", Prep=" + preparationTime
                             + ", S3=" + s3PublishTime

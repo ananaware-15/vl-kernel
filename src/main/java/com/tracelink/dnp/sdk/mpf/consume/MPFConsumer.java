@@ -58,6 +58,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
@@ -297,17 +298,39 @@ public class MPFConsumer {
                 + messageWrapper.inputKafkaMessage.getS3ObjectId());
 
         return mpfs3Helper.getMPFMessageFromS3(messageWrapper.inputKafkaMessage, contextReqs)
+                .map(mw -> {
+                    contextLogger.info("retrieving message from s3 with object id: ");
+                    return mw;
+                })
                 .map(messageWrapper::withInputMessageInternal)
                 .onErrorResumeNext(err -> Single.just(messageWrapper.withThrowable(MPFErrorHandlingUtil
                         .createMPFInternalServerError("Fail to retrieve/decode MPFKafkaMessageInternal", err))));
     }
 
     private Completable processConsumerRecord(KafkaConsumerRecord<String, String> consumerRecord) {
+
+        // temporary time measurements
+        AtomicLong totalTime = new AtomicLong(System.currentTimeMillis());
+        AtomicLong preparationTime = new AtomicLong(System.currentTimeMillis());
+        AtomicLong s3retrieveTime = new AtomicLong(System.currentTimeMillis());
+        AtomicLong processTime = new AtomicLong(System.currentTimeMillis());
+
+
         return Try.ofNullable(consumerRecord.value())
                 .map(this::decodeInputKafkaMessage)
+                .map(mw -> {
+                    preparationTime.set(System.currentTimeMillis() - preparationTime.get());
+                    s3retrieveTime.set(System.currentTimeMillis());
+                    return mw;
+                })
                 .toSingle()
                 .observeOn(Schedulers.io())
                 .flatMap(this::retrieveS3Object)
+                .map(mw -> {
+                    s3retrieveTime.set(System.currentTimeMillis() - s3retrieveTime.get());
+                    processTime.set(System.currentTimeMillis());
+                    return mw;
+                })
                 .map(this::checkIfNeedToBeSkipped)
                 .flatMapCompletable(messageWrapper -> {
                     MessageInternal mpfMessageInternal = messageWrapper.inputMessageInternal;
@@ -317,10 +340,21 @@ public class MPFConsumer {
                         return commitToKafka();
                     } else {
                         mpfMessageInternal.getMpfHeaderInternal().setConsumedTime(getTimeNow());
-                        return processRecord(messageWrapper, consumerRecord);
+                        var x =  processRecord(messageWrapper, consumerRecord);
+                        processTime.set(System.currentTimeMillis() - processTime.get());
+                        return x;
                     }
                 })
-                .doOnComplete(() -> contextLogger.info("Successfully processed message"))
+                .doOnComplete(() -> {
+                    // contextLogger.info("Successfully processed message");
+                    totalTime.set(System.currentTimeMillis() - totalTime.get());
+                    contextLogger.info("Successfully processed message Time in ms"
+                            + "[Total=" + totalTime
+                            + ", Prep=" + preparationTime
+                            + ", S3=" + s3retrieveTime
+                            + ", process=" + processTime
+                            + " ]");
+                })
                 .onErrorResumeNext(err -> {
                     contextLogger.error("Fail to processed message");
                     // TODO For notification handlers, only retry those failed ones

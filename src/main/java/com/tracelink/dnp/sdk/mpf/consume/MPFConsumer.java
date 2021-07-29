@@ -525,7 +525,7 @@ public class MPFConsumer {
                 .builder()
                 .withTLMessageProcessor(messageProcessor)
                 .withMPFMessageInternal(messageInternal)
-                .withModuleContext(((DnpBaseMessageProcessor) messageProcessor).getModuleContext())
+                .withModuleContext(messageProcessor.getModuleContext())
                 .withVertx(vertx)
                 .withContextReqs(contextReqs)
                 .build();

@@ -720,14 +720,11 @@ public class TLDBWorkflowHelper {
                 .flatMapCompletable(response -> Completable.merge(response.getData()
                         .getCustomTransitionActionSnippets().stream().map(snippet -> Completable
                                 .fromSingle(context.javaScript().execute(snippet.getCodeSnippet(), "triggerTransition",
-                                        context, transition)
-                                        .onErrorResumeNext(err -> {
-                                            context.log().info("TESTING: Hit the error: " + err);
-                                            return Single.error(new ValidationException("The event saved changes to "
-                                                    + "your object and transitioned, but "
-                                                    + "post-transition events failed: " + err));
-                                        })))
+                                        context, transition)))
                         .collect(Collectors.toList())))
+                .onErrorResumeNext(err -> Completable.error(new ValidationException("The event saved changes to "
+                        + "your object and transitioned, but "
+                        + "post-transition events failed: " + err)))
                 : Completable.complete();
     }
 

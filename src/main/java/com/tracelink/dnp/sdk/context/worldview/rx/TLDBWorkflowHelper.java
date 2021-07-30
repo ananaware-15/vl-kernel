@@ -704,14 +704,14 @@ public class TLDBWorkflowHelper {
         CommonTransitionV1 transition = new CommonTransitionV1()
                 .withId(condition.getId())
                 .withData(new com.tracelink.dnp.pojos.common.transitionv1.Data()
-                    .withObjectType(condition.getData().getObjectType())
-                    .withPayloadRef(condition.getData().getPayloadRef())
-                    .withFromState(new com.tracelink.dnp.pojos.common.transitionv1.WorkflowState()
-                            .withBaseState(condition.getData().getFromState().getBaseState())
-                            .withSubState(condition.getData().getFromState().getSubState()))
-                    .withToState(new com.tracelink.dnp.pojos.common.transitionv1.WorkflowState()
-                            .withBaseState(condition.getData().getToState().getBaseState())
-                            .withSubState(condition.getData().getToState().getSubState())));
+                        .withObjectType(condition.getData().getObjectType())
+                        .withPayloadRef(condition.getData().getPayloadRef())
+                        .withFromState(new com.tracelink.dnp.pojos.common.transitionv1.WorkflowState()
+                                .withBaseState(condition.getData().getFromState().getBaseState())
+                                .withSubState(condition.getData().getFromState().getSubState()))
+                        .withToState(new com.tracelink.dnp.pojos.common.transitionv1.WorkflowState()
+                                .withBaseState(condition.getData().getToState().getBaseState())
+                                .withSubState(condition.getData().getToState().getSubState())));
 
         return isSubStateChanged(condition.getData().getFromState().getSubState(),
                 condition.getData().getToState().getSubState())
@@ -719,11 +719,11 @@ public class TLDBWorkflowHelper {
                 .flatMapCompletable(response -> Completable.merge(response.getData()
                         .getCustomTransitionActionSnippets().stream().map(snippet -> Completable
                                 .fromSingle(context.javaScript().execute(snippet.getCodeSnippet(), "triggerTransition",
-                                        context, transition))
-                                .onErrorResumeNext(err ->
-                                        Completable.error(new ValidationException("The event saved changes to "
-                                                + "your object and transitioned, but "
-                                                + "post-transition events failed: " + err))))
+                                        context, transition)
+                                        .onErrorResumeNext(err ->
+                                                Single.error(new ValidationException("The event saved changes to "
+                                                        + "your object and transitioned, but "
+                                                        + "post-transition events failed: " + err)))))
                         .collect(Collectors.toList())))
                 : Completable.complete();
     }

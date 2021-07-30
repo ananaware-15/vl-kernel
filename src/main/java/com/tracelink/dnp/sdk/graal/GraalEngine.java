@@ -32,7 +32,10 @@ import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URL;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -64,10 +67,6 @@ public class GraalEngine {
                     .build()
                     .getSource(),
             GraalSource.builder()
-                    .withResource("/js/polyfill/json.js")
-                    .build()
-                    .getSource(),
-            GraalSource.builder()
                     .withResource("/js/polyfill/global.js")
                     .build()
                     .getSource(),
@@ -77,6 +76,10 @@ public class GraalEngine {
                     .getSource(),
             GraalSource.builder()
                     .withResource("/js/polyfill/console.js")
+                    .build()
+                    .getSource(),
+            GraalSource.builder()
+                    .withResource("/js/polyfill/arraybuffer.js")
                     .build()
                     .getSource(),
             GraalSource.builder()
@@ -238,10 +241,13 @@ public class GraalEngine {
         this.loggerJs = new ContextLoggerJs(contextLogger);
 
         // cache common source lookups
-        final Source error = Source.create("js", "Error");
         final Source arrayBuffer = Source.create("js", "ArrayBuffer");
 
         var hostAccessBuilder = HostAccess.newBuilder(HostAccess.EXPLICIT)
+                .allowArrayAccess(true)
+                .allowBufferAccess(true)
+                .allowListAccess(true)
+                .allowMapAccess(true)
                 // map native JSON Object to Vert.x JSONObject
                 .targetTypeMapping(
                         Map.class,
@@ -289,7 +295,8 @@ public class GraalEngine {
                         Object.class, v -> {
                             final Value it = Value.asValue(v);
                             return it.hasMembers() && it.hasArrayElements();
-                        }, v -> v)
+                        }, v -> v,
+                        HostAccess.TargetMappingPrecedence.LOW)
 
                 // map native buffer to Vert.x Buffer
                 .targetTypeMapping(
@@ -340,8 +347,9 @@ public class GraalEngine {
                 .targetTypeMapping(
                         Value.class,
                         Throwable.class,
-                        v -> isScriptObject(v) && Context.getCurrent().eval(error).isMetaInstance(v),
-                        JsUtils::jsErrorToException);
+                        Value::isException,
+                        JsUtils::jsErrorToException,
+                        HostAccess.TargetMappingPrecedence.HIGHEST);
 
         ListUtils.emptyIfNull(allowAccess).forEach(clazz ->
                 hostAccessBuilder.allowAccessAnnotatedBy(clazz).allowImplementationsAnnotatedBy(clazz));
@@ -383,9 +391,9 @@ public class GraalEngine {
                 "java.lang.System",
                 "java.net.URI",
                 "java.time.Instant",
+                "java.nio.ByteBuffer",
                 "com.tracelink.dnp.sdk.graal.ESModuleIO",
                 "io.vertx.core.json.Json",
-                "com.tracelink.dnp.api.**",
                 "io.vertx.core.json.JsonArray",
                 "io.vertx.core.json.JsonObject"));
 
@@ -405,7 +413,8 @@ public class GraalEngine {
         builder.engine(engine);
 
         // Allow specifying the custom ecma version
-        builder.option("js.ecmascript-version", System.getProperty("js.ecmascript-version", "2020"));
+        builder.option("js.ecmascript-version", "2020");
+        builder.option("js.foreign-object-prototype", "true");
 
         // Set any custom options
         Optional.ofNullable(buildOptions)
@@ -449,6 +458,12 @@ public class GraalEngine {
                 .map(bo -> bo.get("_additionalModuleLoadDirectory"))
                 .ifPresent(io::setAdditionalModuleLoadDirectory);
 
+        String[] deployedAtParts = deployedAt.split("/");
+        final String deployedAtDir = deployedAtParts[deployedAtParts.length - 1];
+        final String deployedAtCacheDir = deployedAtDir + "__cache";
+        final boolean enableHotReload = MapUtils.getBoolean(buildOptions, "_enableHotReload", false);
+        final boolean skipFileWrite = MapUtils.getBoolean(buildOptions, "_skipFileWrite", false);
+
         // Override the default load function to allow proper mapping of file for debugging
         bindings.putMember("load", new GraalFunction<Object, Value>() {
             @Override
@@ -478,7 +493,10 @@ public class GraalEngine {
                         // might be optional
                         final String name = (String) ((Map) value).get("name");
 
-                        if (name != null && name.length() > 0) {
+                        if (StringUtils.isEmpty(name) || JsUtils.CODE_NAME.equals(name) || skipFileWrite) {
+                            String sourceName = StringUtils.defaultIfEmpty(name, "<module-wrapper");
+                            source = Source.newBuilder("js", script, sourceName).cached(false).build();
+                        } else {
                             final URI uri;
                             if (name.charAt(0) != '/') {
                                 // relative uri
@@ -487,9 +505,23 @@ public class GraalEngine {
                                 // absolute uri
                                 uri = new File(name).toURI();
                             }
-                            source = Source.newBuilder("js", script, uri.getPath()).uri(uri).build();
-                        } else {
-                            source = Source.newBuilder("js", script, "<module-wrapper>").cached(false).build();
+
+                            // Write script contents to a temp file
+                            // Passing the File object to the Graal Source give a better debug experience as it will
+                            // update the debug window with new code as soon as it is detected
+                            Path tempFilePath = Path.of(uri.getPath().replace(deployedAtDir, deployedAtCacheDir));
+                            File tempFile = tempFilePath.toFile();
+                            if (!tempFile.exists() || enableHotReload) {
+                                Files.createDirectories(tempFilePath.getParent());
+                                Files.writeString(tempFilePath,
+                                        script,
+                                        StandardCharsets.UTF_8,
+                                        StandardOpenOption.CREATE,
+                                        StandardOpenOption.WRITE,
+                                        StandardOpenOption.TRUNCATE_EXISTING);
+                            }
+
+                            source = Source.newBuilder(JsUtils.LANG, tempFile).name(uri.getPath()).build();
                         }
                     } else {
                         throw new RuntimeException("TypeError: cannot load [" + value.getClass() + "]");

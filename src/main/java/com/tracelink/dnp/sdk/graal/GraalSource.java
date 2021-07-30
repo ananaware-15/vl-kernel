@@ -7,16 +7,18 @@ import org.graalvm.polyglot.Source;
 import java.util.Objects;
 import java.util.Set;
 
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static com.tracelink.dnp.utils.ResourceUtils.loadResource;
 
 public class GraalSource {
 
     private final Set<String> files = Sets.newHashSet();
     private Source source;
-    private boolean refresh = false;
+    private String id;
 
     private GraalSource(Source source) {
         this.source = source;
+        this.id = uuid();
         this.files.add(source.getName());
     }
 
@@ -26,7 +28,12 @@ public class GraalSource {
 
     private GraalSource withSource(Source source) {
         this.source = source;
+        this.id = uuid();
         return this;
+    }
+
+    public String getId() {
+        return id;
     }
 
     public String getName() {
@@ -44,14 +51,6 @@ public class GraalSource {
 
     public Set<String> getFiles() {
         return files;
-    }
-
-    public boolean isRefresh() {
-        return refresh;
-    }
-
-    public void setRefresh(boolean refresh) {
-        this.refresh = refresh;
     }
 
     public static Builder builder() {

@@ -207,7 +207,8 @@ public class CallStackUtilsTest {
     }
 
     private HeadersInternalRequestHeaderV2 messageToHeader(MessageInternal messageInternal) {
-        return MessageUtils.getHeadersFromMessage(messageInternal, context);
+        return MessageUtils.getHeadersFromMessage(messageInternal, context,
+                "appName:messageService:appName:messageType:version");
     }
 
     private static String joinName(String... parts) {

@@ -1,6 +1,9 @@
 package com.tracelink.dnp.sdk.graal;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
+import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
+import com.tracelink.dnp.sdk.pubsub.messages.FileContentsChangeMessage;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
@@ -15,11 +18,6 @@ import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class FileMonitor {
-
-    @FunctionalInterface
-    public interface UpdateNotificationCallback {
-        void accept();
-    }
 
     private static final long INVALID_TASK_ID =  -1;
     private final Vertx vertx;
@@ -40,7 +38,7 @@ public class FileMonitor {
         this.rootDirectory = builder.rootDirectory;
 
         // Initialize watcher
-        FileMonitorListener fileMonitorListener = new FileMonitorListener(builder.jsEntities, logger);
+        FileMonitorListener fileMonitorListener = new FileMonitorListener(builder.messenger, logger);
         fileAlterationObserver = new FileAlterationObserver(Path.of(rootDirectory).toFile());
         fileAlterationObserver.initialize();
         fileAlterationObserver.addListener(fileMonitorListener);
@@ -94,6 +92,7 @@ public class FileMonitor {
         }
     }
 
+    @SuppressWarnings("ResultOfMethodCallIgnored")
     private void poll() {
         if (polling.compareAndSet(false, true)) {
             logger.trace("FileMonitor polling for changes [{}]", getRootDirectory());
@@ -115,7 +114,7 @@ public class FileMonitor {
         private Vertx vertx;
         private String rootDirectory;
         private ContextLogger logger;
-        private JsEntitySet jsEntities;
+        private VerticleMessenger messenger;
 
         public Builder withVertx(Vertx vertx) {
             this.vertx = vertx;
@@ -132,8 +131,8 @@ public class FileMonitor {
             return this;
         }
 
-        public Builder withJsEntities(JsEntitySet jsEntities) {
-            this.jsEntities = jsEntities;
+        public Builder withMessenger(VerticleMessenger messenger) {
+            this.messenger = messenger;
             return this;
         }
 
@@ -144,9 +143,9 @@ public class FileMonitor {
          */
         public Try<FileMonitor> build() {
             return Try.of(() -> {
-                if (!(ObjectUtils.allNotNull(vertx, logger, jsEntities)) || StringUtils.isEmpty(rootDirectory)) {
+                if (!(ObjectUtils.allNotNull(vertx, logger, messenger)) || StringUtils.isEmpty(rootDirectory)) {
                     throw new IllegalArgumentException(
-                            "Vertx, rootDirectory, jsEntities, and ContextLogger are all required");
+                            "Vertx, rootDirectory, messenger, and ContextLogger are all required");
                 }
 
                 return new FileMonitor(this);
@@ -156,11 +155,11 @@ public class FileMonitor {
 
     private static class FileMonitorListener implements FileAlterationListener {
 
-        private final JsEntitySet jsEntities;
+        private final VerticleMessenger messenger;
         private final ContextLogger logger;
 
-        FileMonitorListener(JsEntitySet jsEntities, ContextLogger logger) {
-            this.jsEntities = jsEntities;
+        FileMonitorListener(VerticleMessenger messenger, ContextLogger logger) {
+            this.messenger = messenger;
             this.logger = logger;
         }
 
@@ -188,7 +187,7 @@ public class FileMonitor {
         public void onFileChange(File file) {
             String name = file.toPath().toAbsolutePath().normalize().toString();
             logger.debug("Detected change to file: {}", name);
-            jsEntities.onFileChange(name);
+            messenger.publish(VerticleTopic.FILE_CONTENTS_CHANGE, new FileContentsChangeMessage(name));
         }
 
         @Override

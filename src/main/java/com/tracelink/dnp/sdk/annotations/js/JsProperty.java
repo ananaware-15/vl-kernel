@@ -17,6 +17,17 @@ public @interface JsProperty {
     Class<?> type();
 
     /**
+     * Set if the return type is a collection type and requires a generic type.
+     * Example:
+     * <code>
+     * function applicationMemberships(): TLCollection{@literal <}ApplicationMembership{@literal >}
+     * </code>
+     *
+     * @return Generic type; used if not <code>Void.class</code>
+     */
+    Class<?> genericType() default Void.class;
+
+    /**
      * True if the property is an array of the above types; false otherwise.
      *
      * @return True if the property type is an array

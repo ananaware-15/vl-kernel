@@ -10,15 +10,22 @@ import com.tracelink.dnp.api.context.headers.membership.ProcessNetworkMembership
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.util.TLCollection;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
+import com.tracelink.dnp.sdk.annotations.js.JsFunction;
+import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.headers.membership.ApplicationMembershipImpl;
+import com.tracelink.dnp.sdk.context.headers.membership.CompanyMembershipImpl;
+import com.tracelink.dnp.sdk.context.headers.membership.ProcessNetworkMembershipImpl;
+import com.tracelink.dnp.sdk.models.TLCollectionImpl;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
-import com.tracelink.dnp.sdk.utils.TLCollectionImpl;
 import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.HostAccess;
 
 import java.util.List;
 
+@JsClass(displayName = "CoreHeaders")
 public class CoreHeadersImpl implements CoreHeaders {
 
     protected final HeadersInternalRequestHeaderV2 eventHeaders;
@@ -51,85 +58,157 @@ public class CoreHeadersImpl implements CoreHeaders {
         this.callStackUtils = new CallStackUtils(moduleContext, logger);
     }
 
+    @JsFunction(description = "License plate",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "License plate"))
     @Override
+    @HostAccess.Export
     public String licensePlate() {
         return eventHeaders.getLicensePlate();
     }
 
+    @JsFunction(description = "Localization code",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Localization code"))
     @Override
+    @HostAccess.Export
     public String localizationCode() {
         return eventHeaders.getLocalizationCode();
     }
 
+    @JsFunction(description = "The Owner ID",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Owner ID"))
     @Override
+    @HostAccess.Export
     public String ownerId() {
         return eventHeaders.getContext().getOwnerId();
     }
 
+    @JsFunction(description = "The User ID",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "User ID"))
     @Override
+    @HostAccess.Export
     public String userId() {
         return this.tokenClient.getUserId();
     }
 
+    @JsFunction(description = "The User's email",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "User email"))
     @Override
+    @HostAccess.Export
     public String userEmail() {
         return this.tokenClient.getUserEmail();
     }
 
+    @JsFunction(description = "The network node ID",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Network node ID"))
     @Override
+    @HostAccess.Export
     public String networkNodeId() {
         return this.tokenClient.getNetworkNodeId();
     }
 
+    @JsFunction(description = "The name of the current application",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Current application name"))
     @Override
+    @HostAccess.Export
     public String appName() {
         return eventHeaders.getContext().getAppName();
     }
 
+    @JsFunction(description = "The current data space",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Data space"))
     @Override
+    @HostAccess.Export
     public String dataSpace() {
         return eventHeaders.getDataspace();
     }
 
+    @JsFunction(description = "The process network ID",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Process network ID"))
     @Override
+    @HostAccess.Export
     public String processNetworkId() {
         return eventHeaders.getProcessNetworkId();
     }
 
+    @JsFunction(description = "The partner network node ID",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Partner network node ID"))
     @Override
+    @HostAccess.Export
     public String partnerNetworkNodeId() {
         return eventHeaders.getPartnerNetworkNodeId();
     }
 
+    @JsFunction(description = "The business object type ID",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Business object type ID"))
     @Override
+    @HostAccess.Export
     public String businessObjectTypeId() {
         return eventHeaders.getBusinessObjectTypeId();
     }
 
+    @JsFunction(description = "The contextual owner",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Contextual owner ID"))
     @Override
+    @HostAccess.Export
     public String contextualOwner() {
         return StringUtils.defaultIfBlank(eventHeaders.getContextualOwner(), ownerId());
     }
 
+    @JsFunction(description = "The company memberships",
+            parameters = {},
+            returnType = @JsReturnType(type = TLCollectionImpl.class,
+                    genericType = CompanyMembershipImpl.class,
+                    description = "The company memberships"))
     @Override
+    @HostAccess.Export
     public TLCollection<CompanyMembership> companyMemberships() {
         List<CompanyMembership> memberships = tokenClient.getCompanyMemberships();
         return new TLCollectionImpl<>(memberships);
     }
 
+    @JsFunction(description = "The application memberships",
+            parameters = {},
+            returnType = @JsReturnType(type = TLCollectionImpl.class,
+                    genericType = ApplicationMembershipImpl.class,
+                    description = "The application memberships"))
     @Override
+    @HostAccess.Export
     public TLCollection<ApplicationMembership> applicationMemberships() {
         List<ApplicationMembership> memberships = tokenClient.getApplicationMemberships();
         return new TLCollectionImpl<>(memberships);
     }
 
+    @JsFunction(description = "The process network memberships",
+            parameters = {},
+            returnType = @JsReturnType(type = TLCollectionImpl.class,
+                    genericType = ProcessNetworkMembershipImpl.class,
+                    description = "The ProcessNetworkMembershipImpl network memberships"))
     @Override
+    @HostAccess.Export
     public TLCollection<ProcessNetworkMembership> processNetworkMemberships() {
         List<ProcessNetworkMembership> memberships = tokenClient.getProcessNetworkMemberships();
         return new TLCollectionImpl<>(memberships);
     }
 
+    @JsFunction(description = "The call stack",
+            parameters = {},
+            returnType = @JsReturnType(type = TLCollectionImpl.class,
+                    genericType = CallStackEntryImpl.class,
+                    description = "The call stack"))
     @Override
+    @HostAccess.Export
     public TLCollection<CallStackEntry> stack() {
         if (stack == null) {
             stack = callStackUtils.buildStack(eventHeaders);

@@ -26,7 +26,7 @@ public class ModuleContextUtils {
                 .orElseGet(Collections::emptyList)
                 .stream()
                 .filter(cfg -> StringUtils.isNoneEmpty(cfg.getName(), cfg.getValue()))
-                .forEach(cfg -> moduleConfigMap.put(cfg.getName(), cfg.getValue()));
+                .forEach(cfg -> moduleConfigMap.putIfAbsent(cfg.getName(), cfg.getValue()));
 
         return moduleConfigMap;
     }

@@ -713,6 +713,7 @@ public class TLDBWorkflowHelper {
                                 .withBaseState(condition.getData().getToState().getBaseState())
                                 .withSubState(condition.getData().getToState().getSubState())));
 
+        context.log().info("TESTING: Got to executeTransitionActionJavaScript");
         return isSubStateChanged(condition.getData().getFromState().getSubState(),
                 condition.getData().getToState().getSubState())
                 ? getTransitionJavascriptSnippet(condition, context)
@@ -720,10 +721,12 @@ public class TLDBWorkflowHelper {
                         .getCustomTransitionActionSnippets().stream().map(snippet -> Completable
                                 .fromSingle(context.javaScript().execute(snippet.getCodeSnippet(), "triggerTransition",
                                         context, transition)
-                                        .onErrorResumeNext(err ->
-                                                Single.error(new ValidationException("The event saved changes to "
-                                                        + "your object and transitioned, but "
-                                                        + "post-transition events failed: " + err)))))
+                                        .onErrorResumeNext(err -> {
+                                            context.log().info("TESTING: Hit the error: " + err);
+                                            return Single.error(new ValidationException("The event saved changes to "
+                                                    + "your object and transitioned, but "
+                                                    + "post-transition events failed: " + err));
+                                        })))
                         .collect(Collectors.toList())))
                 : Completable.complete();
     }

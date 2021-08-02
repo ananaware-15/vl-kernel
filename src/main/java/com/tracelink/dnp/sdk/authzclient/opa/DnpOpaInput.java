@@ -102,10 +102,14 @@ public class DnpOpaInput {
                                        HeadersInternalRequestHeaderV2 headers,
                                        Map<String, Object> configMap,
                                        ContextLogger logger) {
-        return new DnpOpaInput(generateAuthorizationSection(authzToken, headers, configMap),
+        JsonObject authSection = generateAuthorizationSection(authzToken, headers, configMap);
+        logger.debug("DnpOpaInput currentMethod: "
+                + authSection.getJsonObject("action").getString("currentMethod"));
+        DnpOpaInput opaInput = new DnpOpaInput(authSection,
                 null,
                 headers.getContext().getOwnerId(),
                 logger);
+        return opaInput;
     }
 
     /**

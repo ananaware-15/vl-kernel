@@ -1,10 +1,12 @@
 package com.tracelink.dnp.sdk.context.headers.membership;
 
 import com.tracelink.dnp.api.context.headers.membership.CompanyMembership;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import org.graalvm.polyglot.HostAccess;
 
+@JsClass(displayName = "CompanyMembership")
 public class CompanyMembershipImpl implements CompanyMembership {
 
     private String id;

@@ -23,7 +23,6 @@
         <!--<schema.location>/repos/prometheus/data-schemas</schema.location>-->
         <!-- Only for debug, won't take effect unless force Plugin to load schema from local-->
         <schema.location>Your-Local-Path</schema.location>
-        <skipTests>true</skipTests>
     </properties>
 
     <reporting>
@@ -172,7 +171,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-logging</artifactId>
-            <version>1.5.0-integration-legacyfix-2.34.3-plattest03-SNAPSHOT</version>
+            <version>1.5.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

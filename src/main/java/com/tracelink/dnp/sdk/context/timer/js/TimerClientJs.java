@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.timer.js;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.timer.rx.TimerClientRx;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
@@ -49,7 +50,7 @@ public class TimerClientJs {
                             description = "The delay in milliseconds, after which the timer will fire"
                     ),
                     @JsParameter(
-                            type = Consumer.class,
+                            type = TimerHandler.class,
                             name = "handler",
                             description = "The handler that will be called when the timer fires"
                     )
@@ -90,7 +91,7 @@ public class TimerClientJs {
                             description = "The interval at which the timer will fire after the initial delay"
                     ),
                     @JsParameter(
-                            type = Consumer.class,
+                            type = TimerHandler.class,
                             name = "handler",
                             description = "The handler that will be called when the timer fires"
                     )
@@ -126,7 +127,7 @@ public class TimerClientJs {
                             description = "The delay in milliseconds, after which the timer will fire"
                     ),
                     @JsParameter(
-                            type = Consumer.class,
+                            type = TimerHandler.class,
                             name = "handler",
                             description = "The handler that will be called when the timer fires"
                     )
@@ -199,5 +200,9 @@ public class TimerClientJs {
             graalContextRef.release();
             timerIds.remove(id);
         }
+    }
+
+    @JsClass(displayName = "(context: OpusContext) => void")
+    private static class TimerHandler {
     }
 }

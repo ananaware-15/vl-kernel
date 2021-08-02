@@ -370,7 +370,6 @@ public class SchemasRepo implements TLCache {
     private Maybe<Map<String, String>> loadSchemasToCacheRepo(ModuleContext moduleContext,
             InputStreamFetcher inputStreamFetcher) {
         String appName = moduleContext.getAppName();
-        String moduleName = moduleContext.getModuleName();
         return listTypesRelationshipsAndEvents(inputStreamFetcher)
                 .flatMapCompletable(listOfRelationshipsAndEvents ->
                         Observable.fromIterable(listOfRelationshipsAndEvents)

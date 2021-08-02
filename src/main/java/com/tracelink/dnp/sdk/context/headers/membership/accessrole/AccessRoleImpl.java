@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.headers.membership.accessrole;
 
+import com.fasterxml.jackson.annotation.JsonGetter;
 import com.tracelink.dnp.api.context.headers.membership.accessrole.AccessRole;
 import com.tracelink.dnp.api.context.headers.membership.accessrole.Permission;
 import com.tracelink.dnp.api.util.TLCollection;
@@ -40,6 +41,7 @@ public class AccessRoleImpl implements AccessRole {
     @JsFunction(description = "Get the role ID",
             parameters = {},
             returnType = @JsReturnType(type = String.class, description = "Role ID"))
+    @JsonGetter("id")
     @HostAccess.Export
     public String id() {
         return id;
@@ -58,6 +60,7 @@ public class AccessRoleImpl implements AccessRole {
     @JsFunction(description = "Get the role name",
             parameters = {},
             returnType = @JsReturnType(type = String.class, description = "Role name"))
+    @JsonGetter("name")
     @HostAccess.Export
     public String name() {
         return name;
@@ -76,6 +79,7 @@ public class AccessRoleImpl implements AccessRole {
     @JsFunction(description = "Get the Network Node ID associated with the role",
             parameters = {},
             returnType = @JsReturnType(type = String.class, description = "Network Node ID"))
+    @JsonGetter("networkNodeId")
     @HostAccess.Export
     public String networkNodeId() {
         return networkNodeId;

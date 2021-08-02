@@ -10,6 +10,8 @@ public class EnvironmentUtils {
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("MESSAGE_RETRIES", 5);
     private static final int EVENT_PROCESSOR_BUFFER_SIZE =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("EVENT_PROCESSOR_BUFFER_SIZE", 256);
+    private static final boolean PUBLISH_HEALTH_ENABLE =
+            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("PUBLISH_HEALTH_ENABLE", false);
 
     /**
      * Get the current namespace (aka environment).
@@ -55,6 +57,15 @@ public class EnvironmentUtils {
      */
     public static int getEventProcessorBufferSize() {
         return EVENT_PROCESSOR_BUFFER_SIZE;
+    }
+
+    /**
+     * Determines if the publishing of health status is enabled.
+     *
+     * @return true if the publishing of health status is enabled. False otherwise.
+     */
+    public static boolean isPublishHealthEnabled() {
+        return PUBLISH_HEALTH_ENABLE;
     }
 
     /**

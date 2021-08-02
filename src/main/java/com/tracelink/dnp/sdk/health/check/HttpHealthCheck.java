@@ -1,10 +1,7 @@
 package com.tracelink.dnp.sdk.health.check;
 
-
 import com.google.common.collect.Sets;
-import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
-import com.tracelink.dnp.sdk.health.check.HealthCheck;
 import io.vertx.core.Handler;
 import io.vertx.core.Promise;
 import io.vertx.core.http.HttpClient;
@@ -23,7 +20,6 @@ import java.util.UUID;
 public class HttpHealthCheck extends HealthCheck<HttpClientResponse> {
     private final HttpClient httpClient;
     private final RequestOptions requestOptions;
-    private final ContextLogger logger;
     private final Long requestTimeout;
     private final HashSet<Integer> acceptedStatusCodesSet;
 
@@ -35,12 +31,8 @@ public class HttpHealthCheck extends HealthCheck<HttpClientResponse> {
         if (Objects.isNull(configs.requestOptions)) {
             throw new IllegalArgumentException("requestOptions cannot be null");
         }
-        if (Objects.isNull(configs.logger)) {
-            throw new IllegalArgumentException("logger cannot be null");
-        }
         this.httpClient = vertx.createHttpClient();
         this.requestOptions = configs.requestOptions;
-        this.logger = configs.logger;
         this.requestTimeout = ObjectUtils.defaultIfNull(configs.requestTimeout, 2000L);
         this.acceptedStatusCodesSet = CollectionUtils.isEmpty(configs.acceptedStatusCodes)
                                       ? Sets.newHashSet(200)
@@ -68,7 +60,6 @@ public class HttpHealthCheck extends HealthCheck<HttpClientResponse> {
 
     public static class HttpHealthCheckConfigs extends HealthCheckConfigs<HttpHealthCheckConfigs> {
         private RequestOptions requestOptions;
-        private ContextLogger logger;
         private Long requestTimeout;
         private List<Integer> acceptedStatusCodes;
 
@@ -78,15 +69,6 @@ public class HttpHealthCheck extends HealthCheck<HttpClientResponse> {
 
         public HttpHealthCheckConfigs withRequestOptions(RequestOptions requestOptions) {
             this.requestOptions = requestOptions;
-            return this;
-        }
-
-        public ContextLogger getLogger() {
-            return logger;
-        }
-
-        public HttpHealthCheckConfigs withLogger(ContextLogger logger) {
-            this.logger = logger;
             return this;
         }
 

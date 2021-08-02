@@ -44,7 +44,7 @@ public class JsArrayFunctionalityTest extends JsTestBase {
     public void testMapForEach() {
         List<Integer> arrayData = createArrayData();
         JsTestEntity jsEntity = createEntity("testMapForEach");
-        jsEntity.asyncExecute(createDataJson(arrayData))
+        jsEntity.asyncExecute(createData(arrayData))
                 .map(json -> Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT).get())
                 .map(map -> {
                     assertTrue(map.containsKey("data"));
@@ -90,7 +90,7 @@ public class JsArrayFunctionalityTest extends JsTestBase {
     public void testShiftUnshift() {
         List<Integer> arrayData = createArrayData();
         JsTestEntity jsEntity = createEntity("testShiftUnshift");
-        jsEntity.asyncExecute(createDataJson(arrayData))
+        jsEntity.asyncExecute(createData(arrayData))
                 .map(json -> Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT).get())
                 .map(map -> {
                     assertTrue(map.containsKey("data"));
@@ -132,7 +132,7 @@ public class JsArrayFunctionalityTest extends JsTestBase {
     public void testEveryFindSome() {
         List<Integer> arrayData = createArrayData();
         JsTestEntity jsEntity = createEntity("testEveryFindSome");
-        jsEntity.asyncExecute(createDataJson(arrayData))
+        jsEntity.asyncExecute(createData(arrayData))
                 .map(json -> Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT).get())
                 .map(map -> {
                     assertTrue(map.containsKey("data"));
@@ -203,8 +203,19 @@ public class JsArrayFunctionalityTest extends JsTestBase {
         return IntStream.range(1, size).boxed().collect(Collectors.toList());
     }
 
-    private static String createDataJson(List<Integer> arrayData) {
-        GenericTLObject obj = new GenericTLObject().with("array", arrayData);
-        return Json.encode(obj).orElseThrow(RuntimeException::new);
+    private static TestData createData(List<Integer> arrayData) {
+        return new TestData(arrayData);
+    }
+
+    private static class TestData {
+        private final List<Integer> array;
+
+        public TestData(List<Integer> array) {
+            this.array = array;
+        }
+
+        public List<Integer> getArray() {
+            return array;
+        }
     }
 }

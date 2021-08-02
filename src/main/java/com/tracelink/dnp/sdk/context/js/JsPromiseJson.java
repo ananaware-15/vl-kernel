@@ -13,7 +13,7 @@ public class JsPromiseJson extends JsPromiseBase<String> {
 
     public JsPromiseJson(Single<String> source, GraalContext context, ContextLogger logger) {
         super(source, context, logger);
-        this.jsWrapper = new JsWrapper().init(context);
+        this.jsWrapper = new JsWrapper();
     }
 
     @Override

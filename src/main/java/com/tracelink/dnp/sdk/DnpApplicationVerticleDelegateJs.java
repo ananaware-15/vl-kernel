@@ -125,7 +125,8 @@ public class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticle
                         defaultLogger.info("{} schemas loaded for app:{} from {} module:{}",
                                 schemasForApp.size(), moduleContext.getAppName(),
                                 getType(), moduleContext.getModuleName()))
-                .ignoreElement();
+                .ignoreElement()
+                .andThen(loadSdkSchemasToCacheRepo(moduleContext));
     }
 
     @Override

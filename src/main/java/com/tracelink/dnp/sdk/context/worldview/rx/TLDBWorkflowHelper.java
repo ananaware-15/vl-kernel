@@ -721,6 +721,7 @@ public class TLDBWorkflowHelper {
                         .getCustomTransitionActionSnippets().stream().map(snippet -> Completable
                                 .fromSingle(context.javaScript().execute(snippet.getCodeSnippet(), "triggerTransition",
                                         context, transition)
+                                        .doOnError(err -> context.log().error("Error while executing js snippet", err))
                                         .onErrorResumeNext(err -> {
                                             context.log().error("Error while executing js snippet", err);
                                             return Single.error(new ValidationException("The event saved changes to "

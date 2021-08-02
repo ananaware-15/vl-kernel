@@ -721,9 +721,12 @@ public class TLDBWorkflowHelper {
                         .getCustomTransitionActionSnippets().stream().map(snippet -> Completable
                                 .fromSingle(context.javaScript().execute(snippet.getCodeSnippet(), "triggerTransition",
                                         context, transition)
-                                .doOnError(err -> Single.error(new ValidationException("The event saved changes to "
-                                        + "your object and transitioned, but "
-                                        + "post-transition events failed: " + err)))))
+                                        .onErrorResumeNext(err -> {
+                                            context.log().error("Error while executing js snippet", err);
+                                            return Single.error(new ValidationException("The event saved changes to "
+                                                    + "your object and transitioned, but "
+                                                    + "post-transition events failed: " + err));
+                                        })))
                         .collect(Collectors.toList())))
                 : Completable.complete();
     }

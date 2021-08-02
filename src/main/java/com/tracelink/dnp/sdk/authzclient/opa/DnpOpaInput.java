@@ -105,11 +105,10 @@ public class DnpOpaInput {
         JsonObject authSection = generateAuthorizationSection(authzToken, headers, configMap);
         logger.debug("DnpOpaInput currentMethod: "
                 + authSection.getJsonObject("action").getString("currentMethod"));
-        DnpOpaInput opaInput = new DnpOpaInput(authSection,
+        return new DnpOpaInput(authSection,
                 null,
                 headers.getContext().getOwnerId(),
                 logger);
-        return opaInput;
     }
 
     /**

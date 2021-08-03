@@ -336,7 +336,9 @@ public class TLDBWorkflowHelper {
                                 "The event saved changes to your object and transitioned, "
                                         + "but post-transition events failed."));
                     }
-                });
+                }).onErrorResumeNext(err -> Single.error(new ValidationException("The event saved changes to "
+                        + "your object and transitioned, but "
+                        + "post-transition events failed with the following error: " + err.getMessage())));
     }
 
     /**
@@ -713,7 +715,6 @@ public class TLDBWorkflowHelper {
                                 .withBaseState(condition.getData().getToState().getBaseState())
                                 .withSubState(condition.getData().getToState().getSubState())));
 
-        context.log().info("TESTING: Got to executeTransitionActionJavaScript");
         return isSubStateChanged(condition.getData().getFromState().getSubState(),
                 condition.getData().getToState().getSubState())
                 ? getTransitionJavascriptSnippet(condition, context)
@@ -721,12 +722,11 @@ public class TLDBWorkflowHelper {
                         .getCustomTransitionActionSnippets().stream().map(snippet -> Completable
                                 .fromSingle(context.javaScript().execute(snippet.getCodeSnippet(), "triggerTransition",
                                         context, transition)
-                                        .doOnError(err -> context.log().error("Error while executing js snippet", err))
                                         .onErrorResumeNext(err -> {
                                             context.log().error("Error while executing js snippet", err);
                                             return Single.error(new ValidationException("The event saved changes to "
                                                     + "your object and transitioned, but "
-                                                    + "post-transition events failed: " + err));
+                                                    + "transition snippet execution failed: " + err.getMessage()));
                                         })))
                         .collect(Collectors.toList())))
                 : Completable.complete();

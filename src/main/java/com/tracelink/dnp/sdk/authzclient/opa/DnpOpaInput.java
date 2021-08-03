@@ -103,10 +103,10 @@ public class DnpOpaInput {
                                        Map<String, Object> configMap,
                                        ContextLogger logger) {
         JsonObject authSection = generateAuthorizationSection(authzToken, headers, configMap);
-        logger.debug("DnpOpaInput currentMethod: " +
-                Optional.ofNullable(authSection.getJsonObject("action"))
-                        .map(obj -> obj.getString("currentMethod"))
-                        .orElse("<None>"));
+        logger.debug("DnpOpaInput currentMethod: "
+                + Optional.ofNullable(authSection.getJsonObject("action"))
+                .map(obj -> obj.getString("currentMethod"))
+                .orElse("<None>"));
         return new DnpOpaInput(authSection,
                 null,
                 headers.getContext().getOwnerId(),

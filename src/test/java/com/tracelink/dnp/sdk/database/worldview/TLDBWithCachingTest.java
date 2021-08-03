@@ -231,8 +231,9 @@ public class TLDBWithCachingTest implements QueryBuilder {
         schemaPaths.add("/schemas/opus/customField/wv.dnp-user-schema-base.v1.json");
         schemaPaths.add("/schemas/opus/customField/wv.dnp-user-schema-ext.v1.json");
         schemaPaths.add("/schemas/opus/customField/wv.dnp-user-schema-ext-ext.v1.json");
-        schemaPaths.add("schemas/cache/wv.dnp-user-schema-owner.v1.json");
-        schemaPaths.add("/schemas/opus/new/tlqe-tldbtestapp.tldbHike.v2.json");
+        schemaPaths.add("/schemas/cache/wv.dnp-user-schema-owner.v1.json");
+        schemaPaths.add("/schemas/cache/system.tldbQueryScope.v1.json");
+//        schemaPaths.add("/schemas/opus/new/tlqe-tldbtestapp.tldbHike.v2.json");
         insertSchemas(databaseRx, schemaPaths);
         return databaseRx;
     }

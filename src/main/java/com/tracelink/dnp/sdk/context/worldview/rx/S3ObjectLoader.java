@@ -5,6 +5,7 @@ import com.tracelink.wvcache.rx.datacache.DataLoader;
 
 public abstract class S3ObjectLoader implements DataLoader {
     private DataCacheConfig dataCacheConfig;
+    private Boolean isAccessControlsEnabled;
 
     public S3ObjectLoader(DataCacheConfig dataCacheConfig) {
         this.dataCacheConfig = dataCacheConfig;
@@ -15,4 +16,8 @@ public abstract class S3ObjectLoader implements DataLoader {
         return dataCacheConfig;
     }
 
+    @Override
+    public Boolean isAccessControlsEnabled() {
+        return isAccessControlsEnabled;
+    }
 }

@@ -54,8 +54,10 @@ import com.tracelink.wv.common.internal.communication.DataWrapper;
 import com.tracelink.wv.common.model.misc.ConsistencyMode;
 import com.tracelink.wv.common.model.query.QueryWithScope;
 import com.tracelink.wv.common.model.tcp.DbConfig;
+import com.tracelink.wv.common.util.DbUtils;
 import com.tracelink.wv.common.util.WorldviewDatabaseUtils;
 import com.tracelink.wvcache.CacheException;
+import com.tracelink.wvcache.rx.datacache.LoadedData;
 import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
 import com.tracelink.wvcache.rx.querycache.QueryLoader;
 import io.reactivex.Observable;
@@ -353,6 +355,15 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                                       Json::encode));
     }
 
+    private Map<String,String> toKeysToSchemaIds(List<ReadResultEntry> docs) {
+        return docs.stream()
+                .map(d -> Pair.of(d, d.primaryKey().get().split("#")))
+                .filter(pair -> pair.getRight().length == 2)
+                .collect(Collectors.toMap(pair -> pair.getLeft().primaryKey().get(),
+                        pair -> DbUtils.removeSchemaVersionFromSchemaId(pair.getRight()[0]))
+                );
+    }
+
     /*
      * Creates a data-loader for use with the memcache getWithLoad.
      */
@@ -362,7 +373,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
             ReadResult readResult;
             @Override
-            public Single<Map<String, String>> load(Set<String> keys) {
+            public Single<LoadedData> load(Set<String> keys) {
                 defaultLogger.debug("DataLoader: getting {} records from db", keys.size());
                 return db.getMany(toEffectiveKeys(List.copyOf(keys)),
                                   ContextUtils.getChildReadContext(readContext))
@@ -372,7 +383,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
                              defaultLogger.debug("DataLoader fetched {} from db", rr.documents().size());
                              return rr;
                          })
-                         .flatMap(rr -> Single.just(toDocumentsAsJson(rr.documents())))
+                         .flatMap(rr -> Single.just(new LoadedData(toDocumentsAsJson(rr.documents()),
+                                 toKeysToSchemaIds(rr.documents()))))
                          .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
             }
         };

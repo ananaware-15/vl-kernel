@@ -1,8 +1,14 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
+import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.rx.datacache.DataCacheConfig;
 import com.tracelink.wvcache.rx.querycache.QueryCacheConfig;
+import org.apache.commons.collections4.CollectionUtils;
+
+import java.util.Collections;
+import java.util.List;
+import java.util.Optional;
 
 /**
  * Carries the config parameters for the Wv Cache.
@@ -15,6 +21,7 @@ public class WvCacheConfig implements DataCacheConfig, QueryCacheConfig {
     private Integer tldbQueryCacheTTL = 86400;
     private boolean enableS3DataCache = true;
     private Integer cacheMaxValueSize = 5242880;
+    private List<String> excludedSchemaIds;
 
     private WvCacheConfig(Builder builder) {
         enableTLDBDataCache = builder.enableTLDBDataCache;
@@ -24,10 +31,17 @@ public class WvCacheConfig implements DataCacheConfig, QueryCacheConfig {
         cacheTestMode = builder.cacheTestMode;
         enableS3DataCache = builder.enableS3Cache;
         cacheMaxValueSize = builder.cacheMaxValueSize;
+        excludedSchemaIds = builder.excludedSchemaIds;
+
     }
 
     public boolean isCacheTestMode() {
         return cacheTestMode;
+    }
+
+    @Override
+    public List<String> getExcludedSchemaIds() {
+        return excludedSchemaIds;
     }
 
     public boolean isEnableTLDBDataCache() {
@@ -69,6 +83,7 @@ public class WvCacheConfig implements DataCacheConfig, QueryCacheConfig {
         private static final String TLDB_QUERY_CACHE_TTL = "tldbQueryCacheTTL";
         private static final String ENABLE_TLDB_DATA_CACHE_TEST_MODE = "enableTLDBDataCacheTestMode";
         private static final String CACHE_MAX_VALUE_SIZE = "cacheMaxValueSize";
+        private static final String EXCLUDED_SCHEMA_IDS = "excludedSchemaIds";
 
         private boolean enableTLDBDataCache;
         private Integer tldbDataCacheTTL;
@@ -77,6 +92,7 @@ public class WvCacheConfig implements DataCacheConfig, QueryCacheConfig {
         private boolean enableS3Cache;
         private boolean cacheTestMode = false;
         private Integer cacheMaxValueSize;
+        private List<String> excludedSchemaIds;
 
         /**
          * Constructs a builder using the supplied configMapAsJsonObject.
@@ -92,6 +108,8 @@ public class WvCacheConfig implements DataCacheConfig, QueryCacheConfig {
             enableS3Cache = configMapAsJsonObject.getBoolean(ENABLE_S3_CACHE, false);
             cacheTestMode = configMapAsJsonObject.getBoolean(ENABLE_TLDB_DATA_CACHE_TEST_MODE, false);
             cacheMaxValueSize = configMapAsJsonObject.getInteger(CACHE_MAX_VALUE_SIZE, 0);
+            excludedSchemaIds = configMapAsJsonObject.getJsonArray(EXCLUDED_SCHEMA_IDS) == null ? List.of() :
+                    (List<String>) configMapAsJsonObject.getJsonArray(EXCLUDED_SCHEMA_IDS).getList();
             return this;
         }
 

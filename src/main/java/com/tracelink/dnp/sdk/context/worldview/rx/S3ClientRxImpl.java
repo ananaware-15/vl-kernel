@@ -11,7 +11,6 @@ import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedReques
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetRequest;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToPutRequest;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
-import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -33,6 +32,7 @@ import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.util.json.JsonAttributes;
+import com.tracelink.wvcache.rx.datacache.LoadedData;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
@@ -1421,16 +1421,17 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     private S3ObjectLoader createDataLoader() {
         return new S3ObjectLoader(cacheAdapter.getWvCacheConfig()) {
             @Override
-            public Single<Map<String, String>> load(Set<String> keys) {
+            public Single<LoadedData> load(Set<String> keys) {
                 contextLogger.debug("DataLoader: getting {} records from db", keys.size());
                 return Single.fromCallable(() -> keys.iterator().next())
                         .flatMapMaybe(key -> getModeledObject(key)
                                 .defaultIfEmpty(new JsonObject())
                                 .map(s3MetadataAndObject -> {
                                     if (s3MetadataAndObject.isEmpty()) {
-                                        return Collections.<String, String>emptyMap();
+                                        return new LoadedData(Collections.emptyMap(), Collections.emptyMap());
                                     } else {
-                                        return Map.of(key, s3MetadataAndObject.toString());
+                                        return new LoadedData(Map.of(key, s3MetadataAndObject.toString()),
+                                                Map.of(key, s3MetadataAndObject.getString(SCHEMA_ID)));
                                     }
                                 }))
                         .toSingle();

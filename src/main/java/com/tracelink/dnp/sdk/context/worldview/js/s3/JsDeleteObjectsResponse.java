@@ -1,6 +1,8 @@
 package com.tracelink.dnp.sdk.context.worldview.js.s3;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
+import com.tracelink.dnp.sdk.annotations.js.JsProperty;
 import io.vertx.core.json.JsonObject;
 import software.amazon.awssdk.services.s3.model.DeleteObjectsResponse;
 
@@ -10,6 +12,8 @@ import java.util.stream.Collectors;
 
 import static org.apache.commons.collections4.ListUtils.emptyIfNull;
 
+@JsClass(displayName = "JsDeleteObjectsResponse",
+        description = " The JS equivalent of S3 DeleteObjectsResponse")
 public class JsDeleteObjectsResponse {
 
     private List<JsDeletedObject> deleted;
@@ -37,6 +41,8 @@ public class JsDeleteObjectsResponse {
         return Optional.ofNullable(json).map(obj -> obj.mapTo(DeleteObjectsResponse.class)).orElse(null);
     }
 
+    @JsProperty(type = JsDeletedObject.class, isArray = true, name = "deleted",
+            description = "Container element for a successful delete.")
     @JsonProperty("deleted")
     public List<JsDeletedObject> getDeleted() {
         return deleted;
@@ -47,6 +53,8 @@ public class JsDeleteObjectsResponse {
         return this;
     }
 
+    @JsProperty(type = JsS3Error.class, isArray = true, name = "errors",
+            description = "Container for a failed delete actions that describes the errors it encountered.")
     @JsonProperty("errors")
     public List<JsS3Error> getErrors() {
         return errors;

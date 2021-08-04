@@ -20,7 +20,7 @@ public class WvCacheConfig implements DataCacheConfig, QueryCacheConfig {
     private boolean enableTLDBQueryCache = true;
     private Integer tldbQueryCacheTTL = 86400;
     private boolean enableS3DataCache = true;
-    private Integer cacheMaxValueSize = 5242880;
+    private Integer cacheMaxValueSize = 1048576;
     private List<String> excludedSchemaIds;
 
     private WvCacheConfig(Builder builder) {
@@ -85,14 +85,14 @@ public class WvCacheConfig implements DataCacheConfig, QueryCacheConfig {
         private static final String CACHE_MAX_VALUE_SIZE = "cacheMaxValueSize";
         private static final String EXCLUDED_SCHEMA_IDS = "excludedSchemaIds";
 
-        private boolean enableTLDBDataCache;
-        private Integer tldbDataCacheTTL;
-        private boolean enableTLDBQueryCache;
-        private Integer tldbQueryCacheTTL;
-        private boolean enableS3Cache;
+        private boolean enableTLDBDataCache = false;
+        private Integer tldbDataCacheTTL = 86400;
+        private boolean enableTLDBQueryCache = false;
+        private Integer tldbQueryCacheTTL = 86400;
+        private boolean enableS3Cache = false;
         private boolean cacheTestMode = false;
-        private Integer cacheMaxValueSize;
-        private List<String> excludedSchemaIds;
+        private Integer cacheMaxValueSize = 1048576;
+        private List<String> excludedSchemaIds = List.of();
 
         /**
          * Constructs a builder using the supplied configMapAsJsonObject.
@@ -102,12 +102,12 @@ public class WvCacheConfig implements DataCacheConfig, QueryCacheConfig {
          */
         public Builder from(JsonObject configMapAsJsonObject) {
             enableTLDBDataCache = configMapAsJsonObject.getBoolean(ENABLE_TLDB_DATA_CACHE,false);
-            tldbDataCacheTTL = configMapAsJsonObject.getInteger(TLDB_DATA_CACHE_TTL,0);
+            tldbDataCacheTTL = configMapAsJsonObject.getInteger(TLDB_DATA_CACHE_TTL,86400);
             enableTLDBQueryCache = configMapAsJsonObject.getBoolean(ENABLE_TLDB_QUERY_CACHE,false);
-            tldbQueryCacheTTL = configMapAsJsonObject.getInteger(TLDB_QUERY_CACHE_TTL,0);
+            tldbQueryCacheTTL = configMapAsJsonObject.getInteger(TLDB_QUERY_CACHE_TTL,86400);
             enableS3Cache = configMapAsJsonObject.getBoolean(ENABLE_S3_CACHE, false);
             cacheTestMode = configMapAsJsonObject.getBoolean(ENABLE_TLDB_DATA_CACHE_TEST_MODE, false);
-            cacheMaxValueSize = configMapAsJsonObject.getInteger(CACHE_MAX_VALUE_SIZE, 0);
+            cacheMaxValueSize = configMapAsJsonObject.getInteger(CACHE_MAX_VALUE_SIZE, 1048576);
             excludedSchemaIds = configMapAsJsonObject.getJsonArray(EXCLUDED_SCHEMA_IDS) == null ? List.of() :
                     (List<String>) configMapAsJsonObject.getJsonArray(EXCLUDED_SCHEMA_IDS).getList();
             return this;
@@ -145,6 +145,11 @@ public class WvCacheConfig implements DataCacheConfig, QueryCacheConfig {
 
         public Builder withCacheTestMode(boolean val) {
             this.cacheTestMode = val;
+            return this;
+        }
+
+        public Builder withExcludedSchemaIds(List<String> excludedSchemaIds) {
+            this.excludedSchemaIds = excludedSchemaIds;
             return this;
         }
 

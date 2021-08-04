@@ -149,7 +149,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wvcache-client</artifactId>
-            <version>1.7.0-integration-TLNK-33420-schema-id-exclusion-list-plattest03-SNAPSHOT</version>
+            <version>1.7.0-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

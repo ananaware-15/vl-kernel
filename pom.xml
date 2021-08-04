@@ -104,6 +104,12 @@
 
         <dependency>
             <groupId>com.tracelink</groupId>
+            <artifactId>lib-feature-toggle</artifactId>
+            <version>1.0.0</version>
+        </dependency>
+
+        <dependency>
+            <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
             <version>1.25.1</version>
             <exclusions>
@@ -177,7 +183,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-logging</artifactId>
-            <version>1.4.0</version>
+            <version>1.5.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>
@@ -564,6 +570,12 @@
             <groupId>org.bouncycastle</groupId>
             <artifactId>bcpkix-jdk15on</artifactId>
             <version>1.65</version>
+        </dependency>
+
+        <dependency>
+            <groupId>com.launchdarkly</groupId>
+            <artifactId>launchdarkly-java-server-sdk</artifactId>
+            <version>5.3.0</version>
         </dependency>
 
         <!-- Checkstyle, Code Coverage, Find Bugs -->

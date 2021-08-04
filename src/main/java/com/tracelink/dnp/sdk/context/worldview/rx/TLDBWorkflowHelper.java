@@ -330,7 +330,7 @@ public class TLDBWorkflowHelper {
         return context.transport().events().sendTransition(transition)
                 .onErrorResumeNext(err -> Single.error(new ValidationException("The event saved changes to "
                         + "your object and transitioned, but "
-                        + "post-transition events failed with the following error: " + err.getMessage())))
+                        + "post-transition events failed with the following error: " + err.getMessage(), err)))
                 .flatMap(response -> {
                     if (((CommonTransitionResponseV1) response).getData().getIsTransitionSuccess()) {
                         return Single.just(Pair.of(true, result));
@@ -727,7 +727,7 @@ public class TLDBWorkflowHelper {
                                             context.log().error("Error while executing js snippet", err);
                                             return Single.error(new ValidationException("The event saved changes to "
                                                     + "your object and transitioned, but "
-                                                    + "transition snippet execution failed: " + err.getMessage()));
+                                                    + "transition snippet execution failed: " + err.getMessage(), err));
                                         })))
                         .collect(Collectors.toList())))
                 : Completable.complete();

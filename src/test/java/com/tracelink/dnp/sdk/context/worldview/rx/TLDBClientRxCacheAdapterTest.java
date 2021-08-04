@@ -54,7 +54,6 @@ public class TLDBClientRxCacheAdapterTest {
     private TLDBClientRxCacheAdapter tldbClientRxCacheAdapter;
     private MemcachedClientRxImpl memcachedClientRx;
     private TLDBCacheMetricRegistry metricRegistry;
-    private TLDBDataCacheConfig dataCacheConfig;
 
     private final String READ_RESULT_ENTRY1_PK = "wv:dnp-user-schema#REPLACEe6d-3960-11eb-9a44-15ad8ad9775a";
     private final String READ_RESULT_ENTRY1 = ResourceUtils.loadResource("/data/cache/read-result-entry1.json");
@@ -90,25 +89,8 @@ public class TLDBClientRxCacheAdapterTest {
 
         //now create the metricRegistry
         metricRegistry = new TLDBCacheMetricRegistry(TLDBClientRxCacheAdapterImpl.class, moduleContext);
-
-        dataCacheConfig = TLDBDataCacheConfig.builder().from(JsonObject.fromJson(CONFIG_MAP).get()).build();
     }
 
-
-    @Test
-    public void testBuildDataCacheConfig() {
-        JsonObject configMap = JsonObject.fromJson(CONFIG_MAP).get();
-        TLDBDataCacheConfig dataCacheConfig = TLDBDataCacheConfig.builder().from(configMap).build();
-
-        Assert.assertEquals(false, dataCacheConfig.isEnableTLDBDataCache());
-        Assert.assertEquals(Integer.valueOf(800),dataCacheConfig.getTldbDataCacheTTL());
-
-        configMap = JsonObject.fromJson(CONFIG_MAP_WITH_TYPOS).get();
-        dataCacheConfig = TLDBDataCacheConfig.builder().from(configMap).build();
-        //check that values were defaults, and no errors thrown
-        Assert.assertEquals(false, dataCacheConfig.isEnableTLDBDataCache());
-        Assert.assertEquals(Integer.valueOf(0),dataCacheConfig.getTldbDataCacheTTL());
-    }
 
     @Test
     public void testGetWithLoader() {
@@ -129,7 +111,7 @@ public class TLDBClientRxCacheAdapterTest {
         //WorldviewReadResultImpl readResult = Json.decodeValue(READ_RESULT_ENTRY1, WorldviewReadResultImpl.class)
         // .get();
 
-        TLDBDataCacheConfig cacheConfig = mock(TLDBDataCacheConfig.class);
+        var cacheConfig = mock(WvCacheConfig.class);
         when(cacheConfig.isEnableTLDBDataCache()).thenReturn(true);
         when(cacheConfig.isCacheTestMode()).thenReturn(true);
 

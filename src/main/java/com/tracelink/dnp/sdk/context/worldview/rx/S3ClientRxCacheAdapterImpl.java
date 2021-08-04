@@ -83,7 +83,6 @@ public class S3ClientRxCacheAdapterImpl implements S3ClientRxCacheAdapter {
                 });
     }
 
-
     public static class Builder {
         private MemcachedClientRx memcachedClient;
         private boolean cacheEnabled;
@@ -92,8 +91,7 @@ public class S3ClientRxCacheAdapterImpl implements S3ClientRxCacheAdapter {
         private WvCacheConfig wvCacheConfig;
         private CacheInvalidator cacheInvalidator;
 
-        public Builder() {
-        }
+        public Builder() {}
 
         public static S3ClientRxCacheAdapterImpl.Builder newInstance() {
             return new S3ClientRxCacheAdapterImpl.Builder();

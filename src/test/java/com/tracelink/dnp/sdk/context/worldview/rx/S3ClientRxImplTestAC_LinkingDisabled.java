@@ -164,7 +164,8 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
         metadata.put("ownerId", "wrong-owner-id");
 
         PowerMockito.doReturn(Single.just(metadata))
-                .when(clientUnderTest, "getObjectMetadata", Mockito.anyString(), Mockito.anyString());
+                .when((BaseS3Client)clientUnderTest, "getObjectMetadata", Mockito.anyString(),
+                        Mockito.anyString(), Mockito.nullable(String.class));
 
         TestResult testResult2 = getModeledObject(clientUnderTest, testKey);
         Assert.assertTrue(testResult2.getEmpty());
@@ -172,7 +173,7 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
 
         S3ClientRx cleanUpS3Client = createS3ClientsUnderTest(false, Sets.newHashSet());
         cleanUpS3Client.deleteObject(S3TypeEnum.DYNAMIC, testKey)
-                .test().awaitCount(1).assertResult();
+                .test().awaitCount(1).assertValueCount(1);
     }
 
     @Test
@@ -184,7 +185,7 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
         Assert.assertNull(testResult.getException());
 
         clientUnderTest.deleteObject(S3TypeEnum.DYNAMIC, testKey)
-                .test().awaitCount(1).assertResult();
+                .test().awaitCount(1).assertValueCount(1);
 
     }
 
@@ -199,7 +200,7 @@ public class S3ClientRxImplTestAC_LinkingDisabled extends S3ClientTestBaseAC {
         Assert.assertNull(testResult.getException());
 
         clientUnderTest.deleteObject(S3TypeEnum.DYNAMIC, testKey)
-                .test().awaitCount(1).assertResult();
+                .test().awaitCount(1).assertValueCount(1);
     }
 
     private TestResult testPutAndGetModeledObject(S3ClientRx clientUnderTest, String testKey) {

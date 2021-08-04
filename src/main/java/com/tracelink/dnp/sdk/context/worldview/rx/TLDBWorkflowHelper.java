@@ -328,6 +328,9 @@ public class TLDBWorkflowHelper {
         }
         context.log().debug("Workflow TLDBClientRxImpl invoking the transition handler");
         return context.transport().events().sendTransition(transition)
+                .onErrorResumeNext(err -> Single.error(new ValidationException("The event saved changes to "
+                        + "your object and transitioned, but "
+                        + "post-transition events failed with the following error: " + err.getMessage())))
                 .flatMap(response -> {
                     if (((CommonTransitionResponseV1) response).getData().getIsTransitionSuccess()) {
                         return Single.just(Pair.of(true, result));
@@ -336,9 +339,7 @@ public class TLDBWorkflowHelper {
                                 "The event saved changes to your object and transitioned, "
                                         + "but post-transition events failed."));
                     }
-                }).onErrorResumeNext(err -> Single.error(new ValidationException("The event saved changes to "
-                        + "your object and transitioned, but "
-                        + "post-transition events failed with the following error: " + err.getMessage())));
+                });
     }
 
     /**

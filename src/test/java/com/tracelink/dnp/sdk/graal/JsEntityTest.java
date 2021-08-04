@@ -168,7 +168,7 @@ public class JsEntityTest extends JsTestBase {
     }
 
     private JsEntity createJsEntity(String scriptName) {
-        return new JsEntity(scriptLocationBase + scriptName, Collections.singletonList(funcName), moduleContext);
+        return new JsEntity(scriptLocationBase + scriptName, Collections.singletonList(funcName));
     }
 
     private String createEvent(String message) {

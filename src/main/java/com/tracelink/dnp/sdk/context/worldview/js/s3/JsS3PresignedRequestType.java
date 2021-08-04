@@ -6,7 +6,7 @@ import com.tracelink.dnp.utils.functional.Try;
 
 import java.util.Arrays;
 
-@JsEnum(displayName = "S3 Presigned Request Type",
+@JsEnum(displayName = "S3PresignedRequestType",
         description = "S3 Presigned Request Type",
         values = {
                 @JsEnumValue(name = "GET_OBJECT", value = "GET_OBJECT"),

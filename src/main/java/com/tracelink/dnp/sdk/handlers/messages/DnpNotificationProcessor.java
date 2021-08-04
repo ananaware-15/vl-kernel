@@ -11,7 +11,6 @@ package com.tracelink.dnp.sdk.handlers.messages;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.messages.MPFContext;
-import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
 import com.tracelink.dnp.api.messages.TLNotificationMessageReturnError;
@@ -33,7 +32,7 @@ public class DnpNotificationProcessor extends DnpBaseNotificationProcessor imple
     /**
      * Constructor for DnpNotificationProcessor
      *
-     * @param builder   - DnpMessageProcessorBuilder
+     * @param builder - DnpMessageProcessorBuilder
      */
     public DnpNotificationProcessor(DnpMessageProcessorBuilder builder) {
 
@@ -63,24 +62,23 @@ public class DnpNotificationProcessor extends DnpBaseNotificationProcessor imple
 
         return verifyPolicy(moduleConfig, getName(), defaultLogger,
                 mpfIntermidateMessage, mpfIntermidateMessage.getPayload())
-            .filter(val -> val)
-            .switchIfEmpty(Single.error(new ForbiddenException("Unauthorized to execute the action")))
-            .flatMap(x -> Try.of(() -> mpfIntermidateMessage.getContext().blockingGet())
-                .mapException(Throwable::getCause)
-                .map(DnpContext.class::cast)
-                .map(dnpContext -> notificationMessageHandler
-                    .processMessage(dnpContext, mpfContext, mpfIntermidateMessage.getPayload()))
-                .mapException(err -> new MessageProcessException(err.getMessage(), err))
-                .flatMap(notificationMessageReturn -> {
-                    if (!notificationMessageReturn.isError()) {
-                        return Try.success(notificationMessageReturn)
-                            .map(TLNotificationMessageReturnSuccess.class::cast);
-                    } else {
-                        TLMessageErrorResponse errorResponse
-                                = ((TLNotificationMessageReturnError) notificationMessageReturn).getErrorResponse();
-                        return Try.failure(MPFErrorHandlingUtil
-                            .createDnpExceptionFromTLMessageErrorResponse((errorResponse)));
-                    }
-                }).toSingle());
+                .flatMap(x -> Try.of(() -> mpfIntermidateMessage.getContext().blockingGet())
+                        .mapException(Throwable::getCause)
+                        .map(DnpContext.class::cast)
+                        .map(dnpContext -> notificationMessageHandler
+                                .processMessage(dnpContext, mpfContext, mpfIntermidateMessage.getPayload()))
+                        .mapException(err -> new MessageProcessException(err.getMessage(), err))
+                        .flatMap(notificationMessageReturn -> {
+                            if (!notificationMessageReturn.isError()) {
+                                return Try.success(notificationMessageReturn)
+                                        .map(TLNotificationMessageReturnSuccess.class::cast);
+                            } else {
+                                TLMessageErrorResponse errorResponse
+                                        = ((TLNotificationMessageReturnError) notificationMessageReturn)
+                                        .getErrorResponse();
+                                return Try.failure(MPFErrorHandlingUtil
+                                        .createDnpExceptionFromTLMessageErrorResponse((errorResponse)));
+                            }
+                        }).toSingle());
     }
 }

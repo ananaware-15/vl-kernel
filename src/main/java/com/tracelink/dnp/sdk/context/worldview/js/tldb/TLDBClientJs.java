@@ -581,7 +581,6 @@ public class TLDBClientJs {
     /**
      * Creates a write batch.
      * @return - The write batch.
-     * @throws DnpException - The exception.
      */
     @JsFunction(description = "Creates a TraceLink Database write batch.",
             parameters = {},

@@ -11,7 +11,6 @@ import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedReques
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetRequest;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToPutRequest;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
-import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -34,6 +33,7 @@ import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.util.json.JsonAttributes;
+import com.tracelink.wvcache.rx.datacache.LoadedData;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
@@ -1463,16 +1463,38 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     private S3ObjectLoader createDataLoader() {
         return new S3ObjectLoader(cacheAdapter.getWvCacheConfig(), !wvAccessControls.isAccessControlsDisabled()) {
             @Override
-            public Single<Map<String, String>> load(Set<String> keys) {
+            public Single<LoadedData> load(Set<String> keys) {
                 contextLogger.debug("DataLoader: getting {} records from db", keys.size());
                 return Single.fromCallable(() -> keys.iterator().next())
                         .flatMapMaybe(key -> getModeledObject(key, false)
                                 .defaultIfEmpty(new JsonObject())
-                                .map(s3MetadataAndObject -> {
-                                    if (s3MetadataAndObject.isEmpty()) {
-                                        return Collections.<String, String>emptyMap();
+                                .map(s3Object -> {
+                                    if (s3Object.isEmpty()) {
+                                        return new LoadedData(Collections.emptyMap(), Collections.emptyMap());
                                     } else {
-                                        return Map.of(key, s3MetadataAndObject.toString());
+                                        JsonObject json = new JsonObject();
+
+                                        // add only schema-defined attributes
+                                        // schema-defined attributes will have "schema" prefix
+                                        s3Object.getMap().keySet().forEach(_key -> {
+                                            if (_key.startsWith("schema-")) {
+                                                json.put(_key.substring("schema-".length()), s3Object.getValue(_key));
+                                            }
+                                        });
+
+                                        // if in test mode
+                                        if (cacheAdapter.getWvCacheConfig().isCacheTestMode()) {
+                                            var dateTime = json.getLong("lastUpdatedDateTime").toString();
+                                            dateTime = StringUtils.replace(dateTime, "1", "2", 1);
+                                            json.put("lastUpdatedDateTime", Long.valueOf(dateTime));
+                                        }
+
+                                        // add data
+                                        var data = json.getJsonObject("data");
+                                        json.put("data", data);
+
+                                        String schemaId = json.getString(SCHEMA_ID);
+                                        return new LoadedData(Map.of(key, json.toString()), Map.of(key, schemaId));
                                     }
                                 }))
                         .toSingle();

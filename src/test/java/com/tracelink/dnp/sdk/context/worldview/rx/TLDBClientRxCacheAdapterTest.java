@@ -13,6 +13,7 @@ import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.rx.datacache.DataLoader;
+import com.tracelink.wvcache.rx.datacache.LoadedData;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -32,6 +33,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -118,8 +120,8 @@ public class TLDBClientRxCacheAdapterTest {
         TLDBDataLoader mockDataLoader = mock(TLDBDataLoader.class);
         TLDBDataLoader loader = new TLDBDataLoader(cacheConfig) {
             @Override
-            public Single<Map<String, String>> load(Set<String> keys) {
-                return Single.just(Map.of(READ_RESULT_ENTRY1_PK, READ_RESULT_ENTRY1));
+            public Single<LoadedData> load(Set<String> keys) {
+                return Single.just(new LoadedData(Map.of(READ_RESULT_ENTRY1_PK, READ_RESULT_ENTRY1), Collections.emptyMap()));
             }
         };
 

@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.api.exceptions.WorkflowProcessingException;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
@@ -390,15 +391,31 @@ public class TLDBWorkflowHelper {
      * Checks if redis is in the process of being rebuilt.
      * True is redis is in the process of being rebuilt, false otherwise.
      *
+     *
+     * @param context                 context
      * @param workflowVersionKey      Key for getting the workflow version from the map
      * @param workflowVersionRedisMap map of values we got back from reading the workflow version and redisRebuildFlag
      * @return Return the workflow version from the redis map or throw ex workflow processing is suspended.
      */
-    private static Single<String> checkRebuildFlag(String workflowVersionKey,
+    private static Single<String> checkRebuildFlag(DnpContextRx context,
+                                                   String workflowVersionKey,
                                                    Map<String, String> workflowVersionRedisMap) {
-        return StringUtils.equals(workflowVersionRedisMap.get(REDIS_REBUILD_FLAG), "false")
-                ? pullWorkflowVersionFromMap(workflowVersionKey, workflowVersionRedisMap)
-                : Single.error(new WorkflowProcessingException("Workflow Processing Suspended"));
+        switch (workflowVersionRedisMap.get(REDIS_REBUILD_FLAG)) {
+            case "true":
+                return Single.error(new WorkflowProcessingException("Workflow Processing Suspended"));
+            case "false":
+                return pullWorkflowVersionFromMap(workflowVersionKey, workflowVersionRedisMap);
+            default:
+                context.log().error("Failed to get workflow version for: " + workflowVersionKey
+                        + " Suspending workflow processing while cache is rebuilt");
+                return context.transport().messages()
+                        .publishFact(WORKFLOW_VERSION_CACHE_REBUILD_MESSAGE,
+                                buildCacheRebuildMessage(
+                                        com.tracelink.dnp.pojos.workflowmanager.rebuildcachemessagev1.Data
+                                                .RebuildType.WORKFLOW_VERSION))
+                        .doOnComplete(() -> context.log().info("Cache rebuild message sent."))
+                        .andThen(Single.error(new WorkflowProcessingException("Workflow Processing Suspended")));
+        }
     }
 
     /**
@@ -432,7 +449,7 @@ public class TLDBWorkflowHelper {
                 .getString(JsonAttributes.OBJECT_TYPE);
         context.log().debug("Searching for workflow version in cache for: {}", workflowVersionKey);
         return getWorkflowRedisResults(context, redisClient, newObject, contextualOwner, workflowVersionKey)
-                .flatMap(workflowVersionRedisMapPair -> checkRebuildFlag(workflowVersionRedisMapPair.getLeft(),
+                .flatMap(workflowVersionRedisMapPair -> checkRebuildFlag(context, workflowVersionRedisMapPair.getLeft(),
                         workflowVersionRedisMapPair.getRight()))
                 .onErrorResumeNext(err -> {
                     if (err instanceof KeyNotFoundException) {
@@ -440,17 +457,7 @@ public class TLDBWorkflowHelper {
                                 workflowVersionKey);
                         return Single.just("");
                     } else {
-                        context.log().error("Failed to get workflow version for: " + workflowVersionKey
-                                + " Suspending workflow processing while cache is rebuilt");
-                        return context.transport().messages()
-                                .publishFact(WORKFLOW_VERSION_CACHE_REBUILD_MESSAGE,
-                                        buildCacheRebuildMessage(
-                                                com.tracelink.dnp.pojos.workflowmanager.rebuildcachemessagev1.Data
-                                                        .RebuildType.WORKFLOW_VERSION))
-                                .doOnComplete(() -> context.log().info("Cache rebuild message sent."))
-                                .andThen(Single.error(
-                                        new WorkflowProcessingException("Workflow Processing Suspended",
-                                                err)));
+                        return Single.error(new WorkflowProcessingException("Workflow Processing Suspended"));
                     }
                 });
     }

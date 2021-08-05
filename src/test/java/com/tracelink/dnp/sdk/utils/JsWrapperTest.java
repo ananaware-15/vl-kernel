@@ -4,15 +4,13 @@ import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.policy.js.PolicyClientJs;
-import com.tracelink.dnp.sdk.graal.GraalContext;
-import com.tracelink.dnp.sdk.pool.ReferencedObject;
+import com.tracelink.dnp.sdk.graal.TLProxyArray;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.vertx.core.json.Json;
 import io.vertx.micrometer.backends.BackendRegistries;
 import org.apache.commons.lang3.RandomUtils;
 import org.graalvm.polyglot.Value;
 import org.graalvm.polyglot.proxy.ProxyObject;
-import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -25,7 +23,6 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -43,7 +40,6 @@ public class JsWrapperTest extends JsTestBase {
 
     private static final String scriptLocation = "src/test/resources/js/utils/wrapperTest.js";
 
-    private ReferencedObject<GraalContext> contextRef;
     private JsWrapper jsWrapper;
 
     public JsWrapperTest() {
@@ -54,16 +50,7 @@ public class JsWrapperTest extends JsTestBase {
     public void beforeEach() throws Exception {
         super.beforeEach();
 
-        ContextPoolHelper.initGraalContextPool(contextLogger);
-        contextRef = ContextPoolHelper.borrowContext();
-        jsWrapper = new JsWrapper().init(contextRef);
-    }
-
-    @After
-    public void afterEach() {
-        Optional.ofNullable(contextRef).ifPresent(ReferencedObject::release);
-
-        super.afterEach();
+        jsWrapper = new JsWrapper();
     }
 
     @Test
@@ -102,7 +89,6 @@ public class JsWrapperTest extends JsTestBase {
         assertThat(message, is(myPojo.message));
     }
 
-    @SuppressWarnings("unchecked")
     @Test
     public void testWrapListForJavaScript() {
         List<MyPojo> myPojos = IntStream.range(1, RandomUtils.nextInt(3, 5))
@@ -112,16 +98,16 @@ public class JsWrapperTest extends JsTestBase {
         Value value = jsWrapper.wrapListForJavaScript(myPojos, true);
         assertThat(value, is(notNullValue()));
 
-        List<?> list = value.as(List.class);
+        List<Object> list = value.as(TLProxyArray.class).raw();
         assertThat(list.size(), is(myPojos.size()));
         for (int i = 0; i < list.size(); i++) {
-            Map<String, Object> pojoMap = (Map<String, Object>) list.get(i);
-            assertThat(pojoMap.get("index"), is(Integer.valueOf(myPojos.get(i).index).longValue()));
-            assertThat(pojoMap.get("message"), is(myPojos.get(i).message));
+            Value val = (Value) list.get(i);
+            ProxyObject proxyObject = val.as(ProxyObject.class);
 
-            List<Integer> stuff = ((List<Long>) pojoMap.get("stuff")).stream()
-                    .map(Long::intValue)
-                    .collect(Collectors.toList());
+            assertThat(proxyObject.getMember("index"), is(myPojos.get(i).index));
+            assertThat(proxyObject.getMember("message"), is(myPojos.get(i).message));
+
+            List<Object> stuff = ((Value) (proxyObject.getMember("stuff"))).as(TLProxyArray.class).raw();
             assertThat(stuff, is(myPojos.get(i).stuff));
         }
     }

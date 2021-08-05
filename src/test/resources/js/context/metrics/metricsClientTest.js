@@ -24,14 +24,17 @@ function handleEvent(context, event) {
 }
 
 function testCounter(context, event) {
-    let counter = context.metric().counter("test");
+    let tags = {
+        userId: '12345'
+    };
+    let counter = context.metric().counter("test", tags);
         return {
             'count': counter.count()
         };
 }
 
 function testCounterWithIncrements(context, event) {
-    let counter = context.metric().counter("test");
+    let counter = context.metric().counter("test2");
     for (let i = 0; i < event.numIncrements; i++) {
             counter.increment(1)
     }
@@ -48,9 +51,9 @@ function testFunctionalCounter(context, event) {
         }
     };
 
-    let counter = context.metric().counter("test", testObj, o=>o.value);
+    let counter = context.metric().counter("test3", testObj, o=>o.value);
     for (let i = 0; i < event.numIncrements; i++) {
-            testObj.incrementValue()
+        testObj.incrementValue()
     }
     return {
         'count': counter.count()
@@ -70,12 +73,25 @@ function testSummary(context, event) {
 }
 
 function testTimer(context, event) {
-    let timer = context.metric().timer("test");
-        event.records.forEach(element => timer.record(element))
+    let tags = {
+        userId: '12345'
+    };
+
+    let sample = context.metric().startTimer();
+    let timer = context.metric().timer("test", tags);
+    event.records.forEach(element => timer.record(element))
+
+    let timer2 = context.metric().timer("test2");
+    sample.stop(timer2);
+
     return {
         'count' : timer.count(),
         'totalTime' : timer.totalTime(),
         'mean' : timer.mean(),
-        'max' : timer.max()
+        'max' : timer.max(),
+        'count2' : timer2.count(),
+        'totalTime2' : timer2.totalTime(),
+        'mean2' : timer2.mean(),
+        'max2' : timer2.max()
     };
 }

@@ -12,14 +12,12 @@ import io.vertx.core.json.JsonObject;
 
 import java.util.Collection;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
 
 public class PeriodicHealthSender {
 
     private final List<TLApplicationVerticle.InternalDelegate> delegates;
     private final ContextLogger logger;
     private Long timerId;
-    private AtomicInteger moduleHealth = null;
 
     /**
      * Construct DefaultHealthScheduler.
@@ -44,10 +42,12 @@ public class PeriodicHealthSender {
         return findDelegateRx()
                 .map(rxDelegate -> rxDelegate.startupContext)
                 .map(DnpContextRx.class::cast)
-                .map(ctx -> EnvironmentUtils.isPublishHealthEnabled() ? ctx.timer()
-                        .schedulePeriodicTask(getPublishHealthTimerDelay(ctx), this::publishModuleHealths) : null)
+                .map(ctx -> EnvironmentUtils.isPublishHealthEnabled()
+                        ? ctx.timer().schedulePeriodicTask(getPublishHealthTimerDelay(ctx), this::publishModuleHealths)
+                        : null)
+                .onSuccess(timerId -> logger.info("Scheduled periodic health check [{}]", timerId))
                 .onSuccess(timerId -> this.timerId = timerId)
-                .onFailure(e -> logger.error("Error scheduling periodic health check" + e))
+                .onFailure(e -> logger.error("Error scheduling periodic health check", e))
                 .toMaybe()
                 .ignoreElement();
     }
@@ -55,16 +55,15 @@ public class PeriodicHealthSender {
 
     private void publishModuleHealths(DnpContextRx context) {
         delegates.stream()
-                .map(delegate -> delegate.getModuleHealthChecks())
+                .map(TLApplicationVerticle.InternalDelegate::getModuleHealthChecks)
                 .flatMap(Collection::stream)
-                .forEach(moduleHealthCheck -> {
-                    publishModuleHealth(context, moduleHealthCheck).subscribeOn(Schedulers.io()).subscribe();
-                });
+                .forEach(moduleHealthCheck ->
+                        publishModuleHealth(context, moduleHealthCheck).subscribeOn(Schedulers.io()).subscribe());
     }
 
     private Completable publishModuleHealth(DnpContextRx context, ModuleHealthCheck moduleHealthCheck) {
         JsonObject moduleHealthStatus = moduleHealthCheck.getHealthCheckStatus();
-        logger.debug("Sending periodic health check " + moduleHealthStatus);
+        context.log().debug("Sending periodic health check " + moduleHealthStatus);
 
         HealthMonitorModuleHealthDataV1 healthMonitorModuleHealthDataV1 = new HealthMonitorModuleHealthDataV1()
                 .withData(new Data()
@@ -83,7 +82,7 @@ public class PeriodicHealthSender {
                 .publishFact("app-health-monitor:module-health-notification-messageType:v1",
                         healthMonitorModuleHealthDataV1)
                 .doOnError(ex -> logger.error("Failed to send health status for module ["
-                        + moduleHealthStatus.getString("moduleName") + "] "  , ex));
+                        + moduleHealthStatus.getString("moduleName") + "]", ex));
     }
 
     private Try<DnpApplicationVerticleDelegateRx> findDelegateRx() {
@@ -96,9 +95,7 @@ public class PeriodicHealthSender {
     }
 
     private Integer getPublishHealthTimerDelay(DnpContextRx dnpContextRx) {
-        Integer publishHealthTimerDelay =
-                dnpContextRx.configuration().getValue("publishHealthTimerDelay", 60000, Integer.class);
-        return publishHealthTimerDelay;
+        return dnpContextRx.configuration().getValue("publishHealthTimerDelay", 60000, Integer.class);
     }
 
 }

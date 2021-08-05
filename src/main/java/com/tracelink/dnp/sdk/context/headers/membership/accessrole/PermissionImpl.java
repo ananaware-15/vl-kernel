@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.headers.membership.accessrole;
 
+import com.fasterxml.jackson.annotation.JsonGetter;
 import com.tracelink.dnp.api.context.headers.membership.accessrole.Permission;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
@@ -32,6 +33,7 @@ public class PermissionImpl implements Permission {
     @JsFunction(description = "Get the display name",
             parameters = {},
             returnType = @JsReturnType(type = String.class, description = "Display name"))
+    @JsonGetter("displayName")
     @HostAccess.Export
     public String displayName() {
         return displayName;
@@ -50,6 +52,7 @@ public class PermissionImpl implements Permission {
     @JsFunction(description = "Get the permission name",
             parameters = {},
             returnType = @JsReturnType(type = String.class, description = "Permission name"))
+    @JsonGetter("permissionName")
     @HostAccess.Export
     public String permissionName() {
         return permissionName;
@@ -68,6 +71,7 @@ public class PermissionImpl implements Permission {
     @JsFunction(description = "Get whether the permission is admin only",
             parameters = {},
             returnType = @JsReturnType(type = Boolean.class, description = "Is admin only"))
+    @JsonGetter("isAdministrationOnly")
     @HostAccess.Export
     public Boolean isAdministrationOnly() {
         return isAdministrationOnly;
@@ -86,6 +90,7 @@ public class PermissionImpl implements Permission {
     @JsFunction(description = "Get the permission type",
             parameters = {},
             returnType = @JsReturnType(type = String.class, description = "Permission"))
+    @JsonGetter("permissionType")
     @HostAccess.Export
     public String permissionType() {
         return permissionType;

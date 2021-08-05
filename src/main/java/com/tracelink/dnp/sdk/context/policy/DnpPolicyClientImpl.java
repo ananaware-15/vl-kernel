@@ -16,7 +16,7 @@ import java.util.Map;
 public class DnpPolicyClientImpl implements PolicyClient {
     private final DnpOpaInput dnpOpaInput;
     private final SolutionClient solutionClient;
-    private PolicyVerifier policyVerifier;
+    private final PolicyVerifier policyVerifier;
 
     /**
      * @param builder        context builder
@@ -30,7 +30,7 @@ public class DnpPolicyClientImpl implements PolicyClient {
         HeadersInternalRequestHeaderV2 headers = builder.getHeader();
         Map<String, Object> moduleConfig = builder.getModuleContext().getConfigMap();
         this.policyVerifier = builder.getPolicyVerifier();
-        this.dnpOpaInput = DnpOpaInput.generate(tokenJson, headers, moduleConfig);
+        this.dnpOpaInput = DnpOpaInput.generate(tokenJson, headers, moduleConfig, builder.getLogger());
         this.solutionClient = solutionClient;
     }
 

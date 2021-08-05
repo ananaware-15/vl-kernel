@@ -65,7 +65,8 @@ public class ContextPoolHelper {
 
         Map<String, String> buildOptions =
                 Map.of("_additionalModuleLoadDirectory",
-                        Path.of(".", "src/test/resources").toAbsolutePath().normalize().toString());
+                        Path.of(".", "src/test/resources").toAbsolutePath().normalize().toString(),
+                        "_skipFileWrite", "true");
 
         GraalEngine graalEngine = new GraalEngine(vertx, logger, Collections.singletonList(HostExport.class));
         genericReferencedObjectPool = GenericReferencedObjectPool.<GraalContext>builder()

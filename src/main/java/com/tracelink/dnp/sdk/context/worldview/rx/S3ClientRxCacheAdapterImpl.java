@@ -6,7 +6,7 @@ import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Maybe;
-import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang.StringUtils;
 
 import java.util.Set;
 
@@ -59,9 +59,8 @@ public class S3ClientRxCacheAdapterImpl implements S3ClientRxCacheAdapter {
                             // add only schema-defined attributes
                             // schema-defined attributes will have "schema" prefix
                             fromCache.getMap().keySet().forEach(_key -> {
-                                var value = fromCache.getValue(_key);
                                 if (_key.startsWith("schema-")) {
-                                    jsonObject.put(_key.substring("schema-".length()), value);
+                                    jsonObject.put(_key.substring("schema-".length()), fromCache.getValue(_key));
                                 }
                             });
 
@@ -85,7 +84,8 @@ public class S3ClientRxCacheAdapterImpl implements S3ClientRxCacheAdapter {
         private WvCacheConfig wvCacheConfig;
         private CacheInvalidator cacheInvalidator;
 
-        public Builder() {}
+        public Builder() {
+        }
 
         public static S3ClientRxCacheAdapterImpl.Builder newInstance() {
             return new S3ClientRxCacheAdapterImpl.Builder();

@@ -24,7 +24,6 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.utils.factgen.FactGenerator;
@@ -1103,7 +1102,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 new AtomicReference<>(null);
 
         // fetch schemas, models and business rules from MDM
-        return getLatestCustomizationFromRedis(getSolutionId(), schemaId)
+        Single<PutObjectResponse> putObjectResponseSingle = getLatestCustomizationFromRedis(getSolutionId(), schemaId)
                 .map(customizationFromRedis -> {
                     customization.set(customizationFromRedis);
                     return customization;
@@ -1227,23 +1226,26 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         return putObjectInternal(s3TypeEnum, keyRelative, bytes,
                                 "application/octet-stream", metadataToS3, update);
                     }
-                })
-                .flatMap(putObjectResponse -> {
-                    // invalidate the cache key
-                    String cacheKey = getCacheKey(s3TypeEnum, keyRelative, LATEST_VERSION_GUID);
-                    return cacheAdapter.getCacheInvalidator()
-                            .invalidateMany(cacheAdapter.getMemcachedClient(), List.of(cacheKey))
-                            .toList()
-                            .map(results -> {
-                                results.forEach(result -> {
-                                    if (Objects.nonNull(result) && Objects.nonNull(result.getThrowable())) {
-                                        contextLogger.debug("Failed to invalidate cache key: "
-                                                + result.getEffectiveKey());
-                                    }
-                                });
-                                return putObjectResponse;
-                            });
                 });
+
+        // invalidate the cache key
+        String cacheKey = getCacheKey(s3TypeEnum, keyRelative, LATEST_VERSION_GUID);
+        return cacheAdapter.getMemcachedClient().get(cacheKey)
+                .flatMap(cacheEntry -> {
+                    return cacheAdapter.getCacheInvalidator()
+                            .invalidateOne(cacheAdapter.getMemcachedClient(), cacheKey);
+                })
+                .flatMap(result -> {
+                    if (Objects.nonNull(result) && Objects.nonNull(result.getThrowable())) {
+                        contextLogger.debug("Failed to invalidate cache key: "
+                                + result.getEffectiveKey());
+                    }
+                    return putObjectResponseSingle;
+                })
+                .onErrorResumeNext(throwable -> {
+                    return putObjectResponseSingle;
+                });
+
     }
 
     /**

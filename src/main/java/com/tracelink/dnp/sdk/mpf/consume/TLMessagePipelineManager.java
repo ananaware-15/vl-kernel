@@ -16,8 +16,7 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
-import com.tracelink.dnp.sdk.utils.GlobalConstants;
-import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -57,7 +56,7 @@ public class TLMessagePipelineManager {
     public TLMessagePipelineManager(ModuleContext moduleContext, ContextLogger contextLogger, Vertx vertx,
                                     TLMessageHandlerRegistry messageHandlerRegistry) {
         this.moduleContext = moduleContext;
-        this.contextLogger = createLogger();
+        this.contextLogger = MessageUtils.createContextLogger(moduleContext, this.getClass().getName());
         this.vertx = vertx;
         this.mpfConfigRetriever = MPFConfigRetrieverRegistry.getInstance().getTlMpfConfigRetriever();
         this.messageHandlerRegistry = messageHandlerRegistry;
@@ -196,10 +195,5 @@ public class TLMessagePipelineManager {
                             .andThen(updateCompletable);
 
                 });
-    }
-
-    private ContextLogger createLogger() {
-        return Utils.createLogger(GlobalConstants.STARTUP_EVENTNAME, GlobalConstants.STARTUP_DATASPACE,
-            GlobalConstants.LOGGER_OWNER_ID, this.getClass(), moduleContext);
     }
 }

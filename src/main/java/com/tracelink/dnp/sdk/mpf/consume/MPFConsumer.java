@@ -17,7 +17,6 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetrieverRegistry;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
-import com.tracelink.dnp.sdk.handlers.messages.common.DnpBaseMessageProcessor;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.MPFKafkaMessageInternal;
@@ -358,6 +357,19 @@ public class MPFConsumer {
                 && !messageHandlerRegistry.getActivityHandlers().doesMessageServiceExist(messageService)) {
             contextLogger.info("No message service found for request/response");
             messageWrapper.inputMessageInternal.getMpfHeaderInternal().setNeedSkip(true);
+        }
+        MPFMessageClass messageClass = messageWrapper.inputMessageInternal
+                .getMpfHeaderInternal().getMessageClass();
+        if (MPFMessageClass.FACT.equals(messageClass) && StringUtils.isEmpty(messageService)) {
+            Set<String> messageServices;
+            messageServices = messageHandlerRegistry.getNotificationHandlers()
+                    .getNotificationMessageServicesForMessageType(messageWrapper.inputMessageInternal
+                        .getMpfHeaderInternal().getInputMessageType());
+            if (messageServices.isEmpty()) {
+                contextLogger.info("No message service found for messageType"
+                        + messageWrapper.inputMessageInternal.getMpfHeaderInternal().getInputMessageType());
+                messageWrapper.inputMessageInternal.getMpfHeaderInternal().setNeedSkip(true);
+            }
         }
         return messageWrapper;
     }

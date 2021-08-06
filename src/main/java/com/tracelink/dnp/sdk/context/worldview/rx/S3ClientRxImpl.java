@@ -1228,12 +1228,20 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 "application/octet-stream", metadataToS3, update);
                     }
                 })
-                .doOnSuccess(putObjectResponse -> {
+                .flatMap(putObjectResponse -> {
                     // invalidate the cache key
                     String cacheKey = getCacheKey(s3TypeEnum, keyRelative, LATEST_VERSION_GUID);
-                    cacheAdapter.getCacheInvalidator().invalidateOne(cacheAdapter.getMemcachedClient(), cacheKey)
-                            .doOnError(throwable -> {
-                                contextLogger.debug("Failed to invalidate cache key: " + cacheKey);
+                    return cacheAdapter.getCacheInvalidator()
+                            .invalidateMany(cacheAdapter.getMemcachedClient(), List.of(cacheKey))
+                            .toList()
+                            .map(results -> {
+                                results.forEach(result -> {
+                                    if (Objects.nonNull(result) && Objects.nonNull(result.getThrowable())) {
+                                        contextLogger.debug("Failed to invalidate cache key: "
+                                                + result.getEffectiveKey());
+                                    }
+                                });
+                                return putObjectResponse;
                             });
                 });
     }
@@ -1472,29 +1480,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     if (s3Object.isEmpty()) {
                                         return new LoadedData(Collections.emptyMap(), Collections.emptyMap());
                                     } else {
-                                        JsonObject json = new JsonObject();
-
-                                        // add only schema-defined attributes
-                                        // schema-defined attributes will have "schema" prefix
-                                        s3Object.getMap().keySet().forEach(_key -> {
-                                            if (_key.startsWith("schema-")) {
-                                                json.put(_key.substring("schema-".length()), s3Object.getValue(_key));
-                                            }
-                                        });
-
-                                        // if in test mode
-                                        if (cacheAdapter.getWvCacheConfig().isCacheTestMode()) {
-                                            var dateTime = json.getLong("lastUpdatedDateTime").toString();
-                                            dateTime = StringUtils.replace(dateTime, "1", "2", 1);
-                                            json.put("lastUpdatedDateTime", Long.valueOf(dateTime));
-                                        }
-
-                                        // add data
-                                        var data = json.getJsonObject("data");
-                                        json.put("data", data);
-
-                                        String schemaId = json.getString(SCHEMA_ID);
-                                        return new LoadedData(Map.of(key, json.toString()), Map.of(key, schemaId));
+                                        String schemaId = s3Object.getString("schema-" + SCHEMA_ID);
+                                        return new LoadedData(Map.of(key, s3Object.toString()), Map.of(key, schemaId));
                                     }
                                 }))
                         .toSingle();

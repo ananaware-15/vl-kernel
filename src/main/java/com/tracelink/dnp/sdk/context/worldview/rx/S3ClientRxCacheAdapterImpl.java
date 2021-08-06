@@ -6,7 +6,7 @@ import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Maybe;
-import org.apache.commons.lang.StringUtils;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.Set;
 
@@ -52,7 +52,25 @@ public class S3ClientRxCacheAdapterImpl implements S3ClientRxCacheAdapter {
                 .getWithLoader(Set.of(fullKey), loader, logger)
                 .flatMapMaybe(resultMap -> {
                     if (resultMap.get(fullKey) != null) {
-                        return Maybe.just(JsonObject.fromJson(resultMap.get(fullKey)).get());
+                        return Maybe.fromCallable(() -> {
+                            JsonObject fromCache = JsonObject.fromJson(resultMap.get(fullKey)).get();
+                            JsonObject jsonObject = new JsonObject();
+
+                            // add only schema-defined attributes
+                            // schema-defined attributes will have "schema" prefix
+                            fromCache.getMap().keySet().forEach(_key -> {
+                                var value = fromCache.getValue(_key);
+                                if (_key.startsWith("schema-")) {
+                                    jsonObject.put(_key.substring("schema-".length()), value);
+                                }
+                            });
+
+                            // add data
+                            var data = fromCache.getJsonObject("data");
+                            jsonObject.put("data", data);
+
+                            return jsonObject;
+                        });
                     } else {
                         return Maybe.empty();
                     }
